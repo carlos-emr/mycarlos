@@ -37,6 +37,9 @@ const PROSE_WORDS: usize = 40;
 /// At most this many different words are looked up (a 1 MiB letter stays fast; the first part
 /// of a letter tells its language).
 const MAX_DISTINCT: usize = 3_000;
+/// Longer "words" (encoded data, joined-up text) are on no list and do not count; zxcvbn's work
+/// grows with the square of the length, so they are not looked up.
+const MAX_WORD_CHARS: usize = 30;
 /// Drug name endings: these words are on no list in any language and do not count either way.
 const DRUG_ENDINGS: &[&str] = &[
     "pril", "olol", "statin", "sartan", "mab", "azole", "mycin", "cillin", "formin", "oxacin",
@@ -188,7 +191,9 @@ pub(crate) fn english_enough<'a>(pages: impl IntoIterator<Item = &'a str>) -> bo
             for (at, list) in RIVALS.iter().enumerate() {
                 rivals[at] += usize::from(list.contains(&word.as_str()));
             }
-            if DRUG_ENDINGS.iter().any(|ending| word.ends_with(ending)) {
+            if word.chars().count() > MAX_WORD_CHARS
+                || DRUG_ENDINGS.iter().any(|ending| word.ends_with(ending))
+            {
                 continue;
             }
             let known = match seen.get(&word) {
@@ -298,6 +303,15 @@ mod tests {
         for word in ["bonjour", "sehari", "resultados", "ramipril", "zzqx"] {
             assert!(!common_english(word), "{word}");
         }
+    }
+
+    /// A letter carrying a long run of letters (encoded data) is still judged on its words, and fast.
+    #[test]
+    fn long_runs_of_letters_do_not_count() {
+        let blob = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo".repeat(3_000);
+        let started = std::time::Instant::now();
+        assert!(english_enough([format!("Patient seen today. Continue current plan. {blob}").as_str()]));
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
     }
 
     #[test]
