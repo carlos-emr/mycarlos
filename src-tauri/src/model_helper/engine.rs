@@ -437,6 +437,167 @@ impl Engine {
         self.prefixes.truncate(KEPT_PREFIXES);
     }
 
+    /// The summary prompt's instruction prefix for `lang` and `max_sentences`: the first piece of
+    /// the templated prompt, the same tokens [`Engine::summarize`] gives [`Engine::generate`]
+    /// for any document (the prefix depends on no part, see [`assemble`]).
+    fn summary_prefix(&self, lang: &str, max_sentences: usize) -> Result<Vec<LlamaToken>, Failure> {
+        let language = language_name(lang).ok_or_else(|| failed("language"))?;
+        let user = summary_prompt(language, max_sentences.clamp(1, MAX_SENTENCES));
+        let (tokens, prefix_len) = self.prompt_tokens(&user, &[""])?;
+        if prefix_len == 0 || prefix_len >= tokens.len() {
+            return Err(failed("prefix"));
+        }
+        Ok(tokens[..prefix_len].to_vec())
+    }
+
+    /// Reads the summary prefix for `lang` and `max_sentences` now, in the load stage, before
+    /// any request (design v2 §2, addendum v3 B): the first summary then puts it back instead of
+    /// reading it. With `export`, also gives llama.cpp's state bytes for the app to keep. Only
+    /// the template, the system text and the request's fixed words are read: never a part.
+    pub(super) fn warm_summary_prefix(
+        &mut self,
+        lang: &str,
+        max_sentences: usize,
+        export: bool,
+    ) -> Result<Warmed, Failure> {
+        let prefix = self.summary_prefix(lang, max_sentences)?;
+        self.ctx_mut().clear_kv_cache();
+        let mut batch = LlamaBatch::new(BATCH_TOKENS as usize, 1);
+        // Read on its own, no token scored, from a cleared cache: exactly as `generate` reads a
+        // prefix it has not kept, so the state is the one a first summary would make.
+        self.read(&mut batch, &prefix, 0, usize::MAX)?;
+        let state = if export {
+            Some(self.raw_state()?)
+        } else {
+            None
+        };
+        self.keep_prefix(&prefix);
+        let kept = self
+            .prefixes
+            .first()
+            .is_some_and(|kept| kept.tokens == prefix);
+        self.ctx_mut().clear_kv_cache();
+        if !kept {
+            return Err(failed("prefix"));
+        }
+        Ok(Warmed {
+            tokens: prefix.iter().map(|token| token.0).collect(),
+            state,
+        })
+    }
+
+    /// llama.cpp's state for sequence 0, as bytes for the app to keep. The one unsafe read.
+    fn raw_state(&self) -> Result<Vec<u8>, Failure> {
+        let flags = LlamaStateSeqFlags::empty();
+        let size = self.ctx().state_seq_get_size_ext(0, flags);
+        if size == 0 || size > MAX_PREFIX_BYTES {
+            return Err(failed("prefix"));
+        }
+        let mut bytes = vec![0u8; size];
+        // SAFETY: llama.cpp writes the state of sequence 0 of this context, whose size
+        // `state_seq_get_size_ext` computed just above with the same flags, by the same writer
+        // code run in counting mode; nothing ran on the context in between (`&self`, one
+        // thread), so it writes exactly `size` bytes into the `size`-byte buffer. NOTE for the
+        // security review: llama-cpp-2 0.1.160 passes `usize::MAX` as the buffer's size here
+        // and has no raw context pointer to call `llama_state_seq_get_data_ext` with the real
+        // size; the alternative is a reviewed one-function patch of the crate.
+        let written = unsafe { self.ctx().state_seq_get_data_ext(bytes.as_mut_ptr(), 0, flags) };
+        if written != size {
+            return Err(failed("prefix"));
+        }
+        Ok(bytes)
+    }
+
+    /// Puts back a prefix state the app kept, in the load stage, before any request: only after
+    /// the helper checked every field of its key (`saved_prefix::Key::mismatch`). Then takes the
+    /// state again with the safe getter and keeps that, so from here on only states llama.cpp
+    /// made in this process are used, as before. Any failure leaves a cleared cache and nothing
+    /// kept: the first summary reads the prefix itself.
+    pub(super) fn restore_saved_prefix(
+        &mut self,
+        tokens: &[i32],
+        state: &[u8],
+    ) -> Result<(), super::saved_prefix::Reject> {
+        use super::saved_prefix::Reject;
+        let tokens: Vec<LlamaToken> = tokens.iter().map(|token| LlamaToken::new(*token)).collect();
+        self.ctx_mut().clear_kv_cache();
+        // SAFETY: the flags are constant (empty), never read from the bytes. The bytes come only
+        // from the app's verified sealed copy (AEAD under a vault key, named by this
+        // executable's hash), made by a helper of the same build before it read any request,
+        // and this helper has checked their key (build, libm, context, threads, CPU code, model,
+        // prefix tokens) against its own. llama.cpp's reader also checks the layout and refuses
+        // a state of another shape; a refusal is a failure here, never a partial use.
+        let set = unsafe {
+            self.ctx_mut()
+                .state_seq_set_data_ext(state, 0, LlamaStateSeqFlags::empty())
+        };
+        if !set {
+            self.ctx_mut().clear_kv_cache();
+            return Err(Reject::SetFailed);
+        }
+        let again = self.ctx().state_seq_get(0, LlamaStateSeqFlags::empty());
+        self.ctx_mut().clear_kv_cache();
+        let Ok(again) = again else {
+            return Err(Reject::SetFailed);
+        };
+        // All of it read back: the same length again (llama-cpp-2 reports only "some" bytes read).
+        if again.byte_len() != state.len() {
+            return Err(Reject::Length);
+        }
+        self.prefixes.retain(|kept| kept.tokens != tokens);
+        self.prefixes.insert(
+            0,
+            Prefix {
+                tokens,
+                state: again,
+            },
+        );
+        self.prefixes.truncate(KEPT_PREFIXES);
+        Ok(())
+    }
+
+    /// The key a saved summary prefix of `tokens` must have to be used here (see
+    /// `saved_prefix::Key`): this build's inputs, the maths library, the context, the threads
+    /// it reads on now, the CPU code, the model's hash and the tokens.
+    pub(super) fn prefix_key(
+        &self,
+        build: [u8; 32],
+        model_sha256: &str,
+        tokens: &[i32],
+    ) -> Option<super::saved_prefix::Key> {
+        use super::saved_prefix as saved;
+        let model = hex_32(model_sha256)?;
+        let architecture = self.model.meta_val_str("general.architecture").ok()?;
+        let meta = |name: &str| {
+            self.model
+                .meta_val_str(&format!("{architecture}.{name}"))
+                .ok()
+                .and_then(|value| value.trim().parse::<f64>().ok())
+        };
+        let rope_dims = meta("rope.dimension_count")
+            .map(|dims| dims as u32)
+            .unwrap_or_else(|| (self.model.n_embd() as u32) / self.model.n_head().max(1));
+        let freq_base = meta("rope.freq_base").unwrap_or(10_000.0) as f32;
+        let shape = [
+            u64::from(self.model.n_layer()),
+            u64::from(self.model.n_head()),
+            u64::from(self.model.n_head_kv()),
+            self.model.n_embd() as u64,
+            self.model.n_vocab() as u64,
+            u64::from(self.model.n_ctx_train()),
+        ];
+        Some(saved::Key {
+            build,
+            libm: saved::libm_id(tokens.len(), rope_dims, freq_base),
+            context: saved::context_id(CONTEXT_TOKENS, BATCH_TOKENS, BATCH_TOKENS, &shape),
+            threads: self.threads as u32,
+            batch_threads: self.batch_threads as u32,
+            cpu_backend: saved::cpu_backend_id(b"static"),
+            model,
+            tokens: saved::tokens_id(tokens),
+        })
+    }
+
     /// The next token, greedily: the model's own first choice when the grammar, if any, allows
     /// it, which inside a string it nearly always does; otherwise the best the grammar allows.
     /// Checking one token first spares the grammar the whole vocabulary at most steps, as
@@ -530,6 +691,27 @@ impl Engine {
     }
 }
 
+/// What a warm read of a summary prefix made: its token ids and, when asked for, llama.cpp's
+/// state after reading them, for the app to keep.
+pub(super) struct Warmed {
+    pub(super) tokens: Vec<i32>,
+    pub(super) state: Option<Vec<u8>>,
+}
+
+/// 64 hex digits as 32 bytes.
+fn hex_32(text: &str) -> Option<[u8; 32]> {
+    let bytes = text.as_bytes();
+    if bytes.len() != 64 {
+        return None;
+    }
+    let digit = |b: u8| (b as char).to_digit(16).map(|d| d as u8);
+    let mut out = [0u8; 32];
+    for (at, pair) in bytes.chunks_exact(2).enumerate() {
+        out[at] = digit(pair[0])? << 4 | digit(pair[1])?;
+    }
+    Some(out)
+}
+
 /// The first token with the highest score.
 fn first_best(scores: impl Iterator<Item = (LlamaToken, f32)>) -> Option<(LlamaToken, f32)> {
     let mut best: Option<(LlamaToken, f32)> = None;
@@ -605,5 +787,17 @@ mod tests {
         for len in [1, batch + 1, 2 * batch + 1] {
             assert!(!kept_across_threads(len), "{len}");
         }
+    }
+
+    #[test]
+    fn a_model_hash_reads_as_32_bytes_only_from_64_hex_digits() {
+        let hash = "13c16f426047e2de38cd075bdade4a7bcbc8c774384876f677740cda65f8a983";
+        let bytes = hex_32(hash).unwrap();
+        assert_eq!(bytes[0], 0x13);
+        assert_eq!(bytes[31], 0x83);
+        assert_eq!(hex_32(&hash.to_uppercase()), Some(bytes));
+        assert!(hex_32(&hash[1..]).is_none());
+        assert!(hex_32(&format!("{hash}0")).is_none());
+        assert!(hex_32(&format!("{}g", &hash[..63])).is_none());
     }
 }

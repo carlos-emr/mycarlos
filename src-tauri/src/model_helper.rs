@@ -42,6 +42,8 @@ use std::io::{BufRead, Read, Write};
 mod confine;
 #[cfg(any(target_os = "linux", windows))]
 mod engine;
+#[cfg(any(target_os = "linux", windows))]
+pub(crate) mod saved_prefix;
 
 /// The first argument that starts this executable as the model helper.
 pub const HELPER_ARG: &str = "--mycarlos-model-helper";
