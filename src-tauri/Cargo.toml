@@ -16,7 +16,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 default = []
 # Test builds only: the model helper's stub mode, which answers canned FAKE text after a delay
 # (src/model_helper.rs), so CI tests the launcher, sandbox, cancel and lock without a model. No
-# installer enables it; CI fails a build of the app that accepts the stub argument.
+# installer enables it; CI fails a build of the app that accepts the stub argument. It also
+# builds the evaluation-only `model_engine_testing` entry points (tests/model_engine.rs), so
+# no release build carries them.
 ai-helper-stub = []
 
 [build-dependencies]

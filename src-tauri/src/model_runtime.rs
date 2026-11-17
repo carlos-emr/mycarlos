@@ -1216,7 +1216,9 @@ pub mod testing {
 /// test wrote, handed over as `local_model` hands one over, so that CI runs the real engine in
 /// its sandbox on each desktop system. No command reaches it.
 #[doc(hidden)]
-#[cfg(any(target_os = "linux", windows))]
+// Evaluation only: compiled with the test-only `ai-helper-stub` feature, never into an installer
+// (CI checks the installed app has no stub), so no release build carries these entry points.
+#[cfg(all(any(target_os = "linux", windows), feature = "ai-helper-stub"))]
 pub mod engine_testing {
     use super::*;
     use sha2::{Digest, Sha256};

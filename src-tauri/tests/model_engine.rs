@@ -8,7 +8,9 @@
 //! zero, so every token scores the same and greedy sampling takes the first allowed one in
 //! vocabulary order. The vocabulary starts with `"` then `a`: each summary sentence is
 //! `{"text":"a","quote":"a"}`, as many as the grammar allows.
-#![cfg(any(target_os = "linux", windows))]
+// Needs the test-only `ai-helper-stub` feature, which builds `model_engine_testing` (CI's test
+// runs pass it; an installer build never does).
+#![cfg(all(any(target_os = "linux", windows), feature = "ai-helper-stub"))]
 
 use mycarlos_tauri_poc_lib::model_engine_testing::ModelRunner;
 

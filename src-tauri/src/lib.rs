@@ -73,9 +73,9 @@ pub fn model_folder_for_tests(dir: &std::path::Path) -> bool {
     model_acl::grant_read(dir, model_acl::APP_CONTAINER)
 }
 
-/// For tests/model_engine.rs only (see `model_runtime::engine_testing`).
+/// For tests/model_engine.rs only (see `model_runtime::engine_testing`): test builds only.
 #[doc(hidden)]
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(all(any(target_os = "linux", windows), feature = "ai-helper-stub"))]
 pub use model_runtime::engine_testing as model_engine_testing;
 
 /// For `main`: the first argument that starts this executable as the PDF unlock helper, and
