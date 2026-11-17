@@ -17,11 +17,14 @@
 //! 2. Votes, words of 3 letters or more only (so "PO", "OD", "I", initials and "p.o." never
 //!    vote): English function words and common English clinical words against the function words
 //!    of French, Spanish, Portuguese, Polish, German, Italian, Dutch, Danish, Norwegian, Swedish,
-//!    Afrikaans, Catalan, Czech and Romanian. Also against any lowercase word with a non-ASCII
+//!    Afrikaans, Catalan, Czech, Malay/Indonesian, Tagalog and Romanian (none of them an ordinary
+//!    English word). Also against any lowercase word with a non-ASCII
 //!    letter (é, ü, ą, ø …): English prose almost never has one, names are capitalised.
 //! 3. English when it has at least 3 votes and twice the best rival (1.5 times from 20 votes on).
-//!    No votes at all: English when the text is short (under 40 words: a table, a line of
-//!    results), refused when it is prose. Some English and no rival at all: English when short.
+//!    No votes at all: English only for a word or two, or a short table of results (under 40
+//!    words, digits for a quarter of the letters); short prose with no listed word is refused.
+//!    A short text with an English vote of its own and at most one rival word: English (one
+//!    rival word in a short English line is noise).
 //!
 //! One decision per letter, over all its pages. Measured on the seen evaluation sets (all 30 and
 //! messy 8, FAKE) and every case of the independent review (`letter_language_cases.txt`).
@@ -46,61 +49,91 @@ const ENGLISH: &[&str] = &[
     "bedtime", "blood", "test", "tests", "ordered", "continue", "stop", "start", "started",
     "stopped", "increase", "decrease", "dose", "specimen", "biopsy", "margins", "left", "right",
     "seen", "saw", "see", "think", "need", "needs", "needed", "better", "worse", "pain", "fever",
+    "meds", "status", "post",
 ];
 
-/// Other languages' function words (votes only: none of them is summarised yet).
+/// Other languages' function words (votes only: none of them is summarised yet). No word here is
+/// also an ordinary English word (checked against the common-English list zxcvbn ships, top 20,000,
+/// and by hand: plus, pour, favor, die, word, care, par, pas, con, pro, van, pan were removed).
 const RIVALS: &[&[&str]] = &[
     // French
     &[
-        "les", "des", "est", "pour", "avec", "sur", "dans", "une", "aux", "vous", "votre", "vos",
-        "pas", "lorsque", "veuillez", "sera", "ont", "doit", "être", "que", "qui", "mais", "nous",
-        "sont", "cette", "ces", "par", "plus", "leur", "médecin", "comprimé", "jour", "fois",
-        "semaines", "rendez",
+        "bonjour", "bien", "mois", "merci", "aussi", "tous", "avez", "avons", "sans", "chez",
+        "encore", "depuis", "suivi", "rien", "les", "des", "est", "avec", "sur", "dans", "une",
+        "aux", "vous", "votre", "vos", "lorsque", "veuillez", "sera", "ont", "doit", "être", "que",
+        "qui", "mais", "nous", "sont", "cette", "ces", "leur", "médecin", "comprimé", "jour",
+        "fois", "semaines", "rendez",
     ],
     // Spanish
     &[
-        "los", "las", "del", "para", "con", "una", "por", "usted", "cuando", "favor", "será",
+        "resultados", "normales", "tres", "meses", "cada", "horas", "tomar", "veces", "sin", "hoy",
+        "bien", "años", "los", "las", "del", "para", "una", "por", "usted", "cuando", "será",
         "debe", "que", "pero", "como", "este", "esta", "días", "semanas", "médico", "también",
     ],
     // Portuguese
     &[
+        "resultados", "tomar", "cada", "horas", "meses", "vezes", "sem", "hoje", "bem", "anos",
         "para", "com", "uma", "por", "você", "seu", "sua", "não", "quando", "será", "deve", "que",
         "mas", "como", "este", "esta", "dias", "semanas", "médico", "também",
     ],
     // Polish
     &[
-        "się", "nie", "jest", "oraz", "dla", "przy", "lub", "jak", "pan", "pani", "lekarz", "dni",
+        "się", "nie", "jest", "oraz", "dla", "przy", "lub", "jak", "pani", "lekarz", "dni",
         "tygodni", "tabletki", "który", "które", "był", "była", "jego", "tak",
     ],
     // German
     &[
-        "der", "die", "das", "und", "ist", "für", "mit", "auf", "ein", "eine", "nicht", "sie",
-        "ihr", "wenn", "bitte", "wird", "sind", "auch", "oder", "bei", "nach",
+        "der", "das", "und", "ist", "für", "mit", "auf", "ein", "eine", "nicht", "sie", "ihr",
+        "wenn", "bitte", "wird", "sind", "auch", "oder", "bei", "nach",
     ],
     // Italian
     &[
-        "della", "delle", "degli", "dei", "con", "una", "non", "che", "sono", "del", "alla",
-        "nella", "questo", "questa", "giorni", "settimane", "medico", "anche",
+        "della", "delle", "degli", "dei", "una", "non", "che", "sono", "del", "alla", "nella",
+        "questo", "questa", "giorni", "settimane", "medico", "anche",
     ],
     // Dutch
     &[
-        "het", "een", "van", "voor", "niet", "zijn", "wordt", "ook", "bij", "naar", "deze",
-        "dagen", "weken", "arts",
+        "het", "een", "voor", "niet", "zijn", "wordt", "ook", "bij", "naar", "deze", "dagen",
+        "weken", "arts",
     ],
     // Danish
-    &["ikke", "det", "med", "til", "som", "har", "vil", "eller", "efter", "dage", "uger", "læge"],
+    &[
+        "ikke", "det", "med", "til", "som", "har", "vil", "eller", "efter", "dage", "uger", "læge",
+    ],
     // Norwegian
-    &["ikke", "det", "med", "til", "som", "har", "vil", "eller", "etter", "dager", "uker", "lege"],
+    &[
+        "ikke", "det", "med", "til", "som", "har", "vil", "eller", "etter", "dager", "uker",
+        "lege",
+    ],
     // Swedish
-    &["och", "inte", "att", "med", "som", "har", "eller", "efter", "dagar", "veckor", "läkare"],
+    &[
+        "och", "inte", "att", "med", "som", "har", "eller", "efter", "dagar", "veckor", "läkare",
+    ],
     // Afrikaans
-    &["die", "nie", "van", "het", "word", "vir", "ook", "dat"],
+    &[
+        "nie", "het", "vir", "ook", "dat",
+    ],
     // Catalan
-    &["els", "les", "amb", "una", "que", "del", "dels"],
+    &[
+        "els", "les", "amb", "una", "que", "del", "dels",
+    ],
     // Czech
-    &["který", "není", "jsou", "pro", "nebo", "také", "lékař"],
+    &[
+        "který", "není", "jsou", "nebo", "také", "lékař",
+    ],
+    // Malay and Indonesian
+    &[
+        "dan", "yang", "untuk", "dengan", "tidak", "ini", "itu", "ada", "akan", "dari", "pada",
+        "saya",
+    ],
+    // Tagalog
+    &[
+        "ang", "mga", "siya", "ito", "kung", "hindi", "naman", "araw", "beses",
+    ],
     // Romanian
-    &["este", "care", "pentru", "sunt", "din", "sau", "medic"],
+    &[
+        "este", "pentru", "sunt", "din", "sau", "medic",
+    ],
 ];
 
 /// Whether a letter is a Latin-script letter (ASCII letters, Latin-1 and the Latin Extended
@@ -111,15 +144,19 @@ fn is_latin(c: char) -> bool {
 
 /// Whether the letter whose pages are `pages` is in English (see the module docs).
 pub(crate) fn english_enough<'a>(pages: impl IntoIterator<Item = &'a str>) -> bool {
-    let (mut letters, mut latin) = (0usize, 0usize);
+    let (mut letters, mut latin, mut digits) = (0usize, 0usize, 0usize);
     let (mut english, mut accented, mut words) = (0usize, 0usize, 0usize);
     let mut rivals = vec![0usize; RIVALS.len()];
     for page in pages {
         // Composed form: a letter and its accent are one character, so a word is not split there.
         let page: String = page.nfc().collect();
-        for c in page.chars().filter(|c| c.is_alphabetic()) {
-            letters += 1;
-            latin += usize::from(is_latin(c));
+        for c in page.chars() {
+            if c.is_alphabetic() {
+                letters += 1;
+                latin += usize::from(is_latin(c));
+            } else if c.is_ascii_digit() {
+                digits += 1;
+            }
         }
         for raw in page.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()) {
             if raw.chars().next().is_some_and(char::is_lowercase) && !raw.is_ascii() {
@@ -151,11 +188,14 @@ pub(crate) fn english_enough<'a>(pages: impl IntoIterator<Item = &'a str>) -> bo
             return true;
         }
     }
-    match (english, rival) {
-        (0, 0) => short,
-        (1.., 0) => short,
-        _ => false,
+    // No evidence at all: a word or two, or a short table of results (digits for at least a
+    // quarter of the letters), is English; short prose with no listed word is not (a foreign
+    // dosing line must not reach the English-only safety steps).
+    if english == 0 && rival == 0 {
+        return words <= 2 || (short && digits * 4 >= letters);
     }
+    // A short text: one rival word is noise when English has a vote of its own.
+    short && english >= 1 && rival <= 1
 }
 
 #[cfg(test)]
@@ -218,7 +258,7 @@ mod tests {
             assert_eq!(english_enough(pages.iter().copied()), want == "en", "{line}");
             checked += 1;
         }
-        assert!(checked >= 21, "{checked}");
+        assert!(checked >= 30, "{checked}");
     }
 
     #[test]

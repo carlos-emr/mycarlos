@@ -1,5 +1,5 @@
 # The English-letter check's cases (FAKE text): `en|...` must be summarised, `no|...` refused. Pages are split by \f.
-# Every case found by the independent review (17 Nov 2026) is here; tests read this file (letter_language.rs).
+# Every case found by the two independent reviews (17 Nov 2026) is here; tests read this file (letter_language.rs).
 en|I saw Mr. Fake today. I think he is better. He had no fever, he can walk, and I do not think we need an MRI. I will see him again, I believe, in six weeks.
 en|Discharge medications: ramipril 5 mg PO daily; metoprolol 50 mg PO BID; ASA 81 mg PO daily; atorvastatin 40 mg PO HS; furosemide 20 mg PO daily. Follow up with family doctor in 1 week.
 en|Meds: ramipril 5 mg PO od, metoprolol 25 mg PO od, e.g. statin. i.e. daily.
@@ -18,6 +18,15 @@ no|Kære patient. Din næste kontrol er om tre uger. Fortsæt med ramipril 5 mg 
 no|Beste patiënt, uw volgende controle is over drie weken. Ga door met ramipril 5 mg per dag en meet elke ochtend uw bloeddruk. Bij pijn op de borst belt u 112. Er zijn op dit moment geen nieuwe bloedtesten nodig en uw huisarts krijgt een kopie van deze brief.
 no|Madame, nous avons revu votre résultat et la pression est stable. Veuillez continuer le ramipril tous les jours et nous appeler si vous avez de la douleur. Le rendez-vous de suivi est prévu dans trois semaines avec le médecin. \fThis message is confidential. If you received it by mistake, please call the clinic.
 en|Dr. Hélène Côté reviewed the results today. Continue ramipril daily.
+en|Referred to palliative care. Continue morphine 5 mg PO q4h PRN.
+en|Primary care follow up in 2 weeks. Meds unchanged.
+en|Wound care. Return if fever.
+en|Metformin 500 mg plus glipizide 5 mg. Take with food.
+no|Bonjour. Le patient va bien.
+no|Resultados normales. Control en tres meses.
+no|Tomar 1 tableta cada 12 horas.
+no|Uminom ng gamot dalawang beses sa isang araw.
+no|Minum obat dua kali sehari dan kontrol minggu depan.
 no|Pasien yang terhormat, kontrol berikutnya adalah tiga minggu lagi. Lanjutkan ramipril setiap hari dan ukur tekanan darah setiap pagi. Jika ada nyeri dada segera hubungi nomor darurat. Saat ini tidak perlu tes darah baru. Dokter keluarga akan menerima salinan surat ini dan akan menghubungi anda minggu depan untuk jadwal.
 no|Lésion stable. Aucun traitement prescrit. Revoir dans trois mois.
 no|Sayın hasta, bir sonraki kontrolünüz üç hafta sonradır. Ramipril tedavisine her gün devam edin ve tansiyonunuzu her sabah ölçün. Göğüs ağrınız olursa 112'yi arayın. Şu anda yeni kan testine gerek yoktur. Aile hekiminiz mektubun bir kopyasını alacaktır. Lütfen ilaçlarınızı düzenli kullanın.
