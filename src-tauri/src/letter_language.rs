@@ -308,7 +308,8 @@ mod tests {
     /// A letter carrying a long run of letters (encoded data) is still judged on its words, and fast.
     #[test]
     fn long_runs_of_letters_do_not_count() {
-        let blob = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo".repeat(3_000);
+        // Letters only, so the run is one word (digits would split it into many short ones).
+        let blob = "QUJDREVGRhJSktMTUPUFFSURVVldYWVo".repeat(3_000);
         let started = std::time::Instant::now();
         assert!(english_enough([format!("Patient seen today. Continue current plan. {blob}").as_str()]));
         assert!(started.elapsed() < std::time::Duration::from_secs(2));
