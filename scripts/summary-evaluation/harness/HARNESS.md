@@ -110,6 +110,15 @@ cargo test --offline --locked --features ai-helper-stub --test model_engine -- \
 python3 scripts/summary-evaluation/harness/compare.py score \
   --run B0.jsonl --run E1.jsonl --out /path/to/compare-B0-E1 [--review filled.csv]
 ```
+**What is measured is the test build, not an installer.** `--features ai-helper-stub` builds the
+app with the test-only stub mode and the `model_engine_testing` entry points, as a debug (dev
+profile) build whose llama.cpp crates are optimised (Cargo.toml `profile.dev.package`). The
+helper that runs is that executable in its model mode, with the same prompts, grammar, engine and
+sandbox as the app's; `runnerSha256` in each run's header names it. It is not the release
+installer's binary (release profile, no stub, and on Windows MSVC and its C runtime): numbers
+from these runs are the evaluation build's, and wording or timing on an installed release build
+is a separate check (see the list of differences kept with the evaluation notes).
+
 A stopped run resumes only with the same actual helper and harness executable SHA-256 hashes,
 recorded commit and variant, build, model SHA/chat format, language, explicit positive thread count,
 and complete ID/language/page-hash manifest. `MYCARLOS_EVAL_VARIANT`, `MYCARLOS_EVAL_COMMIT` and
