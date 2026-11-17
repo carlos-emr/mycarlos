@@ -8,8 +8,10 @@
 //!   Anything that does not open is deleted.
 //! - At most one save per key and two per model per run of the app; a saved file that a later
 //!   start rejects disables the cache for its key for the rest of the run (`cacheDisabled`).
-//! - A start that was given a file and failed before `ready` deletes it, and the caller starts
-//!   once more without a cache (N2). A failure after `ready` is an ordinary answer failure.
+//! - A start with a cache plan that failed before `ready` deletes the file it was given, if any,
+//!   turns the key off for the run, and the caller starts once more with no prefix plan (N2). A
+//!   failure after `ready` is an ordinary answer failure, except that a helper restored from disk
+//!   whose first summary fails turns its key off for the run (no delete, no re-send).
 //! - A save is sealed and written on its own thread, only after both the helper's message and
 //!   `ready` (S-A), holding the model store's lock with `try_lock`: a busy store (a model being
 //!   added or removed) abandons the save, so no orphan file is left. Lock order: model store,
@@ -39,6 +41,9 @@ pub(crate) trait PrefixHost: Send + Sync {
     /// After that start: keeps a handed-back prefix, deletes a rejected or crashing one.
     /// `true` when the caller should start once more without a cache.
     fn after(&self, start: &PrefixStart, outcome: Option<PrefixOutcome>) -> bool;
+    /// No cache for this start's key for the rest of the run (no delete): its helper put the
+    /// prefix back from disk and then failed its first summary.
+    fn disable(&self, start: &PrefixStart);
 }
 
 /// One summary start's facts, as the host keys them.
@@ -180,7 +185,8 @@ impl PrefixHost for AppPrefixHost {
                 Err(_) => {}
             },
             Ok(None) => {}
-            // Deleted only for what it is (a link, a pipe, too big), never for a passing I/O error.
+            // Deleted only for what it is (not a plain file, or too big), never for a passing I/O
+            // error; a link is refused by O_NOFOLLOW and never deleted (only regular files are).
             Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
                 let _ = dir.remove(&name);
             }
@@ -214,16 +220,18 @@ impl PrefixHost for AppPrefixHost {
             // the key is off for this run, and the caller starts once more with no cache at all,
             // so a cache can cost a start but never the summary.
             Some(PrefixOutcome::FailedBeforeReady { .. }) => {
-                if let Some((name, _, had_file)) = given {
-                    if had_file {
-                        forget(&name);
-                    }
-                    self.budget
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .disabled
-                        .insert(name);
+                let Some((name, _, had_file)) = given else {
+                    // No cache in play (review 2, SHOULD 1): nothing to retry differently.
+                    return false;
+                };
+                if had_file {
+                    forget(&name);
                 }
+                self.budget
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .disabled
+                    .insert(name);
                 true
             }
             Some(PrefixOutcome::Ready {
@@ -251,6 +259,19 @@ impl PrefixHost for AppPrefixHost {
             _ => false,
         }
     }
+
+    fn disable(&self, start: &PrefixStart) {
+        let Some(fields) = self.fields(start) else {
+            return;
+        };
+        if let Ok(name) = self.vault.prefix_cache_name(&fields) {
+            self.budget
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .disabled
+                .insert(name);
+        }
+    }
 }
 
 impl AppPrefixHost {
@@ -266,6 +287,21 @@ impl AppPrefixHost {
         let _ = std::thread::Builder::new()
             .name("ai-prefix-save".into())
             .spawn(move || {
+                // The helper's own key must say what this start was (C8): its model, its threads
+                // and this build. Checked before the store's locks are taken (review 2, COULD 2).
+                {
+                    let Some(saved) = crate::model_helper::saved_prefix::Saved::from_bytes(&message)
+                    else {
+                        return;
+                    };
+                    if crate::model_helper::hex(&saved.key.model) != fields.model_sha256
+                        || saved.key.threads != fields.threads
+                        || saved.key.batch_threads != fields.threads
+                        || saved.key.build != crate::model_helper::build_id()
+                    {
+                        return;
+                    }
+                }
                 let _ = models.with_store_lock(|| -> Option<()> {
                     let name = vault.prefix_cache_name(&fields).ok()?;
                     let model16 = fields.model_prefix()?.to_owned();
@@ -274,17 +310,6 @@ impl AppPrefixHost {
                     if !models.present_model_prefixes().contains(&model16) {
                         return None;
                     }
-                    // The helper's own key must say what this start was (C8): its model, its
-                    // threads and this build.
-                    let saved = crate::model_helper::saved_prefix::Saved::from_bytes(&message)?;
-                    if crate::model_helper::hex(&saved.key.model) != fields.model_sha256
-                        || saved.key.threads != fields.threads
-                        || saved.key.batch_threads != fields.threads
-                        || saved.key.build != crate::model_helper::build_id()
-                    {
-                        return None;
-                    }
-                    drop(saved);
                     {
                         let mut budget = budget.lock().unwrap_or_else(|e| e.into_inner());
                         if budget.disabled.contains(&name)

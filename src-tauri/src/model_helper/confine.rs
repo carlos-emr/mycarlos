@@ -73,8 +73,8 @@ pub(super) fn close_model(model: &ModelFile) {
     }
 }
 
-/// After the warm stage: every descriptor but the standard three closed (the model's, and a
-/// saved prefix's if still open), and the answer filter on every thread. The answer filter is
+/// After the warm stage: a saved prefix's descriptors 4 and 5 closed if still open (the model's
+/// was closed right after loading), and the answer filter on every thread. The answer filter is
 /// the same with or without a saved prefix.
 #[cfg(target_os = "linux")]
 pub(super) fn after_load(_model: &ModelFile) -> io::Result<()> {

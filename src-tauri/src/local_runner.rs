@@ -730,6 +730,8 @@ impl Runner {
         prepare: impl FnOnce() -> Result<RunnerConfig, RunnerError>,
     ) -> Result<ModelInfo, RunnerError> {
         let wanted = || self.is_current(ticket);
+        // An earlier start's warm-stage outcome is never read as this one's.
+        self.take_prefix_outcome();
         let mut slot = self.sidecar.lock().unwrap_or_else(|e| e.into_inner());
         // Before inspecting or changing the resident helper, status or config.
         if !wanted() {

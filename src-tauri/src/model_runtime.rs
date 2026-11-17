@@ -420,6 +420,10 @@ pub(crate) struct ModelRuntime {
     /// The saved summary prefix's host (`prefix_cache_host`), once the app sets it up.
     #[cfg(any(target_os = "linux", windows))]
     prefix_host: OnceLock<Box<dyn crate::prefix_cache_host::PrefixHost>>,
+    /// The running helper's start, while it put its prefix back from disk and has not yet
+    /// written a summary (see `summarize_for`).
+    #[cfg(any(target_os = "linux", windows))]
+    disk_start: Mutex<Option<crate::prefix_cache_host::PrefixStart>>,
 }
 
 impl ModelRuntime {
@@ -436,6 +440,8 @@ impl ModelRuntime {
             answered: Mutex::new(None),
             #[cfg(any(target_os = "linux", windows))]
             prefix_host: OnceLock::new(),
+            #[cfg(any(target_os = "linux", windows))]
+            disk_start: Mutex::new(None),
         }
     }
 
@@ -468,7 +474,8 @@ impl ModelRuntime {
     ///
     /// A summary start (`lang` given) warms its instruction prefix before any request, from a
     /// saved one when the host has it, and may hand it back to be kept (`prefix_cache_host`). A
-    /// start that was given a saved prefix and failed before `ready` is tried once more without.
+    /// start with a cache plan ("in" or "out") that failed before `ready` is tried once more with
+    /// no prefix plan at all.
     fn start(&self, ticket: crate::local_runner::Ticket, lang: Option<&str>) -> Result<(), AiError> {
         let first = self.start_once(ticket, lang, true);
         if first.1 {
@@ -523,9 +530,11 @@ impl ModelRuntime {
             })?;
             // The saved summary prefix: only for a summary, only with room for it (C14: the
             // cache is skipped, never the start).
+            // The retry after a failure before `ready` gets no prefix plan at all (review 2,
+            // SHOULD 1): no file read or touched, no budget used, no extra memory.
             #[cfg(any(target_os = "linux", windows))]
-            if let (Some(lang), Some(host), Some(plan)) =
-                (lang, self.prefix_host.get(), config.control.as_mut())
+            if let (true, Some(lang), Some(host), Some(plan)) =
+                (with_cache, lang, self.prefix_host.get(), config.control.as_mut())
             {
                 let extra = config
                     .needed_bytes
@@ -539,11 +548,7 @@ impl ModelRuntime {
                         threads: config.generation_threads.unwrap_or(1),
                         warm_limit: ANSWER_LIMIT.for_request(750, 0),
                     };
-                    if let Some(mut prefix) = host.plan(&start) {
-                        if !with_cache {
-                            prefix.saved = None;
-                            prefix.save = false;
-                        }
+                    if let Some(prefix) = host.plan(&start) {
                         plan.prefix = Some(prefix);
                         config.needed_bytes = extra;
                         prefix_start = Some(start);
@@ -556,7 +561,21 @@ impl ModelRuntime {
         #[cfg(any(target_os = "linux", windows))]
         let retry = match (prefix_start, self.prefix_host.get()) {
             (Some(start), Some(host)) => {
-                host.after(&start, self.runner.take_prefix_outcome()) && with_cache
+                let outcome = self.runner.take_prefix_outcome();
+                // A start restored from disk is watched until its first summary (review 2,
+                // SHOULD 2): if that fails, the key is off for this run.
+                let from_disk = matches!(
+                    outcome,
+                    Some(crate::local_runner::PrefixOutcome::Ready {
+                        source: model_helper::PrefixSource::Disk,
+                        ..
+                    })
+                );
+                *self
+                    .disk_start
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = from_disk.then(|| start.clone());
+                host.after(&start, outcome) && with_cache
             }
             _ => false,
         };
@@ -605,7 +624,27 @@ impl ModelRuntime {
                     max_sentences: model_helper::MAX_SENTENCES,
                 },
             )
-            .map_err(|error| from_runner(&error))?;
+            .map_err(|error| from_runner(&error));
+        // The first summary of a helper that put its prefix back from disk: if it failed (not a
+        // cancel), that key is off for this run, so the next start reads the prefix itself and a
+        // bad file can cost a summary once, never every summary (review 2, SHOULD 2).
+        #[cfg(any(target_os = "linux", windows))]
+        if let Some(start) = self
+            .disk_start
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+        {
+            if summary
+                .as_ref()
+                .is_err_and(|error| *error != AiError::Cancelled)
+            {
+                if let Some(host) = self.prefix_host.get() {
+                    host.disable(&start);
+                }
+            }
+        }
+        let summary = summary?;
         self.answered_by(&summary.model);
         Ok(SummaryResult {
             sentences: summary.sentences,
