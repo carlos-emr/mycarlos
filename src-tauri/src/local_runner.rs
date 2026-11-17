@@ -1281,7 +1281,9 @@ fn spawn(
         {
             let mut process = process;
             process.stop();
-            return Err(RunnerError::Start("cannot write its control line".to_owned()));
+            return Err(RunnerError::Start(
+                "cannot write its control line".to_owned(),
+            ));
         }
     }
     // S-B (Windows): the saved prefix goes after the resume, from its own thread.
@@ -1362,7 +1364,8 @@ fn spawn(
         return Err(RunnerError::Start("not the verified model".to_owned()));
     }
     if config.control.is_some()
-        && hello.build.as_deref() != Some(crate::model_helper::hex(&crate::model_helper::build_id()).as_str())
+        && hello.build.as_deref()
+            != Some(crate::model_helper::hex(&crate::model_helper::build_id()).as_str())
     {
         sidecar.stop();
         return Err(RunnerError::Start("not this build's helper".to_owned()));
@@ -1417,7 +1420,9 @@ fn start_process(
     // Windows writes the control line only through the confined launcher (before the resume).
     #[cfg(windows)]
     if config.control.is_some() {
-        return Err(RunnerError::Start("a control line needs the sandboxed start".to_owned()));
+        return Err(RunnerError::Start(
+            "a control line needs the sandboxed start".to_owned(),
+        ));
     }
     command
         .stdin(Stdio::piped())

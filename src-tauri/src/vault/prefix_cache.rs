@@ -56,7 +56,12 @@ impl PrefixCacheFields {
     fn encode(&self) -> Vec<u8> {
         let mut out = Vec::new();
         out.extend_from_slice(b"mycarlos-ai-prefix-fields-v1");
-        for text in [&self.model_sha256, &self.chat_format, &self.tool, &self.lang] {
+        for text in [
+            &self.model_sha256,
+            &self.chat_format,
+            &self.tool,
+            &self.lang,
+        ] {
             out.extend_from_slice(&(text.len() as u32).to_le_bytes());
             out.extend_from_slice(text.as_bytes());
         }
@@ -73,8 +78,11 @@ impl PrefixCacheFields {
     /// model can delete its caches without the vault (`<model16>-*.mpc`).
     pub(crate) fn model_prefix(&self) -> Option<&str> {
         let hash = self.model_sha256.as_str();
-        (hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
-            .then(|| &hash[..16])
+        (hash.len() == 64
+            && hash
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
+        .then(|| &hash[..16])
     }
 }
 
@@ -121,7 +129,10 @@ fn aad(name: &str, fields: &PrefixCacheFields) -> Vec<u8> {
 /// Whether `name` is a cache file's name (or, with `part`, its temporary file's).
 pub(crate) fn is_cache_file_name(name: &str, part: bool) -> bool {
     let hex = |text: &str, len: usize| {
-        text.len() == len && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        text.len() == len
+            && text
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     };
     let Some((model, rest)) = name.split_once('-') else {
         return false;
@@ -145,7 +156,10 @@ pub(crate) fn is_cache_file_name(name: &str, part: bool) -> bool {
 
 impl VaultStore {
     /// The cache file's name for `fields`. Fails when the vault is locked.
-    pub(crate) fn prefix_cache_name(&self, fields: &PrefixCacheFields) -> Result<String, VaultError> {
+    pub(crate) fn prefix_cache_name(
+        &self,
+        fields: &PrefixCacheFields,
+    ) -> Result<String, VaultError> {
         let session = self.session();
         let unlocked = session.as_ref().ok_or(VaultError::Locked)?;
         let keys = prefix_cache_keys(unlocked.manifest.vault_id, &unlocked.master_key)?;
@@ -198,7 +212,9 @@ impl VaultStore {
         fields: &PrefixCacheFields,
         file: &[u8],
     ) -> Result<Zeroizing<Vec<u8>>, VaultError> {
-        let rest = file.strip_prefix(MAGIC.as_slice()).ok_or(VaultError::Corrupt)?;
+        let rest = file
+            .strip_prefix(MAGIC.as_slice())
+            .ok_or(VaultError::Corrupt)?;
         let (&format, rest) = rest.split_first().ok_or(VaultError::Corrupt)?;
         if format != FORMAT || rest.len() < NONCE_BYTES + TAG_BYTES + 4 {
             return Err(VaultError::Corrupt);
@@ -221,9 +237,12 @@ impl VaultStore {
         );
         drop(keys);
         drop(session);
-        let (length, rest) = plaintext.split_first_chunk::<4>().ok_or(VaultError::Corrupt)?;
+        let (length, rest) = plaintext
+            .split_first_chunk::<4>()
+            .ok_or(VaultError::Corrupt)?;
         let length = u32::from_le_bytes(*length) as usize;
-        if length > MAX_HEADER_BYTES || rest.len() < length || rest[..length] != fields.encode()[..] {
+        if length > MAX_HEADER_BYTES || rest.len() < length || rest[..length] != fields.encode()[..]
+        {
             return Err(VaultError::Corrupt);
         }
         Ok(Zeroizing::new(rest[length..].to_vec()))
@@ -236,7 +255,8 @@ mod tests {
 
     pub(super) fn fields() -> PrefixCacheFields {
         PrefixCacheFields {
-            model_sha256: "13c16f426047e2de38cd075bdade4a7bcbc8c774384876f677740cda65f8a983".to_owned(),
+            model_sha256: "13c16f426047e2de38cd075bdade4a7bcbc8c774384876f677740cda65f8a983"
+                .to_owned(),
             chat_format: "builtin".to_owned(),
             tool: "summary".to_owned(),
             lang: "en".to_owned(),
@@ -250,9 +270,18 @@ mod tests {
     #[test]
     fn cache_file_names_match_only_the_two_patterns() {
         let tag = "a".repeat(64);
-        assert!(is_cache_file_name(&format!("13c16f426047e2de-{tag}.mpc"), false));
-        assert!(!is_cache_file_name(&format!("13c16f426047e2de-{tag}.mpc"), true));
-        assert!(is_cache_file_name(&format!("13c16f426047e2de-{tag}.mpc.0123456789abcdef.part"), true));
+        assert!(is_cache_file_name(
+            &format!("13c16f426047e2de-{tag}.mpc"),
+            false
+        ));
+        assert!(!is_cache_file_name(
+            &format!("13c16f426047e2de-{tag}.mpc"),
+            true
+        ));
+        assert!(is_cache_file_name(
+            &format!("13c16f426047e2de-{tag}.mpc.0123456789abcdef.part"),
+            true
+        ));
         for bad in [
             format!("13C16F426047E2DE-{tag}.mpc"),
             format!("13c16f426047e2d-{tag}.mpc"),
@@ -311,11 +340,17 @@ mod tests {
         // Nothing of the message or the fields shows in the file.
         assert!(!file.windows(4).any(|w| w == b"FAKE"));
         assert!(!file.windows(7).any(|w| w == b"builtin"));
-        assert_eq!(&store.prefix_cache_open(&fields, &file).unwrap()[..], MESSAGE);
+        assert_eq!(
+            &store.prefix_cache_open(&fields, &file).unwrap()[..],
+            MESSAGE
+        );
         // Any other field: another name and other authenticated data, so it does not open.
         let mut other = fields.clone();
         other.threads = 2;
-        assert!(matches!(store.prefix_cache_open(&other, &file), Err(VaultError::Corrupt)));
+        assert!(matches!(
+            store.prefix_cache_open(&other, &file),
+            Err(VaultError::Corrupt)
+        ));
         // Two seals of the same message differ (a fresh nonce each).
         assert_ne!(store.prefix_cache_seal(&fields, MESSAGE).unwrap(), file);
     }
@@ -325,13 +360,22 @@ mod tests {
         let (_temp, store) = unlocked();
         let fields = fields();
         let file = store.prefix_cache_seal(&fields, MESSAGE).unwrap();
-        for at in [0, MAGIC.len(), MAGIC.len() + 1, MAGIC.len() + 1 + NONCE_BYTES, file.len() - 1] {
+        for at in [
+            0,
+            MAGIC.len(),
+            MAGIC.len() + 1,
+            MAGIC.len() + 1 + NONCE_BYTES,
+            file.len() - 1,
+        ] {
             let mut changed = file.clone();
             changed[at] ^= 1;
             assert!(store.prefix_cache_open(&fields, &changed).is_err(), "{at}");
         }
         for len in [0, 3, MAGIC.len() + 1 + NONCE_BYTES, file.len() - 1] {
-            assert!(store.prefix_cache_open(&fields, &file[..len]).is_err(), "{len}");
+            assert!(
+                store.prefix_cache_open(&fields, &file[..len]).is_err(),
+                "{len}"
+            );
         }
         let mut longer = file.clone();
         longer.push(0);
@@ -348,11 +392,23 @@ mod tests {
             store.prefix_cache_name(&fields).unwrap(),
             other.prefix_cache_name(&fields).unwrap()
         );
-        assert!(matches!(other.prefix_cache_open(&fields, &file), Err(VaultError::Corrupt)));
+        assert!(matches!(
+            other.prefix_cache_open(&fields, &file),
+            Err(VaultError::Corrupt)
+        ));
         store.lock();
-        assert!(matches!(store.prefix_cache_name(&fields), Err(VaultError::Locked)));
-        assert!(matches!(store.prefix_cache_seal(&fields, MESSAGE), Err(VaultError::Locked)));
-        assert!(matches!(store.prefix_cache_open(&fields, &file), Err(VaultError::Locked)));
+        assert!(matches!(
+            store.prefix_cache_name(&fields),
+            Err(VaultError::Locked)
+        ));
+        assert!(matches!(
+            store.prefix_cache_seal(&fields, MESSAGE),
+            Err(VaultError::Locked)
+        ));
+        assert!(matches!(
+            store.prefix_cache_open(&fields, &file),
+            Err(VaultError::Locked)
+        ));
     }
 
     #[test]
@@ -365,7 +421,10 @@ mod tests {
             .change_passphrase(PASSWORD, "harbor-quartz-meadow-falcon-517")
             .unwrap();
         assert_eq!(store.prefix_cache_name(&fields).unwrap(), name);
-        assert_eq!(&store.prefix_cache_open(&fields, &file).unwrap()[..], MESSAGE);
+        assert_eq!(
+            &store.prefix_cache_open(&fields, &file).unwrap()[..],
+            MESSAGE
+        );
     }
 
     #[test]

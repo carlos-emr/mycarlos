@@ -25,7 +25,8 @@ pub(crate) const MAX_TOKENS: usize = super::CONTEXT_TOKENS as usize;
 /// The largest state kept (the engine keeps nothing larger either).
 pub(crate) const MAX_STATE_BYTES: usize = 128 * 1024 * 1024;
 /// The largest message the helper writes or reads.
-pub(crate) const MAX_MESSAGE_BYTES: usize = MAGIC.len() + KEY_BYTES + 4 + 4 * MAX_TOKENS + 8 + MAX_STATE_BYTES;
+pub(crate) const MAX_MESSAGE_BYTES: usize =
+    MAGIC.len() + KEY_BYTES + 4 + 4 * MAX_TOKENS + 8 + MAX_STATE_BYTES;
 
 /// What a saved prefix is valid for (design v2 §3 B, as amended by addendum v3): checked by the
 /// helper, field by field, against its own values.
@@ -143,8 +144,9 @@ impl Key {
 impl Saved {
     /// The bytes, as the app keeps them (sealed) and hands them back.
     pub(crate) fn to_bytes(&self) -> Vec<u8> {
-        let mut out =
-            Vec::with_capacity(MAGIC.len() + KEY_BYTES + 4 + 4 * self.tokens.len() + 8 + self.state.len());
+        let mut out = Vec::with_capacity(
+            MAGIC.len() + KEY_BYTES + 4 + 4 * self.tokens.len() + 8 + self.state.len(),
+        );
         out.extend_from_slice(MAGIC);
         self.key.write(&mut out);
         out.extend_from_slice(&(self.tokens.len() as u32).to_le_bytes());
@@ -373,9 +375,18 @@ mod tests {
         assert_ne!(libm_id(40, 128, 1.0e7), libm_id(41, 128, 1.0e7));
         assert_ne!(libm_id(40, 128, 1.0e7), libm_id(40, 128, 1.0e4));
         let shape = [36u64, 16, 8, 2560];
-        assert_eq!(context_id(8192, 512, 512, &shape), context_id(8192, 512, 512, &shape));
-        assert_ne!(context_id(8192, 512, 512, &shape), context_id(4096, 512, 512, &shape));
-        assert_ne!(context_id(8192, 512, 512, &shape), context_id(8192, 512, 512, &shape[..3]));
+        assert_eq!(
+            context_id(8192, 512, 512, &shape),
+            context_id(8192, 512, 512, &shape)
+        );
+        assert_ne!(
+            context_id(8192, 512, 512, &shape),
+            context_id(4096, 512, 512, &shape)
+        );
+        assert_ne!(
+            context_id(8192, 512, 512, &shape),
+            context_id(8192, 512, 512, &shape[..3])
+        );
         assert_ne!(cpu_backend_id(b"static"), cpu_backend_id(b"alderlake"));
         assert_ne!(tokens_id(&[1, 2]), tokens_id(&[2, 1]));
     }

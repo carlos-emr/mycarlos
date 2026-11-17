@@ -2167,9 +2167,13 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn the_helper_starts_in_its_app_container() {
-        let (mut helper, input, output) =
-            confine::try_start(helper_running("app_container_child"), HelperProfile::Pdf, None, None)
-                .unwrap_or_else(|(step, error)| panic!("{step:?}: {error:?}"));
+        let (mut helper, input, output) = confine::try_start(
+            helper_running("app_container_child"),
+            HelperProfile::Pdf,
+            None,
+            None,
+        )
+        .unwrap_or_else(|(step, error)| panic!("{step:?}: {error:?}"));
         drop((input, output));
         helper.stop();
     }

@@ -290,7 +290,8 @@ impl AppPrefixHost {
                 // The helper's own key must say what this start was (C8): its model, its threads
                 // and this build. Checked before the store's locks are taken (review 2, COULD 2).
                 {
-                    let Some(saved) = crate::model_helper::saved_prefix::Saved::from_bytes(&message)
+                    let Some(saved) =
+                        crate::model_helper::saved_prefix::Saved::from_bytes(&message)
                     else {
                         return;
                     };

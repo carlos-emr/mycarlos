@@ -457,7 +457,11 @@ impl Engine {
     }
 
     /// The summary prefix's token ids for `lang` and `max_sentences` (see [`Engine::summary_prefix`]).
-    pub(super) fn summary_prefix_ids(&self, lang: &str, max_sentences: usize) -> Result<Vec<i32>, Failure> {
+    pub(super) fn summary_prefix_ids(
+        &self,
+        lang: &str,
+        max_sentences: usize,
+    ) -> Result<Vec<i32>, Failure> {
         Ok(self
             .summary_prefix(lang, max_sentences)?
             .iter()

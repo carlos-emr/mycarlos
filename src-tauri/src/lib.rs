@@ -41,10 +41,6 @@ mod summary_contract;
 mod model_download;
 mod model_helper;
 mod model_runtime;
-#[cfg(any(target_os = "linux", windows))]
-mod prefix_cache_files;
-#[cfg(any(target_os = "linux", windows))]
-mod prefix_cache_host;
 mod notice_key;
 #[cfg(windows)]
 mod notice_store_windows;
@@ -56,6 +52,10 @@ mod portal_client;
 mod portal_delivery;
 mod portal_link;
 mod portal_pickup;
+#[cfg(any(target_os = "linux", windows))]
+mod prefix_cache_files;
+#[cfg(any(target_os = "linux", windows))]
+mod prefix_cache_host;
 mod reading_aid;
 mod received;
 #[allow(dead_code)] // Production authenticated clinic linking remains a later step (#55).

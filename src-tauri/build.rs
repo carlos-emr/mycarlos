@@ -63,7 +63,10 @@ fn build_inputs() -> String {
         "DEBUG",
         "CARGO_CFG_TARGET_FEATURE",
     ] {
-        parts.push(format!("{name}={}", std::env::var(name).unwrap_or_default()));
+        parts.push(format!(
+            "{name}={}",
+            std::env::var(name).unwrap_or_default()
+        ));
     }
     let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_owned());
     let report = std::process::Command::new(rustc)
@@ -79,7 +82,13 @@ fn build_inputs() -> String {
         let version = std::process::Command::new(&compiler)
             .arg("--version")
             .output()
-            .map(|out| String::from_utf8_lossy(&out.stdout).lines().next().unwrap_or_default().to_owned())
+            .map(|out| {
+                String::from_utf8_lossy(&out.stdout)
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
             .unwrap_or_default();
         parts.push(format!("{variable}={version}"));
     }
@@ -119,10 +128,7 @@ fn build_inputs() -> String {
 }
 
 fn main() {
-    println!(
-        "cargo:rustc-env=MYCARLOS_BUILD_INPUTS={}",
-        build_inputs()
-    );
+    println!("cargo:rustc-env=MYCARLOS_BUILD_INPUTS={}", build_inputs());
     if std::env::var("TARGET").is_ok_and(|target| target.contains("android")) {
         let manifest = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap())
             .join("gen/android/app/src/main/AndroidManifest.xml");

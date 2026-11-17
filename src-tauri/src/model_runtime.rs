@@ -447,7 +447,10 @@ impl ModelRuntime {
 
     /// Sets the saved summary prefix's host, once, at setup. `false` when one was already set.
     #[cfg(any(target_os = "linux", windows))]
-    pub(crate) fn set_prefix_host(&self, host: Box<dyn crate::prefix_cache_host::PrefixHost>) -> bool {
+    pub(crate) fn set_prefix_host(
+        &self,
+        host: Box<dyn crate::prefix_cache_host::PrefixHost>,
+    ) -> bool {
         self.prefix_host.set(host).is_ok()
     }
 
@@ -476,7 +479,11 @@ impl ModelRuntime {
     /// saved one when the host has it, and may hand it back to be kept (`prefix_cache_host`). A
     /// start with a cache plan ("in" or "out") that failed before `ready` is tried once more with
     /// no prefix plan at all.
-    fn start(&self, ticket: crate::local_runner::Ticket, lang: Option<&str>) -> Result<(), AiError> {
+    fn start(
+        &self,
+        ticket: crate::local_runner::Ticket,
+        lang: Option<&str>,
+    ) -> Result<(), AiError> {
         let first = self.start_once(ticket, lang, true);
         if first.1 {
             return self.start_once(ticket, lang, false).0;
@@ -533,9 +540,12 @@ impl ModelRuntime {
             // The retry after a failure before `ready` gets no prefix plan at all (review 2,
             // SHOULD 1): no file read or touched, no budget used, no extra memory.
             #[cfg(any(target_os = "linux", windows))]
-            if let (true, Some(lang), Some(host), Some(plan)) =
-                (with_cache, lang, self.prefix_host.get(), config.control.as_mut())
-            {
+            if let (true, Some(lang), Some(host), Some(plan)) = (
+                with_cache,
+                lang,
+                self.prefix_host.get(),
+                config.control.as_mut(),
+            ) {
                 let extra = config
                     .needed_bytes
                     .saturating_add(crate::prefix_cache_host::EXTRA_BYTES);

@@ -86,7 +86,13 @@ impl CacheDir {
     }
 
     /// Writes `bytes` as `name`, atomically, if at least `bytes` plus `margin` are free.
-    pub(crate) fn write(&self, name: &str, bytes: &[u8], free: Option<u64>, margin: u64) -> io::Result<()> {
+    pub(crate) fn write(
+        &self,
+        name: &str,
+        bytes: &[u8],
+        free: Option<u64>,
+        margin: u64,
+    ) -> io::Result<()> {
         invalid(name)?;
         if bytes.len() as u64 > MAX_FILE_BYTES {
             return Err(io::Error::from(io::ErrorKind::InvalidInput));
@@ -96,7 +102,9 @@ impl CacheDir {
             return Err(io::Error::from(io::ErrorKind::StorageFull));
         }
         let part = format!("{name}.{}.part", random_suffix());
-        let written = self.write_new(&part, bytes).and_then(|()| self.rename(&part, name));
+        let written = self
+            .write_new(&part, bytes)
+            .and_then(|()| self.rename(&part, name));
         if written.is_err() {
             let _ = self.remove(&part);
         }
@@ -138,13 +146,17 @@ impl CacheDir {
     /// first 16 hex digits of each, review S2), and the least recently used past
     /// [`MAX_FILES_PER_MODEL`] per model.
     pub(crate) fn clean(&self, present: &[String]) -> io::Result<()> {
-        let mut per_model: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        let mut per_model: std::collections::HashMap<String, usize> =
+            std::collections::HashMap::new();
         let mut entries = self.entries()?;
         entries.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         let now = SystemTime::now();
         for (name, written) in entries {
             if is_cache_file_name(&name, true) {
-                if now.duration_since(written).is_ok_and(|age| age > STALE_PART) {
+                if now
+                    .duration_since(written)
+                    .is_ok_and(|age| age > STALE_PART)
+                {
                     let _ = self.remove_any_regular(&name);
                 }
                 continue;
@@ -232,7 +244,12 @@ mod unix_impl {
             Ok(Self { path, dir })
         }
 
-        fn open_at(&self, name: &str, flags: libc::c_int, mode: libc::mode_t) -> io::Result<std::fs::File> {
+        fn open_at(
+            &self,
+            name: &str,
+            flags: libc::c_int,
+            mode: libc::mode_t,
+        ) -> io::Result<std::fs::File> {
             let name = c(name)?;
             // SAFETY: a valid directory descriptor and a NUL-terminated single-component name
             // (checked by `invalid`); the descriptor is owned by the File.
@@ -275,11 +292,8 @@ mod unix_impl {
         }
 
         pub(super) fn write_new(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
-            let mut file = self.open_at(
-                name,
-                libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
-                0o600,
-            )?;
+            let mut file =
+                self.open_at(name, libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL, 0o600)?;
             file.write_all(bytes)?;
             file.sync_all()
         }
@@ -353,7 +367,10 @@ mod unix_impl {
                     continue;
                 }
                 let used = SystemTime::UNIX_EPOCH
-                    + std::time::Duration::new(stat.st_mtime.max(0) as u64, stat.st_mtime_nsec.clamp(0, 999_999_999) as u32);
+                    + std::time::Duration::new(
+                        stat.st_mtime.max(0) as u64,
+                        stat.st_mtime_nsec.clamp(0, 999_999_999) as u32,
+                    );
                 out.push((name, used));
             }
             Ok(out)
@@ -376,7 +393,9 @@ mod windows_impl {
         use std::os::windows::ffi::OsStringExt;
         use std::os::windows::io::AsRawHandle;
         use windows::Win32::Foundation::HANDLE;
-        use windows::Win32::Storage::FileSystem::{GetFinalPathNameByHandleW, FILE_NAME_NORMALIZED};
+        use windows::Win32::Storage::FileSystem::{
+            GetFinalPathNameByHandleW, FILE_NAME_NORMALIZED,
+        };
         let mut buffer = vec![0u16; 1024];
         // SAFETY: a valid open handle and a buffer of the given length.
         let len = unsafe {
@@ -421,7 +440,11 @@ mod windows_impl {
 
         /// Opens `name` in the folder without following a reparse point, and checks the handle
         /// is a regular file whose final path is in the folder.
-        fn open_in(&self, name: &str, options: &mut std::fs::OpenOptions) -> io::Result<std::fs::File> {
+        fn open_in(
+            &self,
+            name: &str,
+            options: &mut std::fs::OpenOptions,
+        ) -> io::Result<std::fs::File> {
             let file = options
                 .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
                 .open(self.path.join(name))?;
@@ -452,7 +475,10 @@ mod windows_impl {
         }
 
         pub(super) fn write_new(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
-            let mut file = self.open_in(name, std::fs::OpenOptions::new().write(true).create_new(true))?;
+            let mut file = self.open_in(
+                name,
+                std::fs::OpenOptions::new().write(true).create_new(true),
+            )?;
             file.write_all(bytes)?;
             file.sync_all()
         }
@@ -521,7 +547,10 @@ mod tests {
         let (_temp, dir) = fresh();
         let file = name(MODEL, 'a');
         dir.write(&file, b"FAKE sealed", Some(u64::MAX), 0).unwrap();
-        assert_eq!(dir.read(&file).unwrap().as_deref(), Some(&b"FAKE sealed"[..]));
+        assert_eq!(
+            dir.read(&file).unwrap().as_deref(),
+            Some(&b"FAKE sealed"[..])
+        );
         // Nothing temporary is left behind.
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
         dir.remove(&file).unwrap();
@@ -537,7 +566,10 @@ mod tests {
             dir.write(&file, b"FAKE", Some(10), 64).unwrap_err().kind(),
             io::ErrorKind::StorageFull
         );
-        assert_eq!(dir.write(&file, b"FAKE", None, 0).unwrap_err().kind(), io::ErrorKind::StorageFull);
+        assert_eq!(
+            dir.write(&file, b"FAKE", None, 0).unwrap_err().kind(),
+            io::ErrorKind::StorageFull
+        );
         for bad in ["../x.mpc", "x.mpc", "models.json"] {
             assert!(dir.write(bad, b"FAKE", Some(u64::MAX), 0).is_err());
             assert!(dir.read(bad).is_err());
@@ -583,7 +615,10 @@ mod tests {
     #[test]
     fn cleaning_keeps_the_two_most_recently_used_per_model_of_present_models_only() {
         let (_temp, dir) = fresh();
-        let files: Vec<String> = ['a', 'b', 'c'].iter().map(|tag| name(MODEL, *tag)).collect();
+        let files: Vec<String> = ['a', 'b', 'c']
+            .iter()
+            .map(|tag| name(MODEL, *tag))
+            .collect();
         for file in &files {
             dir.write(file, b"FAKE", Some(u64::MAX), 0).unwrap();
             std::thread::sleep(std::time::Duration::from_millis(20));
@@ -611,10 +646,12 @@ mod tests {
     fn removing_a_model_deletes_its_files_only_and_making_room_leaves_one() {
         let (_temp, dir) = fresh();
         for tag in ['a', 'b'] {
-            dir.write(&name(MODEL, tag), b"FAKE", Some(u64::MAX), 0).unwrap();
+            dir.write(&name(MODEL, tag), b"FAKE", Some(u64::MAX), 0)
+                .unwrap();
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        dir.write(&name(OTHER, 'a'), b"FAKE", Some(u64::MAX), 0).unwrap();
+        dir.write(&name(OTHER, 'a'), b"FAKE", Some(u64::MAX), 0)
+            .unwrap();
         dir.make_room(MODEL).unwrap();
         let left: Vec<String> = dir.list().unwrap().into_iter().map(|l| l.name).collect();
         assert!(left.contains(&name(MODEL, 'b')) && !left.contains(&name(MODEL, 'a')));

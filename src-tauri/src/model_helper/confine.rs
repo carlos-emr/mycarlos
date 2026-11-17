@@ -104,9 +104,18 @@ fn close_range(first: i32, last: i32) -> io::Result<()> {
 fn sealed_memfd(fd: i32) -> io::Result<()> {
     let mut stat: libc::stat = unsafe { std::mem::zeroed() };
     // SAFETY: a descriptor number and a valid out-pointer; fcntl only reads its seals.
-    let (found, seals) = unsafe { (libc::fstat(fd, &mut stat), libc::fcntl(fd, libc::F_GET_SEALS)) };
+    let (found, seals) = unsafe {
+        (
+            libc::fstat(fd, &mut stat),
+            libc::fcntl(fd, libc::F_GET_SEALS),
+        )
+    };
     let all = libc::F_SEAL_WRITE | libc::F_SEAL_GROW | libc::F_SEAL_SHRINK | libc::F_SEAL_SEAL;
-    if found == 0 && stat.st_mode & libc::S_IFMT == libc::S_IFREG && seals >= 0 && seals & all == all {
+    if found == 0
+        && stat.st_mode & libc::S_IFMT == libc::S_IFREG
+        && seals >= 0
+        && seals & all == all
+    {
         Ok(())
     } else {
         Err(io::Error::from(io::ErrorKind::InvalidInput))
@@ -248,7 +257,11 @@ fn seccomp(stage: Stage, out_fd: Option<i32>) -> io::Result<()> {
     if stage == Stage::Load {
         writable.extend(out_fd.map(|fd| fd as u64));
     }
-    let to = |fds: &[u64]| fds.iter().map(|fd| when(0, *fd)).collect::<io::Result<Vec<_>>>();
+    let to = |fds: &[u64]| {
+        fds.iter()
+            .map(|fd| when(0, *fd))
+            .collect::<io::Result<Vec<_>>>()
+    };
     let mut rules: Vec<(i64, Vec<SeccompRule>)> = vec![
         (libc::SYS_write, to(&writable)?),
         (libc::SYS_writev, to(&writable)?),
@@ -338,7 +351,9 @@ pub(super) fn before_load(_model: &ModelFile, prefix: Option<&PrefixControl>) ->
         use windows::Win32::Foundation::HANDLE;
         use windows::Win32::Storage::FileSystem::{GetFileType, FILE_TYPE_PIPE};
         // SAFETY: GetFileType only asks about the handle; an invalid one gives FILE_TYPE_UNKNOWN.
-        if unsafe { GetFileType(HANDLE(handle as usize as *mut core::ffi::c_void)) } != FILE_TYPE_PIPE {
+        if unsafe { GetFileType(HANDLE(handle as usize as *mut core::ffi::c_void)) }
+            != FILE_TYPE_PIPE
+        {
             return Err(io::Error::from(io::ErrorKind::InvalidInput));
         }
     }

@@ -213,11 +213,17 @@ mod tests {
                 s
             }
         };
-        let out = std::process::Command::new("icacls").arg(&file).output().unwrap();
+        let out = std::process::Command::new("icacls")
+            .arg(&file)
+            .output()
+            .unwrap();
         let listing = String::from_utf8_lossy(&out.stdout);
         assert!(!listing.contains(&sid), "{listing}");
         // ALL APPLICATION PACKAGES (S-1-15-2-1) must not reach it either.
-        assert!(!listing.contains("S-1-15-2-1") && !listing.contains("APPLICATION PACKAGES"), "{listing}");
+        assert!(
+            !listing.contains("S-1-15-2-1") && !listing.contains("APPLICATION PACKAGES"),
+            "{listing}"
+        );
     }
 
     /// Through the real calls: after `grant_read`, the folder's DACL holds an

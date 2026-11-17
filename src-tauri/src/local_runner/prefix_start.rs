@@ -9,7 +9,9 @@
 //! message is taken: anything after it, or past the bound, means no save.
 
 use super::*;
-use crate::model_helper::{saved_prefix, Control, PrefixControl, PrefixMode, PrefixSource, CONTRACT};
+use crate::model_helper::{
+    saved_prefix, Control, PrefixControl, PrefixMode, PrefixSource, CONTRACT,
+};
 
 /// Whether a start speaks the control line and waits for `ready` (the real helper and its stub
 /// do; the test fakes do not), and which summary prefix it warms.
@@ -114,7 +116,11 @@ pub(super) fn prepare(plan: &ControlPlan) -> std::io::Result<PrefixLink> {
         PrefixMode::Warm => {}
         #[cfg(target_os = "linux")]
         PrefixMode::In => {
-            let message = prefix.saved.as_deref().map(Vec::as_slice).unwrap_or_default();
+            let message = prefix
+                .saved
+                .as_deref()
+                .map(Vec::as_slice)
+                .unwrap_or_default();
             link.child_in = Some(sealed_copy(message)?);
         }
         #[cfg(target_os = "linux")]
@@ -163,7 +169,14 @@ fn sealed_copy(message: &[u8]) -> std::io::Result<std::os::fd::OwnedFd> {
     file.rewind()?;
     let all = libc::F_SEAL_WRITE | libc::F_SEAL_GROW | libc::F_SEAL_SHRINK | libc::F_SEAL_SEAL;
     // SAFETY: a valid memfd made with sealing allowed.
-    if unsafe { libc::fcntl(std::os::fd::AsRawFd::as_raw_fd(&file), libc::F_ADD_SEALS, all) } != 0 {
+    if unsafe {
+        libc::fcntl(
+            std::os::fd::AsRawFd::as_raw_fd(&file),
+            libc::F_ADD_SEALS,
+            all,
+        )
+    } != 0
+    {
         return Err(std::io::Error::last_os_error());
     }
     Ok(OwnedFd::from(file))
@@ -300,12 +313,18 @@ mod tests {
         assert_eq!(read_one_message(boxed(whole.clone())), Some(message));
         // Nothing (a save abandoned), a short message, trailing bytes, a zero or huge length.
         assert_eq!(read_one_message(boxed(Vec::new())), None);
-        assert_eq!(read_one_message(boxed(whole[..whole.len() - 1].to_vec())), None);
+        assert_eq!(
+            read_one_message(boxed(whole[..whole.len() - 1].to_vec())),
+            None
+        );
         let mut longer = whole.clone();
         longer.push(0);
         assert_eq!(read_one_message(boxed(longer)), None);
         assert_eq!(read_one_message(boxed(0u64.to_le_bytes().to_vec())), None);
-        assert_eq!(read_one_message(boxed(u64::MAX.to_le_bytes().to_vec())), None);
+        assert_eq!(
+            read_one_message(boxed(u64::MAX.to_le_bytes().to_vec())),
+            None
+        );
     }
 
     #[test]
@@ -320,15 +339,24 @@ mod tests {
             }),
         };
         let read = |line: String| serde_json::from_str::<Control>(&line).unwrap();
-        assert_eq!(read(control_line(&ControlPlan::default(), Some(7))).prefix, None);
-        let warm = read(control_line(&plan(false, false), Some(7))).prefix.unwrap();
+        assert_eq!(
+            read(control_line(&ControlPlan::default(), Some(7))).prefix,
+            None
+        );
+        let warm = read(control_line(&plan(false, false), Some(7)))
+            .prefix
+            .unwrap();
         assert_eq!((warm.mode, warm.handle), (PrefixMode::Warm, None));
-        let into = read(control_line(&plan(true, false), Some(7))).prefix.unwrap();
+        let into = read(control_line(&plan(true, false), Some(7)))
+            .prefix
+            .unwrap();
         assert_eq!((into.mode, into.handle), (PrefixMode::In, Some(7)));
         let out = read(control_line(&plan(false, true), None)).prefix.unwrap();
         assert_eq!((out.mode, out.handle), (PrefixMode::Out, None));
         // No document words, ever: only the locale and the cap.
-        assert!(control_line(&plan(true, false), None).len() < crate::model_helper::MAX_CONTROL_BYTES);
+        assert!(
+            control_line(&plan(true, false), None).len() < crate::model_helper::MAX_CONTROL_BYTES
+        );
     }
 
     #[cfg(target_os = "linux")]
@@ -339,7 +367,10 @@ mod tests {
         let file = std::fs::File::from(fd);
         assert!(crate::model_runtime::sealed(&file));
         // SAFETY: lseek on a valid descriptor only reads its offset.
-        assert_eq!(unsafe { libc::lseek(file.as_raw_fd(), 0, libc::SEEK_CUR) }, 0);
+        assert_eq!(
+            unsafe { libc::lseek(file.as_raw_fd(), 0, libc::SEEK_CUR) },
+            0
+        );
         let mut bytes = Vec::new();
         (&file).read_to_end(&mut bytes).unwrap();
         assert_eq!(bytes, b"FAKE saved prefix");
