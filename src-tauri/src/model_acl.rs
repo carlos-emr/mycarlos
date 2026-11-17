@@ -114,9 +114,111 @@ pub(crate) fn grant_read(dir: &Path, container: &str) -> bool {
     }
 }
 
+/// Makes `dir` private to the current user: a protected DACL (nothing inherited from its
+/// parent) with one entry, full access for the user, that its files inherit. For
+/// `models/prefix-cache` (design C5): saved prefix files must never get the AppContainer's read
+/// entry that `grant_read` puts on `models/`, even when that runs again, so the helper can never
+/// open one by path. `false` when it could not be set: the cache is then not used.
+pub(crate) fn protect_private(dir: &Path) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Security::{
+        GetTokenInformation, TokenUser, PROTECTED_DACL_SECURITY_INFORMATION, TOKEN_QUERY,
+        TOKEN_USER,
+    };
+    use windows::Win32::Storage::FileSystem::FILE_ALL_ACCESS;
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    let wide_path: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: the token handle is closed below; the TOKEN_USER buffer outlives every use of the
+    // SID inside it; the new ACL is freed by its guard.
+    unsafe {
+        let mut token = HANDLE::default();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
+            return false;
+        }
+        let mut needed = 0u32;
+        let _ = GetTokenInformation(token, TokenUser, None, 0, &mut needed);
+        // u64 storage keeps the TOKEN_USER struct aligned.
+        let mut buffer = vec![0u64; (needed as usize).div_ceil(8).max(1)];
+        let got = GetTokenInformation(
+            token,
+            TokenUser,
+            Some(buffer.as_mut_ptr().cast()),
+            needed,
+            &mut needed,
+        );
+        let _ = CloseHandle(token);
+        if got.is_err() {
+            return false;
+        }
+        let user = &*(buffer.as_ptr() as *const TOKEN_USER);
+        let access = EXPLICIT_ACCESS_W {
+            grfAccessPermissions: FILE_ALL_ACCESS.0,
+            grfAccessMode: GRANT_ACCESS,
+            grfInheritance: SUB_CONTAINERS_AND_OBJECTS_INHERIT,
+            Trustee: TRUSTEE_W {
+                pMultipleTrustee: std::ptr::null_mut(),
+                MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
+                TrusteeForm: TRUSTEE_IS_SID,
+                TrusteeType: TRUSTEE_IS_UNKNOWN,
+                ptstrName: PWSTR(user.User.Sid.0 as *mut u16),
+            },
+        };
+        let mut new_acl: *mut ACL = std::ptr::null_mut();
+        if SetEntriesInAclW(Some(&[access]), None, &mut new_acl) != ERROR_SUCCESS {
+            return false;
+        }
+        let _new_acl = Local(new_acl.cast());
+        SetNamedSecurityInfoW(
+            PCWSTR(wide_path.as_ptr()),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            None,
+            None,
+            Some(new_acl),
+            None,
+        ) == ERROR_SUCCESS
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A protected private folder inside `models/`: after `grant_read` runs on `models/` again,
+    /// a file in it still lists no entry for the AppContainer's SID (design C5, test T10).
+    #[test]
+    fn the_prefix_cache_folder_inherits_no_entry_for_the_helper_container() {
+        let dir = tempfile::tempdir().unwrap();
+        let models = dir.path().join("models");
+        std::fs::create_dir(&models).unwrap();
+        assert!(grant_read(&models, APP_CONTAINER));
+        let private = models.join("prefix-cache");
+        std::fs::create_dir(&private).unwrap();
+        assert!(protect_private(&private));
+        assert!(grant_read(&models, APP_CONTAINER));
+        let file = private.join("file.mpc");
+        std::fs::write(&file, b"x").unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"x");
+        let sid = {
+            let wide: Vec<u16> = APP_CONTAINER.encode_utf16().chain([0]).collect();
+            // SAFETY: valid NUL-terminated name; freed below.
+            unsafe {
+                let sid = DeriveAppContainerSidFromAppContainerName(PCWSTR(wide.as_ptr())).unwrap();
+                let mut text = PWSTR::null();
+                windows::Win32::Security::Authorization::ConvertSidToStringSidW(sid, &mut text)
+                    .unwrap();
+                let s = text.to_string().unwrap();
+                let _ = LocalFree(Some(HLOCAL(text.0.cast())));
+                FreeSid(sid);
+                s
+            }
+        };
+        let out = std::process::Command::new("icacls").arg(&file).output().unwrap();
+        let listing = String::from_utf8_lossy(&out.stdout);
+        assert!(!listing.contains(&sid), "{listing}");
+        // ALL APPLICATION PACKAGES (S-1-15-2-1) must not reach it either.
+        assert!(!listing.contains("S-1-15-2-1") && !listing.contains("APPLICATION PACKAGES"), "{listing}");
+    }
 
     /// Through the real calls: after `grant_read`, the folder's DACL holds an
     /// ACE for the AppContainer's SID that its files inherit, and the owner's

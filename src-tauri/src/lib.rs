@@ -41,6 +41,8 @@ mod summary_contract;
 mod model_download;
 mod model_helper;
 mod model_runtime;
+#[cfg(any(target_os = "linux", windows))]
+mod prefix_cache_files;
 mod notice_key;
 #[cfg(windows)]
 mod notice_store_windows;
