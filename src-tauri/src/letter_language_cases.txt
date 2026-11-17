@@ -50,6 +50,9 @@ en|Hx: HTN, DM2, CAD. Meds: ASA, BB, ACEI, statin. NKDA.
 en|Rx: ASA 81 mg PO OD. Rx: metoprolol 25 mg PO HS.
 no|TOMAR 1 COMPRIMIDO CADA 8 HORAS.
 no|Tomar 1 comprimido cada 8 horas. Volver en dos semanas.
+no|1 CP MATIN SOIR. SOS. RDV 1 MES. ASA 100 MG.
+no|TAB 1 AM 1 PM. DOLOR SOS. CITA 2 MES. ASA 100 MG. IECA 5 MG.
+no|1 TAB NOCHE. ASA 100 MG. DOLOR SOS. CITA 1 MES. IECA. AINE
 # Known limits (stated in letter_language.rs, not decided as marked; kept here so a change is seen):
 # accepted, should be refused: Cher confrère, merci de votre envoi. Le patient a été examiné ce jour. Résultats normaux. Suivi dans trois mois. Please call the clinic with any questions about this letter. Thank you for your help. The clinic is open daily.
 # refused, is English: Doctor test cancer mother sugar muscle asthma

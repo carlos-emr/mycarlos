@@ -26,7 +26,7 @@
 //!    word with a non-ASCII letter (names are capitalised and do not count). English with at least
 //!    2 different hits and twice the rival votes.
 //! 4. A short line (under 40 words) of capitalised abbreviations and drug names, with no other
-//!    language in it, is English shorthand. A word or two in all: English unless another language
+//!    language in it and an English shorthand marker (PO, BID, PRN, Rx, c/o …), is English. A word or two in all: English unless another language
 //!    shows and no common word does.
 //!
 //! One decision per letter, over all its pages. Known limits (stated, not fixed): a letter in
@@ -59,8 +59,35 @@ const DRUG_ENDINGS: &[&str] = &[
     "profen", "proxen", "ophen",
 ];
 
-/// Other languages' function words: they break the tie in the middle band only (none of these
-/// languages is summarised yet). No word here is
+/// English clinical shorthand: a line of capitalised abbreviations counts as English only when it
+/// carries one of these (as a whole token, case as written), or "c/o" or "f/u". Other languages
+/// write their own shorthand in capitals too ("1 CP MATIN SOIR", "DOLOR SOS").
+const SHORTHAND_MARKERS: &[&str] = &[
+    "PO", "BID", "TID", "QID", "PRN", "HS", "QHS", "OD", "QD", "QAM", "QPM", "Rx", "Hx", "Dx", "Sx",
+    "Tx", "SOB", "NKDA",
+];
+
+/// Whether `page` carries an English shorthand marker (see [`SHORTHAND_MARKERS`]).
+fn has_shorthand_marker(page: &str) -> bool {
+    if page
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .any(|token| SHORTHAND_MARKERS.contains(&token))
+    {
+        return true;
+    }
+    let lower = page.to_lowercase();
+    ["c/o", "f/u"].iter().any(|marker| {
+        lower.match_indices(marker).any(|(at, _)| {
+            let before = lower[..at].chars().next_back();
+            let after = lower[at + marker.len()..].chars().next();
+            !before.is_some_and(|c| c.is_ascii_alphabetic())
+                && !after.is_some_and(|c| c.is_ascii_alphabetic())
+        })
+    })
+}
+
+/// Other languages' function words: their votes break the tie in the middle band and can veto the
+/// high band, and they are never English hits (none of these languages is summarised yet). No word here is
 /// also an ordinary English word (checked against the common-English list zxcvbn ships, top 20,000,
 /// and by hand: plus, pour, favor, die, word, care, par, pas, con, pro, van, pan were removed).
 const RIVALS: &[&[&str]] = &[
@@ -70,13 +97,14 @@ const RIVALS: &[&[&str]] = &[
         "encore", "depuis", "suivi", "rien", "les", "des", "est", "avec", "sur", "dans", "une",
         "aux", "vous", "votre", "vos", "lorsque", "veuillez", "sera", "ont", "doit", "être", "que",
         "qui", "mais", "nous", "sont", "cette", "ces", "leur", "médecin", "comprimé", "jour",
-        "fois", "semaines", "rendez",
+        "fois", "semaines", "rendez", "matin", "soir", "repas", "apres",
     ],
     // Spanish
     &[
         "resultados", "normales", "tres", "meses", "cada", "horas", "tomar", "veces", "sin", "hoy",
         "bien", "años", "los", "las", "del", "para", "una", "por", "usted", "cuando", "será",
         "debe", "que", "pero", "como", "este", "esta", "días", "semanas", "médico", "también",
+        "mes", "noche", "dolor", "cita",
     ],
     // Portuguese
     &[
@@ -183,11 +211,13 @@ pub(crate) fn english_enough<'a>(pages: impl IntoIterator<Item = &'a str>) -> bo
     let (mut words, mut hits, mut accented) = (0usize, 0usize, 0usize);
     // Every counted word that is not a hit is a short capitalised abbreviation (SOB, BID, ASA).
     let mut abbreviations_only = true;
+    let mut shorthand_marker = false;
     let mut seen: HashMap<String, bool> = HashMap::new();
     let mut rivals = vec![0usize; RIVALS.len()];
     for page in pages {
         // Composed form: a letter and its accent are one character, so a word is not split there.
         let page: String = page.nfc().collect();
+        shorthand_marker = shorthand_marker || has_shorthand_marker(&page);
         for c in page.chars() {
             if c.is_alphabetic() {
                 letters += 1;
@@ -249,9 +279,9 @@ pub(crate) fn english_enough<'a>(pages: impl IntoIterator<Item = &'a str>) -> bo
     if share >= ENGLISH_SHARE && distinct_hits >= 2 && hits >= 2 * rival {
         return true;
     }
-    // A short line of abbreviations and drug names with no other language in it ("Pt c/o SOB.
-    // Rx: ASA 81 mg PO OD, metoprolol 25 mg BID") is English shorthand.
-    if words < PROSE_WORDS && rival == 0 && abbreviations_only {
+    // A short line of abbreviations and drug names with no other language in it and an English
+    // shorthand marker ("Pt c/o SOB. Rx: ASA 81 mg PO OD, metoprolol 25 mg BID") is English.
+    if words < PROSE_WORDS && rival == 0 && abbreviations_only && shorthand_marker {
         return true;
     }
     if share <= OTHER_SHARE {
@@ -323,7 +353,7 @@ mod tests {
             assert_eq!(english_enough(pages.iter().copied()), want == "en", "{line}");
             checked += 1;
         }
-        assert!(checked >= 50, "{checked}");
+        assert!(checked >= 53, "{checked}");
     }
 
     /// zxcvbn's lists answer as expected: common English words are found, other languages' words
