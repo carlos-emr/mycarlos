@@ -1011,5 +1011,6 @@
   "personDetails.notSaved",
   "ai.summaryTooLarge",
   "ai.summary.notEnglish",
+  "ai.summary.englishUnconfirmed",
   "ai.summary.englishOnly"
 ]

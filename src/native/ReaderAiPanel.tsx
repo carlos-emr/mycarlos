@@ -54,12 +54,15 @@ const OWN_WORDS = {
   aiBusy: "ai.error.busy",
   aiSummaryTooLarge: "ai.summaryTooLarge",
   aiLetterNotEnglish: "ai.summary.notEnglish",
+  aiLetterUnconfirmed: "ai.summary.englishUnconfirmed",
 } as const satisfies Record<string, MessageKey>;
 
 /** The first release summarises letters written in English, in English, for
  * every app language (Ben, 17 Nov 2026): the safety steps and the graded
  * evaluation cover English summaries of English letters. A letter in another
- * language is refused natively before the model starts (`aiLetterNotEnglish`). */
+ * language is refused natively before the model starts (`aiLetterNotEnglish`), and one whose
+ * words cannot show it is English (results or shorthand only) with its own words
+ * (`aiLetterUnconfirmed`). */
 const SUMMARY_LANG = "en";
 
 /** The AI helper's panel in the reader: a plain-words summary of the

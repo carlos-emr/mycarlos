@@ -121,16 +121,18 @@ pub(crate) struct SummarizeRequest {
 /// The first release's scope, applied natively before the model starts (Ben, 17 Nov 2026): the
 /// summary is written in English whatever language the request names (M2's safety steps run on
 /// English summaries only, so no caller can ask for another one and skip them), and only a
-/// letter written in English is summarised (`letter_language`). `NotEnglish` otherwise; a request
+/// letter written in English is summarised (`letter_language`). `NotEnglish` for another language,
+/// `EnglishUnconfirmed` when nothing shows it is English; a request
 /// over [`check_summary`]'s limits is `Failed` before any word of it is read.
 pub(crate) fn summary_in_scope(request: &mut SummarizeRequest) -> Result<(), AiError> {
     request.lang = "en".to_owned();
     // The size limits first, so an oversize request is refused before its words are read.
     check_summary(request)?;
-    if crate::letter_language::english_enough(request.pages.iter().map(|page| page.text.as_str())) {
-        Ok(())
-    } else {
-        Err(AiError::NotEnglish)
+    use crate::letter_language::{letter_language, LetterLanguage};
+    match letter_language(request.pages.iter().map(|page| page.text.as_str())) {
+        LetterLanguage::English => Ok(()),
+        LetterLanguage::Other => Err(AiError::NotEnglish),
+        LetterLanguage::Unconfirmed => Err(AiError::EnglishUnconfirmed),
     }
 }
 
@@ -357,9 +359,12 @@ pub(crate) enum AiError {
     Storage,
     /// The complete postprocessed summary cannot fit its saved-answer budget.
     SummaryTooLarge,
-    /// The letter is not in English: the first release summarises English letters only
+    /// The letter is in another language: the first release summarises English letters only
     /// (`letter_language`). Refused before the model starts.
     NotEnglish,
+    /// The letter's words cannot show it is English (results, an address or shorthand only):
+    /// refused before the model starts, with its own message.
+    EnglishUnconfirmed,
     /// The vault locked, or the reader left: nothing to show.
     Cancelled,
     /// Anything else: the helper could not start, answer, or answer in time, or the request
@@ -377,6 +382,7 @@ impl AiError {
             Self::Storage => "aiStorage",
             Self::SummaryTooLarge => "aiSummaryTooLarge",
             Self::NotEnglish => "aiLetterNotEnglish",
+            Self::EnglishUnconfirmed => "aiLetterUnconfirmed",
             Self::Cancelled => "aiCancelled",
             Self::Failed => "aiFailed",
         }
@@ -767,6 +773,18 @@ mod tests {
         );
         assert_eq!(summary_in_scope(&mut french), Err(AiError::NotEnglish));
         assert_eq!(AiError::NotEnglish.code(), "aiLetterNotEnglish");
+        // Results only: nothing says another language, nothing shows English either.
+        let mut results = summary(
+            vec![page(
+                "Glucose 5.4 mmol/L. LDL 2.1. HDL 1.3. A1C 6.8%. TSH 2.1. ALT 22. AST 25.",
+            )],
+            "en",
+        );
+        assert_eq!(
+            summary_in_scope(&mut results),
+            Err(AiError::EnglishUnconfirmed)
+        );
+        assert_eq!(AiError::EnglishUnconfirmed.code(), "aiLetterUnconfirmed");
         // Over the size limit: refused as a bad request before the language check reads it.
         let mut oversize = summary(vec![page(&"French words. ".repeat(MAX_PAGE_BYTES))], "en");
         assert_eq!(summary_in_scope(&mut oversize), Err(AiError::Failed));
@@ -1605,7 +1623,8 @@ pub mod engine_testing {
     /// written in English only (`letter_language`), decided on the pages as sent. The evaluation
     /// records it beside each document's own language, so reports can show the in-scope letters.
     pub fn letter_is_english(pages: &[(u32, &str)]) -> bool {
-        crate::letter_language::english_enough(pages.iter().map(|(_, text)| *text))
+        crate::letter_language::letter_language(pages.iter().map(|(_, text)| *text))
+            == crate::letter_language::LetterLanguage::English
     }
 
     /// What a summary is made under in this build, for telling measurements apart: the system

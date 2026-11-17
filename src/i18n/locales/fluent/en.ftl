@@ -1924,6 +1924,7 @@ ai-summary-pagesMissing = Some pages could not be read in full, so this summary 
 ai-summary-noSource = No source found
 
 ai-summary-notEnglish = Summaries are available for letters written in English for now. This letter seems to be in another language.
+ai-summary-englishUnconfirmed = Summaries are available for letters written in English for now. This letter does not have enough English text to check, for example if it has only results or abbreviations.
 
 ai-summary-englishOnly = Summaries are written in English for now.
 

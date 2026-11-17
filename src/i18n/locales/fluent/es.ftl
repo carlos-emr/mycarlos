@@ -1961,6 +1961,7 @@ ai-summary-pagesMissing = Algunas páginas no se pudieron leer completas, así q
 ai-summary-noSource = No se encontró la fuente
 
 ai-summary-notEnglish = Por ahora, los resúmenes solo están disponibles para cartas escritas en inglés. Esta carta parece estar en otro idioma.
+ai-summary-englishUnconfirmed = Por ahora, los resúmenes solo están disponibles para cartas escritas en inglés. Esta carta no tiene suficiente texto en inglés para comprobarlo, por ejemplo si solo contiene resultados o abreviaturas.
 
 ai-summary-englishOnly = Por ahora, los resúmenes se escriben en inglés.
 

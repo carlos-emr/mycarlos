@@ -1012,6 +1012,7 @@ export const MESSAGE_KEYS = [
   "personDetails.notSaved",
   "ai.summaryTooLarge",
   "ai.summary.notEnglish",
+  "ai.summary.englishUnconfirmed",
   "ai.summary.englishOnly",
 ] as const;
 
@@ -2222,6 +2223,7 @@ const FLUENT_IDS_BY_KEY = {
   "personDetails.notSaved": "personDetails-notSaved",
   "ai.summaryTooLarge": "ai-summaryTooLarge",
   "ai.summary.notEnglish": "ai-summary-notEnglish",
+  "ai.summary.englishUnconfirmed": "ai-summary-englishUnconfirmed",
   "ai.summary.englishOnly": "ai-summary-englishOnly",
 } as const satisfies Record<MessageKey, string>;
 export const fluentId = (key: MessageKey) => FLUENT_IDS_BY_KEY[key];
@@ -3349,6 +3351,7 @@ export interface MessageArgsByKey {
   "personDetails.notSaved": undefined;
   "ai.summaryTooLarge": undefined;
   "ai.summary.notEnglish": undefined;
+  "ai.summary.englishUnconfirmed": undefined;
   "ai.summary.englishOnly": undefined;
 }
 

@@ -2398,6 +2398,7 @@ fn ai_error(error: model_runtime::AiError) -> PublicError {
         AiError::Storage => "ai.error.storage",
         AiError::SummaryTooLarge => "ai.summaryTooLarge",
         AiError::NotEnglish => "ai.summary.notEnglish",
+        AiError::EnglishUnconfirmed => "ai.summary.englishUnconfirmed",
         AiError::Cancelled | AiError::Failed => "ai.failed",
     };
     PublicError {
@@ -6084,6 +6085,11 @@ mod tests {
             (
                 AiError::NotEnglish,
                 "aiLetterNotEnglish",
+                "letters written in English",
+            ),
+            (
+                AiError::EnglishUnconfirmed,
+                "aiLetterUnconfirmed",
                 "letters written in English",
             ),
             (AiError::Cancelled, "aiCancelled", "could not finish"),

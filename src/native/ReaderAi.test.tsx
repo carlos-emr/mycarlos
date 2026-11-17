@@ -1041,6 +1041,17 @@ describe("the reader's AI helper", () => {
     );
   });
 
+  it("says when a letter's words cannot show it is English, before the model runs", async () => {
+    renderReader(refusingModel("aiLetterUnconfirmed", "ai.failed"));
+    await firstPage();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Summary" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Summaries are available for letters written in English for now. This letter does not have enough English text to check, for example if it has only results or abbreviations.",
+    );
+  });
+
   it("writes the summary in English whatever the app language, and says so", async () => {
     const model = fakeLocalModel();
     renderReader(model);

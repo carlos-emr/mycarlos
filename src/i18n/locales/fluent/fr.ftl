@@ -1961,6 +1961,7 @@ ai-summary-pagesMissing = Certaines pages n’ont pas pu être lues en entier ; 
 ai-summary-noSource = Source introuvable
 
 ai-summary-notEnglish = Pour l’instant, les résumés ne sont disponibles que pour les lettres rédigées en anglais. Cette lettre semble être dans une autre langue.
+ai-summary-englishUnconfirmed = Pour l’instant, les résumés ne sont disponibles que pour les lettres rédigées en anglais. Cette lettre ne contient pas assez de texte en anglais pour le vérifier, par exemple si elle ne comporte que des résultats ou des abréviations.
 
 ai-summary-englishOnly = Pour l’instant, les résumés sont rédigés en anglais.
 

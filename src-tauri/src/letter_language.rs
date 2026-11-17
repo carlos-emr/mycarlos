@@ -18,27 +18,39 @@
 //! (merci, vous, nicht, usted, para), which never hit because they are on a rival list.
 //!
 //! 1. Script: when under 80 % of the letters are Latin script, not English.
-//! 2. Words of 3 to 22 letters, drug names (endings -pril, -olol, -statin …) left out. English only
-//!    on English word evidence: more than 25 % of them common-English hits, at least 2 different
-//!    hits, and twice the votes of any other language (its function words in `RIVALS`, and lowercase
-//!    words with a non-ASCII letter). On the seen documents the lowest English share is 0.56 and the
-//!    highest other one 0.22.
-//! 3. Shorthand ("Pt c/o SOB. Rx: ASA 81 mg PO OD"), a table of results or a word or two is never
-//!    English on its own: other languages write the same shorthand (Dx, Rx, PO, OD, TA, ECG). The
-//!    decision is per letter, so such a page inside an English letter counts with its prose.
+//! 2. Words of 3 to 22 letters, drug names (endings -pril, -olol, -statin …) and the evaluation's
+//!    "FAKE" marker left out. English only on English word evidence: more than 30 % of them
+//!    common-English hits, at least 2 different hits, and 4 times the votes of any other language
+//!    (its function words in `RIVALS`, and lowercase words with a non-ASCII letter). On the seen
+//!    letters English is at 0.56 or more with at least 15 hits per vote; other languages at 0.22 or
+//!    less with at most 0.83.
+//! 3. Every page of 40 counted words or more must pass on its own, and the whole letter must pass.
+//!    So an English fax cover or confidentiality notice cannot carry a page in another language;
+//!    a short page (a few lines of results, an address) rides with the letter.
+//! 4. Shorthand ("Pt c/o SOB. Rx: ASA 81 mg PO OD"), a table of results or a word or two is never
+//!    English on its own: other languages write the same shorthand (Dx, Rx, PO, OD, TA, ECG).
+//! 5. A refusal says why (`LetterLanguage`): another language (its script, or 2 or more of its
+//!    votes in the part that failed), or English could not be confirmed (no such evidence).
 //!
-//! One decision per letter, over all its pages. Known limits (stated, not fixed): a letter in
-//! another language with a long English footer can be accepted (the whole-letter vote); English
-//! made only of words on the password and name lists ("Doctor test cancer mother") is refused.
+//! Known limits (stated, not fixed): a page in another language whose long English notice is on
+//! the SAME page can still be accepted (pages are the unit, not paragraphs); English made only of
+//! words on the password and name lists ("Doctor test cancer mother") is refused, as is a letter of
+//! results or shorthand only (refused as "could not confirm English").
 //! Measured on the seen evaluation sets (all 30 and messy 8, FAKE) and every case of the
 //! independent reviews (`letter_language_cases.txt`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use unicode_normalization::UnicodeNormalization;
 
-/// The share of common-English words a letter must have more than to be English (with 2 different
-/// hits and twice the rival votes).
-const OTHER_SHARE: f64 = 0.25;
+/// The share of common-English words a letter (and each long page) must have more than to be
+/// English. On the seen letters English starts at 0.56 and other languages end at 0.22.
+const SHARE_LINE: f64 = 0.30;
+/// An English letter needs this many common-English hits for every vote of another language. On
+/// the seen letters English has at least 15 per vote and other languages at most 0.83.
+const RIVAL_FACTOR: usize = 4;
+/// A page with at least this many counted words must pass on its own: an English cover sheet or
+/// confidentiality notice cannot carry a page in another language.
+const LONG_PAGE_WORDS: usize = 40;
 /// At most this many different words are looked up (a 1 MiB letter stays fast; the first part
 /// of a letter tells its language).
 const MAX_DISTINCT: usize = 3_000;
@@ -270,8 +282,8 @@ const RIVALS: &[&[&str]] = &[
     &["který", "není", "jsou", "nebo", "také", "lékař"],
     // Malay and Indonesian
     &[
-        "dan", "yang", "untuk", "dengan", "tidak", "ini", "itu", "ada", "akan", "dari", "pada",
-        "saya",
+        "dan", "yang", "pasien", "dosis", "untuk", "dengan", "tidak", "ini", "itu", "ada", "akan",
+        "dari", "pada", "saya",
     ],
     // Tagalog
     &[
@@ -312,66 +324,162 @@ fn common_english(word: &str) -> bool {
     }
 }
 
-/// Whether the letter whose pages are `pages` is in English (see the module docs).
+/// What the check found: an English letter, a letter in another language, or a letter whose words
+/// cannot show it is English (a page of results, an address, shorthand only). The two refusals
+/// let the patient's message say which.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LetterLanguage {
+    English,
+    Other,
+    Unconfirmed,
+}
+
+/// The counts of one page, or of a whole letter.
+#[derive(Default)]
+struct Tally {
+    letters: usize,
+    latin: usize,
+    words: usize,
+    hits: usize,
+    accented: usize,
+    rivals: Vec<usize>,
+    distinct: HashSet<String>,
+}
+
+impl Tally {
+    fn add(&mut self, page: &Tally) {
+        self.letters += page.letters;
+        self.latin += page.latin;
+        self.words += page.words;
+        self.hits += page.hits;
+        self.accented += page.accented;
+        self.rivals.resize(RIVALS.len(), 0);
+        for (sum, votes) in self.rivals.iter_mut().zip(&page.rivals) {
+            *sum += votes;
+        }
+        self.distinct.extend(page.distinct.iter().cloned());
+    }
+
+    /// The strongest other language's votes (its listed words, or lowercase accented words).
+    fn rival(&self) -> usize {
+        self.rivals
+            .iter()
+            .copied()
+            .max()
+            .unwrap_or(0)
+            .max(self.accented)
+    }
+
+    fn latin_script(&self) -> bool {
+        self.letters == 0 || self.latin * 5 >= self.letters * 4
+    }
+
+    /// English only on English word evidence: a share of common-English words over the line, at
+    /// least 2 different ones, and [`RIVAL_FACTOR`] times the other languages' votes.
+    fn english(&self) -> bool {
+        self.latin_script()
+            && self.words > 0
+            && self.hits as f64 / self.words as f64 > SHARE_LINE
+            && self.distinct.len() >= 2
+            && self.hits >= RIVAL_FACTOR * self.rival()
+    }
+
+    /// Why it is not English: another language shows (its script, or 2 or more of its votes), or
+    /// nothing shows it is English.
+    fn refusal(&self) -> LetterLanguage {
+        if !self.latin_script() || self.rival() >= 2 {
+            LetterLanguage::Other
+        } else {
+            LetterLanguage::Unconfirmed
+        }
+    }
+}
+
+/// Whether the letter whose pages are `pages` is in English (see the module docs). Tests only: the
+/// app and the harness read [`letter_language`], which also says why a letter is refused.
+#[cfg(test)]
 pub(crate) fn english_enough<'a>(pages: impl IntoIterator<Item = &'a str>) -> bool {
-    let (mut letters, mut latin) = (0usize, 0usize);
-    let (mut words, mut hits, mut accented) = (0usize, 0usize, 0usize);
+    letter_language(pages) == LetterLanguage::English
+}
+
+/// The letter's language as the check finds it (see the module docs): each page of at least
+/// [`LONG_PAGE_WORDS`] counted words must be English on its own, and the whole letter must be.
+pub(crate) fn letter_language<'a>(pages: impl IntoIterator<Item = &'a str>) -> LetterLanguage {
     let mut seen: HashMap<String, bool> = HashMap::new();
-    let mut rivals = vec![0usize; RIVALS.len()];
+    let mut letter = Tally::default();
+    let mut failed_page: Option<LetterLanguage> = None;
     for page in pages {
-        // Composed form: a letter and its accent are one character, so a word is not split there.
-        let page: String = page.nfc().collect();
-        for c in page.chars().filter(|c| c.is_alphabetic()) {
-            letters += 1;
-            latin += usize::from(is_latin(c));
+        let tally = page_tally(page, &mut seen);
+        if failed_page.is_none() && tally.words >= LONG_PAGE_WORDS && !tally.english() {
+            failed_page = Some(tally.refusal());
         }
-        for raw in page
-            .split(|c: char| !c.is_alphabetic())
-            .filter(|w| !w.is_empty())
-        {
-            if raw.chars().next().is_some_and(char::is_lowercase) && !raw.is_ascii() {
-                accented += 1;
+        letter.add(&tally);
+    }
+    if let Some(refusal) = failed_page {
+        return refusal;
+    }
+    if letter.english() {
+        LetterLanguage::English
+    } else {
+        letter.refusal()
+    }
+}
+
+/// One page's counts. `seen` keeps each word's lookup for the whole letter (at most
+/// [`MAX_DISTINCT`] words are looked up).
+fn page_tally(page: &str, seen: &mut HashMap<String, bool>) -> Tally {
+    let mut tally = Tally {
+        rivals: vec![0; RIVALS.len()],
+        ..Tally::default()
+    };
+    // Composed form: a letter and its accent are one character, so a word is not split there.
+    let page: String = page.nfc().collect();
+    for c in page.chars().filter(|c| c.is_alphabetic()) {
+        tally.letters += 1;
+        tally.latin += usize::from(is_latin(c));
+    }
+    for raw in page
+        .split(|c: char| !c.is_alphabetic())
+        .filter(|w| !w.is_empty())
+    {
+        if raw.chars().next().is_some_and(char::is_lowercase) && !raw.is_ascii() {
+            tally.accented += 1;
+        }
+        let length = raw.chars().count();
+        if length < 3 {
+            continue;
+        }
+        let word = raw.to_lowercase();
+        let drug = DRUG_ENDINGS.iter().any(|ending| {
+            word.ends_with(ending)
+                && (length >= ending.len() + 2 || (length == ending.len() && length >= 5))
+        });
+        // "FAKE" marks the evaluation's synthetic letters; it says nothing about the language.
+        if word == "fake" || length > MAX_WORD_CHARS || drug {
+            continue;
+        }
+        let known = match seen.get(&word) {
+            Some(known) => *known,
+            None if seen.len() < MAX_DISTINCT => {
+                // A word another language uses too (vous, merci, die) is never an English hit.
+                let rival_word = RIVALS.iter().any(|list| list.contains(&word.as_str()));
+                let known = !rival_word && common_english(&word);
+                seen.insert(word.clone(), known);
+                known
             }
-            let length = raw.chars().count();
-            if length < 3 {
-                continue;
-            }
-            let word = raw.to_lowercase();
-            let drug = DRUG_ENDINGS.iter().any(|ending| {
-                word.ends_with(ending)
-                    && (length >= ending.len() + 2 || (length == ending.len() && length >= 5))
-            });
-            if length > MAX_WORD_CHARS || drug {
-                continue;
-            }
-            let known = match seen.get(&word) {
-                Some(known) => *known,
-                None if seen.len() < MAX_DISTINCT => {
-                    // A word another language uses too (vous, merci, die) is never an English hit.
-                    let rival_word = RIVALS.iter().any(|list| list.contains(&word.as_str()));
-                    let known = !rival_word && common_english(&word);
-                    seen.insert(word.clone(), known);
-                    known
-                }
-                // Past the cap a new word is not looked up and counts neither way, nor as a vote.
-                None => continue,
-            };
-            for (at, list) in RIVALS.iter().enumerate() {
-                rivals[at] += usize::from(list.contains(&word.as_str()));
-            }
-            words += 1;
-            hits += usize::from(known);
+            // Past the cap a new word is not looked up and counts neither way, nor as a vote.
+            None => continue,
+        };
+        for (at, list) in RIVALS.iter().enumerate() {
+            tally.rivals[at] += usize::from(list.contains(&word.as_str()));
+        }
+        tally.words += 1;
+        if known {
+            tally.hits += 1;
+            tally.distinct.insert(word);
         }
     }
-    if letters > 0 && latin * 5 < letters * 4 {
-        return false;
-    }
-    let rival = rivals.iter().copied().max().unwrap_or(0).max(accented);
-    let distinct_hits = seen.values().filter(|known| **known).count();
-    // Only English word evidence accepts: a share of common-English words over the line, at least 2
-    // different ones, and twice the other languages' votes. Shorthand, a table of numbers or a word
-    // or two never accept on their own; inside a letter they count with the letter's prose.
-    words > 0 && hits as f64 / words as f64 > OTHER_SHARE && distinct_hits >= 2 && hits >= 2 * rival
+    tally
 }
 
 #[cfg(test)]
@@ -434,14 +542,17 @@ mod tests {
         {
             let (want, text) = line.split_once('|').unwrap();
             let pages: Vec<&str> = text.split("\\f").collect();
-            assert_eq!(
-                english_enough(pages.iter().copied()),
-                want == "en",
-                "{line}"
-            );
+            let got = letter_language(pages.iter().copied());
+            match want {
+                "en" => assert_eq!(got, LetterLanguage::English, "{line}"),
+                "no" => assert_ne!(got, LetterLanguage::English, "{line}"),
+                "other" => assert_eq!(got, LetterLanguage::Other, "{line}"),
+                "unconfirmed" => assert_eq!(got, LetterLanguage::Unconfirmed, "{line}"),
+                _ => panic!("unknown mark in {line}"),
+            }
             checked += 1;
         }
-        assert!(checked >= 72, "{checked}");
+        assert!(checked >= 85, "{checked}");
     }
 
     /// zxcvbn's lists answer as expected: common English words are found, other languages' words
