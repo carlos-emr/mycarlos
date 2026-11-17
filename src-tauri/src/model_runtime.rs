@@ -600,6 +600,7 @@ fn idle_config() -> RunnerConfig {
         model_file: None,
         sandboxed: true,
         generation_threads: None,
+        control: None,
     }
 }
 
@@ -644,6 +645,7 @@ fn launch_at(executable: PathBuf, verified: &Verified) -> Result<RunnerConfig, A
         model_file: Some(Arc::new(file)),
         sandboxed: true,
         generation_threads: Some(threads),
+        control: Some(crate::local_runner::ControlPlan::default()),
     })
 }
 
@@ -1324,6 +1326,7 @@ pub mod testing {
                 model_file: None,
                 sandboxed: true,
                 generation_threads: None,
+                control: Some(crate::local_runner::ControlPlan::default()),
             };
             Self {
                 runner: Arc::new(Runner::new(config)),

@@ -57,6 +57,9 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+mod prefix_start;
+pub(crate) use prefix_start::{ControlPlan, PrefixOutcome, PrefixPlan};
+
 /// The longest line the model may write; a longer one ends the exchange
 /// and the process.
 pub(crate) const MAX_LINE_BYTES: usize = 4 * 1024 * 1024;
@@ -173,6 +176,9 @@ pub(crate) struct RunnerConfig {
     /// answer is sent with a number chosen from the computer's load at the time
     /// ([`generation_threads`]); `None` sends none (fakes, and the stub's tests).
     pub(crate) generation_threads: Option<u32>,
+    /// The control line and `ready` (the real helper and its stub; `None` for the test fakes,
+    /// which only greet), with the summary prefix to warm, if any (`prefix_start`).
+    pub(crate) control: Option<ControlPlan>,
 }
 
 // --- Threads from the computer's load --------------------------------------------------
@@ -566,6 +572,8 @@ pub(crate) struct Runner {
     answer_watch: Mutex<Option<(Ticket, AnswerWatch)>>,
     /// Threads to write answers on whatever the load (measuring by hand: `engine_testing`).
     threads_override: Mutex<Option<u32>>,
+    /// How the last start's warm stage went (`prefix_start`), until `model_runtime` takes it.
+    prefix_outcome: Mutex<Option<PrefixOutcome>>,
 }
 
 /// What is told an answer's own time limit as the answer is asked: the idle lock's hold on
@@ -616,7 +624,17 @@ impl Runner {
             last_stats: Mutex::new(None),
             answer_watch: Mutex::new(None),
             threads_override: Mutex::new(None),
+            prefix_outcome: Mutex::new(None),
         }
+    }
+
+    /// How the last start's warm stage went, once: where its prefix came from and any message to
+    /// keep, or that it failed before `ready` (`prefix_start::PrefixOutcome`).
+    pub(crate) fn take_prefix_outcome(&self) -> Option<PrefixOutcome> {
+        self.prefix_outcome
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
     }
 
     /// Tells `watch` the time limit of the answer asked under `ticket`, as it is asked; never,
@@ -759,7 +777,12 @@ impl Runner {
             return Err(RunnerError::Cancelled);
         }
         self.set_status(RunnerStatus::Starting);
-        let started = spawn(&config, &wanted);
+        let mut outcome = None;
+        let started = spawn(&config, &wanted, &mut outcome);
+        *self
+            .prefix_outcome
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = outcome;
         match started {
             // Cancelled as it greeted: not kept (dropping it stops it).
             Ok(_) if !wanted() => {
@@ -1218,10 +1241,59 @@ impl Drop for Runner {
 
 /// Starts the process `config` names and waits for its hello, which must name the expected
 /// model when there is one, looking every `CANCEL_POLL` whether it is still `wanted`.
-fn spawn(config: &RunnerConfig, wanted: &dyn Fn() -> bool) -> Result<Sidecar, RunnerError> {
+///
+/// With a control plan (the real helper), the control line goes first, and after the hello the
+/// start waits for `ready` (`prefix_start::wait_ready`), recording how the warm stage went in
+/// `outcome`; no request is written before it.
+fn spawn(
+    config: &RunnerConfig,
+    wanted: &dyn Fn() -> bool,
+    outcome: &mut Option<PrefixOutcome>,
+) -> Result<Sidecar, RunnerError> {
     let mut command = Command::new(&config.command);
     command.args(&config.args);
-    let (process, input, output) = start_process(command, config)?;
+    let mut link = match &config.control {
+        Some(plan) => prefix_start::prepare(plan)
+            .map_err(|_| RunnerError::Start("cannot prepare its prefix".to_owned()))?,
+        None => prefix_start::PrefixLink::default(),
+    };
+    let (process, mut input, output) = start_process(command, config, &mut link)?;
+    // This process's copies of the child's descriptors: closed, so the pipe ends with the child.
+    #[cfg(unix)]
+    {
+        link.child_in = None;
+        link.child_out = None;
+    }
+    #[cfg(unix)]
+    if let Some(plan) = &config.control {
+        let line = prefix_start::control_line(plan, None);
+        if input
+            .write_all(line.as_bytes())
+            .and_then(|()| input.write_all(b"\n"))
+            .and_then(|()| input.flush())
+            .is_err()
+        {
+            let mut process = process;
+            process.stop();
+            return Err(RunnerError::Start("cannot write its control line".to_owned()));
+        }
+    }
+    // S-B (Windows): the saved prefix goes after the resume, from its own thread.
+    #[cfg(windows)]
+    if let (Some(mut write), Some(saved)) = (
+        link.in_write.take(),
+        config
+            .control
+            .as_ref()
+            .and_then(|plan| plan.prefix.as_ref())
+            .and_then(|prefix| prefix.saved.clone()),
+    ) {
+        std::thread::spawn(move || {
+            let _ = write
+                .write_all(&(saved.len() as u64).to_le_bytes())
+                .and_then(|()| write.write_all(&saved));
+        });
+    }
     let (sender, lines) = mpsc::channel();
     std::thread::spawn(move || read_lines(output, &sender));
     let mut sidecar = Sidecar {
@@ -1284,6 +1356,9 @@ fn spawn(config: &RunnerConfig, wanted: &dyn Fn() -> bool) -> Result<Sidecar, Ru
         return Err(RunnerError::Start("not the verified model".to_owned()));
     }
     sidecar.model = hello.model;
+    if let Some(plan) = &config.control {
+        prefix_start::wait_ready(&mut sidecar, plan, link.out_read.take(), wanted, outcome)?;
+    }
     // The process holds its own copy of the descriptor now, closed once it has loaded.
     #[cfg(unix)]
     {
@@ -1297,7 +1372,11 @@ type Started = (Process, Box<dyn Write + Send>, Box<dyn Read + Send>);
 
 /// Starts `command` as `config` says: through the helpers' launcher on Windows when
 /// sandboxed, otherwise with pipes and `bound`; a sandboxed one gets no environment.
-fn start_process(mut command: Command, config: &RunnerConfig) -> Result<Started, RunnerError> {
+fn start_process(
+    mut command: Command,
+    config: &RunnerConfig,
+    link: &mut prefix_start::PrefixLink,
+) -> Result<Started, RunnerError> {
     if config.sandboxed {
         command.env_clear();
     }
@@ -1306,11 +1385,19 @@ fn start_process(mut command: Command, config: &RunnerConfig) -> Result<Started,
         let limit = config
             .memory_limit_bytes
             .ok_or_else(|| RunnerError::Start("no memory limit".to_owned()))?;
-        let (helper, input, output) = crate::pdf_unlock::start_confined(
+        // The control line (with the handle value the child gets) is written before the child
+        // resumes (N4); the pipe end is duplicated in, never inherited.
+        let control = config.control.clone();
+        let (helper, input, output) = crate::pdf_unlock::start_confined_with(
             command,
             crate::pdf_unlock::HelperProfile::Model {
                 memory_limit_bytes: limit,
             },
+            link.child_end.take(),
+            control.map(|plan| {
+                Box::new(move |handle: Option<u64>| prefix_start::control_line(&plan, handle))
+                    as Box<dyn FnOnce(Option<u64>) -> String>
+            }),
         )
         .map_err(|_| RunnerError::Start("cannot start in its sandbox".to_owned()))?;
         return Ok((Process::Confined(helper), Box::new(input), Box::new(output)));
@@ -1319,10 +1406,24 @@ fn start_process(mut command: Command, config: &RunnerConfig) -> Result<Started,
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
+    #[cfg(unix)]
+    let prefix_fds = {
+        use std::os::fd::AsRawFd;
+        (
+            link.child_in.as_ref().map(|fd| fd.as_raw_fd()),
+            link.child_out.as_ref().map(|fd| fd.as_raw_fd()),
+        )
+    };
+    #[cfg(not(unix))]
+    let prefix_fds = {
+        let _ = &link;
+        (None, None)
+    };
     bound(
         &mut command,
         config.memory_limit_bytes,
         config.model_file.as_deref(),
+        prefix_fds,
     );
     let mut child = command
         .spawn()
@@ -1339,18 +1440,31 @@ fn start_process(mut command: Command, config: &RunnerConfig) -> Result<Started,
 
 /// Starts the model in its own process group, so that stopping it stops
 /// whatever it started too, without core dumps, on Linux with its data
-/// size capped, and with the model file, if any, as descriptor 3.
+/// size capped, with the model file, if any, as descriptor 3, and a saved prefix's sealed
+/// memfd as descriptor 4 ("in") or the save pipe's write end as descriptor 5 ("out").
+///
+/// M3, addendum C1: every source is first copied above 10 with `F_DUPFD_CLOEXEC` (so a source
+/// that already sits at 3, 4 or 5 is never clobbered by another's `dup2`), then `dup2`ed into
+/// place (the copy `dup2` makes survives the exec), and 4 and 5 are closed when not passed,
+/// whatever the parent left there.
 #[cfg(unix)]
 fn bound(
     command: &mut Command,
     memory_limit_bytes: Option<u64>,
     model_file: Option<&std::fs::File>,
+    prefix_fds: (Option<std::os::fd::RawFd>, Option<std::os::fd::RawFd>),
 ) {
     use std::os::fd::AsRawFd;
     use std::os::unix::process::CommandExt;
     const MODEL_FD: libc::c_int = crate::model_helper::MODEL_FD;
-    let model = model_file.map(|file| file.as_raw_fd());
+    const IN_FD: libc::c_int = crate::model_helper::PREFIX_IN_FD;
+    const OUT_FD: libc::c_int = crate::model_helper::PREFIX_OUT_FD;
     // Computed before the fork: nothing is allocated between fork and exec.
+    let moves: [(Option<libc::c_int>, libc::c_int); 3] = [
+        (model_file.map(|file| file.as_raw_fd()), MODEL_FD),
+        (prefix_fds.0, IN_FD),
+        (prefix_fds.1, OUT_FD),
+    ];
     #[cfg(target_os = "linux")]
     let data = memory_limit_bytes.map(|bytes| (libc::RLIMIT_DATA, bytes as libc::rlim_t));
     #[cfg(not(target_os = "linux"))]
@@ -1359,8 +1473,8 @@ fn bound(
         None
     };
     let limits = [Some((libc::RLIMIT_CORE, 0 as libc::rlim_t)), data];
-    // SAFETY: only setpgid, setrlimit, dup2 and fcntl, which are async-signal-safe,
-    // run between fork and exec, on values computed before the fork.
+    // SAFETY: only setpgid, setrlimit, fcntl, dup2 and close, which are async-signal-safe,
+    // run between fork and exec, on values computed before the fork, into a fixed array.
     unsafe {
         command.pre_exec(move || {
             if libc::setpgid(0, 0) != 0 {
@@ -1375,15 +1489,25 @@ fn bound(
                     return Err(std::io::Error::last_os_error());
                 }
             }
-            let handed_over = match model {
-                // Already there: it only has to survive the exec.
-                Some(MODEL_FD) => libc::fcntl(MODEL_FD, libc::F_SETFD, 0) == 0,
-                // The copy dup2 makes is not closed on exec.
-                Some(fd) => libc::dup2(fd, MODEL_FD) == MODEL_FD,
-                None => true,
-            };
-            if !handed_over {
-                return Err(std::io::Error::last_os_error());
+            let mut high = [-1 as libc::c_int; 3];
+            for (at, (source, _)) in moves.iter().enumerate() {
+                if let Some(source) = source {
+                    high[at] = libc::fcntl(*source, libc::F_DUPFD_CLOEXEC, 10);
+                    if high[at] < 0 {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                }
+            }
+            for (at, (_, target)) in moves.iter().enumerate() {
+                if high[at] >= 0 {
+                    if libc::dup2(high[at], *target) != *target {
+                        return Err(std::io::Error::last_os_error());
+                    }
+                    libc::close(high[at]);
+                } else if *target != MODEL_FD {
+                    // Not passed: closed, whatever the parent left at 4 or 5.
+                    libc::close(*target);
+                }
             }
             Ok(())
         });
@@ -1397,6 +1521,7 @@ fn bound(
     _command: &mut Command,
     _memory_limit_bytes: Option<u64>,
     _model_file: Option<&std::fs::File>,
+    _prefix_fds: (Option<i32>, Option<i32>),
 ) {
 }
 
@@ -1862,6 +1987,7 @@ mod tests {
             model_file: None,
             sandboxed: false,
             generation_threads: None,
+            control: None,
         }
     }
 
@@ -1940,6 +2066,7 @@ mod tests {
                 model_file: None,
                 sandboxed: false,
                 generation_threads: None,
+                control: None,
             }
         }
 

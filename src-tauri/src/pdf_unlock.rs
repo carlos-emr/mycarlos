@@ -464,7 +464,21 @@ pub(crate) fn start_confined(
     command: std::process::Command,
     profile: HelperProfile,
 ) -> Result<(ConfinedHelper, io::PipeWriter, io::PipeReader), Unanswered> {
-    confine::start_as(command, profile)
+    confine::start_as(command, profile, None, None)
+}
+
+/// [`start_confined`] for the model helper with a saved-prefix pipe (design v2 §6.2, addendum v3
+/// N4, S-B): `child_end` is duplicated into the suspended child (least access, not inheritable,
+/// `DUPLICATE_CLOSE_SOURCE`, so this process keeps no copy), and `control` makes the first stdin
+/// line from the handle's value in the child; both happen before the child resumes.
+#[cfg(windows)]
+pub(crate) fn start_confined_with(
+    command: std::process::Command,
+    profile: HelperProfile,
+    child_end: Option<std::os::windows::io::OwnedHandle>,
+    control: Option<Box<dyn FnOnce(Option<u64>) -> String>>,
+) -> Result<(ConfinedHelper, io::PipeWriter, io::PipeReader), Unanswered> {
+    confine::start_as(command, profile, child_end, control)
 }
 
 /// For the model helper (Windows): whether this process is in an AppContainer, as
@@ -1077,7 +1091,7 @@ mod confine {
     pub(super) fn start(
         command: std::process::Command,
     ) -> Result<(Helper, io::PipeWriter, io::PipeReader), Unanswered> {
-        start_as(command, super::HelperProfile::Pdf)
+        start_as(command, super::HelperProfile::Pdf, None, None)
     }
 
     /// `start`, for the helper `profile` names.
@@ -1085,9 +1099,11 @@ mod confine {
     pub(super) fn start_as(
         command: std::process::Command,
         profile: super::HelperProfile,
+        child_end: Option<std::os::windows::io::OwnedHandle>,
+        control: Option<Box<dyn FnOnce(Option<u64>) -> String>>,
     ) -> Result<(Helper, io::PipeWriter, io::PipeReader), Unanswered> {
         use windows::Win32::Foundation::ERROR_ACCESS_DENIED;
-        try_start(command, profile).map_err(|(step, error)| match step {
+        try_start(command, profile, child_end, control).map_err(|(step, error)| match step {
             Step::AppContainer => Unanswered::NoSandbox,
             Step::Create if error.code() == ERROR_ACCESS_DENIED.to_hresult() => {
                 Unanswered::NoSandbox
@@ -1107,6 +1123,8 @@ mod confine {
         Attributes,
         Create,
         Assign,
+        Duplicate,
+        Control,
         Resume,
     }
 
@@ -1115,6 +1133,8 @@ mod confine {
     pub(super) fn try_start(
         command: std::process::Command,
         profile: super::HelperProfile,
+        child_end: Option<std::os::windows::io::OwnedHandle>,
+        control: Option<Box<dyn FnOnce(Option<u64>) -> String>>,
     ) -> Result<(Helper, io::PipeWriter, io::PipeReader), (Step, windows::core::Error)> {
         use std::os::windows::io::AsRawHandle;
         use windows::Win32::Foundation::HANDLE;
@@ -1123,7 +1143,7 @@ mod confine {
         let container = app_container(profile).map_err(|error| (Step::AppContainer, error))?;
         let job = job(profile).map_err(|error| (Step::Job, error))?;
         let pipe = || io::pipe().map_err(|error| (Step::Pipes, error.into()));
-        let (helper_reads, input) = pipe()?;
+        let (helper_reads, mut input) = pipe()?;
         let (output, helper_writes) = pipe()?;
         let (process, thread) =
             create_suspended(&command, &container, &helper_reads, &helper_writes)?;
@@ -1134,6 +1154,21 @@ mod confine {
         let running = unsafe {
             AssignProcessToJobObject(helper.job.0, helper.handle())
                 .map_err(|error| (Step::Assign, error))
+                .and_then(|()| {
+                    // Before it runs: the prefix pipe's end into the child, then the control
+                    // line into its stdin (N4). Nothing of the child has run yet.
+                    let value = match child_end {
+                        Some(end) => Some(duplicate_into(end, helper.handle())?),
+                        None => None,
+                    };
+                    if let Some(control) = control {
+                        let mut line = control(value);
+                        line.push('\n');
+                        std::io::Write::write_all(&mut input, line.as_bytes())
+                            .map_err(|_| (Step::Control, windows::core::Error::from_win32()))?;
+                    }
+                    Ok(())
+                })
                 .and_then(|()| {
                     if ResumeThread(HANDLE(thread.as_raw_handle())) == u32::MAX {
                         Err((Step::Resume, windows::core::Error::from_win32()))
@@ -1147,6 +1182,38 @@ mod confine {
             return Err(failure);
         }
         Ok((helper, input, output))
+    }
+
+    /// Duplicates `end` into `process` with the same (least) access, not inheritable, closing this
+    /// process's copy (`DUPLICATE_CLOSE_SOURCE`): the handle's value in the child.
+    #[cfg(windows)]
+    fn duplicate_into(
+        end: std::os::windows::io::OwnedHandle,
+        process: windows::Win32::Foundation::HANDLE,
+    ) -> Result<u64, (Step, windows::core::Error)> {
+        use std::os::windows::io::IntoRawHandle;
+        use windows::Win32::Foundation::{
+            DuplicateHandle, DUPLICATE_CLOSE_SOURCE, DUPLICATE_SAME_ACCESS, HANDLE,
+        };
+        use windows::Win32::System::Threading::GetCurrentProcess;
+        // Ownership is released first: DUPLICATE_CLOSE_SOURCE closes it, even on failure.
+        let source = HANDLE(end.into_raw_handle());
+        let mut target = HANDLE::default();
+        // SAFETY: a live source handle owned by nobody else now, a live process handle, and a
+        // valid out-pointer.
+        unsafe {
+            DuplicateHandle(
+                GetCurrentProcess(),
+                source,
+                process,
+                &mut target,
+                0,
+                false,
+                DUPLICATE_SAME_ACCESS | DUPLICATE_CLOSE_SOURCE,
+            )
+        }
+        .map_err(|error| (Step::Duplicate, error))?;
+        Ok(target.0 as usize as u64)
     }
 
     /// What the helper's LOCALAPPDATA says before Windows adds its AppContainer's folder names:
@@ -2101,7 +2168,7 @@ mod tests {
     #[test]
     fn the_helper_starts_in_its_app_container() {
         let (mut helper, input, output) =
-            confine::try_start(helper_running("app_container_child"), HelperProfile::Pdf)
+            confine::try_start(helper_running("app_container_child"), HelperProfile::Pdf, None, None)
                 .unwrap_or_else(|(step, error)| panic!("{step:?}: {error:?}"));
         drop((input, output));
         helper.stop();

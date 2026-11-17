@@ -1493,6 +1493,7 @@ mod tests {
             model_file: None,
             sandboxed: false,
             generation_threads: None,
+            control: None,
         }));
         let stopping = Arc::clone(&runner);
         store.set_before_replace(Box::new(move || {
