@@ -72,6 +72,17 @@ fn build_inputs() -> String {
         .map(|out| String::from_utf8_lossy(&out.stdout).replace('\n', ";"))
         .unwrap_or_default();
     parts.push(format!("rustc={report}"));
+    // The C and C++ compilers llama.cpp is built with (review S1): their own version lines.
+    for (variable, fallback) in [("CC", "cc"), ("CXX", "c++")] {
+        println!("cargo:rerun-if-env-changed={variable}");
+        let compiler = std::env::var(variable).unwrap_or_else(|_| fallback.to_owned());
+        let version = std::process::Command::new(&compiler)
+            .arg("--version")
+            .output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).lines().next().unwrap_or_default().to_owned())
+            .unwrap_or_default();
+        parts.push(format!("{variable}={version}"));
+    }
     let mut settings: Vec<(String, String)> = std::env::vars()
         .filter(|(name, _)| {
             ["GGML_", "LLAMA_", "CMAKE_"]

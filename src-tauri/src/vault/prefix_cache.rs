@@ -173,7 +173,7 @@ impl VaultStore {
         plaintext.extend_from_slice(message);
         let mut nonce = [0_u8; NONCE_BYTES];
         OsRng.fill_bytes(&mut nonce);
-        let ciphertext = XChaCha20Poly1305::new(keys.content.as_ref().into())
+        let ciphertext = XChaCha20Poly1305::new((&*keys.content).into())
             .encrypt(
                 XNonce::from_slice(&nonce),
                 Payload {
@@ -209,7 +209,7 @@ impl VaultStore {
         let keys = prefix_cache_keys(unlocked.manifest.vault_id, &unlocked.master_key)?;
         let name = file_name(&keys.name, fields)?;
         let plaintext = Zeroizing::new(
-            XChaCha20Poly1305::new(keys.content.as_ref().into())
+            XChaCha20Poly1305::new((&*keys.content).into())
                 .decrypt(
                     XNonce::from_slice(nonce),
                     Payload {

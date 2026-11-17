@@ -38,6 +38,8 @@ model deletes its files.
 
 ## Review items (for the security review)
 
+- **Open after the first review (17 Nov):** S4, the unbounded state getter: a reviewed one-function patch of llama-cpp-2 (`[patch.crates-io]`) giving a sized getter and setter. S5, the stub, ordering and failure-loop tests (T6–T10, host budgets). C3, fewer large copies and AEAD outside the session lock. C4, the CPU in the key. C5, the effective context settings. C9, reject reasons in the answer stats. Build inputs: no commit or dirty flag yet (the executable's hash is the primary key).
+
 - llama-cpp-2 0.1.160 has no raw context pointer: the save uses its `state_seq_get_data_ext`, which passes
   `usize::MAX` as the buffer size, bounded by the size `state_seq_get_size_ext` computed just before on the
   same context with nothing in between. The alternative is a reviewed one-function patch of the crate.
@@ -60,7 +62,7 @@ model deletes its files.
 | Folder: links, FIFOs, folders refused; atomic write; cleaning; per-model removal | `prefix_cache_files` tests | yes | yes (reparse points, final paths) | |
 | Protected DACL: no AppContainer entry inherited after `grant_read` | `model_acl` test | | yes | |
 | One bounded message from the pipe; control line shape; sealed memfd at offset 0 | `local_runner::prefix_start` tests | yes | partly | |
-| Stub start with a control line and `ready`; lock during the warm stage | `tests/model_helper.rs` (stub) | yes | yes | |
+| Stub start with a control line and `ready`; lock during the warm stage; fd 4/5 hygiene (T6–T9) | `tests/model_helper.rs` (stub): **TO WRITE** (the stub must first accept "in"/"out") | | | |
 | Byte-identical answers: cold, kept in memory, restored from disk, 2-thread case (R1) | | | | **Linux: here. Windows: a real PC** |
 | Rejects: each key field, an edited byte (R2); a rebuilt executable misses (R5) | | | | Linux here; Windows PC |
 | Time saved on the first summary (R3) | | | | Linux here (22:00Z window); Windows PC |

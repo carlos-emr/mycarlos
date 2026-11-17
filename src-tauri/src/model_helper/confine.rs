@@ -77,9 +77,14 @@ pub(super) fn close_model(model: &ModelFile) {
 /// saved prefix's if still open), and the answer filter on every thread. The answer filter is
 /// the same with or without a saved prefix.
 #[cfg(target_os = "linux")]
-pub(super) fn after_load(model: &ModelFile) -> io::Result<()> {
-    close_model(model);
-    close_from(3)?;
+pub(super) fn after_load(_model: &ModelFile) -> io::Result<()> {
+    // The model's descriptor is closed by `close_model` right after loading; a saved prefix's
+    // descriptors by the warm stage. These closes are a backstop, with plain `close` (the load
+    // filter allows it, not `close_range`); a descriptor already closed only gives EBADF.
+    for fd in [super::PREFIX_IN_FD, super::PREFIX_OUT_FD] {
+        // SAFETY: closing a descriptor number nothing in the helper uses any more.
+        unsafe { libc::close(fd) };
+    }
     seccomp(Stage::Answer, None)
 }
 

@@ -441,6 +441,17 @@ impl Store {
             .or_else(|| catalog.iter().enumerate().find(|(_, model)| present(model)))
     }
 
+    /// The first 16 hex digits of every accepted model's hash whose file is on this computer: the
+    /// saved summary prefixes of any other model are orphans (`prefix_cache_files::CacheDir::clean`).
+    #[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
+    pub(crate) fn present_model_prefixes(&self) -> Vec<String> {
+        self.catalog
+            .iter()
+            .filter(|model| self.present(model).is_some())
+            .map(|model| model.sha256[..16].to_ascii_lowercase())
+            .collect()
+    }
+
     /// Every model the app offers, and any other accepted one that is on this computer, with
     /// its state, whether it was added from a file, and whether it is the one in use.
     pub(crate) fn models(&self) -> Vec<ModelRow> {

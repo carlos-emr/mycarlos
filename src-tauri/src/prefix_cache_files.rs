@@ -26,6 +26,8 @@ use crate::vault::prefix_cache::is_cache_file_name;
 pub(crate) const DIR_NAME: &str = "prefix-cache";
 /// At most this many saved prefixes per model.
 pub(crate) const MAX_FILES_PER_MODEL: usize = 2;
+/// A temporary file older than this is left over from a save that never finished.
+const STALE_PART: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 /// The largest file read: the helper's largest message, sealed, with room for the header.
 pub(crate) const MAX_FILE_BYTES: u64 =
     crate::model_helper::saved_prefix::MAX_MESSAGE_BYTES as u64 + 64 * 1024;
@@ -130,22 +132,32 @@ impl CacheDir {
         Ok(listed)
     }
 
-    /// Tidies the folder: removes every temporary file, every regular file whose name is not a
-    /// cache file's, and the least recently used past [`MAX_FILES_PER_MODEL`] per model. Only
-    /// while this instance holds the vault's storage lock (the caller's job).
-    pub(crate) fn clean(&self) -> io::Result<()> {
+    /// Tidies the folder. Only files whose names are a cache file's or its temporary's are ever
+    /// touched (review S6), and only regular ones: temporaries older than [`STALE_PART`] (a save in
+    /// progress is left alone, C1), files of models no longer on this computer (`present`: the
+    /// first 16 hex digits of each, review S2), and the least recently used past
+    /// [`MAX_FILES_PER_MODEL`] per model.
+    pub(crate) fn clean(&self, present: &[String]) -> io::Result<()> {
         let mut per_model: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
         let mut entries = self.entries()?;
         entries.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        for (name, _) in entries {
-            if is_cache_file_name(&name, false) {
-                let count = per_model.entry(name[..16].to_owned()).or_default();
-                *count += 1;
-                if *count <= MAX_FILES_PER_MODEL {
-                    continue;
+        let now = SystemTime::now();
+        for (name, written) in entries {
+            if is_cache_file_name(&name, true) {
+                if now.duration_since(written).is_ok_and(|age| age > STALE_PART) {
+                    let _ = self.remove_any_regular(&name);
                 }
+                continue;
             }
-            let _ = self.remove_any_regular(&name);
+            if !is_cache_file_name(&name, false) {
+                continue;
+            }
+            let model = &name[..16];
+            let count = per_model.entry(model.to_owned()).or_default();
+            *count += 1;
+            if !present.iter().any(|kept| kept == model) || *count > MAX_FILES_PER_MODEL {
+                let _ = self.remove_any_regular(&name);
+            }
         }
         Ok(())
     }
@@ -553,7 +565,7 @@ mod tests {
         std::fs::create_dir(dir.path().join(&folder)).unwrap();
         assert!(dir.read(&folder).is_err());
         // Cleaning removes none of them (only regular files), and the link's target stays.
-        dir.clean().unwrap();
+        dir.clean(&[MODEL.to_owned()]).unwrap();
         assert!(target.exists());
         assert!(dir.path().join(&folder).is_dir());
     }
@@ -569,7 +581,7 @@ mod tests {
     }
 
     #[test]
-    fn cleaning_keeps_the_two_most_recently_used_per_model_and_nothing_else() {
+    fn cleaning_keeps_the_two_most_recently_used_per_model_of_present_models_only() {
         let (_temp, dir) = fresh();
         let files: Vec<String> = ['a', 'b', 'c'].iter().map(|tag| name(MODEL, *tag)).collect();
         for file in &files {
@@ -580,15 +592,19 @@ mod tests {
         dir.touch(&files[0]).unwrap();
         let other = name(OTHER, 'a');
         dir.write(&other, b"FAKE", Some(u64::MAX), 0).unwrap();
-        std::fs::write(dir.path().join(format!("{}.0123456789abcdef.part", files[1])), b"x").unwrap();
+        let orphan = name("bbbbbbbbbbbbbbbb", 'a');
+        dir.write(&orphan, b"FAKE", Some(u64::MAX), 0).unwrap();
+        // A save in progress (a young temporary) and a stranger's file are left alone.
+        let part = format!("{}.0123456789abcdef.part", files[1]);
+        std::fs::write(dir.path().join(&part), b"x").unwrap();
         std::fs::write(dir.path().join("stray.txt"), b"x").unwrap();
-        dir.clean().unwrap();
+        dir.clean(&[MODEL.to_owned(), OTHER.to_owned()]).unwrap();
         let mut left: Vec<String> = dir.list().unwrap().into_iter().map(|l| l.name).collect();
         left.sort();
         let mut want = vec![files[0].clone(), files[2].clone(), other];
         want.sort();
         assert_eq!(left, want);
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 3);
+        assert!(dir.path().join(&part).exists() && dir.path().join("stray.txt").exists());
     }
 
     #[test]

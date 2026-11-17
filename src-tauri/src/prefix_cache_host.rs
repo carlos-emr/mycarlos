@@ -57,7 +57,9 @@ pub(crate) struct AppPrefixHost {
     vault: Arc<VaultStore>,
     models: Arc<crate::local_model::Store>,
     models_dir: PathBuf,
-    executable: OnceLock<Option<[u8; 32]>>,
+    /// The running executable's hash, taken once at setup on its own thread (review S1), so the
+    /// key names the binary that started, not whatever an update put at its path later.
+    executable: Arc<OnceLock<Option<[u8; 32]>>>,
     budget: Arc<Mutex<Budget>>,
 }
 
@@ -67,12 +69,38 @@ struct Budget {
     saved_keys: HashSet<String>,
     saves_per_model: HashMap<String, usize>,
     disabled: HashSet<String>,
-    /// The file name the last plan gave a start, and whether it was saved this run.
-    given: Option<(String, bool)>,
+    /// The file name the last plan used: whether it was saved this run, and whether the start
+    /// was given that file ("in") rather than asked to save one ("out").
+    given: Option<(String, bool, bool)>,
 }
 
 /// Saves per model per run.
 const SAVES_PER_MODEL: usize = 2;
+
+/// The SHA-256 of the running executable (addendum N3): on Linux the very file the helper is
+/// started from (`/proc/self/exe`), whatever has replaced it on disk since. On Windows the file at
+/// `current_exe()` when the app set up; an update that replaces it later gives the helper another
+/// build, which its hello's build hash then refuses (`local_runner`).
+fn executable_sha256() -> Option<[u8; 32]> {
+    use sha2::Digest;
+    use std::io::Read;
+    let path = if cfg!(target_os = "linux") {
+        PathBuf::from("/proc/self/exe")
+    } else {
+        std::env::current_exe().ok()?
+    };
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut hash = sha2::Sha256::new();
+    let mut buffer = vec![0u8; 1024 * 1024];
+    loop {
+        let read = file.read(&mut buffer).ok()?;
+        if read == 0 {
+            break;
+        }
+        hash.update(&buffer[..read]);
+    }
+    Some(hash.finalize().into())
+}
 
 impl AppPrefixHost {
     pub(crate) fn new(
@@ -80,38 +108,25 @@ impl AppPrefixHost {
         models: Arc<crate::local_model::Store>,
         models_dir: PathBuf,
     ) -> Self {
+        let executable = Arc::new(OnceLock::new());
+        let filling = Arc::clone(&executable);
+        let _ = std::thread::Builder::new()
+            .name("ai-prefix-exe-hash".into())
+            .spawn(move || {
+                filling.get_or_init(executable_sha256);
+            });
         Self {
             vault,
             models,
             models_dir,
-            executable: OnceLock::new(),
+            executable,
             budget: Arc::default(),
         }
     }
 
-    /// The SHA-256 of the running executable, once per run (addendum N3): on Linux the very file
-    /// the helper is started from (`/proc/self/exe`), whatever has replaced it on disk since.
+    /// The running executable's hash (see [`executable_sha256`]); waits for the setup thread.
     fn executable(&self) -> Option<[u8; 32]> {
-        *self.executable.get_or_init(|| {
-            use sha2::Digest;
-            use std::io::Read;
-            let path = if cfg!(target_os = "linux") {
-                PathBuf::from("/proc/self/exe")
-            } else {
-                std::env::current_exe().ok()?
-            };
-            let mut file = std::fs::File::open(path).ok()?;
-            let mut hash = sha2::Sha256::new();
-            let mut buffer = vec![0u8; 1024 * 1024];
-            loop {
-                let read = file.read(&mut buffer).ok()?;
-                if read == 0 {
-                    break;
-                }
-                hash.update(&buffer[..read]);
-            }
-            Some(hash.finalize().into())
-        })
+        *self.executable.get_or_init(executable_sha256)
     }
 
     fn fields(&self, start: &PrefixStart) -> Option<PrefixCacheFields> {
@@ -135,7 +150,7 @@ impl PrefixHost for AppPrefixHost {
         let model16 = fields.model_prefix()?.to_owned();
         let dir = CacheDir::open(&self.models_dir).ok()?;
         // Tidied only while the vault is open (its storage lock held by this instance).
-        let _ = dir.clean();
+        let _ = dir.clean(&self.models.present_model_prefixes());
         let mut budget = self.budget.lock().unwrap_or_else(|e| e.into_inner());
         let mut plan = PrefixPlan {
             lang: start.lang.clone(),
@@ -154,21 +169,28 @@ impl PrefixHost for AppPrefixHost {
                 Ok(message) => {
                     let _ = dir.touch(&name);
                     plan.saved = Some(Arc::new(message.to_vec()));
-                    budget.given = Some((name, saved_this_run));
+                    budget.given = Some((name, saved_this_run, true));
                     return Some(plan);
                 }
-                Err(_) => {
+                // Deleted only when it does not open under this vault (C2): a lock between
+                // naming and opening keeps it.
+                Err(crate::vault::VaultError::Corrupt) => {
                     let _ = dir.remove(&name);
                 }
+                Err(_) => {}
             },
             Ok(None) => {}
-            Err(_) => {
+            // Deleted only for what it is (a link, a pipe, too big), never for a passing I/O error.
+            Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
                 let _ = dir.remove(&name);
             }
+            Err(_) => {}
         }
-        budget.given = None;
         plan.save = !saved_this_run
             && budget.saves_per_model.get(&model16).copied().unwrap_or(0) < SAVES_PER_MODEL;
+        // Remembered for `after` even with no file: a start that fails before `ready` in "out"
+        // mode disables the key for the run (review S3).
+        budget.given = plan.save.then_some((name, saved_this_run, false));
         Some(plan)
     }
 
@@ -188,9 +210,14 @@ impl PrefixHost for AppPrefixHost {
             }
         };
         match outcome {
-            Some(PrefixOutcome::FailedBeforeReady { had_saved: true }) => {
-                if let Some((name, _)) = given {
-                    forget(&name);
+            // Any failure before `ready` with a cache plan (N2, review S3): the file used goes,
+            // the key is off for this run, and the caller starts once more with no cache at all,
+            // so a cache can cost a start but never the summary.
+            Some(PrefixOutcome::FailedBeforeReady { .. }) => {
+                if let Some((name, _, had_file)) = given {
+                    if had_file {
+                        forget(&name);
+                    }
                     self.budget
                         .lock()
                         .unwrap_or_else(|e| e.into_inner())
@@ -204,7 +231,7 @@ impl PrefixHost for AppPrefixHost {
                 reject,
                 saved,
             }) => {
-                if let (Some((name, saved_this_run)), Some(_)) = (&given, &reject) {
+                if let (Some((name, saved_this_run, true)), Some(_)) = (&given, &reject) {
                     // Given a file and refused it: useless from now on. One saved this run
                     // and refused means the keys disagree: no more saves for it (cacheDisabled).
                     forget(name);
@@ -242,6 +269,22 @@ impl AppPrefixHost {
                 let _ = models.with_store_lock(|| -> Option<()> {
                     let name = vault.prefix_cache_name(&fields).ok()?;
                     let model16 = fields.model_prefix()?.to_owned();
+                    // The model may have gone between `ready` and this lock (review S2): no file
+                    // for a model that is not on this computer.
+                    if !models.present_model_prefixes().contains(&model16) {
+                        return None;
+                    }
+                    // The helper's own key must say what this start was (C8): its model, its
+                    // threads and this build.
+                    let saved = crate::model_helper::saved_prefix::Saved::from_bytes(&message)?;
+                    if crate::model_helper::hex(&saved.key.model) != fields.model_sha256
+                        || saved.key.threads != fields.threads
+                        || saved.key.batch_threads != fields.threads
+                        || saved.key.build != crate::model_helper::build_id()
+                    {
+                        return None;
+                    }
+                    drop(saved);
                     {
                         let mut budget = budget.lock().unwrap_or_else(|e| e.into_inner());
                         if budget.disabled.contains(&name)

@@ -584,6 +584,10 @@ pub(crate) type AnswerWatch = Box<dyn FnOnce(Duration) + Send>;
 struct Hello {
     hello: String,
     model: ModelInfo,
+    /// The helper's build-inputs hash (`model_helper::build_id`): a helper that speaks the
+    /// control line must be this very build (addendum v3 N3/R5); the test fakes send none.
+    #[serde(default)]
+    build: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1355,6 +1359,12 @@ fn spawn(
         sidecar.stop();
         return Err(RunnerError::Start("not the verified model".to_owned()));
     }
+    if config.control.is_some()
+        && hello.build.as_deref() != Some(crate::model_helper::hex(&crate::model_helper::build_id()).as_str())
+    {
+        sidecar.stop();
+        return Err(RunnerError::Start("not this build's helper".to_owned()));
+    }
     sidecar.model = hello.model;
     if let Some(plan) = &config.control {
         prefix_start::wait_ready(&mut sidecar, plan, link.out_read.take(), wanted, outcome)?;
@@ -1401,6 +1411,11 @@ fn start_process(
         )
         .map_err(|_| RunnerError::Start("cannot start in its sandbox".to_owned()))?;
         return Ok((Process::Confined(helper), Box::new(input), Box::new(output)));
+    }
+    // Windows writes the control line only through the confined launcher (before the resume).
+    #[cfg(windows)]
+    if config.control.is_some() {
+        return Err(RunnerError::Start("a control line needs the sandboxed start".to_owned()));
     }
     command
         .stdin(Stdio::piped())

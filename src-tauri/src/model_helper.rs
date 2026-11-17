@@ -961,9 +961,13 @@ fn warm(
     };
     let mut reject = None;
     if prefix.mode == PrefixMode::In {
-        let checked = confine::read_saved_prefix(prefix)
-            .as_deref()
-            .and_then(Saved::from_bytes)
+        // The bytes read are dropped as soon as they are parsed: only one copy of the state is
+        // held while it is restored (the helper's memory cap is unchanged).
+        let parsed = {
+            let bytes = confine::read_saved_prefix(prefix);
+            bytes.as_deref().and_then(Saved::from_bytes)
+        };
+        let checked = parsed
             .ok_or(Reject::Format)
             .and_then(|saved| {
                 let own = engine
