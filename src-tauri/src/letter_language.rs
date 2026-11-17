@@ -3,56 +3,49 @@
 //! letter in another language is a separate piece of work with its own graded round.
 //!
 //! A deterministic, model-free check on the text the reader sends, run before the model starts
-//! (`ai_summarize`) and recorded by the evaluation harness, so "in scope" means the same thing in
-//! both (`model_engine_testing::letter_is_english`). Std plus the Unicode normalisation the vault
-//! already uses.
+//! (`model_runtime::summary_in_scope`, from `ai_summarize`) and recorded by the evaluation harness,
+//! so "in scope" means the same thing in both (`model_engine_testing::letter_is_english`).
 //!
 //! The two errors are not equal. Accepting a letter in another language runs English-only safety
-//! checks on text they cannot read; refusing an English letter loses the feature for it. So
-//! another language must show itself before a letter is refused, and English must clearly win
-//! where there is evidence both ways; a short English line, a medication list or a table of
-//! results is never refused for having few English function words.
+//! checks on text they cannot read; refusing an English letter loses the feature for it. Hand-made
+//! function-word lists kept missing one or the other, so the main evidence is the common-English
+//! word list the app already ships for password strength (zxcvbn: its English list's first 10,000
+//! words and its film and TV list), read through zxcvbn's own public matcher: no copy, no new data.
 //!
 //! 1. Script: when under 80 % of the letters are Latin script, not English.
-//! 2. Votes, words of 3 letters or more only (so "PO", "OD", "I", initials and "p.o." never
-//!    vote): English function words and common English clinical words against the function words
-//!    of French, Spanish, Portuguese, Polish, German, Italian, Dutch, Danish, Norwegian, Swedish,
-//!    Afrikaans, Catalan, Czech, Malay/Indonesian, Tagalog and Romanian (none of them an ordinary
-//!    English word). Also against any lowercase word with a non-ASCII
-//!    letter (é, ü, ą, ø …): English prose almost never has one, names are capitalised.
-//! 3. English when it has at least 3 votes and twice the best rival (1.5 times from 20 votes on).
-//!    No votes at all: English only for a word or two, or a short table of results (under 40
-//!    words, digits for a quarter of the letters); short prose with no listed word is refused.
-//!    A short text with an English vote of its own and at most one rival word: English (one
-//!    rival word in a short English line is noise).
+//! 2. Words of 3 letters or more, drug names (common suffixes: -pril, -olol, -statin …) left out:
+//!    the share found in the common-English list decides. At least 55 % (and 2 different words)
+//!    is English; at most 25 % is not (a short table of results with no word on any list is the
+//!    one exception: English). The 38 seen documents and every review case sit far from both lines:
+//!    every threshold pair from 0.45 to 0.70 and from 0.20 to 0.30 gives the same answers.
+//! 3. In between, other languages break the tie: their function words (`RIVALS`) and any lowercase
+//!    word with a non-ASCII letter (names are capitalised and do not count). English when it has at
+//!    least 2 common words and twice the rival votes.
+//! 4. A word or two in all: English unless another language shows and no common word does.
 //!
 //! One decision per letter, over all its pages. Measured on the seen evaluation sets (all 30 and
-//! messy 8, FAKE) and every case of the independent review (`letter_language_cases.txt`).
+//! messy 8, FAKE) and every case of both independent reviews (`letter_language_cases.txt`).
 
+use std::collections::HashMap;
 use unicode_normalization::UnicodeNormalization;
 
-/// English votes needed before the margin rule applies, and the length that makes a text prose.
-const ENOUGH: usize = 3;
+/// The share of common-English words above which a letter is English, and below which it is not.
+const ENGLISH_SHARE: f64 = 0.55;
+const OTHER_SHARE: f64 = 0.25;
+/// The length that makes a text prose rather than a table or a line.
 const PROSE_WORDS: usize = 40;
-
-const ENGLISH: &[&str] = &[
-    "the", "and", "for", "with", "from", "are", "was", "were", "your", "you", "this", "that",
-    "these", "those", "have", "has", "had", "will", "would", "should", "could", "can", "may",
-    "must", "not", "please", "been", "being", "which", "there", "their", "they", "them", "then",
-    "than", "she", "his", "her", "him", "its", "our", "who", "what", "when", "where", "while",
-    "also", "but", "all", "any", "into", "about", "after", "before", "because", "does", "did",
-    "only", "other", "over", "some", "such", "very", "more", "most", "each", "both", "again",
-    "today", "tomorrow", "yesterday", "daily", "twice", "once", "weekly", "monthly", "tablet",
-    "tablets", "capsule", "capsules", "take", "taking", "taken", "follow", "call", "clinic",
-    "doctor", "appointment", "report", "results", "result", "discharge", "medications",
-    "medication", "weeks", "week", "months", "month", "days", "morning", "evening", "night",
-    "bedtime", "blood", "test", "tests", "ordered", "continue", "stop", "start", "started",
-    "stopped", "increase", "decrease", "dose", "specimen", "biopsy", "margins", "left", "right",
-    "seen", "saw", "see", "think", "need", "needs", "needed", "better", "worse", "pain", "fever",
-    "meds", "status", "post",
+/// At most this many different words are looked up (a 1 MiB letter stays fast; the first part
+/// of a letter tells its language).
+const MAX_DISTINCT: usize = 3_000;
+/// Drug name endings: these words are on no list in any language and do not count either way.
+const DRUG_ENDINGS: &[&str] = &[
+    "pril", "olol", "statin", "sartan", "mab", "azole", "mycin", "cillin", "formin", "oxacin",
+    "cycline", "tidine", "prazole", "dipine", "parin", "lukast", "gliptin", "gliflozin", "semide",
+    "thiazide", "zepam", "zolam", "triptan", "caine", "vir", "xaban", "gatran", "setron", "dronate",
 ];
 
-/// Other languages' function words (votes only: none of them is summarised yet). No word here is
+/// Other languages' function words: they break the tie in the middle band only (none of these
+/// languages is summarised yet). No word here is
 /// also an ordinary English word (checked against the common-English list zxcvbn ships, top 20,000,
 /// and by hand: plus, pour, favor, die, word, care, par, pas, con, pro, van, pan were removed).
 const RIVALS: &[&[&str]] = &[
@@ -142,10 +135,36 @@ fn is_latin(c: char) -> bool {
     c.is_ascii_alphabetic() || matches!(c as u32, 0x00C0..=0x024F | 0x1E00..=0x1EFF)
 }
 
+/// Whether `word` (lower case, letters only) is on the common-English list zxcvbn ships: its best
+/// reading is one whole-word entry of the English list (first 10,000) or the film and TV list,
+/// neither reversed nor with look-alike letters. zxcvbn keeps its dictionary type private, so its
+/// name is read through `Debug`; a zxcvbn version that renames it fails the tests, never silently.
+fn common_english(word: &str) -> bool {
+    use zxcvbn::matching::patterns::MatchPattern;
+    let entropy = zxcvbn::zxcvbn(word, &[]);
+    let [only] = entropy.sequence() else {
+        return false;
+    };
+    if only.i != 0 || only.j + 1 != word.chars().count() {
+        return false;
+    }
+    match &only.pattern {
+        MatchPattern::Dictionary(entry) if !entry.reversed && !entry.l33t => {
+            match format!("{:?}", entry.dictionary_name).as_str() {
+                "UsTvAndFilm" => true,
+                "English" => entry.rank <= 10_000,
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}
+
 /// Whether the letter whose pages are `pages` is in English (see the module docs).
 pub(crate) fn english_enough<'a>(pages: impl IntoIterator<Item = &'a str>) -> bool {
     let (mut letters, mut latin, mut digits) = (0usize, 0usize, 0usize);
-    let (mut english, mut accented, mut words) = (0usize, 0usize, 0usize);
+    let (mut words, mut hits, mut accented) = (0usize, 0usize, 0usize);
+    let mut seen: HashMap<String, bool> = HashMap::new();
     let mut rivals = vec![0usize; RIVALS.len()];
     for page in pages {
         // Composed form: a letter and its accent are one character, so a word is not split there.
@@ -165,37 +184,45 @@ pub(crate) fn english_enough<'a>(pages: impl IntoIterator<Item = &'a str>) -> bo
             if raw.chars().count() < 3 {
                 continue;
             }
-            words += 1;
             let word = raw.to_lowercase();
-            english += usize::from(ENGLISH.contains(&word.as_str()));
             for (at, list) in RIVALS.iter().enumerate() {
                 rivals[at] += usize::from(list.contains(&word.as_str()));
             }
+            if DRUG_ENDINGS.iter().any(|ending| word.ends_with(ending)) {
+                continue;
+            }
+            let known = match seen.get(&word) {
+                Some(known) => *known,
+                None if seen.len() < MAX_DISTINCT => {
+                    let known = common_english(&word);
+                    seen.insert(word, known);
+                    known
+                }
+                // Past the cap a new word is not looked up and does not count either way.
+                None => continue,
+            };
+            words += 1;
+            hits += usize::from(known);
         }
     }
     if letters > 0 && latin * 5 < letters * 4 {
         return false;
     }
     let rival = rivals.iter().copied().max().unwrap_or(0).max(accented);
-    let short = words < PROSE_WORDS;
-    if english >= ENOUGH {
-        let margin = if english >= 20 {
-            english * 2 >= rival * 3
-        } else {
-            english >= rival * 2
-        };
-        if margin {
-            return true;
-        }
+    let distinct_hits = seen.values().filter(|known| **known).count();
+    if words <= 2 {
+        return hits >= 1 || rival == 0;
     }
-    // No evidence at all: a word or two, or a short table of results (digits for at least a
-    // quarter of the letters), is English; short prose with no listed word is not (a foreign
-    // dosing line must not reach the English-only safety steps).
-    if english == 0 && rival == 0 {
-        return words <= 2 || (short && digits * 4 >= letters);
+    let share = hits as f64 / words as f64;
+    if share >= ENGLISH_SHARE && distinct_hits >= 2 {
+        return true;
     }
-    // A short text: one rival word is noise when English has a vote of its own.
-    short && english >= 1 && rival <= 1
+    if share <= OTHER_SHARE {
+        // Only a short table of results with no word on any list: digits for a quarter of the
+        // letters, and nothing that says another language.
+        return words < PROSE_WORDS && hits == 0 && rival == 0 && digits * 4 >= letters;
+    }
+    hits >= 2 && hits >= 2 * rival
 }
 
 #[cfg(test)]
@@ -258,7 +285,19 @@ mod tests {
             assert_eq!(english_enough(pages.iter().copied()), want == "en", "{line}");
             checked += 1;
         }
-        assert!(checked >= 30, "{checked}");
+        assert!(checked >= 40, "{checked}");
+    }
+
+    /// zxcvbn's lists answer as expected: common English words are found, other languages' words
+    /// and drug names are not (a zxcvbn update that renames its dictionaries fails here).
+    #[test]
+    fn the_common_english_list_is_read_through_zxcvbn() {
+        for word in ["the", "patient", "follow", "findings", "normal", "swelling", "heart"] {
+            assert!(common_english(word), "{word}");
+        }
+        for word in ["bonjour", "sehari", "resultados", "ramipril", "zzqx"] {
+            assert!(!common_english(word), "{word}");
+        }
     }
 
     #[test]

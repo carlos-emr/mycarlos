@@ -1,5 +1,5 @@
 # The English-letter check's cases (FAKE text): `en|...` must be summarised, `no|...` refused. Pages are split by \f.
-# Every case found by the two independent reviews (17 Nov 2026) is here; tests read this file (letter_language.rs).
+# Every case found by the independent reviews and re-checks (17 Nov 2026) is here; tests read this file (letter_language.rs).
 en|I saw Mr. Fake today. I think he is better. He had no fever, he can walk, and I do not think we need an MRI. I will see him again, I believe, in six weeks.
 en|Discharge medications: ramipril 5 mg PO daily; metoprolol 50 mg PO BID; ASA 81 mg PO daily; atorvastatin 40 mg PO HS; furosemide 20 mg PO daily. Follow up with family doctor in 1 week.
 en|Meds: ramipril 5 mg PO od, metoprolol 25 mg PO od, e.g. statin. i.e. daily.
@@ -30,3 +30,13 @@ no|Minum obat dua kali sehari dan kontrol minggu depan.
 no|Pasien yang terhormat, kontrol berikutnya adalah tiga minggu lagi. Lanjutkan ramipril setiap hari dan ukur tekanan darah setiap pagi. Jika ada nyeri dada segera hubungi nomor darurat. Saat ini tidak perlu tes darah baru. Dokter keluarga akan menerima salinan surat ini dan akan menghubungi anda minggu depan untuk jadwal.
 no|Lésion stable. Aucun traitement prescrit. Revoir dans trois mois.
 no|Sayın hasta, bir sonraki kontrolünüz üç hafta sonradır. Ramipril tedavisine her gün devam edin ve tansiyonunuzu her sabah ölçün. Göğüs ağrınız olursa 112'yi arayın. Şu anda yeni kan testine gerek yoktur. Aile hekiminiz mektubun bir kopyasını alacaktır. Lütfen ilaçlarınızı düzenli kullanın.
+en|Chest x-ray: no acute findings. Heart size normal.
+en|MRI knee: no acute findings. Mild effusion.
+en|CT head: no acute bleed. Ventricles normal in size.
+en|Abdomen soft, non-tender. Bowel sounds present.
+en|No DVT. Calf swelling resolved.
+no|Minum satu tablet sehari sesudah makan.
+no|Le patient va bien. Contrôle normal dans trois mois.
+no|Paciente estable. Control normal. Tomar una tableta diaria.
+en|FAKE K 5.4 mmol/L Na 140 Cr 88
+no|Bonjour.
