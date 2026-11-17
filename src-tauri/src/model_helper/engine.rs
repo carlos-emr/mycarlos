@@ -450,6 +450,15 @@ impl Engine {
         Ok(tokens[..prefix_len].to_vec())
     }
 
+    /// The summary prefix's token ids for `lang` and `max_sentences` (see [`Engine::summary_prefix`]).
+    pub(super) fn summary_prefix_ids(&self, lang: &str, max_sentences: usize) -> Result<Vec<i32>, Failure> {
+        Ok(self
+            .summary_prefix(lang, max_sentences)?
+            .iter()
+            .map(|token| token.0)
+            .collect())
+    }
+
     /// Reads the summary prefix for `lang` and `max_sentences` now, in the load stage, before
     /// any request (design v2 §2, addendum v3 B): the first summary then puts it back instead of
     /// reading it. With `export`, also gives llama.cpp's state bytes for the app to keep. Only

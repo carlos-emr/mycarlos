@@ -386,7 +386,125 @@ struct ErrorAnswer {
 }
 
 fn hello_line(name: &str, sha256: &str) -> String {
-    serde_json::json!({ "hello": CONTRACT, "model": { "name": name, "sha256": sha256 } })
+    serde_json::json!({
+        "hello": CONTRACT,
+        "model": { "name": name, "sha256": sha256 },
+        "build": hex(&build_id()),
+    })
+    .to_string()
+}
+
+/// The SHA-256 of this build's inputs (`build.rs`, `MYCARLOS_BUILD_INPUTS`): in the hello, as a
+/// skew check the app compares with its own, and in a saved prefix's key.
+pub(crate) fn build_id() -> [u8; 32] {
+    use sha2::Digest;
+    sha2::Sha256::digest(env!("MYCARLOS_BUILD_INPUTS").as_bytes()).into()
+}
+
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+// --- The control line: the first line on stdin, before the sandbox -------------------------
+
+/// The descriptor a saved prefix arrives on (Linux, "in" mode): a sealed memfd.
+pub(crate) const PREFIX_IN_FD: i32 = 4;
+/// The descriptor a warm prefix is written to (Linux, "out" mode): a pipe's write end.
+pub(crate) const PREFIX_OUT_FD: i32 = 5;
+/// The longest control line.
+pub(crate) const MAX_CONTROL_BYTES: usize = 1024;
+
+/// The app's first line (addendum v3 B): which summary prefix to warm, and whether a saved one
+/// arrives ("in") or the warm one is to be handed back ("out"). Written by the app before the
+/// helper is resumed (Windows) or right after it starts (Linux); read before the sandbox, so it
+/// is tiny, strict and bounded, and holds no document words.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Control {
+    pub(crate) control: String,
+    pub(crate) prefix: Option<PrefixControl>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct PrefixControl {
+    pub(crate) lang: String,
+    pub(crate) max_sentences: u32,
+    pub(crate) mode: PrefixMode,
+    /// Windows only: the pipe handle's value in this process (duplicated in by the app, never
+    /// inherited). Linux uses [`PREFIX_IN_FD`] / [`PREFIX_OUT_FD`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) handle: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum PrefixMode {
+    /// Warm only: nothing saved, nothing handed back.
+    Warm,
+    /// A saved prefix arrives; checked, then put back, or a warm read instead.
+    In,
+    /// Warm, then hand the state back once.
+    Out,
+}
+
+impl Control {
+    pub(crate) fn none() -> Self {
+        Self {
+            control: CONTRACT.to_owned(),
+            prefix: None,
+        }
+    }
+
+    pub(crate) fn line(&self) -> String {
+        serde_json::to_string(self).expect("a control line always serialises")
+    }
+
+    /// Reads and checks the control line: the contract, a known language, a sentence cap in
+    /// range, a handle only on Windows and only for "in" or "out".
+    fn read(input: &mut impl BufRead) -> Option<Self> {
+        let mut line = Vec::new();
+        let read = input
+            .by_ref()
+            .take(MAX_CONTROL_BYTES as u64 + 1)
+            .read_until(b'\n', &mut line)
+            .ok()?;
+        if read == 0 || read > MAX_CONTROL_BYTES || line.pop() != Some(b'\n') {
+            return None;
+        }
+        let control: Self = serde_json::from_slice(&line).ok()?;
+        if control.control != CONTRACT {
+            return None;
+        }
+        if let Some(prefix) = &control.prefix {
+            let handle_ok = match (prefix.mode, prefix.handle) {
+                (PrefixMode::Warm, None) => true,
+                (PrefixMode::Warm, Some(_)) => false,
+                (_, handle) => cfg!(windows) == handle.is_some(),
+            };
+            if language_name(&prefix.lang).is_none()
+                || !(1..=MAX_SENTENCES as u32).contains(&prefix.max_sentences)
+                || !handle_ok
+            {
+                return None;
+            }
+        }
+        Some(control)
+    }
+}
+
+/// Where a first summary's prefix came from, for the ready line and the stats.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum PrefixSource {
+    Disk,
+    Warm,
+    None,
+}
+
+/// The line after the warm stage: from here on the helper reads requests (addendum v3 N1).
+fn ready_line(source: PrefixSource, reject: Option<&str>) -> String {
+    serde_json::json!({ "ready": CONTRACT, "prefixSource": source, "cacheReject": reject })
         .to_string()
 }
 
@@ -732,20 +850,36 @@ fn serve_model(settings: &Settings) -> i32 {
     if !processor_supported() {
         return exit::UNSUPPORTED_CPU;
     }
-    if confine::before_load(&settings.model).is_err() {
+    let mut input = std::io::stdin().lock();
+    // The app's control line, before the sandbox: it says which descriptors (or handle) to keep.
+    let Some(control) = Control::read(&mut input) else {
+        return exit::INPUT;
+    };
+    let prefix = control.prefix.clone();
+    if confine::before_load(&settings.model, prefix.as_ref()).is_err() {
         return exit::NO_SANDBOX;
     }
     let Ok(mut engine) = engine::Engine::load(settings) else {
         return exit::NO_MODEL;
     };
-    if confine::after_load(&settings.model).is_err() {
-        return exit::NO_SANDBOX;
-    }
+    // C2: the weights are in memory now (Linux reads them), so the model's descriptor goes
+    // before anything else is read or written.
+    confine::close_model(&settings.model);
     let mut output = std::io::stdout().lock();
     if !send(&mut output, &hello_line(&settings.name, &settings.sha256)) {
         return exit::OUTPUT;
     }
-    let mut input = std::io::stdin().lock();
+    // The warm stage: still under the load filter, still before any request.
+    let (source, reject) = match &prefix {
+        Some(prefix) => warm(&mut engine, settings, prefix),
+        None => (PrefixSource::None, None),
+    };
+    if confine::after_load(&settings.model).is_err() {
+        return exit::NO_SANDBOX;
+    }
+    if !send(&mut output, &ready_line(source, reject)) {
+        return exit::OUTPUT;
+    }
     loop {
         let Some(line) = next_line(&mut input) else {
             return exit::INPUT;
@@ -808,6 +942,74 @@ fn serve_model(settings: &Settings) -> i32 {
     }
 }
 
+/// The warm stage (addendum v3 B, step 4): with a saved prefix ("in"), its key checked field by
+/// field and, if it matches, its state put back; otherwise, or for "warm" and "out", the prefix
+/// read now, and for "out" its state handed back once. Never fails the start: any problem means
+/// the first summary reads the prefix itself. Returns where the prefix came from and the first
+/// reason a saved one was not used.
+#[cfg(any(target_os = "linux", windows))]
+fn warm(
+    engine: &mut engine::Engine,
+    settings: &Settings,
+    prefix: &PrefixControl,
+) -> (PrefixSource, Option<&'static str>) {
+    use saved_prefix::{Reject, Saved};
+    let lang = prefix.lang.as_str();
+    let max_sentences = prefix.max_sentences as usize;
+    let own_key = |engine: &engine::Engine, tokens: &[i32]| {
+        engine.prefix_key(build_id(), &settings.sha256, tokens)
+    };
+    let mut reject = None;
+    if prefix.mode == PrefixMode::In {
+        let checked = confine::read_saved_prefix(prefix)
+            .as_deref()
+            .and_then(Saved::from_bytes)
+            .ok_or(Reject::Format)
+            .and_then(|saved| {
+                let own = engine
+                    .summary_prefix_ids(lang, max_sentences)
+                    .ok()
+                    .and_then(|tokens| own_key(engine, &tokens))
+                    .ok_or(Reject::Format)?;
+                match saved.key.mismatch(&own) {
+                    Some(reject) => Err(reject),
+                    None => Ok(saved),
+                }
+            })
+            .and_then(|saved| engine.restore_saved_prefix(&saved.tokens, &saved.state));
+        match checked {
+            Ok(()) => return (PrefixSource::Disk, None),
+            Err(why) => reject = Some(why.word()),
+        }
+    }
+    let export = prefix.mode == PrefixMode::Out;
+    match engine.warm_summary_prefix(lang, max_sentences, export) {
+        Ok(warmed) => {
+            if export {
+                // COULD 5: a failed hand-back is a save abandoned, not an exit.
+                let message = warmed.state.and_then(|state| {
+                    own_key(engine, &warmed.tokens).map(|key| {
+                        Saved {
+                            key,
+                            tokens: warmed.tokens,
+                            state,
+                        }
+                        .to_bytes()
+                    })
+                });
+                confine::hand_back_saved_prefix(prefix, message.as_deref());
+            }
+            (PrefixSource::Warm, reject)
+        }
+        Err(_) => {
+            if export {
+                confine::hand_back_saved_prefix(prefix, None);
+            }
+            (PrefixSource::None, reject)
+        }
+    }
+}
+
 /// Test builds only: canned FAKE answers after a delay, inside the real sandbox, and probes that
 /// report what that sandbox lets the helper do.
 #[cfg(all(feature = "ai-helper-stub", any(target_os = "linux", windows)))]
@@ -816,14 +1018,38 @@ mod stub {
 
     pub(super) fn serve(delay_ms: u64) -> i32 {
         let model = ModelFile::Descriptor(-1);
-        if confine::before_load(&model).is_err() || confine::after_load(&model).is_err() {
+        let mut input = std::io::stdin().lock();
+        // The same start as the model's: the control line first. The stub has no prefix to
+        // warm or save, so it refuses "in" and "out" (its descriptors are not kept either).
+        let Some(control) = Control::read(&mut input) else {
+            return exit::INPUT;
+        };
+        if control
+            .prefix
+            .as_ref()
+            .is_some_and(|prefix| prefix.mode != PrefixMode::Warm)
+        {
+            return exit::ARGUMENTS;
+        }
+        if confine::before_load(&model, None).is_err() || confine::after_load(&model).is_err() {
             return exit::NO_SANDBOX;
         }
         let mut output = std::io::stdout().lock();
         if !send(&mut output, &hello_line(STUB_NAME, &"0".repeat(64))) {
             return exit::OUTPUT;
         }
-        let mut input = std::io::stdin().lock();
+        // The warm stage takes the stub's delay too, so tests can lock or cancel during it.
+        if control.prefix.is_some() {
+            std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+        }
+        let source = if control.prefix.is_some() {
+            PrefixSource::Warm
+        } else {
+            PrefixSource::None
+        };
+        if !send(&mut output, &ready_line(source, None)) {
+            return exit::OUTPUT;
+        }
         loop {
             let Some(line) = next_line(&mut input) else {
                 return exit::INPUT;

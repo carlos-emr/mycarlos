@@ -46,7 +46,72 @@ fn declares_camera_only(manifest: &str) -> bool {
         && !manifest.contains("android.permission.RECORD_AUDIO")
 }
 
+/// The build's inputs as one line (`MYCARLOS_BUILD_INPUTS`): the AI helper puts its SHA-256 in
+/// the key of a saved summary prefix, so a prefix saved by another build is never used (design
+/// v2 §3 B `fingerprint`; the app's own file key is the running executable's hash, addendum N3).
+/// Version, profile, target, optimisation, the compiler's own report, every `GGML_*`, `LLAMA_*`
+/// and `CMAKE_*` setting llama-cpp-sys-2 passes to CMake, and a digest of `Cargo.lock`. Std only:
+/// a hashing build-dependency would change the lock file.
+fn build_inputs() -> String {
+    use std::hash::{Hash, Hasher};
+    let mut parts = Vec::new();
+    for name in [
+        "CARGO_PKG_VERSION",
+        "PROFILE",
+        "TARGET",
+        "OPT_LEVEL",
+        "DEBUG",
+        "CARGO_CFG_TARGET_FEATURE",
+    ] {
+        parts.push(format!("{name}={}", std::env::var(name).unwrap_or_default()));
+    }
+    let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".to_owned());
+    let report = std::process::Command::new(rustc)
+        .arg("-vV")
+        .output()
+        .map(|out| String::from_utf8_lossy(&out.stdout).replace('\n', ";"))
+        .unwrap_or_default();
+    parts.push(format!("rustc={report}"));
+    let mut settings: Vec<(String, String)> = std::env::vars()
+        .filter(|(name, _)| {
+            ["GGML_", "LLAMA_", "CMAKE_"]
+                .iter()
+                .any(|prefix| name.starts_with(prefix))
+        })
+        .collect();
+    settings.sort();
+    for (name, value) in settings {
+        println!("cargo:rerun-if-env-changed={name}");
+        parts.push(format!("{name}={value}"));
+    }
+    for name in [
+        "GGML_AVX",
+        "GGML_AVX2",
+        "GGML_FMA",
+        "GGML_F16C",
+        "GGML_BMI2",
+        "GGML_SSE42",
+        "GGML_AVX_VNNI",
+        "GGML_NATIVE",
+        "GGML_BACKEND_DL",
+        "GGML_CPU_ALL_VARIANTS",
+    ] {
+        println!("cargo:rerun-if-env-changed={name}");
+    }
+    let lock = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default())
+        .join("Cargo.lock");
+    println!("cargo:rerun-if-changed={}", lock.display());
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    std::fs::read(&lock).unwrap_or_default().hash(&mut hasher);
+    parts.push(format!("lock={:016x}", hasher.finish()));
+    parts.join("|")
+}
+
 fn main() {
+    println!(
+        "cargo:rustc-env=MYCARLOS_BUILD_INPUTS={}",
+        build_inputs()
+    );
     if std::env::var("TARGET").is_ok_and(|target| target.contains("android")) {
         let manifest = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap())
             .join("gen/android/app/src/main/AndroidManifest.xml");

@@ -2,7 +2,7 @@
 //! the model loads and a narrower one after. Windows: myCarlos already started it confined; it
 //! checks so, and turns crash reports off.
 
-use super::ModelFile;
+use super::{ModelFile, PrefixControl, PrefixMode};
 use std::io;
 
 // --- Linux ----------------------------------------------------------------------------------
@@ -11,13 +11,37 @@ use std::io;
 /// no core, no file written, Landlock denying every file and network access the kernel knows
 /// (the helper's own memfd stays readable), then the load filter. Without Landlock it does not
 /// go on: the load filter allows read-only opens, which only Landlock confines.
+///
+/// A saved prefix's descriptor is kept only when the control line names its mode, and only after
+/// its type checks out (M3, addendum C1): in "in" mode descriptor 4 must be a memfd with all four
+/// seals; in "out" mode descriptor 5 must be a pipe open for writing only, and the load filter
+/// then lets the helper write to it (and to nothing else new). Every other descriptor from 4 on
+/// is closed, whatever the parent left open.
 #[cfg(target_os = "linux")]
-pub(super) fn before_load(model: &ModelFile) -> io::Result<()> {
-    let keep = match model {
-        ModelFile::Descriptor(fd) if *fd == super::MODEL_FD => super::MODEL_FD + 1,
-        _ => 3,
+pub(super) fn before_load(model: &ModelFile, prefix: Option<&PrefixControl>) -> io::Result<()> {
+    use super::{MODEL_FD, PREFIX_IN_FD, PREFIX_OUT_FD};
+    let model_fd = matches!(model, ModelFile::Descriptor(fd) if *fd == MODEL_FD);
+    let mode = prefix.map(|prefix| prefix.mode);
+    let out_fd = match mode {
+        Some(PrefixMode::In) if model_fd => {
+            close_from(PREFIX_IN_FD + 1)?;
+            sealed_memfd(PREFIX_IN_FD)?;
+            None
+        }
+        Some(PrefixMode::Out) if model_fd => {
+            close_range(PREFIX_IN_FD, PREFIX_IN_FD)?;
+            close_from(PREFIX_OUT_FD + 1)?;
+            write_only_pipe(PREFIX_OUT_FD)?;
+            Some(PREFIX_OUT_FD)
+        }
+        Some(PrefixMode::In | PrefixMode::Out) => {
+            return Err(io::Error::from(io::ErrorKind::InvalidInput))
+        }
+        Some(PrefixMode::Warm) | None => {
+            close_from(if model_fd { MODEL_FD + 1 } else { 3 })?;
+            None
+        }
     };
-    close_from(keep)?;
     // SAFETY: plain prctl calls with constant arguments.
     unsafe {
         if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0
@@ -34,19 +58,102 @@ pub(super) fn before_load(model: &ModelFile) -> io::Result<()> {
     }
     // Its pipes, the model, and what loading opens of it; nothing else can be opened anyway.
     limit(libc::RLIMIT_NOFILE, 16)?;
-    seccomp(Stage::Load)
+    seccomp(Stage::Load, out_fd)
 }
 
-/// Once the model is in memory: its descriptor closed, and the answer filter on every thread.
+/// The model's descriptor, closed once the weights are in memory (addendum C2): before the hello
+/// and the warm stage.
 #[cfg(target_os = "linux")]
-pub(super) fn after_load(model: &ModelFile) -> io::Result<()> {
+pub(super) fn close_model(model: &ModelFile) {
     if let ModelFile::Descriptor(fd) = model {
         if *fd == super::MODEL_FD {
             // SAFETY: the model's descriptor, which nothing uses once loaded.
             unsafe { libc::close(*fd) };
         }
     }
-    seccomp(Stage::Answer)
+}
+
+/// After the warm stage: every descriptor but the standard three closed (the model's, and a
+/// saved prefix's if still open), and the answer filter on every thread. The answer filter is
+/// the same with or without a saved prefix.
+#[cfg(target_os = "linux")]
+pub(super) fn after_load(model: &ModelFile) -> io::Result<()> {
+    close_model(model);
+    close_from(3)?;
+    seccomp(Stage::Answer, None)
+}
+
+/// Closes descriptors `first..=last`.
+#[cfg(target_os = "linux")]
+fn close_range(first: i32, last: i32) -> io::Result<()> {
+    // SAFETY: close_range only closes descriptors in the range, none of which is in use here.
+    if unsafe { libc::syscall(libc::SYS_close_range, first as u32, last as u32, 0u32) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+/// `fd` is a memfd with all four seals (`model_runtime::sealed`'s rule): nothing can change it.
+#[cfg(target_os = "linux")]
+fn sealed_memfd(fd: i32) -> io::Result<()> {
+    let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+    // SAFETY: a descriptor number and a valid out-pointer; fcntl only reads its seals.
+    let (found, seals) = unsafe { (libc::fstat(fd, &mut stat), libc::fcntl(fd, libc::F_GET_SEALS)) };
+    let all = libc::F_SEAL_WRITE | libc::F_SEAL_GROW | libc::F_SEAL_SHRINK | libc::F_SEAL_SEAL;
+    if found == 0 && stat.st_mode & libc::S_IFMT == libc::S_IFREG && seals >= 0 && seals & all == all {
+        Ok(())
+    } else {
+        Err(io::Error::from(io::ErrorKind::InvalidInput))
+    }
+}
+
+/// `fd` is a pipe open for writing only.
+#[cfg(target_os = "linux")]
+fn write_only_pipe(fd: i32) -> io::Result<()> {
+    let mut stat: libc::stat = unsafe { std::mem::zeroed() };
+    // SAFETY: a descriptor number and a valid out-pointer; F_GETFL only reads its flags.
+    let (found, flags) = unsafe { (libc::fstat(fd, &mut stat), libc::fcntl(fd, libc::F_GETFL)) };
+    if found == 0
+        && stat.st_mode & libc::S_IFMT == libc::S_IFIFO
+        && flags >= 0
+        && flags & libc::O_ACCMODE == libc::O_WRONLY
+    {
+        Ok(())
+    } else {
+        Err(io::Error::from(io::ErrorKind::InvalidInput))
+    }
+}
+
+/// The saved prefix from descriptor 4, all of it within the message bound, then the descriptor
+/// closed. `None` for anything too long or unreadable.
+#[cfg(target_os = "linux")]
+pub(super) fn read_saved_prefix(_prefix: &PrefixControl) -> Option<Vec<u8>> {
+    use std::io::Read;
+    use std::os::fd::FromRawFd;
+    let bound = super::saved_prefix::MAX_MESSAGE_BYTES as u64;
+    // SAFETY: descriptor 4 was checked to be a sealed memfd in `before_load`, and nothing else
+    // owns it; the File closes it when dropped.
+    let file = unsafe { std::fs::File::from_raw_fd(super::PREFIX_IN_FD) };
+    let mut bytes = Vec::new();
+    file.take(bound + 1).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= bound).then_some(bytes)
+}
+
+/// Writes `message` (or nothing, when the save is abandoned) to descriptor 5 once, as a u64
+/// length then the bytes, and closes it. A failed write is a save abandoned, never an exit.
+#[cfg(target_os = "linux")]
+pub(super) fn hand_back_saved_prefix(_prefix: &PrefixControl, message: Option<&[u8]>) {
+    use std::io::Write;
+    use std::os::fd::FromRawFd;
+    // SAFETY: descriptor 5 was checked to be a write-only pipe in `before_load`, and nothing
+    // else owns it; the File closes it when dropped.
+    let mut pipe = unsafe { std::fs::File::from_raw_fd(super::PREFIX_OUT_FD) };
+    if let Some(message) = message {
+        let _ = pipe
+            .write_all(&(message.len() as u64).to_le_bytes())
+            .and_then(|()| pipe.write_all(message));
+    }
 }
 
 #[cfg(target_os = "linux")]
@@ -103,7 +210,7 @@ enum Stage {
 /// (so that the C library falls back from clone3 to clone): no socket, no program, no signal to
 /// another process, no change to its limits. Built for x86_64 and aarch64 only.
 #[cfg(target_os = "linux")]
-fn seccomp(stage: Stage) -> io::Result<()> {
+fn seccomp(stage: Stage, out_fd: Option<i32>) -> io::Result<()> {
     use seccompiler::SeccompCmpArgLen::Dword;
     use seccompiler::SeccompCmpOp::{Eq, MaskedEq};
     use seccompiler::{
@@ -131,9 +238,15 @@ fn seccomp(stage: Stage) -> io::Result<()> {
     // SAFETY: a plain call without arguments.
     let process = unsafe { libc::getpid() } as u64;
     let thread = libc::CLONE_THREAD as u64;
+    // stdout and stderr; in the load stage of "out" mode also the saved prefix's pipe (C1).
+    let mut writable = vec![1u64, 2];
+    if stage == Stage::Load {
+        writable.extend(out_fd.map(|fd| fd as u64));
+    }
+    let to = |fds: &[u64]| fds.iter().map(|fd| when(0, *fd)).collect::<io::Result<Vec<_>>>();
     let mut rules: Vec<(i64, Vec<SeccompRule>)> = vec![
-        (libc::SYS_write, vec![when(0, 1)?, when(0, 2)?]),
-        (libc::SYS_writev, vec![when(0, 1)?, when(0, 2)?]),
+        (libc::SYS_write, to(&writable)?),
+        (libc::SYS_writev, to(&writable)?),
         (libc::SYS_close, vec![]),
         (libc::SYS_brk, vec![]),
         (libc::SYS_mmap, vec![not_executable()?]),
@@ -210,18 +323,73 @@ fn seccomp(stage: Stage) -> io::Result<()> {
 
 /// myCarlos started it in its AppContainer and job (`pdf_unlock::confine`); it checks it is in
 /// the AppContainer, and makes sure a crash ends it at once without a report or a dump.
+/// A saved prefix's pipe arrives as a handle the app duplicated into this process (never
+/// inherited; addendum N4): it must be a pipe (`GetFileType`), or nothing is read.
 #[cfg(windows)]
-pub(super) fn before_load(_model: &ModelFile) -> io::Result<()> {
+pub(super) fn before_load(_model: &ModelFile, prefix: Option<&PrefixControl>) -> io::Result<()> {
     no_crash_reports();
-    crate::pdf_unlock::check_confined()
+    crate::pdf_unlock::check_confined()?;
+    if let Some(handle) = prefix.and_then(|prefix| prefix.handle) {
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::Storage::FileSystem::{GetFileType, FILE_TYPE_PIPE};
+        // SAFETY: GetFileType only asks about the handle; an invalid one gives FILE_TYPE_UNKNOWN.
+        if unsafe { GetFileType(HANDLE(handle as usize as *mut core::ffi::c_void)) } != FILE_TYPE_PIPE {
+            return Err(io::Error::from(io::ErrorKind::InvalidInput));
+        }
+    }
+    Ok(())
 }
 
-/// Nothing to narrow on Windows: the AppContainer and job hold from the start. The helper keeps
-/// its handle on the model file (llama.cpp maps it), which is harmless: myCarlos holds the file
-/// with writers denied until the helper ends.
+/// Windows maps the model from its file (`MAP_FILE`): the handle stays, which is harmless,
+/// since myCarlos holds the file with writers denied until the helper ends.
+#[cfg(windows)]
+pub(super) fn close_model(_model: &ModelFile) {}
+
+/// Nothing to narrow on Windows: the AppContainer and job hold from the start.
 #[cfg(windows)]
 pub(super) fn after_load(_model: &ModelFile) -> io::Result<()> {
     Ok(())
+}
+
+/// The handle the control line names, owned from here on (closed when dropped).
+#[cfg(windows)]
+fn prefix_pipe(prefix: &PrefixControl) -> Option<std::fs::File> {
+    use std::os::windows::io::FromRawHandle;
+    let handle = prefix.handle?;
+    // SAFETY: the app duplicated this pipe handle into this process for this use only, and
+    // `before_load` checked it is a pipe; nothing else owns it.
+    Some(unsafe { std::fs::File::from_raw_handle(handle as usize as *mut core::ffi::c_void) })
+}
+
+/// The saved prefix from the pipe the app writes it into, all of it within the message bound
+/// (a u64 length, then the bytes), then the handle closed.
+#[cfg(windows)]
+pub(super) fn read_saved_prefix(prefix: &PrefixControl) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut pipe = prefix_pipe(prefix)?;
+    let mut length = [0u8; 8];
+    pipe.read_exact(&mut length).ok()?;
+    let length = u64::from_le_bytes(length);
+    if length > super::saved_prefix::MAX_MESSAGE_BYTES as u64 {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(length as usize);
+    pipe.take(length).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 == length).then_some(bytes)
+}
+
+/// As on Linux: the message once, or nothing, then the handle closed.
+#[cfg(windows)]
+pub(super) fn hand_back_saved_prefix(prefix: &PrefixControl, message: Option<&[u8]>) {
+    use std::io::Write;
+    let Some(mut pipe) = prefix_pipe(prefix) else {
+        return;
+    };
+    if let Some(message) = message {
+        let _ = pipe
+            .write_all(&(message.len() as u64).to_le_bytes())
+            .and_then(|()| pipe.write_all(message));
+    }
 }
 
 /// AI-06: no Windows Error Reporting dialog, report or dump for this process. An exception
