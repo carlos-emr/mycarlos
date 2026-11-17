@@ -118,6 +118,19 @@ pub(crate) struct SummarizeRequest {
     pub(crate) page_count: Option<u32>,
 }
 
+/// The first release's scope, applied natively before the model starts (Ben, 17 Nov 2026): the
+/// summary is written in English whatever language the request names (M2's safety steps run on
+/// English summaries only, so no caller can ask for another one and skip them), and only a
+/// letter written in English is summarised (`letter_language`). `NotEnglish` otherwise.
+pub(crate) fn summary_in_scope(request: &mut SummarizeRequest) -> Result<(), AiError> {
+    request.lang = "en".to_owned();
+    if crate::letter_language::english_enough(request.pages.iter().map(|page| page.text.as_str())) {
+        Ok(())
+    } else {
+        Err(AiError::NotEnglish)
+    }
+}
+
 /// An explain request from the renderer.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -727,6 +740,28 @@ mod tests {
             ticket: None,
             page_count: None,
         }
+    }
+
+    #[test]
+    fn a_summary_is_written_in_english_and_only_for_an_english_letter() {
+        let page = |text: &str| Page {
+            index: 0,
+            text: text.to_owned(),
+        };
+        // A French summary asked of an English letter: written in English.
+        let mut asked = summary(
+            vec![page("FAKE. Please take the tablet with food and call the clinic if you have a fever.")],
+            "fr",
+        );
+        assert_eq!(summary_in_scope(&mut asked), Ok(()));
+        assert_eq!(asked.lang, "en");
+        // A letter in French: refused before the model, with its own code.
+        let mut french = summary(
+            vec![page("Madame, veuillez continuer le traitement et nous appeler si vous avez de la fièvre. Le rendez-vous est dans trois semaines avec votre médecin.")],
+            "en",
+        );
+        assert_eq!(summary_in_scope(&mut french), Err(AiError::NotEnglish));
+        assert_eq!(AiError::NotEnglish.code(), "aiLetterNotEnglish");
     }
 
     #[test]

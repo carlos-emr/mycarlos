@@ -1999,7 +1999,7 @@ ai-summary-pagesMissing = Nie udało się w całości odczytać niektórych stro
 
 ai-summary-noSource = Nie znaleziono źródła
 
-ai-summary-notEnglish = Na razie podsumowania są dostępne tylko dla listów napisanych po angielsku. Ten list wydaje się być w innym języku.
+ai-summary-notEnglish = Na razie podsumowania są dostępne tylko dla listów napisanych po angielsku. Wygląda na to, że ten list jest w innym języku.
 
 ai-summary-englishOnly = Na razie podsumowania są pisane po angielsku.
 

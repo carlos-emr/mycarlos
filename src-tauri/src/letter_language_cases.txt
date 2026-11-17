@@ -1,0 +1,23 @@
+# The English-letter check's cases (FAKE text): `en|...` must be summarised, `no|...` refused. Pages are split by \f.
+# Every case found by the independent review (17 Nov 2026) is here; tests read this file (letter_language.rs).
+en|I saw Mr. Fake today. I think he is better. He had no fever, he can walk, and I do not think we need an MRI. I will see him again, I believe, in six weeks.
+en|Discharge medications: ramipril 5 mg PO daily; metoprolol 50 mg PO BID; ASA 81 mg PO daily; atorvastatin 40 mg PO HS; furosemide 20 mg PO daily. Follow up with family doctor in 1 week.
+en|Meds: ramipril 5 mg PO od, metoprolol 25 mg PO od, e.g. statin. i.e. daily.
+en|Meds: ramipril 5 mg q.d., metoprolol 25 mg b.i.d., ASA 81 mg o.d.
+en|Sodium 140 mmol/L (135-145) Potassium 4.1 mmol/L (3.5-5.0) Creatinine 88 umol/L Hemoglobin 135 g/L Platelets 250
+en|Specimen: Skin, left forearm, punch biopsy. Diagnosis: Basal cell carcinoma, nodular type. Margins: Clear. Complete excision.
+en|Appointment: Nov 12, 10:00 AM. Dr. Fake, Main St Clinic, Room 4. Bring health card.
+en|Continue ramipril 5 mg daily. BP 120/80. Cardiology follow-up 3 months. Echo ordered. Labs normal. No change.
+en|Dr. Jean-Pierre Tremblay, Clinique de la Rive-Sud. Cardiology follow-up. BP 120/80. Continue ramipril.
+en|Na 140 K 4.1 Cl 102 PO4 1.1 Report is final.
+en|Normal.
+en|Patient seen today. Continue current plan.
+en|Per os. Ad lib. Cor pulmonale. Status post CABG.
+no|Gentile paziente, la visita di controllo è prevista tra tre settimane. Continui la terapia con ramipril 5 mg al giorno e misuri la pressione ogni mattina. Se ha dolore al petto chiami il 112. Non sono necessari altri esami del sangue in questo momento. Il medico di famiglia riceverà una copia della lettera.
+no|Kære patient. Din næste kontrol er om tre uger. Fortsæt med ramipril 5 mg dagligt og mål dit blodtryk hver morgen. Hvis du får brystsmerter, skal du ringe 112. Der er ikke brug for flere blodprøver nu, og din læge får en kopi af brevet med posten efter besøget.
+no|Beste patiënt, uw volgende controle is over drie weken. Ga door met ramipril 5 mg per dag en meet elke ochtend uw bloeddruk. Bij pijn op de borst belt u 112. Er zijn op dit moment geen nieuwe bloedtesten nodig en uw huisarts krijgt een kopie van deze brief.
+no|Madame, nous avons revu votre résultat et la pression est stable. Veuillez continuer le ramipril tous les jours et nous appeler si vous avez de la douleur. Le rendez-vous de suivi est prévu dans trois semaines avec le médecin. \fThis message is confidential. If you received it by mistake, please call the clinic.
+en|Dr. Hélène Côté reviewed the results today. Continue ramipril daily.
+no|Pasien yang terhormat, kontrol berikutnya adalah tiga minggu lagi. Lanjutkan ramipril setiap hari dan ukur tekanan darah setiap pagi. Jika ada nyeri dada segera hubungi nomor darurat. Saat ini tidak perlu tes darah baru. Dokter keluarga akan menerima salinan surat ini dan akan menghubungi anda minggu depan untuk jadwal.
+no|Lésion stable. Aucun traitement prescrit. Revoir dans trois mois.
+no|Sayın hasta, bir sonraki kontrolünüz üç hafta sonradır. Ramipril tedavisine her gün devam edin ve tansiyonunuzu her sabah ölçün. Göğüs ağrınız olursa 112'yi arayın. Şu anda yeni kan testine gerek yoktur. Aile hekiminiz mektubun bir kopyasını alacaktır. Lütfen ilaçlarınızı düzenli kullanın.

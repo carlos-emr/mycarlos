@@ -2157,12 +2157,8 @@ async fn ai_summarize(
         (None, None) => None,
         _ => return Err(ai_error(model_runtime::AiError::Failed)),
     };
-    // The first release summarises letters written in English only (Ben, 17 Nov 2026): the safety
-    // steps and the graded evaluation cover them. Decided on the pages sent, before the model
-    // starts, so the patient is told at once (`letter_language`).
-    if !letter_language::english_enough(request.pages.iter().map(|page| page.text.as_str())) {
-        return Err(ai_error(model_runtime::AiError::NotEnglish));
-    }
+    // English letters only, summarised in English, decided before the model starts.
+    model_runtime::summary_in_scope(&mut request).map_err(ai_error)?;
     let sent_page_indices: Vec<_> = request.pages.iter().map(|page| page.index).collect();
     let lang = request.lang.clone();
     let result = run_ai(
