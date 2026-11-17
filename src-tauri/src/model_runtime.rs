@@ -417,6 +417,9 @@ pub(crate) struct ModelRuntime {
     /// The model the last answer here came from: the vault keeps an answer
     /// only under the model that gave one (#212).
     answered: Mutex<Option<ModelInfo>>,
+    /// The saved summary prefix's host (`prefix_cache_host`), once the app sets it up.
+    #[cfg(any(target_os = "linux", windows))]
+    prefix_host: OnceLock<Box<dyn crate::prefix_cache_host::PrefixHost>>,
 }
 
 impl ModelRuntime {
@@ -431,7 +434,15 @@ impl ModelRuntime {
             probe,
             launch,
             answered: Mutex::new(None),
+            #[cfg(any(target_os = "linux", windows))]
+            prefix_host: OnceLock::new(),
         }
+    }
+
+    /// Sets the saved summary prefix's host, once, at setup. `false` when one was already set.
+    #[cfg(any(target_os = "linux", windows))]
+    pub(crate) fn set_prefix_host(&self, host: Box<dyn crate::prefix_cache_host::PrefixHost>) -> bool {
+        self.prefix_host.set(host).is_ok()
     }
 
     /// The model the last answer here came from, if one has: what an answer
@@ -454,7 +465,29 @@ impl ModelRuntime {
 
     /// Starts the helper if it is not running: the memory first, from the model's listed size,
     /// then the model verified again, then the start.
-    fn start(&self, ticket: crate::local_runner::Ticket) -> Result<(), AiError> {
+    ///
+    /// A summary start (`lang` given) warms its instruction prefix before any request, from a
+    /// saved one when the host has it, and may hand it back to be kept (`prefix_cache_host`). A
+    /// start that was given a saved prefix and failed before `ready` is tried once more without.
+    fn start(&self, ticket: crate::local_runner::Ticket, lang: Option<&str>) -> Result<(), AiError> {
+        let first = self.start_once(ticket, lang, true);
+        if first.1 {
+            return self.start_once(ticket, lang, false).0;
+        }
+        first.0
+    }
+
+    /// One start; also whether it should be tried once more without a saved prefix.
+    fn start_once(
+        &self,
+        ticket: crate::local_runner::Ticket,
+        lang: Option<&str>,
+        with_cache: bool,
+    ) -> (Result<(), AiError>, bool) {
+        #[cfg(any(target_os = "linux", windows))]
+        let mut prefix_start: Option<crate::prefix_cache_host::PrefixStart> = None;
+        #[cfg(not(any(target_os = "linux", windows)))]
+        let _ = (lang, with_cache);
         let mut unavailable = None;
         let prepare = || {
             let size = self.source.installed_size().ok_or_else(|| {
@@ -483,17 +516,58 @@ impl ModelRuntime {
                 });
                 RunnerError::NotRunning
             })?;
-            (self.launch)(&verified).map_err(|error| {
+            #[allow(unused_mut)]
+            let mut config = (self.launch)(&verified).map_err(|error| {
                 unavailable = Some(error);
                 RunnerError::NotRunning
-            })
+            })?;
+            // The saved summary prefix: only for a summary, only with room for it (C14: the
+            // cache is skipped, never the start).
+            #[cfg(any(target_os = "linux", windows))]
+            if let (Some(lang), Some(host), Some(plan)) =
+                (lang, self.prefix_host.get(), config.control.as_mut())
+            {
+                let extra = config
+                    .needed_bytes
+                    .saturating_add(crate::prefix_cache_host::EXTRA_BYTES);
+                if matches!(check_budget(extra, &*self.probe), Budget::Fits { .. }) {
+                    let start = crate::prefix_cache_host::PrefixStart {
+                        sha256: verified.info.sha256.clone(),
+                        chat_format: verified.chat_format.word(),
+                        lang: lang.to_owned(),
+                        max_sentences: model_helper::MAX_SENTENCES as u32,
+                        threads: config.generation_threads.unwrap_or(1),
+                        warm_limit: ANSWER_LIMIT.for_request(750, 0),
+                    };
+                    if let Some(mut prefix) = host.plan(&start) {
+                        if !with_cache {
+                            prefix.saved = None;
+                            prefix.save = false;
+                        }
+                        plan.prefix = Some(prefix);
+                        config.needed_bytes = extra;
+                        prefix_start = Some(start);
+                    }
+                }
+            }
+            Ok(config)
         };
         let started = self.runner.start_for(ticket, &*self.probe, prepare);
-        match (started, unavailable) {
+        #[cfg(any(target_os = "linux", windows))]
+        let retry = match (prefix_start, self.prefix_host.get()) {
+            (Some(start), Some(host)) => {
+                host.after(&start, self.runner.take_prefix_outcome()) && with_cache
+            }
+            _ => false,
+        };
+        #[cfg(not(any(target_os = "linux", windows)))]
+        let retry = false;
+        let result = match (started, unavailable) {
             (Ok(_), _) => Ok(()),
             (Err(_), Some(error)) => Err(error),
             (Err(error), None) => Err(from_runner(&error)),
-        }
+        };
+        (result, retry)
     }
 
     /// A summary of the pages that fit, in the language asked. `watch` is told the answer's
@@ -520,7 +594,7 @@ impl ModelRuntime {
         check_summary(&request)?;
         let page_count = request.page_count;
         self.runner.watch_answer(ticket, watch);
-        self.start(ticket)?;
+        self.start(ticket, Some(&request.lang))?;
         let summary = self
             .runner
             .summarize(
@@ -553,7 +627,7 @@ impl ModelRuntime {
     ) -> Result<ExplainResult, AiError> {
         check_explain(&request)?;
         self.runner.watch_answer(ticket, watch);
-        self.start(ticket)?;
+        self.start(ticket, None)?;
         let (text, model) = self
             .runner
             .explain(ticket, request.term.trim(), &request.context, &request.lang)
@@ -607,7 +681,13 @@ fn idle_config() -> RunnerConfig {
 /// The model helper's start for `verified`: this executable in its helper mode, sandboxed, with
 /// the verified model expected in its hello. Production code builds no other helper start.
 pub(crate) fn helper_launch(verified: &Verified) -> Result<RunnerConfig, AiError> {
-    let executable = std::env::current_exe().map_err(|_| AiError::Failed)?;
+    // Linux: the very file this process runs (addendum N3), so the helper is the executable
+    // whose hash keys a saved prefix, even if an update replaced the file on disk since.
+    let executable = if cfg!(target_os = "linux") {
+        PathBuf::from("/proc/self/exe")
+    } else {
+        std::env::current_exe().map_err(|_| AiError::Failed)?
+    };
     launch_at(executable, verified)
 }
 

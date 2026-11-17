@@ -43,6 +43,8 @@ mod model_helper;
 mod model_runtime;
 #[cfg(any(target_os = "linux", windows))]
 mod prefix_cache_files;
+#[cfg(any(target_os = "linux", windows))]
+mod prefix_cache_host;
 mod notice_key;
 #[cfg(windows)]
 mod notice_store_windows;
@@ -5223,6 +5225,14 @@ pub fn run() {
                 Box::new(local_model::RuntimeSource(Arc::clone(&models))),
                 Box::new(local_model::SystemMemory),
             );
+            // The saved summary prefix (design v2 + addendum v3): sealed by the vault, kept in
+            // `models/prefix-cache`, used only while the vault is open.
+            #[cfg(any(target_os = "linux", windows))]
+            model_runtime::app().set_prefix_host(Box::new(prefix_cache_host::AppPrefixHost::new(
+                Arc::clone(app.state::<Arc<VaultStore>>().inner()),
+                Arc::clone(&models),
+                app.path().app_local_data_dir()?.join("models"),
+            )));
             app.manage(models);
             app.manage(Arc::new(ModelAddActive::default()));
             app.manage(Arc::new(PendingPicks::default()));

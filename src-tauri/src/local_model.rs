@@ -312,6 +312,12 @@ fn has_avx2() -> bool {
     }
 }
 
+/// Free disk space where `dir` is (or would be), for the saved summary prefix's write.
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(dead_code))]
+pub(crate) fn free_disk_bytes(dir: &Path) -> Option<u64> {
+    free_disk(dir)
+}
+
 #[cfg(unix)]
 fn free_disk(dir: &Path) -> Option<u64> {
     use std::os::unix::ffi::OsStrExt;
@@ -645,6 +651,15 @@ impl Store {
         }
     }
 
+    /// Runs `work` holding the add and add/remove/use locks, or `Busy` at once when another
+    /// holds either (a model being added, downloaded or removed). For the saved summary prefix's
+    /// background save (`prefix_cache_host`, S-A): a busy store abandons the save.
+    pub(crate) fn with_store_lock<T>(&self, work: impl FnOnce() -> T) -> Result<T, ModelError> {
+        let _no_add = self.add_lock()?;
+        let _one_at_a_time = self.lock()?;
+        Ok(work())
+    }
+
     fn damaged(&self) -> bool {
         *self.damaged.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -944,6 +959,13 @@ impl Store {
                 Ok(()) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
                 Err(_) => return Err(ModelError::Storage),
+            }
+        }
+        // Its saved summary prefixes go with it (design v2 §5): every file named for its hash.
+        #[cfg(any(target_os = "linux", windows))]
+        if self.dir.join(crate::prefix_cache_files::DIR_NAME).exists() {
+            if let Ok(cache) = crate::prefix_cache_files::CacheDir::open(&self.dir) {
+                let _ = cache.remove_model(&model.sha256[..16]);
             }
         }
         let mut choice = self.choice();
