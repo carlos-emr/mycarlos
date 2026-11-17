@@ -1,0 +1,11 @@
+# The pages a summary's model read, from the pages sent, the last head page and the tail page (if any).
+# Read by both src/ai/localModel.test.ts (readPages) and src-tauri/src/model_runtime.rs (summary_read_pages),
+# so the reader places quotes on exactly the pages the vault accepts sources on (#313 review S1).
+# sent | lastPage | tailPage or - | pages read
+0,1,2 | 2 | - | 0,1,2
+0,1,2,3 | 1 | - | 0,1
+0,1,2 | 0 | 2 | 0,2
+0,2,3,4 | 2 | 4 | 0,2,4
+0,3,5 | 3 | 5 | 0,3,5
+0,1,2,9 | 1 | 9 | 0,1,9
+4 | 4 | - | 4

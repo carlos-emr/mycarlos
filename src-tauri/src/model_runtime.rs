@@ -230,7 +230,16 @@ impl KeptAnswer {
                 let Some(sources) = sources else {
                     return Ok(None);
                 };
+                // A place only for a sentence that has a quote, and never an empty span (#313
+                // review S3; checked at the save only, so answers kept before stay readable). The
+                // vault cannot see whether the span holds the quote: it keeps no page text.
+                let unanchored = sources.iter().zip(sentences).any(|(source, sentence)| {
+                    source.is_some_and(|span| {
+                        sentence.quote.trim().is_empty() || span.start >= span.end
+                    })
+                });
                 if sources.len() != sentences.len()
+                    || unanchored
                     || sources.iter().flatten().any(|span| {
                         !read_pages.contains(&span.page)
                             || !crate::summary_contract::source_valid(span)
@@ -914,6 +923,49 @@ mod tests {
             Some(("FAKE model", &"0".repeat(64)))
         )
         .is_ok());
+    }
+
+    #[test]
+    fn a_kept_summary_refuses_a_place_for_a_sentence_without_a_quote_or_an_empty_span() {
+        let span = |start, end| SourceSpan {
+            page: 1,
+            start,
+            end,
+        };
+        // The second sentence has no quote: no place may be saved for it.
+        assert!(kept_summary()
+            .content(Some(&[Some(span(3, 17)), Some(span(0, 5))]))
+            .is_none());
+        // An empty span is no place.
+        assert!(kept_summary()
+            .content(Some(&[Some(span(4, 4)), None]))
+            .is_none());
+        // As before: a place for the quoted sentence, none for the other.
+        assert!(kept_summary()
+            .content(Some(&[Some(span(3, 17)), None]))
+            .is_some());
+    }
+
+    /// The reader's `readPages` (src/ai/localModel.ts) reads the same table, so it places quotes on
+    /// exactly the pages whose sources the vault accepts (#313 review S1).
+    #[test]
+    fn summary_read_pages_matches_the_shared_case_table() {
+        let cases = include_str!("../../src/ai/read-pages-cases.txt");
+        let list = |text: &str| -> Vec<u32> {
+            text.split(',').map(|n| n.trim().parse().unwrap()).collect()
+        };
+        let mut checked = 0;
+        for line in cases.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+            let parts: Vec<&str> = line.split('|').map(str::trim).collect();
+            let tail = (parts[2] != "-").then(|| parts[2].parse().unwrap());
+            assert_eq!(
+                summary_read_pages(&list(parts[0]), parts[1].parse().unwrap(), tail),
+                Some(list(parts[3])),
+                "{line}"
+            );
+            checked += 1;
+        }
+        assert!(checked >= 7);
     }
 
     #[test]

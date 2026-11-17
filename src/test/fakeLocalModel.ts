@@ -39,6 +39,8 @@ export function fakeLocalModel(
     lastPage?: (document: DocumentText) => number;
     /** The first page alone was too long, and only its start was read. */
     lastPageCut?: boolean;
+    /** The document's last page, read after a gap (by its index). */
+    tailPage?: (document: DocumentText) => number | undefined;
   } = {},
 ): FakeLocalModel {
   const calls: FakeLocalModel["calls"] = [];
@@ -71,6 +73,7 @@ export function fakeLocalModel(
           ? options.lastPage(document)
           : (document.pages.at(-1)?.index ?? 0),
         lastPageCut: options.lastPageCut ?? false,
+        ...tailOf(options.tailPage, document),
         ...(keptId ? { keptId } : {}),
       };
     },
@@ -101,6 +104,15 @@ function firstLines(document: DocumentText): ModelSentence[] {
 
 /** Builds a `DocumentText` the way part B's reader does: pages joined with a
  * blank line, empty pages listed. */
+/** `{ tailPage }` when the fake read a last page after a gap, else nothing. */
+function tailOf(
+  tailPage: ((document: DocumentText) => number | undefined) | undefined,
+  document: DocumentText,
+): { tailPage?: number } {
+  const tail = tailPage?.(document);
+  return tail === undefined ? {} : { tailPage: tail };
+}
+
 export function fakeDocumentText(
   pages: string[],
   truncated = false,

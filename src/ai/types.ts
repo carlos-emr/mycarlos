@@ -43,6 +43,9 @@ export interface ModelSummary {
   /** True when the first page alone was too long, and only its start was
    * read (it is then `lastPage`). */
   lastPageCut: boolean;
+  /** The document's last page, by its index, when the model also read it
+   * after a gap (the pages between were not read). */
+  tailPage?: number;
   /** The id the native side kept this answer under for the document's save
    * (#212), when the request named the document. */
   keptId?: string;

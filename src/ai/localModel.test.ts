@@ -9,10 +9,12 @@ import {
   modelRunsHere,
   nativeLocalModel,
   notInstalledModel,
+  readPages,
   summarizeDocument,
   type ModelBridge,
 } from "./localModel";
 import { ModelCancelled, ModelNotInstalled, type ModelStatus } from "./types";
+import readPagesTable from "./read-pages-cases.txt?raw";
 
 // FAKE documents only.
 const document = fakeDocumentText(
@@ -329,5 +331,79 @@ describe("modelRunsHere", () => {
     [undefined, false],
   ])("%j: %s", (status, runs) => {
     expect(modelRunsHere(status)).toBe(runs);
+  });
+});
+
+describe("quotes are placed only on the pages the model read (#313 review S1)", () => {
+  // FAKE: the same safety line on an unread middle page and on the last page.
+  const pages = [
+    "SYNTHETIC TEST DOCUMENT - FAKE DATA ONLY\nFAKE head page one.",
+    "FAKE head page two says the clinic phoned.",
+    "FAKE gap page. If you have chest pain, call 911 immediately.",
+    "FAKE gap page four mentions a FAKE allergy to latex gloves.",
+    "FAKE last page. If you have chest pain, call 911 immediately.",
+  ];
+  const document = fakeDocumentText(pages);
+  const chestPain = "If you have chest pain, call 911 immediately.";
+
+  it("places a tail quote that also sits on a gap page on the tail page", async () => {
+    const model = fakeLocalModel({
+      sentences: () => [{ text: "Call 911 for chest pain.", quote: chestPain }],
+      lastPage: () => 1,
+      tailPage: () => 4,
+    });
+    const result = await summarizeDocument(model, document, "en");
+    expect(result.sentences[0].source?.page).toBe(4);
+  });
+
+  it("never places a quote on a page the model did not read", async () => {
+    const model = fakeLocalModel({
+      sentences: () => [
+        { text: "An allergy is noted.", quote: "a FAKE allergy to latex gloves" },
+      ],
+      lastPage: () => 1,
+      tailPage: () => 4,
+    });
+    const result = await summarizeDocument(model, document, "en");
+    expect(result.sentences[0].source).toBeNull();
+  });
+
+  it("with no tail, never places a quote after the last page read", async () => {
+    const model = fakeLocalModel({
+      sentences: () => [{ text: "Call 911 for chest pain.", quote: chestPain }],
+      lastPage: () => 1,
+    });
+    const result = await summarizeDocument(model, document, "en");
+    expect(result.sentences[0].source).toBeNull();
+  });
+
+  it("places quotes as before when the whole document was read", async () => {
+    const model = fakeLocalModel({
+      sentences: () => [{ text: "Call 911 for chest pain.", quote: chestPain }],
+      lastPage: () => 4,
+    });
+    const result = await summarizeDocument(model, document, "en");
+    // The first read page with the words: here the middle page, as today.
+    expect(result.sentences[0].source?.page).toBe(2);
+  });
+
+  it("counts the read pages exactly as the native side does (shared table)", () => {
+    const table = readPagesTable;
+    const list = (text: string) => text.split(",").map((n) => Number(n.trim()));
+    const rows = table
+      .split("\n")
+      .filter((line) => line.trim() && !line.startsWith("#"));
+    expect(rows.length).toBeGreaterThanOrEqual(7);
+    for (const row of rows) {
+      const [sent, last, tail, read] = row.split("|").map((part) => part.trim());
+      const doc = fakeDocumentText([]);
+      doc.pages = list(sent).map((index) => ({ index, text: "FAKE" }));
+      const pages = readPages(
+        doc,
+        Number(last),
+        tail === "-" ? undefined : Number(tail),
+      ).map((page) => page.index);
+      expect(pages, row).toEqual(list(read));
+    }
   });
 });

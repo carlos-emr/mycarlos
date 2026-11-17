@@ -8,7 +8,6 @@ import {
   type ExplainResult,
   type LocalModel,
   type ModelExplanation,
-  type ModelSentence,
   type ModelStatus,
   type ModelSummary,
   type SummaryResult,
@@ -92,15 +91,39 @@ export function nativeLocalModel(bridge: ModelBridge): LocalModel {
   };
 }
 
-/** Gives each sentence its place in the document, or `null` when its quote
- * is not there. */
+/** The pages the model read, as native `summary_read_pages` counts them:
+ * the pages sent, in order, through `lastPage`, then `tailPage` when the
+ * model also read the document's last page after a gap. Pages in the gap
+ * were sent but never read. */
+export function readPages(
+  document: DocumentText,
+  lastPage: number,
+  tailPage?: number,
+): DocumentPageText[] {
+  const head = document.pages.filter((page) => page.index <= lastPage);
+  const tail =
+    tailPage === undefined || tailPage <= lastPage
+      ? []
+      : document.pages.filter((page) => page.index === tailPage);
+  return [...head, ...tail];
+}
+
+/** Gives each sentence its place among the pages the model read, or `null`
+ * when its quote is on none of them (#313 review S1). A quote is never placed
+ * on a page the model did not read, even when the same words are there too:
+ * the link would point at text the model never saw, and the vault refuses to
+ * keep a source on such a page. */
 export function withSources(
   document: DocumentText,
-  sentences: ModelSentence[],
+  written: Pick<ModelSummary, "sentences" | "lastPage" | "tailPage">,
 ): SummarySentence[] {
-  return sentences.map((sentence) => ({
+  const read = {
+    ...document,
+    pages: readPages(document, written.lastPage, written.tailPage),
+  };
+  return written.sentences.map((sentence) => ({
     ...sentence,
-    source: locateQuote(document, sentence.quote),
+    source: locateQuote(read, sentence.quote),
   }));
 }
 
@@ -115,7 +138,7 @@ export async function summarizeDocument(
   return {
     tool: "summary",
     ...(written.keptId ? { keptId: written.keptId } : {}),
-    sentences: withSources(document, written.sentences),
+    sentences: withSources(document, written),
     model: written.model,
     lang,
     createdAt: now(),
