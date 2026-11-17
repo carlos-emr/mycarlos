@@ -1,0 +1,18 @@
+--- a/src/context/session.rs
++++ b/src/context/session.rs
+@@ -683,6 +683,15 @@
+     pub fn byte_len(&self) -> usize {
+         self.bytes.len()
+     }
++
++    /// The serialized state, read-only (myCarlos patch: to keep a state made by
++    /// [`LlamaContext::state_seq_get`], which sized its buffer and passed that size
++    /// to llama.cpp, instead of the unbounded raw getter). A `SeqState` still cannot
++    /// be built or changed from safe code.
++    #[must_use]
++    pub fn as_bytes(&self) -> &[u8] {
++        &self.bytes
++    }
+ }
+ 
+ impl Debug for SeqState {

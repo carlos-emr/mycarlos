@@ -10,6 +10,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 VENDOR = ROOT / "src-tauri" / "vendor"
+REVIEWED = {"glib", "llama-cpp-2"}
 
 
 def file_contents(directory):
@@ -24,8 +25,11 @@ def file_contents(directory):
 
 def verify():
     entries = json.loads((VENDOR / "upstream.json").read_text())
-    if len(entries) != 1 or entries[0]["name"] != "glib":
-        raise ValueError("The reviewed glib dependency must be present exactly once")
+    # The reviewed local dependencies, each exactly once: glib (RUSTSEC-2024-0429 backport) and
+    # llama-cpp-2 (one read-only accessor, SeqState::as_bytes; see vendor/README.md).
+    names = sorted(entry["name"] for entry in entries)
+    if names != sorted(REVIEWED):
+        raise ValueError(f"The reviewed local dependencies must be exactly {sorted(REVIEWED)}, found {names}")
     # Anything else under vendor/ would be unreviewed source that no check covers.
     allowed = {"README.md", "upstream.json"} | {
         item for entry in entries for item in (entry["name"], f"{entry['name']}.patch")
@@ -36,7 +40,7 @@ def verify():
         raise ValueError(f"Unexpected entries in vendor/: {', '.join(unexpected)}")
     for entry in entries:
         name, version = entry["name"], entry["version"]
-        if name != "glib":
+        if name not in REVIEWED:
             raise ValueError(f"Unexpected local dependency: {name}")
         with tempfile.TemporaryDirectory(prefix="mycarlos-vendor-") as temporary:
             temporary = Path(temporary)

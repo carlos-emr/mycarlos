@@ -286,6 +286,50 @@ older glib line, while Tauri 3 is an alpha. We chose the narrow backport over
 introducing an alpha framework across every platform. Linux remains an evaluation
 pending review and device validation; fixing one defect does not approve release.
 
+### llama-cpp-2 accessor patched (AI helper's saved prefix)
+
+The AI helper's saved summary prefix (docs/ai-prefix-cache.md) must copy llama.cpp's state
+for one sequence into bytes the app seals. llama-cpp-2 0.1.160's only way to read those bytes
+was `unsafe state_seq_get_data_ext`, which passes `usize::MAX` to llama.cpp as the buffer size,
+so llama.cpp's own bound could not stop a write past the buffer. The safe `state_seq_get` sizes
+its buffer from llama.cpp's count and passes that size, but its `SeqState` had no way to read
+the bytes. 0.1.161 (3 November 2026) has none either (checked 17 November 2026).
+
+Decision (Ben, 17 November 2026): patch the locked version now with one read-only method. The
+vendored source is the crates.io archive `llama-cpp-2-0.1.160.crate`, SHA-256
+`b98e9f0971b7454a25a550f0bd4577f35b94570be32f8f8dc08d94f4cb2873fe` (the Cargo.lock checksum),
+upstream revision `0dd5814c9b061930965d144c1653cd4d05054873`, without its development
+`Cargo.lock`, plus this whole change (`src-tauri/vendor/llama-cpp-2.patch`):
+
+```diff
+--- a/src/context/session.rs
++++ b/src/context/session.rs
+@@ -683,6 +683,15 @@
+     pub fn byte_len(&self) -> usize {
+         self.bytes.len()
+     }
++
++    /// The serialized state, read-only (myCarlos patch: to keep a state made by
++    /// [`LlamaContext::state_seq_get`], which sized its buffer and passed that size
++    /// to llama.cpp, instead of the unbounded raw getter). A `SeqState` still cannot
++    /// be built or changed from safe code.
++    #[must_use]
++    pub fn as_bytes(&self) -> &[u8] {
++        &self.bytes
++    }
+ }
+ 
+ impl Debug for SeqState {
+```
+
+A `SeqState` still cannot be built or changed from safe code; restoring one is unchanged. The
+helper saves with `state_seq_get` + `as_bytes` and refuses a size outside 1 byte..128 MiB before
+allocating (`engine::saveable_state_size`, tested). No other llama-cpp-2 code changes, and
+llama-cpp-sys-2 (which builds llama.cpp) is untouched, so the evaluated engine's sums are the
+same; an identity run on the patched build confirms it before anything ships. Retire the patch
+when an upstream release has an equivalent accessor (no upstream issue or PR opened by us: that
+outward step is Ben's).
+
 ### Provenance, audit, and maintenance
 
 [Native patch notes](src-tauri/vendor/README.md) contain the exact deltas, pinned

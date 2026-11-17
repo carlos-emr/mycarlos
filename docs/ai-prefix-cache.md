@@ -38,11 +38,10 @@ model deletes its files.
 
 ## Review items (for the security review)
 
-- **Open after the first review (17 Nov):** S4, the unbounded state getter: a reviewed one-function patch of llama-cpp-2 (`[patch.crates-io]`) giving a sized getter and setter. S5, the stub, ordering and failure-loop tests (T6–T10, host budgets). C3, fewer large copies and AEAD outside the session lock. C4, the CPU in the key. C5, the effective context settings. C9, reject reasons in the answer stats. Build inputs: no commit or dirty flag yet (the executable's hash is the primary key).
+- **Open after the first review (17 Nov):** S5, the stub, ordering and failure-loop tests (T6–T10, host budgets). C3, fewer large copies and AEAD outside the session lock. C4, the CPU in the key. C5, the effective context settings. C9, reject reasons in the answer stats. Build inputs: no commit or dirty flag yet (the executable's hash is the primary key).
 
-- llama-cpp-2 0.1.160 has no raw context pointer: the save uses its `state_seq_get_data_ext`, which passes
-  `usize::MAX` as the buffer size, bounded by the size `state_seq_get_size_ext` computed just before on the
-  same context with nothing in between. The alternative is a reviewed one-function patch of the crate.
+- RESOLVED (Ben, 17 Nov): the save uses the safe, size-bounded `state_seq_get` and the reviewed one-method
+  patch `SeqState::as_bytes` (vendored llama-cpp-2 0.1.160, DEPENDENCY_REVIEW.md); no unbounded write remains.
 - The restore uses the crate's `state_seq_set_data_ext`, which reports only "some bytes read"; the safe
   re-capture's length stands in for `n == len`.
 - llama-cpp-2 does not show the context settings llama.cpp resolves itself ("auto"): the context identity is

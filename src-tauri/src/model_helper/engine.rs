@@ -64,6 +64,12 @@ const KEPT_PREFIXES: usize = 2;
 /// A prefix state larger than this is not kept.
 const MAX_PREFIX_BYTES: usize = 128 * 1024 * 1024;
 
+/// Whether a prefix state of `size` bytes may be saved: not empty, and within
+/// [`MAX_PREFIX_BYTES`] (the cap the in-memory kept prefixes use too).
+fn saveable_state_size(size: usize) -> bool {
+    size > 0 && size <= MAX_PREFIX_BYTES
+}
+
 /// Whether a kept prefix of `len` tokens still fits a context made again for other answer
 /// threads. Its state is plain bytes, read in [`BATCH_TOKENS`] batches on the prompt's threads,
 /// which never change: put back, it is what the new context would read itself. Except when its
@@ -495,26 +501,24 @@ impl Engine {
         })
     }
 
-    /// llama.cpp's state for sequence 0, as bytes for the app to keep. The one unsafe read.
+    /// llama.cpp's state for sequence 0, as bytes for the app to keep. Taken with the safe getter,
+    /// which sizes its buffer from llama.cpp's own count and passes that size to llama.cpp (whose
+    /// writer refuses to go past it), and read through the reviewed `SeqState::as_bytes` (the
+    /// vendored llama-cpp-2 patch, vendor/README.md): no unbounded write. Refused before any
+    /// allocation when llama.cpp reports a size outside [`saveable_state_size`].
     fn raw_state(&self) -> Result<Vec<u8>, Failure> {
         let flags = LlamaStateSeqFlags::empty();
-        let size = self.ctx().state_seq_get_size_ext(0, flags);
-        if size == 0 || size > MAX_PREFIX_BYTES {
+        if !saveable_state_size(self.ctx().state_seq_get_size_ext(0, flags)) {
             return Err(failed("prefix"));
         }
-        let mut bytes = vec![0u8; size];
-        // SAFETY: llama.cpp writes the state of sequence 0 of this context, whose size
-        // `state_seq_get_size_ext` computed just above with the same flags, by the same writer
-        // code run in counting mode; nothing ran on the context in between (`&self`, one
-        // thread), so it writes exactly `size` bytes into the `size`-byte buffer. NOTE for the
-        // security review: llama-cpp-2 0.1.160 passes `usize::MAX` as the buffer's size here
-        // and has no raw context pointer to call `llama_state_seq_get_data_ext` with the real
-        // size; the alternative is a reviewed one-function patch of the crate.
-        let written = unsafe { self.ctx().state_seq_get_data_ext(bytes.as_mut_ptr(), 0, flags) };
-        if written != size {
+        let state = self
+            .ctx()
+            .state_seq_get(0, flags)
+            .map_err(|_| failed("prefix"))?;
+        if !saveable_state_size(state.byte_len()) {
             return Err(failed("prefix"));
         }
-        Ok(bytes)
+        Ok(state.as_bytes().to_vec())
     }
 
     /// Puts back a prefix state the app kept, in the load stage, before any request: only after
@@ -796,6 +800,16 @@ mod tests {
         for len in [1, batch + 1, 2 * batch + 1] {
             assert!(!kept_across_threads(len), "{len}");
         }
+    }
+
+    #[test]
+    fn a_prefix_state_is_saved_only_within_the_cap() {
+        assert!(!saveable_state_size(0));
+        assert!(saveable_state_size(1));
+        assert!(saveable_state_size(71 * 1024 * 1024));
+        assert!(saveable_state_size(MAX_PREFIX_BYTES));
+        assert!(!saveable_state_size(MAX_PREFIX_BYTES + 1));
+        assert!(!saveable_state_size(usize::MAX));
     }
 
     #[test]

@@ -187,6 +187,8 @@ opt-level = 1
 # Reviewed local deltas and upstream provenance: vendor/README.md.
 [patch.crates-io]
 glib = { path = "vendor/glib" }
+# One read-only accessor (SeqState::as_bytes) for the AI helper's saved prefix; see vendor/README.md.
+llama-cpp-2 = { path = "vendor/llama-cpp-2" }
 
 [[test]]
 name = "model_helper"

@@ -15,8 +15,8 @@ def main():
     entries = json.loads((ROOT / "src-tauri/vendor/upstream.json").read_text())
     lock = (ROOT / "src-tauri/Cargo.lock").read_text()
     packages = tomllib.loads(lock)["package"]
-    if len(entries) != 1 or entries[0]["name"] != "glib":
-        raise ValueError("The reviewed glib dependency must be present exactly once")
+    if sorted(entry["name"] for entry in entries) != ["glib", "llama-cpp-2"]:
+        raise ValueError("The reviewed local dependencies must be exactly glib and llama-cpp-2")
     for entry in entries:
         name, version = entry["name"], entry["version"]
         candidates = [p for p in packages if p["name"] == name]
@@ -29,7 +29,7 @@ def main():
         if count != 1:
             raise ValueError(f"Could not restore upstream audit identity: {name}")
     # Keep the full report, including glib's known warning. Source reconstruction
-    # and optimized regression tests separately establish the two-line backport.
+    # and tests separately establish each local change (vendor/README.md).
     with tempfile.TemporaryDirectory(prefix="mycarlos-audit-") as directory:
         audit_lock = Path(directory) / "Cargo.lock"
         audit_lock.write_text(lock)
