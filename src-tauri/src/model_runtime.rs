@@ -753,7 +753,9 @@ mod tests {
         };
         // A French summary asked of an English letter: written in English.
         let mut asked = summary(
-            vec![page("FAKE. Please take the tablet with food and call the clinic if you have a fever.")],
+            vec![page(
+                "FAKE. Please take the tablet with food and call the clinic if you have a fever.",
+            )],
             "fr",
         );
         assert_eq!(summary_in_scope(&mut asked), Ok(()));
@@ -1000,7 +1002,10 @@ mod tests {
             text.split(',').map(|n| n.trim().parse().unwrap()).collect()
         };
         let mut checked = 0;
-        for line in cases.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+        for line in cases
+            .lines()
+            .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+        {
             let parts: Vec<&str> = line.split('|').map(str::trim).collect();
             let tail = (parts[2] != "-").then(|| parts[2].parse().unwrap());
             assert_eq!(

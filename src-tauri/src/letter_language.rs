@@ -53,18 +53,46 @@ const MAX_WORD_CHARS: usize = 22;
 /// (a word 2 letters longer than its ending, or an ending of 5 letters or more on its own, like
 /// "statin": "vir" alone is an Afrikaans word).
 const DRUG_ENDINGS: &[&str] = &[
-    "pril", "olol", "statin", "sartan", "mab", "azole", "mycin", "cillin", "formin", "oxacin",
-    "cycline", "tidine", "prazole", "dipine", "parin", "lukast", "gliptin", "gliflozin", "semide",
-    "thiazide", "zepam", "zolam", "triptan", "caine", "vir", "xaban", "gatran", "setron", "dronate",
-    "profen", "proxen", "ophen",
+    "pril",
+    "olol",
+    "statin",
+    "sartan",
+    "mab",
+    "azole",
+    "mycin",
+    "cillin",
+    "formin",
+    "oxacin",
+    "cycline",
+    "tidine",
+    "prazole",
+    "dipine",
+    "parin",
+    "lukast",
+    "gliptin",
+    "gliflozin",
+    "semide",
+    "thiazide",
+    "zepam",
+    "zolam",
+    "triptan",
+    "caine",
+    "vir",
+    "xaban",
+    "gatran",
+    "setron",
+    "dronate",
+    "profen",
+    "proxen",
+    "ophen",
 ];
 
 /// English clinical shorthand: a line of capitalised abbreviations counts as English only when it
 /// carries one of these (as a whole token, case as written), or "c/o" or "f/u". Other languages
 /// write their own shorthand in capitals too ("1 CP MATIN SOIR", "DOLOR SOS").
 const SHORTHAND_MARKERS: &[&str] = &[
-    "PO", "BID", "TID", "QID", "PRN", "HS", "QHS", "OD", "QD", "QAM", "QPM", "Rx", "Hx", "Dx", "Sx",
-    "Tx", "SOB", "NKDA",
+    "PO", "BID", "TID", "QID", "PRN", "HS", "QHS", "OD", "QD", "QAM", "QPM", "Rx", "Hx", "Dx",
+    "Sx", "Tx", "SOB", "NKDA",
 ];
 
 /// Whether `page` carries an English shorthand marker (see [`SHORTHAND_MARKERS`]).
@@ -93,24 +121,126 @@ fn has_shorthand_marker(page: &str) -> bool {
 const RIVALS: &[&[&str]] = &[
     // French
     &[
-        "bonjour", "bien", "mois", "merci", "aussi", "tous", "avez", "avons", "sans", "chez",
-        "encore", "depuis", "suivi", "rien", "les", "des", "est", "avec", "sur", "dans", "une",
-        "aux", "vous", "votre", "vos", "lorsque", "veuillez", "sera", "ont", "doit", "être", "que",
-        "qui", "mais", "nous", "sont", "cette", "ces", "leur", "médecin", "comprimé", "jour",
-        "fois", "semaines", "rendez", "matin", "soir", "repas", "apres",
+        "bonjour",
+        "bien",
+        "mois",
+        "merci",
+        "aussi",
+        "tous",
+        "avez",
+        "avons",
+        "sans",
+        "chez",
+        "encore",
+        "depuis",
+        "suivi",
+        "rien",
+        "les",
+        "des",
+        "est",
+        "avec",
+        "sur",
+        "dans",
+        "une",
+        "aux",
+        "vous",
+        "votre",
+        "vos",
+        "lorsque",
+        "veuillez",
+        "sera",
+        "ont",
+        "doit",
+        "être",
+        "que",
+        "qui",
+        "mais",
+        "nous",
+        "sont",
+        "cette",
+        "ces",
+        "leur",
+        "médecin",
+        "comprimé",
+        "jour",
+        "fois",
+        "semaines",
+        "rendez",
+        "matin",
+        "soir",
+        "repas",
+        "apres",
     ],
     // Spanish
     &[
-        "resultados", "normales", "tres", "meses", "cada", "horas", "tomar", "veces", "sin", "hoy",
-        "bien", "años", "los", "las", "del", "para", "una", "por", "usted", "cuando", "será",
-        "debe", "que", "pero", "como", "este", "esta", "días", "semanas", "médico", "también",
-        "mes", "noche", "dolor", "cita",
+        "resultados",
+        "normales",
+        "tres",
+        "meses",
+        "cada",
+        "horas",
+        "tomar",
+        "veces",
+        "sin",
+        "hoy",
+        "bien",
+        "años",
+        "los",
+        "las",
+        "del",
+        "para",
+        "una",
+        "por",
+        "usted",
+        "cuando",
+        "será",
+        "debe",
+        "que",
+        "pero",
+        "como",
+        "este",
+        "esta",
+        "días",
+        "semanas",
+        "médico",
+        "también",
+        "mes",
+        "noche",
+        "dolor",
+        "cita",
     ],
     // Portuguese
     &[
-        "resultados", "tomar", "cada", "horas", "meses", "vezes", "sem", "hoje", "bem", "anos",
-        "para", "com", "uma", "por", "você", "seu", "sua", "não", "quando", "será", "deve", "que",
-        "mas", "como", "este", "esta", "dias", "semanas", "médico", "também",
+        "resultados",
+        "tomar",
+        "cada",
+        "horas",
+        "meses",
+        "vezes",
+        "sem",
+        "hoje",
+        "bem",
+        "anos",
+        "para",
+        "com",
+        "uma",
+        "por",
+        "você",
+        "seu",
+        "sua",
+        "não",
+        "quando",
+        "será",
+        "deve",
+        "que",
+        "mas",
+        "como",
+        "este",
+        "esta",
+        "dias",
+        "semanas",
+        "médico",
+        "também",
     ],
     // Polish
     &[
@@ -124,8 +254,23 @@ const RIVALS: &[&[&str]] = &[
     ],
     // Italian
     &[
-        "della", "delle", "degli", "dei", "una", "non", "che", "sono", "del", "alla", "nella",
-        "questo", "questa", "giorni", "settimane", "medico", "anche",
+        "della",
+        "delle",
+        "degli",
+        "dei",
+        "una",
+        "non",
+        "che",
+        "sono",
+        "del",
+        "alla",
+        "nella",
+        "questo",
+        "questa",
+        "giorni",
+        "settimane",
+        "medico",
+        "anche",
     ],
     // Dutch
     &[
@@ -138,8 +283,7 @@ const RIVALS: &[&[&str]] = &[
     ],
     // Norwegian
     &[
-        "ikke", "det", "med", "til", "som", "har", "vil", "eller", "etter", "dager", "uker",
-        "lege",
+        "ikke", "det", "med", "til", "som", "har", "vil", "eller", "etter", "dager", "uker", "lege",
     ],
     // Swedish
     &[
@@ -147,18 +291,14 @@ const RIVALS: &[&[&str]] = &[
     ],
     // Afrikaans
     &[
-        "nie", "het", "vir", "ook", "dat", "ons", "hulle", "wat", "gaan", "moet", "sal", "daar", "oor",
-        "maande", "weke", "dokter", "pyn", "bly", "elke", "toets", "neem", "ete", "kliniek", "weer",
-        "hom", "gesien", "bors",
+        "nie", "het", "vir", "ook", "dat", "ons", "hulle", "wat", "gaan", "moet", "sal", "daar",
+        "oor", "maande", "weke", "dokter", "pyn", "bly", "elke", "toets", "neem", "ete", "kliniek",
+        "weer", "hom", "gesien", "bors",
     ],
     // Catalan
-    &[
-        "els", "les", "amb", "una", "que", "del", "dels",
-    ],
+    &["els", "les", "amb", "una", "que", "del", "dels"],
     // Czech
-    &[
-        "který", "není", "jsou", "nebo", "také", "lékař",
-    ],
+    &["který", "není", "jsou", "nebo", "také", "lékař"],
     // Malay and Indonesian
     &[
         "dan", "yang", "untuk", "dengan", "tidak", "ini", "itu", "ada", "akan", "dari", "pada",
@@ -169,9 +309,7 @@ const RIVALS: &[&[&str]] = &[
         "ang", "mga", "siya", "ito", "kung", "hindi", "naman", "araw", "beses",
     ],
     // Romanian
-    &[
-        "este", "pentru", "sunt", "din", "sau", "medic",
-    ],
+    &["este", "pentru", "sunt", "din", "sau", "medic"],
 ];
 
 /// Whether a letter is a Latin-script letter (ASCII letters, Latin-1 and the Latin Extended
@@ -226,7 +364,10 @@ pub(crate) fn english_enough<'a>(pages: impl IntoIterator<Item = &'a str>) -> bo
                 digits += 1;
             }
         }
-        for raw in page.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()) {
+        for raw in page
+            .split(|c: char| !c.is_alphabetic())
+            .filter(|w| !w.is_empty())
+        {
             if raw.chars().next().is_some_and(char::is_lowercase) && !raw.is_ascii() {
                 accented += 1;
             }
@@ -235,12 +376,10 @@ pub(crate) fn english_enough<'a>(pages: impl IntoIterator<Item = &'a str>) -> bo
                 continue;
             }
             let word = raw.to_lowercase();
-            let drug = DRUG_ENDINGS
-                .iter()
-                .any(|ending| {
-                    word.ends_with(ending)
-                        && (length >= ending.len() + 2 || (length == ending.len() && length >= 5))
-                });
+            let drug = DRUG_ENDINGS.iter().any(|ending| {
+                word.ends_with(ending)
+                    && (length >= ending.len() + 2 || (length == ending.len() && length >= 5))
+            });
             if length > MAX_WORD_CHARS || drug {
                 continue;
             }
@@ -347,10 +486,17 @@ mod tests {
     fn every_case_in_the_table_is_judged_as_marked() {
         let table = include_str!("letter_language_cases.txt");
         let mut checked = 0;
-        for line in table.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+        for line in table
+            .lines()
+            .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+        {
             let (want, text) = line.split_once('|').unwrap();
             let pages: Vec<&str> = text.split("\\f").collect();
-            assert_eq!(english_enough(pages.iter().copied()), want == "en", "{line}");
+            assert_eq!(
+                english_enough(pages.iter().copied()),
+                want == "en",
+                "{line}"
+            );
             checked += 1;
         }
         assert!(checked >= 53, "{checked}");
@@ -360,7 +506,9 @@ mod tests {
     /// and drug names are not (a zxcvbn update that renames its dictionaries fails here).
     #[test]
     fn the_common_english_list_is_read_through_zxcvbn() {
-        for word in ["the", "patient", "follow", "findings", "normal", "swelling", "heart"] {
+        for word in [
+            "the", "patient", "follow", "findings", "normal", "swelling", "heart",
+        ] {
             assert!(common_english(word), "{word}");
         }
         for word in ["bonjour", "sehari", "resultados", "ramipril", "zzqx"] {
@@ -385,14 +533,21 @@ mod tests {
         // Letters only, so the run is one word (digits would split it into many short ones).
         let blob = "QUJDREVGRhJSktMTUPUFFSURVVldYWVo".repeat(3_000);
         let started = std::time::Instant::now();
-        assert!(english_enough([format!("Patient seen today. Continue current plan. {blob}").as_str()]));
+        assert!(english_enough([format!(
+            "Patient seen today. Continue current plan. {blob}"
+        )
+        .as_str()]));
         assert!(started.elapsed() < std::time::Duration::from_secs(2));
     }
 
     #[test]
     fn letters_in_another_script_are_not_english() {
-        assert!(!english_enough(["FAKE 请在饭后服用一片药。如果发烧，请联系诊所。the and of"]));
-        assert!(!english_enough(["FAKE Принимайте по одной таблетке после еды. the and"]));
+        assert!(!english_enough([
+            "FAKE 请在饭后服用一片药。如果发烧，请联系诊所。the and of"
+        ]));
+        assert!(!english_enough([
+            "FAKE Принимайте по одной таблетке после еды. the and"
+        ]));
     }
 
     #[test]
