@@ -3,14 +3,12 @@
 en|I saw Mr. Fake today. I think he is better. He had no fever, he can walk, and I do not think we need an MRI. I will see him again, I believe, in six weeks.
 en|Discharge medications: ramipril 5 mg PO daily; metoprolol 50 mg PO BID; ASA 81 mg PO daily; atorvastatin 40 mg PO HS; furosemide 20 mg PO daily. Follow up with family doctor in 1 week.
 en|Meds: ramipril 5 mg PO od, metoprolol 25 mg PO od, e.g. statin. i.e. daily.
-en|Meds: ramipril 5 mg q.d., metoprolol 25 mg b.i.d., ASA 81 mg o.d.
 en|Sodium 140 mmol/L (135-145) Potassium 4.1 mmol/L (3.5-5.0) Creatinine 88 umol/L Hemoglobin 135 g/L Platelets 250
 en|Specimen: Skin, left forearm, punch biopsy. Diagnosis: Basal cell carcinoma, nodular type. Margins: Clear. Complete excision.
 en|Appointment: Nov 12, 10:00 AM. Dr. Fake, Main St Clinic, Room 4. Bring health card.
 en|Continue ramipril 5 mg daily. BP 120/80. Cardiology follow-up 3 months. Echo ordered. Labs normal. No change.
 en|Dr. Jean-Pierre Tremblay, Clinique de la Rive-Sud. Cardiology follow-up. BP 120/80. Continue ramipril.
 en|Na 140 K 4.1 Cl 102 PO4 1.1 Report is final.
-en|Normal.
 en|Patient seen today. Continue current plan.
 en|Per os. Ad lib. Cor pulmonale. Status post CABG.
 no|Gentile paziente, la visita di controllo è prevista tra tre settimane. Continui la terapia con ramipril 5 mg al giorno e misuri la pressione ogni mattina. Se ha dolore al petto chiami il 112. Non sono necessari altri esami del sangue in questo momento. Il medico di famiglia riceverà una copia della lettera.
@@ -38,21 +36,46 @@ en|No DVT. Calf swelling resolved.
 no|Minum satu tablet sehari sesudah makan.
 no|Le patient va bien. Contrôle normal dans trois mois.
 no|Paciente estable. Control normal. Tomar una tableta diaria.
-en|FAKE K 5.4 mmol/L Na 140 Cr 88
 no|Bonjour.
 no|Beste dokter, die pasiënt is gesien met pyn op die bors. Die toets was normaal. Die medikasie bly dieselfde. Neem die tablet elke dag na ete. Bel die kliniek as daar koors is. Ons sien hom oor drie maande weer by die kliniek.
 no|Madame, merci de votre lettre. Votre patient a un test normal. Vous devez prendre votre dose. Merci de votre confiance.
 no|Merci. Votre test est normal. Vous avez un patient important. Votre hospital, votre dose, votre plan final.
-en|Pt c/o SOB. Rx: ASA 81 mg PO OD, metoprolol 25 mg BID, ramipril 5 mg OD. F/U 3/12.
-en|Naproxen 500 mg PO BID PRN, acetaminophen 650 mg PO QID PRN, omeprazole 20 mg PO QD, ASA 81 mg PO QD, ISMN 30 mg PO QAM
-en|Sx: SOB, CP, N/V. Dx: GERD. Tx: PPI, H2RA PRN. F/U PRN.
-en|Hx: HTN, DM2, CAD. Meds: ASA, BB, ACEI, statin. NKDA.
-en|Rx: ASA 81 mg PO OD. Rx: metoprolol 25 mg PO HS.
 no|TOMAR 1 COMPRIMIDO CADA 8 HORAS.
 no|Tomar 1 comprimido cada 8 horas. Volver en dos semanas.
 no|1 CP MATIN SOIR. SOS. RDV 1 MES. ASA 100 MG.
 no|TAB 1 AM 1 PM. DOLOR SOS. CITA 2 MES. ASA 100 MG. IECA 5 MG.
 no|1 TAB NOCHE. ASA 100 MG. DOLOR SOS. CITA 1 MES. IECA. AINE
+# Decided 17 Nov (review r4): shorthand, a table of results or a word or two is never English ON ITS OWN, because
+# other languages write the same shorthand. These English lines are refused alone; inside a letter with English prose
+# they count with the letter (see the last en| row of this block).
+no|Meds: ramipril 5 mg q.d., metoprolol 25 mg b.i.d., ASA 81 mg o.d.
+no|Normal.
+no|FAKE K 5.4 mmol/L Na 140 Cr 88
+no|Pt c/o SOB. Rx: ASA 81 mg PO OD, metoprolol 25 mg BID, ramipril 5 mg OD. F/U 3/12.
+no|Naproxen 500 mg PO BID PRN, acetaminophen 650 mg PO QID PRN, omeprazole 20 mg PO QD, ASA 81 mg PO QD, ISMN 30 mg PO QAM
+no|Sx: SOB, CP, N/V. Dx: GERD. Tx: PPI, H2RA PRN. F/U PRN.
+no|Hx: HTN, DM2, CAD. Meds: ASA, BB, ACEI, statin. NKDA.
+no|Rx: ASA 81 mg PO OD. Rx: metoprolol 25 mg PO HS.
+no|Glucose 5.4 mmol/L. LDL 2.1. HDL 1.3. A1C 6.8%. TSH 2.1. ALT 22. AST 25.
+no|123 Main St, Apt 4, Toronto ON M5V 2T6. Tel 416 555 0100.
+no|CBC NORMAL. CMP NORMAL. TSH NORMAL. A1C 6.5.
+no|ECG: NSR. PR 160. QRS 90. QTC 420. NO ST CHANGES.
+en|Dear Dr. Fake, I saw your patient today for a follow up visit. She is doing well and the swelling in her leg has improved. Please continue the current plan and see her again in three months.\fPt c/o SOB. Rx: ASA 81 mg PO OD, metoprolol 25 mg BID, ramipril 5 mg OD. F/U 3/12.
+# Foreign shorthand (review r4): refused.
+no|Dx: HTA. Tx: IEC, BB. TA 130/80. FC 70. ECG OK. RDV 3 M.
+no|Hx: HTA, DT2, IRC. Rx: IEC 5 MG, BB 25 MG. PO. RDV 3 M. ECG OK.
+no|Hx: HTA. Dx: CHF. Rx: LASIX 40 MG PO. IECA. RDV 2 M. TA OK.
+no|1 CP HS. 1 CP OD. ASA 100 MG. IECA. RDV 3 M.
+no|PO: ASA 100 MG. OD: IECA 5 MG. HS: BB 25 MG. QD. RDV 3 M. ECG OK.
+no|Rx: ASA 80 MG PO QD. TA OK. RDV 6 M. IECA. BB. ECG OK.
+no|Dx: HTA. Rx: AAS 100 MG PO QD. PA 130/80. FC 70. ECG OK. CONTROL 3 M.
+no|Rx: AAS 100 MG PO QD. IECA. BB. PA 130/80. VOLTA 3 M. TX: OK.
+no|SOB DIETA. 1 CP AM. ASA 100 MG. TX OK. VOLTA 3 M. PRN DOR.
+no|OD: 20/20. OS: 20/25. PIO 14. FONDO OK. REVISION 6 M.
+no|OD: 20/20. OI: 20/25. TO 14. FUNDO OK. VOLTA 6 M.
+no|HS: IECA 5 MG. OD: BB 25 MG. VOLTA 3 M.
+no|NKDA. ALERGIAS: NIEGA. TA 130/80. FC 70. ECG OK. ASA 100 MG.
+no|Rx: ASA 100 MG PO QD. RR 130/80. EKG OK. KONTROLA ZA 3 MC.
 # Known limits (stated in letter_language.rs, not decided as marked; kept here so a change is seen):
 # accepted, should be refused: Cher confrère, merci de votre envoi. Le patient a été examiné ce jour. Résultats normaux. Suivi dans trois mois. Please call the clinic with any questions about this letter. Thank you for your help. The clinic is open daily.
 # refused, is English: Doctor test cancer mother sugar muscle asthma

@@ -18,16 +18,14 @@
 //! (merci, vous, nicht, usted, para), which never hit because they are on a rival list.
 //!
 //! 1. Script: when under 80 % of the letters are Latin script, not English.
-//! 2. Words of 3 to 22 letters, drug names (endings -pril, -olol, -statin …) left out: the share of
-//!    hits decides. At least 55 % (2 different words, and twice the rival votes) is English; at most
-//!    25 % is not, except a short table of results with no word on any list. On the seen documents
-//!    the lowest English share is 0.56 and the highest other one 0.22.
-//! 3. In between, other languages break the tie: their function words (`RIVALS`) and any lowercase
-//!    word with a non-ASCII letter (names are capitalised and do not count). English with at least
-//!    2 different hits and twice the rival votes.
-//! 4. A short line (under 40 words) of capitalised abbreviations and drug names, with no other
-//!    language in it and an English shorthand marker (PO, BID, PRN, Rx, c/o …), is English. A word or two in all: English unless another language
-//!    shows and no common word does.
+//! 2. Words of 3 to 22 letters, drug names (endings -pril, -olol, -statin …) left out. English only
+//!    on English word evidence: more than 25 % of them common-English hits, at least 2 different
+//!    hits, and twice the votes of any other language (its function words in `RIVALS`, and lowercase
+//!    words with a non-ASCII letter). On the seen documents the lowest English share is 0.56 and the
+//!    highest other one 0.22.
+//! 3. Shorthand ("Pt c/o SOB. Rx: ASA 81 mg PO OD"), a table of results or a word or two is never
+//!    English on its own: other languages write the same shorthand (Dx, Rx, PO, OD, TA, ECG). The
+//!    decision is per letter, so such a page inside an English letter counts with its prose.
 //!
 //! One decision per letter, over all its pages. Known limits (stated, not fixed): a letter in
 //! another language with a long English footer can be accepted (the whole-letter vote); English
@@ -38,11 +36,9 @@
 use std::collections::HashMap;
 use unicode_normalization::UnicodeNormalization;
 
-/// The share of common-English words above which a letter is English, and below which it is not.
-const ENGLISH_SHARE: f64 = 0.55;
+/// The share of common-English words a letter must have more than to be English (with 2 different
+/// hits and twice the rival votes).
 const OTHER_SHARE: f64 = 0.25;
-/// The length that makes a text prose rather than a table or a line.
-const PROSE_WORDS: usize = 40;
 /// At most this many different words are looked up (a 1 MiB letter stays fast; the first part
 /// of a letter tells its language).
 const MAX_DISTINCT: usize = 3_000;
@@ -87,35 +83,8 @@ const DRUG_ENDINGS: &[&str] = &[
     "ophen",
 ];
 
-/// English clinical shorthand: a line of capitalised abbreviations counts as English only when it
-/// carries one of these (as a whole token, case as written), or "c/o" or "f/u". Other languages
-/// write their own shorthand in capitals too ("1 CP MATIN SOIR", "DOLOR SOS").
-const SHORTHAND_MARKERS: &[&str] = &[
-    "PO", "BID", "TID", "QID", "PRN", "HS", "QHS", "OD", "QD", "QAM", "QPM", "Rx", "Hx", "Dx",
-    "Sx", "Tx", "SOB", "NKDA",
-];
-
-/// Whether `page` carries an English shorthand marker (see [`SHORTHAND_MARKERS`]).
-fn has_shorthand_marker(page: &str) -> bool {
-    if page
-        .split(|c: char| !c.is_ascii_alphabetic())
-        .any(|token| SHORTHAND_MARKERS.contains(&token))
-    {
-        return true;
-    }
-    let lower = page.to_lowercase();
-    ["c/o", "f/u"].iter().any(|marker| {
-        lower.match_indices(marker).any(|(at, _)| {
-            let before = lower[..at].chars().next_back();
-            let after = lower[at + marker.len()..].chars().next();
-            !before.is_some_and(|c| c.is_ascii_alphabetic())
-                && !after.is_some_and(|c| c.is_ascii_alphabetic())
-        })
-    })
-}
-
-/// Other languages' function words: their votes break the tie in the middle band and can veto the
-/// high band, and they are never English hits (none of these languages is summarised yet). No word here is
+/// Other languages' function words: an English letter needs twice their votes, and they are
+/// never English hits (none of these languages is summarised yet). No word here is
 /// also an ordinary English word (checked against the common-English list zxcvbn ships, top 20,000,
 /// and by hand: plus, pour, favor, die, word, care, par, pas, con, pro, van, pan were removed).
 const RIVALS: &[&[&str]] = &[
@@ -345,24 +314,16 @@ fn common_english(word: &str) -> bool {
 
 /// Whether the letter whose pages are `pages` is in English (see the module docs).
 pub(crate) fn english_enough<'a>(pages: impl IntoIterator<Item = &'a str>) -> bool {
-    let (mut letters, mut latin, mut digits) = (0usize, 0usize, 0usize);
+    let (mut letters, mut latin) = (0usize, 0usize);
     let (mut words, mut hits, mut accented) = (0usize, 0usize, 0usize);
-    // Every counted word that is not a hit is a short capitalised abbreviation (SOB, BID, ASA).
-    let mut abbreviations_only = true;
-    let mut shorthand_marker = false;
     let mut seen: HashMap<String, bool> = HashMap::new();
     let mut rivals = vec![0usize; RIVALS.len()];
     for page in pages {
         // Composed form: a letter and its accent are one character, so a word is not split there.
         let page: String = page.nfc().collect();
-        shorthand_marker = shorthand_marker || has_shorthand_marker(&page);
-        for c in page.chars() {
-            if c.is_alphabetic() {
-                letters += 1;
-                latin += usize::from(is_latin(c));
-            } else if c.is_ascii_digit() {
-                digits += 1;
-            }
+        for c in page.chars().filter(|c| c.is_alphabetic()) {
+            letters += 1;
+            latin += usize::from(is_latin(c));
         }
         for raw in page
             .split(|c: char| !c.is_alphabetic())
@@ -400,9 +361,6 @@ pub(crate) fn english_enough<'a>(pages: impl IntoIterator<Item = &'a str>) -> bo
             }
             words += 1;
             hits += usize::from(known);
-            if !known && !(length <= 5 && raw.chars().all(|c| c.is_uppercase())) {
-                abbreviations_only = false;
-            }
         }
     }
     if letters > 0 && latin * 5 < letters * 4 {
@@ -410,26 +368,10 @@ pub(crate) fn english_enough<'a>(pages: impl IntoIterator<Item = &'a str>) -> bo
     }
     let rival = rivals.iter().copied().max().unwrap_or(0).max(accented);
     let distinct_hits = seen.values().filter(|known| **known).count();
-    if words <= 2 {
-        return hits >= 1 || rival == 0;
-    }
-    let share = hits as f64 / words as f64;
-    // High share: English, unless another language votes strongly too (cognate-heavy text).
-    if share >= ENGLISH_SHARE && distinct_hits >= 2 && hits >= 2 * rival {
-        return true;
-    }
-    // A short line of abbreviations and drug names with no other language in it and an English
-    // shorthand marker ("Pt c/o SOB. Rx: ASA 81 mg PO OD, metoprolol 25 mg BID") is English.
-    if words < PROSE_WORDS && rival == 0 && abbreviations_only && shorthand_marker {
-        return true;
-    }
-    if share <= OTHER_SHARE {
-        // Only a short table of results with no word on any list: digits for a quarter of the
-        // letters, and nothing that says another language.
-        return words < PROSE_WORDS && hits == 0 && rival == 0 && digits * 4 >= letters;
-    }
-    // The middle band: at least 2 different common words, and twice the other language's votes.
-    distinct_hits >= 2 && hits >= 2 * rival
+    // Only English word evidence accepts: a share of common-English words over the line, at least 2
+    // different ones, and twice the other languages' votes. Shorthand, a table of numbers or a word
+    // or two never accept on their own; inside a letter they count with the letter's prose.
+    words > 0 && hits as f64 / words as f64 > OTHER_SHARE && distinct_hits >= 2 && hits >= 2 * rival
 }
 
 #[cfg(test)]
@@ -499,7 +441,7 @@ mod tests {
             );
             checked += 1;
         }
-        assert!(checked >= 53, "{checked}");
+        assert!(checked >= 72, "{checked}");
     }
 
     /// zxcvbn's lists answer as expected: common English words are found, other languages' words
