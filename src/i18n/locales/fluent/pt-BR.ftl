@@ -2208,3 +2208,5 @@ ai-models-picking = Escolha um arquivo de modelo para adicionar.
 ai-models-changed = Modelo em uso alterado
 
 ai-summaryTooLarge = O resumo completo é grande demais. Nenhum novo resumo foi salvo.
+
+ai-summaryUnsafe = Não foi possível resumir este documento com segurança. Leia-o você mesmo ou pergunte à sua clínica.

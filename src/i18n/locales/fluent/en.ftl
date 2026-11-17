@@ -2171,3 +2171,5 @@ ai-models-picking = Choose a model file to add.
 ai-models-changed = Model in use changed
 
 ai-summaryTooLarge = The complete summary is too large. No new summary was saved.
+
+ai-summaryUnsafe = This document could not be summarized safely. Please read it yourself or ask your clinic.

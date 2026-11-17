@@ -1009,5 +1009,6 @@
   "personDetails.reminder",
   "personDetails.notNow",
   "personDetails.notSaved",
-  "ai.summaryTooLarge"
+  "ai.summaryTooLarge",
+  "ai.summaryUnsafe"
 ]

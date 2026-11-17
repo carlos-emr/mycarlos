@@ -78,6 +78,7 @@ pub enum MessageId {
     AiSummaryShowInDocument,
     AiSummaryTitle,
     AiSummaryTooLarge,
+    AiSummaryUnsafe,
     AiWorking,
     AiWorkingFor,
     AiWorkingLong,
@@ -1093,6 +1094,7 @@ impl MessageId {
         Self::AiSummaryShowInDocument,
         Self::AiSummaryTitle,
         Self::AiSummaryTooLarge,
+        Self::AiSummaryUnsafe,
         Self::AiWorking,
         Self::AiWorkingFor,
         Self::AiWorkingLong,
@@ -2108,6 +2110,7 @@ impl MessageId {
             Self::AiSummaryShowInDocument => "ai-summary-showInDocument",
             Self::AiSummaryTitle => "ai-summary-title",
             Self::AiSummaryTooLarge => "ai-summaryTooLarge",
+            Self::AiSummaryUnsafe => "ai-summaryUnsafe",
             Self::AiWorking => "ai-working",
             Self::AiWorkingFor => "ai-workingFor",
             Self::AiWorkingLong => "ai-workingLong",
@@ -4710,6 +4713,7 @@ impl MessageId {
             "personDetails.notNow" => Some(Self::PersonDetailsNotNow),
             "personDetails.notSaved" => Some(Self::PersonDetailsNotSaved),
             "ai.summaryTooLarge" => Some(Self::AiSummaryTooLarge),
+            "ai.summaryUnsafe" => Some(Self::AiSummaryUnsafe),
             _ => None,
         }
     }

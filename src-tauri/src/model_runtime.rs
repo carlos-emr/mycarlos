@@ -341,6 +341,9 @@ pub(crate) enum AiError {
     Storage,
     /// The complete postprocessed summary cannot fit its saved-answer budget.
     SummaryTooLarge,
+    /// The safety checks left no sentence of the model's summary: the patient is told to read
+    /// the document or ask the clinic, never to try again (the result would be the same).
+    Unsafe,
     /// The vault locked, or the reader left: nothing to show.
     Cancelled,
     /// Anything else: the helper could not start, answer, or answer in time, or the request
@@ -357,6 +360,7 @@ impl AiError {
             Self::Busy => "aiBusy",
             Self::Storage => "aiStorage",
             Self::SummaryTooLarge => "aiSummaryTooLarge",
+            Self::Unsafe => "aiSummaryUnsafe",
             Self::Cancelled => "aiCancelled",
             Self::Failed => "aiFailed",
         }
@@ -588,6 +592,7 @@ fn from_runner(error: &RunnerError) -> AiError {
         RunnerError::Budget { .. } => AiError::Memory,
         RunnerError::Cancelled => AiError::Cancelled,
         RunnerError::SummaryTooLarge => AiError::SummaryTooLarge,
+        RunnerError::NoSafeSentence => AiError::Unsafe,
         RunnerError::Start(_)
         | RunnerError::NotRunning
         | RunnerError::Timeout
@@ -732,6 +737,14 @@ mod tests {
             AiError::SummaryTooLarge
         );
         assert_eq!(AiError::SummaryTooLarge.code(), "aiSummaryTooLarge");
+        // No safe sentence left: its own code, never the generic failure.
+        assert_eq!(from_runner(&RunnerError::NoSafeSentence), AiError::Unsafe);
+        assert_eq!(AiError::Unsafe.code(), "aiSummaryUnsafe");
+        // A model that wrote nothing keeps the generic failure (a retry may help there).
+        assert_eq!(
+            from_runner(&RunnerError::Protocol("no sentences".to_owned())),
+            AiError::Failed
+        );
         let mut answer = kept_summary();
         if let KeptAnswer::Summary { sentences, .. } = &mut answer {
             sentences[0].text = "x".repeat(crate::summary_contract::MAX_BYTES);

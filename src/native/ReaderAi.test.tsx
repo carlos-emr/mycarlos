@@ -1030,6 +1030,31 @@ describe("the reader's AI helper", () => {
     );
   });
 
+  it("says a summary the safety checks could not let through is to be read, never retried", async () => {
+    renderReader(refusingModel("aiSummaryUnsafe", "ai.failed"));
+    await firstPage();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Summary" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "This document could not be summarized safely. Please read it yourself or ask your clinic.",
+    );
+    // Not the generic failure, and nothing offers to ask again.
+    expect(screen.queryByText(/Try again/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Summarize again" })).toBeNull();
+  });
+
+  it("keeps the generic failure for a summary refused without its own code", async () => {
+    renderReader(refusingModel("aiFailed", "ai.failed"));
+    await firstPage();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Summary" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The AI helper could not finish. Try again.",
+    );
+  });
+
   it.each(OWN_WORDS)(
     "says what stopped a summary refused with %s, in its own words",
     async (code, messageKey, words) => {

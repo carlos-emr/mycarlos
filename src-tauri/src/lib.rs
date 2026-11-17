@@ -2388,6 +2388,7 @@ fn ai_error(error: model_runtime::AiError) -> PublicError {
         AiError::Busy => "ai.error.busy",
         AiError::Storage => "ai.error.storage",
         AiError::SummaryTooLarge => "ai.summaryTooLarge",
+        AiError::Unsafe => "ai.summaryUnsafe",
         AiError::Cancelled | AiError::Failed => "ai.failed",
     };
     PublicError {
@@ -6070,6 +6071,11 @@ mod tests {
                 AiError::SummaryTooLarge,
                 "aiSummaryTooLarge",
                 "complete summary is too large",
+            ),
+            (
+                AiError::Unsafe,
+                "aiSummaryUnsafe",
+                "could not be summarized safely",
             ),
             (AiError::Cancelled, "aiCancelled", "could not finish"),
             (AiError::Failed, "aiFailed", "could not finish"),

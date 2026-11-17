@@ -45,15 +45,21 @@ const WORKING_TICK_MS = 15_000;
  * a longer one (AGREEMENT.md). */
 export const TERM_MAX = 200;
 /** Refusals with words of their own (#253), by their code: the model's file
- * could not be read, there is too little free memory, or the model is being
- * added or removed. The words depend on the code alone, never on the
- * refusal's message; any other failure says the helper could not finish. */
+ * could not be read, there is too little free memory, the model is being
+ * added or removed, or the safety checks left no sentence of the summary to
+ * show. The words depend on the code alone, never on the refusal's message;
+ * any other failure says the helper could not finish. */
 const OWN_WORDS = {
   aiStorage: "ai.error.storage",
   aiMemory: "ai.error.memory",
   aiBusy: "ai.error.busy",
   aiSummaryTooLarge: "ai.summaryTooLarge",
+  aiSummaryUnsafe: "ai.summaryUnsafe",
 } as const satisfies Record<string, MessageKey>;
+
+/** A summary the safety checks could not let through: asking again gives the
+ * same result for the same document, so no button offers it. */
+const UNSAFE = "aiSummaryUnsafe";
 
 /** The AI helper's panel in the reader: a plain-words summary of the
  * document, or the explanation of a term. Until a model is installed it says
@@ -391,7 +397,8 @@ export function ReaderAiPanel({
             at={summary.createdAt}
           />
           {keepFailed && <p role="alert">{t(keepFailed)}</p>}
-          {fromKept && (
+          {fromKept &&
+            !(failed && hasVaultErrorCode(failed.failure, UNSAFE)) && (
             <button
               className="button"
               type="button"

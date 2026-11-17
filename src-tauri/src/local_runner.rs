@@ -388,9 +388,22 @@ pub(crate) enum RunnerError {
     Protocol(String),
     /// The complete postprocessed answer cannot fit the shared save budget.
     SummaryTooLarge,
+    /// The model wrote sentences, but the safety checks left none to show: the same document
+    /// would give the same result again, so this is not "try again" (#313 follow-up).
+    NoSafeSentence,
     /// The model said it could not answer: its own words, cut short, to be
     /// shown on their own and never beside the document's text.
     Model(String),
+}
+
+/// `Err(NoSafeSentence)` when no sentence is left after the safety checks. Called only after
+/// the model's own answer was found non-empty, so an empty model answer keeps its own error.
+fn safe_sentences_left(sentences: &[Sentence]) -> Result<(), RunnerError> {
+    if sentences.is_empty() {
+        Err(RunnerError::NoSafeSentence)
+    } else {
+        Ok(())
+    }
 }
 
 /// One page of a document's text, by its index from 0.
@@ -993,6 +1006,9 @@ impl Runner {
                     .collect();
             }
         }
+        // The model wrote sentences (an empty answer was refused above); if the safety checks
+        // left none, the summary cannot be shown safely, which a retry would not change.
+        safe_sentences_left(&sentences)?;
         // K19 (evaluation only): after the addressee step, a short plain explanation beside the
         // first use of each medical word, germ, test or unit (`glossary`); it only inserts, and
         // the words go in `explained` for measuring, never into a log. A fallback quote is the
@@ -1589,6 +1605,20 @@ fn folded(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_summary_with_no_sentence_left_after_the_safety_checks_is_refused_as_unsafe() {
+        use super::*;
+        assert!(matches!(
+            safe_sentences_left(&[]),
+            Err(RunnerError::NoSafeSentence)
+        ));
+        let one = [Sentence {
+            text: "FAKE one sentence kept.".to_owned(),
+            quote: "FAKE quote".to_owned(),
+        }];
+        assert!(safe_sentences_left(&one).is_ok());
+    }
+
     use super::*;
 
     struct Fixed(Option<u64>);

@@ -2249,3 +2249,5 @@ ai-models-picking = Wybierz plik modelu do dodania.
 ai-models-changed = Zmieniono używany model
 
 ai-summaryTooLarge = Pełne podsumowanie jest zbyt duże. Nie zapisano nowego podsumowania.
+
+ai-summaryUnsafe = Nie udało się bezpiecznie podsumować tego dokumentu. Prosimy przeczytać go samodzielnie lub zapytać w swojej przychodni.

@@ -2016,3 +2016,5 @@ ai-models-picking = 請選擇要新增的模型檔案。
 ai-models-changed = 已變更正在使用的模型
 
 ai-summaryTooLarge = 完整摘要過大。未儲存新的摘要。
+
+ai-summaryUnsafe = 無法安全地摘要此文件。請自行閱讀或詢問您的診所。
