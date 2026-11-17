@@ -40,3 +40,16 @@ no|Le patient va bien. Contrôle normal dans trois mois.
 no|Paciente estable. Control normal. Tomar una tableta diaria.
 en|FAKE K 5.4 mmol/L Na 140 Cr 88
 no|Bonjour.
+no|Beste dokter, die pasiënt is gesien met pyn op die bors. Die toets was normaal. Die medikasie bly dieselfde. Neem die tablet elke dag na ete. Bel die kliniek as daar koors is. Ons sien hom oor drie maande weer by die kliniek.
+no|Madame, merci de votre lettre. Votre patient a un test normal. Vous devez prendre votre dose. Merci de votre confiance.
+no|Merci. Votre test est normal. Vous avez un patient important. Votre hospital, votre dose, votre plan final.
+en|Pt c/o SOB. Rx: ASA 81 mg PO OD, metoprolol 25 mg BID, ramipril 5 mg OD. F/U 3/12.
+en|Naproxen 500 mg PO BID PRN, acetaminophen 650 mg PO QID PRN, omeprazole 20 mg PO QD, ASA 81 mg PO QD, ISMN 30 mg PO QAM
+en|Sx: SOB, CP, N/V. Dx: GERD. Tx: PPI, H2RA PRN. F/U PRN.
+en|Hx: HTN, DM2, CAD. Meds: ASA, BB, ACEI, statin. NKDA.
+en|Rx: ASA 81 mg PO OD. Rx: metoprolol 25 mg PO HS.
+no|TOMAR 1 COMPRIMIDO CADA 8 HORAS.
+no|Tomar 1 comprimido cada 8 horas. Volver en dos semanas.
+# Known limits (stated in letter_language.rs, not decided as marked; kept here so a change is seen):
+# accepted, should be refused: Cher confrère, merci de votre envoi. Le patient a été examiné ce jour. Résultats normaux. Suivi dans trois mois. Please call the clinic with any questions about this letter. Thank you for your help. The clinic is open daily.
+# refused, is English: Doctor test cancer mother sugar muscle asthma

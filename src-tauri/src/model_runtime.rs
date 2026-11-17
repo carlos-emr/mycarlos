@@ -121,9 +121,12 @@ pub(crate) struct SummarizeRequest {
 /// The first release's scope, applied natively before the model starts (Ben, 17 Nov 2026): the
 /// summary is written in English whatever language the request names (M2's safety steps run on
 /// English summaries only, so no caller can ask for another one and skip them), and only a
-/// letter written in English is summarised (`letter_language`). `NotEnglish` otherwise.
+/// letter written in English is summarised (`letter_language`). `NotEnglish` otherwise; a request
+/// over [`check_summary`]'s limits is `Failed` before any word of it is read.
 pub(crate) fn summary_in_scope(request: &mut SummarizeRequest) -> Result<(), AiError> {
     request.lang = "en".to_owned();
+    // The size limits first, so an oversize request is refused before its words are read.
+    check_summary(request)?;
     if crate::letter_language::english_enough(request.pages.iter().map(|page| page.text.as_str())) {
         Ok(())
     } else {
@@ -762,6 +765,9 @@ mod tests {
         );
         assert_eq!(summary_in_scope(&mut french), Err(AiError::NotEnglish));
         assert_eq!(AiError::NotEnglish.code(), "aiLetterNotEnglish");
+        // Over the size limit: refused as a bad request before the language check reads it.
+        let mut oversize = summary(vec![page(&"French words. ".repeat(MAX_PAGE_BYTES))], "en");
+        assert_eq!(summary_in_scope(&mut oversize), Err(AiError::Failed));
     }
 
     #[test]

@@ -2158,7 +2158,13 @@ async fn ai_summarize(
         _ => return Err(ai_error(model_runtime::AiError::Failed)),
     };
     // English letters only, summarised in English, decided before the model starts.
-    model_runtime::summary_in_scope(&mut request).map_err(ai_error)?;
+    // Off the async thread: the check reads every word of up to 1 MiB.
+    let request = tauri::async_runtime::spawn_blocking(move || {
+        model_runtime::summary_in_scope(&mut request).map(|()| request)
+    })
+    .await
+    .map_err(|_| ai_error(model_runtime::AiError::Failed))?
+    .map_err(ai_error)?;
     let sent_page_indices: Vec<_> = request.pages.iter().map(|page| page.index).collect();
     let lang = request.lang.clone();
     let result = run_ai(
