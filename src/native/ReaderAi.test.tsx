@@ -1030,6 +1030,35 @@ describe("the reader's AI helper", () => {
     );
   });
 
+  it("says a letter in another language is not summarised yet, before the model runs", async () => {
+    renderReader(refusingModel("aiLetterNotEnglish", "ai.failed"));
+    await firstPage();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Summary" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Summaries are available for letters written in English for now. This letter seems to be in another language.",
+    );
+  });
+
+  it("writes the summary in English whatever the app language, and says so", async () => {
+    const model = fakeLocalModel();
+    renderReader(model);
+    await firstPage();
+    act(() => setLocaleOverride("fr"));
+    try {
+      await userEvent
+        .setup()
+        .click(screen.getByRole("button", { name: "Résumé" }));
+      expect(
+        await screen.findByText("Pour l’instant, les résumés sont rédigés en anglais."),
+      ).toBeVisible();
+      expect(model.calls.map((call) => call.lang)).toEqual(["en"]);
+    } finally {
+      act(() => setLocaleOverride(null));
+    }
+  });
+
   it.each(OWN_WORDS)(
     "says what stopped a summary refused with %s, in its own words",
     async (code, messageKey, words) => {

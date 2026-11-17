@@ -1011,6 +1011,8 @@ export const MESSAGE_KEYS = [
   "personDetails.notNow",
   "personDetails.notSaved",
   "ai.summaryTooLarge",
+  "ai.summary.notEnglish",
+  "ai.summary.englishOnly",
 ] as const;
 
 export type MessageKey = (typeof MESSAGE_KEYS)[number];
@@ -2219,6 +2221,8 @@ const FLUENT_IDS_BY_KEY = {
   "personDetails.notNow": "personDetails-notNow",
   "personDetails.notSaved": "personDetails-notSaved",
   "ai.summaryTooLarge": "ai-summaryTooLarge",
+  "ai.summary.notEnglish": "ai-summary-notEnglish",
+  "ai.summary.englishOnly": "ai-summary-englishOnly",
 } as const satisfies Record<MessageKey, string>;
 export const fluentId = (key: MessageKey) => FLUENT_IDS_BY_KEY[key];
 
@@ -3344,6 +3348,8 @@ export interface MessageArgsByKey {
   "personDetails.notNow": undefined;
   "personDetails.notSaved": undefined;
   "ai.summaryTooLarge": undefined;
+  "ai.summary.notEnglish": undefined;
+  "ai.summary.englishOnly": undefined;
 }
 
 export type MessageArgs<K extends MessageKey> = MessageArgsByKey[K];

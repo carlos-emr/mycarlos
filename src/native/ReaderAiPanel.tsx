@@ -53,7 +53,14 @@ const OWN_WORDS = {
   aiMemory: "ai.error.memory",
   aiBusy: "ai.error.busy",
   aiSummaryTooLarge: "ai.summaryTooLarge",
+  aiLetterNotEnglish: "ai.summary.notEnglish",
 } as const satisfies Record<string, MessageKey>;
+
+/** The first release summarises letters written in English, in English, for
+ * every app language (Ben, 17 Nov 2026): the safety steps and the graded
+ * evaluation cover English summaries of English letters. A letter in another
+ * language is refused natively before the model starts (`aiLetterNotEnglish`). */
+const SUMMARY_LANG = "en";
 
 /** The AI helper's panel in the reader: a plain-words summary of the
  * document, or the explanation of a term. Until a model is installed it says
@@ -197,7 +204,7 @@ export function ReaderAiPanel({
   // takes a while.
   const startedFor = useRef<string | null>(null);
   useEffect(() => {
-    const request = `${lang}#${again}`;
+    const request = `${SUMMARY_LANG}#${again}`;
     if (tool !== "summary" || !installed || startedFor.current === request)
       return;
     startedFor.current = request;
@@ -207,7 +214,7 @@ export function ReaderAiPanel({
     const fresh = again > 0;
     Promise.resolve(
       !fresh && aiRef.current.kept
-        ? keptSummary(aiRef.current.kept, lang)
+        ? keptSummary(aiRef.current.kept, SUMMARY_LANG)
         : null,
     )
       .then(async (found) => {
@@ -234,7 +241,7 @@ export function ReaderAiPanel({
           summarizeDocument(
             aiRef.current.model,
             document,
-            lang,
+            SUMMARY_LANG,
             Date.now,
             aiRef.current.kept?.recordId,
           ),
@@ -247,8 +254,9 @@ export function ReaderAiPanel({
       })
       .catch(stopped)
       .finally(() => live.current && setWorking(false));
-    // `stopped` and `keep` only read refs and setters: not dependencies.
-  }, [tool, installed, lang, again]);
+    // `stopped` and `keep` only read refs and setters: not dependencies. The
+    // app language does not change the summary (always English for now).
+  }, [tool, installed, again]);
 
   const explain = (event: FormEvent) => {
     event.preventDefault();
@@ -353,6 +361,10 @@ export function ReaderAiPanel({
         </p>
       )}
       {noText && <p>{t("ai.summary.noText")}</p>}
+      {/* Said in the app's own language, once, above an English summary. */}
+      {tool === "summary" && summary && lang !== SUMMARY_LANG && (
+        <p>{t("ai.summary.englishOnly")}</p>
+      )}
       {summary && (
         <div className="native-reader-ai-result">
           <p className="ai-label">{t("aiHelper.resultLabel")}</p>

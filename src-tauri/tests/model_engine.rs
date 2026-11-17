@@ -702,6 +702,10 @@ fn a_real_model_evaluation_run() {
                 "kind": "document",
                 "id": id,
                 "docLang": document["lang"],
+                // Whether the app would summarise it at all (English letters only, for now).
+                "letterEnglish": mycarlos_tauri_poc_lib::model_engine_testing::letter_is_english(
+                    &pages.iter().map(|(index, text)| (*index, text.as_str())).collect::<Vec<_>>(),
+                ),
                 "pagesSha256": run["documents"][id]["pagesSha256"],
                 "pages": pages.len(),
                 "textBytes": pages.iter().map(|(_, text)| text.len()).sum::<usize>(),

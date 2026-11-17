@@ -1009,5 +1009,7 @@
   "personDetails.reminder",
   "personDetails.notNow",
   "personDetails.notSaved",
-  "ai.summaryTooLarge"
+  "ai.summaryTooLarge",
+  "ai.summary.notEnglish",
+  "ai.summary.englishOnly"
 ]

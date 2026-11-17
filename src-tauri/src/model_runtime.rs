@@ -341,6 +341,9 @@ pub(crate) enum AiError {
     Storage,
     /// The complete postprocessed summary cannot fit its saved-answer budget.
     SummaryTooLarge,
+    /// The letter is not in English: the first release summarises English letters only
+    /// (`letter_language`). Refused before the model starts.
+    NotEnglish,
     /// The vault locked, or the reader left: nothing to show.
     Cancelled,
     /// Anything else: the helper could not start, answer, or answer in time, or the request
@@ -357,6 +360,7 @@ impl AiError {
             Self::Busy => "aiBusy",
             Self::Storage => "aiStorage",
             Self::SummaryTooLarge => "aiSummaryTooLarge",
+            Self::NotEnglish => "aiLetterNotEnglish",
             Self::Cancelled => "aiCancelled",
             Self::Failed => "aiFailed",
         }
@@ -1549,6 +1553,13 @@ pub mod engine_testing {
         pub text: String,
         pub quote: String,
         pub located: bool,
+    }
+
+    /// Whether the app would summarise this letter at all: the first release takes letters
+    /// written in English only (`letter_language`), decided on the pages as sent. The evaluation
+    /// records it beside each document's own language, so reports can show the in-scope letters.
+    pub fn letter_is_english(pages: &[(u32, &str)]) -> bool {
+        crate::letter_language::english_enough(pages.iter().map(|(_, text)| *text))
     }
 
     /// What a summary is made under in this build, for telling measurements apart: the system
