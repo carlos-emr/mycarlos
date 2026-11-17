@@ -1961,6 +1961,7 @@ ai-summary-pagesMissing = Algumas páginas não puderam ser lidas por completo, 
 ai-summary-noSource = Fonte não encontrada
 
 ai-summary-notEnglish = Por enquanto, os resumos estão disponíveis apenas para cartas escritas em inglês. Esta carta parece estar em outro idioma.
+# DRAFT: machine-drafted, not yet checked by a native reader; replaced once Ben has chosen the English.
 ai-summary-englishUnconfirmed = Por enquanto, os resumos estão disponíveis apenas para cartas escritas em inglês. Esta carta não tem texto em inglês suficiente para confirmar isso, por exemplo, se tiver apenas resultados ou abreviações.
 
 ai-summary-englishOnly = Por enquanto, os resumos são escritos em inglês.

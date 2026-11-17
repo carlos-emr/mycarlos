@@ -1772,6 +1772,7 @@ ai-summary-pagesMissing = 部分页面未能完整读取，因此此摘要可能
 ai-summary-noSource = 未找到来源
 
 ai-summary-notEnglish = 目前仅支持为英文信件生成摘要。这封信似乎是用其他语言写的。
+# DRAFT: machine-drafted, not yet checked by a native reader; replaced once Ben has chosen the English.
 ai-summary-englishUnconfirmed = 目前仅支持为英文信件生成摘要。这封信中的英文内容不足以确认这一点，例如只包含检查结果或缩写。
 
 ai-summary-englishOnly = 目前摘要仅以英文撰写。
