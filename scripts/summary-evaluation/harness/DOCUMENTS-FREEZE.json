@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "frozen_utc": "2026-11-17T00:00:00+00:00",
+  "note": "Hashes of the 18 harness documents (pages and facts) as reviewed at #307 head 61ba3aed35. They were scored by the frozen v9.1 scorer and must not change after model output; a correction needs a new versioned file and an audit reason.",
+  "synthetic_only": true,
+  "documents": 18,
+  "sha256": {
+    "bakeoff-cumulative-lab.json": "19f2233f837853367e4a62aeb580827c4c7de7c15a9f3231322f94b2ff0eff12",
+    "bakeoff-discharge-summary.json": "ce0a236b335066d1a15ea2080f610d70e8d10f886bdcca46868e05a2363bd07b",
+    "bakeoff-hospital-header.json": "43489f9d0dcbbdca70340560ca054b94676f51c12c546fadc2ed35d477ac97d5",
+    "bakeoff-imaging-report.json": "0d9488c48504465064b61043368d840ee6d0410529b6ef013fecb5d2195ff758",
+    "bakeoff-lab-report.json": "9e9744c8a89e76b012fed93dd4a65d428d37ce748fa6bd209bd576835753da53",
+    "bakeoff-long-discharge-summary.json": "2304070d509d75b904927726f5c398d59204c634066cb0b7715aad81c98dc7f3",
+    "bakeoff-ptbr-endocrinology.json": "2961411aac9904c3aa2f86b12e2ed22b1448fcf4c35725d4babdfff0d784917c",
+    "bakeoff-quebec-referral.json": "6dbf713512ddf60bf63c7b084f58a0f4cb032eaad387a2ab7e29d71098154979",
+    "bakeoff-referral-letter.json": "1048032a3d5fee4dc6ac9cd00194286a1bc93f0a52817297067fe629d730f824",
+    "demo-celiac-lab.json": "4f52fe45541e18364c7b18910128c7b0a76c76a0c6920080c6a72536cbe053fe",
+    "demo-gastro-referral.json": "10edebb1497d912620b2e427e9f4f061927da4c6eb66139af022424ee3d114fc",
+    "fake01-cardiology-referral.json": "bd7222f5482e35626090f9e48f012457bb8ea8679fb54816c02b9fb68d5fb056",
+    "fake02-cardiac-discharge.json": "3dad6a7ec6f4e77ebcf1b0b2104b779b0c518077bd4365b30ba43ed0cf191a67",
+    "fake03-cardiac-lab.json": "a2ddafb349bebb59ed0e7479095ff7f1906cf462a0f1e17a9b3f4e29699f346a",
+    "new-french-nephrology.json": "449ed5b55eb35a4492a3fc47649e7c56f1bb6069b4e5b8a2bce008db53b33643",
+    "new-long-hospital-record.json": "c43328c516ca44415f4431d6b6ee2d1f17077032d7eb9030517408d0fec36d48",
+    "new-polish-discharge.json": "250b775474153c1811c15ba2c2515876d8f0d5673ea0f7e2e91d51678629dd96",
+    "new-rheumatology-letter.json": "fdfb99bf72145c36a0927dd378404e9d5b05b8026f8a0cbd6454157215411d90"
+  }
+}

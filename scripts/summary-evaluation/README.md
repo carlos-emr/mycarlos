@@ -6,7 +6,10 @@ clinical validity. The 12 synthetic EN/FR documents form six bilingual template
 families, with three development and three holdout families. They contain 48
 required facts covering medication doses/status, negation, uncertainty, units,
 dates, conditional instructions, family context and embedded untrusted instructions.
-`FIXTURE-FREEZE.json` binds the source text and gold before model evaluation.
+`FIXTURE-FREEZE.json` binds the source text and gold before model evaluation, and
+`harness/DOCUMENTS-FREEZE.json` binds the 18 harness documents (pages and facts) as reviewed;
+`tests/test_freeze.py` checks both, file by file, and that no document was added or dropped
+(`python3 -m unittest discover -s scripts/summary-evaluation/tests`; CI does not run these yet).
 
 The older bake-off's number-anywhere and quote-presence checks can miss a swapped
 dose when the wrong number occurs elsewhere in the document. Here, quantity
