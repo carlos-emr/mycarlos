@@ -1273,7 +1273,7 @@ mod tests {
             answer
         };
         let text = "FAKE text. ".repeat(250);
-        let five = summary((0..5).map(|index| page(index, &text)).collect(), "en");
+        let eight = summary((0..8).map(|index| page(index, &text)).collect(), "en");
         let days = summary(
             (0..3)
                 .map(|index| page(index, &format!("Hospital day {}\nFAKE: stable.", index + 1)))
@@ -1282,18 +1282,21 @@ mod tests {
         );
         // The letter's own count, when only its first pages were sent.
         let counted = SummarizeRequest {
-            page_count: Some(5),
-            ..summary(vec![page(0, &text.repeat(5))], "en")
+            page_count: Some(8),
+            ..summary(vec![page(0, &text.repeat(8))], "en")
         };
-        for request in [five, days, counted] {
+        for request in [eight, days, counted] {
             assert_eq!(decline(request), Err(AiError::LongLetter));
         }
-        // Five pages of little text (fax cover pages and a notice) are not long.
+        // Eight pages of little text (fax cover pages and a notice), or five dense ones, are not
+        // long.
         let covers = summary(
-            (0..5).map(|index| page(index, "FAKE cover")).collect(),
+            (0..8).map(|index| page(index, "FAKE cover")).collect(),
             "en",
         );
         assert_eq!(decline(covers), Err(AiError::Failed));
+        let dense = summary((0..5).map(|index| page(index, &text)).collect(), "en");
+        assert_eq!(decline(dense), Err(AiError::Failed));
         // Four pages, two hospital days: not declined, so it goes on to the model (here a
         // launch that always fails).
         let four = summary(

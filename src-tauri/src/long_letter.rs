@@ -5,8 +5,10 @@
 //! Why (graded FAKE letters, 17 Nov 2026): the harm the summaries did sat in the longest letter.
 //! One multi-day hospital record (18 pages) gave 5 of the 6 unsafe sentences on the messy set, all
 //! four "a day-1 plan given as today's instruction" errors, and 9 of the 18 safety-relevant
-//! instructions the summaries dropped. A summary of ten short sentences cannot carry a record of
-//! many days, and the model takes an old day's plan for the current one.
+//! instructions the summaries dropped. This rule declines such a letter; it does not fix why the
+//! model gave a day-1 plan as current (a second read found that happened with the discharge page in
+//! view), so it removes the letter, not the cause. Whether it is on by default is Ben's decision
+//! after the prompt candidates are graded (R2 and later).
 //!
 //! The rule: a letter is too long when it is long in both pages and text ([`LONG_PAGES`] pages or
 //! more and [`LONG_TEXT_CHARS`] characters or more, so fax cover pages or an attached table alone
@@ -16,20 +18,24 @@
 //! mentions hospital days does not count (review, 18 Nov 2026). Graded letters: the hospital
 //! record has 18 pages, 25,916 characters and 9 heading days (its messy copy 29,794 and 5); every
 //! other letter, clean or messy, has at most 4 pages, 6,203 characters and no heading day. It
-//! declines the hospital record and its messy copy only.
+//! declines the hospital record and its messy copy only. The length line sits well above ordinary
+//! long letters (a dense 5-page discharge summary or operative report is about 12,000 characters)
+//! and leaves multi-day records of fewer pages to the heading rule.
 //!
-//! Known limits (stated): it rests on one long record; days headed another way ("HD#3", "Day 3 of
-//! admission", "Hospital Day One", dated daily notes) count only through length; a long letter of
-//! 5 pages of mostly tables can be declined; the lines rest on one record with 9 days; and
+//! Known limits (stated): it rests on one long record, and every graded letter has 1 to 4 pages,
+//! so how often real letters of 8 pages or more are declined is unknown; days headed another way
+//! ("HD#3", "Day 3 of admission", "Hospital Day One", dated daily notes) or in another language
+//! count only through length; a letter of 8 long pages of mostly tables can be declined; the lines
+//! rest on one record with 9 days; and
 //! whoever is declined gets no summary, though long records are often the letters a patient most
 //! needs explained.
 
-/// Long in pages: this many or more (and [`LONG_TEXT_CHARS`]).
-const LONG_PAGES: usize = 5;
-/// Long in text: this many characters or more (and [`LONG_PAGES`]); about 3,000 of the model's
-/// tokens, the line the graded letters suggested. The hospital record has 25,916; every other
-/// graded letter at most 6,203.
-const LONG_TEXT_CHARS: usize = 12_000;
+/// Long in pages: this many or more (and [`LONG_TEXT_CHARS`]). Raised from 5 on review: a dense
+/// ordinary letter of 5 pages must not be declined.
+const LONG_PAGES: usize = 8;
+/// Long in text: this many characters or more (and [`LONG_PAGES`]); about 5,000 of the model's
+/// tokens. The hospital record has 25,916 (messy 29,794); every other graded letter at most 6,203.
+const LONG_TEXT_CHARS: usize = 20_000;
 /// A record of several hospital days: this many different heading day numbers or more ...
 const HEADING_DAYS: usize = 3;
 /// ... on this many pages or more (a short stay told on one or two pages is summarised).
@@ -121,17 +127,20 @@ mod tests {
 
     #[test]
     fn a_letter_long_in_both_pages_and_text_is_long() {
-        assert!(long(None, &pages(5, 2_400)));
+        assert!(long(None, &pages(8, 2_500)));
         assert!(long(None, &pages(18, 1_500)));
+        // A dense ordinary letter of 5 to 7 pages is summarised.
+        assert!(!long(None, &pages(5, 2_400)));
+        assert!(!long(None, &pages(7, 2_800)));
         // Many pages of little text (fax cover pages, a notice), or much text on few pages.
-        assert!(!long(None, &pages(5, 2_399)));
+        assert!(!long(None, &pages(8, 2_499)));
         assert!(!long(None, &pages(12, 500)));
-        assert!(!long(None, &pages(4, 6_000)));
+        assert!(!long(None, &pages(4, 10_000)));
         // The letter's own count when only some pages were sent, and the pages sent when the
         // count is missing or lower.
-        assert!(long(Some(5), &pages(2, 6_000)));
-        assert!(!long(Some(4), &pages(2, 6_000)));
-        let gap = vec![(0, "x".repeat(6_000)), (4, "x".repeat(6_000))];
+        assert!(long(Some(8), &pages(2, 10_000)));
+        assert!(!long(Some(7), &pages(2, 10_000)));
+        let gap = vec![(0, "x".repeat(10_000)), (7, "x".repeat(10_000))];
         assert!(long(Some(2), &gap));
     }
 
