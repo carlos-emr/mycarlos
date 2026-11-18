@@ -133,9 +133,10 @@ export interface SummaryResult {
   lastPage: number;
   /** True when a page had no text, was cut short or could not be read. */
   pagesMissing: boolean;
-  /** As `ModelSummary.mayBeMore`. Read back from the vault, only its sentence
-   * cap can show it (`SUMMARY_SENTENCE_CAP`): the answer budget and skipped
-   * pages are not kept. */
+  /** As `ModelSummary.mayBeMore`. Read back from the vault, it is worked out
+   * from the sentence count alone (`SUMMARY_SENTENCE_CAP`, which can also count
+   * appended get-help sentences): the answer budget and skipped pages are not
+   * kept. */
   mayBeMore?: boolean;
 }
 

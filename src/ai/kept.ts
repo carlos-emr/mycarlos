@@ -30,10 +30,13 @@ function isModel(value: unknown): value is SummaryResult["model"] {
   );
 }
 
-/** The most sentences a summary has (native `model_helper::MAX_SENTENCES`;
+/** The most sentences the model writes (native `model_helper::MAX_SENTENCES`;
  * a native test pins the two together). A kept summary keeps every sentence
- * the model wrote (the checks replace a sentence, never drop one), so one with
- * this many reached the cap and may have left things out of the letter. */
+ * the model wrote (the checks replace a sentence, never drop one), and the
+ * get-help check may append the letter's own sentence for a rule the summary
+ * missed. So a kept summary with this many or more either reached the cap or
+ * had get-help sentences appended: "may be more" then shows, sometimes when
+ * the model did not reach the cap, never missing when it did. */
 export const SUMMARY_SENTENCE_CAP = 10;
 
 /** The kept summary's JSON as a `SummaryResult`, or `null` when it is not
