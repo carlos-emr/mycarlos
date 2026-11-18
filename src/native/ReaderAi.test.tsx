@@ -1030,6 +1030,17 @@ describe("the reader's AI helper", () => {
     );
   });
 
+  it("says a letter too long to summarise is declined, in its own words", async () => {
+    renderReader(refusingModel("aiLetterTooLong", "ai.failed"));
+    await firstPage();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Summary" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Summaries are not made for very long letters, such as the record of a hospital stay of several days, for now. You can still read the letter, or ask your clinic to explain it.",
+    );
+  });
+
   it.each(OWN_WORDS)(
     "says what stopped a summary refused with %s, in its own words",
     async (code, messageKey, words) => {

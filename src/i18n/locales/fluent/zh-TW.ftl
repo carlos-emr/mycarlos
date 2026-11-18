@@ -1770,6 +1770,9 @@ ai-error-storage = 無法從此電腦讀取 AI 助理的模型。請重試。如
 ai-summary-pagesMissing = 部分頁面未能完整讀取，因此此摘要可能遺漏部分內容。
 
 ai-summary-noSource = 未找到來源
+
+# DRAFT: machine-drafted, not yet checked by a native reader; replaced once Ben has chosen the English.
+ai-summary-longLetter = 目前暫不為很長的信件產生摘要，例如記錄多日住院經過的病歷。您仍可以直接閱讀信件，或請您的診所為您說明。
 aiHelper-notice-title = 關於 AI 助理
 
 aiHelper-notice-introShare = myCarlos 可以為您選擇的 AI 服務準備文件的文字。AI 助理絕不會透過網際網路傳送您的文件或任何關於您的資訊。它唯一會取得的是其模型檔案，而且只有在您選擇下載時才會取得。下載時，下載網站會看到這台電腦的網際網路位址。

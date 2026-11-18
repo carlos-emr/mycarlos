@@ -332,6 +332,9 @@ pub(crate) enum AiError {
     Storage,
     /// The complete postprocessed summary cannot fit its saved-answer budget.
     SummaryTooLarge,
+    /// The letter is too long to summarise safely (5 pages or more, or a record of several
+    /// hospital days; `long_letter`): declined before the model starts.
+    LongLetter,
     /// The vault locked, or the reader left: nothing to show.
     Cancelled,
     /// Anything else: the helper could not start, answer, or answer in time, or the request
@@ -348,6 +351,7 @@ impl AiError {
             Self::Busy => "aiBusy",
             Self::Storage => "aiStorage",
             Self::SummaryTooLarge => "aiSummaryTooLarge",
+            Self::LongLetter => "aiLetterTooLong",
             Self::Cancelled => "aiCancelled",
             Self::Failed => "aiFailed",
         }
@@ -518,6 +522,17 @@ impl ModelRuntime {
         watch: AnswerWatch,
     ) -> Result<SummaryResult, AiError> {
         check_summary(&request)?;
+        if crate::long_letter::DECLINE_LONG_LETTERS
+            && crate::long_letter::long_letter(
+                request.page_count,
+                request
+                    .pages
+                    .iter()
+                    .map(|page| (page.index, page.text.as_str())),
+            )
+        {
+            return Err(AiError::LongLetter);
+        }
         let page_count = request.page_count;
         self.runner.watch_answer(ticket, watch);
         self.start(ticket)?;
@@ -1246,6 +1261,48 @@ mod tests {
     }
 
     #[test]
+    fn a_long_letter_is_declined_before_anything_starts() {
+        assert_eq!(AiError::LongLetter.code(), "aiLetterTooLong");
+        let decline = |request: SummarizeRequest| {
+            let (model, asked) = fake(Some(GIB), Ok(()));
+            let answer = runtime(model, Some(64 * GIB)).summarize(request, Box::new(|_| ()));
+            // Declined before the model is even looked at.
+            if answer == Err(AiError::LongLetter) {
+                assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
+            }
+            answer
+        };
+        let five = summary((0..5).map(|index| page(index, "FAKE text")).collect(), "en");
+        let days = summary(
+            vec![page(
+                0,
+                "FAKE Hospital day 1: admitted. Hospital day 2: stable. Hospital day 3: home.",
+            )],
+            "en",
+        );
+        // The letter's own count, when only its first pages were sent.
+        let counted = SummarizeRequest {
+            page_count: Some(5),
+            ..summary(vec![page(0, "FAKE text")], "en")
+        };
+        for request in [five, days, counted] {
+            assert_eq!(decline(request), Err(AiError::LongLetter));
+        }
+        // Four pages, two hospital days: not declined, so it goes on to the model (here a
+        // launch that always fails).
+        let four = summary(
+            (0..4)
+                .map(|index| page(index, "FAKE Hospital day 1."))
+                .collect(),
+            "en",
+        );
+        assert_eq!(decline(four), Err(AiError::Failed));
+        // An invalid request is still refused as one first.
+        let invalid = summary((0..51).map(|index| page(index, "a")).collect(), "en");
+        assert_eq!(decline(invalid), Err(AiError::Failed));
+    }
+
+    #[test]
     fn a_refused_run_names_no_model_for_the_vault_to_keep_an_answer_under() {
         let (bad, _) = fake(Some(GIB), Err(Unavailable::Damaged));
         let runtime = runtime(bad, Some(64 * GIB));
@@ -1497,6 +1554,13 @@ pub mod engine_testing {
         pub text: String,
         pub quote: String,
         pub located: bool,
+    }
+
+    /// Whether the app would decline the letter as too long (`long_letter`), from its pages as
+    /// (index, text). The evaluation run records it and still summarises the letter, so one build
+    /// gives the runs with and without the rule.
+    pub fn long_letter(pages: &[(u32, &str)]) -> bool {
+        crate::long_letter::long_letter(None, pages.iter().copied())
     }
 
     /// What a summary is made under in this build, for telling measurements apart: the system

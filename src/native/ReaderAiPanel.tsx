@@ -46,13 +46,15 @@ const WORKING_TICK_MS = 15_000;
 export const TERM_MAX = 200;
 /** Refusals with words of their own (#253), by their code: the model's file
  * could not be read, there is too little free memory, or the model is being
- * added or removed. The words depend on the code alone, never on the
+ * added or removed, or the letter is too long to summarise (declined natively
+ * before the model starts). The words depend on the code alone, never on the
  * refusal's message; any other failure says the helper could not finish. */
 const OWN_WORDS = {
   aiStorage: "ai.error.storage",
   aiMemory: "ai.error.memory",
   aiBusy: "ai.error.busy",
   aiSummaryTooLarge: "ai.summaryTooLarge",
+  aiLetterTooLong: "ai.summary.longLetter",
 } as const satisfies Record<string, MessageKey>;
 
 /** The AI helper's panel in the reader: a plain-words summary of the

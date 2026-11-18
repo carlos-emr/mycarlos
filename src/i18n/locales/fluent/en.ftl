@@ -1922,6 +1922,9 @@ ai-error-storage = The AI helper's model could not be read from this computer. T
 ai-summary-pagesMissing = Some pages could not be read in full, so this summary may leave parts out.
 
 ai-summary-noSource = No source found
+
+# PROVISIONAL: Ben chooses the final English (agent1, long-letter rule, 18 Nov 2026).
+ai-summary-longLetter = Summaries are not made for very long letters, such as the record of a hospital stay of several days, for now. You can still read the letter, or ask your clinic to explain it.
 aiHelper-notice-title = About the AI helper
 
 aiHelper-notice-introShare = myCarlos can prepare a document's text for an AI service you choose. The AI helper never sends your documents, or anything about you, over the internet. The only thing it fetches is its model file, and only if you choose to download it. Fetching it shows this computer’s internet address to the download site.

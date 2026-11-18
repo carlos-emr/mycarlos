@@ -30,6 +30,7 @@ mod addressee;
 // K19 (evaluation only): the glossary post-step (pure std; tested on its own).
 mod glossary;
 mod local_runner;
+mod long_letter;
 #[cfg(windows)]
 mod model_acl;
 mod quote_provenance;
@@ -2388,6 +2389,7 @@ fn ai_error(error: model_runtime::AiError) -> PublicError {
         AiError::Busy => "ai.error.busy",
         AiError::Storage => "ai.error.storage",
         AiError::SummaryTooLarge => "ai.summaryTooLarge",
+        AiError::LongLetter => "ai.summary.longLetter",
         AiError::Cancelled | AiError::Failed => "ai.failed",
     };
     PublicError {
@@ -6071,6 +6073,7 @@ mod tests {
                 "aiSummaryTooLarge",
                 "complete summary is too large",
             ),
+            (AiError::LongLetter, "aiLetterTooLong", "very long letters"),
             (AiError::Cancelled, "aiCancelled", "could not finish"),
             (AiError::Failed, "aiFailed", "could not finish"),
         ] {

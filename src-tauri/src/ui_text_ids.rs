@@ -70,6 +70,7 @@ pub enum MessageId {
     AiSettingsSubtitle,
     AiSummaryAgain,
     AiSummaryButton,
+    AiSummaryLongLetter,
     AiSummaryNoSource,
     AiSummaryNoText,
     AiSummaryPagesMissing,
@@ -1085,6 +1086,7 @@ impl MessageId {
         Self::AiSettingsSubtitle,
         Self::AiSummaryAgain,
         Self::AiSummaryButton,
+        Self::AiSummaryLongLetter,
         Self::AiSummaryNoSource,
         Self::AiSummaryNoText,
         Self::AiSummaryPagesMissing,
@@ -2100,6 +2102,7 @@ impl MessageId {
             Self::AiSettingsSubtitle => "ai-settings-subtitle",
             Self::AiSummaryAgain => "ai-summary-again",
             Self::AiSummaryButton => "ai-summary-button",
+            Self::AiSummaryLongLetter => "ai-summary-longLetter",
             Self::AiSummaryNoSource => "ai-summary-noSource",
             Self::AiSummaryNoText => "ai-summary-noText",
             Self::AiSummaryPagesMissing => "ai-summary-pagesMissing",
@@ -4710,6 +4713,7 @@ impl MessageId {
             "personDetails.notNow" => Some(Self::PersonDetailsNotNow),
             "personDetails.notSaved" => Some(Self::PersonDetailsNotSaved),
             "ai.summaryTooLarge" => Some(Self::AiSummaryTooLarge),
+            "ai.summary.longLetter" => Some(Self::AiSummaryLongLetter),
             _ => None,
         }
     }
