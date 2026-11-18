@@ -39,6 +39,8 @@ export function fakeLocalModel(
     lastPage?: (document: DocumentText) => number;
     /** The first page alone was too long, and only its start was read. */
     lastPageCut?: boolean;
+    /** The summary may have left things out (native `may_be_more`). */
+    mayBeMore?: boolean;
   } = {},
 ): FakeLocalModel {
   const calls: FakeLocalModel["calls"] = [];
@@ -71,6 +73,7 @@ export function fakeLocalModel(
           ? options.lastPage(document)
           : (document.pages.at(-1)?.index ?? 0),
         lastPageCut: options.lastPageCut ?? false,
+        ...(options.mayBeMore ? { mayBeMore: true } : {}),
         ...(keptId ? { keptId } : {}),
       };
     },

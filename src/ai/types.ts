@@ -43,6 +43,10 @@ export interface ModelSummary {
   /** True when the first page alone was too long, and only its start was
    * read (it is then `lastPage`). */
   lastPageCut: boolean;
+  /** True when the summary may have left things out of the letter: the model
+   * wrote as many sentences as it may, its answer reached its budget, a page
+   * was cut, or pages were skipped (native `may_be_more`). */
+  mayBeMore?: boolean;
   /** The id the native side kept this answer under for the document's save
    * (#212), when the request named the document. */
   keptId?: string;
@@ -129,6 +133,9 @@ export interface SummaryResult {
   lastPage: number;
   /** True when a page had no text, was cut short or could not be read. */
   pagesMissing: boolean;
+  /** As `ModelSummary.mayBeMore`, on a new summary only: a summary read back
+   * from the vault does not carry it yet. */
+  mayBeMore?: boolean;
 }
 
 export interface ExplainResult {

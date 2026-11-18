@@ -1958,6 +1958,9 @@ ai-error-storage = Não foi possível ler o modelo do assistente de IA neste com
 
 ai-summary-pagesMissing = Algumas páginas não puderam ser lidas por completo, então este resumo pode deixar partes de fora.
 
+# DRAFT: machine-drafted, not yet checked by a native reader; replaced once Ben has chosen the English.
+ai-summary-mayBeMore = Esta carta pode conter mais do que o resumo mostra. Leia a carta inteira.
+
 ai-summary-noSource = Fonte não encontrada
 aiHelper-notice-title = Sobre o assistente de IA
 

@@ -1958,6 +1958,9 @@ ai-error-storage = Le modèle de l’assistant IA n’a pas pu être lu sur cet 
 
 ai-summary-pagesMissing = Certaines pages n’ont pas pu être lues en entier ; ce résumé peut donc en omettre des parties.
 
+# DRAFT: machine-drafted, not yet checked by a native reader; replaced once Ben has chosen the English.
+ai-summary-mayBeMore = Cette lettre peut contenir plus que ce que montre le résumé. Veuillez lire la lettre en entier.
+
 ai-summary-noSource = Source introuvable
 aiHelper-notice-title = À propos de l’assistant IA
 

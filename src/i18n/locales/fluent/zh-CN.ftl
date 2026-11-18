@@ -1769,6 +1769,9 @@ ai-error-storage = 无法从此电脑读取 AI 助手的模型。请重试。如
 
 ai-summary-pagesMissing = 部分页面未能完整读取，因此此摘要可能遗漏部分内容。
 
+# DRAFT: machine-drafted, not yet checked by a native reader; replaced once Ben has chosen the English.
+ai-summary-mayBeMore = 这封信的内容可能比摘要显示的更多。请阅读整封信。
+
 ai-summary-noSource = 未找到来源
 aiHelper-notice-title = 关于 AI 助手
 

@@ -1997,6 +1997,9 @@ ai-error-storage = Nie udało się odczytać modelu asystenta AI z tego komputer
 
 ai-summary-pagesMissing = Nie udało się w całości odczytać niektórych stron, więc w tym podsumowaniu może czegoś brakować.
 
+# DRAFT: machine-drafted, not yet checked by a native reader; replaced once Ben has chosen the English.
+ai-summary-mayBeMore = W tym liście może być więcej, niż pokazuje streszczenie. Przeczytaj cały list.
+
 ai-summary-noSource = Nie znaleziono źródła
 aiHelper-notice-title = O asystencie AI
 

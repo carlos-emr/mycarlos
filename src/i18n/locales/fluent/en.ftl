@@ -1921,6 +1921,9 @@ ai-error-storage = The AI helper's model could not be read from this computer. T
 
 ai-summary-pagesMissing = Some pages could not be read in full, so this summary may leave parts out.
 
+# PROVISIONAL: Agent 2's option D1; Ben chooses the final English (agent1, 18 Nov 2026).
+ai-summary-mayBeMore = There may be more in this letter than the summary shows. Please read the whole letter.
+
 ai-summary-noSource = No source found
 aiHelper-notice-title = About the AI helper
 

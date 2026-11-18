@@ -306,6 +306,9 @@ pub(crate) struct SummaryResult {
     /// Left out when either is unknown.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) tail_is_last_page: Option<bool>,
+    /// The summary may have left things out of the letter (`local_runner::may_be_more`): the
+    /// reader then says there may be more in the letter than the summary shows.
+    pub(crate) may_be_more: bool,
 }
 
 /// Whether `tail_page` is the document's last page, when both are known.
@@ -540,6 +543,13 @@ impl ModelRuntime {
             last_page_cut: summary.last_page_cut,
             tail_page: summary.tail_page,
             tail_is_last_page: tail_is_last_page(summary.tail_page, page_count),
+            may_be_more: crate::local_runner::may_be_more(
+                summary.model_sentences,
+                model_helper::MAX_SENTENCES,
+                summary.answer_capped,
+                summary.last_page_cut,
+                summary.tail_page,
+            ),
         })
     }
 
@@ -1060,13 +1070,15 @@ mod tests {
                 last_page_cut: false,
                 tail_page: None,
                 tail_is_last_page: None,
+                may_be_more: false,
             })
             .unwrap(),
             serde_json::json!({
                 "sentences": [{"text": "t", "quote": ""}],
                 "model": {"name": "FAKE model", "sha256": "0".repeat(64)},
                 "lastPage": 3,
-                "lastPageCut": false
+                "lastPageCut": false,
+                "mayBeMore": false
             })
         );
         // A last page read after a gap is named; without one the shape is unchanged.
@@ -1081,6 +1093,7 @@ mod tests {
                 last_page_cut: false,
                 tail_page: Some(9),
                 tail_is_last_page: Some(false),
+                may_be_more: true,
             })
             .unwrap(),
             serde_json::json!({
@@ -1089,7 +1102,8 @@ mod tests {
                 "lastPage": 3,
                 "lastPageCut": false,
                 "tailPage": 9,
-                "tailIsLastPage": false
+                "tailIsLastPage": false,
+                "mayBeMore": true
             })
         );
         assert_eq!(
@@ -1443,6 +1457,10 @@ pub mod engine_testing {
         pub last_page_cut: bool,
         /// The document's last page, read after a gap.
         pub tail_page: Option<u32>,
+        /// How many sentences the model wrote, before any check replaced or dropped one.
+        pub model_sentences: usize,
+        /// Whether the app says "there may be more in this letter" (`local_runner::may_be_more`).
+        pub may_be_more: bool,
         /// The answer's `Stats` as the helper reports them: counts and times, never words.
         pub stats: Option<serde_json::Value>,
         /// The time limit the runner gave this answer.
@@ -1660,6 +1678,14 @@ pub mod engine_testing {
                 last_page: summary.last_page,
                 last_page_cut: summary.last_page_cut,
                 tail_page: summary.tail_page,
+                model_sentences: summary.model_sentences,
+                may_be_more: crate::local_runner::may_be_more(
+                    summary.model_sentences,
+                    model_helper::MAX_SENTENCES,
+                    summary.answer_capped,
+                    summary.last_page_cut,
+                    summary.tail_page,
+                ),
                 stats: self
                     .runner
                     .last_stats()

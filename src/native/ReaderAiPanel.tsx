@@ -385,6 +385,9 @@ export function ReaderAiPanel({
           {summary.partial && (
             <p>{t("ai.summary.partial", { last: summary.lastPage })}</p>
           )}
+          {/* The model may have left things out (its sentence cap, its
+              answer budget, a cut page or skipped pages). */}
+          {summary.mayBeMore && <p>{t("ai.summary.mayBeMore")}</p>}
           <ResultMeta
             tool={summary.tool}
             model={summary.model}

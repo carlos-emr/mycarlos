@@ -133,6 +133,7 @@ export async function summarizeDocument(
         document.cutPages.length +
         document.failedPages.length >
       0,
+    ...(written.mayBeMore ? { mayBeMore: true } : {}),
   };
 }
 

@@ -119,6 +119,17 @@ describe("how much of the document a summary covers", () => {
     expect(result).toMatchObject({ partial: true, lastPage: 2 });
   });
 
+  it("says the summary may leave things out only when the model says so", async () => {
+    const more = await summarizeDocument(
+      fakeLocalModel({ mayBeMore: true }),
+      whole,
+      "en",
+    );
+    expect(more.mayBeMore).toBe(true);
+    const all = await summarizeDocument(fakeLocalModel(), whole, "en");
+    expect(all).not.toHaveProperty("mayBeMore");
+  });
+
   it("is only the start when the first page alone did not fit", async () => {
     const model = fakeLocalModel({ lastPage: () => 0, lastPageCut: true });
     const result = await summarizeDocument(model, whole, "en");

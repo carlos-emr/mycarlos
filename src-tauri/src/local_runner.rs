@@ -417,6 +417,21 @@ pub(crate) struct Sentence {
     pub(crate) quote: String,
 }
 
+/// Whether a summary may have left things out of the letter (the "there may be more in this
+/// letter" line): the model wrote as many sentences as it may (`max_sentences`), its answer
+/// stopped at the token budget, only the start of the last page read fitted, or it skipped pages
+/// before the last one (`tail_page`). Worked out from what every answer already says; the
+/// sentence count is the model's own, before any check replaced or dropped a sentence.
+pub(crate) fn may_be_more(
+    model_sentences: usize,
+    max_sentences: usize,
+    answer_capped: bool,
+    last_page_cut: bool,
+    tail_page: Option<u32>,
+) -> bool {
+    model_sentences >= max_sentences || answer_capped || last_page_cut || tail_page.is_some()
+}
+
 /// A summary as given back. A sentence whose quote is not in the pages read keeps its words,
 /// with an empty quote: the reader then says no source was found (AI-05).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -430,6 +445,11 @@ pub(crate) struct Summary {
     /// The document's last page, when the model read it after a gap: the pages it read are the
     /// first ones up to `last_page`, then this one.
     pub(crate) tail_page: Option<u32>,
+    /// How many sentences the model wrote, before any check (the checks can replace or drop
+    /// one, so the summary's own count may be lower).
+    pub(crate) model_sentences: usize,
+    /// The model stopped because its answer reached the token budget, not because it ended.
+    pub(crate) answer_capped: bool,
     /// How many original model quotes were rejected before post-steps. This is a
     /// model-quoting diagnostic; a repaired final source may now be located.
     pub(crate) unlocated: usize,
@@ -864,6 +884,8 @@ impl Runner {
         if sentences.is_empty() {
             return Err(RunnerError::Protocol("no sentences".to_owned()));
         }
+        let model_sentences = sentences.len();
+        let answer_capped = answer.stats.is_some_and(|stats| stats.capped);
         if sentences.iter().any(|sentence| {
             sentence.text.chars().count() > MAX_SENTENCE_CHARS
                 || sentence.quote.chars().count() > MAX_SENTENCE_CHARS
@@ -1040,6 +1062,8 @@ impl Runner {
             last_page,
             last_page_cut: answer.last_page_cut,
             tail_page: answer.tail_page,
+            model_sentences,
+            answer_capped,
             unlocated: unlocated_quotes.len(),
             unlocated_quotes,
             rewrites,
@@ -1834,6 +1858,17 @@ mod tests {
     }
 
     #[test]
+    fn a_summary_may_leave_things_out_when_any_limit_was_reached() {
+        // None reached: fewer sentences than allowed, the answer ended, every page read whole.
+        assert!(!may_be_more(6, 10, false, false, None));
+        // Each one alone: the sentence cap, the answer's token budget, a cut page, a gap.
+        assert!(may_be_more(10, 10, false, false, None));
+        assert!(may_be_more(6, 10, true, false, None));
+        assert!(may_be_more(6, 10, false, true, None));
+        assert!(may_be_more(6, 10, false, false, Some(17)));
+    }
+
+    #[test]
     fn an_answer_is_written_on_fewer_threads_when_the_computer_is_busy() {
         // Six cores, at most four threads: four while a quarter of the computer is busy.
         assert_eq!(generation_threads(4, 6, None), 4);
@@ -1973,6 +2008,9 @@ mod tests {
             assert_eq!(summary.sentences.len(), 3);
             assert_eq!(summary.unlocated, 0);
             assert_eq!((summary.last_page, summary.last_page_cut), (0, false));
+            // The model's own count and its ending, as the fake model wrote them.
+            assert_eq!(summary.model_sentences, 3);
+            assert!(!summary.answer_capped);
             for sentence in &summary.sentences {
                 assert!(TEXT.contains(&sentence.quote), "{}", sentence.quote);
                 assert!(sentence.text.starts_with("In short: "));

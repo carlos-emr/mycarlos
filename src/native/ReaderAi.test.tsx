@@ -290,6 +290,25 @@ describe("the reader's AI helper", () => {
     expect(document.querySelector(".native-reader-text mark")).toBeNull();
   });
 
+  it("says there may be more in the letter only when the model may have left things out", async () => {
+    const more =
+      "There may be more in this letter than the summary shows. Please read the whole letter.";
+    const shown = renderReader(fakeLocalModel({ mayBeMore: true }));
+    await firstPage();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Summary" }));
+    expect(await screen.findByText(more)).toBeVisible();
+    shown.unmount();
+    renderReader(fakeLocalModel());
+    await firstPage();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Summary" }));
+    await screen.findByRole("button", { name: "Summarize again" });
+    expect(screen.queryByText(more)).toBeNull();
+  });
+
   it("closes the page text on a page turn, and opens it on the page a summary sentence points to", async () => {
     const model = fakeLocalModel({
       sentences: () => [
