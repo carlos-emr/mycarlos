@@ -16,8 +16,8 @@
 //! different "hospital day N" numbers in headings, on [`HEADING_PAGES`] pages or more). A heading
 //! is a line that opens with "hospital day N", or names it after "progress note"; a sentence that
 //! mentions hospital days does not count (review, 18 Nov 2026). Graded letters: the hospital
-//! record has 18 pages, 25,916 characters and 9 heading days (its messy copy 29,794 and 5); every
-//! other letter, clean or messy, has at most 4 pages, 6,203 characters and no heading day. It
+//! record has 18 pages, 25,899 characters and 9 heading days (its messy copy 29,777 and 5); every
+//! other letter, clean or messy, has at most 4 pages, 6,201 characters and no heading day. It
 //! declines the hospital record and its messy copy only. The length line sits well above ordinary
 //! long letters (a dense 5-page discharge summary or operative report is about 12,000 characters)
 //! and leaves multi-day records of fewer pages to the heading rule.
@@ -34,7 +34,7 @@
 /// ordinary letter of 5 pages must not be declined.
 const LONG_PAGES: usize = 8;
 /// Long in text: this many characters or more (and [`LONG_PAGES`]); about 5,000 of the model's
-/// tokens. The hospital record has 25,916 (messy 29,794); every other graded letter at most 6,203.
+/// tokens. The hospital record has 25,899 (messy 29,777); every other graded letter at most 6,201.
 const LONG_TEXT_CHARS: usize = 20_000;
 /// A record of several hospital days: this many different heading day numbers or more ...
 const HEADING_DAYS: usize = 3;

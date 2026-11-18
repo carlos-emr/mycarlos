@@ -332,8 +332,9 @@ pub(crate) enum AiError {
     Storage,
     /// The complete postprocessed summary cannot fit its saved-answer budget.
     SummaryTooLarge,
-    /// The letter is too long to summarise safely (5 pages or more, or a record of several
-    /// hospital days; `long_letter`): declined before the model starts.
+    /// The letter is too long to summarise safely (8 pages or more and 20,000 characters or
+    /// more, or a record of several hospital days; `long_letter`): declined before the model
+    /// starts.
     LongLetter,
     /// The vault locked, or the reader left: nothing to show.
     Cancelled,
