@@ -526,9 +526,12 @@ fn a_summary_build_names_its_prompt_grammar_and_caps_by_one_fingerprint() {
 /// summary fingerprint (prompt, grammar, caps) and the model file's SHA-256 as it was handed over.
 /// `MYCARLOS_EVAL_EXPECT_SHA256`, when set, refuses any other model file. A run stopped part way is
 /// resumed only for identical actual helper/harness binaries, commit, variant, build, model, chat
-/// format, language, explicit thread count and full input manifest. Actual failed attempts stay
+/// format, language, thread setting and full input manifest. Actual failed attempts stay
 /// recorded; a failure stops this run before the next document. An incomplete tail is refused,
 /// never discarded automatically. `MYCARLOS_TEST_CHAT_FORMAT` defaults to builtin.
+/// `MYCARLOS_TEST_THREADS` is required: a positive number writes every answer on that many
+/// threads, whatever the load; `app` leaves the number to the app, as a real start does, and the
+/// run line says `"threads":"app"` (each document's `stats` carry the threads the helper used).
 /// On Linux each line also carries the helper's memory (`helper_memory`): the run's after the
 /// model loaded, each document's its own peak.
 #[test]
@@ -546,13 +549,18 @@ fn a_real_model_evaluation_run() {
     let out = std::path::PathBuf::from(variable("MYCARLOS_EVAL_OUT"));
     let lang = optional("MYCARLOS_TEST_LANG").unwrap_or_else(|| "en".to_owned());
     let format = optional("MYCARLOS_TEST_CHAT_FORMAT").unwrap_or_else(|| "builtin".to_owned());
-    let threads: u32 = variable("MYCARLOS_TEST_THREADS")
-        .parse()
-        .expect("positive thread count");
-    assert!(
-        threads > 0,
-        "explicit positive MYCARLOS_TEST_THREADS required"
-    );
+    // `None`: the app chooses (`app`); otherwise the explicit positive number, as before.
+    let threads: Option<u32> = match variable("MYCARLOS_TEST_THREADS").as_str() {
+        "app" => None,
+        number => {
+            let threads: u32 = number.parse().expect("positive thread count");
+            assert!(
+                threads > 0,
+                "explicit positive MYCARLOS_TEST_THREADS required"
+            );
+            Some(threads)
+        }
+    };
     let variant = variable("MYCARLOS_EVAL_VARIANT");
     let commit = variable("MYCARLOS_EVAL_COMMIT");
     assert!(
@@ -607,7 +615,9 @@ fn a_real_model_evaluation_run() {
     if let Some(expected) = optional("MYCARLOS_EVAL_EXPECT_SHA256") {
         assert_eq!(model_sha256, expected, "not the expected model file");
     }
-    runner.override_threads(Some(threads));
+    if let Some(threads) = threads {
+        runner.override_threads(Some(threads));
+    }
     let run = json!({
         "kind": "run",
         "variant": variant,
@@ -623,7 +633,7 @@ fn a_real_model_evaluation_run() {
             "chatFormat": format,
         },
         "lang": lang,
-        "threads": threads,
+        "threads": threads.map_or_else(|| json!("app"), |threads| json!(threads)),
         "startMs": start_ms,
         "startedAt": now(),
         "helperMemory": loaded,
