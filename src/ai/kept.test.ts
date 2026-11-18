@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { keptSources, keptSummary, parseKeptSummary } from "./kept";
+import {
+  keptSources,
+  keptSummary,
+  parseKeptSummary,
+  SUMMARY_SENTENCE_CAP,
+} from "./kept";
 import type { ExplainResult, SummaryResult } from "./types";
 
 const summary: SummaryResult = {
@@ -21,6 +26,20 @@ const summary: SummaryResult = {
 };
 
 describe("answers kept with the document", () => {
+  it("says a kept summary at the sentence cap may leave things out", () => {
+    const sentence = summary.sentences[1];
+    const at = (count: number) =>
+      parseKeptSummary(
+        JSON.stringify({
+          ...summary,
+          sentences: Array.from({ length: count }, () => sentence),
+        }),
+      );
+    expect(SUMMARY_SENTENCE_CAP).toBe(10);
+    expect(at(9)).not.toHaveProperty("mayBeMore");
+    expect(at(10)?.mayBeMore).toBe(true);
+  });
+
   it("reads back a kept summary exactly, and nothing that is not one", () => {
     expect(parseKeptSummary(JSON.stringify(summary))).toEqual(summary);
     expect(parseKeptSummary("not json")).toBeNull();

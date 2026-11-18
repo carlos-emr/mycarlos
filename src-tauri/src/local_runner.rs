@@ -1866,6 +1866,9 @@ mod tests {
         assert!(may_be_more(6, 10, true, false, None));
         assert!(may_be_more(6, 10, false, true, None));
         assert!(may_be_more(6, 10, false, false, Some(17)));
+        // A kept summary shows "may be more" from its sentence count alone, against this cap
+        // (src/ai/kept.ts, SUMMARY_SENTENCE_CAP): change both together.
+        assert_eq!(crate::model_helper::MAX_SENTENCES, 10);
     }
 
     #[test]

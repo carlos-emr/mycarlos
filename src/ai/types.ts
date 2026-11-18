@@ -133,8 +133,9 @@ export interface SummaryResult {
   lastPage: number;
   /** True when a page had no text, was cut short or could not be read. */
   pagesMissing: boolean;
-  /** As `ModelSummary.mayBeMore`, on a new summary only: a summary read back
-   * from the vault does not carry it yet. */
+  /** As `ModelSummary.mayBeMore`. Read back from the vault, only its sentence
+   * cap can show it (`SUMMARY_SENTENCE_CAP`): the answer budget and skipped
+   * pages are not kept. */
   mayBeMore?: boolean;
 }
 

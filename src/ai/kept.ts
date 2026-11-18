@@ -30,6 +30,12 @@ function isModel(value: unknown): value is SummaryResult["model"] {
   );
 }
 
+/** The most sentences a summary has (native `model_helper::MAX_SENTENCES`;
+ * a native test pins the two together). A kept summary keeps every sentence
+ * the model wrote (the checks replace a sentence, never drop one), so one with
+ * this many reached the cap and may have left things out of the letter. */
+export const SUMMARY_SENTENCE_CAP = 10;
+
 /** The kept summary's JSON as a `SummaryResult`, or `null` when it is not
  * one. */
 export function parseKeptSummary(text: string): SummaryResult | null {
@@ -83,6 +89,9 @@ export function parseKeptSummary(text: string): SummaryResult | null {
     partial: candidate.partial,
     lastPage: candidate.lastPage,
     pagesMissing: candidate.pagesMissing,
+    // The sentence cap is the one "may be more" cause a kept summary still
+    // shows; its answer budget and skipped pages are not kept.
+    ...(sentences.length >= SUMMARY_SENTENCE_CAP ? { mayBeMore: true } : {}),
   };
 }
 
