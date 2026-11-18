@@ -29,16 +29,24 @@
 //! 4. EVERY run of 30 counted words in letter order (a shorter letter is one run) must be English
 //!    on its own: more than 30 % common-English hits, at least 2 different hits, and 4 times the
 //!    votes of any other language (its `RIVALS` words, and lowercase words with a non-ASCII
-//!    letter). A passage of about 21 foreign counted words or more fails its own run, whatever
-//!    English surrounds it. Seen letters: the lowest English run is 0.43, the highest non-English
-//!    letter 0.22; English has at least 15 hits per vote, other languages at most 0.83. Run sizes
-//!    from 25 to 40 give the same answers on every case.
-//! 5. A refusal says why (`LetterLanguage`): another language (its script; 2 or more of its votes;
-//!    or a failing run that is mostly lowercase non-English words, i.e. prose in a language with
+//!    letter). A foreign passage of 10 to 27 counted words or more (by language) fails its own
+//!    run, whatever English surrounds it. Seen letters: the lowest English run is 0.43, the
+//!    highest non-English letter 0.22; English has at least 15 hits per vote, other languages at
+//!    most 0.83. Run sizes from 25 to 40 give the same answers on every case.
+//! 5. Short foreign passages must not add up (found in review round 7): in a letter of 60 or
+//!    more counted words, at most a tenth of them may sit in sentences of 6 or more counted words
+//!    that have under 20 % hits on their own. A letter alternating English and foreign sentences
+//!    is refused.
+//! 6. A refusal says why (`LetterLanguage`): another language (its script; 2 or more of its votes;
+//!    or failing text that is mostly lowercase non-English words, i.e. prose in a language with
 //!    no list), or English could not be confirmed (results, an address or shorthand only).
 //!
-//! Known limits (stated): a foreign passage of under about 20 counted words inside English text
-//! can pass; a notice in a wording `BOILERPLATE` does not know still counts as English text; very
+//! Known limits (stated): one foreign passage inside English text can pass when it is short
+//! enough not to fail its own run, which is 10 to 27 counted words depending on the language (the
+//! longest measured: Turkish without accents 27, Dutch 22, Italian and Vietnamese 21; French 13,
+//! Polish and Hungarian 10), and several such passages can pass while they stay at about a tenth of
+//! the letter (one foreign sentence after every three English ones can pass); a notice in a
+//! wording `BOILERPLATE` does not know still counts as English text; very
 //! long letters (over 3,000 different words) are judged with every later new word counting as not
 //! English, so they may be refused; English made only of words on zxcvbn's password and name lists
 //! ("Doctor test cancer mother") is refused, as is a letter of results or shorthand only.
@@ -57,9 +65,20 @@ const RIVAL_FACTOR: usize = 4;
 /// The window: every run of this many counted words, in order across the whole letter, must pass
 /// on its own (a letter with fewer is one window). So English text that is not the clinical
 /// content (a cover sheet, a notice, an English paragraph) cannot vouch for text that is not
-/// English: a foreign passage of about 21 counted words or more fails its own window. Every size
+/// English: a foreign passage of 10 to 27 counted words or more (by language) fails its own
+/// window. Every size
 /// from 25 to 40 gives the same answers on the seen letters and the review cases.
 const WINDOW_WORDS: usize = 30;
+/// A sentence of at least this many counted words, under a fifth of them common-English hits, is a
+/// "not English" sentence (found in review round 7). Shorter sentences (an address, a heading, a
+/// drug line) never count.
+const QUIET_SENTENCE_WORDS: usize = 6;
+/// A letter of at least [`QUIET_LETTER_WORDS`] counted words is refused when more than a tenth of
+/// them sit in "not English" sentences. So passages too short to fail a window cannot add up: a
+/// letter that alternates English and foreign sentences is refused. Seen English letters are at
+/// 0.08 or under (most at 0); letters alternating one English and one foreign sentence are at 0.17
+/// to 0.58.
+const QUIET_LETTER_WORDS: usize = 60;
 /// At most this many different words are looked up (a 1 MiB letter stays fast); a new word past
 /// that counts as not English, so a page past the cap is judged too, never skipped.
 const MAX_DISTINCT: usize = 3_000;
@@ -385,7 +404,9 @@ pub(crate) fn english_enough<'a>(pages: impl IntoIterator<Item = &'a str>) -> bo
 pub(crate) fn letter_language<'a>(pages: impl IntoIterator<Item = &'a str>) -> LetterLanguage {
     let mut seen: HashMap<String, (usize, bool)> = HashMap::new();
     let (mut letters, mut latin) = (0usize, 0usize);
-    let mut tokens = Vec::new();
+    let mut tokens: Vec<Token> = Vec::new();
+    // Counted words in "not English" sentences, and how many of those are lowercase non-hits.
+    let (mut quiet, mut quiet_prose) = (0usize, 0usize);
     for page in pages {
         // Composed form: a letter and its accent are one character, so a word is not split there.
         let page: String = page.nfc().collect();
@@ -394,11 +415,18 @@ pub(crate) fn letter_language<'a>(pages: impl IntoIterator<Item = &'a str>) -> L
                 letters += 1;
                 latin += usize::from(is_latin(c));
             }
+            let start = tokens.len();
             tokens.extend(
                 sentence
                     .split(|c: char| !c.is_alphabetic())
                     .filter_map(|raw| token(raw, &mut seen)),
             );
+            let words = &tokens[start..];
+            let hits = words.iter().filter(|t| t.hit).count();
+            if words.len() >= QUIET_SENTENCE_WORDS && hits * 5 < words.len() {
+                quiet += words.len();
+                quiet_prose += words.iter().filter(|t| !t.hit && t.lowercase).count();
+            }
         }
     }
     if letters > 0 && latin * 5 < letters * 4 {
@@ -419,6 +447,14 @@ pub(crate) fn letter_language<'a>(pages: impl IntoIterator<Item = &'a str>) -> L
                 return refusal;
             }
         }
+    }
+    // Every window passed; short foreign passages must not add up (see `QUIET_LETTER_WORDS`).
+    if tokens.len() >= QUIET_LETTER_WORDS && quiet * 10 > tokens.len() {
+        return if quiet_prose * 10 >= quiet * 6 {
+            LetterLanguage::Other
+        } else {
+            LetterLanguage::Unconfirmed
+        };
     }
     LetterLanguage::English
 }
