@@ -33,10 +33,15 @@
 //!    run, whatever English surrounds it. Seen letters: the lowest English run is 0.43, the
 //!    highest non-English letter 0.22; English has at least 15 hits per vote, other languages at
 //!    most 0.83. Run sizes from 25 to 40 give the same answers on every case.
-//! 5. Short foreign passages must not add up (found in review round 7): in a letter of 60 or
-//!    more counted words, at most a tenth of them may sit in sentences of 6 or more counted words
-//!    that have under 20 % hits on their own. A letter alternating English and foreign sentences
-//!    is refused.
+//! 5. Short foreign passages must not add up (review rounds 7 and 8). A counted word is "quiet"
+//!    when it sits in a sentence of 6 or more counted words with under 20 % hits, or in any run of
+//!    8 counted words in a row with at most 1 hit (so joining clauses with commas changes
+//!    nothing). A letter of 60 or more counted words is refused when over 35 % of them are quiet,
+//!    or over 10 % when the quiet text is spread out: in 4 or more separate stretches, or in 2 or
+//!    more that are mostly lowercase non-English words. One list of names or brands is one
+//!    stretch, mostly capitalised, so an English letter with a list is kept. Seen English letters
+//!    are at 0.08 or under, each in one stretch; the 48 review letters alternating English and
+//!    foreign sentences or clauses that pass rule 4 are at just over 0.10 to 0.65, in 2 to 7.
 //! 6. A refusal says why (`LetterLanguage`): another language (its script; 2 or more of its votes;
 //!    or failing text that is mostly lowercase non-English words, i.e. prose in a language with
 //!    no list), or English could not be confirmed (results, an address or shorthand only).
@@ -44,9 +49,10 @@
 //! Known limits (stated): one foreign passage inside English text can pass when it is short
 //! enough not to fail its own run, which is 10 to 27 counted words depending on the language (the
 //! longest measured: Turkish without accents 27, Dutch 22, Italian and Vietnamese 21; French 13,
-//! Polish and Hungarian 10), and several such passages can pass while they stay at about a tenth of
-//! the letter (one foreign sentence after every three English ones can pass); a notice in a
-//! wording `BOILERPLATE` does not know still counts as English text; very
+//! Polish and Hungarian 10), and a few such passages can pass while they stay under a tenth of
+//! the letter or come in one stretch; English with over a third of its words in lists of names
+//! or brands is refused; a notice in a wording `BOILERPLATE` does not know still counts as
+//! English text; very
 //! long letters (over 3,000 different words) are judged with every later new word counting as not
 //! English, so they may be refused; English made only of words on zxcvbn's password and name lists
 //! ("Doctor test cancer mother") is refused, as is a letter of results or shorthand only.
@@ -66,19 +72,26 @@ const RIVAL_FACTOR: usize = 4;
 /// on its own (a letter with fewer is one window). So English text that is not the clinical
 /// content (a cover sheet, a notice, an English paragraph) cannot vouch for text that is not
 /// English: a foreign passage of 10 to 27 counted words or more (by language) fails its own
-/// window. Every size
-/// from 25 to 40 gives the same answers on the seen letters and the review cases.
+/// window. Every size from 25 to 40 gives the same answers on the seen letters and the review
+/// cases.
 const WINDOW_WORDS: usize = 30;
-/// A sentence of at least this many counted words, under a fifth of them common-English hits, is a
-/// "not English" sentence (found in review round 7). Shorter sentences (an address, a heading, a
-/// drug line) never count.
+/// Quiet words (rule 5 of the module docs): a sentence of at least this many counted words, under a
+/// fifth of them common-English hits, is quiet. Shorter sentences (an address, a heading, a drug
+/// line) are judged only by the runs below.
 const QUIET_SENTENCE_WORDS: usize = 6;
-/// A letter of at least [`QUIET_LETTER_WORDS`] counted words is refused when more than a tenth of
-/// them sit in "not English" sentences. So passages too short to fail a window cannot add up: a
-/// letter that alternates English and foreign sentences is refused. Seen English letters are at
-/// 0.08 or under (most at 0); letters alternating one English and one foreign sentence are at 0.17
-/// to 0.58.
+/// Any run of this many counted words in a row with at most [`QUIET_RUN_HITS`] hits is quiet,
+/// wherever the sentences end. With 10 instead of 8, foreign clauses of 10 words between English
+/// ones passed; 8 keeps every seen English letter at 0.08 or under.
+const QUIET_RUN_WORDS: usize = 8;
+const QUIET_RUN_HITS: usize = 1;
+/// Letters with fewer counted words are judged by their windows only (a letterhead and one line).
 const QUIET_LETTER_WORDS: usize = 60;
+/// Refused whatever its shape when over this share (in %) of the counted words is quiet ...
+const QUIET_SHARE_ANY: usize = 35;
+/// ... and over this share when the quiet text is spread out (see [`quiet_refusal`]).
+const QUIET_SHARE_SPREAD: usize = 10;
+/// Spread out: in this many separate stretches, or in 2 that are mostly lowercase prose.
+const QUIET_SPREAD_STRETCHES: usize = 4;
 /// At most this many different words are looked up (a 1 MiB letter stays fast); a new word past
 /// that counts as not English, so a page past the cap is judged too, never skipped.
 const MAX_DISTINCT: usize = 3_000;
@@ -405,8 +418,8 @@ pub(crate) fn letter_language<'a>(pages: impl IntoIterator<Item = &'a str>) -> L
     let mut seen: HashMap<String, (usize, bool)> = HashMap::new();
     let (mut letters, mut latin) = (0usize, 0usize);
     let mut tokens: Vec<Token> = Vec::new();
-    // Counted words in "not English" sentences, and how many of those are lowercase non-hits.
-    let (mut quiet, mut quiet_prose) = (0usize, 0usize);
+    // Whether each counted word sits in a quiet sentence (rule 5).
+    let mut quiet: Vec<bool> = Vec::new();
     for page in pages {
         // Composed form: a letter and its accent are one character, so a word is not split there.
         let page: String = page.nfc().collect();
@@ -423,10 +436,8 @@ pub(crate) fn letter_language<'a>(pages: impl IntoIterator<Item = &'a str>) -> L
             );
             let words = &tokens[start..];
             let hits = words.iter().filter(|t| t.hit).count();
-            if words.len() >= QUIET_SENTENCE_WORDS && hits * 5 < words.len() {
-                quiet += words.len();
-                quiet_prose += words.iter().filter(|t| !t.hit && t.lowercase).count();
-            }
+            let is_quiet = words.len() >= QUIET_SENTENCE_WORDS && hits * 5 < words.len();
+            quiet.resize(tokens.len(), is_quiet);
         }
     }
     if letters > 0 && latin * 5 < letters * 4 {
@@ -448,15 +459,39 @@ pub(crate) fn letter_language<'a>(pages: impl IntoIterator<Item = &'a str>) -> L
             }
         }
     }
-    // Every window passed; short foreign passages must not add up (see `QUIET_LETTER_WORDS`).
-    if tokens.len() >= QUIET_LETTER_WORDS && quiet * 10 > tokens.len() {
-        return if quiet_prose * 10 >= quiet * 6 {
-            LetterLanguage::Other
-        } else {
-            LetterLanguage::Unconfirmed
-        };
+    // Every window passed; short foreign passages must not add up (rule 5).
+    quiet_refusal(&tokens, quiet).unwrap_or(LetterLanguage::English)
+}
+
+/// Rule 5 of the module docs: `Some` refusal when the quiet words (`quiet` marks those in quiet
+/// sentences; the quiet runs are marked here) are too many for a letter of `tokens`.
+fn quiet_refusal(tokens: &[Token], mut quiet: Vec<bool>) -> Option<LetterLanguage> {
+    let total = tokens.len();
+    if total < QUIET_LETTER_WORDS {
+        return None;
     }
-    LetterLanguage::English
+    for (at, run) in tokens.windows(QUIET_RUN_WORDS).enumerate() {
+        if run.iter().filter(|t| t.hit).count() <= QUIET_RUN_HITS {
+            quiet[at..at + QUIET_RUN_WORDS].fill(true);
+        }
+    }
+    let (mut words, mut prose, mut stretches) = (0usize, 0usize, 0usize);
+    for (at, token) in tokens.iter().enumerate() {
+        if quiet[at] {
+            words += 1;
+            prose += usize::from(!token.hit && token.lowercase);
+            stretches += usize::from(at == 0 || !quiet[at - 1]);
+        }
+    }
+    let mostly_prose = prose * 10 >= words * 6;
+    let spread = stretches >= QUIET_SPREAD_STRETCHES || (stretches >= 2 && mostly_prose);
+    let refused = words * 100 > total * QUIET_SHARE_ANY
+        || (words * 100 > total * QUIET_SHARE_SPREAD && spread);
+    refused.then_some(if mostly_prose {
+        LetterLanguage::Other
+    } else {
+        LetterLanguage::Unconfirmed
+    })
 }
 
 /// The letter's sentences: ends at . ! ? ; : before a space, at a line break and at a page break.
