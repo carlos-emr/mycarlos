@@ -38,8 +38,9 @@
 //!    8 counted words in a row with at most 1 hit (so joining clauses with commas changes
 //!    nothing). A letter of 60 or more counted words is refused when over 35 % of them are quiet,
 //!    or over 10 % when the quiet text is spread out: in 4 or more separate stretches, or in 2 or
-//!    more that are mostly lowercase non-English words. One list of names or brands is one
-//!    stretch, mostly capitalised, so an English letter with a list is kept. Seen English letters
+//!    more that are mostly lowercase non-English words. A stretch where half or more of the words
+//!    are followed by a comma is a list (medicines, problems, names), not quiet; one list without
+//!    commas is one stretch, mostly capitalised. So an English letter with lists is kept. Seen English letters
 //!    are at 0.08 or under, each in one stretch; the 48 review letters alternating English and
 //!    foreign sentences or clauses that pass rule 4 are at just over 0.10 to 0.65, in 2 to 7.
 //! 6. A refusal says why (`LetterLanguage`): another language (its script; 2 or more of its votes;
@@ -50,8 +51,10 @@
 //! enough not to fail its own run, which is 10 to 27 counted words depending on the language (the
 //! longest measured: Turkish without accents 27, Dutch 22, Italian and Vietnamese 21; French 13,
 //! Polish and Hungarian 10), and a few such passages can pass while they stay under a tenth of
-//! the letter or come in one stretch; English with over a third of its words in lists of names
-//! or brands is refused; a notice in a wording `BOILERPLATE` does not know still counts as
+//! the letter or come in one stretch (measured in review round 9: a foreign chunk of 6 words
+//! between English ones of 12 to 20, or one foreign sentence after every 4 to 8 English ones);
+//! foreign words written as a list, each followed by a comma, are not counted as quiet; English
+//! with over a third of its words in lists of names or brands without commas is refused; a notice in a wording `BOILERPLATE` does not know still counts as
 //! English text; very
 //! long letters (over 3,000 different words) are judged with every later new word counting as not
 //! English, so they may be refused; English made only of words on zxcvbn's password and name lists
@@ -404,6 +407,8 @@ struct Token {
     accented: bool,
     /// Starts with a lowercase letter (prose, not a name or a heading).
     lowercase: bool,
+    /// Followed straight away by a comma: an item of a list (see [`quiet_refusal`]).
+    comma: bool,
 }
 
 /// Whether the letter whose pages are `pages` is in English (see the module docs). Tests only: the
@@ -429,11 +434,9 @@ pub(crate) fn letter_language<'a>(pages: impl IntoIterator<Item = &'a str>) -> L
                 latin += usize::from(is_latin(c));
             }
             let start = tokens.len();
-            tokens.extend(
-                sentence
-                    .split(|c: char| !c.is_alphabetic())
-                    .filter_map(|raw| token(raw, &mut seen)),
-            );
+            tokens.extend(words(sentence).filter_map(|(raw, comma)| {
+                token(raw, &mut seen).map(|token| Token { comma, ..token })
+            }));
             let words = &tokens[start..];
             let hits = words.iter().filter(|t| t.hit).count();
             let is_quiet = words.len() >= QUIET_SENTENCE_WORDS && hits * 5 < words.len();
@@ -475,6 +478,17 @@ fn quiet_refusal(tokens: &[Token], mut quiet: Vec<bool>) -> Option<LetterLanguag
             quiet[at..at + QUIET_RUN_WORDS].fill(true);
         }
     }
+    // A stretch where half or more of the words are followed by a comma is a list (medicines,
+    // problems, names), not prose: it is not quiet (found in review round 9).
+    let mut at = 0;
+    while at < total {
+        let end = (at..total).find(|&next| !quiet[next]).unwrap_or(total);
+        let stretch = &tokens[at..end];
+        if stretch.iter().filter(|token| token.comma).count() * 2 >= stretch.len() {
+            quiet[at..end].fill(false);
+        }
+        at = end + 1;
+    }
     let (mut words, mut prose, mut stretches) = (0usize, 0usize, 0usize);
     for (at, token) in tokens.iter().enumerate() {
         if quiet[at] {
@@ -491,6 +505,20 @@ fn quiet_refusal(tokens: &[Token], mut quiet: Vec<bool>) -> Option<LetterLanguag
         LetterLanguage::Other
     } else {
         LetterLanguage::Unconfirmed
+    })
+}
+
+/// A sentence's runs of letters, each with whether a comma follows it straight away.
+fn words(sentence: &str) -> impl Iterator<Item = (&str, bool)> {
+    let mut rest = sentence;
+    std::iter::from_fn(move || {
+        let start = rest.find(char::is_alphabetic)?;
+        let word = &rest[start..];
+        let end = word
+            .find(|c: char| !c.is_alphabetic())
+            .unwrap_or(word.len());
+        rest = &word[end..];
+        Some((&word[..end], rest.starts_with(',')))
     })
 }
 
@@ -573,6 +601,7 @@ fn token(raw: &str, seen: &mut HashMap<String, (usize, bool)>) -> Option<Token> 
         votes,
         accented: first.is_lowercase() && !raw.is_ascii(),
         lowercase: first.is_lowercase(),
+        comma: false,
     })
 }
 
