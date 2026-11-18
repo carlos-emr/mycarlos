@@ -1272,22 +1272,28 @@ mod tests {
             }
             answer
         };
-        let five = summary((0..5).map(|index| page(index, "FAKE text")).collect(), "en");
+        let text = "FAKE text. ".repeat(250);
+        let five = summary((0..5).map(|index| page(index, &text)).collect(), "en");
         let days = summary(
-            vec![page(
-                0,
-                "FAKE Hospital day 1: admitted. Hospital day 2: stable. Hospital day 3: home.",
-            )],
+            (0..3)
+                .map(|index| page(index, &format!("Hospital day {}\nFAKE: stable.", index + 1)))
+                .collect(),
             "en",
         );
         // The letter's own count, when only its first pages were sent.
         let counted = SummarizeRequest {
             page_count: Some(5),
-            ..summary(vec![page(0, "FAKE text")], "en")
+            ..summary(vec![page(0, &text.repeat(5))], "en")
         };
         for request in [five, days, counted] {
             assert_eq!(decline(request), Err(AiError::LongLetter));
         }
+        // Five pages of little text (fax cover pages and a notice) are not long.
+        let covers = summary(
+            (0..5).map(|index| page(index, "FAKE cover")).collect(),
+            "en",
+        );
+        assert_eq!(decline(covers), Err(AiError::Failed));
         // Four pages, two hospital days: not declined, so it goes on to the model (here a
         // launch that always fails).
         let four = summary(

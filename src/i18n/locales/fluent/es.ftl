@@ -1961,7 +1961,7 @@ ai-summary-pagesMissing = Algunas páginas no se pudieron leer completas, así q
 ai-summary-noSource = No se encontró la fuente
 
 # DRAFT: machine-drafted, not yet checked by a native reader; replaced once Ben has chosen the English.
-ai-summary-longLetter = Por ahora no se hacen resúmenes de cartas muy largas, como el registro de una estancia de varios días en el hospital. Aun así, puede leer la carta o pedir a su clínica que se la explique.
+ai-summary-longLetter = Por ahora no se hacen resúmenes de cartas muy largas. Aun así, puede leer la carta o pedir a su clínica que se la explique.
 aiHelper-notice-title = Acerca del asistente de IA
 
 aiHelper-notice-introShare = myCarlos puede preparar el texto de un documento para el servicio de IA que usted elija. El asistente de IA nunca envía por internet sus documentos ni nada sobre usted. Lo único que obtiene es su archivo de modelo, y solo si usted decide descargarlo. Al descargarlo, el sitio de descarga ve la dirección de internet de este equipo.

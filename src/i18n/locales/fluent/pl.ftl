@@ -2000,7 +2000,7 @@ ai-summary-pagesMissing = Nie udało się w całości odczytać niektórych stro
 ai-summary-noSource = Nie znaleziono źródła
 
 # DRAFT: machine-drafted, not yet checked by a native reader; replaced once Ben has chosen the English.
-ai-summary-longLetter = Na razie nie tworzymy streszczeń bardzo długich listów, takich jak dokumentacja kilkudniowego pobytu w szpitalu. Nadal możesz przeczytać list albo poprosić swoją klinikę o wyjaśnienie.
+ai-summary-longLetter = Na razie nie tworzymy streszczeń bardzo długich listów. Nadal możesz przeczytać list albo poprosić swoją klinikę o wyjaśnienie.
 aiHelper-notice-title = O asystencie AI
 
 aiHelper-notice-introShare = myCarlos może przygotować tekst dokumentu dla wybranej usługi AI. Asystent AI nigdy nie wysyła przez internet dokumentów użytkownika ani niczego o użytkowniku. Pobiera tylko plik modelu, i to wyłącznie wtedy, gdy użytkownik zdecyduje się go pobrać. Pobranie go ujawnia adres internetowy tego komputera stronie, z której następuje pobieranie.

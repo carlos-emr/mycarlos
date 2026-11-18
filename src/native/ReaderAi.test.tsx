@@ -1037,7 +1037,7 @@ describe("the reader's AI helper", () => {
       .setup()
       .click(screen.getByRole("button", { name: "Summary" }));
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Summaries are not made for very long letters, such as the record of a hospital stay of several days, for now. You can still read the letter, or ask your clinic to explain it.",
+      "Summaries are not made for very long letters for now. You can still read the letter, or ask your clinic to explain it.",
     );
   });
 

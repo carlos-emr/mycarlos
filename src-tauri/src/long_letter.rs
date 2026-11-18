@@ -8,24 +8,32 @@
 //! instructions the summaries dropped. A summary of ten short sentences cannot carry a record of
 //! many days, and the model takes an old day's plan for the current one.
 //!
-//! The rule: a letter is too long when it has [`LONG_LETTER_PAGES`] pages or more, or when it
-//! reads as a record of several hospital days: [`HOSPITAL_DAYS`] or more different "hospital day N"
-//! numbers. (A third form considered, 5 or more pages with 10 or more different dates, is inside
-//! the first.) On the 30 graded letters and the 8 messy ones it declines the hospital record only,
-//! in both its clean and messy versions; the next longest has 4 pages, counting fax cover pages.
+//! The rule: a letter is too long when it is long in both pages and text ([`LONG_PAGES`] pages or
+//! more and [`LONG_TEXT_CHARS`] characters or more, so fax cover pages or an attached table alone
+//! do not decide), or when it reads as a record of several hospital days ([`HEADING_DAYS`] or more
+//! different "hospital day N" numbers in headings, on [`HEADING_PAGES`] pages or more). A heading
+//! is a line that opens with "hospital day N", or names it after "progress note"; a sentence that
+//! mentions hospital days does not count (review, 18 Nov 2026). Graded letters: the hospital
+//! record has 18 pages, 25,916 characters and 9 heading days (its messy copy 29,794 and 5); every
+//! other letter, clean or messy, has at most 4 pages, 6,203 characters and no heading day. It
+//! declines the hospital record and its messy copy only.
 //!
-//! Known limits (stated): it rests on one long record; a short letter faxed with several cover and
-//! notice pages can reach 5 pages and be declined; a long record whose days are headed another way
-//! ("Day 3 of admission", dates only) is declined only by its page count; and whoever is declined
-//! gets no summary, though long records are often the letters a patient most needs explained.
+//! Known limits (stated): it rests on one long record; days headed another way ("HD#3", "Day 3 of
+//! admission", "Hospital Day One", dated daily notes) count only through length; a long letter of
+//! 5 pages of mostly tables can be declined; the lines rest on one record with 9 days; and
+//! whoever is declined gets no summary, though long records are often the letters a patient most
+//! needs explained.
 
-/// A letter of this many pages or more is declined. The graded letters: the hospital record has
-/// 18; every other letter at most 4, fax cover pages included.
-const LONG_LETTER_PAGES: usize = 5;
-/// A letter with this many different "hospital day N" numbers or more is declined, however few
-/// its pages: it is a record of several days. The graded hospital record has 9; no other letter
-/// has any.
-const HOSPITAL_DAYS: usize = 3;
+/// Long in pages: this many or more (and [`LONG_TEXT_CHARS`]).
+const LONG_PAGES: usize = 5;
+/// Long in text: this many characters or more (and [`LONG_PAGES`]); about 3,000 of the model's
+/// tokens, the line the graded letters suggested. The hospital record has 25,916; every other
+/// graded letter at most 6,203.
+const LONG_TEXT_CHARS: usize = 12_000;
+/// A record of several hospital days: this many different heading day numbers or more ...
+const HEADING_DAYS: usize = 3;
+/// ... on this many pages or more (a short stay told on one or two pages is summarised).
+const HEADING_PAGES: usize = 3;
 
 /// The switch: `false` lets long letters through to the model again. The evaluation harness
 /// records [`long_letter`] either way and summarises every letter, so one build gives the runs
@@ -39,104 +47,158 @@ pub(crate) fn long_letter<'a>(
     page_count: Option<u32>,
     pages: impl IntoIterator<Item = (u32, &'a str)>,
 ) -> bool {
-    let mut seen = 0usize;
+    let (mut seen, mut chars) = (0usize, 0usize);
     let mut days: Vec<u32> = Vec::new();
     for (index, text) in pages {
         seen = seen.max(index as usize + 1);
-        for day in hospital_days(text) {
+        chars += text.chars().count();
+        for day in heading_days(text) {
             if !days.contains(&day) {
                 days.push(day);
             }
         }
     }
     let pages = seen.max(page_count.map_or(0, |count| count as usize));
-    pages >= LONG_LETTER_PAGES || days.len() >= HOSPITAL_DAYS
+    (pages >= LONG_PAGES && chars >= LONG_TEXT_CHARS)
+        || (pages >= HEADING_PAGES && days.len() >= HEADING_DAYS)
 }
 
-/// The numbers N of every "hospital day N" in `text` (any case; spaces, line breaks or a `#`
-/// between; 1 to 3 digits, then no further digit or letter).
-fn hospital_days(text: &str) -> Vec<u32> {
-    let lower = text.to_lowercase();
+/// The numbers N of the "hospital day N" headings in `text`: on a line that opens with it, or
+/// that names it after "progress note" (any case).
+fn heading_days(text: &str) -> Vec<u32> {
     let mut found = Vec::new();
-    let mut rest = lower.as_str();
-    while let Some(at) = rest.find("hospital") {
-        rest = &rest[at + "hospital".len()..];
-        let Some(after) = rest
-            .trim_start()
-            .strip_prefix("day")
-            .filter(|_| rest.starts_with(char::is_whitespace))
-        else {
-            continue;
-        };
-        let after = after.trim_start();
-        let after = after.strip_prefix('#').unwrap_or(after).trim_start();
-        let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
-        let next = after[digits.len()..].chars().next();
-        if (1..=3).contains(&digits.len()) && !next.is_some_and(char::is_alphanumeric) {
-            if let Ok(day) = digits.parse() {
-                found.push(day);
+    for line in text.lines() {
+        let lower = line.to_lowercase();
+        let mut from = 0;
+        while let Some(at) = lower[from..].find("hospital") {
+            let start = from + at;
+            from = start + "hospital".len();
+            let before = &lower[..start];
+            if before.trim().is_empty() || before.contains("progress note") {
+                found.extend(day_number(&lower[from..]));
             }
         }
     }
     found
 }
 
+/// N when `rest` (after "hospital") is " day N": spaces and a `#` allowed between, 1 to 3 digits,
+/// then no further digit or letter.
+fn day_number(rest: &str) -> Option<u32> {
+    if !rest.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let after = rest.trim_start().strip_prefix("day")?.trim_start();
+    let after = after.strip_prefix('#').unwrap_or(after).trim_start();
+    let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+    let next = after[digits.len()..].chars().next();
+    if (1..=3).contains(&digits.len()) && !next.is_some_and(char::is_alphanumeric) {
+        digits.parse().ok()
+    } else {
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn one(text: &str) -> bool {
-        long_letter(None, [(0, text)])
+    /// `count` pages of `chars` characters each (FAKE).
+    fn pages(count: u32, chars: usize) -> Vec<(u32, String)> {
+        (0..count)
+            .map(|index| {
+                (
+                    index,
+                    "FAKE note. ".repeat(chars / 11 + 1)[..chars].to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    fn long(page_count: Option<u32>, pages: &[(u32, String)]) -> bool {
+        long_letter(page_count, pages.iter().map(|(i, t)| (*i, t.as_str())))
     }
 
     #[test]
-    fn a_letter_of_five_pages_or_more_is_long() {
-        let page = "FAKE: the patient was seen today and is well.";
-        let pages = |count: u32| (0..count).map(move |index| (index, page));
-        assert!(!long_letter(None, pages(4)));
-        assert!(long_letter(None, pages(5)));
-        assert!(long_letter(None, pages(18)));
+    fn a_letter_long_in_both_pages_and_text_is_long() {
+        assert!(long(None, &pages(5, 2_400)));
+        assert!(long(None, &pages(18, 1_500)));
+        // Many pages of little text (fax cover pages, a notice), or much text on few pages.
+        assert!(!long(None, &pages(5, 2_399)));
+        assert!(!long(None, &pages(12, 500)));
+        assert!(!long(None, &pages(4, 6_000)));
         // The letter's own count when only some pages were sent, and the pages sent when the
         // count is missing or lower.
-        assert!(long_letter(Some(5), pages(2)));
-        assert!(!long_letter(Some(4), pages(2)));
-        assert!(long_letter(Some(2), [(0, page), (4, page)]));
+        assert!(long(Some(5), &pages(2, 6_000)));
+        assert!(!long(Some(4), &pages(2, 6_000)));
+        let gap = vec![(0, "x".repeat(6_000)), (4, "x".repeat(6_000))];
+        assert!(long(Some(2), &gap));
     }
 
     #[test]
-    fn a_record_of_three_hospital_days_or_more_is_long() {
-        let day = |n: u32| format!("PROGRESS NOTE, 2026-03-0{n} (Hospital day {n})\nStable.\n");
-        let record = |days: u32| (1..=days).map(day).collect::<String>();
-        assert!(!one(&record(2)));
-        assert!(one(&record(3)));
-        assert!(one(&record(9)));
-        // Spelled other ways: any case, a line break, a #.
-        assert!(one("HOSPITAL DAY 1. hospital\nday 2. Hospital day #3."));
+    fn a_record_of_three_hospital_day_headings_on_three_pages_is_long() {
+        let heading = |n: u32| {
+            format!("PROGRESS NOTE, 2026-03-0{n} (Hospital day {n})\nFAKE: stable overnight.\n")
+        };
+        let record = |days: u32, count: u32| -> Vec<(u32, String)> {
+            (0..count)
+                .map(|index| {
+                    let text: String = (1..=days)
+                        .filter(|day| day % count == index)
+                        .map(heading)
+                        .collect();
+                    (index, text)
+                })
+                .collect()
+        };
+        assert!(long(None, &record(3, 3)));
+        assert!(long(None, &record(9, 4)));
+        assert!(!long(None, &record(2, 3)));
+        // A short stay told on one or two pages is summarised.
+        assert!(!long(None, &record(3, 2)));
+        assert!(!long(None, &record(5, 1)));
+        // Headings that open a line, in any case, with a # or spaces.
+        let opened = |text: &str| {
+            long(
+                None,
+                &[(0, text.to_owned()), (1, String::new()), (2, String::new())],
+            )
+        };
+        assert!(opened(
+            "HOSPITAL DAY 1\nok\n  hospital day #2: ok\nHospital  Day 3 - home"
+        ));
         // The same day named again counts once.
-        assert!(!one(
-            "Hospital day 2. On hospital day 2 she walked. Hospital day 1."
-        ));
+        assert!(!opened("Hospital day 2\nHospital day 2\nHospital day 1"));
     }
 
     #[test]
-    fn other_days_and_numbers_do_not_count() {
+    fn mentions_and_other_days_do_not_count() {
+        let three = |text: &str| {
+            long(
+                None,
+                &[(0, text.to_owned()), (1, String::new()), (2, String::new())],
+            )
+        };
+        // A sentence that mentions hospital days is not a heading.
+        assert!(!three(
+            "She started oxygen on hospital day 1, was weaned on hospital day 2 and went home \
+             on hospital day 4."
+        ));
         // Not "hospital day N": a day of a course, a hospital's name, a long number, a word.
-        assert!(!one(
-            "Day 1, day 2 and day 3 of the antibiotic course were uneventful."
+        assert!(!three("Day 1\nDay 2\nDay 3"));
+        assert!(!three("Hospitalday 1\nHospitalday 2\nHospitalday 3"));
+        assert!(!three(
+            "Hospital day 1234\nHospital day 5678\nHospital day 9012"
         ));
-        assert!(!one("Hospitalday 1. Hospitalday 2. Hospitalday 3."));
-        assert!(!one(
-            "Hospital day 1234. Hospital day 5678. Hospital day 9012."
+        assert!(!three("Hospital day 1a\nHospital day 2b\nHospital day 3c"));
+        assert!(!three(
+            "Hospital daycare 1\nHospital days 2 to 3\nHospital day"
         ));
-        assert!(!one("Hospital day 1a. Hospital day 2b. Hospital day 3c."));
-        assert!(!one(
-            "Hospital daycare 1. Hospital days 2 to 3. Hospital day."
-        ));
-        assert!(!one(""));
+        assert!(!three(""));
     }
 
     /// The seen evaluation letters in the repository (FAKE): only the hospital record is long, by
-    /// its pages and by its days.
+    /// its length and by its day headings.
     #[test]
     fn of_the_seen_harness_documents_only_the_hospital_record_is_long() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -162,31 +224,24 @@ mod tests {
                     )
                 })
                 .collect();
-            let long = long_letter(
-                None,
-                pages.iter().map(|(index, text)| (*index, text.as_str())),
-            );
             let record = document["id"] == "new-long-hospital-record";
-            assert_eq!(long, record, "{}", path.display());
+            assert_eq!(long(None, &pages), record, "{}", path.display());
+            let chars: usize = pages.iter().map(|(_, text)| text.chars().count()).sum();
+            let mut days: Vec<u32> = pages
+                .iter()
+                .flat_map(|(_, text)| heading_days(text))
+                .collect();
+            days.sort_unstable();
+            days.dedup();
             if record {
-                let days: Vec<u32> = pages
-                    .iter()
-                    .flat_map(|(_, text)| hospital_days(text))
-                    .collect();
-                assert!(pages.len() >= LONG_LETTER_PAGES);
-                assert!(long_letter(
-                    None,
-                    [(
-                        0,
-                        pages[1..]
-                            .iter()
-                            .map(|(_, text)| text.as_str())
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                            .as_str()
-                    )]
-                ));
-                assert!(days.len() >= HOSPITAL_DAYS, "{days:?}");
+                assert!(pages.len() >= LONG_PAGES && chars >= LONG_TEXT_CHARS);
+                assert!(days.len() >= HEADING_DAYS, "{days:?}");
+            } else {
+                assert!(
+                    chars < LONG_TEXT_CHARS / 2 && days.is_empty(),
+                    "{}",
+                    path.display()
+                );
             }
             checked += 1;
         }
