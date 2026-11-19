@@ -8905,3 +8905,7 @@ mod audit_history_ipc_tests {
 
 #[cfg(all(test, target_os = "linux"))]
 mod extraction_acceptance_tests;
+
+// The demo letters' route, first half (manual, ignored): real FAKE PDFs through the document-text command.
+#[cfg(all(test, target_os = "linux"))]
+mod demo_pdf_route_tests;
