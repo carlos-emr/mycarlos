@@ -1176,6 +1176,9 @@ pub(crate) fn without_kept_terms(text: &str, hits: Vec<Hit>, kept: &[Hit]) -> Ve
         .collect()
 }
 
+mod places;
+pub(crate) use places::place_hits;
+
 #[cfg(test)]
 mod refusal_tests;
 

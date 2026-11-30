@@ -7333,8 +7333,17 @@ async fn recheck_export_text(
         return Ok(hits);
     }
     // The remover sends no date: each is a placeholder. One still standing
-    // means page code skipped it (AI-01, AI-02).
-    Ok(text_recheck::date_hits(text))
+    // means page code skipped it (AI-01, AI-02). The same for a post office box and a Canadian
+    // city or town, which the remover replaces too (a place the page names as kept is believed
+    // only as the native allow-list reads it, as for a name).
+    let mut hits = text_recheck::date_hits(text);
+    hits.extend(text_recheck::without_kept_terms(
+        text,
+        text_recheck::place_hits(text),
+        kept,
+    ));
+    hits.sort_by_key(|hit| (hit.start, hit.end));
+    Ok(hits)
 }
 
 /// The file a save writes, and exactly what a copy returns: the fixed first line (and the cut
