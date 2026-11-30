@@ -13,6 +13,10 @@ describe("a post office box", () => {
     "Box 12, Smalltown, ON",
     "Box 12 K1A 0B1",
     "Box 12 K1A0B1",
+    "Post Office Box 12",
+    "P O Box 12, Smalltown",
+    "BOX 12, SMALLTOWN",
+    "box 12, Smalltown",
     "Case postale 77",
     "C.P. 77",
   ])("%s", (text) => {
