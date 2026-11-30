@@ -729,12 +729,13 @@ const CUE_HEADING_WORDS = new Set(
 );
 /** Whether the words after a cue are a person's: the first a known given name; and when that is also
  * a common word, a name of two words or more and no heading word after it. */
-function cuedNameOk(candidate: string): boolean {
+function cuedNameOk(candidate: string, skipCommonWords: boolean): boolean {
   const words = candidate
     .split(/[ \t]+/u)
     .filter((word) => !/\.$/u.test(word) && !PARTICLES.has(word.toLowerCase()));
   if (!isKnownGivenName(words[0] ?? "")) return false;
-  if (!COMMON_WORD_GIVEN_NAMES.has(words[0].toLowerCase())) return true;
+  if (!skipCommonWords || !COMMON_WORD_GIVEN_NAMES.has(words[0].toLowerCase()))
+    return true;
   return (
     words.length > 1 &&
     !words.slice(1).some((word) => CUE_HEADING_WORDS.has(word.toLowerCase()))
@@ -1775,6 +1776,9 @@ interface Rule {
   /** A name after a cue that also starts a title-case heading ("Patient Tolerated Procedure"):
    * taken only when its first word is a known given name (`isKnownGivenName`). */
   givenNameFirst?: true;
+  /** After "Pt" and "Patient": a given name that is also a common word is a name only with more of a
+   * name after it and no heading word (`cuedNameOk`). */
+  commonWordSkip?: true;
   /** "Fiona and Dale": the word after "and" must be a known given name too (and no common word). */
   andPair?: true;
   /** Particles between the words of the name ("de la") are not checked as words of the name. */
@@ -3117,17 +3121,29 @@ const RULES: Rule[] = [
   // One word too: "Dear Fiona,", "Pt Fiona was seen", when it is a known given name and no
   // capitalised word follows. Not after "Patient": "Patient Avery was calm." is pinned to stay
   // (otherLanguages.test.ts, #252 review), since a header's column label starts the same way.
-  ...[3, 2, 1].map((words) => ({
-    kind: "name" as const,
-    pattern: new RegExp(
-      `(?<![\\p{L}])(?:Dear|Pt\\.?|PT\\.?|${words > 1 ? "Patient|PATIENT|" : ""}named|called)[ \\t]+(${ABBREVIATED_FIRST}${CUED_NAME_WORD}${words > 1 ? `(?:[ ](?:${PARTICLE}[ ])*${CUED_NAME_WORD}){${words - 1}}` : ""})(?![\\p{L}'’-])${words === 1 ? "(?![ \\t]+\\p{Lu})" : ""}`,
-      "gu",
-    ),
-    group: 1,
-    uncued: true as const,
-    givenNameFirst: true as const,
-    particlesAllowed: true as const,
-  })),
+  // After "Pt", "PT." and "Patient" a given name that is also a common word is a name only with
+  // more of a name after it (a note's "Pt Will return Monday" is not a name); after "Dear",
+  // "named" and "called" it is always a name ("Dear Rose,", "He was named Will.").
+  ...[3, 2, 1].flatMap((words) =>
+    [
+      {
+        cues: words > 1 ? "Pt\\.?|PT\\.?|Patient|PATIENT" : "Pt\\.?|PT\\.?",
+        weak: true,
+      },
+      { cues: "Dear|named|called", weak: false },
+    ].map(({ cues, weak }) => ({
+      kind: "name" as const,
+      pattern: new RegExp(
+        `(?<![\\p{L}])(?:${cues})[ \\t]+(${ABBREVIATED_FIRST}${CUED_NAME_WORD}${words > 1 ? `(?:[ ](?:${PARTICLE}[ ])*${CUED_NAME_WORD}){${words - 1}}` : ""})(?![\\p{L}'’-])${words === 1 ? "(?![ \\t]+\\p{Lu})" : ""}`,
+        "gu",
+      ),
+      group: 1,
+      uncued: true as const,
+      givenNameFirst: true as const,
+      commonWordSkip: weak ? (true as const) : undefined,
+      particlesAllowed: true as const,
+    })),
+  ),
   // Two people greeted or named together: "Dear Fiona and Dale,", "Pt Fiona and Dale Fakewell" (both
   // first words known given names).
   {
@@ -4043,7 +4059,8 @@ function ruleFindings(text: string, options: DeidentifyOptions): Finding[] {
         )
       )
         continue;
-      if (rule.givenNameFirst && !cuedNameOk(trimmed)) continue;
+      if (rule.givenNameFirst && !cuedNameOk(trimmed, !!rule.commonWordSkip))
+        continue;
       if (rule.andPair) {
         const second =
           trimmed.split(/[ \t]+and[ \t]+/u)[1]?.split(/[ \t]+/u)[0] ?? "";
