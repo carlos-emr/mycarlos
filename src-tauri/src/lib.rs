@@ -22,6 +22,15 @@ macro_rules! redact_debug {
     };
 }
 
+#[cfg(all(target_os = "android", feature = "android-push"))]
+pub mod android_push;
+#[cfg(feature = "android-push")]
+pub mod android_push_owner;
+#[cfg(test)]
+#[path = "../android_push_profile.rs"]
+mod android_push_profile;
+#[cfg(all(feature = "android-push", any(target_os = "android", test)))]
+mod android_push_queue;
 #[cfg(target_os = "macos")]
 mod native_confirmation_macos;
 #[cfg(test)]
@@ -197,6 +206,10 @@ struct RuntimeInfo {
     architecture: String,
     app_version: String,
     message: String,
+    /// Whether this build has the passphrase speed test (`kdf_benchmark`): only a build with debug
+    /// assertions (development and the evaluation builds, made with `--debug`) has the command, so
+    /// the renderer shows the Security row only when this is true (#579). A release build says false.
+    speed_test: bool,
     /// True only when a DEBUG build is using `MYCARLOS_TEST_DATA_DIR` (data_home.rs); absent
     /// otherwise, so a release build never carries the field. A test reads it to prove the override
     /// took effect before it creates a vault.
@@ -877,6 +890,9 @@ struct BackupWriteRequest {
     pick_id: Uuid,
     #[serde(default)]
     leave_videos_out: bool,
+    /// The patient's own calendar day, `YYYY-MM-DD`, for the backup reminder.
+    #[serde(default)]
+    local_date: Option<String>,
 }
 
 /// The passphrase a backup was made with, or its recovery key: exactly one.
@@ -888,6 +904,10 @@ struct RestoreRequest {
     recovery_key: Option<String>,
     #[serde(default)]
     replace: bool,
+    /// Today on the patient's calendar (`YYYY-MM-DD`): the backup reminder starts from it, as it
+    /// does for a backup saved (a restore counts as one).
+    #[serde(default)]
+    local_date: Option<String>,
 }
 
 impl RestoreRequest {
@@ -2132,6 +2152,7 @@ fn current_runtime_info() -> RuntimeInfo {
         architecture: std::env::consts::ARCH.to_owned(),
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
         message: "Hello from the Tauri Rust boundary".to_owned(),
+        speed_test: cfg!(debug_assertions),
         test_data_home: data_home::override_in_use(),
     }
 }
@@ -3305,6 +3326,8 @@ fn ai_error(error: model_runtime::AiError) -> PublicError {
     }
 }
 
+// Only the debug-assertions `kdf_benchmark` makes one (#579); a release build has no use for it.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SpeedTestReport {
@@ -3403,11 +3426,16 @@ impl From<history::HistoryEntry> for AuditHistoryEntry {
 /// ARGON2_BENCHMARK.md. It uses a made-up passphrase, reads no vault and
 /// changes nothing.
 ///
-/// For testers, in the evaluation builds: to be taken out, with its section
-/// in Security, before a release to patients.
+/// For testers: **only in a build with debug assertions** (development and the evaluation builds,
+/// which are made with `--debug`). A release build neither contains this command nor registers it
+/// (`#[cfg(debug_assertions)]` here and on its entry in the handler list), and the Security row is
+/// hidden when `runtime_info` says `speedTest: false` (#579). The permission that `build.rs` and the
+/// capability file name for it stays in every build: a permission for a command that does not exist
+/// allows nothing. `the_passphrase_speed_test_is_not_in_a_release_build` pins all of this.
 ///
 /// Admission shares the vault's KDF guard, so a speed test cannot overlap
 /// another passphrase operation. Locking remains available throughout.
+#[cfg(debug_assertions)]
 #[tauri::command]
 async fn kdf_benchmark(store: State<'_, StoreHandle>) -> CommandResult<SpeedTestReport> {
     let store = store.pin();
@@ -4886,6 +4914,20 @@ async fn vault_backup_pick(
     Ok(destination.map(|destination| picks.backups.store(session, destination)))
 }
 
+/// "Not now" on the backup reminder: it stays away for 14 days from the patient's own `localDate`
+/// (`YYYY-MM-DD`), or fails, so the page does not promise a pause that was not kept.
+#[tauri::command]
+async fn vault_backup_reminder_snooze(
+    store: State<'_, StoreHandle>,
+    local_date: String,
+) -> CommandResult<()> {
+    let store = store.pin();
+    run_blocking(store.arc(), move |store| {
+        store.snooze_backup_reminder(&local_date)
+    })
+    .await
+}
+
 /// How big a backup would be, and how much of it is video, asked before the
 /// patient chooses where to save it.
 #[tauri::command]
@@ -4912,6 +4954,10 @@ async fn vault_backup_picked(
 ) -> CommandResult<SavedBackup> {
     let store = store.pin();
     let leave_videos_out = request.leave_videos_out;
+    let local_day = request
+        .local_date
+        .as_deref()
+        .and_then(vault::day_of_date_text);
     let store = store.pin();
     let destination = picks
         .backups
@@ -4926,7 +4972,7 @@ async fn vault_backup_picked(
         // Written beside the destination and renamed over it only once
         // complete: a failure leaves nothing there.
         return run_blocking(store.arc(), move |store| {
-            store.backup_atomic_with(&path, now_ms(), leave_videos_out)?;
+            store.backup_atomic_with(&path, now_ms(), leave_videos_out, local_day)?;
             Ok(SavedBackup {
                 name,
                 bytes: std::fs::metadata(&path).ok().map(|metadata| metadata.len()),
@@ -4967,7 +5013,7 @@ async fn vault_backup_picked(
             now_ms(),
             &plan,
         )?;
-        store.record_backup_saved(&place);
+        store.record_backup_saved(&place, leave_videos_out, local_day);
         Ok(())
     })
     .await
@@ -5750,7 +5796,10 @@ async fn vault_restore(
             open_restore_source(&app, source)?,
             request.credential()?,
             &preview,
-        )
+        )?;
+        // The restore itself started the reminder from the UTC day; the patient's own day replaces it.
+        store.restart_backup_reminder(request.local_date.as_deref());
+        Ok(())
     })
     .await
     .map_err(PublicError::of_restore)?;
@@ -8537,6 +8586,8 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_android_pdf::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_android_trust::init());
+    #[cfg(all(target_os = "android", feature = "android-push"))]
+    let builder = builder.plugin(android_push::init());
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -8643,6 +8694,8 @@ pub fn run() {
             slots.start_document_collection()?;
             // Commands ask the handle for "the" vault.
             app.manage(StoreHandle::from_source(slots));
+            #[cfg(all(target_os = "android", feature = "android-push"))]
+            android_push::listen(app.handle())?;
             // Wrong tries at a secret are counted for the DEVICE (#357), in `attempts.json` beside
             // the vault registry and not inside Main's `vault-home`, and read only when needed,
             // not here. The old file is copied over once and left where it was.
@@ -8763,6 +8816,7 @@ pub fn run() {
             ai_model_speed,
             ai_explain,
             ai_cancel,
+            #[cfg(debug_assertions)]
             kdf_benchmark,
             vault_status,
             vault_passphrase_rules,
@@ -8799,6 +8853,7 @@ pub fn run() {
             vault_recover,
             vault_backup_pick,
             vault_backup_size,
+            vault_backup_reminder_snooze,
             vault_left_out_records,
             vault_backup_picked,
             vault_profile_export_prepare,
@@ -9271,6 +9326,68 @@ mod tests {
         assert_eq!(info.architecture, std::env::consts::ARCH);
         assert_eq!(info.app_version, env!("CARGO_PKG_VERSION"));
         assert_eq!(info.message, "Hello from the Tauri Rust boundary");
+        // Whether the speed test is in this build: only a build with debug assertions has it (#579).
+        assert_eq!(info.speed_test, cfg!(debug_assertions));
+        let json = serde_json::to_value(current_runtime_info()).unwrap();
+        assert_eq!(json["speedTest"], serde_json::json!(cfg!(debug_assertions)));
+    }
+
+    /// #579: the passphrase speed test is in development and evaluation builds (made with `--debug`)
+    /// only. A release build must neither contain the command nor register it, and must tell the
+    /// renderer so, so that the Security row is hidden. This reads this file's code (not its tests):
+    /// the command and its entry in the handler list are behind `cfg(debug_assertions)`, nothing else
+    /// names the command, and `runtime_info` reports `speedTest` from the same condition.
+    #[test]
+    fn the_passphrase_speed_test_is_not_in_a_release_build() {
+        let source = include_str!("lib.rs");
+        let production = source.split("\n#[cfg(test)]\nmod tests {").next().unwrap();
+        let code: Vec<&str> = production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect();
+        // The command: the attributes just above its `async fn` include the cfg.
+        let definition = code
+            .iter()
+            .position(|line| line.starts_with("async fn kdf_benchmark("))
+            .expect("kdf_benchmark is defined");
+        let attributes: Vec<&str> = code[..definition]
+            .iter()
+            .rev()
+            .take_while(|line| line.trim_start().starts_with("#["))
+            .copied()
+            .collect();
+        assert!(
+            attributes
+                .iter()
+                .any(|line| line.trim() == "#[cfg(debug_assertions)]"),
+            "kdf_benchmark must be #[cfg(debug_assertions)]: {attributes:?}"
+        );
+        // Its entry in the handler list.
+        let list_start = code
+            .iter()
+            .position(|line| line.contains("tauri::generate_handler!["))
+            .expect("the handler list");
+        let entry = code[list_start..]
+            .iter()
+            .position(|line| line.trim() == "kdf_benchmark,")
+            .expect("kdf_benchmark is registered")
+            + list_start;
+        assert_eq!(
+            code[entry - 1].trim(),
+            "#[cfg(debug_assertions)]",
+            "the handler entry must be behind the same cfg"
+        );
+        // Nothing else names the command (a second registration, a helper that calls it).
+        let mentions = code
+            .iter()
+            .filter(|line| line.contains("kdf_benchmark"))
+            .count();
+        assert_eq!(mentions, 2, "only the definition and its handler entry");
+        // And the renderer is told from the same condition.
+        assert!(
+            production.contains("speed_test: cfg!(debug_assertions),"),
+            "runtime_info reports speedTest from debug assertions"
+        );
     }
     #[test]
     fn a_picked_file_that_is_gone_is_not_a_storage_error() {

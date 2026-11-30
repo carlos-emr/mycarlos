@@ -97,6 +97,7 @@ pub enum MessageId {
     AiSummaryButton,
     AiSummaryEnglishOnly,
     AiSummaryFolded,
+    AiSummaryGeneralPoints,
     AiSummaryNoSource,
     AiSummaryNoText,
     AiSummaryPagesMissing,
@@ -163,6 +164,17 @@ pub enum MessageId {
     BackgroundStartAtLoginSummary,
     BackgroundTitle,
     BackgroundUnavailable,
+    BackupReminderAndroid,
+    BackupReminderComputer,
+    BackupReminderIos,
+    BackupReminderLabel,
+    BackupReminderMake,
+    BackupReminderMany,
+    BackupReminderNever,
+    BackupReminderNotNow,
+    BackupReminderOld,
+    BackupReminderPartial,
+    BackupReminderPostponed,
     BoxCurrentPassphrase,
     BoxFolderName,
     BoxName,
@@ -534,6 +546,11 @@ pub enum MessageId {
     InterfaceRecordDialogLowOnRoomMinutes,
     InterfaceRecordDialogMicrophone,
     InterfaceRecordDialogMicrophoneLevel,
+    InterfaceRecordDialogMicrophoneTestFailed,
+    InterfaceRecordDialogMicrophoneTestHeadphones,
+    InterfaceRecordDialogMicrophoneTestLowRate,
+    InterfaceRecordDialogMicrophoneTestPlaying,
+    InterfaceRecordDialogMicrophoneTestRecording,
     InterfaceRecordDialogNotEnoughRoom,
     InterfaceRecordDialogNothingWasRecorded,
     InterfaceRecordDialogPauseRecording,
@@ -894,6 +911,8 @@ pub enum MessageId {
     LibraryEmptyHelp,
     LibraryEmptyTitle,
     LibraryFileSaysChecked,
+    LibraryFilterAllClinics,
+    LibraryFilterClinicLabel,
     LibraryFolderItems,
     LibraryFolderLabel,
     LibraryFolderOpen,
@@ -910,6 +929,7 @@ pub enum MessageId {
     LibrarySelect,
     LibrarySourceClinic,
     LibrarySourceManualImport,
+    LibraryStatusKeyRevoked,
     LibraryStatusUnverified,
     LibraryStatusVerified,
     LockWarningHelp,
@@ -1028,6 +1048,7 @@ pub enum MessageId {
     NoticesStepLaterBackground,
     NoticesStepNotNow,
     NoticesStepTitle,
+    NotificationAndroidNewDocument,
     NotificationsAllow,
     NotificationsAutoAllow,
     NotificationsAutoConsent,
@@ -1121,6 +1142,7 @@ pub enum MessageId {
     PortalApprovalPickedUp,
     PortalApprovalRefused,
     PortalApprovalReplyInvalid,
+    PortalApprovalStaffOpen,
     PortalApprovalStillOpen,
     PortalApprovalTimeLeft,
     PortalApprovalTimeOver,
@@ -1360,10 +1382,6 @@ pub enum MessageId {
     SecurityEncryptionBody,
     SecurityEncryptionState,
     SecurityEncryptionTitle,
-    SecurityEraseBody,
-    SecurityEraseShow,
-    SecurityEraseSubmit,
-    SecurityEraseTitle,
     SecurityLockNow,
     SecurityOldBackupsDeleteOlder,
     SecurityOldBackupsDone,
@@ -1532,6 +1550,7 @@ impl MessageId {
         Self::AiSummaryButton,
         Self::AiSummaryEnglishOnly,
         Self::AiSummaryFolded,
+        Self::AiSummaryGeneralPoints,
         Self::AiSummaryNoSource,
         Self::AiSummaryNoText,
         Self::AiSummaryPagesMissing,
@@ -1598,6 +1617,17 @@ impl MessageId {
         Self::BackgroundStartAtLoginSummary,
         Self::BackgroundTitle,
         Self::BackgroundUnavailable,
+        Self::BackupReminderAndroid,
+        Self::BackupReminderComputer,
+        Self::BackupReminderIos,
+        Self::BackupReminderLabel,
+        Self::BackupReminderMake,
+        Self::BackupReminderMany,
+        Self::BackupReminderNever,
+        Self::BackupReminderNotNow,
+        Self::BackupReminderOld,
+        Self::BackupReminderPartial,
+        Self::BackupReminderPostponed,
         Self::BoxCurrentPassphrase,
         Self::BoxFolderName,
         Self::BoxName,
@@ -1969,6 +1999,11 @@ impl MessageId {
         Self::InterfaceRecordDialogLowOnRoomMinutes,
         Self::InterfaceRecordDialogMicrophone,
         Self::InterfaceRecordDialogMicrophoneLevel,
+        Self::InterfaceRecordDialogMicrophoneTestFailed,
+        Self::InterfaceRecordDialogMicrophoneTestHeadphones,
+        Self::InterfaceRecordDialogMicrophoneTestLowRate,
+        Self::InterfaceRecordDialogMicrophoneTestPlaying,
+        Self::InterfaceRecordDialogMicrophoneTestRecording,
         Self::InterfaceRecordDialogNotEnoughRoom,
         Self::InterfaceRecordDialogNothingWasRecorded,
         Self::InterfaceRecordDialogPauseRecording,
@@ -2329,6 +2364,8 @@ impl MessageId {
         Self::LibraryEmptyHelp,
         Self::LibraryEmptyTitle,
         Self::LibraryFileSaysChecked,
+        Self::LibraryFilterAllClinics,
+        Self::LibraryFilterClinicLabel,
         Self::LibraryFolderItems,
         Self::LibraryFolderLabel,
         Self::LibraryFolderOpen,
@@ -2345,6 +2382,7 @@ impl MessageId {
         Self::LibrarySelect,
         Self::LibrarySourceClinic,
         Self::LibrarySourceManualImport,
+        Self::LibraryStatusKeyRevoked,
         Self::LibraryStatusUnverified,
         Self::LibraryStatusVerified,
         Self::LockWarningHelp,
@@ -2463,6 +2501,7 @@ impl MessageId {
         Self::NoticesStepLaterBackground,
         Self::NoticesStepNotNow,
         Self::NoticesStepTitle,
+        Self::NotificationAndroidNewDocument,
         Self::NotificationsAllow,
         Self::NotificationsAutoAllow,
         Self::NotificationsAutoConsent,
@@ -2556,6 +2595,7 @@ impl MessageId {
         Self::PortalApprovalPickedUp,
         Self::PortalApprovalRefused,
         Self::PortalApprovalReplyInvalid,
+        Self::PortalApprovalStaffOpen,
         Self::PortalApprovalStillOpen,
         Self::PortalApprovalTimeLeft,
         Self::PortalApprovalTimeOver,
@@ -2795,10 +2835,6 @@ impl MessageId {
         Self::SecurityEncryptionBody,
         Self::SecurityEncryptionState,
         Self::SecurityEncryptionTitle,
-        Self::SecurityEraseBody,
-        Self::SecurityEraseShow,
-        Self::SecurityEraseSubmit,
-        Self::SecurityEraseTitle,
         Self::SecurityLockNow,
         Self::SecurityOldBackupsDeleteOlder,
         Self::SecurityOldBackupsDone,
@@ -2967,6 +3003,7 @@ impl MessageId {
             Self::AiSummaryButton => "ai-summary-button",
             Self::AiSummaryEnglishOnly => "ai-summary-englishOnly",
             Self::AiSummaryFolded => "ai-summary-folded",
+            Self::AiSummaryGeneralPoints => "ai-summary-generalPoints",
             Self::AiSummaryNoSource => "ai-summary-noSource",
             Self::AiSummaryNoText => "ai-summary-noText",
             Self::AiSummaryPagesMissing => "ai-summary-pagesMissing",
@@ -3033,6 +3070,17 @@ impl MessageId {
             Self::BackgroundStartAtLoginSummary => "background-startAtLoginSummary",
             Self::BackgroundTitle => "background-title",
             Self::BackgroundUnavailable => "background-unavailable",
+            Self::BackupReminderAndroid => "backupReminder-android",
+            Self::BackupReminderComputer => "backupReminder-computer",
+            Self::BackupReminderIos => "backupReminder-ios",
+            Self::BackupReminderLabel => "backupReminder-label",
+            Self::BackupReminderMake => "backupReminder-make",
+            Self::BackupReminderMany => "backupReminder-many",
+            Self::BackupReminderNever => "backupReminder-never",
+            Self::BackupReminderNotNow => "backupReminder-notNow",
+            Self::BackupReminderOld => "backupReminder-old",
+            Self::BackupReminderPartial => "backupReminder-partial",
+            Self::BackupReminderPostponed => "backupReminder-postponed",
             Self::BoxCurrentPassphrase => "box-currentPassphrase",
             Self::BoxFolderName => "box-folderName",
             Self::BoxName => "box-name",
@@ -3572,6 +3620,21 @@ impl MessageId {
             }
             Self::InterfaceRecordDialogMicrophone => "interface-RecordDialog-microphone",
             Self::InterfaceRecordDialogMicrophoneLevel => "interface-RecordDialog-microphoneLevel",
+            Self::InterfaceRecordDialogMicrophoneTestFailed => {
+                "interface-RecordDialog-microphoneTestFailed"
+            }
+            Self::InterfaceRecordDialogMicrophoneTestHeadphones => {
+                "interface-RecordDialog-microphoneTestHeadphones"
+            }
+            Self::InterfaceRecordDialogMicrophoneTestLowRate => {
+                "interface-RecordDialog-microphoneTestLowRate"
+            }
+            Self::InterfaceRecordDialogMicrophoneTestPlaying => {
+                "interface-RecordDialog-microphoneTestPlaying"
+            }
+            Self::InterfaceRecordDialogMicrophoneTestRecording => {
+                "interface-RecordDialog-microphoneTestRecording"
+            }
             Self::InterfaceRecordDialogNotEnoughRoom => "interface-RecordDialog-notEnoughRoom",
             Self::InterfaceRecordDialogNothingWasRecorded => {
                 "interface-RecordDialog-nothingWasRecorded"
@@ -4152,6 +4215,8 @@ impl MessageId {
             Self::LibraryEmptyHelp => "library-empty-help",
             Self::LibraryEmptyTitle => "library-empty-title",
             Self::LibraryFileSaysChecked => "library-fileSaysChecked",
+            Self::LibraryFilterAllClinics => "library-filter-allClinics",
+            Self::LibraryFilterClinicLabel => "library-filter-clinicLabel",
             Self::LibraryFolderItems => "library-folder-items",
             Self::LibraryFolderLabel => "library-folder-label",
             Self::LibraryFolderOpen => "library-folder-open",
@@ -4168,6 +4233,7 @@ impl MessageId {
             Self::LibrarySelect => "library-select",
             Self::LibrarySourceClinic => "library-source-clinic",
             Self::LibrarySourceManualImport => "library-source-manualImport",
+            Self::LibraryStatusKeyRevoked => "library-status-keyRevoked",
             Self::LibraryStatusUnverified => "library-status-unverified",
             Self::LibraryStatusVerified => "library-status-verified",
             Self::LockWarningHelp => "lockWarning-help",
@@ -4286,6 +4352,7 @@ impl MessageId {
             Self::NoticesStepLaterBackground => "noticesStep-laterBackground",
             Self::NoticesStepNotNow => "noticesStep-notNow",
             Self::NoticesStepTitle => "noticesStep-title",
+            Self::NotificationAndroidNewDocument => "notification-android-newDocument",
             Self::NotificationsAllow => "notifications-allow",
             Self::NotificationsAutoAllow => "notifications-autoAllow",
             Self::NotificationsAutoConsent => "notifications-autoConsent",
@@ -4379,6 +4446,7 @@ impl MessageId {
             Self::PortalApprovalPickedUp => "portal-approvalPickedUp",
             Self::PortalApprovalRefused => "portal-approvalRefused",
             Self::PortalApprovalReplyInvalid => "portal-approvalReplyInvalid",
+            Self::PortalApprovalStaffOpen => "portal-approvalStaffOpen",
             Self::PortalApprovalStillOpen => "portal-approvalStillOpen",
             Self::PortalApprovalTimeLeft => "portal-approvalTimeLeft",
             Self::PortalApprovalTimeOver => "portal-approvalTimeOver",
@@ -4618,10 +4686,6 @@ impl MessageId {
             Self::SecurityEncryptionBody => "security-encryption-body",
             Self::SecurityEncryptionState => "security-encryption-state",
             Self::SecurityEncryptionTitle => "security-encryption-title",
-            Self::SecurityEraseBody => "security-erase-body",
-            Self::SecurityEraseShow => "security-erase-show",
-            Self::SecurityEraseSubmit => "security-erase-submit",
-            Self::SecurityEraseTitle => "security-erase-title",
             Self::SecurityLockNow => "security-lockNow",
             Self::SecurityOldBackupsDeleteOlder => "security-oldBackups-deleteOlder",
             Self::SecurityOldBackupsDone => "security-oldBackups-done",
@@ -5212,6 +5276,8 @@ impl MessageId {
             "library.noMatch.help" => Some(Self::LibraryNoMatchHelp),
             "library.noMatch.title" => Some(Self::LibraryNoMatchTitle),
             "library.rename" => Some(Self::LibraryRename),
+            "library.filter.allClinics" => Some(Self::LibraryFilterAllClinics),
+            "library.filter.clinicLabel" => Some(Self::LibraryFilterClinicLabel),
             "library.search.cleared" => Some(Self::LibrarySearchCleared),
             "library.search.results" => Some(Self::LibrarySearchResults),
             "library.select" => Some(Self::LibrarySelect),
@@ -5447,10 +5513,6 @@ impl MessageId {
             "security.encryption.body" => Some(Self::SecurityEncryptionBody),
             "security.encryption.state" => Some(Self::SecurityEncryptionState),
             "security.encryption.title" => Some(Self::SecurityEncryptionTitle),
-            "security.erase.body" => Some(Self::SecurityEraseBody),
-            "security.erase.show" => Some(Self::SecurityEraseShow),
-            "security.erase.submit" => Some(Self::SecurityEraseSubmit),
-            "security.erase.title" => Some(Self::SecurityEraseTitle),
             "security.lockNow" => Some(Self::SecurityLockNow),
             "security.oldBackups.deleteOlder" => Some(Self::SecurityOldBackupsDeleteOlder),
             "security.oldBackups.done" => Some(Self::SecurityOldBackupsDone),
@@ -5759,6 +5821,7 @@ impl MessageId {
             "portal.approvalPickedUp" => Some(Self::PortalApprovalPickedUp),
             "portal.approvalReplyInvalid" => Some(Self::PortalApprovalReplyInvalid),
             "portal.approvalStillOpen" => Some(Self::PortalApprovalStillOpen),
+            "portal.approvalStaffOpen" => Some(Self::PortalApprovalStaffOpen),
             "portal.approvalTimeLeft" => Some(Self::PortalApprovalTimeLeft),
             "portal.approvalTimeOver" => Some(Self::PortalApprovalTimeOver),
             "portal.approvalTimeOverRestart" => Some(Self::PortalApprovalTimeOverRestart),
@@ -5780,6 +5843,7 @@ impl MessageId {
             "portal.unlockRefused" => Some(Self::PortalUnlockRefused),
             "library.source.clinic" => Some(Self::LibrarySourceClinic),
             "library.source.manualImport" => Some(Self::LibrarySourceManualImport),
+            "library.status.keyRevoked" => Some(Self::LibraryStatusKeyRevoked),
             "library.status.unverified" => Some(Self::LibraryStatusUnverified),
             "library.status.verified" => Some(Self::LibraryStatusVerified),
             "portal.approvedByCode" => Some(Self::PortalApprovedByCode),
@@ -5865,6 +5929,7 @@ impl MessageId {
             "ai.error.storage" => Some(Self::AiErrorStorage),
             "ai.summary.pagesMissing" => Some(Self::AiSummaryPagesMissing),
             "ai.summary.noSource" => Some(Self::AiSummaryNoSource),
+            "ai.summary.generalPoints" => Some(Self::AiSummaryGeneralPoints),
             "ai.summary.englishOnly" => Some(Self::AiSummaryEnglishOnly),
             "ai.summary.progress.before" => Some(Self::AiSummaryProgressBefore),
             "ai.summary.progress.reading" => Some(Self::AiSummaryProgressReading),
@@ -6343,6 +6408,21 @@ impl MessageId {
             "interface.RecordDialog.microphoneLevel" => {
                 Some(Self::InterfaceRecordDialogMicrophoneLevel)
             }
+            "interface.RecordDialog.microphoneTestRecording" => {
+                Some(Self::InterfaceRecordDialogMicrophoneTestRecording)
+            }
+            "interface.RecordDialog.microphoneTestPlaying" => {
+                Some(Self::InterfaceRecordDialogMicrophoneTestPlaying)
+            }
+            "interface.RecordDialog.microphoneTestFailed" => {
+                Some(Self::InterfaceRecordDialogMicrophoneTestFailed)
+            }
+            "interface.RecordDialog.microphoneTestLowRate" => {
+                Some(Self::InterfaceRecordDialogMicrophoneTestLowRate)
+            }
+            "interface.RecordDialog.microphoneTestHeadphones" => {
+                Some(Self::InterfaceRecordDialogMicrophoneTestHeadphones)
+            }
             "interface.RecordDialog.standard" => Some(Self::InterfaceRecordDialogStandard),
             "interface.RecordDialog.high" => Some(Self::InterfaceRecordDialogHigh),
             "interface.RecordDialog.aboutStandardPerHour" => {
@@ -6486,6 +6566,17 @@ impl MessageId {
             "interface.received.confirmTitleMany" => Some(Self::InterfaceReceivedConfirmTitleMany),
             "interface.received.confirmBody" => Some(Self::InterfaceReceivedConfirmBody),
             "interface.received.import" => Some(Self::InterfaceReceivedImport),
+            "backupReminder.label" => Some(Self::BackupReminderLabel),
+            "backupReminder.never" => Some(Self::BackupReminderNever),
+            "backupReminder.old" => Some(Self::BackupReminderOld),
+            "backupReminder.many" => Some(Self::BackupReminderMany),
+            "backupReminder.partial" => Some(Self::BackupReminderPartial),
+            "backupReminder.ios" => Some(Self::BackupReminderIos),
+            "backupReminder.android" => Some(Self::BackupReminderAndroid),
+            "backupReminder.computer" => Some(Self::BackupReminderComputer),
+            "backupReminder.make" => Some(Self::BackupReminderMake),
+            "backupReminder.notNow" => Some(Self::BackupReminderNotNow),
+            "backupReminder.postponed" => Some(Self::BackupReminderPostponed),
             "interface.history.event.profileExported" => {
                 Some(Self::InterfaceHistoryEventProfileExported)
             }
@@ -6676,6 +6767,7 @@ impl MessageId {
             "interface.AddVideo.tooLarge" => Some(Self::InterfaceAddVideoTooLarge),
             "interface.AddVideo.damaged" => Some(Self::InterfaceAddVideoDamaged),
             "interface.AddVideo.adding" => Some(Self::InterfaceAddVideoAdding),
+            "notification.android.newDocument" => Some(Self::NotificationAndroidNewDocument),
             _ => None,
         }
     }

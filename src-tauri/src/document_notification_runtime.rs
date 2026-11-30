@@ -1155,9 +1155,12 @@ pub(crate) mod active {
                 fs::write(&real, saved_with("")).unwrap();
                 let link = temp.path().join("link.json");
                 std::os::unix::fs::symlink(&real, &link).unwrap();
-                let (runtime, _) = mock_runtime(link.clone());
+                let (runtime, calls) = mock_runtime(link.clone());
                 assert!(!runtime.status().available);
                 assert!(matches!(runtime.set_enabled(true), Err(Error::Unavailable)));
+                // An arrival through a runtime that never loaded shows nothing, as for the folder.
+                arrival(&runtime);
+                assert_eq!(calls.load(Ordering::SeqCst), 0);
                 assert!(fs::symlink_metadata(&link)
                     .unwrap()
                     .file_type()
