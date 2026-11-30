@@ -13,6 +13,7 @@ import {
 import type {
   ArrivedWhileHidden,
   BackupSize,
+  HiddenFolder,
   PatientProfile,
   PendingRecording,
   PersonDetails,
@@ -619,6 +620,21 @@ export function VaultLibrary({
       ),
     [snapshot.records, hiddenLocationProfileId],
   );
+  // The folders hidden in the same place the Hidden screen is about (#574): listed with the hidden
+  // documents, each with where it was.
+  const hiddenFoldersHere = useMemo(
+    () =>
+      (snapshot.hiddenFolders ?? []).filter(
+        (folder) => folder.profileId === hiddenLocationProfileId,
+      ),
+    [snapshot.hiddenFolders, hiddenLocationProfileId],
+  );
+  const hiddenFolderLocation = (folder: HiddenFolder) =>
+    folderPath(
+      new Map(snapshot.folders.map((visible) => [visible.id, visible])),
+      folder.parentId,
+      hiddenScopeName,
+    );
   // Where a document can go: each person's records and folders.
   const moveTargets = useMemo(
     () =>
@@ -1817,9 +1833,11 @@ export function VaultLibrary({
     setFolderToHide(null);
     void run(async () => {
       await bridge.hideFolder!(folder.id);
-      openPerson(folder.profileId, folder.parentId);
       setActiveRecordId(null);
       await refresh();
+      // The folder's row is gone, and so is the button that opened the question: the focus goes
+      // to the heading of the place the folder was in.
+      requestAnimationFrame(() => pageHeadingRef.current?.focus());
       setSharedAnnouncement(
         deferredText(() =>
           translateNow("interface.history.event.folderHidden"),
@@ -1831,7 +1849,7 @@ export function VaultLibrary({
     void run(async () => {
       await bridge.restoreFolder!(folderId);
       await refresh();
-      setSharedAnnouncement(
+      setNotice(
         deferredText(() =>
           translateNow("interface.history.event.folderRestored"),
         ),
@@ -2430,17 +2448,6 @@ export function VaultLibrary({
                           {translateNow("rename.title.folder")}
                         </button>
                       )}
-                      {currentFolder && bridge.hideFolder && (
-                        <button
-                          className="button"
-                          type="button"
-                          disabled={busy || readOnly}
-                          aria-haspopup="dialog"
-                          onClick={() => setFolderToHide(currentFolder)}
-                        >
-                          {t("hiddenFolders.hide")}
-                        </button>
-                      )}
                       {!currentFolder && profile && (
                         <button
                           className="button native-person-rename"
@@ -2986,6 +2993,7 @@ export function VaultLibrary({
                     setActiveRecordId(recordId);
                   }}
                   onRenameFolder={renameFolder}
+                  onHideFolder={bridge.hideFolder ? setFolderToHide : undefined}
                   onToggleSelected={toggleSelected}
                 />
               </main>
@@ -3003,6 +3011,11 @@ export function VaultLibrary({
                 readOnly={readOnly}
                 notice={notice}
                 onRestore={unhideRecord}
+                hiddenFolders={hiddenFoldersHere}
+                folderLocation={hiddenFolderLocation}
+                onRestoreFolder={
+                  bridge.restoreFolder ? restoreFolder : undefined
+                }
               />
             )}
 
@@ -3053,7 +3066,7 @@ export function VaultLibrary({
                 onCreateProfile={createProfile}
                 dialogHost={profileDialogHost}
                 onDialogChange={setProfileDialogOpen}
-                hiddenCount={hiddenRecords.length}
+                hiddenCount={hiddenRecords.length + hiddenFoldersHere.length}
                 focusHiddenEntry={returnFocusToHidden}
                 focusAuditEntry={returnFocusToHistory}
                 hiddenScopeName={hiddenScopeName}
@@ -3077,12 +3090,6 @@ export function VaultLibrary({
                 focusHandover={handoverFocus}
                 onAddFromFile={() => setHandover("import")}
                 hiddenPeople={snapshot.hiddenProfiles}
-                hiddenFolders={snapshot.hiddenFolders}
-                visibleFolders={snapshot.folders}
-                headingRef={pageHeadingRef}
-                onRestoreFolder={
-                  bridge.restoreFolder ? restoreFolder : undefined
-                }
                 onHidePerson={bridge.hideProfile ? hidePerson : undefined}
                 onRestorePerson={
                   bridge.restoreProfile ? restorePerson : undefined

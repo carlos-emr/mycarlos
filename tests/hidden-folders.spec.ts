@@ -12,6 +12,9 @@ import {
   scriptFake,
 } from "./support/vaultFake";
 
+// Hiding a folder (#574): from its own row in the folder that holds it, like hiding a document from
+// its list, with a confirmation; hidden folders are listed and restored in the Hidden screen, with
+// the hidden documents (Security, Hidden). The native side is faked (support/vaultFake.ts).
 const en = (
   key: Parameters<typeof translate>[1],
   params?: Parameters<typeof translate>[2],
@@ -19,7 +22,6 @@ const en = (
 const RESULTS = "FAKE Results";
 const CHILD = "FAKE Imaging";
 const BLOODWORK = "FAKE Bloodwork.pdf";
-const OWNER = "FAKE Patient";
 
 const folder = (page: Page, name: string) =>
   page.getByRole("button", {
@@ -27,17 +29,35 @@ const folder = (page: Page, name: string) =>
     exact: true,
   });
 
-const hideFolder = (page: Page) =>
-  page.getByRole("button", { name: en("hiddenFolders.hide"), exact: true });
-const restoreFolder = (page: Page, name: string, location: string) =>
+/** The Hide button on a folder's own row (named for the folder, like Rename). */
+const hideRow = (page: Page, name: string) =>
+  page.getByRole("button", {
+    name: en("hiddenPeople.hideFor", { name }),
+    exact: true,
+  });
+const confirmation = (page: Page, name: string) =>
+  page.getByRole("alertdialog", {
+    name: en("hiddenFolders.confirm", { name }),
+    exact: true,
+  });
+const security = (page: Page) =>
+  page.getByRole("button", { name: en("security.title"), exact: true });
+/** Security's entry to the Hidden screen ("Hidden", with a count and where). */
+const hiddenEntry = (page: Page) =>
+  page.getByRole("button", {
+    name: new RegExp(`^${en("interface.HiddenDocuments.hidden")}`),
+  });
+const hiddenRow = (page: Page, name: string) =>
+  page.getByRole("article", {
+    name: en("library.folder.label", { name }),
+    exact: true,
+  });
+/** A hidden folder's Restore button, named for the folder and where it was. */
+const restoreButton = (page: Page, name: string, location: string) =>
   page.getByRole("button", {
     name: en("hiddenFolders.restoreFor", { name, location }),
     exact: true,
   });
-const hiddenFolders = (page: Page) =>
-  page.getByRole("list", { name: en("hiddenFolders.title"), exact: true });
-const security = (page: Page) =>
-  page.getByRole("button", { name: en("security.title"), exact: true });
 
 async function addFolder(page: Page, name: string) {
   await page
@@ -56,14 +76,10 @@ async function addFolder(page: Page, name: string) {
   await expect(folder(page, name)).toBeVisible();
 }
 
-async function hideOpenFolder(page: Page) {
-  await hideFolder(page).click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", {
-      name: en("hiddenFolders.hide"),
-      exact: true,
-    })
+async function hideFromRow(page: Page, name: string) {
+  await hideRow(page, name).click();
+  await confirmation(page, name)
+    .getByRole("button", { name: en("hiddenFolders.hide"), exact: true })
     .click();
 }
 
@@ -75,46 +91,53 @@ async function expectNoSidewaysScroll(page: Page) {
   ).toBe(true);
 }
 
-test("hides a folder with its contents and restores it from Security at 320px", async ({
+test("hides a folder from its row in the library, with its contents, and restores it from Hidden at 320px", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await fakeVaultWith(page, { start: "unlocked" });
   await page.goto("/");
   await expect(myRecords(page)).toBeVisible();
+  // A subfolder, so that the folder is hidden with what is in it.
   await folder(page, RESULTS).click();
   const heading = page.getByRole("heading", { level: 1, name: RESULTS });
   await expect(heading).toBeVisible();
   const document = page.getByRole("button", { name: BLOODWORK, exact: true });
   await expect(document).toBeVisible();
-
   await addFolder(page, CHILD);
-
-  const hide = hideFolder(page);
-  const confirmation = page.getByRole("alertdialog", {
-    name: en("hiddenFolders.confirm", { name: RESULTS }),
+  // The folder's own page has no Hide of its own folder: it is done from the folder above.
+  await expect(hideRow(page, RESULTS)).toHaveCount(0);
+  const tabs = page.getByRole("navigation", {
+    name: en("interface.VaultLibrary.section"),
     exact: true,
   });
+  // Up to the top of the library, where the folder's row is.
+  await page.locator("button.native-breadcrumb").click();
+  await expect(myRecords(page)).toBeVisible();
+  await expect(folder(page, RESULTS)).toBeVisible();
+
+  const hide = hideRow(page, RESULTS);
   await hide.focus();
   await page.keyboard.press("Enter");
-  await expect(confirmation).toHaveAccessibleDescription(
+  const question = confirmation(page, RESULTS);
+  await expect(question).toHaveAccessibleDescription(
     en("hiddenFolders.confirmBody"),
   );
   await expect(
-    confirmation.getByRole("button", {
-      name: en("common.cancel"),
-      exact: true,
-    }),
+    question.getByRole("button", { name: en("common.cancel"), exact: true }),
   ).toBeFocused();
   await expectNoSidewaysScroll(page);
+  // Escape keeps the folder, and the focus goes back to the button that opened the question.
   await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
   await expect(hide).toBeFocused();
   expect(await fakeCalls(page, "vault_hide_folder")).toEqual([]);
   await page.keyboard.press("Enter");
-  await confirmation
+  await question
     .getByRole("button", { name: en("hiddenFolders.hide"), exact: true })
     .press("Enter");
 
+  // The folder's row is gone, and the focus is on the heading of the place it was in.
   await expect(myRecords(page)).toBeFocused();
   await expect(folder(page, RESULTS)).toHaveCount(0);
   const search = page.getByRole("searchbox");
@@ -126,20 +149,29 @@ test("hides a folder with its contents and restores it from Security at 320px", 
   await expect(folder(page, CHILD)).toHaveCount(0);
   await search.clear();
 
-  const tabs = page.getByRole("navigation", {
-    name: en("interface.VaultLibrary.section"),
-    exact: true,
-  });
+  // Hidden folders are in the Hidden screen, with hidden documents, and not in a list of their own
+  // in Security.
   await security(page).click();
-  const list = hiddenFolders(page);
-  await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(list.getByRole("listitem")).toContainText(
-    en("hiddenPeople.documents", { count: 1 }),
-  );
+  await expect(
+    page.getByRole("list", { name: en("hiddenFolders.title"), exact: true }),
+  ).toHaveCount(0);
+  await hiddenEntry(page).click();
+  await expect(
+    page.getByRole("heading", {
+      name: en("interface.HiddenDocuments.hidden"),
+      level: 1,
+    }),
+  ).toBeVisible();
+  const row = hiddenRow(page, RESULTS);
+  await expect(row).toBeVisible();
+  await expect(row).toContainText(en("hiddenPeople.documents", { count: 1 }));
+  await expect(row).toContainText(en("interface.count.folders", { count: 1 }));
   await expectNoSidewaysScroll(page);
 
-  await restoreFolder(page, RESULTS, OWNER).press("Enter");
-  await expect(list).toHaveCount(0);
+  // Restore is on the folder's own row (its name says which folder and where it was).
+  await row.getByRole("button", { name: /^Restore/ }).press("Enter");
+  await expect(row).toHaveCount(0);
+  await page.getByRole("button", { name: en("hidden.backToSecurity") }).click();
   await tabs
     .getByRole("button", {
       name: en("interface.VaultLibrary.records"),
@@ -163,25 +195,19 @@ test("a refused hide says why and leaves the folder, its documents and the libra
   await fakeVaultWith(page, { start: "unlocked" });
   await page.goto("/");
   await expect(myRecords(page)).toBeVisible();
-  await folder(page, RESULTS).click();
-  const heading = page.getByRole("heading", { level: 1, name: RESULTS });
-  await expect(heading).toBeVisible();
   const before = await fakeSnapshot(page);
   await scriptFake(page, "vault_hide_folder", {
     reject: refusal("storage", "native.error.35"),
   });
-  await hideOpenFolder(page);
+  await hideFromRow(page, RESULTS);
 
   await expect(
     page.getByText(en("native.error.35"), { exact: true }),
   ).toBeVisible();
-  // Still in the folder, with its document, and the dialog is gone.
-  await expect(heading).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: BLOODWORK, exact: true }),
-  ).toBeVisible();
+  // The folder is still there, the dialog is gone, and Hide can be pressed again.
+  await expect(folder(page, RESULTS)).toBeVisible();
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
-  await expect(hideFolder(page)).toBeEnabled();
+  await expect(hideRow(page, RESULTS)).toBeEnabled();
   expect(await fakeCalls(page, "vault_hide_folder")).toEqual([
     { request: { folderId: FAKE_IDS.folder } },
   ]);
@@ -189,7 +215,7 @@ test("a refused hide says why and leaves the folder, its documents and the libra
   await expectOnlyFakedCommands(page);
 });
 
-test("restores the intended same-name folder by person and visible parent", async ({
+test("a subfolder is hidden from its parent's page, and Hidden says where each folder was", async ({
   page,
 }) => {
   const secondPerson = "FAKE Second Patient";
@@ -204,31 +230,37 @@ test("restores the intended same-name folder by person and visible parent", asyn
   await addFolder(page, CHILD);
   await folder(page, CHILD).click();
   await addFolder(page, RESULTS);
-  await folder(page, RESULTS).click();
-  await hideOpenFolder(page);
+  // Hidden from CHILD's own page, where its row is; the focus goes to that page's heading.
+  await hideFromRow(page, RESULTS);
   await expect(
     page.getByRole("heading", { name: CHILD, level: 1 }),
   ).toBeFocused();
-  await hideOpenFolder(page);
+  // Back at the person's top, CHILD (which held it) is hidden from its row there.
+  await page
+    .getByRole("button", { name: secondPerson, exact: true })
+    .first()
+    .click();
+  await hideFromRow(page, CHILD);
   await expect(
     page.getByRole("heading", { name: secondPerson, level: 1 }),
   ).toBeFocused();
 
+  // Security was opened from this person's page, so Hidden is about this person: the other person's
+  // hidden folder of the same name (the setup's) is not among them.
   await security(page).click();
-  const firstPersonFolder = restoreFolder(page, RESULTS, OWNER);
-  const secondPersonFolder = restoreFolder(
-    page,
-    RESULTS,
-    `${secondPerson} / ${CHILD}`,
-  );
-  await expect(firstPersonFolder).toBeVisible();
-  await expect(secondPersonFolder).toHaveCount(0);
-  await restoreFolder(page, CHILD, secondPerson).click();
-  await expect(hiddenFolders(page).getByRole("listitem")).toHaveCount(2);
-  await expect(secondPersonFolder).toBeVisible();
-  await secondPersonFolder.click();
-  await expect(hiddenFolders(page).getByRole("listitem")).toHaveCount(1);
-  await expect(firstPersonFolder).toBeVisible();
+  await hiddenEntry(page).click();
+  await expect(hiddenRow(page, CHILD)).toBeVisible();
+  // RESULTS was hidden first, and went into the hiding of CHILD, which holds it: it is listed when
+  // CHILD is back, and not before.
+  await expect(hiddenRow(page, RESULTS)).toHaveCount(0);
+  await restoreButton(page, CHILD, secondPerson).click();
+  await expect(hiddenRow(page, CHILD)).toHaveCount(0);
+  // With CHILD back, RESULTS was in it.
+  await expect(
+    restoreButton(page, RESULTS, `${secondPerson} / ${CHILD}`),
+  ).toBeVisible();
+  await restoreButton(page, RESULTS, `${secondPerson} / ${CHILD}`).click();
+  await expect(hiddenRow(page, RESULTS)).toHaveCount(0);
   expect(await fakeCalls(page, "vault_restore_folder")).toEqual([
     { request: { folderId: fakeUuid(303) } },
     { request: { folderId: fakeUuid(304) } },
@@ -254,16 +286,16 @@ test("counts a missing document in a hidden folder without naming it", async ({
       exact: true,
     })
     .click();
-  const confirmation = page.getByRole("alertdialog", {
+  const damaged = page.getByRole("alertdialog", {
     name: en("interface.hideDamaged.title", { count: 1 }),
     exact: true,
   });
-  await expect(confirmation).toContainText(
+  await expect(damaged).toContainText(
     en("hiddenFolders.damagedToo", { count: 1 }),
   );
-  await expect(confirmation).not.toContainText(BLOODWORK);
-  await expect(confirmation).not.toContainText(RESULTS);
-  await confirmation
+  await expect(damaged).not.toContainText(BLOODWORK);
+  await expect(damaged).not.toContainText(RESULTS);
+  await damaged
     .getByRole("button", {
       name: en("interface.RecordDetails.hide"),
       exact: true,
@@ -287,9 +319,7 @@ test("discloses that hidden folders stay hidden before saving a handover", async
 }) => {
   await fakeVaultWith(page, { start: "unlocked", hiddenFolders: [RESULTS] });
   await page.goto("/");
-  await page
-    .getByRole("button", { name: en("security.title"), exact: true })
-    .click();
+  await security(page).click();
   await page
     .getByRole("button", { name: en("handover.export.button"), exact: true })
     .click();

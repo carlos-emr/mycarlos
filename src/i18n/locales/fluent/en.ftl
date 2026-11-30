@@ -2835,7 +2835,7 @@ hiddenPeople-restoreFor = Restore { $name }
 
 hiddenFolders-hide = Hide folder
 hiddenFolders-confirm = Hide { $name }?
-hiddenFolders-confirmBody = The folder and its subfolders will leave the library. Documents in another visible folder stay there. Anyone with the passphrase can restore the folder in Security.
+hiddenFolders-confirmBody = The folder and its subfolders will leave the library. Documents in another visible folder stay there. Anyone with the passphrase can restore the folder in Security, under Hidden.
 hiddenFolders-title = Hidden folders
 hiddenFolders-restoreFor = Restore { $name } in { $location }
 hiddenFolders-damagedToo = This includes { $count } from hidden folders.

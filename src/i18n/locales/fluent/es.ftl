@@ -2870,7 +2870,7 @@ hiddenPeople-restoreFor = Restaurar a { $name }
 
 hiddenFolders-hide = Ocultar carpeta
 hiddenFolders-confirm = ¿Ocultar { $name }?
-hiddenFolders-confirmBody = La carpeta y sus subcarpetas dejarán de verse en la biblioteca. Los documentos que estén en otra carpeta visible seguirán allí. Cualquier persona que tenga la frase de contraseña puede restaurar la carpeta en Seguridad.
+hiddenFolders-confirmBody = La carpeta y sus subcarpetas dejarán de verse en la biblioteca. Los documentos que estén en otra carpeta visible seguirán allí. Cualquier persona que tenga la frase de contraseña puede restaurar la carpeta en Seguridad, en Ocultos.
 hiddenFolders-title = Carpetas ocultas
 hiddenFolders-restoreFor = Restaurar { $name } en { $location }
 hiddenFolders-damagedToo = Esto incluye { $count } de carpetas ocultas.

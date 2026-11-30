@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useI18n, t as translateNow } from "../i18n";
 import { Icon } from "../Icon";
-import type { VaultRecord } from "../vault";
+import type { HiddenFolder, VaultRecord } from "../vault";
 import { formatBytes, recordKind } from "./recordPresentation";
 
 /**
@@ -20,7 +20,15 @@ export function HiddenDocuments({
   onBack,
   focusOnOpen = false,
   leftOutIds,
+  hiddenFolders = [],
+  folderLocation,
+  onRestoreFolder,
 }: {
+  /** Folders hidden here, listed before the documents: a hidden folder comes back with what is in it. */
+  hiddenFolders?: HiddenFolder[];
+  /** Where a hidden folder was (a path from the top), for its row and its Restore button. */
+  folderLocation?: (folder: HiddenFolder) => string;
+  onRestoreFolder?: (folderId: string) => void;
   records: VaultRecord[];
   folderNameById: Map<string, string>;
   rootName?: string;
@@ -42,6 +50,9 @@ export function HiddenDocuments({
   // Most recently hidden first.
   const sorted = [...records].sort(
     (left, right) => (right.hidden?.atMs ?? 0) - (left.hidden?.atMs ?? 0),
+  );
+  const sortedFolders = [...hiddenFolders].sort(
+    (left, right) => right.hiddenAtMs - left.hiddenAtMs,
   );
   return (
     <main className="library-main purpose-screen native-hidden">
@@ -78,7 +89,7 @@ export function HiddenDocuments({
       <div
         className="filelist trash-list native-hidden-list"
         aria-label={translateNow("interface.count.hidden", {
-          count: records.length,
+          count: records.length + hiddenFolders.length,
         })}
       >
         <div className="file-head" aria-hidden="true">
@@ -92,6 +103,60 @@ export function HiddenDocuments({
           </span>
           <span />
         </div>
+        {sortedFolders.map((folder) => {
+          const location = folderLocation?.(folder) ?? rootName;
+          return (
+            <article
+              className="file-row"
+              key={folder.id}
+              aria-label={translateNow("library.folder.label", {
+                name: folder.name,
+              })}
+            >
+              <span className="trash-marker">
+                <Icon name="hidden" />
+              </span>
+              <div className="file-name">
+                <span className="document-icon folder">
+                  <Icon name="folder" />
+                </span>
+                <span className="name-copy">
+                  <strong>{folder.name}</strong>
+                  <small>
+                    {translateNow("hiddenPeople.documents", {
+                      count: folder.documents,
+                    })}
+                    {folder.subfolders > 0 &&
+                      " · " +
+                        translateNow("interface.count.folders", {
+                          count: folder.subfolders,
+                        })}
+                  </small>
+                </span>
+              </div>
+              <span className="column">{location}</span>
+              <span className="column hidden-date">
+                {new Date(folder.hiddenAtMs).toLocaleDateString()}
+              </span>
+              {onRestoreFolder ? (
+                <button
+                  className="restore-button"
+                  type="button"
+                  aria-label={translateNow("hiddenFolders.restoreFor", {
+                    name: folder.name,
+                    location,
+                  })}
+                  disabled={busy || readOnly}
+                  onClick={() => onRestoreFolder(folder.id)}
+                >
+                  {translateNow("interface.HiddenDocuments.restore")}
+                </button>
+              ) : (
+                <span />
+              )}
+            </article>
+          );
+        })}
         {sorted.map((record) => {
           const kind = recordKind(record.displayName);
           const damaged = record.hidden?.reason === "damaged";
@@ -154,7 +219,7 @@ export function HiddenDocuments({
             </article>
           );
         })}
-        {records.length === 0 && (
+        {records.length === 0 && hiddenFolders.length === 0 && (
           <div className="empty-state">
             <Icon name="hidden" />
             <strong>
