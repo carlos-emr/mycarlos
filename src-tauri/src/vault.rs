@@ -109,14 +109,15 @@ pub use ai_results::{check_answer as check_ai_answer, AiResultInfo, AiResultInpu
 /// Format 13 (previous full names) follows 12 (remembered refusals, #143). Its number was
 /// taken at merge (VAULT_FORMAT.md, "Format numbers are taken at merge"); the numbers
 /// after it are the profile handover's 14 and hiding a person's 15 (#360), link removal's 16
-/// (#160), the cloud AI key draft's 17 (#389) and #418's 18. A renumber changes this
+/// (#160), device approval contract v2's 17 (#418) and the cloud AI key draft's 18 (#389),
+/// each taken at merge: whichever of #418 and #389 merges second renumbers. A renumber changes this
 /// line, the section in VAULT_FORMAT.md and the tests that name 12 and 13.
 const MANIFEST_FORMAT_PREVIOUS_FULL_NAMES: u32 = 13;
 /// Format 14 (provisional, #360) is the profile handover: a profile can be hidden, can say
 /// the handover file it came from and carry the excerpt of its old history, and a record can
 /// carry the clinic evidence of a delivery whose link did not come along. Its number is taken
 /// at merge, with no gap (VAULT_FORMAT.md, "Format numbers are taken at merge"); the cloud
-/// AI key draft (#389) also holds 14 provisionally, so whichever merges second renumbers. A
+/// AI key draft (#389) once held 14 provisionally too and now holds 18, so it renumbers. A
 /// renumber changes this line, the section in VAULT_FORMAT.md and the gates that name it.
 const MANIFEST_FORMAT_PROFILE_HANDOVER: u32 = 14;
 /// Format 15 (provisional, #360 PR 7) lets a whole person be hidden: `hidden` on a profile.
@@ -132,8 +133,18 @@ const HIDDEN_PROFILES_FORMAT: Option<u32> = Some(MANIFEST_FORMAT_HIDDEN_PROFILES
 /// Format 16 (removing a clinic link, #160) adds the `portalLinkRemoved` history event. No
 /// manifest field changed; an older build refuses the vault because it cannot read the event.
 /// The number is taken at merge, after the profile handover's 14 and hiding a person's 15.
+// Named so the upgrade ladder test starts from it; nothing outside tests reads it since
+// `VAULT_FORMAT` moved on to 17 (#418).
+#[cfg(test)]
 const MANIFEST_FORMAT_LINK_REMOVAL: u32 = 16;
-const VAULT_FORMAT: u32 = MANIFEST_FORMAT_LINK_REMOVAL;
+/// Format 17 (device approval contract v2, mycarlos#144, PR #418): a saved approval request may
+/// be a v2 one, whose intent lasts up to a day. It held 14 while it was drafted; main took 14 to
+/// 16 first (the profile handover, hiding a person, link removal), so it is the next number at
+/// the time of the merge of main into #418 (30 November 2026) and is taken at merge
+/// (VAULT_FORMAT.md, "Format numbers are taken at merge"): a renumber changes this line, the
+/// section in VAULT_FORMAT.md and the tests that name 16 and 17.
+const MANIFEST_FORMAT_APPROVAL_V2: u32 = 17;
+const VAULT_FORMAT: u32 = MANIFEST_FORMAT_APPROVAL_V2;
 /// At most this many entries of a person's old history are kept on an imported profile.
 const MAX_IMPORTED_HISTORY: usize = 2_000;
 /// And at most this many across every imported profile of a vault, so that handing over many
@@ -6435,6 +6446,18 @@ fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<()
         {
             return Err(VaultError::Corrupt);
         }
+    }
+    // Device approval contract v2 (#144): format 17. A build that does not know v2 reads its
+    // intent as invalid, so a manifest declaring an older format holds none.
+    if manifest.format_version < MANIFEST_FORMAT_APPROVAL_V2
+        && manifest.portal_links.iter().any(|link| {
+            link.approval
+                .iter()
+                .chain(link.approval_history.iter())
+                .any(crate::portal_approval::uses_contract_v2)
+        })
+    {
+        return Err(VaultError::Corrupt);
     }
     // Remembered refusals (#143): format 12, for a saved link, one per
     // delivery, and a bounded number per link.
@@ -19991,6 +20014,8 @@ mod tests {
             MANIFEST_FORMAT_PROFILE_HANDOVER,
             // Hiding a person, format 15: the last before link removal (16, #160).
             MANIFEST_FORMAT_HIDDEN_PROFILES,
+            // Link removal, format 16: the last before device approval contract v2 (17, #418).
+            MANIFEST_FORMAT_LINK_REMOVAL,
         ] {
             let root = temp.path().join(format!("format-{from}"));
             let (store, imported, master_key, vault_id) =
