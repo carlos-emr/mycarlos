@@ -167,13 +167,25 @@ const CASES: [string, (bridge: Bridge) => unknown, string, unknown?][] = [
     "saveBackupToPicked (videos kept by default)",
     (b) => b.saveBackupToPicked("pick-1"),
     "vault_backup_picked",
-    { request: { pickId: "pick-1", leaveVideosOut: false } },
+    {
+      request: {
+        pickId: "pick-1",
+        leaveVideosOut: false,
+        localDate: "2026-10-07",
+      },
+    },
   ],
   [
     "saveBackupToPicked (videos left out)",
     (b) => b.saveBackupToPicked("pick-1", true),
     "vault_backup_picked",
-    { request: { pickId: "pick-1", leaveVideosOut: true } },
+    {
+      request: {
+        pickId: "pick-1",
+        leaveVideosOut: true,
+        localDate: "2026-10-07",
+      },
+    },
   ],
   ["backupSize", (b) => b.backupSize(), "vault_backup_size"],
   ["leftOutRecords", (b) => b.leftOutRecords(), "vault_left_out_records"],
@@ -254,7 +266,12 @@ const CASES: [string, (bridge: Bridge) => unknown, string, unknown?][] = [
     "vault_restore",
     {
       locale: "fr",
-      request: { pickId: "pick-4", recoveryKey: "FAKE-KEY", replace: true },
+      request: {
+        pickId: "pick-4",
+        recoveryKey: "FAKE-KEY",
+        replace: true,
+        localDate: "2026-10-07",
+      },
     },
   ],
   [
