@@ -61,6 +61,8 @@ export const eventLabels: Record<AuditHistoryEntry["event"], MessageKey> = {
   profileImported: "interface.history.event.profileImported",
   cloudKeyAdded: "interface.history.event.cloudKeyAdded",
   cloudKeyRemoved: "interface.history.event.cloudKeyRemoved",
+  cloudAiOn: "interface.history.event.cloudAiOn",
+  cloudAiOff: "interface.history.event.cloudAiOff",
   aiCloudSent: "interface.history.event.aiCloudSent",
   aiCloudAnswered: "interface.history.event.aiCloudAnswered",
 };

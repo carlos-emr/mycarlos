@@ -1648,6 +1648,10 @@ interface-history-error-unverified = The history could not be read and verified.
 interface-history-event-aiResultSaved = AI answer kept
 interface-history-event-cloudKeyAdded = Cloud AI key added
 interface-history-event-cloudKeyRemoved = Cloud AI key removed
+
+interface-history-event-cloudAiOn = Cloud AI turned on
+
+interface-history-event-cloudAiOff = Cloud AI turned off
 interface-history-event-aiCloudSent = Text sent to a cloud AI
 interface-history-event-aiCloudAnswered = Cloud AI send ended
 
@@ -2603,7 +2607,9 @@ security-backup-sizeWithVideos = About { $size }, of which videos { $videos }.
 security-backup-sizeNoVideos = About { $size }, without videos.
 security-backup-leaveVideosOut = Leave videos out
 security-backup-leaveVideosOutHelp = The backup will not contain your videos. If you restore it, the videos are not brought back.
-restore-leftOut = This backup was made without videos. Restoring it brings back everything else, and your videos will not be there. They are listed with the hidden documents, as files that are missing.
+restore-cloudAiOn = This backup has cloud AI turned on, so the restored vault will have it on too. Turn it off in Settings if you do not want it; every send still asks you first.
+
+restore-leftOut =This backup was made without videos. Restoring it brings back everything else, and your videos will not be there. They are listed with the hidden documents, as files that are missing.
 security-backup-sizeCalculating = Working out how big the backup will be…
 interface-hidden-videoLeftOut = Video left out of the backup
 

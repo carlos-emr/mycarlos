@@ -4964,10 +4964,18 @@ impl VaultStore {
         if let Some(unlocked) = guard.as_mut() {
             // Best effort: the patient asked for this, and it goes ahead
             // whether or not it can be recorded.
-            let entry = HistoryEntry::new(HistoryEvent::SetAside, crate::now_ms())
-                .with_place(&set_aside_name(&target));
-            // The set-aside copy no longer allows cloud AI: opening it again starts with it off.
-            record_in_session_with(&self.root, unlocked, vec![entry], |manifest| {
+            let now = crate::now_ms();
+            let entry =
+                HistoryEntry::new(HistoryEvent::SetAside, now).with_place(&set_aside_name(&target));
+            let mut entries = vec![entry];
+            // The set-aside copy no longer allows cloud AI: opening it again starts with it off,
+            // and the history of that copy says it was turned off by the reset.
+            if unlocked.manifest.cloud_ai_consent {
+                let mut off = HistoryEntry::new(HistoryEvent::CloudAiOff, now);
+                off.how = Some("reset".to_owned());
+                entries.push(off);
+            }
+            record_in_session_with(&self.root, unlocked, entries, |manifest| {
                 manifest.cloud_ai_consent = false;
             });
         }
@@ -5383,6 +5391,7 @@ impl VaultStore {
             differs_from_this_device,
             document_count: manifest.records.len(),
             left_out: opened.omitted.len(),
+            cloud_ai_consent: manifest.cloud_ai_consent,
             fingerprint: {
                 let mut hash = <Sha256 as sha2::Digest>::new();
                 sha2::Digest::update(
@@ -10244,6 +10253,10 @@ pub struct RestorePreview {
     /// zero for an ordinary backup. Restoring brings the rest back, and each of
     /// these comes back as a record with no file.
     pub left_out: usize,
+    /// Whether the backup has cloud AI turned on (#72). A restore brings the setting back as it
+    /// was when the backup was made, so the summary says so; it is the one thing a restore turns
+    /// on that the patient did not just choose.
+    pub cloud_ai_consent: bool,
     /// Which backup this describes: a hash of its header and manifest.
     #[serde(skip)]
     pub(crate) fingerprint: [u8; 32],

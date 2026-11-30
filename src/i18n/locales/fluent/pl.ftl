@@ -1716,6 +1716,10 @@ interface-history-error-unverified = Nie udało się odczytać ani zweryfikować
 interface-history-event-aiResultSaved = Zachowano odpowiedź AI
 interface-history-event-cloudKeyAdded = Dodano klucz AI w chmurze
 interface-history-event-cloudKeyRemoved = Usunięto klucz AI w chmurze
+
+interface-history-event-cloudAiOn = Włączono AI w chmurze
+
+interface-history-event-cloudAiOff = Wyłączono AI w chmurze
 interface-history-event-aiCloudSent = Tekst wysłany do AI w chmurze
 interface-history-event-aiCloudAnswered = Zakończono wysyłanie do AI w chmurze
 
@@ -2718,7 +2722,9 @@ security-backup-sizeWithVideos = Około { $size }, z czego filmy to { $videos }.
 security-backup-sizeNoVideos = Około { $size }, bez filmów.
 security-backup-leaveVideosOut = Pomiń filmy
 security-backup-leaveVideosOutHelp = Kopia zapasowa nie będzie zawierać Twoich filmów. Jeśli ją przywrócisz, filmy nie wrócą.
-restore-leftOut = Ta kopia zapasowa została wykonana bez filmów. Jej przywrócenie przywraca wszystko inne, a filmów nie będzie. Są wymienione wśród ukrytych dokumentów jako brakujące pliki.
+restore-cloudAiOn = Ta kopia zapasowa ma włączone AI w chmurze, więc przywrócony sejf też je będzie miał włączone. Możesz je wyłączyć w Ustawieniach; każde wysłanie nadal wymaga Twojego potwierdzenia.
+
+restore-leftOut =Ta kopia zapasowa została wykonana bez filmów. Jej przywrócenie przywraca wszystko inne, a filmów nie będzie. Są wymienione wśród ukrytych dokumentów jako brakujące pliki.
 security-backup-sizeCalculating = Obliczanie rozmiaru kopii zapasowej…
 interface-hidden-videoLeftOut = Film pominięty w kopii zapasowej
 

@@ -1512,6 +1512,10 @@ interface-history-error-unverified = 無法讀取並驗證紀錄，因此不顯�
 interface-history-event-aiResultSaved = AI 回答已保存
 interface-history-event-cloudKeyAdded = 已新增雲端 AI 金鑰
 interface-history-event-cloudKeyRemoved = 已移除雲端 AI 金鑰
+
+interface-history-event-cloudAiOn = 已開啟雲端 AI
+
+interface-history-event-cloudAiOff = 已關閉雲端 AI
 interface-history-event-aiCloudSent = 文字已傳送到雲端 AI
 interface-history-event-aiCloudAnswered = 傳送到雲端 AI 已結束
 
@@ -2385,7 +2389,9 @@ security-backup-sizeWithVideos = 約 { $size }，其中影片佔 { $videos }。
 security-backup-sizeNoVideos = 約 { $size }，不含影片。
 security-backup-leaveVideosOut = 不包含影片
 security-backup-leaveVideosOutHelp = 備份將不包含您的影片。如果您還原該備份，影片不會還原。
-restore-leftOut = 此備份是在不含影片的情況下製作的。還原它會帶回其他所有內容，但您的影片不會在其中。它們會作為遺失的檔案列在隱藏文件中。
+restore-cloudAiOn = 此備份已開啟雲端 AI，因此還原後的保險庫也會開啟。若不需要，可在「設定」中關閉；每次傳送仍會先徵求您的確認。
+
+restore-leftOut =此備份是在不含影片的情況下製作的。還原它會帶回其他所有內容，但您的影片不會在其中。它們會作為遺失的檔案列在隱藏文件中。
 security-backup-sizeCalculating = 正在計算備份大小…
 interface-hidden-videoLeftOut = 備份中未包含的影片
 

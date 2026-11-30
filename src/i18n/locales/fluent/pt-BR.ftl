@@ -1681,6 +1681,10 @@ interface-history-error-unverified = Não foi possível ler e verificar o histó
 interface-history-event-aiResultSaved = Resposta da IA guardada
 interface-history-event-cloudKeyAdded = Chave de IA na nuvem adicionada
 interface-history-event-cloudKeyRemoved = Chave de IA na nuvem removida
+
+interface-history-event-cloudAiOn = IA na nuvem ativada
+
+interface-history-event-cloudAiOff = IA na nuvem desativada
 interface-history-event-aiCloudSent = Texto enviado a uma IA na nuvem
 interface-history-event-aiCloudAnswered = Envio à IA na nuvem concluído
 
@@ -2638,7 +2642,9 @@ security-backup-sizeWithVideos = Cerca de { $size }, dos quais { $videos } são 
 security-backup-sizeNoVideos = Cerca de { $size }, sem vídeos.
 security-backup-leaveVideosOut = Deixar os vídeos de fora
 security-backup-leaveVideosOutHelp = O backup não conterá seus vídeos. Se você restaurá-lo, os vídeos não voltam.
-restore-leftOut = Este backup foi feito sem vídeos. Restaurá-lo traz de volta todo o resto, e seus vídeos não estarão lá. Eles aparecem entre os documentos ocultos, como arquivos ausentes.
+restore-cloudAiOn = Este backup tem a IA na nuvem ativada, então o cofre restaurado também a terá ativada. Você pode desativá-la nas Configurações; cada envio ainda pede sua confirmação.
+
+restore-leftOut =Este backup foi feito sem vídeos. Restaurá-lo traz de volta todo o resto, e seus vídeos não estarão lá. Eles aparecem entre os documentos ocultos, como arquivos ausentes.
 security-backup-sizeCalculating = Calculando o tamanho do backup…
 interface-hidden-videoLeftOut = Vídeo deixado de fora do backup
 

@@ -128,7 +128,9 @@ pub(crate) async fn cloud_ai_set_enabled(
     // still needs a key, and removing the last key turns this off again.
     origin_of(&store)?;
     blocking(store.arc(), move |store| {
-        store.set_cloud_ai_consent(on).map_err(PublicError::from)
+        store
+            .set_cloud_ai_consent(on, now_ms())
+            .map_err(PublicError::from)
     })
     .await?;
     if !on {
@@ -515,19 +517,19 @@ mod tests {
         let (_temp, store) = unlocked_vault();
         // Off by default: refused as "off" before anything else is looked at.
         assert_eq!(require_enabled(&store).unwrap_err().code, "off");
-        store.set_cloud_ai_consent(true).unwrap();
+        store.set_cloud_ai_consent(true, 2).unwrap();
         assert!(require_enabled(&store).is_ok());
         // The session's lock (what every lock path calls) leaves the remembered consent alone.
         CloudSession::default().lock();
         assert!(require_enabled(&store).is_ok());
-        store.set_cloud_ai_consent(false).unwrap();
+        store.set_cloud_ai_consent(false, 3).unwrap();
         assert_eq!(require_enabled(&store).unwrap_err().code, "off");
     }
 
     #[test]
     fn a_locked_vault_is_refused_as_locked_not_as_off() {
         let (_temp, store) = unlocked_vault();
-        store.set_cloud_ai_consent(true).unwrap();
+        store.set_cloud_ai_consent(true, 2).unwrap();
         store.lock();
         assert_eq!(require_enabled(&store).unwrap_err().code, "locked");
     }

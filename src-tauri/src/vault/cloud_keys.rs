@@ -246,33 +246,77 @@ impl VaultStore {
                 .position(|stored| stored.id == id)
                 .ok_or(VaultError::NotFound)?;
             let removed = manifest.cloud_ai_keys.remove(at);
-            // Removing the last key turns cloud AI off, in the same write.
-            if manifest.cloud_ai_keys.is_empty() {
-                manifest.cloud_ai_consent = false;
-            }
             let mut entry = HistoryEntry::new(HistoryEvent::CloudKeyRemoved, now_ms);
             entry.how = Some(removed.provider.clone());
             entries.push(entry);
+            // Removing the last key turns cloud AI off, in the same write, and the history says so.
+            if manifest.cloud_ai_keys.is_empty() && manifest.cloud_ai_consent {
+                manifest.cloud_ai_consent = false;
+                let mut off = HistoryEntry::new(HistoryEvent::CloudAiOff, now_ms);
+                off.how = Some("lastKeyRemoved".to_owned());
+                entries.push(off);
+            }
             Ok(())
         })
     }
 
+    /// Whether this vault is a set-aside copy (opened from `set-aside/`). A reset made while the
+    /// vault was unlocked turned its consent off; one made from the lock screen could not write to
+    /// the encrypted vault, so a copy set aside that way may still hold "on". It never allows cloud
+    /// AI, whatever it holds.
+    fn is_set_aside(&self) -> bool {
+        self.root
+            .parent()
+            .and_then(|parent| parent.file_name())
+            .is_some_and(|name| name == std::ffi::OsStr::new(SET_ASIDE_DIR))
+    }
+
     /// Whether the patient turned cloud AI on for THIS vault. Off by default; it stays as it was
-    /// across a lock and an unlock. A locked vault says no.
+    /// across a lock and an unlock. A locked vault says no, and so does a set-aside copy.
     pub fn cloud_ai_consent(&self) -> Result<bool, VaultError> {
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
-        Ok(unlocked.manifest.cloud_ai_consent)
+        Ok(unlocked.manifest.cloud_ai_consent && !self.is_set_aside())
     }
 
-    /// Turns cloud AI on or off for this vault, encrypted with the rest of it. Nothing is written
-    /// when it is already so.
-    pub fn set_cloud_ai_consent(&self, on: bool) -> Result<(), VaultError> {
-        if self.cloud_ai_consent()? == on {
-            return Ok(());
+    /// Turns cloud AI on or off for this vault, encrypted with the rest of it, with a history
+    /// entry either way. Nothing is written when it is already so.
+    ///
+    /// In recovery mode nothing on disk may be replaced, so turning it OFF then takes effect for
+    /// this session only (it is saved with the next write the vault makes), and turning it ON is
+    /// refused. A set-aside copy cannot turn it on.
+    pub fn set_cloud_ai_consent(&self, on: bool, now_ms: u64) -> Result<(), VaultError> {
+        if on && self.is_set_aside() {
+            return Err(VaultError::Invalid);
         }
-        self.mutate_recorded(|manifest, _| {
+        {
+            let mut guard = self.session();
+            let unlocked = guard.as_mut().ok_or(VaultError::Locked)?;
+            if unlocked.recovery.is_some() {
+                if on {
+                    return Err(VaultError::RecoveryMode);
+                }
+                unlocked.manifest.cloud_ai_consent = false;
+                return Ok(());
+            }
+            if unlocked.manifest.cloud_ai_consent == on {
+                return Ok(());
+            }
+        }
+        self.mutate_recorded(|manifest, entries| {
             manifest.cloud_ai_consent = on;
+            let mut entry = HistoryEntry::new(
+                if on {
+                    HistoryEvent::CloudAiOn
+                } else {
+                    HistoryEvent::CloudAiOff
+                },
+                now_ms,
+            );
+            if !on {
+                entry.how = Some("switch".to_owned());
+            }
+            entries.push(entry);
             Ok(())
         })
     }
@@ -562,7 +606,7 @@ mod tests {
         store.lock();
         assert!(matches!(store.cloud_ai_consent(), Err(VaultError::Locked)));
         assert!(matches!(
-            store.set_cloud_ai_consent(true),
+            store.set_cloud_ai_consent(true, 2),
             Err(VaultError::Locked)
         ));
     }
@@ -570,13 +614,13 @@ mod tests {
     #[test]
     fn consent_survives_a_lock_and_an_unlock_until_the_switch_turns_it_off() {
         let (_temp, store) = store();
-        store.set_cloud_ai_consent(true).unwrap();
+        store.set_cloud_ai_consent(true, 2).unwrap();
         store.lock();
         store.unlock(PASSWORD).unwrap();
         assert!(store.cloud_ai_consent().unwrap());
         // Asking again changes nothing, and the switch ends it for good.
-        store.set_cloud_ai_consent(true).unwrap();
-        store.set_cloud_ai_consent(false).unwrap();
+        store.set_cloud_ai_consent(true, 2).unwrap();
+        store.set_cloud_ai_consent(false, 3).unwrap();
         assert!(!store.cloud_ai_consent().unwrap());
         store.lock();
         store.unlock(PASSWORD).unwrap();
@@ -587,12 +631,12 @@ mod tests {
     fn one_vaults_consent_never_applies_to_another() {
         let (_temp_a, vault_a) = store();
         let (_temp_b, vault_b) = store();
-        vault_a.set_cloud_ai_consent(true).unwrap();
+        vault_a.set_cloud_ai_consent(true, 2).unwrap();
         assert!(vault_a.cloud_ai_consent().unwrap());
         assert!(!vault_b.cloud_ai_consent().unwrap());
         // Turning B on and A off leaves each as its own switch set it.
-        vault_b.set_cloud_ai_consent(true).unwrap();
-        vault_a.set_cloud_ai_consent(false).unwrap();
+        vault_b.set_cloud_ai_consent(true, 2).unwrap();
+        vault_a.set_cloud_ai_consent(false, 3).unwrap();
         assert!(!vault_a.cloud_ai_consent().unwrap());
         assert!(vault_b.cloud_ai_consent().unwrap());
         vault_b.lock();
@@ -610,7 +654,7 @@ mod tests {
         let two = store
             .cloud_key_add(PROVIDER_ANTHROPIC, "Two", OTHER_KEY, 2)
             .unwrap();
-        store.set_cloud_ai_consent(true).unwrap();
+        store.set_cloud_ai_consent(true, 2).unwrap();
         store.cloud_key_remove(one.id, 3).unwrap();
         assert!(store.cloud_ai_consent().unwrap());
         store.cloud_key_remove(two.id, 4).unwrap();
@@ -623,7 +667,7 @@ mod tests {
     #[test]
     fn a_reset_sets_the_vault_aside_with_consent_off_and_the_next_vault_starts_off() {
         let (temp, store) = store();
-        store.set_cloud_ai_consent(true).unwrap();
+        store.set_cloud_ai_consent(true, 2).unwrap();
         let root = temp.path().join("vault");
         store.reset().unwrap();
         // The vault that replaces it starts with cloud AI off.
@@ -664,10 +708,160 @@ mod tests {
         assert!(validate_manifest_structure(&manifest, id).is_err());
     }
 
+    fn cloud_events(store: &VaultStore) -> Vec<(HistoryEvent, Option<String>)> {
+        store
+            .history_entries()
+            .unwrap()
+            .into_iter()
+            .filter(|entry| {
+                matches!(
+                    entry.event,
+                    HistoryEvent::CloudAiOn | HistoryEvent::CloudAiOff
+                )
+            })
+            .map(|entry| (entry.event, entry.how))
+            .collect()
+    }
+
+    #[test]
+    fn every_change_of_consent_is_in_the_history_and_a_repeat_is_not() {
+        let (_temp, store) = store();
+        assert!(cloud_events(&store).is_empty());
+        store.set_cloud_ai_consent(true, 2).unwrap();
+        // Asking for what already is writes nothing.
+        store.set_cloud_ai_consent(true, 3).unwrap();
+        store.set_cloud_ai_consent(false, 4).unwrap();
+        store.set_cloud_ai_consent(false, 5).unwrap();
+        assert_eq!(
+            cloud_events(&store),
+            vec![
+                (HistoryEvent::CloudAiOn, None),
+                (HistoryEvent::CloudAiOff, Some("switch".to_owned())),
+            ]
+        );
+        // The last key's removal turns it off, and says so.
+        let key = store
+            .cloud_key_add(PROVIDER_ANTHROPIC, "Home", FAKE_KEY, 6)
+            .unwrap();
+        store.set_cloud_ai_consent(true, 7).unwrap();
+        store.cloud_key_remove(key.id, 8).unwrap();
+        assert_eq!(
+            cloud_events(&store).last(),
+            Some(&(HistoryEvent::CloudAiOff, Some("lastKeyRemoved".to_owned())))
+        );
+        // Removing a key from a vault that has consent off adds no entry.
+        let before = cloud_events(&store).len();
+        let other = store
+            .cloud_key_add(PROVIDER_ANTHROPIC, "Again", OTHER_KEY, 9)
+            .unwrap();
+        store.cloud_key_remove(other.id, 10).unwrap();
+        assert_eq!(cloud_events(&store).len(), before);
+        // No key, provider or label is in these entries.
+        let text = format!("{:?}", store.history_entries().unwrap());
+        assert!(!text.contains(FAKE_KEY) && !text.contains("Home"));
+    }
+
+    #[test]
+    fn a_reset_made_while_unlocked_says_in_the_set_aside_history_that_it_turned_consent_off() {
+        let (temp, store) = store();
+        store.set_cloud_ai_consent(true, 2).unwrap();
+        let root = temp.path().join("vault");
+        store.reset().unwrap();
+        let folders: Vec<PathBuf> = fs::read_dir(root.parent().unwrap().join(SET_ASIDE_DIR))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.is_dir())
+            .collect();
+        let aside = VaultStore::new(folders[0].clone());
+        aside.unlock(PASSWORD).unwrap();
+        assert_eq!(
+            cloud_events(&aside).last(),
+            Some(&(HistoryEvent::CloudAiOff, Some("reset".to_owned())))
+        );
+    }
+
+    #[test]
+    fn a_reset_from_the_lock_screen_cannot_write_to_the_vault_so_the_set_aside_copy_never_allows_cloud_ai(
+    ) {
+        let (temp, store) = store();
+        store.set_cloud_ai_consent(true, 2).unwrap();
+        store.lock();
+        let root = temp.path().join("vault");
+        // Locked: there is no key to write the manifest with, so the flag in the copy stays on.
+        store.reset().unwrap();
+        let folders: Vec<PathBuf> = fs::read_dir(root.parent().unwrap().join(SET_ASIDE_DIR))
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.is_dir())
+            .collect();
+        let aside = VaultStore::new(folders[0].clone());
+        aside.unlock(PASSWORD).unwrap();
+        assert!(aside.session().as_ref().unwrap().manifest.cloud_ai_consent);
+        // But a copy opened from the set-aside folder says no, whatever it holds, and cannot be
+        // turned on.
+        assert!(!aside.cloud_ai_consent().unwrap());
+        assert!(matches!(
+            aside.set_cloud_ai_consent(true, 5),
+            Err(VaultError::Invalid)
+        ));
+        // The vault that replaces it starts off.
+        store
+            .create("harbor-lantern-violet-meadow-582", "Jamie", 6)
+            .unwrap();
+        assert!(!store.cloud_ai_consent().unwrap());
+    }
+
+    #[test]
+    fn in_recovery_mode_consent_can_be_turned_off_for_the_session_but_never_on() {
+        let (_temp, store) = store();
+        store.set_cloud_ai_consent(true, 2).unwrap();
+        store.session().as_mut().unwrap().recovery = Some(RecoveryReason::WriteFailed);
+        assert!(matches!(
+            store.set_cloud_ai_consent(true, 3),
+            Err(VaultError::RecoveryMode)
+        ));
+        assert!(store.cloud_ai_consent().unwrap());
+        // Off takes effect now (nothing on disk may be replaced in recovery mode, so it is not
+        // written, and no history entry is).
+        store.set_cloud_ai_consent(false, 4).unwrap();
+        assert!(!store.cloud_ai_consent().unwrap());
+        assert_eq!(cloud_events(&store).len(), 1);
+        // Never on from recovery mode, even when it was just turned off.
+        assert!(matches!(
+            store.set_cloud_ai_consent(true, 5),
+            Err(VaultError::RecoveryMode)
+        ));
+    }
+
+    #[test]
+    fn a_backup_made_with_consent_on_says_so_in_the_restore_summary() {
+        let (_temp, store) = store();
+        let summary = |store: &VaultStore, now: u64| {
+            let mut file = Vec::new();
+            store.backup(&mut file, now).unwrap();
+            store.lock();
+            let preview = store
+                .inspect_backup(
+                    io::Cursor::new(file),
+                    RestoreCredential::Passphrase(PASSWORD),
+                )
+                .unwrap();
+            store.unlock(PASSWORD).unwrap();
+            preview.cloud_ai_consent
+        };
+        assert!(!summary(&store, 3));
+        store.set_cloud_ai_consent(true, 4).unwrap();
+        assert!(summary(&store, 5));
+        // A restore brings it back as it was: the summary says what the backup holds, not what
+        // the vault on this device has now.
+        store.set_cloud_ai_consent(false, 6).unwrap();
+        assert!(!summary(&store, 7));
+    }
+
     #[test]
     fn consent_is_never_in_the_clear_on_disk() {
         let (temp, store) = store();
-        store.set_cloud_ai_consent(true).unwrap();
+        store.set_cloud_ai_consent(true, 2).unwrap();
         let mut found = false;
         for entry in fs::read_dir(temp.path().join("vault")).unwrap() {
             let path = entry.unwrap().path();

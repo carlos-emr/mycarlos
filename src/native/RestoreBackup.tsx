@@ -311,6 +311,9 @@ export function RestoreBackup({
         {status}
       </p>
       {error && <p role="alert">{error}</p>}
+      {preview?.cloudAiConsent && (
+        <p className="restore-cloud-ai">{t("restore.cloudAiOn")}</p>
+      )}
       {preview && preview.leftOut > 0 && (
         <p className="restore-left-out">{t("restore.leftOut")}</p>
       )}
