@@ -20,8 +20,14 @@ Patients can still save a de-identified file and take it to any service. The fir
   It is in backups; older backups keep it after removal.
 - **Consent, off by default.** The `cloud-ai` Cargo feature is permitted in evaluation builds and
   refused in release builds. The patient reads the notice, enables the device setting and adds a key.
-  Consent is required again in each unlocked session and ends when the vault locks. Every send
-  also requires a preview and **trusted native confirmation**.
+  Consent is **remembered per vault until turned off** (Ben decided this on 30 November 2026,
+  replacing the earlier rule of consent for one unlocked session). It is kept inside the encrypted
+  vault, never in a device setting, so it survives a lock and an unlock, one vault's consent never
+  applies to another vault on the same device, and a vault that has not turned it on has it off.
+  One switch in Settings turns it off, and it is cleared when the vault is reset or erased and when
+  the last key is removed. Only the "turn cloud AI on" step is remembered: **every send still
+  requires a preview and its own trusted native confirmation**, and a lock still drops anything
+  prepared and stops a send that is running.
 - **The page never sends and never holds the key.** Rust re-checks the final text (as it does before a
   save), builds and sends the request, validates the answer, restores the placeholders from the removed
   list the page hands it (checked natively: exact placeholders of this export that stand in the text sent,
@@ -38,7 +44,8 @@ Patients can still save a de-identified file and take it to any service. The fir
 |---|---|
 | Default model | A reviewed model from the selected provider's verified catalogue |
 | Key in backups | No special case; the dialogs warn plainly |
-| Server-side fallbacks | Off. Show the failure for the chosen model and provider. |
+| Server-side fallbacks | Off, no automatic fallback (Ben decided this on 30 November 2026). Show the failure for the chosen model and provider. |
+| Consent | Off by default; remembered per vault, inside the encrypted vault, until turned off (Ben decided this on 30 November 2026). Each send still asks. |
 | Cost warning | Bold when the estimate is over $0.50 |
 | Processing location | #25 reviews the selected provider's processing locations and notice before real data |
 | Platforms | Computers first |
