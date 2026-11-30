@@ -1679,6 +1679,9 @@ p {
   font-weight: 700;
   line-height: 1.45;
   white-space: normal;
+  /* Wrap between the words of a status, never inside one: Chinese has no spaces, and the long
+     "Signature key revoked by the clinic" (#88) is written as two words in zh-CN and zh-TW. */
+  word-break: keep-all;
   overflow-wrap: break-word;
 }
 .record-source.verified .record-status {
@@ -2764,6 +2767,7 @@ p {
     .native-location-chip,
     .search input,
     .native-sort-choice,
+    .native-clinic-filter,
     .bulkbar,
     .native-rename-button,
     .native-section-tabs button,
@@ -3270,6 +3274,20 @@ p {
   color: var(--ink-soft);
   font-weight: 700;
 }
+/* #88: the Clinic filter sits beside "Sort by", its label in view before the choice. */
+.native-clinic-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.native-clinic-filter select {
+  min-height: 44px;
+  max-width: 100%;
+  font: inherit;
+}
 .native-sort-segment {
   flex-wrap: wrap;
   gap: 1px;
@@ -3680,23 +3698,33 @@ p {
   cursor: not-allowed;
 }
 /* Recording a video, and playing one (#359). */
-.record-video-dialog .record-device-note {
+.record-video-dialog .record-device-note,
+.camera-dialog .record-device-note {
   margin: 0;
 }
-.record-video-dialog .record-device-note:empty {
+.record-video-dialog .record-device-note:empty,
+.camera-dialog .record-device-note:empty {
   min-height: 0;
 }
-.record-video-dialog .record-devices {
+.record-video-dialog .record-devices,
+.camera-dialog .record-devices {
   display: grid;
   gap: 8px;
 }
-.record-video-dialog .record-device {
+.record-video-dialog .record-device,
+.camera-dialog .record-device {
   display: grid;
+  /* A grid item is as wide as its longest option unless it may shrink: a long camera name must
+     not push the list out of a narrow dialog. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   margin: 0;
 }
-.record-video-dialog .record-device select {
+.record-video-dialog .record-device select,
+.camera-dialog .record-device select {
   min-height: 44px;
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
 }
 .record-video-dialog .record-mic-test {
@@ -3877,14 +3905,38 @@ p {
 .video-frame {
   padding: 12px 20px;
 }
+/* Four groups (playback, skip, volume, jump). The gap inside a group is the same everywhere, and
+   a wider one, the same everywhere too, sits between groups; each group wraps by itself, so that a
+   narrow phone (320 px) never needs a sideways scroll and a long label breaks inside its button
+   rather than past the edge. */
 .video-controls {
   display: flex;
   flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 0 20px 8px;
+}
+.video-control-group {
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  padding: 0 20px 12px;
+  max-width: 100%;
 }
 .video-controls .button {
   min-height: 44px;
+  max-width: 100%;
+  text-align: center;
+}
+.video-key-hint {
+  margin: 0;
+  padding: 0 20px 12px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+/* The line names keys: a screen that is only touch has no keyboard to press them on. */
+@media (pointer: coarse) and (hover: none) {
+  .video-key-hint {
+    display: none;
+  }
 }
 .video-player {
   display: block;

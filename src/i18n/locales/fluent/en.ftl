@@ -114,6 +114,7 @@ frame-window-label = myCarlos private vault
 
 interface-camera-denied = myCarlos can't use the camera. { $help } Then choose Try again.
 
+interface-CameraDialog-cameraFellBack = The camera you used last is not connected, so the system's default camera is in use.
 interface-CameraDialog-cameraReady = Camera ready.
 
 interface-CameraDialog-cameraView = Camera view
@@ -679,6 +680,10 @@ library-noMatch-help = Try another search.
 library-noMatch-title = No matching records
 
 library-rename = Rename
+
+library-filter-allClinics = All clinics
+
+library-filter-clinicLabel = Clinic
 
 library-search-cleared = Search cleared. Folders in this location: { $folders }. Documents: { $documents }.
 
@@ -1821,6 +1826,8 @@ library-source-clinic = From { $clinic }
 
 library-source-manualImport = Manual import
 
+library-status-keyRevoked = Signature key revoked by the clinic
+
 library-status-unverified = Unverified
 
 library-status-verified = Verified
@@ -2566,8 +2573,7 @@ interface-VideoViewer-player = Video player: { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = This video could not be played.
 interface-VideoViewer-controls = Player controls
 interface-VideoViewer-playPause = Play/Pause (k)
-interface-VideoViewer-back = Back { $seconds } s (←)
-interface-VideoViewer-forward = Forward { $seconds } s (→)
+interface-VideoViewer-arrowKeys = The ← and → keys skip { $seconds } s
 interface-VideoViewer-backBig = Back { $seconds } s (j)
 interface-VideoViewer-forwardBig = Forward { $seconds } s (l)
 interface-VideoViewer-volumeUp = Volume up (↑)

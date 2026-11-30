@@ -404,6 +404,22 @@ fn date_forms(iso: &str) -> Vec<Vec<char>> {
             forms.push(format!("1er {month_word} {y}"));
         }
     }
+    // Spanish, Portuguese and Polish month words, as the remover reads them (`MONTHS_OTHER`), with
+    // the "de" and "del" it skips between the day, the month and the year: "17 de abril de 1961",
+    // "17 abril 1961", "17 kwietnia 1961". The patient's own birth date must be refused in every
+    // language the app is shown in.
+    for months in MONTHS_OTHER.iter() {
+        let word = months[m - 1];
+        if word.is_empty() {
+            continue;
+        }
+        forms.push(format!("{d}-{word}-{y}"));
+        for before_month in ["", "de "] {
+            for before_year in ["", "de ", "del "] {
+                forms.push(format!("{d} {before_month}{word} {before_year}{y}"));
+            }
+        }
+    }
     forms.sort();
     forms.dedup();
     forms

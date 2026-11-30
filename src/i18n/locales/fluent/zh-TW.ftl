@@ -108,6 +108,7 @@ frame-state-settingUp = 正在設定
 
 frame-window-label = myCarlos 個人保險庫
 
+interface-CameraDialog-cameraFellBack = 上次使用的相機未連接，因此正在使用系統預設相機。
 interface-CameraDialog-cameraReady = 相機已就緒。
 
 interface-CameraDialog-cameraView = 相機畫面
@@ -603,6 +604,10 @@ library-noMatch-help = 請嘗試其他搜尋內容。
 library-noMatch-title = 找不到符合的紀錄
 
 library-rename = 重新命名
+
+library-filter-allClinics = 所有診所
+
+library-filter-clinicLabel = 診所
 
 library-search-cleared = 已清除搜尋。此位置的資料夾：{ $folders }。文件：{ $documents }。
 
@@ -1669,6 +1674,8 @@ library-source-clinic = 來自 { $clinic }
 
 library-source-manualImport = 手動匯入
 
+library-status-keyRevoked = 診所已撤銷 簽署金鑰
+
 library-status-unverified = 未驗證
 
 library-status-verified = 已驗證
@@ -2344,8 +2351,7 @@ interface-VideoViewer-player = 影片播放器：{ $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = 無法播放此影片。
 interface-VideoViewer-controls = 播放器控制項
 interface-VideoViewer-playPause = 播放/暫停 (k)
-interface-VideoViewer-back = 倒退 { $seconds } 秒 (←)
-interface-VideoViewer-forward = 快轉 { $seconds } 秒 (→)
+interface-VideoViewer-arrowKeys = ← 和 → 鍵每次跳轉 { $seconds } 秒
 interface-VideoViewer-backBig = 倒退 { $seconds } 秒 (j)
 interface-VideoViewer-forwardBig = 快轉 { $seconds } 秒 (l)
 interface-VideoViewer-volumeUp = 調高音量 (↑)

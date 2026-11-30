@@ -115,6 +115,7 @@ frame-window-label = Cofre privado do myCarlos
 
 interface-camera-denied = O myCarlos não pode usar a câmera. { $help } Depois, escolha Tentar de novo.
 
+interface-CameraDialog-cameraFellBack = A câmera usada por último não está conectada, então a câmera padrão do sistema está em uso.
 interface-CameraDialog-cameraReady = Câmera pronta.
 
 interface-CameraDialog-cameraView = Visão da câmera
@@ -698,6 +699,10 @@ library-noMatch-help = Tente outra pesquisa.
 library-noMatch-title = Nenhum documento corresponde
 
 library-rename = Renomear
+
+library-filter-allClinics = Todas as clínicas
+
+library-filter-clinicLabel = Clínica
 
 library-search-cleared = Busca limpa. Pastas neste local: { $folders }. Documentos: { $documents }.
 
@@ -1858,6 +1863,8 @@ library-source-clinic = De { $clinic }
 
 library-source-manualImport = Importação manual
 
+library-status-keyRevoked = Chave de assinatura revogada pela clínica
+
 library-status-unverified = Não verificado
 
 library-status-verified = Verificado
@@ -2602,8 +2609,7 @@ interface-VideoViewer-player = Player de vídeo: { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = Não foi possível reproduzir este vídeo.
 interface-VideoViewer-controls = Controles do player
 interface-VideoViewer-playPause = Reproduzir/Pausar (k)
-interface-VideoViewer-back = Voltar { $seconds } s (←)
-interface-VideoViewer-forward = Avançar { $seconds } s (→)
+interface-VideoViewer-arrowKeys = As teclas ← e → pulam { $seconds } s
 interface-VideoViewer-backBig = Voltar { $seconds } s (j)
 interface-VideoViewer-forwardBig = Avançar { $seconds } s (l)
 interface-VideoViewer-volumeUp = Aumentar o volume (↑)

@@ -116,6 +116,7 @@ frame-window-label = Prywatny sejf myCarlos
 
 interface-camera-denied = myCarlos nie może używać aparatu. { $help } Następnie proszę wybrać Spróbuj ponownie.
 
+interface-CameraDialog-cameraFellBack = Aparat użyty ostatnio nie jest podłączony, więc używany jest aparat domyślny systemu.
 interface-CameraDialog-cameraReady = Aparat gotowy.
 
 interface-CameraDialog-cameraView = Podgląd aparatu
@@ -717,6 +718,10 @@ library-noMatch-help = Proszę spróbować innego wyszukiwania.
 library-noMatch-title = Brak pasujących dokumentów
 
 library-rename = Zmień nazwę
+
+library-filter-allClinics = Wszystkie kliniki
+
+library-filter-clinicLabel = Klinika
 
 library-search-cleared = Wyszukiwanie wyczyszczone. Foldery w tej lokalizacji: { $folders }. Dokumenty: { $documents }.
 
@@ -1897,6 +1902,8 @@ library-source-clinic = Z { $clinic }
 
 library-source-manualImport = Import ręczny
 
+library-status-keyRevoked = Klucz podpisu unieważniony przez klinikę
+
 library-status-unverified = Nie zweryfikowano
 
 library-status-verified = Zweryfikowano
@@ -2683,8 +2690,7 @@ interface-VideoViewer-player = Odtwarzacz filmu: { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = Nie można odtworzyć tego filmu.
 interface-VideoViewer-controls = Sterowanie odtwarzaczem
 interface-VideoViewer-playPause = Odtwórz/Wstrzymaj (k)
-interface-VideoViewer-back = Cofnij o { $seconds } s (←)
-interface-VideoViewer-forward = Do przodu o { $seconds } s (→)
+interface-VideoViewer-arrowKeys = Klawisze ← i → przewijają o { $seconds } s
 interface-VideoViewer-backBig = Cofnij o { $seconds } s (j)
 interface-VideoViewer-forwardBig = Do przodu o { $seconds } s (l)
 interface-VideoViewer-volumeUp = Głośniej (↑)

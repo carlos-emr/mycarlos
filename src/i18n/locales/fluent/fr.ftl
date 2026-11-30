@@ -115,6 +115,7 @@ frame-window-label = Coffre-fort privé myCarlos
 
 interface-camera-denied = myCarlos ne peut pas utiliser l’appareil photo. { $help } Choisissez ensuite Réessayer.
 
+interface-CameraDialog-cameraFellBack = L’appareil photo utilisé la dernière fois n’est pas branché ; celui par défaut du système est utilisé.
 interface-CameraDialog-cameraReady = Appareil photo prêt.
 
 interface-CameraDialog-cameraView = Vue de l’appareil photo
@@ -698,6 +699,10 @@ library-noMatch-help = Essayez une autre recherche.
 library-noMatch-title = Aucun document correspondant
 
 library-rename = Renommer
+
+library-filter-allClinics = Toutes les cliniques
+
+library-filter-clinicLabel = Clinique
 
 library-search-cleared = Recherche effacée. Dossiers à cet emplacement : { $folders }. Documents : { $documents }.
 
@@ -1858,6 +1863,8 @@ library-source-clinic = De { $clinic }
 
 library-source-manualImport = Importation manuelle
 
+library-status-keyRevoked = Clé de signature révoquée par la clinique
+
 library-status-unverified = Non vérifié
 
 library-status-verified = Vérifié
@@ -2602,8 +2609,7 @@ interface-VideoViewer-player = Lecteur vidéo : { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = Cette vidéo n’a pas pu être lue.
 interface-VideoViewer-controls = Commandes du lecteur
 interface-VideoViewer-playPause = Lecture/Pause (k)
-interface-VideoViewer-back = Reculer de { $seconds } s (←)
-interface-VideoViewer-forward = Avancer de { $seconds } s (→)
+interface-VideoViewer-arrowKeys = Les touches ← et → se déplacent de { $seconds } s
 interface-VideoViewer-backBig = Reculer de { $seconds } s (j)
 interface-VideoViewer-forwardBig = Avancer de { $seconds } s (l)
 interface-VideoViewer-volumeUp = Augmenter le volume (↑)

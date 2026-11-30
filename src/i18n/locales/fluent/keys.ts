@@ -55,6 +55,7 @@ export const MESSAGE_KEYS = [
   "frame.state.opening",
   "frame.state.settingUp",
   "frame.window.label",
+  "interface.CameraDialog.cameraFellBack",
   "interface.CameraDialog.cameraReady",
   "interface.CameraDialog.cameraView",
   "interface.CameraDialog.myCarlosUsesTheCameraToSavePhotos",
@@ -304,6 +305,8 @@ export const MESSAGE_KEYS = [
   "library.noMatch.help",
   "library.noMatch.title",
   "library.rename",
+  "library.filter.allClinics",
+  "library.filter.clinicLabel",
   "library.search.cleared",
   "library.search.results",
   "library.select",
@@ -817,6 +820,7 @@ export const MESSAGE_KEYS = [
   "portal.unlockRefused",
   "library.source.clinic",
   "library.source.manualImport",
+  "library.status.keyRevoked",
   "library.status.unverified",
   "library.status.verified",
   "portal.approvedByCode",
@@ -1203,8 +1207,7 @@ export const MESSAGE_KEYS = [
   "interface.VideoViewer.thisVideoCouldNotBePlayed",
   "interface.VideoViewer.controls",
   "interface.VideoViewer.playPause",
-  "interface.VideoViewer.back",
-  "interface.VideoViewer.forward",
+  "interface.VideoViewer.arrowKeys",
   "interface.VideoViewer.backBig",
   "interface.VideoViewer.forwardBig",
   "interface.VideoViewer.volumeUp",
@@ -1490,6 +1493,8 @@ const FLUENT_IDS_BY_KEY = {
   "frame.state.opening": "frame-state-opening",
   "frame.state.settingUp": "frame-state-settingUp",
   "frame.window.label": "frame-window-label",
+  "interface.CameraDialog.cameraFellBack":
+    "interface-CameraDialog-cameraFellBack",
   "interface.CameraDialog.cameraReady": "interface-CameraDialog-cameraReady",
   "interface.CameraDialog.cameraView": "interface-CameraDialog-cameraView",
   "interface.CameraDialog.myCarlosUsesTheCameraToSavePhotos":
@@ -1843,6 +1848,8 @@ const FLUENT_IDS_BY_KEY = {
   "library.noMatch.help": "library-noMatch-help",
   "library.noMatch.title": "library-noMatch-title",
   "library.rename": "library-rename",
+  "library.filter.allClinics": "library-filter-allClinics",
+  "library.filter.clinicLabel": "library-filter-clinicLabel",
   "library.search.cleared": "library-search-cleared",
   "library.search.results": "library-search-results",
   "library.select": "library-select",
@@ -2387,6 +2394,7 @@ const FLUENT_IDS_BY_KEY = {
   "portal.unlockRefused": "portal-unlockRefused",
   "library.source.clinic": "library-source-clinic",
   "library.source.manualImport": "library-source-manualImport",
+  "library.status.keyRevoked": "library-status-keyRevoked",
   "library.status.unverified": "library-status-unverified",
   "library.status.verified": "library-status-verified",
   "portal.approvedByCode": "portal-approvedByCode",
@@ -2898,8 +2906,7 @@ const FLUENT_IDS_BY_KEY = {
     "interface-VideoViewer-thisVideoCouldNotBePlayed",
   "interface.VideoViewer.controls": "interface-VideoViewer-controls",
   "interface.VideoViewer.playPause": "interface-VideoViewer-playPause",
-  "interface.VideoViewer.back": "interface-VideoViewer-back",
-  "interface.VideoViewer.forward": "interface-VideoViewer-forward",
+  "interface.VideoViewer.arrowKeys": "interface-VideoViewer-arrowKeys",
   "interface.VideoViewer.backBig": "interface-VideoViewer-backBig",
   "interface.VideoViewer.forwardBig": "interface-VideoViewer-forwardBig",
   "interface.VideoViewer.volumeUp": "interface-VideoViewer-volumeUp",
@@ -3216,6 +3223,7 @@ export interface MessageArgsByKey {
   "frame.state.opening": undefined;
   "frame.state.settingUp": undefined;
   "frame.window.label": undefined;
+  "interface.CameraDialog.cameraFellBack": undefined;
   "interface.CameraDialog.cameraReady": undefined;
   "interface.CameraDialog.cameraView": undefined;
   "interface.CameraDialog.myCarlosUsesTheCameraToSavePhotos": undefined;
@@ -3505,6 +3513,8 @@ export interface MessageArgsByKey {
   "library.noMatch.help": undefined;
   "library.noMatch.title": undefined;
   "library.rename": undefined;
+  "library.filter.allClinics": undefined;
+  "library.filter.clinicLabel": undefined;
   "library.search.cleared": {
     documents: FluentArgument;
     folders: FluentArgument;
@@ -4054,6 +4064,7 @@ export interface MessageArgsByKey {
   "portal.unlockRefused": { count: FluentArgument };
   "library.source.clinic": { clinic: FluentArgument };
   "library.source.manualImport": undefined;
+  "library.status.keyRevoked": undefined;
   "library.status.unverified": undefined;
   "library.status.verified": undefined;
   "portal.approvedByCode": undefined;
@@ -4478,8 +4489,7 @@ export interface MessageArgsByKey {
   "interface.VideoViewer.thisVideoCouldNotBePlayed": undefined;
   "interface.VideoViewer.controls": undefined;
   "interface.VideoViewer.playPause": undefined;
-  "interface.VideoViewer.back": { seconds: FluentArgument };
-  "interface.VideoViewer.forward": { seconds: FluentArgument };
+  "interface.VideoViewer.arrowKeys": { seconds: FluentArgument };
   "interface.VideoViewer.backBig": { seconds: FluentArgument };
   "interface.VideoViewer.forwardBig": { seconds: FluentArgument };
   "interface.VideoViewer.volumeUp": undefined;
