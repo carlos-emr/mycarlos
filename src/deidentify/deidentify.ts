@@ -2833,12 +2833,39 @@ const RULES: Rule[] = [
     pattern:
       /(?<![\d+])\+(?:[2-9]\d{0,2})[ .-]?\(?\d{1,3}\)?(?:[ .-]?\d{2,4}){2,4}(?!\d)|(?<![\d(])\(\d{2}\)[ ]?9?\d{4}-?\d{4}(?!\d)/g,
   },
+  // A North American number with other joins or a prefix: "+14165550142" (no space after the 1),
+  // "001 416 555 0142" and "011 1 416 555 0142" (the international call prefixes), a slash after
+  // the area code ("416/555-0142") and spaces around both hyphens ("416 - 555 - 0142").
+  {
+    kind: "phone",
+    pattern:
+      /(?<![\d+])(?:\+1|(?:00|011)[ .-]?1)[ .-]?\(?[2-9]\d{2}\)?[ .-]?\d{3}[ .-]?\d{4}(?!\d)(?:[ \t]*(?:ext\.?|x)[ \t]*\d{1,5}\b)?|(?<![\d/])\d{3}\/\d{3}-\d{4}(?!\d)|(?<![\d-])\d{3} - \d{3} - \d{4}(?!\d)/gi,
+  },
   // Telephone fields also identify local seven-digit numbers.
   // A field value may begin on the next line, but never across an empty line.
   {
     kind: "phone",
     pattern:
-      /(?<![\p{L}\p{N}])(?:Phone|Téléphone|Telephone|Tél|Fax|Teléfono|Telefono|Telefone|Telefon|Tel|Tfno|Móvil|Movil|Celular|Cel|kom|tel\. kom)\.?[ \t]*[:#]?[ \t]*(?:\r?\n[ \t]*)?(\+?[\d(][\d ().-]{5,16}\d)(?![\p{L}\p{N}/-])/giu,
+      /(?<![\p{L}\p{N}])(?:Phone|Téléphone|Telephone|Tél|Fax|Teléfono|Telefono|Telefone|Telefon|Tel|Tfno|Móvil|Movil|Celular|Cel|kom|tel\. kom)\.?(?:[ \t]+(?:number|no\.?|num\.?|#))?[ \t]*[:#]?[ \t]*(?:\r?\n[ \t]*)?(\+?[\d(][\d ().-]{5,16}\d(?:[ \t]*(?:ext\.?|x)[ \t]*\d{1,5}\b)?)(?![\p{L}\p{N}/-])/giu,
+    group: 1,
+    skipDates: true,
+  },
+  // Plain words that are only sometimes a telephone label (Work, Home, Cell, Mobile, Call, Pager)
+  // are read only before a real North American number: seven digits, or ten with an area code.
+  // Not "Work: 2015-2020", "Work: 1500-1800 hrs", "Home 2020-2023" or "Mobile 1200-1500 steps".
+  {
+    kind: "phone",
+    pattern:
+      /(?<![\p{L}\p{N}])(?:Pager|Beeper|Work|Home|Office|Cell(?:phone)?|Mobile|Call(?:[ \t]+at)?|Reach[ \t]+(?:her|him|them)[ \t]+at|\((?:H|W|C)\))\.?(?:[ \t]+(?:number|no\.?|num\.?|#))?[ \t]*[:#]?[ \t]*((?:(?:\+?1[ .-]?)?(?:\(\d{3}\)[ ]?|\d{3}[ .-]?)\d{3}[ .-]?\d{4}|\d{3}[ .-]?\d{4})(?:[ \t]*(?:ext\.?|x)[ \t]*\d{1,5}\b)?)(?![\p{L}\p{N}/-])/giu,
+    group: 1,
+    skipDates: true,
+  },
+  // "Ph: 555-0142", "Ph. 555-0142", "Ph # 555-0142", with the same real shape. Capitals as
+  // written, and a colon, a full stop or "#": "pH 7.35-7.45" is a blood gas.
+  {
+    kind: "phone",
+    pattern:
+      /(?<![\p{L}\p{N}])Ph(?:[ \t]*[:#.]|\.)[ \t]*((?:(?:\+?1[ .-]?)?(?:\(\d{3}\)[ ]?|\d{3}[ .-]?)\d{3}[ .-]?\d{4}|\d{3}[ .-]?\d{4})(?:[ \t]*(?:ext\.?|x)[ \t]*\d{1,5}\b)?)(?![\p{L}\p{N}/-])/gu,
     group: 1,
     skipDates: true,
   },
@@ -2883,7 +2910,7 @@ const RULES: Rule[] = [
   {
     kind: "sin",
     pattern:
-      /(?<![\d-])(?<!\d\.)(?<!\+\d{1,3}[ .-]?)(?<!(?:[Tt]el(?:éfono|efono|efone|efon)?|[Tt]fno|[Mm][óo]vil|[Cc]elular|[Cc]el|[Kk]om|[Pp]hone|[Cc]ell)\.?[ \t]*[:#]?[ \t]*)\d{3}([ .-])\d{3}\1\d{3}(?![\d-])(?!\.\d)(?![ \t]*(?:\/|[x×][ \t]*10))/gu,
+      /(?<![\d-])(?<!\d\.)(?<!\+\d{1,3}[ .-]?)(?<!(?:[Tt]el(?:éfono|efono|efone|efon)?|[Tt]fno|[Mm][óo]vil|[Cc]elular|[Cc]el|[Kk]om|[Pp]hone|[Cc]ell)\.?[ \t]*[:#]?[ \t]*)(?!(?:001|011)[ .-]\d{3}[ .-]\d{3}[ .-]\d{4}(?!\d))\d{3}([ .-])\d{3}\1\d{3}(?![\d-])(?!\.\d)(?![ \t]*(?:\/|[x×][ \t]*10))/gu,
   },
   // A web address: with its scheme or "www.", or a bare domain with a common
   // ending, and whatever follows it.
@@ -2898,6 +2925,49 @@ const RULES: Rule[] = [
     kind: "age",
     pattern:
       /\b(?:(?:9\d|1[01]\d)[ -](?:years?|yrs?|y)[ -]?old|(?:9\d|1[01]\d)[ \t]?(?:y\.?o\.?|yo|y\/o)|(?:aged?|edad|idade|wiek)[ \t]*:?[ \t]*(?:9\d|1[01]\d)|(?:âgée?[ \t]+de[ \t]+)?(?:9\d|1[01]\d)[ \t]+(?:ans|años|anos|lat|lata))(?![\p{L}\d])/giu,
+  },
+  // The same age with no "old": "92 years", "91 yrs", "92 yr.", "91y", "92-yo", "92yoF", "91.5
+  // years", "91 years of age". Not a span of years that is over ("100 years ago", "100 years of
+  // history").
+  {
+    kind: "age",
+    pattern:
+      /(?<![\p{L}\d.,/-])(?<!(?:past|last|next|within|following|previous|coming)[ \t]+)(?:9\d|1[01]\d)(?:\.\d)?[ \t-]?(?:(?:years?|yrs?)\b\.?(?![ \t]*(?:ago|later|before|after|from|since|prior|earlier|ahead|hence|of(?![ \t]+age))\b)|y[-.]?o\.?[ \t]?[FM]\b|y[-.]?o\b|y(?![\p{L}]))/giu,
+  },
+  // An age after a word that gives it: "she is 93", "he's 93", "turning 91", "at the age of 91",
+  // "in her 92nd year" is not read. A pulse or a weight after "she is" is not an age.
+  {
+    kind: "age",
+    pattern:
+      /(?<=(?<![\p{L}])(?:(?:she|he)(?:['’]s|[ \t]+(?:is|was|turned|turns|will[ \t]+be))|turn(?:s|ed|ing)|(?:the[ \t]+)?age[ \t]+of|at[ \t]+age|in[ \t]+(?:her|his|their))[ \t]+)(?:9\d|1[01]\d)(?![\p{L}\d%/-]|\.\d|[ \t]*(?:%|mg|mcg|ml|mmhg|bpm|kg|lbs?|pounds?|kilograms?|kilos?|grams?|cm|mm|units?|degrees?|days?|weeks?|months?|hours?|minutes?|mins?|seconds?|°|\/))/giu,
+  },
+  // "91st birthday", "93rd birthday".
+  {
+    kind: "age",
+    pattern:
+      /(?<![\p{L}\d.])(?:9\d|1[01]\d)(?:st|nd|rd|th)(?=[ \t]+birthday)/giu,
+  },
+  // Age and sex in one: "91F", "A 92 M", "(93F)", "Age/Sex: 91/F", "91/F", "F/91". The letter
+  // stands for a sex only in capitals, and the number only after a start of line, a bracket or
+  // comma, or "a", "pt", "is", "was", "admitted" (never after a room, bed, ward or a temperature
+  // word: "Room 91F", "Temp 101F", "Temperature is 101F").
+  {
+    kind: "age",
+    pattern:
+      /(?<=(?:^|[(\[,;]|\b(?:[Aa]|[Aa]n|[Pp]t|PT|[Pp]atient|PATIENT|is|IS|was|WAS|[Aa]dmitted:?|[Ss]ex:?)[ \t])[ \t]*)(?<!(?:[Tt]emp\w*|TEMP\w*|[Ff]ever|FEVER|[Rr]oom|ROOM|RM|rm|[Bb]ed|BED|[Ww]ard|WARD|[Ff]loor|[Uu]nit|[Ss]uite|[Aa]pt|[Ll]ot|Tmax)[^\n.;]{0,30})(?:9\d|1[01]\d)[ \t]?[FM](?![\p{L}\d°%/-]|\.\d)|(?<![\p{L}\d/.-])(?:9\d|1[01]\d)[ \t]?\/[ \t]?[FM](?![\p{L}\d])|(?<![\p{L}\d/])[FM][ \t]?\/[ \t]?(?:9\d|1[01]\d)(?![\p{L}\d%/.-])/gmu,
+  },
+  // An age beside a word for the sex: "92 and female", "92, female", "Female, 92".
+  {
+    kind: "age",
+    pattern:
+      /(?<![\p{L}\d.,/-])(?:9\d|1[01]\d)(?=(?:,|[ \t]+and)?[ \t]+(?:female|male|woman|man|lady|gentleman)(?![\p{L}]))|(?<=(?<![\p{L}])(?:female|male|woman|man)[ \t]*,?[ \t]+)(?:9\d|1[01]\d)(?![\p{L}\d%/-]|\.\d|[ \t]*(?:%|mg|mcg|ml|mmhg|bpm|kg|lbs?|cm|mm|units?|days?|weeks?|months?|hours?|min|\/))/giu,
+  },
+  // An age in words: "ninety-one years old", "Ninety three year old", "One hundred and two years
+  // old", and after "age", "aged", "she is": "Age: ninety-one", "He is ninety-three".
+  {
+    kind: "age",
+    pattern:
+      /(?<![\p{L}-])(?:ninety(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?|one[ -]hundred(?:[ -](?:and[ -])?(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen))?)(?=[ -]years?(?:[ -]old|[ \t]+of[ \t]+age)|[ -]yrs?[ -]old|[ \t]*y\/?o\b)|(?<=(?<![\p{L}])(?:age[ \t]*:?|aged|age[ \t]+of|(?:she|he)(?:['’]s|[ \t]+(?:is|was))|turn(?:s|ed|ing))[ \t]+)(?:ninety(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?|one[ -]hundred(?:[ -](?:and[ -])?(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen))?)(?![\p{L}-])(?![ \t]+(?:percent|per|mg|mcg|ml|mmhg|bpm|kg|units?|degrees?))/giu,
   },
   {
     kind: "postalCode",
@@ -4853,7 +4923,7 @@ function build(
     const words = original.toLowerCase().split(/\s+/);
     // An age of 90 or over: one number per age, so that two ages in one
     // document come back as their own.
-    const age = kind === "age" ? /\d+/.exec(original)?.[0] : undefined;
+    const age = kind === "age" ? /\d+(?:\.\d)?/.exec(original)?.[0] : undefined;
     const identity = `${kind}:${
       age ??
       finding.person ??
