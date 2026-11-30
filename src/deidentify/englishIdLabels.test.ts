@@ -125,6 +125,11 @@ describe("record numbers after the labels hospitals use", () => {
   );
 
   it.each([
+    "PID 2020 2021 cases.",
+    "Medical rec 2020 2021 review.",
+    "MR# 2019 and 2020 audits.",
+    "Admission no. 2022 2023 trend.",
+    "Referral # 2020 2021 totals.",
     "FIN 1234567 mg",
     "PID 123456 g",
     "Hosp # 123456 mL",
