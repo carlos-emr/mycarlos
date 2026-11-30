@@ -874,6 +874,12 @@ struct Manifest {
     /// manifest and so in every backup. Format 17. Never given to the page (cloud_keys.rs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     cloud_ai_keys: Vec<StoredCloudKey>,
+    /// Whether the patient turned cloud AI on for this vault (#72). Off by default, remembered
+    /// across locks and unlocks, and encrypted with the rest of the manifest: it is this vault's,
+    /// never a device setting, so another vault on the same device does not inherit it. Format 17.
+    /// Every send still asks for its own native confirmation.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    cloud_ai_consent: bool,
 }
 
 impl Manifest {
@@ -1871,6 +1877,7 @@ impl VaultStore {
                 remote_notices: Default::default(),
                 refused_deliveries: Vec::new(),
                 cloud_ai_keys: Vec::new(),
+                cloud_ai_consent: false,
             };
             // The history's first entry (#71), in the stage like the rest. A
             // vault made after this run set one aside names where it went.
@@ -4959,7 +4966,10 @@ impl VaultStore {
             // whether or not it can be recorded.
             let entry = HistoryEntry::new(HistoryEvent::SetAside, crate::now_ms())
                 .with_place(&set_aside_name(&target));
-            record_in_session(&self.root, unlocked, vec![entry]);
+            // The set-aside copy no longer allows cloud AI: opening it again starts with it off.
+            record_in_session_with(&self.root, unlocked, vec![entry], |manifest| {
+                manifest.cloud_ai_consent = false;
+            });
         }
         // A recording in progress is parked in the vault being set aside, and its
         // keys dropped, before the session goes: it must not write into a vault
@@ -6217,7 +6227,9 @@ fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<()
     }
     // The patient's own cloud AI keys (#72): format 17, a bounded number, each well formed, no
     // key twice.
-    if manifest.format_version < MANIFEST_FORMAT_CLOUD_KEYS && !manifest.cloud_ai_keys.is_empty() {
+    if manifest.format_version < MANIFEST_FORMAT_CLOUD_KEYS
+        && (!manifest.cloud_ai_keys.is_empty() || manifest.cloud_ai_consent)
+    {
         return Err(VaultError::Corrupt);
     }
     if manifest.cloud_ai_keys.len() > cloud_keys::MAX_CLOUD_KEYS
@@ -8072,10 +8084,21 @@ fn record_in_session(
     unlocked: &mut UnlockedVault,
     entries: Vec<HistoryEntry>,
 ) -> bool {
+    record_in_session_with(root, unlocked, entries, |_| {})
+}
+
+/// As `record_in_session`, with a change to the manifest committed in the same write.
+fn record_in_session_with(
+    root: &Path,
+    unlocked: &mut UnlockedVault,
+    entries: Vec<HistoryEntry>,
+    change: impl FnOnce(&mut Manifest),
+) -> bool {
     if unlocked.recovery.is_some() {
         return false;
     }
-    let next = unlocked.manifest.clone();
+    let mut next = unlocked.manifest.clone();
+    change(&mut next);
     match commit_with_history(
         root,
         &unlocked.master_key,
@@ -11747,6 +11770,7 @@ mod tests {
             remote_notices: Default::default(),
             refused_deliveries: Vec::new(),
             cloud_ai_keys: Vec::new(),
+            cloud_ai_consent: false,
         };
         (vault_id, manifest)
     }
@@ -17480,6 +17504,7 @@ mod tests {
             remote_notices: Default::default(),
             refused_deliveries: Vec::new(),
             cloud_ai_keys: Vec::new(),
+            cloud_ai_consent: false,
         }
     }
 

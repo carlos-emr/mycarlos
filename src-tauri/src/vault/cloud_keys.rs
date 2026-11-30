@@ -246,9 +246,33 @@ impl VaultStore {
                 .position(|stored| stored.id == id)
                 .ok_or(VaultError::NotFound)?;
             let removed = manifest.cloud_ai_keys.remove(at);
+            // Removing the last key turns cloud AI off, in the same write.
+            if manifest.cloud_ai_keys.is_empty() {
+                manifest.cloud_ai_consent = false;
+            }
             let mut entry = HistoryEntry::new(HistoryEvent::CloudKeyRemoved, now_ms);
             entry.how = Some(removed.provider.clone());
             entries.push(entry);
+            Ok(())
+        })
+    }
+
+    /// Whether the patient turned cloud AI on for THIS vault. Off by default; it stays as it was
+    /// across a lock and an unlock. A locked vault says no.
+    pub fn cloud_ai_consent(&self) -> Result<bool, VaultError> {
+        let guard = self.session();
+        let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
+        Ok(unlocked.manifest.cloud_ai_consent)
+    }
+
+    /// Turns cloud AI on or off for this vault, encrypted with the rest of it. Nothing is written
+    /// when it is already so.
+    pub fn set_cloud_ai_consent(&self, on: bool) -> Result<(), VaultError> {
+        if self.cloud_ai_consent()? == on {
+            return Ok(());
+        }
+        self.mutate_recorded(|manifest, _| {
+            manifest.cloud_ai_consent = on;
             Ok(())
         })
     }
@@ -526,5 +550,132 @@ mod tests {
         }
         copy.cloud_ai_keys = many;
         assert!(validate_manifest_structure(&copy, id).is_err());
+    }
+
+    // The patient's consent to cloud AI (Ben decided on 30 Nov 2026: remembered per vault until
+    // turned off; every send still asks for its own native confirmation).
+
+    #[test]
+    fn consent_is_off_by_default_and_a_locked_vault_has_none_to_give() {
+        let (_temp, store) = store();
+        assert!(!store.cloud_ai_consent().unwrap());
+        store.lock();
+        assert!(matches!(store.cloud_ai_consent(), Err(VaultError::Locked)));
+        assert!(matches!(
+            store.set_cloud_ai_consent(true),
+            Err(VaultError::Locked)
+        ));
+    }
+
+    #[test]
+    fn consent_survives_a_lock_and_an_unlock_until_the_switch_turns_it_off() {
+        let (_temp, store) = store();
+        store.set_cloud_ai_consent(true).unwrap();
+        store.lock();
+        store.unlock(PASSWORD).unwrap();
+        assert!(store.cloud_ai_consent().unwrap());
+        // Asking again changes nothing, and the switch ends it for good.
+        store.set_cloud_ai_consent(true).unwrap();
+        store.set_cloud_ai_consent(false).unwrap();
+        assert!(!store.cloud_ai_consent().unwrap());
+        store.lock();
+        store.unlock(PASSWORD).unwrap();
+        assert!(!store.cloud_ai_consent().unwrap());
+    }
+
+    #[test]
+    fn one_vaults_consent_never_applies_to_another() {
+        let (_temp_a, vault_a) = store();
+        let (_temp_b, vault_b) = store();
+        vault_a.set_cloud_ai_consent(true).unwrap();
+        assert!(vault_a.cloud_ai_consent().unwrap());
+        assert!(!vault_b.cloud_ai_consent().unwrap());
+        // Turning B on and A off leaves each as its own switch set it.
+        vault_b.set_cloud_ai_consent(true).unwrap();
+        vault_a.set_cloud_ai_consent(false).unwrap();
+        assert!(!vault_a.cloud_ai_consent().unwrap());
+        assert!(vault_b.cloud_ai_consent().unwrap());
+        vault_b.lock();
+        vault_b.unlock(PASSWORD).unwrap();
+        assert!(vault_b.cloud_ai_consent().unwrap());
+        assert!(!vault_a.cloud_ai_consent().unwrap());
+    }
+
+    #[test]
+    fn removing_the_last_key_turns_consent_off_but_another_key_leaves_it_on() {
+        let (_temp, store) = store();
+        let one = store
+            .cloud_key_add(PROVIDER_ANTHROPIC, "One", FAKE_KEY, 1)
+            .unwrap();
+        let two = store
+            .cloud_key_add(PROVIDER_ANTHROPIC, "Two", OTHER_KEY, 2)
+            .unwrap();
+        store.set_cloud_ai_consent(true).unwrap();
+        store.cloud_key_remove(one.id, 3).unwrap();
+        assert!(store.cloud_ai_consent().unwrap());
+        store.cloud_key_remove(two.id, 4).unwrap();
+        assert!(!store.cloud_ai_consent().unwrap());
+        store.lock();
+        store.unlock(PASSWORD).unwrap();
+        assert!(!store.cloud_ai_consent().unwrap());
+    }
+
+    #[test]
+    fn a_reset_sets_the_vault_aside_with_consent_off_and_the_next_vault_starts_off() {
+        let (temp, store) = store();
+        store.set_cloud_ai_consent(true).unwrap();
+        let root = temp.path().join("vault");
+        store.reset().unwrap();
+        // The vault that replaces it starts with cloud AI off.
+        store
+            .create("harbor-lantern-violet-meadow-582", "Jamie", 2)
+            .unwrap();
+        assert!(!store.cloud_ai_consent().unwrap());
+        store.lock();
+        // The set-aside copy, opened with its own passphrase, no longer allows it either.
+        let aside_dir = root.parent().unwrap().join(SET_ASIDE_DIR);
+        let folders: Vec<PathBuf> = fs::read_dir(aside_dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.is_dir())
+            .collect();
+        assert_eq!(folders.len(), 1);
+        let aside = VaultStore::new(folders[0].clone());
+        aside.unlock(PASSWORD).unwrap();
+        assert!(!aside.cloud_ai_consent().unwrap());
+    }
+
+    #[test]
+    fn consent_is_in_the_encrypted_manifest_only_while_it_is_on_and_needs_the_format() {
+        let (_temp, store) = store();
+        let mut manifest = store.session().as_ref().unwrap().manifest.clone();
+        let id = manifest.vault_id;
+        // Off: the field is not written at all, so an older manifest reads the same.
+        assert!(!serde_json::to_string(&manifest)
+            .unwrap()
+            .contains("cloudAiConsent"));
+        manifest.cloud_ai_consent = true;
+        assert!(serde_json::to_string(&manifest)
+            .unwrap()
+            .contains("cloudAiConsent"));
+        assert!(validate_manifest_structure(&manifest, id).is_ok());
+        // A format that has no field for it refuses it.
+        manifest.format_version = MANIFEST_FORMAT_CLOUD_KEYS - 1;
+        assert!(validate_manifest_structure(&manifest, id).is_err());
+    }
+
+    #[test]
+    fn consent_is_never_in_the_clear_on_disk() {
+        let (temp, store) = store();
+        store.set_cloud_ai_consent(true).unwrap();
+        let mut found = false;
+        for entry in fs::read_dir(temp.path().join("vault")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_file() {
+                found |=
+                    String::from_utf8_lossy(&fs::read(path).unwrap()).contains("cloudAiConsent");
+            }
+        }
+        assert!(!found);
     }
 }
