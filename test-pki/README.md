@@ -11,9 +11,8 @@ root signs proves nothing about who holds the server. That is safe only because 
 - It is bundled **only into debug builds**, in `src/debug/res/raw` with `debug-overrides` (`scripts/configure-android-security.mjs`).
   A release APK or AAB has no such resource, and `npm run check:release-safety` refuses a release build that carries
   or allows it.
-- **Whether a debug build's portal client actually honours that bundled root is unconfirmed** (the platform verifier it uses
-  builds its trust from `AndroidCAStore`, which Android's trust manager factory treats without reading the app's
-  network security config); TESTING.md says what to expect and how to check it on a phone.
+- The portal connection uses the app's network security configuration (#621), so a debug build trusts this root and a
+  release build does not. A build made before #621 does not trust it; TESTING.md says how to tell.
 - The portal address a debug build is pointed at must be a **test portal with FAKE data**. Never put real patient
   data behind a certificate from this root, and never install `ca.pem` as a trusted root on a phone or computer you
   use for anything else.

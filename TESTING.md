@@ -1024,14 +1024,13 @@ Android" above); the root's key is in [`test-pki/`](test-pki/README.md), so you 
 computer's address. **FAKE data only:** a release build has no such root, and nothing real may sit behind a
 certificate from it.
 
-> **Unconfirmed, and probably not working as built (30 Nov 2026).** The portal client's HTTPS layer is
-> `rustls-platform-verifier`, which on Android builds its trust manager from the `AndroidCAStore` key store
-> (`TrustManagerFactory.init(keystore)`). Android's trust manager factory, when it is given a key store, trusts
-> **only that key store** and does not read the app's network security configuration, so `debug-overrides` and the bundled
-> root are likely **not** consulted by the Rust client (the root is also a `cfg(test)` seam on the Rust side, so no
-> shipped build trusts it by itself). The expected result of step 7 is therefore "The portal request could not be
-> completed", until the app has a debug-only trust anchor of its own or the emulator test that would settle this is
-> added. **Confirmed only by an actual phone test.** Step 7b is a workaround that does not depend on this.
+> **Needs #621.** The portal connection uses the app's network security configuration from #621 on (the platform
+> verifier's Android half is built from reviewed source in `src-tauri/vendor/`, and its system trust manager is the
+> platform's default one), which is what lets a debug build trust the FAKE root through `debug-overrides` and a release
+> build trust the system's authorities only. An APK built before #621 does not trust the FAKE root, and step 7 then ends
+> with "The portal request could not be completed". The debug build job passes with #621; the emulator check
+> (`scripts/android-portal-trust-check.mjs`) is what shows the trust behaviour on a device, and a phone test of
+> this section is what confirms it end to end.
 
 You need: the phone and the computer on the **same Wi-Fi or LAN** (some routers isolate wireless devices from each
 other; guest networks usually do), a debug Android build, and a test portal that serves HTTPS.
@@ -1087,22 +1086,14 @@ other; guest networks usually do), a debug Android build, and a test portal that
    does not trust the test root, which is right; do **not** install the root on the phone for this).
 7. **Link.** Open the debug app → **Security** → **Connected clinics**, enter `https://192.168.1.20:8493` and the link
    code, choose **Connect and request approval**. Linked, with the approval pending (there is no CARLOS to approve),
-   is the intended end; see the note at the top about why that may not happen yet.
-   - **7b. Workaround if 7 says "could not be completed" but step 6 worked.** Install the root on the phone as a
-     **user** certificate authority: copy `ca.pem` to the phone as `fake-test-root.crt`, then **Settings → Security
-     (or Security & privacy) → Encryption & credentials → Install a certificate → CA certificate**, accept the
-     warning, pick the file. Android keeps user authorities in `AndroidCAStore`, which the verifier reads; this is what
-     the written policy says a build must NOT trust, so use a phone you can set back, **remove the certificate again**
-     (Settings → Security → Encryption & credentials → User credentials), and do not use the phone for anything real
-     meanwhile. If this works while 7 did not, that confirms the note above and shows that a user-installed authority is
-     trusted by the portal client, which should be reported and fixed.
+   is the intended end. Do not install the root on the phone: a debug build already trusts it.
 
 If it fails: the sentence **"The portal request could not be completed. Check your connection and device clock, then
 try again."** means the phone did not trust the certificate or could not connect. Check, in order: the phone and the
 computer share a network; step 6; the address in the certificate equals the address you typed (`openssl x509 -in
 ~/portal-test-tls/server.pem -noout -ext subjectAltName`); the certificate is not expired (90 days); the phone's date
-is right; and the app is a **debug** build with the root (a release build can never link to this portal). If all of
-that is right, this is the probable cause described at the top: try 7b.
+is right; and the app is a **debug** build with the root (a release build can never link to this portal) made from
+a commit that contains #621 (an older APK does not trust the root).
 `clinic_keys_missing` or `link_code_invalid` come from the portal itself, so the road and the trust are fine.
 
 **iPhone or iPad.** There is no debug-only root on iOS. If the iOS build you installed offers **Connected clinics**,
