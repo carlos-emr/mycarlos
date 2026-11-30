@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import type { FoundVaults } from "../vault";
 
@@ -61,9 +61,15 @@ export function OtherVaults({
     }
   };
   const everyNameGiven = names.every((value) => value.trim().length > 0);
+  // After a sign out the highlighted choice is where the person lands (the passphrase box is not
+  // focused then). React's `autoFocus` only reaches form controls, so it is done here.
+  const choiceRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (highlightChoice) choiceRef.current?.focus();
+  }, [highlightChoice]);
   return (
     <details className="vault-reset other-vaults">
-      <summary data-highlighted={highlightChoice || undefined}>
+      <summary ref={choiceRef} data-highlighted={highlightChoice || undefined}>
         {t("unlock.otherVault.summary")}
       </summary>
       <label>

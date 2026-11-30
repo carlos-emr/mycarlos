@@ -124,6 +124,8 @@ for (const entry of ["library", "security"] as const) {
     const name = page.getByLabel(en("unlock.otherVault.name"), { exact: true });
     await expect(name).toBeHidden();
     await expect(passphraseBox(page)).not.toBeFocused();
+    // Focus lands on the highlighted choice, so a keyboard or screen-reader user starts there.
+    await expect(disclosure(page)).toBeFocused();
     await expect(
       page.getByText("FAKE Letter.pdf", { exact: true }),
     ).toHaveCount(0);
