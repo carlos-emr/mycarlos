@@ -397,6 +397,17 @@ fn date_forms(iso: &str) -> Vec<Vec<char>> {
         forms.push(format!("{y}-{month_word}-{d:02}"));
         forms.push(format!("{y}-{month_word}-{d}"));
     }
+    // A Polish record writes the month in Roman numerals; the vault's own birth date is looked for
+    // in them with or without the "r." after the year (a date of anyone else needs it).
+    const ROMAN: [&str; 12] = [
+        "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii",
+    ];
+    let roman = ROMAN[m - 1];
+    forms.push(format!("{d} {roman} {y}"));
+    forms.push(format!("{d:02} {roman} {y}"));
+    forms.push(format!("{d}.{roman}.{y}"));
+    forms.push(format!("{d:02}.{roman}.{y}"));
+    forms.push(format!("{d}. {roman}. {y}"));
     for month_word in [fr, fr_short] {
         forms.push(format!("{d} {month_word} {y}"));
         forms.push(format!("{d}-{month_word}-{y}"));
@@ -1618,9 +1629,18 @@ mod tests {
             "17 avril 1961",
             "17-avr.-1961",
             "april 17, 1961",
+            // The Roman month of a Polish record, with no "r." needed for the vault's own date.
+            "17 iv 1961",
+            "17.iv.1961",
+            "17. iv. 1961",
         ] {
             assert!(april.iter().any(|form| form == expected), "{expected}");
         }
+        let names: Vec<String> = Vec::new();
+        assert!(!identifier_hits("Ur. 17 IV 1961", &names, &["1961-04-17".to_owned()]).is_empty());
+        assert!(
+            identifier_hits("Give 5 IV 2000 mL.", &names, &["1961-04-17".to_owned()]).is_empty()
+        );
         // Only the first of the month has "1er"; only September has "sept".
         assert!(forms("1961-04-01").iter().any(|f| f == "1er avril 1961"));
         assert!(forms("1961-04-01").iter().any(|f| f == "1er avr. 1961"));

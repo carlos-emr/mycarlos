@@ -4406,7 +4406,11 @@ function find(text: string, options: DeidentifyOptions): Finding[] {
   if (birthDates.size)
     for (const form of DATE_FORMS) {
       if (form.partial) continue;
-      for (const match of text.matchAll(new RegExp(form.pattern, "giu"))) {
+      // The loose pattern where a form has one: a birth date is known whatever follows it, so
+      // "ur. 17 IV 1961" is found though no "r." comes after (any other date needs it).
+      for (const match of text.matchAll(
+        new RegExp(form.readPattern ?? form.pattern, "giu"),
+      )) {
         const read = readDate(match[0], options.dayFirst ?? true);
         if (read.some((iso) => birthDates.has(iso)))
           found.push({
