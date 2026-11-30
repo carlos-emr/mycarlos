@@ -115,6 +115,7 @@ frame-window-label = Coffre-fort privé myCarlos
 
 interface-camera-denied = myCarlos ne peut pas utiliser l’appareil photo. { $help } Choisissez ensuite Réessayer.
 
+interface-CameraDialog-cameraFellBack = L’appareil photo utilisé la dernière fois n’est pas branché ; celui par défaut du système est utilisé.
 interface-CameraDialog-cameraReady = Appareil photo prêt.
 
 interface-CameraDialog-cameraView = Vue de l’appareil photo
@@ -699,6 +700,10 @@ library-noMatch-title = Aucun document correspondant
 
 library-rename = Renommer
 
+library-filter-allClinics = Toutes les cliniques
+
+library-filter-clinicLabel = Clinique
+
 library-search-cleared = Recherche effacée. Dossiers à cet emplacement : { $folders }. Documents : { $documents }.
 
 library-search-results = Résultats de la recherche. Dossiers : { $folders }. Documents : { $documents }.
@@ -1228,14 +1233,6 @@ security-encryption-state = Activé — toujours
 
 security-encryption-title = Chiffrement
 
-security-erase-body = Supprime définitivement tous les documents, profils et dossiers chiffrés. Cette action est irréversible.
-
-security-erase-show = Afficher les commandes d’effacement
-
-security-erase-submit = Effacer tout le coffre-fort
-
-security-erase-title = Effacer tout le coffre-fort
-
 security-lockNow = Verrouiller maintenant
 
 security-oldBackups-deleteOlder = Supprimez les anciennes sauvegardes : les fichiers dont le nom commence par « myCarlos backup », et celles que vous avez renommées, sauf la nouvelle et ses copies. Elles se trouvent là où vous les avez enregistrées : un dossier, une clé USB ou, sur un téléphone, l’application Fichiers ou un espace de stockage en nuage.
@@ -1616,6 +1613,13 @@ portal-approvalReplyInvalid = La réponse du portail de la clinique au sujet de 
 
 portal-approvalStillOpen = Cette demande d’approbation est toujours ouverte sur le portail de la clinique. Attendez qu’elle prenne fin avant d’en créer une nouvelle.
 
+portal-approvalStaffOpen =
+    { $count ->
+    [one] Cette demande reste ouverte encore environ { $count } heure. Le personnel de la clinique peut approuver cet appareil d’ici là, et myCarlos vérifie de nouveau à chaque déverrouillage.
+    [many] Cette demande reste ouverte encore environ { $count } d’heures. Le personnel de la clinique peut approuver cet appareil d’ici là, et myCarlos vérifie de nouveau à chaque déverrouillage.
+    *[other] Cette demande reste ouverte encore environ { $count } heures. Le personnel de la clinique peut approuver cet appareil d’ici là, et myCarlos vérifie de nouveau à chaque déverrouillage.
+    }
+
 portal-approvalTimeLeft =
     { $count ->
     [one] Temps restant pour cette demande : environ { $count } minute.
@@ -1855,6 +1859,8 @@ portal-unlockRefused =
 library-source-clinic = De { $clinic }
 
 library-source-manualImport = Importation manuelle
+
+library-status-keyRevoked = Clé de signature révoquée par la clinique
 
 library-status-unverified = Non vérifié
 
@@ -2108,6 +2114,8 @@ ai-error-storage = Le modèle de l’assistant IA n’a pas pu être lu sur cet 
 ai-summary-pagesMissing = Certaines pages n’ont pas pu être lues en entier ; ce résumé peut donc en omettre des parties.
 
 ai-summary-noSource = Source introuvable
+
+ai-summary-generalPoints = Points généraux (non rattachés à une ligne précise)
 
 ai-summary-englishOnly = Pour l’instant, les résumés sont rédigés en anglais. myCarlos ne vérifie les chiffres et les consignes « quand demander de l’aide » qu’en anglais : vérifiez-les dans le document lui-même.
 
@@ -2569,6 +2577,11 @@ interface-RecordDialog-settingsNote = La vidéo est enregistrée chiffrée. myCa
 interface-RecordDialog-testMicrophone = Tester le microphone
 interface-RecordDialog-stopTestingMicrophone = Arrêter le test
 interface-RecordDialog-microphoneLevel = Niveau du microphone
+interface-RecordDialog-microphoneTestRecording = Enregistrement…
+interface-RecordDialog-microphoneTestPlaying = Lecture…
+interface-RecordDialog-microphoneTestFailed = Le test du microphone n’a pas fonctionné sur cet appareil.
+interface-RecordDialog-microphoneTestLowRate = Ce microphone enregistre à { $khz } kHz, ce qui sonne mince (un casque en mode appel le fait). Un enregistrement sonnera pareil.
+interface-RecordDialog-microphoneTestHeadphones = Faites le test avec un casque ou baissez le volume : le haut-parleur peut se reprendre dans le microphone. Le test reste en mémoire seulement et est effacé à la fin.
 interface-RecordDialog-standard = Standard (720p)
 interface-RecordDialog-high = Élevée (1080p)
 interface-RecordDialog-aboutStandardPerHour = Environ 1,1 Go par heure
@@ -2600,8 +2613,7 @@ interface-VideoViewer-player = Lecteur vidéo : { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = Cette vidéo n’a pas pu être lue.
 interface-VideoViewer-controls = Commandes du lecteur
 interface-VideoViewer-playPause = Lecture/Pause (k)
-interface-VideoViewer-back = Reculer de { $seconds } s (←)
-interface-VideoViewer-forward = Avancer de { $seconds } s (→)
+interface-VideoViewer-arrowKeys = Les touches ← et → se déplacent de { $seconds } s
 interface-VideoViewer-backBig = Reculer de { $seconds } s (j)
 interface-VideoViewer-forwardBig = Avancer de { $seconds } s (l)
 interface-VideoViewer-volumeUp = Augmenter le volume (↑)
@@ -2644,6 +2656,30 @@ restore-leftOut = Cette sauvegarde a été faite sans les vidéos. La restaurer 
 security-backup-sizeCalculating = Calcul de la taille de la sauvegarde…
 interface-hidden-videoLeftOut = Vidéo laissée de côté dans la sauvegarde
 
+backupReminder-label = Rappel de sauvegarde
+
+backupReminder-never = Vous n’avez pas encore fait de sauvegarde myCarlos de ce coffre.
+
+backupReminder-old = Votre dernière sauvegarde myCarlos date du { $date }.
+
+backupReminder-many = { $count ->
+        [one] { $count } document a été ajouté depuis votre dernière sauvegarde myCarlos.
+       *[other] { $count } documents ont été ajoutés depuis votre dernière sauvegarde myCarlos.
+    }
+
+backupReminder-partial = Votre dernière sauvegarde myCarlos a laissé de côté vos vidéos : elle ne contient donc pas tout.
+
+backupReminder-ios = Sur un iPhone ou un iPad, votre coffre ne fait partie ni d’iCloud ni des sauvegardes de l’appareil lui-même. Si vous perdez ou remplacez cet appareil sans sauvegarde myCarlos, vous perdez votre coffre.
+
+backupReminder-android = Sur un téléphone ou une tablette Android, votre coffre ne fait pas partie des sauvegardes de l’appareil lui-même. Si vous perdez ou remplacez cet appareil sans sauvegarde myCarlos, vous perdez votre coffre.
+
+backupReminder-computer = Votre coffre n’est conservé que sur cet ordinateur. Si cet ordinateur est perdu, remplacé ou réinitialisé sans sauvegarde myCarlos, et que vos propres sauvegardes d’ordinateur n’incluent pas le dossier de myCarlos, vous perdez votre coffre.
+
+backupReminder-make = Faire une sauvegarde chiffrée
+
+backupReminder-notNow = Pas maintenant
+
+backupReminder-postponed = Nous vous le rappellerons dans { $days } jours.
 handover-section-title = Transmettre les dossiers d'une personne
 
 handover-section-body = Copiez les documents d'une personne dans un fichier pour un autre appareil, par exemple pour donner à un enfant ses propres dossiers. Le fichier a sa propre clé et ne modifie pas votre coffre. Vous pouvez aussi ajouter une personne à partir d'un fichier que quelqu'un vous a remis.
@@ -2851,6 +2887,12 @@ native-error-49 = Cette session déverrouillée a déjà essayé le maximum de p
 
 native-error-50 = Au moins une personne doit rester dans la bibliothèque : la dernière ne peut pas être masquée. Ajoutez d'abord une autre personne.
 
+native-error-51 = Ce dossier appartient à myCarlos : rien ne peut y être enregistré. Choisissez un dossier en dehors du dossier de myCarlos, par exemple Documents ou le Bureau.
+
+native-error-52 = Le fichier a été écrit, mais il n'a pas pu être vérifié ensuite ; il n'a donc pas été conservé. Rien n'a été modifié. Réessayez et, si le problème persiste, choisissez un autre dossier.
+
+native-error-53 = La phrase secrète contient un saut de ligne ou une tabulation. Supprimez-le (un copier-coller en ajoute souvent un à la fin) et réessayez.
+
 hiddenPeople-title = Personnes masquées
 
 hiddenPeople-body = Les personnes que vous avez masquées sont absentes de la bibliothèque, de la recherche et de l'assistant IA. Rien n'est supprimé : elles restent dans ce coffre et dans vos sauvegardes. Toute personne qui connaît votre phrase secrète peut les rétablir.
@@ -3041,3 +3083,5 @@ interface-AddVideo-tooLarge = Cette vidéo est plus volumineuse que ce que myCar
 interface-AddVideo-damaged = Cette vidéo est endommagée ou tronquée : elle ne peut pas être ajoutée. Copiez-la de nouveau depuis son origine et réessayez.
 
 interface-AddVideo-adding = Ajout de la vidéo…
+
+notification-android-newDocument = Un nouveau document est disponible dans myCarlos.

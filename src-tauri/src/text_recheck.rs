@@ -85,6 +85,8 @@ fn direct_fold(character: char) -> Option<&'static str> {
     Some(match character {
         // Hyphen look-alikes PDFs write in dates and ranges, as in page code.
         '\u{2010}' | '\u{2011}' | '\u{2012}' | '\u{2013}' | '\u{2212}' => "-",
+        // The typographic apostrophes a word processor writes for "'" (as in page code).
+        '\u{2019}' | '\u{2018}' | '\u{02bc}' => "'",
         'ł' | 'Ł' => "l",
         'ø' | 'Ø' => "o",
         'đ' | 'Đ' => "d",
@@ -402,6 +404,22 @@ fn date_forms(iso: &str) -> Vec<Vec<char>> {
         forms.push(format!("{d}-{month_word}-{y}"));
         if d == 1 {
             forms.push(format!("1er {month_word} {y}"));
+        }
+    }
+    // Spanish, Portuguese and Polish month words, as the remover reads them (`MONTHS_OTHER`), with
+    // the "de" and "del" it skips between the day, the month and the year: "17 de abril de 1961",
+    // "17 abril 1961", "17 kwietnia 1961". The patient's own birth date must be refused in every
+    // language the app is shown in.
+    for months in MONTHS_OTHER.iter() {
+        let word = months[m - 1];
+        if word.is_empty() {
+            continue;
+        }
+        forms.push(format!("{d}-{word}-{y}"));
+        for before_month in ["", "de "] {
+            for before_year in ["", "de ", "del "] {
+                forms.push(format!("{d} {before_month}{word} {before_year}{y}"));
+            }
         }
     }
     forms.sort();
@@ -1188,6 +1206,7 @@ mod tests {
             ("ı", "i"),
             ("ħĦ", "h"),
             ("ŧŦ", "t"),
+            ("\u{2019}\u{2018}\u{02bc}", "'"),
             ("аАαΑ", "a"),
             ("еЕҽΕ", "e"),
             ("оОοΟ", "o"),
@@ -1253,6 +1272,25 @@ mod tests {
         assert_eq!(
             found,
             vec!["COTE, Renee", "cоté", "Example Avery", "avery", "example"]
+        );
+    }
+
+    #[test]
+    fn a_name_with_an_apostrophe_is_found_whatever_apostrophe_the_text_or_the_vault_has() {
+        // Straight in the vault, curly (or the modifier letter) in the text, and the reverse.
+        for (vault, text) in [
+            ("Jean O'Brien", "Seen: O\u{2019}Brien."),
+            ("Jean O'Brien", "Seen: O\u{2018}Brien."),
+            ("Jean O'Brien", "Seen: O\u{02bc}Brien."),
+            ("Jean O\u{2019}Brien", "Seen: O'Brien."),
+            ("Jean O\u{2019}Brien", "Seen: O\u{2019}Brien, Jean."),
+        ] {
+            let hits = identifier_hits(text, &[vault.to_owned()], &[]);
+            assert!(!hits.is_empty(), "{vault} in {text}");
+        }
+        // Another surname is no hit.
+        assert!(
+            identifier_hits("Seen: O\u{2019}Neil.", &["Jean O'Brien".to_owned()], &[]).is_empty()
         );
     }
 

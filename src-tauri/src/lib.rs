@@ -22,6 +22,15 @@ macro_rules! redact_debug {
     };
 }
 
+#[cfg(all(target_os = "android", feature = "android-push"))]
+pub mod android_push;
+#[cfg(feature = "android-push")]
+pub mod android_push_owner;
+#[cfg(test)]
+#[path = "../android_push_profile.rs"]
+mod android_push_profile;
+#[cfg(all(feature = "android-push", any(target_os = "android", test)))]
+mod android_push_queue;
 #[cfg(target_os = "macos")]
 mod native_confirmation_macos;
 #[cfg(test)]
@@ -33,6 +42,7 @@ use ui_text_ids::MessageId;
 mod backup_exclusion;
 #[cfg(any(target_os = "linux", windows))]
 mod camera_permission;
+mod data_home;
 mod desktop_background;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod document_collection;
@@ -198,6 +208,15 @@ struct RuntimeInfo {
     architecture: String,
     app_version: String,
     message: String,
+    /// Whether this build has the passphrase speed test (`kdf_benchmark`): only a build with debug
+    /// assertions (development and the evaluation builds, made with `--debug`) has the command, so
+    /// the renderer shows the Security row only when this is true (#579). A release build says false.
+    speed_test: bool,
+    /// True only when a DEBUG build is using `MYCARLOS_TEST_DATA_DIR` (data_home.rs); absent
+    /// otherwise, so a release build never carries the field. A test reads it to prove the override
+    /// took effect before it creates a vault.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    test_data_home: bool,
 }
 
 struct PublicError {
@@ -551,6 +570,22 @@ impl From<VaultError> for PublicText {
                 code: "package_passphrase_tries_used",
                 message_key: "native.error.49",
             },
+            // A save dialog that opened in the folder that holds the vault: choose another folder
+            // (an export, a backup and a recovery kit all say it).
+            VaultError::SaveLocationInsideVault => Self {
+                code: "save_location_inside_vault",
+                message_key: "native.error.51",
+            },
+            // The file was written and could not be read back and checked: not a typing mistake.
+            VaultError::PackageNotVerified => Self {
+                code: "package_not_verified",
+                message_key: "native.error.52",
+            },
+            // A line break or tab inside a typed passphrase (a paste can add one the field hides).
+            VaultError::PassphraseControlCharacter => Self {
+                code: "passphrase_control_character",
+                message_key: "native.error.53",
+            },
             // Security says it beside the person's Hide: someone has to stay in the library.
             VaultError::LastVisibleProfile => Self {
                 code: "last_visible_profile",
@@ -857,6 +892,9 @@ struct BackupWriteRequest {
     pick_id: Uuid,
     #[serde(default)]
     leave_videos_out: bool,
+    /// The patient's own calendar day, `YYYY-MM-DD`, for the backup reminder.
+    #[serde(default)]
+    local_date: Option<String>,
 }
 
 /// The passphrase a backup was made with, or its recovery key: exactly one.
@@ -868,6 +906,10 @@ struct RestoreRequest {
     recovery_key: Option<String>,
     #[serde(default)]
     replace: bool,
+    /// Today on the patient's calendar (`YYYY-MM-DD`): the backup reminder starts from it, as it
+    /// does for a backup saved (a restore counts as one).
+    #[serde(default)]
+    local_date: Option<String>,
 }
 
 impl RestoreRequest {
@@ -2106,6 +2148,8 @@ fn current_runtime_info() -> RuntimeInfo {
         architecture: std::env::consts::ARCH.to_owned(),
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
         message: "Hello from the Tauri Rust boundary".to_owned(),
+        speed_test: cfg!(debug_assertions),
+        test_data_home: data_home::override_in_use(),
     }
 }
 
@@ -3278,6 +3322,8 @@ fn ai_error(error: model_runtime::AiError) -> PublicError {
     }
 }
 
+// Only the debug-assertions `kdf_benchmark` makes one (#579); a release build has no use for it.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SpeedTestReport {
@@ -3376,11 +3422,16 @@ impl From<history::HistoryEntry> for AuditHistoryEntry {
 /// ARGON2_BENCHMARK.md. It uses a made-up passphrase, reads no vault and
 /// changes nothing.
 ///
-/// For testers, in the evaluation builds: to be taken out, with its section
-/// in Security, before a release to patients.
+/// For testers: **only in a build with debug assertions** (development and the evaluation builds,
+/// which are made with `--debug`). A release build neither contains this command nor registers it
+/// (`#[cfg(debug_assertions)]` here and on its entry in the handler list), and the Security row is
+/// hidden when `runtime_info` says `speedTest: false` (#579). The permission that `build.rs` and the
+/// capability file name for it stays in every build: a permission for a command that does not exist
+/// allows nothing. `the_passphrase_speed_test_is_not_in_a_release_build` pins all of this.
 ///
 /// Admission shares the vault's KDF guard, so a speed test cannot overlap
 /// another passphrase operation. Locking remains available throughout.
+#[cfg(debug_assertions)]
 #[tauri::command]
 async fn kdf_benchmark(store: State<'_, StoreHandle>) -> CommandResult<SpeedTestReport> {
     let store = store.pin();
@@ -4466,6 +4517,18 @@ fn file_dialog(app: &tauri::AppHandle) -> tauri_plugin_dialog::FileDialogBuilder
     dialog
 }
 
+/// `file_dialog` for every "Save as": opened in the person's Documents folder, never in the
+/// folder the system last used. That could be the folder that holds the vault, where a save is
+/// refused, and an export that was refused for where it was going looked like a typing mistake
+/// (#360 export error 19). Every save picker goes through here; a source-scan test pins it.
+fn save_dialog(app: &tauri::AppHandle) -> tauri_plugin_dialog::FileDialogBuilder<tauri::Wry> {
+    let dialog = file_dialog(app);
+    match app.path().document_dir() {
+        Ok(folder) => dialog.set_directory(folder),
+        Err(_) => dialog,
+    }
+}
+
 /// Only the button that goes ahead counts as agreement: not the first
 /// button, a closed dialog, or an answer the dialog could not give.
 #[cfg(any(test, not(target_os = "macos")))]
@@ -4583,7 +4646,7 @@ async fn vault_recovery_kit_save(
     let _open = ActivityHold::new(store.idle());
     let dialog = app.clone();
     let destination = tauri::async_runtime::spawn_blocking(move || {
-        file_dialog(&dialog)
+        save_dialog(&dialog)
             .set_file_name(name)
             .blocking_save_file()
     })
@@ -4841,11 +4904,25 @@ async fn vault_backup_pick(
     let name = run_blocking(store.arc(), move |store| store.backup_file_name(&date)).await?;
     let _open = ActivityHold::new(store.idle());
     let destination = tauri::async_runtime::spawn_blocking(move || {
-        file_dialog(&app).set_file_name(name).blocking_save_file()
+        save_dialog(&app).set_file_name(name).blocking_save_file()
     })
     .await
     .map_err(|_| PublicError::from(VaultError::Storage))?;
     Ok(destination.map(|destination| picks.backups.store(session, destination)))
+}
+
+/// "Not now" on the backup reminder: it stays away for 14 days from the patient's own `localDate`
+/// (`YYYY-MM-DD`), or fails, so the page does not promise a pause that was not kept.
+#[tauri::command]
+async fn vault_backup_reminder_snooze(
+    store: State<'_, StoreHandle>,
+    local_date: String,
+) -> CommandResult<()> {
+    let store = store.pin();
+    run_blocking(store.arc(), move |store| {
+        store.snooze_backup_reminder(&local_date)
+    })
+    .await
 }
 
 /// How big a backup would be, and how much of it is video, asked before the
@@ -4874,6 +4951,10 @@ async fn vault_backup_picked(
 ) -> CommandResult<SavedBackup> {
     let store = store.pin();
     let leave_videos_out = request.leave_videos_out;
+    let local_day = request
+        .local_date
+        .as_deref()
+        .and_then(vault::day_of_date_text);
     let store = store.pin();
     let destination = picks
         .backups
@@ -4888,7 +4969,7 @@ async fn vault_backup_picked(
         // Written beside the destination and renamed over it only once
         // complete: a failure leaves nothing there.
         return run_blocking(store.arc(), move |store| {
-            store.backup_atomic_with(&path, now_ms(), leave_videos_out)?;
+            store.backup_atomic_with(&path, now_ms(), leave_videos_out, local_day)?;
             Ok(SavedBackup {
                 name,
                 bytes: std::fs::metadata(&path).ok().map(|metadata| metadata.len()),
@@ -4929,7 +5010,7 @@ async fn vault_backup_picked(
             now_ms(),
             &plan,
         )?;
-        store.record_backup_saved(&place);
+        store.record_backup_saved(&place, leave_videos_out, local_day);
         Ok(())
     })
     .await
@@ -5127,7 +5208,7 @@ async fn vault_profile_export_pick(
     let name = format!("mycarlos-handover-{date}.mycarlosprofile");
     let _open = ActivityHold::new(store.idle());
     let destination = tauri::async_runtime::spawn_blocking(move || {
-        file_dialog(&app).set_file_name(name).blocking_save_file()
+        save_dialog(&app).set_file_name(name).blocking_save_file()
     })
     .await
     .map_err(|_| PublicError::from(VaultError::Storage))?;
@@ -5709,7 +5790,10 @@ async fn vault_restore(
             open_restore_source(&app, source)?,
             request.credential()?,
             &preview,
-        )
+        )?;
+        // The restore itself started the reminder from the UTC day; the patient's own day replaces it.
+        store.restart_backup_reminder(request.local_date.as_deref());
+        Ok(())
     })
     .await
     .map_err(PublicError::of_restore)?;
@@ -7346,7 +7430,7 @@ async fn vault_export_text_pick(
         .text(MessageId::AiHelperExportFileName)?;
     let _open = ActivityHold::new(store.idle());
     let destination = tauri::async_runtime::spawn_blocking(move || {
-        file_dialog(&app)
+        save_dialog(&app)
             .set_file_name(suggested_name)
             .blocking_save_file()
     })
@@ -7594,7 +7678,7 @@ async fn vault_export_pick(
     );
     let _open = ActivityHold::new(store.idle());
     let destination = tauri::async_runtime::spawn_blocking(move || {
-        file_dialog(&app)
+        save_dialog(&app)
             .set_file_name(suggested_name)
             .blocking_save_file()
     })
@@ -8572,6 +8656,8 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_ios_pdf::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_android_trust::init());
+    #[cfg(all(target_os = "android", feature = "android-push"))]
+    let builder = builder.plugin(android_push::init());
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -8660,7 +8746,8 @@ pub fn run() {
             // beside it (Main's is still `vault-home/document-notifications-v1.json`).
             // iOS: the whole data folder stays out of iCloud and computer backups (#422, guideline
             // 5.1.3(ii)). Ben decided the exclusion is kept, so a failure refuses vault work.
-            if let Err(error) = backup_exclusion::configure(app.path().app_local_data_dir()?) {
+            let data_dir = data_home::local_data_dir(&*app)?;
+            if let Err(error) = backup_exclusion::configure(data_dir.clone()) {
                 // Not fatal to start: creating, unlocking and recovering a vault refuse until it
                 // can be set (and try again each time), so no health data is ever written first.
                 #[cfg(debug_assertions)]
@@ -8669,7 +8756,7 @@ pub fn run() {
                 let _ = error;
             }
             let slots = Arc::new(vault_slots::VaultSlots::open(
-                app.path().app_local_data_dir()?,
+                data_dir.clone(),
                 app.config().identifier.clone(),
             ));
             // One worker for the app, ticking whichever vault the screen is on.
@@ -8677,22 +8764,23 @@ pub fn run() {
             slots.start_document_collection()?;
             // Commands ask the handle for "the" vault.
             app.manage(StoreHandle::from_source(slots));
+            #[cfg(all(target_os = "android", feature = "android-push"))]
+            android_push::listen(app.handle())?;
             // Wrong tries at a secret are counted for the DEVICE (#357), in `attempts.json` beside
             // the vault registry and not inside Main's `vault-home`, and read only when needed,
             // not here. The old file is copied over once and left where it was.
-            let data_dir = app.path().app_local_data_dir()?;
             throttle::migrate_counts(&data_dir);
             app.manage(Arc::new(AttemptThrottle::new(Some(throttle::counts_path(
                 &data_dir,
             )))));
             // Notice keys (#230) live beside `vault-home` too, so no vault
             // backup holds them.
-            notice_key::install(&app.path().app_local_data_dir()?);
+            notice_key::install(&data_dir);
             // Models live in `models/` beside `vault-home`, never inside it,
             // so a backup of the vault folder never holds one. A half-copied
             // file from an earlier run is removed now.
             let models = Arc::new(local_model::Store::new(
-                app.path().app_local_data_dir()?.join("models"),
+                data_dir.join("models"),
                 local_model::CATALOG,
             ));
             models.clean_leftovers();
@@ -8753,10 +8841,7 @@ pub fn run() {
             {
                 let background = desktop_background::desktop::install(
                     app,
-                    app.path()
-                        .app_local_data_dir()?
-                        .join("vault-home")
-                        .join("background-v1.json"),
+                    data_dir.join("vault-home").join("background-v1.json"),
                     close_lock(app.handle()),
                 );
                 // Tray notices (#230) need this switch: the poller and the notice keys read it.
@@ -8801,6 +8886,7 @@ pub fn run() {
             ai_model_speed,
             ai_explain,
             ai_cancel,
+            #[cfg(debug_assertions)]
             kdf_benchmark,
             vault_status,
             vault_passphrase_rules,
@@ -8837,6 +8923,7 @@ pub fn run() {
             vault_recover,
             vault_backup_pick,
             vault_backup_size,
+            vault_backup_reminder_snooze,
             vault_left_out_records,
             vault_backup_picked,
             vault_profile_export_prepare,
@@ -9308,6 +9395,68 @@ mod tests {
         assert_eq!(info.architecture, std::env::consts::ARCH);
         assert_eq!(info.app_version, env!("CARGO_PKG_VERSION"));
         assert_eq!(info.message, "Hello from the Tauri Rust boundary");
+        // Whether the speed test is in this build: only a build with debug assertions has it (#579).
+        assert_eq!(info.speed_test, cfg!(debug_assertions));
+        let json = serde_json::to_value(current_runtime_info()).unwrap();
+        assert_eq!(json["speedTest"], serde_json::json!(cfg!(debug_assertions)));
+    }
+
+    /// #579: the passphrase speed test is in development and evaluation builds (made with `--debug`)
+    /// only. A release build must neither contain the command nor register it, and must tell the
+    /// renderer so, so that the Security row is hidden. This reads this file's code (not its tests):
+    /// the command and its entry in the handler list are behind `cfg(debug_assertions)`, nothing else
+    /// names the command, and `runtime_info` reports `speedTest` from the same condition.
+    #[test]
+    fn the_passphrase_speed_test_is_not_in_a_release_build() {
+        let source = include_str!("lib.rs");
+        let production = source.split("\n#[cfg(test)]\nmod tests {").next().unwrap();
+        let code: Vec<&str> = production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect();
+        // The command: the attributes just above its `async fn` include the cfg.
+        let definition = code
+            .iter()
+            .position(|line| line.starts_with("async fn kdf_benchmark("))
+            .expect("kdf_benchmark is defined");
+        let attributes: Vec<&str> = code[..definition]
+            .iter()
+            .rev()
+            .take_while(|line| line.trim_start().starts_with("#["))
+            .copied()
+            .collect();
+        assert!(
+            attributes
+                .iter()
+                .any(|line| line.trim() == "#[cfg(debug_assertions)]"),
+            "kdf_benchmark must be #[cfg(debug_assertions)]: {attributes:?}"
+        );
+        // Its entry in the handler list.
+        let list_start = code
+            .iter()
+            .position(|line| line.contains("tauri::generate_handler!["))
+            .expect("the handler list");
+        let entry = code[list_start..]
+            .iter()
+            .position(|line| line.trim() == "kdf_benchmark,")
+            .expect("kdf_benchmark is registered")
+            + list_start;
+        assert_eq!(
+            code[entry - 1].trim(),
+            "#[cfg(debug_assertions)]",
+            "the handler entry must be behind the same cfg"
+        );
+        // Nothing else names the command (a second registration, a helper that calls it).
+        let mentions = code
+            .iter()
+            .filter(|line| line.contains("kdf_benchmark"))
+            .count();
+        assert_eq!(mentions, 2, "only the definition and its handler entry");
+        // And the renderer is told from the same condition.
+        assert!(
+            production.contains("speed_test: cfg!(debug_assertions),"),
+            "runtime_info reports speedTest from debug assertions"
+        );
     }
     #[test]
     fn a_picked_file_that_is_gone_is_not_a_storage_error() {
@@ -10142,8 +10291,26 @@ mod tests {
             .unwrap()
             .1;
         let root = setup.split_once("));").unwrap().0;
-        assert!(root.contains("app_local_data_dir()"), "{root}");
+        // Through data_home::local_data_dir, the one place that asks Tauri (and lets a debug build's
+        // test home replace it): the roaming folder is named nowhere.
+        assert!(startup.contains("let data_dir = data_home::local_data_dir(&*app)?;"));
+        assert!(root.trim_start().starts_with("data_dir.clone(),"), "{root}");
         assert!(!root.contains("app_data_dir()"), "{root}");
+        let helper = include_str!("data_home.rs");
+        assert!(
+            helper.contains(".app_local_data_dir()"),
+            "data_home must ask for the local folder"
+        );
+        assert!(
+            !helper.contains(".app_data_dir()"),
+            "data_home must not use the roaming folder"
+        );
+        // No other call site goes round the helper.
+        assert_eq!(
+            startup.matches("app_local_data_dir()").count(),
+            0,
+            "every data folder goes through data_home::local_data_dir"
+        );
         // Earlier evaluation builds kept the vault itself at `<data>/vault-v1`,
         // and on macOS and Linux local and roaming data are one directory. A
         // home of that name would hold an old vault's files loose beside the new
@@ -10827,8 +10994,9 @@ mod tests {
     ///   - `.dialog()` is called exactly twice: in the helper, for the file dialog, and in the native
     ///     confirmation, for its message (so `let d = app.dialog(); d.file()` cannot pass);
     ///   - a file dialog builder is never made directly (`FileDialogBuilder::new`);
-    ///   - `file_dialog(&` is called at exactly the eleven sites there are today (a twelfth must be added
-    ///     here on purpose, and a lost one is noticed).
+    ///   - `file_dialog(&` is called at exactly the six open-file sites there are today, and the five
+    ///     "Save as" sites go through `save_dialog(&` (a new one must be added here on purpose, and a
+    ///     lost one is noticed).
     #[test]
     fn every_file_dialog_is_opened_through_the_owned_helper() {
         fn sources(directory: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
@@ -10889,9 +11057,31 @@ mod tests {
         assert_eq!(file_calls, 1, "only the helper builds a file dialog");
         assert_eq!(builders, 0, "a file dialog builder is made directly");
         assert_eq!(
-            sites, 11,
-            "the eleven file dialog sites go through file_dialog"
+            sites, 6,
+            "the six open (not save) file dialog sites go through file_dialog"
         );
+        // Every "Save as" goes through `save_dialog`, which starts it in the person's Documents
+        // folder: not one of them opens in the last-used folder, which may be the vault's own
+        // (#360 export error 19). The five save pickers there are today are counted on both sides,
+        // so a save that skips the helper, or a sixth that is added, is noticed.
+        let (mut saves, mut save_sites) = (0, 0);
+        for file in &files {
+            let code = code(&std::fs::read_to_string(file).unwrap());
+            saves += code.matches(".blocking_save_file()").count();
+            save_sites += code.matches("save_dialog(&").count();
+        }
+        assert_eq!(saves, 5, "the five save pickers");
+        assert_eq!(
+            save_sites, 5,
+            "every save picker is opened through save_dialog"
+        );
+        // The helper keeps its starting folder, and is built on the owned helper.
+        let source = include_str!("lib.rs");
+        let save_helper = source.split("fn save_dialog(").nth(1).unwrap();
+        let save_helper = &save_helper[..save_helper.find("\n}\n").unwrap()];
+        assert!(save_helper.contains("file_dialog(app)"));
+        assert!(save_helper.contains("document_dir()"));
+        assert!(save_helper.contains("set_directory("));
         // The helper keeps its owner.
         let source = include_str!("lib.rs");
         let helper = source.split("fn file_dialog(").nth(1).unwrap();
@@ -15401,6 +15591,35 @@ mod native_localization_tests {
     }
 
     #[test]
+    fn the_save_location_check_and_passphrase_refusals_have_their_own_codes_and_words() {
+        let generic = serde_json::to_value(PublicError::from(VaultError::Invalid)).unwrap();
+        for (error, code, key) in [
+            (
+                VaultError::SaveLocationInsideVault,
+                "save_location_inside_vault",
+                "native.error.51",
+            ),
+            (
+                VaultError::PackageNotVerified,
+                "package_not_verified",
+                "native.error.52",
+            ),
+            (
+                VaultError::PassphraseControlCharacter,
+                "passphrase_control_character",
+                "native.error.53",
+            ),
+        ] {
+            let value = serde_json::to_value(PublicError::from(error)).unwrap();
+            assert_eq!(value["code"], code);
+            assert_eq!(value["messageKey"], key);
+            // Never the generic "Something you typed wasn't accepted" text (error 19).
+            assert_ne!(value["message"], generic["message"], "{code}");
+            assert!(value["message"].as_str().is_some_and(|s| !s.is_empty()));
+        }
+    }
+
+    #[test]
     fn native_localization_preserves_ipc_fields_and_optional_omission_contract() {
         let base = serde_json::to_value(PublicError::from(VaultError::Storage)).unwrap();
         assert_eq!(base["code"], "storage");
@@ -15448,6 +15667,9 @@ mod native_localization_tests {
             VaultError::AiSummaryTooLarge,
             VaultError::WeakPassphrase,
             VaultError::PackagePassphraseTriesUsed,
+            VaultError::SaveLocationInsideVault,
+            VaultError::PackageNotVerified,
+            VaultError::PassphraseControlCharacter,
             VaultError::LastVisibleProfile,
             VaultError::ImportBatchLimit,
             VaultError::NotPdf,

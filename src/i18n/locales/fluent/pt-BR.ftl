@@ -115,6 +115,7 @@ frame-window-label = Cofre privado do myCarlos
 
 interface-camera-denied = O myCarlos não pode usar a câmera. { $help } Depois, escolha Tentar de novo.
 
+interface-CameraDialog-cameraFellBack = A câmera usada por último não está conectada, então a câmera padrão do sistema está em uso.
 interface-CameraDialog-cameraReady = Câmera pronta.
 
 interface-CameraDialog-cameraView = Visão da câmera
@@ -699,6 +700,10 @@ library-noMatch-title = Nenhum documento corresponde
 
 library-rename = Renomear
 
+library-filter-allClinics = Todas as clínicas
+
+library-filter-clinicLabel = Clínica
+
 library-search-cleared = Busca limpa. Pastas neste local: { $folders }. Documentos: { $documents }.
 
 library-search-results = Resultados da busca. Pastas: { $folders }. Documentos: { $documents }.
@@ -1228,14 +1233,6 @@ security-encryption-state = Ativada — sempre
 
 security-encryption-title = Criptografia
 
-security-erase-body = Exclui permanentemente todos os documentos, perfis e pastas criptografados. Isso não pode ser desfeito.
-
-security-erase-show = Mostrar os controles para apagar
-
-security-erase-submit = Apagar todo o cofre
-
-security-erase-title = Apagar todo o cofre
-
 security-lockNow = Bloquear agora
 
 security-oldBackups-deleteOlder = Exclua as cópias de segurança anteriores: os arquivos cujo nome começa com “myCarlos backup” e as que você renomeou, exceto a nova e as cópias dela. Elas estão onde você as salvou: uma pasta, um pen drive ou, no celular, o app Arquivos ou um armazenamento na nuvem.
@@ -1616,6 +1613,13 @@ portal-approvalReplyInvalid = Não foi possível verificar a resposta do portal 
 
 portal-approvalStillOpen = Esta solicitação de aprovação ainda está aberta no portal da clínica. Aguarde até que ela termine antes de iniciar outra.
 
+portal-approvalStaffOpen =
+    { $count ->
+    [one] Esta solicitação continua aberta por mais cerca de { $count } hora. A equipe da clínica pode aprovar este dispositivo até lá, e o myCarlos verifica de novo a cada desbloqueio.
+    [many] Esta solicitação continua aberta por mais cerca de { $count } de horas. A equipe da clínica pode aprovar este dispositivo até lá, e o myCarlos verifica de novo a cada desbloqueio.
+    *[other] Esta solicitação continua aberta por mais cerca de { $count } horas. A equipe da clínica pode aprovar este dispositivo até lá, e o myCarlos verifica de novo a cada desbloqueio.
+    }
+
 portal-approvalTimeLeft =
     { $count ->
     [one] Tempo restante para esta solicitação: cerca de { $count } minuto.
@@ -1855,6 +1859,8 @@ portal-unlockRefused =
 library-source-clinic = De { $clinic }
 
 library-source-manualImport = Importação manual
+
+library-status-keyRevoked = Chave de assinatura revogada pela clínica
 
 library-status-unverified = Não verificado
 
@@ -2108,6 +2114,8 @@ ai-error-storage = Não foi possível ler o modelo do assistente de IA neste dis
 ai-summary-pagesMissing = Algumas páginas não puderam ser lidas por completo, então este resumo pode deixar partes de fora.
 
 ai-summary-noSource = Fonte não encontrada
+
+ai-summary-generalPoints = Pontos gerais (não ligados a uma linha específica)
 
 ai-summary-englishOnly = Por enquanto, os resumos são escritos em inglês. O myCarlos só verifica números e orientações de “quando buscar ajuda” em inglês; confira-os no próprio documento.
 
@@ -2569,6 +2577,11 @@ interface-RecordDialog-settingsNote = O vídeo é salvo criptografado. O myCarlo
 interface-RecordDialog-testMicrophone = Testar o microfone
 interface-RecordDialog-stopTestingMicrophone = Parar o teste
 interface-RecordDialog-microphoneLevel = Nível do microfone
+interface-RecordDialog-microphoneTestRecording = Gravando…
+interface-RecordDialog-microphoneTestPlaying = Reproduzindo…
+interface-RecordDialog-microphoneTestFailed = O teste do microfone não funcionou neste dispositivo.
+interface-RecordDialog-microphoneTestLowRate = Este microfone grava a { $khz } kHz, o que soa abafado (um fone no modo de chamada faz isso). Uma gravação soará igual.
+interface-RecordDialog-microphoneTestHeadphones = Teste com fones de ouvido ou abaixe o volume: o alto-falante pode voltar para o microfone. O teste fica só na memória e é descartado ao terminar.
 interface-RecordDialog-standard = Padrão (720p)
 interface-RecordDialog-high = Alta (1080p)
 interface-RecordDialog-aboutStandardPerHour = Cerca de 1,1 GB por hora
@@ -2600,8 +2613,7 @@ interface-VideoViewer-player = Player de vídeo: { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = Não foi possível reproduzir este vídeo.
 interface-VideoViewer-controls = Controles do player
 interface-VideoViewer-playPause = Reproduzir/Pausar (k)
-interface-VideoViewer-back = Voltar { $seconds } s (←)
-interface-VideoViewer-forward = Avançar { $seconds } s (→)
+interface-VideoViewer-arrowKeys = As teclas ← e → pulam { $seconds } s
 interface-VideoViewer-backBig = Voltar { $seconds } s (j)
 interface-VideoViewer-forwardBig = Avançar { $seconds } s (l)
 interface-VideoViewer-volumeUp = Aumentar o volume (↑)
@@ -2644,6 +2656,30 @@ restore-leftOut = Este backup foi feito sem vídeos. Restaurá-lo traz de volta 
 security-backup-sizeCalculating = Calculando o tamanho do backup…
 interface-hidden-videoLeftOut = Vídeo deixado de fora do backup
 
+backupReminder-label = Lembrete de backup
+
+backupReminder-never = Você ainda não fez um backup do myCarlos deste cofre.
+
+backupReminder-old = Seu último backup do myCarlos foi em { $date }.
+
+backupReminder-many = { $count ->
+        [one] { $count } documento foi adicionado desde o seu último backup do myCarlos.
+       *[other] { $count } documentos foram adicionados desde o seu último backup do myCarlos.
+    }
+
+backupReminder-partial = Seu último backup do myCarlos deixou de fora os seus vídeos, então não contém tudo.
+
+backupReminder-ios = Em um iPhone ou iPad, seu cofre não faz parte do iCloud nem dos backups do próprio dispositivo. Se você perder ou trocar este dispositivo sem um backup do myCarlos, perde o seu cofre.
+
+backupReminder-android = Em um celular ou tablet Android, seu cofre não faz parte dos backups do próprio dispositivo. Se você perder ou trocar este dispositivo sem um backup do myCarlos, perde o seu cofre.
+
+backupReminder-computer = Seu cofre é guardado somente neste computador. Se este computador for perdido, trocado ou redefinido sem um backup do myCarlos, e os seus próprios backups do computador não incluírem a pasta do myCarlos, você perde o seu cofre.
+
+backupReminder-make = Fazer um backup criptografado
+
+backupReminder-notNow = Agora não
+
+backupReminder-postponed = Vamos lembrar você de novo em { $days } dias.
 handover-section-title = Entregar os registros de uma pessoa
 
 handover-section-body = Copie os documentos de uma pessoa para um arquivo para outro dispositivo, por exemplo para dar a uma criança os próprios registros. O arquivo tem sua própria chave e não altera o seu cofre. Você também pode adicionar uma pessoa a partir de um arquivo que alguém lhe entregou.
@@ -2851,6 +2887,12 @@ native-error-49 = Esta sessão desbloqueada já tentou o máximo de frases secre
 
 native-error-50 = Pelo menos uma pessoa precisa ficar na biblioteca, então a última não pode ser ocultada. Adicione outra pessoa primeiro.
 
+native-error-51 = Essa pasta pertence ao myCarlos, então nada pode ser salvo nela. Escolha uma pasta fora da pasta do myCarlos, como Documentos ou a Área de Trabalho.
+
+native-error-52 = O arquivo foi gravado, mas depois não pôde ser verificado, então não foi mantido. Nada foi alterado. Tente novamente e, se continuar acontecendo, escolha outra pasta.
+
+native-error-53 = A frase secreta contém uma quebra de linha ou uma tabulação. Remova-a (ao colar, é comum que uma seja adicionada no final) e tente novamente.
+
 hiddenPeople-title = Pessoas ocultas
 
 hiddenPeople-body = As pessoas que você ocultou ficam fora da biblioteca, da busca e do assistente de IA. Nada é excluído: elas continuam neste cofre e nas suas cópias de segurança. Quem souber a sua frase secreta pode trazê-las de volta.
@@ -3041,3 +3083,5 @@ interface-AddVideo-tooLarge = Este vídeo é maior do que o myCarlos pode adicio
 interface-AddVideo-damaged = Este vídeo está danificado ou cortado, então não pode ser adicionado. Copie-o de novo de onde ele veio e tente outra vez.
 
 interface-AddVideo-adding = Adicionando o vídeo…
+
+notification-android-newDocument = Há um novo documento no myCarlos.
