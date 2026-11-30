@@ -97,6 +97,7 @@ pub enum MessageId {
     AiSummaryButton,
     AiSummaryEnglishOnly,
     AiSummaryFolded,
+    AiSummaryGeneralPoints,
     AiSummaryNoSource,
     AiSummaryNoText,
     AiSummaryPagesMissing,
@@ -464,6 +465,7 @@ pub enum MessageId {
     InterfaceAnonymizePreviewToCheck,
     InterfaceAnonymizePreviewToCheckHelp,
     InterfaceAnonymizePreviewUndo,
+    InterfaceCameraDialogCameraFellBack,
     InterfaceCameraDialogCameraReady,
     InterfaceCameraDialogCameraView,
     InterfaceCameraDialogMyCarlosUsesTheCameraToSavePhotos,
@@ -533,6 +535,11 @@ pub enum MessageId {
     InterfaceRecordDialogLowOnRoomMinutes,
     InterfaceRecordDialogMicrophone,
     InterfaceRecordDialogMicrophoneLevel,
+    InterfaceRecordDialogMicrophoneTestFailed,
+    InterfaceRecordDialogMicrophoneTestHeadphones,
+    InterfaceRecordDialogMicrophoneTestLowRate,
+    InterfaceRecordDialogMicrophoneTestPlaying,
+    InterfaceRecordDialogMicrophoneTestRecording,
     InterfaceRecordDialogNotEnoughRoom,
     InterfaceRecordDialogNothingWasRecorded,
     InterfaceRecordDialogPauseRecording,
@@ -676,11 +683,10 @@ pub enum MessageId {
     InterfaceVideoHelpRestWorks,
     InterfaceVideoHelpSystems,
     InterfaceVideoHelpTitle,
-    InterfaceVideoViewerBack,
+    InterfaceVideoViewerArrowKeys,
     InterfaceVideoViewerBackBig,
     InterfaceVideoViewerControls,
     InterfaceVideoViewerEnd,
-    InterfaceVideoViewerForward,
     InterfaceVideoViewerForwardBig,
     InterfaceVideoViewerMute,
     InterfaceVideoViewerPlayPause,
@@ -901,6 +907,8 @@ pub enum MessageId {
     LibraryEmptyHelp,
     LibraryEmptyTitle,
     LibraryFileSaysChecked,
+    LibraryFilterAllClinics,
+    LibraryFilterClinicLabel,
     LibraryFolderItems,
     LibraryFolderLabel,
     LibraryFolderOpen,
@@ -917,6 +925,7 @@ pub enum MessageId {
     LibrarySelect,
     LibrarySourceClinic,
     LibrarySourceManualImport,
+    LibraryStatusKeyRevoked,
     LibraryStatusUnverified,
     LibraryStatusVerified,
     LockWarningHelp,
@@ -1035,6 +1044,7 @@ pub enum MessageId {
     NoticesStepLaterBackground,
     NoticesStepNotNow,
     NoticesStepTitle,
+    NotificationAndroidNewDocument,
     NotificationsAllow,
     NotificationsAutoAllow,
     NotificationsAutoConsent,
@@ -1539,6 +1549,7 @@ impl MessageId {
         Self::AiSummaryButton,
         Self::AiSummaryEnglishOnly,
         Self::AiSummaryFolded,
+        Self::AiSummaryGeneralPoints,
         Self::AiSummaryNoSource,
         Self::AiSummaryNoText,
         Self::AiSummaryPagesMissing,
@@ -1906,6 +1917,7 @@ impl MessageId {
         Self::InterfaceAnonymizePreviewToCheck,
         Self::InterfaceAnonymizePreviewToCheckHelp,
         Self::InterfaceAnonymizePreviewUndo,
+        Self::InterfaceCameraDialogCameraFellBack,
         Self::InterfaceCameraDialogCameraReady,
         Self::InterfaceCameraDialogCameraView,
         Self::InterfaceCameraDialogMyCarlosUsesTheCameraToSavePhotos,
@@ -1975,6 +1987,11 @@ impl MessageId {
         Self::InterfaceRecordDialogLowOnRoomMinutes,
         Self::InterfaceRecordDialogMicrophone,
         Self::InterfaceRecordDialogMicrophoneLevel,
+        Self::InterfaceRecordDialogMicrophoneTestFailed,
+        Self::InterfaceRecordDialogMicrophoneTestHeadphones,
+        Self::InterfaceRecordDialogMicrophoneTestLowRate,
+        Self::InterfaceRecordDialogMicrophoneTestPlaying,
+        Self::InterfaceRecordDialogMicrophoneTestRecording,
         Self::InterfaceRecordDialogNotEnoughRoom,
         Self::InterfaceRecordDialogNothingWasRecorded,
         Self::InterfaceRecordDialogPauseRecording,
@@ -2118,11 +2135,10 @@ impl MessageId {
         Self::InterfaceVideoHelpRestWorks,
         Self::InterfaceVideoHelpSystems,
         Self::InterfaceVideoHelpTitle,
-        Self::InterfaceVideoViewerBack,
+        Self::InterfaceVideoViewerArrowKeys,
         Self::InterfaceVideoViewerBackBig,
         Self::InterfaceVideoViewerControls,
         Self::InterfaceVideoViewerEnd,
-        Self::InterfaceVideoViewerForward,
         Self::InterfaceVideoViewerForwardBig,
         Self::InterfaceVideoViewerMute,
         Self::InterfaceVideoViewerPlayPause,
@@ -2343,6 +2359,8 @@ impl MessageId {
         Self::LibraryEmptyHelp,
         Self::LibraryEmptyTitle,
         Self::LibraryFileSaysChecked,
+        Self::LibraryFilterAllClinics,
+        Self::LibraryFilterClinicLabel,
         Self::LibraryFolderItems,
         Self::LibraryFolderLabel,
         Self::LibraryFolderOpen,
@@ -2359,6 +2377,7 @@ impl MessageId {
         Self::LibrarySelect,
         Self::LibrarySourceClinic,
         Self::LibrarySourceManualImport,
+        Self::LibraryStatusKeyRevoked,
         Self::LibraryStatusUnverified,
         Self::LibraryStatusVerified,
         Self::LockWarningHelp,
@@ -2477,6 +2496,7 @@ impl MessageId {
         Self::NoticesStepLaterBackground,
         Self::NoticesStepNotNow,
         Self::NoticesStepTitle,
+        Self::NotificationAndroidNewDocument,
         Self::NotificationsAllow,
         Self::NotificationsAutoAllow,
         Self::NotificationsAutoConsent,
@@ -2981,6 +3001,7 @@ impl MessageId {
             Self::AiSummaryButton => "ai-summary-button",
             Self::AiSummaryEnglishOnly => "ai-summary-englishOnly",
             Self::AiSummaryFolded => "ai-summary-folded",
+            Self::AiSummaryGeneralPoints => "ai-summary-generalPoints",
             Self::AiSummaryNoSource => "ai-summary-noSource",
             Self::AiSummaryNoText => "ai-summary-noText",
             Self::AiSummaryPagesMissing => "ai-summary-pagesMissing",
@@ -3456,6 +3477,7 @@ impl MessageId {
             Self::InterfaceAnonymizePreviewToCheck => "interface-AnonymizePreview-toCheck",
             Self::InterfaceAnonymizePreviewToCheckHelp => "interface-AnonymizePreview-toCheckHelp",
             Self::InterfaceAnonymizePreviewUndo => "interface-AnonymizePreview-undo",
+            Self::InterfaceCameraDialogCameraFellBack => "interface-CameraDialog-cameraFellBack",
             Self::InterfaceCameraDialogCameraReady => "interface-CameraDialog-cameraReady",
             Self::InterfaceCameraDialogCameraView => "interface-CameraDialog-cameraView",
             Self::InterfaceCameraDialogMyCarlosUsesTheCameraToSavePhotos => {
@@ -3585,6 +3607,21 @@ impl MessageId {
             }
             Self::InterfaceRecordDialogMicrophone => "interface-RecordDialog-microphone",
             Self::InterfaceRecordDialogMicrophoneLevel => "interface-RecordDialog-microphoneLevel",
+            Self::InterfaceRecordDialogMicrophoneTestFailed => {
+                "interface-RecordDialog-microphoneTestFailed"
+            }
+            Self::InterfaceRecordDialogMicrophoneTestHeadphones => {
+                "interface-RecordDialog-microphoneTestHeadphones"
+            }
+            Self::InterfaceRecordDialogMicrophoneTestLowRate => {
+                "interface-RecordDialog-microphoneTestLowRate"
+            }
+            Self::InterfaceRecordDialogMicrophoneTestPlaying => {
+                "interface-RecordDialog-microphoneTestPlaying"
+            }
+            Self::InterfaceRecordDialogMicrophoneTestRecording => {
+                "interface-RecordDialog-microphoneTestRecording"
+            }
             Self::InterfaceRecordDialogNotEnoughRoom => "interface-RecordDialog-notEnoughRoom",
             Self::InterfaceRecordDialogNothingWasRecorded => {
                 "interface-RecordDialog-nothingWasRecorded"
@@ -3882,11 +3919,10 @@ impl MessageId {
             Self::InterfaceVideoHelpRestWorks => "interface-VideoHelp-restWorks",
             Self::InterfaceVideoHelpSystems => "interface-VideoHelp-systems",
             Self::InterfaceVideoHelpTitle => "interface-VideoHelp-title",
-            Self::InterfaceVideoViewerBack => "interface-VideoViewer-back",
+            Self::InterfaceVideoViewerArrowKeys => "interface-VideoViewer-arrowKeys",
             Self::InterfaceVideoViewerBackBig => "interface-VideoViewer-backBig",
             Self::InterfaceVideoViewerControls => "interface-VideoViewer-controls",
             Self::InterfaceVideoViewerEnd => "interface-VideoViewer-end",
-            Self::InterfaceVideoViewerForward => "interface-VideoViewer-forward",
             Self::InterfaceVideoViewerForwardBig => "interface-VideoViewer-forwardBig",
             Self::InterfaceVideoViewerMute => "interface-VideoViewer-mute",
             Self::InterfaceVideoViewerPlayPause => "interface-VideoViewer-playPause",
@@ -4173,6 +4209,8 @@ impl MessageId {
             Self::LibraryEmptyHelp => "library-empty-help",
             Self::LibraryEmptyTitle => "library-empty-title",
             Self::LibraryFileSaysChecked => "library-fileSaysChecked",
+            Self::LibraryFilterAllClinics => "library-filter-allClinics",
+            Self::LibraryFilterClinicLabel => "library-filter-clinicLabel",
             Self::LibraryFolderItems => "library-folder-items",
             Self::LibraryFolderLabel => "library-folder-label",
             Self::LibraryFolderOpen => "library-folder-open",
@@ -4189,6 +4227,7 @@ impl MessageId {
             Self::LibrarySelect => "library-select",
             Self::LibrarySourceClinic => "library-source-clinic",
             Self::LibrarySourceManualImport => "library-source-manualImport",
+            Self::LibraryStatusKeyRevoked => "library-status-keyRevoked",
             Self::LibraryStatusUnverified => "library-status-unverified",
             Self::LibraryStatusVerified => "library-status-verified",
             Self::LockWarningHelp => "lockWarning-help",
@@ -4307,6 +4346,7 @@ impl MessageId {
             Self::NoticesStepLaterBackground => "noticesStep-laterBackground",
             Self::NoticesStepNotNow => "noticesStep-notNow",
             Self::NoticesStepTitle => "noticesStep-title",
+            Self::NotificationAndroidNewDocument => "notification-android-newDocument",
             Self::NotificationsAllow => "notifications-allow",
             Self::NotificationsAutoAllow => "notifications-autoAllow",
             Self::NotificationsAutoConsent => "notifications-autoConsent",
@@ -4773,6 +4813,9 @@ impl MessageId {
             "frame.state.opening" => Some(Self::FrameStateOpening),
             "frame.state.settingUp" => Some(Self::FrameStateSettingUp),
             "frame.window.label" => Some(Self::FrameWindowLabel),
+            "interface.CameraDialog.cameraFellBack" => {
+                Some(Self::InterfaceCameraDialogCameraFellBack)
+            }
             "interface.CameraDialog.cameraReady" => Some(Self::InterfaceCameraDialogCameraReady),
             "interface.CameraDialog.cameraView" => Some(Self::InterfaceCameraDialogCameraView),
             "interface.CameraDialog.myCarlosUsesTheCameraToSavePhotos" => {
@@ -5230,6 +5273,8 @@ impl MessageId {
             "library.noMatch.help" => Some(Self::LibraryNoMatchHelp),
             "library.noMatch.title" => Some(Self::LibraryNoMatchTitle),
             "library.rename" => Some(Self::LibraryRename),
+            "library.filter.allClinics" => Some(Self::LibraryFilterAllClinics),
+            "library.filter.clinicLabel" => Some(Self::LibraryFilterClinicLabel),
             "library.search.cleared" => Some(Self::LibrarySearchCleared),
             "library.search.results" => Some(Self::LibrarySearchResults),
             "library.select" => Some(Self::LibrarySelect),
@@ -5798,6 +5843,7 @@ impl MessageId {
             "portal.unlockRefused" => Some(Self::PortalUnlockRefused),
             "library.source.clinic" => Some(Self::LibrarySourceClinic),
             "library.source.manualImport" => Some(Self::LibrarySourceManualImport),
+            "library.status.keyRevoked" => Some(Self::LibraryStatusKeyRevoked),
             "library.status.unverified" => Some(Self::LibraryStatusUnverified),
             "library.status.verified" => Some(Self::LibraryStatusVerified),
             "portal.approvedByCode" => Some(Self::PortalApprovedByCode),
@@ -5883,6 +5929,7 @@ impl MessageId {
             "ai.error.storage" => Some(Self::AiErrorStorage),
             "ai.summary.pagesMissing" => Some(Self::AiSummaryPagesMissing),
             "ai.summary.noSource" => Some(Self::AiSummaryNoSource),
+            "ai.summary.generalPoints" => Some(Self::AiSummaryGeneralPoints),
             "ai.summary.englishOnly" => Some(Self::AiSummaryEnglishOnly),
             "ai.summary.progress.before" => Some(Self::AiSummaryProgressBefore),
             "ai.summary.progress.reading" => Some(Self::AiSummaryProgressReading),
@@ -6361,6 +6408,21 @@ impl MessageId {
             "interface.RecordDialog.microphoneLevel" => {
                 Some(Self::InterfaceRecordDialogMicrophoneLevel)
             }
+            "interface.RecordDialog.microphoneTestRecording" => {
+                Some(Self::InterfaceRecordDialogMicrophoneTestRecording)
+            }
+            "interface.RecordDialog.microphoneTestPlaying" => {
+                Some(Self::InterfaceRecordDialogMicrophoneTestPlaying)
+            }
+            "interface.RecordDialog.microphoneTestFailed" => {
+                Some(Self::InterfaceRecordDialogMicrophoneTestFailed)
+            }
+            "interface.RecordDialog.microphoneTestLowRate" => {
+                Some(Self::InterfaceRecordDialogMicrophoneTestLowRate)
+            }
+            "interface.RecordDialog.microphoneTestHeadphones" => {
+                Some(Self::InterfaceRecordDialogMicrophoneTestHeadphones)
+            }
             "interface.RecordDialog.standard" => Some(Self::InterfaceRecordDialogStandard),
             "interface.RecordDialog.high" => Some(Self::InterfaceRecordDialogHigh),
             "interface.RecordDialog.aboutStandardPerHour" => {
@@ -6430,8 +6492,7 @@ impl MessageId {
             }
             "interface.VideoViewer.controls" => Some(Self::InterfaceVideoViewerControls),
             "interface.VideoViewer.playPause" => Some(Self::InterfaceVideoViewerPlayPause),
-            "interface.VideoViewer.back" => Some(Self::InterfaceVideoViewerBack),
-            "interface.VideoViewer.forward" => Some(Self::InterfaceVideoViewerForward),
+            "interface.VideoViewer.arrowKeys" => Some(Self::InterfaceVideoViewerArrowKeys),
             "interface.VideoViewer.backBig" => Some(Self::InterfaceVideoViewerBackBig),
             "interface.VideoViewer.forwardBig" => Some(Self::InterfaceVideoViewerForwardBig),
             "interface.VideoViewer.volumeUp" => Some(Self::InterfaceVideoViewerVolumeUp),
@@ -6700,6 +6761,7 @@ impl MessageId {
             "iphonePush.timedOut" => Some(Self::IphonePushTimedOut),
             "iphonePush.needsAttention" => Some(Self::IphonePushNeedsAttention),
             "iphonePush.error" => Some(Self::IphonePushError),
+            "notification.android.newDocument" => Some(Self::NotificationAndroidNewDocument),
             _ => None,
         }
     }

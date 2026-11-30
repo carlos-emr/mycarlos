@@ -108,6 +108,7 @@ frame-state-settingUp = 正在设置
 
 frame-window-label = myCarlos 个人保险库
 
+interface-CameraDialog-cameraFellBack = 上次使用的相机未连接，因此正在使用系统默认相机。
 interface-CameraDialog-cameraReady = 相机已就绪。
 
 interface-CameraDialog-cameraView = 相机画面
@@ -603,6 +604,10 @@ library-noMatch-help = 请尝试其他搜索内容。
 library-noMatch-title = 找不到符合的记录
 
 library-rename = 重命名
+
+library-filter-allClinics = 所有诊所
+
+library-filter-clinicLabel = 诊所
 
 library-search-cleared = 已清除搜索。此位置的文件夹：{ $folders }。文档：{ $documents }。
 
@@ -1667,6 +1672,8 @@ library-source-clinic = 来自 { $clinic }
 
 library-source-manualImport = 手动导入
 
+library-status-keyRevoked = 诊所已吊销 签名密钥
+
 library-status-unverified = 未验证
 
 library-status-verified = 已验证
@@ -1905,6 +1912,8 @@ ai-error-storage = 无法从此设备读取 AI 助手的模型。请重试。如
 ai-summary-pagesMissing = 部分页面未能完整读取，因此此摘要可能遗漏部分内容。
 
 ai-summary-noSource = 未找到来源
+
+ai-summary-generalPoints = 一般要点（未对应到具体某一行）
 
 ai-summary-englishOnly = 目前摘要以英文撰写。myCarlos 只对英文摘要核对数字和“何时就医”的提示，请在文档本身中核对这些内容。
 
@@ -2311,6 +2320,11 @@ interface-RecordDialog-settingsNote = 视频会加密保存。myCarlos 会在此
 interface-RecordDialog-testMicrophone = 测试麦克风
 interface-RecordDialog-stopTestingMicrophone = 停止测试
 interface-RecordDialog-microphoneLevel = 麦克风音量
+interface-RecordDialog-microphoneTestRecording = 正在录音…
+interface-RecordDialog-microphoneTestPlaying = 正在回放…
+interface-RecordDialog-microphoneTestFailed = 此设备上的麦克风测试未能完成。
+interface-RecordDialog-microphoneTestLowRate = 此麦克风以 { $khz } kHz 录音，声音会偏单薄（通话模式的耳机就是这样）。录制的视频声音也会如此。
+interface-RecordDialog-microphoneTestHeadphones = 请戴耳机测试，或调低音量：扬声器的声音可能会被麦克风再次拾取。测试内容仅保存在内存中，结束后即丢弃。
 interface-RecordDialog-standard = 标准（720p）
 interface-RecordDialog-high = 高（1080p）
 interface-RecordDialog-aboutStandardPerHour = 每小时约 1.1 GB
@@ -2342,8 +2356,7 @@ interface-VideoViewer-player = 视频播放器：{ $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = 无法播放此视频。
 interface-VideoViewer-controls = 播放器控制
 interface-VideoViewer-playPause = 播放/暂停 (k)
-interface-VideoViewer-back = 后退 { $seconds } 秒 (←)
-interface-VideoViewer-forward = 快进 { $seconds } 秒 (→)
+interface-VideoViewer-arrowKeys = ← 和 → 键每次跳转 { $seconds } 秒
 interface-VideoViewer-backBig = 后退 { $seconds } 秒 (j)
 interface-VideoViewer-forwardBig = 快进 { $seconds } 秒 (l)
 interface-VideoViewer-volumeUp = 调大音量 (↑)
@@ -2751,3 +2764,5 @@ interface-AddVideo-tooLarge = 此视频大于 myCarlos 在此设备上可添加�
 interface-AddVideo-damaged = 此视频已损坏或被截断，无法添加。请从来源处重新复制后再试。
 
 interface-AddVideo-adding = 正在添加视频…
+
+notification-android-newDocument = myCarlos 中有一份新文档。

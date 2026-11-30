@@ -115,6 +115,7 @@ frame-window-label = Cofre privado do myCarlos
 
 interface-camera-denied = O myCarlos não pode usar a câmera. { $help } Depois, escolha Tentar de novo.
 
+interface-CameraDialog-cameraFellBack = A câmera usada por último não está conectada, então a câmera padrão do sistema está em uso.
 interface-CameraDialog-cameraReady = Câmera pronta.
 
 interface-CameraDialog-cameraView = Visão da câmera
@@ -698,6 +699,10 @@ library-noMatch-help = Tente outra pesquisa.
 library-noMatch-title = Nenhum documento corresponde
 
 library-rename = Renomear
+
+library-filter-allClinics = Todas as clínicas
+
+library-filter-clinicLabel = Clínica
 
 library-search-cleared = Busca limpa. Pastas neste local: { $folders }. Documentos: { $documents }.
 
@@ -1851,6 +1856,8 @@ library-source-clinic = De { $clinic }
 
 library-source-manualImport = Importação manual
 
+library-status-keyRevoked = Chave de assinatura revogada pela clínica
+
 library-status-unverified = Não verificado
 
 library-status-verified = Verificado
@@ -2103,6 +2110,8 @@ ai-error-storage = Não foi possível ler o modelo do assistente de IA neste dis
 ai-summary-pagesMissing = Algumas páginas não puderam ser lidas por completo, então este resumo pode deixar partes de fora.
 
 ai-summary-noSource = Fonte não encontrada
+
+ai-summary-generalPoints = Pontos gerais (não ligados a uma linha específica)
 
 ai-summary-englishOnly = Por enquanto, os resumos são escritos em inglês. O myCarlos só verifica números e orientações de “quando buscar ajuda” em inglês; confira-os no próprio documento.
 
@@ -2564,6 +2573,11 @@ interface-RecordDialog-settingsNote = O vídeo é salvo criptografado. O myCarlo
 interface-RecordDialog-testMicrophone = Testar o microfone
 interface-RecordDialog-stopTestingMicrophone = Parar o teste
 interface-RecordDialog-microphoneLevel = Nível do microfone
+interface-RecordDialog-microphoneTestRecording = Gravando…
+interface-RecordDialog-microphoneTestPlaying = Reproduzindo…
+interface-RecordDialog-microphoneTestFailed = O teste do microfone não funcionou neste dispositivo.
+interface-RecordDialog-microphoneTestLowRate = Este microfone grava a { $khz } kHz, o que soa abafado (um fone no modo de chamada faz isso). Uma gravação soará igual.
+interface-RecordDialog-microphoneTestHeadphones = Teste com fones de ouvido ou abaixe o volume: o alto-falante pode voltar para o microfone. O teste fica só na memória e é descartado ao terminar.
 interface-RecordDialog-standard = Padrão (720p)
 interface-RecordDialog-high = Alta (1080p)
 interface-RecordDialog-aboutStandardPerHour = Cerca de 1,1 GB por hora
@@ -2595,8 +2609,7 @@ interface-VideoViewer-player = Player de vídeo: { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = Não foi possível reproduzir este vídeo.
 interface-VideoViewer-controls = Controles do player
 interface-VideoViewer-playPause = Reproduzir/Pausar (k)
-interface-VideoViewer-back = Voltar { $seconds } s (←)
-interface-VideoViewer-forward = Avançar { $seconds } s (→)
+interface-VideoViewer-arrowKeys = As teclas ← e → pulam { $seconds } s
 interface-VideoViewer-backBig = Voltar { $seconds } s (j)
 interface-VideoViewer-forwardBig = Avançar { $seconds } s (l)
 interface-VideoViewer-volumeUp = Aumentar o volume (↑)
@@ -3060,3 +3073,5 @@ interface-AddVideo-tooLarge = Este vídeo é maior do que o myCarlos pode adicio
 interface-AddVideo-damaged = Este vídeo está danificado ou cortado, então não pode ser adicionado. Copie-o de novo de onde ele veio e tente outra vez.
 
 interface-AddVideo-adding = Adicionando o vídeo…
+
+notification-android-newDocument = Há um novo documento no myCarlos.

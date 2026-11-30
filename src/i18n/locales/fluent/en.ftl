@@ -114,6 +114,7 @@ frame-window-label = myCarlos private vault
 
 interface-camera-denied = myCarlos can't use the camera. { $help } Then choose Try again.
 
+interface-CameraDialog-cameraFellBack = The camera you used last is not connected, so the system's default camera is in use.
 interface-CameraDialog-cameraReady = Camera ready.
 
 interface-CameraDialog-cameraView = Camera view
@@ -679,6 +680,10 @@ library-noMatch-help = Try another search.
 library-noMatch-title = No matching records
 
 library-rename = Rename
+
+library-filter-allClinics = All clinics
+
+library-filter-clinicLabel = Clinic
 
 library-search-cleared = Search cleared. Folders in this location: { $folders }. Documents: { $documents }.
 
@@ -1815,6 +1820,8 @@ library-source-clinic = From { $clinic }
 
 library-source-manualImport = Manual import
 
+library-status-keyRevoked = Signature key revoked by the clinic
+
 library-status-unverified = Unverified
 
 library-status-verified = Verified
@@ -2065,6 +2072,8 @@ ai-error-storage = The AI helper's model could not be read from this device. Try
 ai-summary-pagesMissing = Some pages could not be read in full, so this summary may leave parts out.
 
 ai-summary-noSource = No source found
+
+ai-summary-generalPoints = General points (not tied to one line)
 
 ai-summary-englishOnly = For now, summaries are written in English. myCarlos checks numbers and “when to get help” rules only in English, so check those in the document itself.
 
@@ -2529,6 +2538,11 @@ interface-RecordDialog-settingsNote = The video is saved encrypted. myCarlos rem
 interface-RecordDialog-testMicrophone = Test microphone
 interface-RecordDialog-stopTestingMicrophone = Stop testing
 interface-RecordDialog-microphoneLevel = Microphone level
+interface-RecordDialog-microphoneTestRecording = Recording…
+interface-RecordDialog-microphoneTestPlaying = Playing back…
+interface-RecordDialog-microphoneTestFailed = The microphone test did not work on this device.
+interface-RecordDialog-microphoneTestLowRate = This microphone records at { $khz } kHz, which sounds thin (a headset used for calls does). A recording will sound the same.
+interface-RecordDialog-microphoneTestHeadphones = Test with headphones on, or turn the volume down: the speaker can feed back into the microphone. The test is kept in memory only and dropped when it ends.
 interface-RecordDialog-standard = Standard (720p)
 interface-RecordDialog-high = High (1080p)
 interface-RecordDialog-aboutStandardPerHour = About 1.1 GB an hour
@@ -2560,8 +2574,7 @@ interface-VideoViewer-player = Video player: { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = This video could not be played.
 interface-VideoViewer-controls = Player controls
 interface-VideoViewer-playPause = Play/Pause (k)
-interface-VideoViewer-back = Back { $seconds } s (←)
-interface-VideoViewer-forward = Forward { $seconds } s (→)
+interface-VideoViewer-arrowKeys = The ← and → keys skip { $seconds } s
 interface-VideoViewer-backBig = Back { $seconds } s (j)
 interface-VideoViewer-forwardBig = Forward { $seconds } s (l)
 interface-VideoViewer-volumeUp = Volume up (↑)
@@ -3025,3 +3038,5 @@ interface-AddVideo-tooLarge = This video is larger than myCarlos can add on this
 interface-AddVideo-damaged = This video is damaged or cut short, so it cannot be added. Copy it again from where it came from and try again.
 
 interface-AddVideo-adding = Adding the video…
+
+notification-android-newDocument = A new document is available in myCarlos.

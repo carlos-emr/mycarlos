@@ -116,6 +116,7 @@ frame-window-label = Prywatny sejf myCarlos
 
 interface-camera-denied = myCarlos nie może używać aparatu. { $help } Następnie proszę wybrać Spróbuj ponownie.
 
+interface-CameraDialog-cameraFellBack = Aparat użyty ostatnio nie jest podłączony, więc używany jest aparat domyślny systemu.
 interface-CameraDialog-cameraReady = Aparat gotowy.
 
 interface-CameraDialog-cameraView = Podgląd aparatu
@@ -717,6 +718,10 @@ library-noMatch-help = Proszę spróbować innego wyszukiwania.
 library-noMatch-title = Brak pasujących dokumentów
 
 library-rename = Zmień nazwę
+
+library-filter-allClinics = Wszystkie kliniki
+
+library-filter-clinicLabel = Klinika
 
 library-search-cleared = Wyszukiwanie wyczyszczone. Foldery w tej lokalizacji: { $folders }. Dokumenty: { $documents }.
 
@@ -1889,6 +1894,8 @@ library-source-clinic = Z { $clinic }
 
 library-source-manualImport = Import ręczny
 
+library-status-keyRevoked = Klucz podpisu unieważniony przez klinikę
+
 library-status-unverified = Nie zweryfikowano
 
 library-status-verified = Zweryfikowano
@@ -2145,6 +2152,8 @@ ai-error-storage = Nie udało się odczytać modelu asystenta AI z tego urządze
 ai-summary-pagesMissing = Nie udało się w całości odczytać niektórych stron, więc w tym podsumowaniu może czegoś brakować.
 
 ai-summary-noSource = Nie znaleziono źródła
+
+ai-summary-generalPoints = Punkty ogólne (niepowiązane z jedną linijką)
 
 ai-summary-englishOnly = Na razie podsumowania są pisane po angielsku. myCarlos sprawdza liczby i zasady „kiedy szukać pomocy” tylko po angielsku, więc sprawdź je w samym dokumencie.
 
@@ -2644,6 +2653,11 @@ interface-RecordDialog-settingsNote = Film jest zapisywany w postaci zaszyfrowan
 interface-RecordDialog-testMicrophone = Sprawdź mikrofon
 interface-RecordDialog-stopTestingMicrophone = Zakończ sprawdzanie
 interface-RecordDialog-microphoneLevel = Poziom mikrofonu
+interface-RecordDialog-microphoneTestRecording = Nagrywanie…
+interface-RecordDialog-microphoneTestPlaying = Odtwarzanie…
+interface-RecordDialog-microphoneTestFailed = Sprawdzanie mikrofonu nie powiodło się na tym urządzeniu.
+interface-RecordDialog-microphoneTestLowRate = Ten mikrofon nagrywa z częstotliwością { $khz } kHz, co brzmi słabo (tak robi zestaw słuchawkowy w trybie rozmowy). Nagranie zabrzmi tak samo.
+interface-RecordDialog-microphoneTestHeadphones = Sprawdzaj w słuchawkach lub zmniejsz głośność: głośnik może sprzęgać się z mikrofonem. Nagranie testowe jest tylko w pamięci i znika po zakończeniu.
 interface-RecordDialog-standard = Standardowa (720p)
 interface-RecordDialog-high = Wysoka (1080p)
 interface-RecordDialog-aboutStandardPerHour = Około 1,1 GB na godzinę
@@ -2675,8 +2689,7 @@ interface-VideoViewer-player = Odtwarzacz filmu: { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = Nie można odtworzyć tego filmu.
 interface-VideoViewer-controls = Sterowanie odtwarzaczem
 interface-VideoViewer-playPause = Odtwórz/Wstrzymaj (k)
-interface-VideoViewer-back = Cofnij o { $seconds } s (←)
-interface-VideoViewer-forward = Do przodu o { $seconds } s (→)
+interface-VideoViewer-arrowKeys = Klawisze ← i → przewijają o { $seconds } s
 interface-VideoViewer-backBig = Cofnij o { $seconds } s (j)
 interface-VideoViewer-forwardBig = Do przodu o { $seconds } s (l)
 interface-VideoViewer-volumeUp = Głośniej (↑)
@@ -3154,3 +3167,5 @@ interface-AddVideo-tooLarge = Ten film jest większy, niż myCarlos może dodać
 interface-AddVideo-damaged = Ten film jest uszkodzony lub ucięty, więc nie można go dodać. Proszę skopiować go ponownie z miejsca, z którego pochodzi, i spróbować jeszcze raz.
 
 interface-AddVideo-adding = Dodawanie filmu…
+
+notification-android-newDocument = W myCarlos jest nowy dokument.

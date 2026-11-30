@@ -115,6 +115,7 @@ frame-window-label = Coffre-fort privé myCarlos
 
 interface-camera-denied = myCarlos ne peut pas utiliser l’appareil photo. { $help } Choisissez ensuite Réessayer.
 
+interface-CameraDialog-cameraFellBack = L’appareil photo utilisé la dernière fois n’est pas branché ; celui par défaut du système est utilisé.
 interface-CameraDialog-cameraReady = Appareil photo prêt.
 
 interface-CameraDialog-cameraView = Vue de l’appareil photo
@@ -698,6 +699,10 @@ library-noMatch-help = Essayez une autre recherche.
 library-noMatch-title = Aucun document correspondant
 
 library-rename = Renommer
+
+library-filter-allClinics = Toutes les cliniques
+
+library-filter-clinicLabel = Clinique
 
 library-search-cleared = Recherche effacée. Dossiers à cet emplacement : { $folders }. Documents : { $documents }.
 
@@ -1851,6 +1856,8 @@ library-source-clinic = De { $clinic }
 
 library-source-manualImport = Importation manuelle
 
+library-status-keyRevoked = Clé de signature révoquée par la clinique
+
 library-status-unverified = Non vérifié
 
 library-status-verified = Vérifié
@@ -2103,6 +2110,8 @@ ai-error-storage = Le modèle de l’assistant IA n’a pas pu être lu sur cet 
 ai-summary-pagesMissing = Certaines pages n’ont pas pu être lues en entier ; ce résumé peut donc en omettre des parties.
 
 ai-summary-noSource = Source introuvable
+
+ai-summary-generalPoints = Points généraux (non rattachés à une ligne précise)
 
 ai-summary-englishOnly = Pour l’instant, les résumés sont rédigés en anglais. myCarlos ne vérifie les chiffres et les consignes « quand demander de l’aide » qu’en anglais : vérifiez-les dans le document lui-même.
 
@@ -2564,6 +2573,11 @@ interface-RecordDialog-settingsNote = La vidéo est enregistrée chiffrée. myCa
 interface-RecordDialog-testMicrophone = Tester le microphone
 interface-RecordDialog-stopTestingMicrophone = Arrêter le test
 interface-RecordDialog-microphoneLevel = Niveau du microphone
+interface-RecordDialog-microphoneTestRecording = Enregistrement…
+interface-RecordDialog-microphoneTestPlaying = Lecture…
+interface-RecordDialog-microphoneTestFailed = Le test du microphone n’a pas fonctionné sur cet appareil.
+interface-RecordDialog-microphoneTestLowRate = Ce microphone enregistre à { $khz } kHz, ce qui sonne mince (un casque en mode appel le fait). Un enregistrement sonnera pareil.
+interface-RecordDialog-microphoneTestHeadphones = Faites le test avec un casque ou baissez le volume : le haut-parleur peut se reprendre dans le microphone. Le test reste en mémoire seulement et est effacé à la fin.
 interface-RecordDialog-standard = Standard (720p)
 interface-RecordDialog-high = Élevée (1080p)
 interface-RecordDialog-aboutStandardPerHour = Environ 1,1 Go par heure
@@ -2595,8 +2609,7 @@ interface-VideoViewer-player = Lecteur vidéo : { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = Cette vidéo n’a pas pu être lue.
 interface-VideoViewer-controls = Commandes du lecteur
 interface-VideoViewer-playPause = Lecture/Pause (k)
-interface-VideoViewer-back = Reculer de { $seconds } s (←)
-interface-VideoViewer-forward = Avancer de { $seconds } s (→)
+interface-VideoViewer-arrowKeys = Les touches ← et → se déplacent de { $seconds } s
 interface-VideoViewer-backBig = Reculer de { $seconds } s (j)
 interface-VideoViewer-forwardBig = Avancer de { $seconds } s (l)
 interface-VideoViewer-volumeUp = Augmenter le volume (↑)
@@ -3060,3 +3073,5 @@ interface-AddVideo-tooLarge = Cette vidéo est plus volumineuse que ce que myCar
 interface-AddVideo-damaged = Cette vidéo est endommagée ou tronquée : elle ne peut pas être ajoutée. Copiez-la de nouveau depuis son origine et réessayez.
 
 interface-AddVideo-adding = Ajout de la vidéo…
+
+notification-android-newDocument = Un nouveau document est disponible dans myCarlos.
