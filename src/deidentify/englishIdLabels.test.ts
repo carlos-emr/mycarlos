@@ -112,6 +112,8 @@ describe("record numbers after the labels hospitals use", () => {
     ["MR# 2020 2021 123456", "123456"],
     ["PID 2018 2019 2020 123456", "123456"],
     ["PID 2017 2018 2019 2020 123456", "123456"],
+    ["PID 2019 123456789", "123456789"],
+    ["MR# 2020 2021 1234567890123", "1234567890123"],
     [`PID ${"2015 ".repeat(5)}123456`, "123456"],
     [`MR# ${"2010 ".repeat(8)}9876543`, "9876543"],
     ["MR# 2020 123456", "123456"],
@@ -175,14 +177,28 @@ describe("record numbers after the labels hospitals use", () => {
 
   // The groups after a label are matched one after another with no cap: a long run of year-like
   // groups must stay fast (it was a worry for an unbounded repeat).
-  it("stays fast on a long run of year-like groups, and removes the number at its end", () => {
-    const years = "2020 ".repeat(20000);
-    const started = performance.now();
-    const kept = run(`PID ${years}cases.`);
-    const removed = run(`PID ${years}123456`);
-    const elapsed = performance.now() - started;
-    expect(kept).toBe(`PID ${years}cases.`);
-    expect(removed).toMatch(/^PID \[RECORD NUMBER \d+\]$/);
-    expect(elapsed).toBeLessThan(5000);
-  });
+  // Not a wall-clock limit (a slow runner would fail it): four times the groups must take about
+  // four times as long (a quadratic match would take sixteen times), by the median of three
+  // calls after a warm-up, with a generous hang guard.
+  it("stays linear on a long run of year-like groups, and removes the number at its end", () => {
+    const years = (count: number) => "2020 ".repeat(count);
+    const median = (count: number) => {
+      const times: number[] = [];
+      for (let call = 0; call < 3; call += 1) {
+        const started = performance.now();
+        run(`PID ${years(count)}123456`);
+        times.push(performance.now() - started);
+      }
+      return times.sort((left, right) => left - right)[1];
+    };
+    run(`PID ${years(2000)}123456`); // warm-up
+    const small = median(10000);
+    const large = median(40000);
+    expect(run(`PID ${years(20000)}cases.`)).toBe(`PID ${years(20000)}cases.`);
+    expect(run(`PID ${years(20000)}123456`)).toMatch(
+      /^PID \[RECORD NUMBER \d+\]$/,
+    );
+    expect(large).toBeLessThan(small * 8);
+    expect(small + large).toBeLessThan(15000);
+  }, 60000);
 });
