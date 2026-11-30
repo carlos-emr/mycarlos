@@ -166,7 +166,8 @@ mod tests {
     fn the_cap_is_conservative_until_the_memory_is_measured_on_a_device() {
         // Half of Android's 20 MiB, and the same number the Swift plugin checks.
         assert_eq!(MAX_BYTES, 10 * 1024 * 1024);
-        const { assert!(MAX_BYTES < crate::android_pdf::MAX_BYTES) };
+        // Android's cap is 20 MiB; `android_pdf` is not compiled on every platform, so compare to the number.
+        const { assert!(MAX_BYTES < 20 * 1024 * 1024) };
         let swift = include_str!("../ios-pdf/ios/Sources/PdfPlugin.swift");
         assert!(
             swift.contains("private let maxPdfBytes = 10 * 1024 * 1024"),
