@@ -2938,29 +2938,30 @@ const RULES: Rule[] = [
       "gu",
     ),
   },
-  // A street after a word for where someone lives, whatever its type: "Moved to 77 Birch Lane last
-  // month", "Lives at 18 Lakeview Trail". Not a ward or a wing ("Moved to 5 North").
+  // A rural route written in full, and a general delivery: "Rural Route 3, Site 4", "General
+  // Delivery". Capitals as written: "general delivery of care" is ordinary text.
+  {
+    kind: "address",
+    pattern:
+      /\b(?:Rural[ \t]+Route[ \t]*#?\d{1,3}\b(?:,?[ \t]*(?:Site|Comp\.?|Compartment)[ \t]*\d{1,3}\b)*(?:,?[ \t]*Box[ \t]*\d+\b)?|General[ \t]+Delivery\b)/g,
+  },
+  // "RR 2, Site 4, Box 12", "R.R. 2", "RR 2, Smalltown, ON": a rural route with a site or
+  // compartment number, a town and a province, or written "R.R.". A bare "RR 18" is a
+  // respiratory rate ("RR 16, S1 S2 normal"), so "RR" is read only in capitals and only with
+  // such a tail.
   {
     kind: "address",
     pattern: new RegExp(
-      `(?<=(?<![\\p{L}])(?:[Ll]ives|[Rr]esides|[Ll]iving|[Rr]esiding|[Mm]oved|[Rr]elocated|[Ss]taying|[Ss]tays)[ \\t]+(?:at|on|to|in)[ \\t]+)\\d{1,6}[A-Za-z]?(?:-\\d{1,6}|-[A-Za-z])?[ \\t]+(?!(?:North|South|East|West|Ward|Floor|Unit|Wing|Tower|Pod|Room|Bed)\\b)\\p{Lu}[\\p{L}'’.-]*(?:[ \\t]+\\p{Lu}[\\p{L}'’.-]*){0,3}${UNIT}${TOWN_AFTER}`,
+      `\\b(?:RR[ \\t]*#?\\d{1,3},?[ \\t]*(?:Site|Comp\\.?|Compartment)[ \\t]*\\d{1,3}\\b(?:,?[ \\t]*(?:Site|Comp\\.?|Compartment)[ \\t]*\\d{1,3}\\b)*(?:,?[ \\t]*Box[ \\t]*\\d+\\b)?|R\\.R\\.[ \\t]*#?\\d{1,3}\\b(?:,?[ \\t]*(?:Site|Comp\\.?|Compartment)[ \\t]*\\d{1,3}\\b)*(?:,?[ \\t]*Box[ \\t]*\\d+\\b)?|RR[ \\t]*#?\\d{1,3},[ \\t]*${NAME_WORD}(?:[ -]${NAME_WORD}){0,3},?[ \\t]*${PROVINCES}\\b)`,
       "gu",
     ),
   },
-  // "Address 99 Fable Quay" with no colon: the number and a capitalized street name.
+  // A rural road with a house number: "12345 Highway 7", "4450 Concession Road 7", "88 Regional
+  // Road 15", "Lot 5 Concession 3". In capitals as written: "12 regional 3 nodes" stays.
   {
     kind: "address",
     pattern:
-      /(?<![\p{L}])(?:(?:[Hh]ome|[Mm]ailing|[Cc]urrent|[Rr]esidential)[ \t]+)?[Aa]ddress[ \t]+(\d{1,6}[A-Za-z]?[ \t]+\p{Lu}[^\n.;]{3,80})/gu,
-    group: 1,
-  },
-  // A rural route with its site or box, a general delivery, and a rural road with a house number:
-  // "RR 2, Site 4, Box 12", "Rural Route 3", "General Delivery", "12345 Highway 7", "4450
-  // Concession Road 7", "Lot 5 Concession 3". "RR 2" alone is a respiratory rate and stays.
-  {
-    kind: "address",
-    pattern:
-      /\b(?:(?:RR|R\.R\.)[ \t]*#?\d{1,3}(?:,?[ \t]*(?:Site|Comp\.?|Compartment|S|C)[ \t]*\d{1,3}\b)+(?:,?[ \t]*Box[ \t]*\d+\b)?|Rural[ \t]+Route[ \t]*#?\d{1,3}\b(?:,?[ \t]*(?:Site|Comp\.?|Compartment|S|C)[ \t]*\d{1,3}\b)*(?:,?[ \t]*Box[ \t]*\d+\b)?|General[ \t]+Delivery\b|\d{1,6}[ \t]+(?:Concession|County|Township|Regional|Highway|Hwy|Side[ \t]?road)(?:[ \t]+(?:Road|Rd))?[ \t]+#?\d{1,4}\b|Lot[ \t]+\d{1,3},?[ \t]+Concession[ \t]+\d{1,3}\b)/gi,
+      /\b(?:\d{1,6}[ \t]+(?:Concession|County|Township|Regional)[ \t]+(?:Road|Rd)[ \t]+#?\d{1,4}\b|\d{1,6}[ \t]+(?:Highway|Hwy)[ \t]+#?\d{1,3}\b|\d{1,6}[ \t]+Side[ \t]?[Rr]oad[ \t]+#?\d{1,3}\b|\d{1,6}[ \t]+Concession[ \t]+#?\d{1,3}\b|Lot[ \t]+\d{1,3},?[ \t]+Concession[ \t]+\d{1,3}\b)/g,
   },
   {
     // 1234, rue Imaginaire Est; 88, boul. Émile-Exemple Ouest, app. 5
