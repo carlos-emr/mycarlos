@@ -3830,6 +3830,10 @@ fn refresh_iphone_push_soon(
             after_open,
         })
     {
+        // A worker is already running and now holds this opening as the latest one: an opening it
+        // replaced is dropped on purpose, with its `after_open` handle left unawaited (that task
+        // still runs to its end). Only the latest opening refreshes, so do not "fix" this by
+        // queueing every opening.
         return;
     }
     tauri::async_runtime::spawn(async move {
