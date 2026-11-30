@@ -4354,7 +4354,7 @@ const EXTRA_COMMUNITIES = new Set([
 // A tool or a scale named for a city is kept as written: "Montreal Cognitive Assessment", "Ottawa
 // Ankle Rules", the Hamilton and Edmonton scales.
 const NAMED_TOOLS =
-  /(?<![\p{L}])(?:Montreal Cognitive Assessment|Ottawa (?:Ankle|Knee|Foot|SAH)(?: Rules?)?|Hamilton (?:Depression|Anxiety)(?: Rating)?(?: Scales?)?|Edmonton (?:Symptom Assessment|Frail|Obesity Staging|Functional Assessment)(?: System| Scale| Tool)?|Toronto (?:Western Spasmodic Torticollis Rating Scale|Western Hospital Spasmodic))(?![\p{L}])/gu;
+  /(?<![\p{L}])(?:Montreal Cognitive Assessment|Ottawa (?:Ankle|Knee|Foot|SAH|COPD|Heart Failure)(?: Rules?| Risk Scales?)?|Hamilton (?:Depression|Anxiety)(?: Rating)?(?: Scales?)?|Hamilton Rating Scales? for (?:Depression|Anxiety)|Edmonton (?:Symptom Assessment|Frail|Obesity Staging|Functional Assessment)(?: System| Scale| Tool)?|Toronto Western Spasmodic Torticollis Rating Scale|New Orleans|Dartmouth College)(?![\p{L}])/giu;
 // A hyphen after a city is part of it only before a word that says where someone is from or
 // based: "Toronto-based", "Ottawa-area". Any other hyphen ("Toronto-Ottawa") is left to its rules.
 const CITY_HYPHEN_SUFFIX =

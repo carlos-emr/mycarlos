@@ -77,6 +77,17 @@ describe("words that are also place names stay", () => {
     "Hamilton Anxiety Rating Scale 9.",
     "Edmonton Symptom Assessment System, pain 3.",
     "Edmonton Frail Scale 4.",
+    "Ottawa ankle rules negative.",
+    "Montreal cognitive assessment 24/30.",
+    "MONTREAL COGNITIVE ASSESSMENT 24/30",
+    "Hamilton depression scale 12.",
+    "Hamilton Rating Scale for Depression 14.",
+    "Hamilton Rating Scale for Anxiety 9.",
+    "edmonton symptom assessment system, edmonton frail scale 4.",
+    "Ottawa SAH Rule applied.",
+    "Ottawa COPD Risk Scale 3 and Ottawa Heart Failure Risk Scale 2.",
+    "Visited New Orleans in March.",
+    "Studied at Dartmouth College.",
     "The Toronto-Ottawa train.",
   ])("%s", (text) => {
     const sent = run(text);
