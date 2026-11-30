@@ -856,9 +856,78 @@ fn apostrophe_year_at(text: &[char], at: usize) -> Option<(u32, usize)> {
     not_word_after(text, end).then_some((year, end))
 }
 
+/// Dose and measurement units that end a number: "5-2000 mL", "6/2020 mmol", "Vit b. 2000 IU".
+const DOSE_UNITS: [&str; 26] = [
+    "mg", "mcg", "µg", "μg", "ug", "g", "kg", "ml", "l", "dl", "mmol", "umol", "µmol", "μmol",
+    "meq", "iu", "u", "unit", "units", "mm", "cm", "m", "bpm", "mmhg", "ng", "pg",
+];
+
+/// Whether a dose or measurement unit (a whole word, or "x", "%" or "/") follows `end`, after
+/// spaces or tabs.
+fn dose_unit_follows(text: &[char], end: usize) -> bool {
+    let at = skip(text, end, &[' ', '\t']);
+    match text.get(at) {
+        Some('%' | '/') => true,
+        Some('x') if not_word_after(text, at + 1) => true,
+        Some(c) if c.is_alphabetic() => {
+            let word_end = (at..text.len())
+                .find(|&i| !text[i].is_alphabetic())
+                .unwrap_or(text.len());
+            let word: String = text[at..word_end].iter().collect();
+            DOSE_UNITS.contains(&word.as_str())
+        }
+        _ => false,
+    }
+}
+
+/// Whether a pronoun that takes a verb ("he", "she", "it", "they", "we", "you", "i", "who",
+/// "that") is the word before `at`.
+fn pronoun_before(text: &[char], at: usize) -> bool {
+    let end = skip_back(text, at);
+    let start = (0..end)
+        .rev()
+        .take_while(|&i| text[i].is_alphabetic())
+        .last()
+        .unwrap_or(end);
+    let word: String = text[start..end].iter().collect();
+    ["he", "she", "it", "they", "we", "you", "i", "who", "that"].contains(&word.as_str())
+}
+
+/// The position after the last non-space character before `at`.
+fn skip_back(text: &[char], at: usize) -> usize {
+    let mut end = at;
+    while end > 0 && text[end - 1] == ' ' {
+        end -= 1;
+    }
+    end
+}
+
+/// Whether a code word stands just before `at` ("ICD 2020/12", "version 2020-10"), after spaces,
+/// full stops or hyphens.
+fn code_word_before(text: &[char], at: usize) -> bool {
+    let mut end = at;
+    while end > 0 && matches!(text[end - 1], ' ' | '\t' | '.' | '-') {
+        end -= 1;
+    }
+    let start = (0..end)
+        .rev()
+        .take_while(|&i| text[i].is_alphabetic())
+        .last()
+        .unwrap_or(end);
+    let word: String = text[start..end].iter().collect();
+    [
+        "icd", "cpt", "drg", "snomed", "version", "ver", "rev", "release", "build",
+    ]
+    .contains(&word.as_str())
+}
+
 /// What may follow a month and a year written with a slash or hyphen ("10/2026"): not another
-/// digit, and not "/12" or "-12" or ".5" (a longer number).
-fn month_year_end_ok(text: &[char], end: usize) -> bool {
+/// digit, not "/12" or "-12" or ".5" (a longer number), and not a dose unit; and no code word
+/// before the date (`start` is where the month begins).
+fn month_year_end_ok(text: &[char], start: usize, end: usize) -> bool {
+    if dose_unit_follows(text, end) || code_word_before(text, start) {
+        return false;
+    }
     match text.get(end) {
         None => true,
         Some(c) if c.is_ascii_digit() => false,
@@ -970,7 +1039,7 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
                     && (text[i] == '/' || text[i] == '-')
                 {
                     if let Some((m, j)) = digits(text, i + 1, 2, 2) {
-                        if (1..=12).contains(&m) && month_year_end_ok(text, j) {
+                        if (1..=12).contains(&m) && month_year_end_ok(text, at, j) {
                             return Some(j);
                         }
                     }
@@ -1006,14 +1075,15 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
                     }
                 }
             }
-            // 10/2026, 5-2026: a month and a year
+            // 10/2026, 05-2026: a month (two digits: "1/2000" is a ratio) and a year
             if de < text.len()
+                && de - at == 2
                 && (text[de] == '/' || text[de] == '-')
                 && (1..=12).contains(&glued_day)
                 && before.is_none_or(|c| !matches!(c, '/' | '.' | '-'))
             {
                 if let Some((year, end)) = digits(text, de + 1, 4, 4) {
-                    if (1900..=2099).contains(&year) && month_year_end_ok(text, end) {
+                    if (1900..=2099).contains(&year) && month_year_end_ok(text, at, end) {
                         return Some(end);
                     }
                 }
@@ -1133,8 +1203,11 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
                     w += 4;
                 }
                 if let Some((day, e)) = ordinal_word_at(text, w) {
+                    // "He may third 2020": "may" after a pronoun is a verb.
                     if let Some(end) = year_after_spaces(text, e, month, day) {
-                        return Some(end);
+                        if !(month == 5 && pronoun_before(text, at)) {
+                            return Some(end);
+                        }
                     }
                 }
             }
@@ -1235,7 +1308,10 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
                         || (text[k] == '2' && text[k + 1] == '0');
                     if century {
                         if let Some((_, end)) = year_at(text, k) {
-                            return Some(end);
+                            // Not "Vit b. 2000 IU": a year before a dose unit is a quantity.
+                            if !dose_unit_follows(text, end) {
+                                return Some(end);
+                            }
                         }
                     }
                 }

@@ -418,6 +418,13 @@ interface DateForm {
     dayFirst: boolean,
   ) => { year: number; month: number; day: number; unclear?: true } | null;
 }
+// A dose or measurement unit after a number: "5-2000 mL", "6/2020 mmol", "Vit b. 2000 IU" are no
+// dates. A letter after the unit ("ml" in "mlle") ends it.
+const DOSE_UNIT =
+  "(?:(?:mg|mcg|µg|ug|g|kg|ml|l|dl|mmol|umol|µmol|meq|iu|u|units?|mm|cm|m|bpm|mmhg|ng|pg|fl|x)(?![\\p{L}])|%|/)";
+// A word that makes a following "2020/12" a code or a version, not a month: "ICD 2020/12".
+const CODE_WORD_BEFORE =
+  "\\b(?:ICD|CPT|DRG|SNOMED|version|ver|rev|release|build)[ \\t.-]*";
 const monthOf = (word: string) =>
   MONTH_WORDS.get(word.toLowerCase().replace(/\.$/, ""))?.month ?? 0;
 // The days of the month in words: "eighth", "twenty-first", "thirty-first".
@@ -529,7 +536,8 @@ const DATE_FORMS: DateForm[] = [
   {
     // October eighth, 2026, October the eighth 2026
     id: "ordinalWordMdy",
-    pattern: `(?<![\\p{L}])(${MONTH})[ ]+(?:the[ ]+)?(${ORDINAL_DAY}),?[ ]+(\\d{4})\\b`,
+    // Not "He may third 2020": a month word after a pronoun is a verb.
+    pattern: `(?<![\\p{L}])(?<!\\b(?:he|she|it|they|we|you|i|who|that)[ ]+)(${MONTH})[ ]+(?:the[ ]+)?(${ORDINAL_DAY}),?[ ]+(\\d{4})\\b`,
     read: (m) => ({ year: +m[3], month: monthOf(m[1]), day: dayOfWord(m[2]) }),
   },
   {
@@ -606,16 +614,16 @@ const DATE_FORMS: DateForm[] = [
   {
     // 10/2026, 5-2026: a month and a year, moved with its 15th day.
     id: "numericMonthYear",
-    pattern:
-      "(?<![\\d/.-])(0?[1-9]|1[0-2])[/-]((?:19|20)\\d{2})(?!\\d|[/-]\\d|\\.\\d)",
+    // Two digits for the month ("1/2000" is a ratio), no letter before it ("v2020-10"), no code
+    // word ("ICD 2020/12"), and no dose unit after it ("6/2020 mmol", "05-2000 mL").
+    pattern: `(?<![\\p{L}\\d/.-])(?<!${CODE_WORD_BEFORE})(0[1-9]|1[0-2])[/-]((?:19|20)\\d{2})(?!\\d|[/-]\\d|\\.\\d)(?![ \\t]*${DOSE_UNIT})`,
     partial: "monthYear",
     read: (m) => ({ year: +m[2], month: +m[1], day: 15 }),
   },
   {
     // 2026-10, 2026/10: a year and a month, moved with its 15th day.
     id: "numericYearMonth",
-    pattern:
-      "(?<![\\d/.-])((?:19|20)\\d{2})[/-](0[1-9]|1[0-2])(?!\\d|[/-]\\d|\\.\\d)",
+    pattern: `(?<![\\p{L}\\d/.-])(?<!${CODE_WORD_BEFORE})((?:19|20)\\d{2})[/-](0[1-9]|1[0-2])(?!\\d|[/-]\\d|\\.\\d)(?![ \\t]*${DOSE_UNIT})`,
     partial: "monthYear",
     read: (m) => ({ year: +m[1], month: +m[2], day: 15 }),
   },
@@ -3720,7 +3728,7 @@ const RULES: Rule[] = [
   ...DATE_FORMS.filter((form) => form.partial === "year").map((form) => ({
     kind: "date" as const,
     pattern: new RegExp(
-      `(?<![\\p{L}])${YEAR_CUE}[ \\t]+(${form.pattern})`,
+      `(?<![\\p{L}])${YEAR_CUE}[ \\t]+(${form.pattern})(?![ \\t]*${DOSE_UNIT})`,
       "giu",
     ),
     group: 1,
