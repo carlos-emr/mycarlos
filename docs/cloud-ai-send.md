@@ -19,13 +19,18 @@ Patients can still save a de-identified file and take it to any service. The fir
   in Rust, shown masked, removable, never returned to the page; an admin key (`sk-ant-admin…`) is refused.
   It is in backups; older backups keep it after removal.
 - **Consent, off by default.** The `cloud-ai` Cargo feature is permitted in evaluation builds and
-  refused in release builds. The patient reads the notice, enables the device setting and adds a key.
+  refused in release builds. The patient reads the notice, turns cloud AI on for the vault and adds a key.
   Consent is **remembered per vault until turned off** (Ben decided this on 30 November 2026,
   replacing the earlier rule of consent for one unlocked session). It is kept inside the encrypted
   vault, never in a device setting, so it survives a lock and an unlock, one vault's consent never
   applies to another vault on the same device, and a vault that has not turned it on has it off.
-  One switch in Settings turns it off, and it is cleared when the vault is reset or erased and when
-  the last key is removed. Only the "turn cloud AI on" step is remembered: **every send still
+  One switch in Settings turns it off, and removing the last key turns it off too. A reset made
+  while the vault is unlocked sets the vault aside with consent already off; a reset made from the
+  lock screen cannot write to the vault, so the set-aside copy keeps what it had, but the new vault
+  that replaces it always starts off, and an erase deletes the vault with its consent. **A backup
+  carries the consent with the vault** (as it carries the keys), so restoring one brings the
+  setting back as it was when the backup was made. Only the "turn cloud AI on" step is
+  remembered: **every send still
   requires a preview and its own trusted native confirmation**, and a lock still drops anything
   prepared and stops a send that is running.
 - **The page never sends and never holds the key.** Rust re-checks the final text (as it does before a
