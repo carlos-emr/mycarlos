@@ -7673,6 +7673,10 @@ describe("durable vault UI", () => {
     lock: "allowed",
     touch: "allowed",
     setAutoLock: "allowed",
+    // The backup reminder's own device-side note (it is not a vault commit and does not check the
+    // read-only state), and a build question: neither is a vault write.
+    snoozeBackupReminder: "allowed",
+    speedTestInBuild: "allowed",
     platform: "allowed",
     snapshot: "allowed",
     history: "allowed",

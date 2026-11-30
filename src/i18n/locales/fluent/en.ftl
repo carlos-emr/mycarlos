@@ -114,6 +114,7 @@ frame-window-label = myCarlos private vault
 
 interface-camera-denied = myCarlos can't use the camera. { $help } Then choose Try again.
 
+interface-CameraDialog-cameraFellBack = The camera you used last is not connected, so the system's default camera is in use.
 interface-CameraDialog-cameraReady = Camera ready.
 
 interface-CameraDialog-cameraView = Camera view
@@ -680,6 +681,10 @@ library-noMatch-title = No matching records
 
 library-rename = Rename
 
+library-filter-allClinics = All clinics
+
+library-filter-clinicLabel = Clinic
+
 library-search-cleared = Search cleared. Folders in this location: { $folders }. Documents: { $documents }.
 
 library-search-results = Search results. Folders: { $folders }. Documents: { $documents }.
@@ -1200,14 +1205,6 @@ security-encryption-state = On — always
 
 security-encryption-title = Encryption
 
-security-erase-body = Permanently deletes every encrypted document, profile, and folder. This cannot be undone.
-
-security-erase-show = Show reset controls
-
-security-erase-submit = Erase entire vault
-
-security-erase-title = Erase entire vault
-
 security-lockNow = Lock now
 
 security-oldBackups-deleteOlder = Delete the older backups: files whose names start with “myCarlos backup”, and any you renamed, other than the new one and its copies. They are wherever you saved them: a folder, a USB stick, or on a phone the Files app or a cloud drive.
@@ -1584,6 +1581,12 @@ portal-approvalReplyInvalid = The clinic portal's answer about this request coul
 
 portal-approvalStillOpen = This approval request is still open on the clinic portal. Wait until it ends before starting a new one.
 
+portal-approvalStaffOpen =
+    { $count ->
+    [one] This request stays open for about { $count } more hour. Clinic staff can approve this device until then, and myCarlos checks again each time you unlock.
+    *[other] This request stays open for about { $count } more hours. Clinic staff can approve this device until then, and myCarlos checks again each time you unlock.
+    }
+
 portal-approvalTimeLeft =
     { $count ->
     [one] Time left for this request: about { $count } minute.
@@ -1814,6 +1817,8 @@ portal-unlockRefused =
 library-source-clinic = From { $clinic }
 
 library-source-manualImport = Manual import
+
+library-status-keyRevoked = Signature key revoked by the clinic
 
 library-status-unverified = Unverified
 
@@ -2065,6 +2070,8 @@ ai-error-storage = The AI helper's model could not be read from this device. Try
 ai-summary-pagesMissing = Some pages could not be read in full, so this summary may leave parts out.
 
 ai-summary-noSource = No source found
+
+ai-summary-generalPoints = General points (not tied to one line)
 
 ai-summary-englishOnly = For now, summaries are written in English. myCarlos checks numbers and “when to get help” rules only in English, so check those in the document itself.
 
@@ -2529,6 +2536,11 @@ interface-RecordDialog-settingsNote = The video is saved encrypted. myCarlos rem
 interface-RecordDialog-testMicrophone = Test microphone
 interface-RecordDialog-stopTestingMicrophone = Stop testing
 interface-RecordDialog-microphoneLevel = Microphone level
+interface-RecordDialog-microphoneTestRecording = Recording…
+interface-RecordDialog-microphoneTestPlaying = Playing back…
+interface-RecordDialog-microphoneTestFailed = The microphone test did not work on this device.
+interface-RecordDialog-microphoneTestLowRate = This microphone records at { $khz } kHz, which sounds thin (a headset used for calls does). A recording will sound the same.
+interface-RecordDialog-microphoneTestHeadphones = Test with headphones on, or turn the volume down: the speaker can feed back into the microphone. The test is kept in memory only and dropped when it ends.
 interface-RecordDialog-standard = Standard (720p)
 interface-RecordDialog-high = High (1080p)
 interface-RecordDialog-aboutStandardPerHour = About 1.1 GB an hour
@@ -2560,8 +2572,7 @@ interface-VideoViewer-player = Video player: { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = This video could not be played.
 interface-VideoViewer-controls = Player controls
 interface-VideoViewer-playPause = Play/Pause (k)
-interface-VideoViewer-back = Back { $seconds } s (←)
-interface-VideoViewer-forward = Forward { $seconds } s (→)
+interface-VideoViewer-arrowKeys = The ← and → keys skip { $seconds } s
 interface-VideoViewer-backBig = Back { $seconds } s (j)
 interface-VideoViewer-forwardBig = Forward { $seconds } s (l)
 interface-VideoViewer-volumeUp = Volume up (↑)
@@ -2604,6 +2615,30 @@ restore-leftOut = This backup was made without videos. Restoring it brings back 
 security-backup-sizeCalculating = Working out how big the backup will be…
 interface-hidden-videoLeftOut = Video left out of the backup
 
+backupReminder-label = Backup reminder
+
+backupReminder-never = You have not made a myCarlos backup of this vault yet.
+
+backupReminder-old = Your last myCarlos backup was on { $date }.
+
+backupReminder-many = { $count ->
+        [one] { $count } document has been added since your last myCarlos backup.
+       *[other] { $count } documents have been added since your last myCarlos backup.
+    }
+
+backupReminder-partial = Your last myCarlos backup left your videos out, so it does not hold everything.
+
+backupReminder-ios = On an iPhone or iPad, your vault is not part of iCloud or the device’s own backups. If you lose or replace this device without a myCarlos backup, you lose your vault.
+
+backupReminder-android = On an Android phone or tablet, your vault is not part of the device’s own backups. If you lose or replace this device without a myCarlos backup, you lose your vault.
+
+backupReminder-computer = Your vault is kept only on this computer. If this computer is lost, replaced or reset without a myCarlos backup, and your own computer backups do not include myCarlos’s folder, you lose your vault.
+
+backupReminder-make = Make an encrypted backup
+
+backupReminder-notNow = Not now
+
+backupReminder-postponed = We will remind you again in { $days } days.
 handover-section-title = Hand a person's records over
 
 handover-section-body = Copy one person's documents into a file for another device, for example to give a child their own records. The file has its own key and does not change your vault. You can also add a person from a file someone gave you.
@@ -3007,3 +3042,5 @@ interface-AddVideo-tooLarge = This video is larger than myCarlos can add on this
 interface-AddVideo-damaged = This video is damaged or cut short, so it cannot be added. Copy it again from where it came from and try again.
 
 interface-AddVideo-adding = Adding the video…
+
+notification-android-newDocument = A new document is available in myCarlos.

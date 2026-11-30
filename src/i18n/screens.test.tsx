@@ -137,9 +137,7 @@ describe("Settings > Security in each language", () => {
       renderSecurity();
       // Set-aside replaces destructive reset; Settings has no erase control.
       expect(
-        screen.queryByRole("heading", {
-          name: translate(locale, "security.erase.title"),
-        }),
+        screen.queryByRole("heading", { name: /erase entire vault/i }),
       ).toBeNull();
 
       expect(document.documentElement.lang).toBe(locale);
@@ -431,13 +429,15 @@ describe("the first setup's comfort screen in each language", () => {
       expect(
         screen.getByText(tr("frame.state.settingUp"), exactly),
       ).toBeVisible();
-      // Outside the app, text size follows the device.
+      // Outside the app, text size follows the device, and the setup page says nothing about it
+      // (Ben: "the text is unneeded, it just takes up more space"): the sentence and its empty row
+      // are in Preferences only.
       expect(
-        screen.getByRole("heading", { name: tr("textSize.title") }),
-      ).toBeVisible();
+        screen.queryByRole("heading", { name: tr("textSize.title") }),
+      ).toBeNull();
       expect(
-        screen.getByText(tr("textSize.followsDevice"), exactly),
-      ).toBeVisible();
+        screen.queryByText(tr("textSize.followsDevice"), exactly),
+      ).toBeNull();
       expect(
         screen.getByRole("heading", { name: tr("security.autoLock.title") }),
       ).toBeVisible();

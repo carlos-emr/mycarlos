@@ -241,9 +241,17 @@ export interface FakeVaultSetup {
   /** Photos taken with the camera, already in the vault, by name (FAKE
    * names ending in .jpg): each has a small JPEG made at run time. */
   photos?: string[];
+  /** Videos already in the vault, by name (FAKE names ending in .mp4): each is a record the
+   * library offers to play. The fake holds no video file: `vault_video_open` answers a made-up
+   * address, so a journey that plays one supplies the media element's clock itself. */
+  videos?: string[];
   /** What runtime_info reports: "windows" (default), "macos", "linux",
    * "android" or "ios". A computer has the app's own zoom; a phone has not. */
   platform?: string;
+  /** What `runtime_info` says about the passphrase speed test (#579): true in a development or
+   * evaluation build, false in a release build. Left out: the answer is not given, and the
+   * browser's build flags decide, as they do for a browser run. */
+  speedTest?: boolean;
   /** Pages drawn as a FAKE letter (#292), one entry per page: a letterhead
    * drawn as shapes, then `lines` from `top` (a fraction of the page's
    * height) down. A line ending in a space runs on into the next one in the
@@ -381,6 +389,12 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         portalLinkingEnabled?: boolean;
         portalLinks?: Link[];
         sharedProfileId?: string;
+        // Days only, as the native side keeps them (the patient's own calendar days).
+        backupReminder?: {
+          savedDay?: number;
+          partialDay?: number;
+          snoozedUntilDay?: number;
+        };
       };
       type Outcome = { resolve?: unknown; reject?: unknown; pending?: true };
       type HistoryEntry = {
@@ -441,6 +455,8 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         nextReceivedId: number;
         /** The JPEG each photo record shows, as a data: URL, by record id. */
         photoUrls: Record<string, string>;
+        /** The ids of the records that are videos. */
+        videoIds: Record<string, true>;
         /** What the vault wrote down (#71), as the native side would. */
         history: HistoryEntry[];
         /** Backups saved and the one the restore picker chooses. */
@@ -608,6 +624,23 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           });
           photoUrls[id] = makeJpegUrl();
         }
+        const videoIds: Record<string, true> = {};
+        for (const [index, name] of (setup.videos ?? []).entries()) {
+          const id = makeUuid(900 + index + 1);
+          records.push({
+            id,
+            profileId: setup.ids.profile,
+            folderIds: [],
+            displayName: name,
+            sourceLabel: "Manual import — unverified",
+            // As the vault stores a video: bytes it does not name.
+            mediaType: "application/octet-stream",
+            plaintextSize: 4096,
+            importedAtMs: Date.UTC(2026, 9, 6, 12),
+            available: true,
+          });
+          videoIds[id] = true;
+        }
         for (const record of records) {
           if (setup.missingFiles.includes(record.displayName))
             record.available = false;
@@ -724,6 +757,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           })),
           nextReceivedId: 700,
           photoUrls,
+          videoIds,
           history,
           status: setup.start,
           passphrase: setup.passphrase,
@@ -750,6 +784,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       state.captureSequence ??= 0;
       state.nextReceivedId ??= 700;
       state.photoUrls ??= {};
+      state.videoIds ??= {};
       const save = () => {
         try {
           window.sessionStorage.setItem(STORE, JSON.stringify(state));
@@ -1133,7 +1168,11 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         const snapshot = state.snapshot;
         switch (command) {
           case "runtime_info":
-            return { platform: setup.platform };
+            // `speedTest` is what a real app says (#579): true in a development or evaluation build,
+            // false in a release build. Left out, the build flags of the browser decide.
+            return typeof setup.speedTest === "boolean"
+              ? { platform: setup.platform, speedTest: setup.speedTest }
+              : { platform: setup.platform };
           // Preferences on a computer asks whether an AI model is installed (#72).
           case "ai_model_status":
             return { state: "notInstalled" };
@@ -1567,8 +1606,22 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             return { recordings: [], unreadable: 0 };
           case "vault_is_video":
             refuseLocked();
-            recordById(request.recordId);
-            return false;
+            return Boolean(state.videoIds[recordById(request.recordId).id]);
+          // Playing a stored video (#359): a token for it and its size. The fake holds no file,
+          // so the address the page builds from the token plays nothing; a journey that plays
+          // one stands in for the media element's clock (tests/video-controls.spec.ts).
+          case "vault_video_open": {
+            refuseLocked();
+            const record = recordById(request.recordId);
+            if (!state.videoIds[record.id])
+              throw refuse("not_found", "native.error.18");
+            return {
+              token: `fake-video-${record.id}`,
+              totalBytes: record.plaintextSize,
+            };
+          }
+          case "vault_video_close":
+            return;
           case "vault_view_photo": {
             refuseLocked();
             const record = recordById(request.recordId);
@@ -1757,6 +1810,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           // --- Security: encrypted backup ---
           // The size the backup would have, with and without videos (#359):
           // the fake holds no video.
+          case "vault_backup_reminder_snooze":
+            refuseLocked();
+            return null;
           case "vault_backup_size": {
             refuseLocked();
             const bytes = snapshot.records.reduce(
@@ -1781,6 +1837,21 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             pick(request.pickId, "backup", true);
             refusePaused();
             state.backupsSaved += 1;
+            {
+              // Natively the reminder keeps the patient's day (the page sends it); a whole backup
+              // satisfies it and ends a snooze, one that left videos out is kept apart.
+              const [y, m, d] = String(request.localDate)
+                .split("-")
+                .map(Number);
+              const day = Date.UTC(y, m - 1, d) / 86_400_000;
+              const kept = (state.snapshot.backupReminder ??= {});
+              if (request.leaveVideosOut) kept.partialDay = day;
+              else {
+                kept.savedDay = day;
+                delete kept.partialDay;
+                delete kept.snoozedUntilDay;
+              }
+            }
             wrote("backupSaved", {
               place: "FAKE Backups/myCarlos backup.mycarlosbackup",
             });
@@ -2223,6 +2294,10 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           currentWindow: { label: "main" },
           currentWebview: { label: "main", windowLabel: "main" },
         },
+        // The address the webview shows for a custom scheme (a video's, #359): built as Windows
+        // builds it; nothing is served there in this fake.
+        convertFileSrc: (path: string, protocol: string) =>
+          `http://${protocol}.localhost/${path}`,
         invoke: async (
           command: string,
           body?: Args | Uint8Array,
@@ -2310,7 +2385,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       identities: setup.identities ?? {},
       damagedHistory: setup.damagedHistory ?? false,
       photos: setup.photos ?? [],
+      videos: setup.videos ?? [],
       platform: setup.platform ?? "windows",
+      speedTest: setup.speedTest ?? null,
       drawnPages: setup.drawnPages ?? null,
       boxesAbsent: setup.boxesAbsent ?? null,
       clinic: FAKE_CLINIC,
