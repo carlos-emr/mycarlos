@@ -30,7 +30,8 @@ or MIT OR Apache-2.0, compatible with AGPL-3.0-or-later.
 Vendor reconstruction verifies both patches against their checksum-pinned
 archives. The graph check allows only these two local dependency identities;
 the audit helper restores both registry identities in a temporary lockfile so
-upstream advisories remain visible. It does not ignore or suppress any advisory.
+upstream advisories remain visible. It ignores one advisory only, RUSTSEC-2026-0620,
+reviewed under "Reviewed advisory: RUSTSEC-2026-0620" below.
 Host codec tests and cross-compilation do not replace real Windows IPC and
 two-process lifecycle acceptance, or the remaining installer/Explorer checks.
 
@@ -420,6 +421,26 @@ descriptor valid, open and unchanged throughout the registration. Upgrading does
 not itself enforce that ownership requirement in callers. Source inspection found
 no application `AsyncFd` use; this is not proof of exploitability or its absence.
 Other advisory warnings remain visible through the existing native audit command.
+
+### Reviewed advisory: RUSTSEC-2026-0620 (curve25519-dalek AVX-512 backend)
+
+| Package | Locked version | Advisory | Decision |
+|---|---|---|---|
+| curve25519-dalek | 4.1.3 | [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html), issued 29 November 2026: scalar multiplication can give wrong results in the AVX-512 backend | Ignored by `scripts/audit-native-dependencies.py` (`--ignore`), not by the other audit steps |
+
+Reason. The advisory covers curve25519-dalek 1.1.0 to 5.0.0 and lists `>=5.1.0` as the only
+patched release. For 4.0.0 to 4.1.3, the affected backend is selected at run time only on a
+nightly build, on a CPU with `avx512ifma` and `avx512vl`; the advisory's workaround is to compile
+on stable or force the serial backend. myCarlos builds on the pinned stable Rust and sets no
+backend flag. The package reaches us through `ed25519-dalek` 2.2.0, `x25519-dalek` 2.0.1 and
+`hpke` 0.13.0, all exact-pinned in `src-tauri/Cargo.toml`. The advisory states that x-only
+multiplication, which `x25519-dalek` uses, is unaffected. The separate glib regression lock
+does not contain the package, so its `cargo audit` step is unchanged.
+
+This is a risk acceptance on cryptographic code, based on build configuration and source of the
+advisory, not on a test that exercises the backend. Remove the ignore, and this entry, when the
+dalek 5.x line is adopted, meaning releases of ed25519-dalek and x25519-dalek that depend on
+curve25519-dalek 5.1 or later (I did not check which versions of those two crates do).
 
 ### Previous removal validation (historical)
 
