@@ -859,7 +859,21 @@ fn roman_month_date_at(text: &[char], at: usize) -> Option<usize> {
         return None;
     };
     let (year, year_end) = year_at(text, year_start)?;
-    calendar_day(year, month, day).then_some(year_end)
+    if !calendar_day(year, month, day) {
+        return None;
+    }
+    // Spaced, it is a date only with the Polish "r." or "roku" after the year: "Give 5 IV 2000 mL"
+    // and "Stage 3 II 2020" are not dates. Between full stops it needs no cue.
+    if !dotted {
+        let cue = skip_one_space(text, year_end);
+        let word_ends = |len: usize| text.get(cue + len).is_none_or(|c| !c.is_alphabetic());
+        let has_cue = (text[cue..].starts_with(&['r', '.']) && word_ends(2))
+            || (text[cue..].starts_with(&['r', 'o', 'k', 'u']) && word_ends(4));
+        if !has_cue {
+            return None;
+        }
+    }
+    Some(year_end)
 }
 
 /// A space, if there is one, and the position after it.
@@ -1562,7 +1576,16 @@ mod tests {
         // Polish Roman-numeral months; a lone I, V or X is a letter, not a month, without full stops.
         assert_eq!(ranges(&date_hits("17.IV.1961")), vec![(0, 10)]);
         assert_eq!(ranges(&date_hits("17. IV. 1961")), vec![(0, 12)]);
-        assert_eq!(ranges(&date_hits("17 IV 1961")), vec![(0, 10)]);
+        // Spaced, a Roman month is a date only with "r." or "roku" after the year.
+        assert_eq!(ranges(&date_hits("17 IV 1961 r.")), vec![(0, 10)]);
+        assert_eq!(ranges(&date_hits("17 IV 1961 roku")), vec![(0, 10)]);
+        assert!(date_hits("17 IV 1961").is_empty());
+        assert!(date_hits("Give 5 IV 2000 mL.").is_empty());
+        assert!(date_hits("Stage 3 II 2020.").is_empty());
+        assert!(date_hits("5 V 2020 r.").is_empty());
+        // An identifier that holds one is not a date: a word character before it.
+        assert!(date_hits("AB17.IV.1961").is_empty());
+        assert!(date_hits("ID_17.IV.1961").is_empty());
         assert!(date_hits("5 V 2020").is_empty());
         assert_eq!(ranges(&date_hits("5.V.2020")), vec![(0, 8)]);
         // Republic of China years, with or without 民國, and Chinese numerals.

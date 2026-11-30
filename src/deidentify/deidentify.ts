@@ -423,6 +423,9 @@ interface DateForm {
     | "monthDay"
     | "year";
   pattern: string;
+  /** The pattern to read a date already found with (a form that needs a cue after the date, such as
+   * the Polish "r.", finds it with `pattern` and reads it, cue trimmed off, with this one). */
+  readPattern?: string;
   /** Read only after a date label (see RULES). */
   labelOnly?: true;
   /** A month and a year, a day and a month with no year, or a year alone:
@@ -506,20 +509,27 @@ const DATE_FORMS: DateForm[] = [
     // could be either era or a short year: read as unclear, a plain mark)
     id: "zhShortYmd",
     pattern: "(?<![\\d民國国])(\\d{2,3})年[ ]?(\\d{1,2})月[ ]?(\\d{1,2})日",
-    read: (m) =>
-      m[1].length === 3
-        ? { year: 1911 + +m[1], month: +m[2], day: +m[3] }
-        : {
-            year: twoDigitYear(+m[1]),
-            month: +m[2],
-            day: +m[3],
-            unclear: true,
-          },
+    read: (m) => {
+      if (m[1].length === 3)
+        return { year: 1911 + +m[1], month: +m[2], day: +m[3] };
+      // An impossible month or day ("61年13月99日") is no date, unclear or not.
+      const year = twoDigitYear(+m[1]);
+      const probe = new Date(0);
+      probe.setUTCFullYear(year, +m[2] - 1, +m[3]);
+      if (
+        +m[2] < 1 ||
+        +m[2] > 12 ||
+        +m[3] < 1 ||
+        probe.getUTCMonth() !== +m[2] - 1
+      )
+        return null;
+      return { year, month: +m[2], day: +m[3], unclear: true };
+    },
   },
   {
     // 一九六一年四月十七日, 二〇二三年三月三日, 民國五十年四月十七日
     id: "zhNumeralYmd",
-    pattern: `(?:(?<![${ZH_DIGITS}])([${ZH_DIGITS}]{4})|民[國国]([${ZH_DIGITS}十百]{1,5}))年[ ]?([一二三四五六七八九十]{1,3})月[ ]?([一二三四五六七八九十]{1,3})日`,
+    pattern: `(?:(?<![\\d${ZH_DIGITS}])([${ZH_DIGITS}]{4})|民[國国][ ]?([${ZH_DIGITS}十百]{1,5}))年[ ]?([一二三四五六七八九十]{1,3})月[ ]?([一二三四五六七八九十]{1,3})日`,
     read: (m) => ({
       year: m[1]
         ? +[...m[1]].map((digit) => ZH_DIGIT_VALUE.get(digit)).join("")
@@ -529,13 +539,15 @@ const DATE_FORMS: DateForm[] = [
     }),
   },
   {
-    // 17.IV.1961, 17. IV. 1961 and 17 IV 1961 (Polish: the month in Roman numerals; a single
-    // letter, which could be a word, only between full stops)
+    // 17.IV.1961 and 17. IV. 1961 (Polish: the month in Roman numerals, between full stops), and
+    // 17 IV 1961 r. / 17 IV 1961 roku (spaced: only with the Polish "r." or "roku" after the
+    // year, and two letters or more). "Give 5 IV 2000 mL" and "Stage 3 II 2020" are no dates.
     id: "romanDmy",
-    pattern: `\\b(\\d{1,2})(?:\\.[ ]?(${ROMAN_MONTH})\\.[ ]?|[ ]+(${ROMAN_MONTH_LONG})[ ]+)(\\d{4})\\b`,
+    pattern: `\\b(\\d{1,2})(?:\\.[ ]?(${ROMAN_MONTH})\\.[ ]?(\\d{4})\\b|[ ]+(${ROMAN_MONTH_LONG})[ ]+(\\d{4})(?=[ ]?(?:r\\.|roku)(?![\\p{L}])))`,
+    readPattern: `\\b(\\d{1,2})(?:\\.[ ]?(${ROMAN_MONTH})\\.[ ]?(\\d{4})\\b|[ ]+(${ROMAN_MONTH_LONG})[ ]+(\\d{4})\\b)`,
     read: (m) => ({
-      year: +m[4],
-      month: ROMAN_MONTHS.indexOf((m[2] ?? m[3]).toUpperCase()) + 1,
+      year: +(m[3] ?? m[5]),
+      month: ROMAN_MONTHS.indexOf((m[2] ?? m[4]).toUpperCase()) + 1,
       day: +m[1],
     }),
   },
@@ -730,7 +742,10 @@ function readDateText(text: string, dayFirst: boolean): DateReading | null {
     .replace(WEEKDAY_SUFFIX, "")
     .replace(POLISH_YEAR_SUFFIX, "");
   for (const form of DATE_FORMS) {
-    const match = new RegExp(`^${form.pattern}$`, "iu").exec(dateText);
+    const match = new RegExp(
+      `^${form.readPattern ?? form.pattern}$`,
+      "iu",
+    ).exec(dateText);
     if (!match) continue;
     const parts = form.read(match, dayFirst);
     if (!parts) return null;
@@ -772,7 +787,10 @@ function readDate(text: string, dayFirst: boolean): string[] {
     .replace(POLISH_YEAR_SUFFIX, "");
   for (const form of DATE_FORMS) {
     if (form.partial) continue;
-    const match = new RegExp(`^${form.pattern}$`, "iu").exec(dateText);
+    const match = new RegExp(
+      `^${form.readPattern ?? form.pattern}$`,
+      "iu",
+    ).exec(dateText);
     if (!match) continue;
     const iso = (parts: { year: number; month: number; day: number }) =>
       `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
@@ -3796,6 +3814,7 @@ for (const form of DATE_FORMS) {
   for (const hazard of foldHazardsIn(form.pattern))
     FOLD_HAZARDS.push(`date form ${form.id}: ${hazard}`);
   form.pattern = fold(form.pattern);
+  if (form.readPattern !== undefined) form.readPattern = fold(form.readPattern);
 }
 
 const DAY_WITH_ORDINAL = "(\\d{1,2}(?:er|st|nd|rd|th)?)";
