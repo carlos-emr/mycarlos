@@ -109,6 +109,8 @@ describe("record numbers after the labels hospitals use", () => {
     ["MR# 1234 5678", "5678"],
     // A number that starts like a year, then a group of digits, is a record number.
     ["PID 2019 456789", "456789"],
+    ["MR# 2020 2021 123456", "123456"],
+    ["PID 2018 2019 2020 123456", "123456"],
     ["MR# 2020 123456", "123456"],
     ["FIN 1999 1234567", "1234567"],
     ["Encounter ID: 2021 0099887", "0099887"],
