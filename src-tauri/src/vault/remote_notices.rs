@@ -336,7 +336,7 @@ impl VaultStore {
                 self.portal_link_ticket(),
             )
         };
-        let state = state.state(enabled && memory.attention(vault));
+        let state = state.state(vault, enabled && memory.attention(vault));
         if self.portal_link_ticket() != session {
             return Err(VaultError::Cancelled);
         }
@@ -1615,7 +1615,7 @@ mod tests {
             assert_eq!(seen.borrow().len(), 8);
             assert_eq!(second.suspected, 2);
             assert_eq!(
-                state.state(second.needs_attention),
+                state.state(store.open_vault_id().unwrap(), second.needs_attention),
                 crate::ios_push_handles::PushState::NeedsAttention
             );
         }
@@ -1690,7 +1690,7 @@ mod tests {
             let ok = iphone_portal(&seen, |_| (201, serde_json::json!({})));
             // Notices refused by the iPhone: the policy cannot notify, so nothing is enrolled.
             let state = IosPushState::default();
-            state.record_refusal(Refusal::PermissionRefused);
+            state.record_refusal(store.open_vault_id(), Refusal::PermissionRefused);
             store
                 .set_remote_notices(true, &state, store.portal_link_ticket(), &ok)
                 .unwrap();
@@ -1789,7 +1789,7 @@ mod tests {
             let seen = RefCell::new(Vec::new());
             let exchange = iphone_portal(&seen, |_| (201, serde_json::json!({})));
             let state = IosPushState::default();
-            state.record_refusal(Refusal::PermissionRefused);
+            state.record_refusal(store.open_vault_id(), Refusal::PermissionRefused);
             let memory = FakeHandleMemory::default();
             let (synced, bound) = store
                 .set_iphone_push(
@@ -1855,7 +1855,10 @@ mod tests {
                     .any(|file| file.windows(4).any(|w| w == b"cdcd")));
             }
             assert!(!state
-                .state(memory.attention(store.open_vault_id().unwrap()))
+                .state(
+                    store.open_vault_id().unwrap(),
+                    memory.attention(store.open_vault_id().unwrap()),
+                )
                 .eq(&crate::ios_push_handles::PushState::NeedsAttention));
         }
 
@@ -1915,7 +1918,7 @@ mod tests {
             let kept = memory.kept.lock().unwrap().clone();
             seen.borrow_mut().clear();
             // Apple gave none this time (the reason is in `state`).
-            state.record_refusal(Refusal::TimedOut);
+            state.record_refusal(store.open_vault_id(), Refusal::TimedOut);
             let done = refresh(&store, None, &state, &memory, &exchange).unwrap();
             assert_eq!(done, HandleSync::default());
             assert!(paths(&seen).is_empty());

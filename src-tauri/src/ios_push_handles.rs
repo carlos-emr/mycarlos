@@ -214,10 +214,12 @@ pub(crate) fn permission_from_status(status: &str) -> Permission {
     }
 }
 
+/// The permission is the iPhone's, one for the whole device. Why the last ask failed belongs to
+/// the vault that asked: a refusal seen in one vault is not shown in another.
 #[derive(Debug, Default)]
 struct Observed {
     permission: Permission,
-    refusal: Option<Refusal>,
+    refusals: std::collections::HashMap<Uuid, Refusal>,
 }
 
 /// Apple token requests are serial. While one runs, retain the latest vault opening for the
@@ -259,32 +261,42 @@ impl IosPushState {
     pub(crate) fn record_permission(&self, status: &str) {
         let mut seen = self.0.lock().unwrap_or_else(|e| e.into_inner());
         seen.permission = permission_from_status(status);
-        // The patient allowed notices again in the iPhone's Settings: that refusal is over.
-        if seen.permission == Permission::Granted
-            && seen.refusal == Some(Refusal::PermissionRefused)
-        {
-            seen.refusal = None;
+        // The patient allowed notices again in the iPhone's Settings: that refusal is over, for
+        // every vault (the permission is the device's).
+        if seen.permission == Permission::Granted {
+            seen.refusals
+                .retain(|_, refusal| *refusal != Refusal::PermissionRefused);
         }
     }
 
-    pub(crate) fn record_refusal(&self, refusal: Refusal) {
+    /// `vault` is the vault that asked, taken before the ask began (it may have changed since).
+    /// A refused permission is the device's, so it also turns the permission to denied for all;
+    /// the reason itself is kept only for that vault.
+    pub(crate) fn record_refusal(&self, vault: Option<Uuid>, refusal: Refusal) {
         let mut seen = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if refusal == Refusal::PermissionRefused {
             seen.permission = Permission::Denied;
         }
-        seen.refusal = Some(refusal);
+        if let Some(vault) = vault {
+            seen.refusals.insert(vault, refusal);
+        }
     }
 
-    /// A token came back: the ask worked, so any earlier failure of it is over.
-    pub(crate) fn record_token(&self) {
+    /// A token came back for `vault`: the ask worked, so its earlier failure is over.
+    pub(crate) fn record_token(&self, vault: Option<Uuid>) {
         let mut seen = self.0.lock().unwrap_or_else(|e| e.into_inner());
         seen.permission = Permission::Granted;
-        seen.refusal = None;
+        if let Some(vault) = vault {
+            seen.refusals.remove(&vault);
+        }
+        // Granted for the device: a refused-permission note kept for another vault is over too.
+        seen.refusals
+            .retain(|_, refusal| *refusal != Refusal::PermissionRefused);
     }
 
-    pub(crate) fn state(&self, attention: bool) -> PushState {
+    pub(crate) fn state(&self, vault: Uuid, attention: bool) -> PushState {
         let seen = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        match seen.refusal {
+        match seen.refusals.get(&vault).copied() {
             Some(Refusal::PermissionRefused) => PushState::Refused,
             Some(Refusal::TimedOut) => PushState::TimedOut,
             Some(Refusal::Unavailable | Refusal::Invalid | Refusal::NotAnIphone) => {
@@ -498,24 +510,25 @@ mod tests {
     #[test]
     fn each_failure_has_its_own_state_and_a_refusal_ends_when_notices_are_allowed_again() {
         let state = IosPushState::default();
-        assert_eq!(state.state(false), PushState::Ok);
+        let vault = Uuid::new_v4();
+        assert_eq!(state.state(vault, false), PushState::Ok);
         assert_eq!(state.permission(), Permission::Unknown);
         assert_eq!(state.platform(), Platform::IosApns);
 
-        state.record_refusal(Refusal::PermissionRefused);
-        assert_eq!(state.state(false), PushState::Refused);
+        state.record_refusal(Some(vault), Refusal::PermissionRefused);
+        assert_eq!(state.state(vault, false), PushState::Refused);
         assert_eq!(state.permission(), Permission::Denied);
         // Still denied when polled: still the patient's refusal.
         state.record_permission("denied");
-        assert_eq!(state.state(false), PushState::Refused);
+        assert_eq!(state.state(vault, false), PushState::Refused);
         // Allowed in iPhone Settings meanwhile.
         state.record_permission("authorized");
-        assert_eq!(state.state(false), PushState::Ok);
+        assert_eq!(state.state(vault, false), PushState::Ok);
         assert_eq!(state.permission(), Permission::Granted);
 
         // Notices turned off in iPhone Settings later, with no refusal of ours.
         state.record_permission("denied");
-        assert_eq!(state.state(false), PushState::IosOff);
+        assert_eq!(state.state(vault, false), PushState::IosOff);
 
         for (refusal, expected) in [
             (Refusal::TimedOut, PushState::TimedOut),
@@ -523,14 +536,54 @@ mod tests {
             (Refusal::Invalid, PushState::Unavailable),
             (Refusal::NotAnIphone, PushState::Unavailable),
         ] {
-            state.record_refusal(refusal);
-            assert_eq!(state.state(false), expected, "{refusal:?}");
+            state.record_refusal(Some(vault), refusal);
+            assert_eq!(state.state(vault, false), expected, "{refusal:?}");
         }
         // Those do not clear because the permission looks fine: only a token does.
         state.record_permission("authorized");
-        assert_eq!(state.state(false), PushState::Unavailable);
-        state.record_token();
-        assert_eq!(state.state(false), PushState::Ok);
+        assert_eq!(state.state(vault, false), PushState::Unavailable);
+        state.record_token(Some(vault));
+        assert_eq!(state.state(vault, false), PushState::Ok);
+    }
+
+    #[test]
+    fn a_refusal_belongs_to_the_vault_that_asked_and_is_not_carried_to_another() {
+        let state = IosPushState::default();
+        let (first, second) = (Uuid::new_v4(), Uuid::new_v4());
+
+        // A failed ask in the first vault: the second vault never asked and shows nothing.
+        state.record_refusal(Some(first), Refusal::TimedOut);
+        assert_eq!(state.state(first, false), PushState::TimedOut);
+        assert_eq!(state.state(second, false), PushState::Ok);
+
+        // A different failure in the second one does not replace the first's.
+        state.record_refusal(Some(second), Refusal::Unavailable);
+        assert_eq!(state.state(first, false), PushState::TimedOut);
+        assert_eq!(state.state(second, false), PushState::Unavailable);
+
+        // A token for the second ends only its own failure.
+        state.record_token(Some(second));
+        assert_eq!(state.state(second, false), PushState::Ok);
+        assert_eq!(state.state(first, false), PushState::TimedOut);
+
+        // A refused system permission is the device's: it turns notices off for every vault,
+        // but the reason ("refused") is shown only in the vault that was asked.
+        state.record_refusal(Some(second), Refusal::PermissionRefused);
+        assert_eq!(state.permission(), Permission::Denied);
+        assert_eq!(state.state(second, false), PushState::Refused);
+        assert_eq!(state.state(first, false), PushState::TimedOut);
+        let third = Uuid::new_v4();
+        assert_eq!(state.state(third, false), PushState::IosOff);
+
+        // Allowed again in iPhone Settings: that refusal is over, the first vault's other failure stays.
+        state.record_permission("authorized");
+        assert_eq!(state.state(second, false), PushState::Ok);
+        assert_eq!(state.state(first, false), PushState::TimedOut);
+
+        // An ask made with no vault open changes only the device permission.
+        state.record_refusal(None, Refusal::PermissionRefused);
+        assert_eq!(state.permission(), Permission::Denied);
+        assert_eq!(state.state(first, false), PushState::TimedOut);
     }
 
     #[test]

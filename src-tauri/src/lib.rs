@@ -3882,13 +3882,15 @@ async fn refresh_iphone_push(app: tauri::AppHandle, opening: IphonePushOpening) 
     // the system question at unlock.
     let token = match ios_push_handles::opening_refresh_for(&status) {
         ios_push_handles::OpeningRefresh::AskForToken => {
+            // The vault that asks, read before the ask: what comes back is noted for it only.
+            let asking = store.open_vault_id();
             match ios_push::request_token(&app).await {
                 Ok(token) => {
-                    state.record_token();
+                    state.record_token(asking);
                     Some(token)
                 }
                 Err(refusal) => {
-                    state.record_refusal(refusal);
+                    state.record_refusal(asking, refusal);
                     None
                 }
             }
@@ -4506,13 +4508,15 @@ async fn vault_iphone_push_set(
         let state = Arc::clone(iphone_push_state());
         let session = store.portal_link_ticket();
         let token = if enabled {
+            // The vault that asks, read before the ask: what comes back is noted for it only.
+            let asking = store.open_vault_id();
             match ios_push::request_token(&app).await {
                 Ok(token) => {
-                    state.record_token();
+                    state.record_token(asking);
                     Some(token)
                 }
                 Err(refusal) => {
-                    state.record_refusal(refusal);
+                    state.record_refusal(asking, refusal);
                     None
                 }
             }
