@@ -31,10 +31,19 @@ describe("health-card numbers after the labels of other provinces", () => {
     ["BC Care Card 9123456789", "3456789"],
     ["OHIP 1234.567.890", "567.890"],
     ["Health card 1234.567.890", "567.890"],
+    ["MEDICARE NUMBER: 123456789", "123456789"],
+    ["PRINCE EDWARD ISLAND HEALTH CARD 12345678", "12345678"],
+    ["Prince Edward Island Health Card 12345678", "12345678"],
+    ["Northwest Territories health number 12345678", "12345678"],
+    ["British Columbia Health 9123456789", "9123456789"],
+    ["Newfoundland and Labrador Health Card 123456789012", "123456789012"],
+    ["NS health card number 1234 567 890", "1234"],
   ])("%s", (text, secret) => {
     const sent = run(text);
     expect(sent).not.toContain(secret);
     expect(sent).toMatch(/\[(?:HEALTH CARD|SIN|PHONE) \d+\]/);
+    // The whole number is gone, not its tail: nothing of it is left once the placeholders go.
+    expect(sent.replace(/\[[^\]]*\]/g, "")).not.toMatch(/\d/);
   });
 
   it.each([
@@ -45,6 +54,11 @@ describe("health-card numbers after the labels of other provinces", () => {
     "Alberta Health Care 2024 budget.",
     "ULI test negative.",
     "Dose 1234-567 mg daily.",
+    "Ontario Health 2023-2024 annual report.",
+    "Quebec Health 2020 2021 summary.",
+    "Alberta Health 2022 2023 plan.",
+    "British Columbia Health 2019-2021 review.",
+    "NS Health 2020-2021 budget.",
     "Give 5 IV 2000 mL.",
     "BP 120/80, HR 92.",
   ])("leaves %s alone", (text) => {
@@ -86,13 +100,36 @@ describe("record numbers after the labels hospitals use", () => {
     ["Referral ID: R12345", "12345"],
     ["Demographic no. 12345", "12345"],
     ["Demo no 12345", "12345"],
+    ["FIN 1234567 moved to the ICU.", "1234567"],
+    ["MR# 123456 missing from the chart.", "123456"],
+    ["PID 123456 mentioned twice.", "123456"],
+    ["Hosp # 123456 listed.", "123456"],
+    ["MRN is 123.456.78", "123.456.78"],
+    ["Encounter ID: 12/34/5678", "12/34/5678"],
+    ["MR# 1234 5678", "5678"],
   ])("%s", (text, secret) => {
     const sent = run(text);
     expect(sent).not.toContain(secret);
     expect(sent).toMatch(/\[(?:RECORD NUMBER|HEALTH CARD|SIN|PHONE) \d+\]/);
+    // The whole number is gone, not its tail.
+    expect(sent.replace(/\[[^\]]*\]/g, "")).not.toMatch(/\d/);
   });
 
+  // A referral id (or any id this list names) joins back to the patient's record, so it is
+  // removed whatever its shape, as an identifier is.
+  it.each(["Referral ID 2024-ABC", "Referral # R-2024-0113"])(
+    "%s: a referral id is identifying, so it is removed",
+    (text) => {
+      expect(run(text)).toMatch(/\[RECORD NUMBER \d+\]/);
+    },
+  );
+
   it.each([
+    "FIN 1234567 mg",
+    "PID 123456 g",
+    "Hosp # 123456 mL",
+    "UR number 123456 mmol",
+    "Req # 123456 %",
     "MR 3+ regurgitation.",
     "MR is mild, AR trivial.",
     "PID in the pelvis.",
