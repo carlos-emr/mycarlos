@@ -18,6 +18,11 @@ describe("a name after Dear, Pt, Patient, named or called", () => {
     ["Patient Dale McKay was seen.", "McKay"],
     ["Patient Fiona Mae Fakewell attended.", "Fakewell"],
     ["PATIENT Dale McKay", "McKay"],
+    ["PT. Dale McKay is stable.", "McKay"],
+    ["Dear Fiona,", "Fiona"],
+    ["Pt Fiona was seen.", "Fiona"],
+    ["named Fiona de la Fakewell", "Fakewell"],
+    ["Patient Fiona van der Berg arrived.", "Berg"],
   ])("%s", (text, secret) => {
     const sent = run(text);
     expect(sent).toMatch(/\[NAME \d+\]/);
@@ -46,6 +51,7 @@ describe("a name after Dear, Pt, Patient, named or called", () => {
     "A patient named Warfarin was started.",
     "named Tylenol Extra",
     "Patient Safety Plan reviewed.",
+    "Patient Will Follow Up.",
     "Pt Care Summary attached.",
   ])("leaves %s alone", (text) => {
     expect(run(text)).toBe(text);

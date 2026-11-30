@@ -1749,6 +1749,8 @@ interface Rule {
   /** A name after a cue that also starts a title-case heading ("Patient Tolerated Procedure"):
    * taken only when its first word is a known given name (`isKnownGivenName`). */
   givenNameFirst?: true;
+  /** Particles between the words of the name ("de la") are not checked as words of the name. */
+  particlesAllowed?: true;
   /** A header line's name: kept only as "SURNAME, Given" (see find()). */
   uncuedHeader?: true;
   /** A Han name: taken only when it reads as a known surname and a given name (`isLikelyHanName`). */
@@ -3084,15 +3086,19 @@ const RULES: Rule[] = [
   // words start headings ("Patient Tolerated Procedure", "Pt Advised", "Dear Colleague"), so
   // the first word must be a known given name and no word a clinical, heading or status word.
   // Three words, then two (the longer wins).
-  ...[3, 2].map((words) => ({
+  // One word too: "Dear Fiona,", "Pt Fiona was seen", when it is a known given name and no
+  // capitalised word follows. Not after "Patient": "Patient Avery was calm." is pinned to stay
+  // (otherLanguages.test.ts, #252 review), since a header's column label starts the same way.
+  ...[3, 2, 1].map((words) => ({
     kind: "name" as const,
     pattern: new RegExp(
-      `(?<![\\p{L}])(?:Dear|Pt\\.?|PT|Patient|PATIENT|named|called)[ \\t]+(${ABBREVIATED_FIRST}${CUED_NAME_WORD}(?:[ ](?:${PARTICLE}[ ])*${CUED_NAME_WORD}){${words - 1}})(?![\\p{L}'’-])`,
+      `(?<![\\p{L}])(?:Dear|Pt\\.?|PT\\.?|${words > 1 ? "Patient|PATIENT|" : ""}named|called)[ \\t]+(${ABBREVIATED_FIRST}${CUED_NAME_WORD}${words > 1 ? `(?:[ ](?:${PARTICLE}[ ])*${CUED_NAME_WORD}){${words - 1}}` : ""})(?![\\p{L}'’-])${words === 1 ? "(?![ \\t]+\\p{Lu})" : ""}`,
       "gu",
     ),
     group: 1,
     uncued: true as const,
     givenNameFirst: true as const,
+    particlesAllowed: true as const,
   })),
   {
     kind: "name",
@@ -3984,7 +3990,18 @@ function ruleFindings(text: string, options: DeidentifyOptions): Finding[] {
         trimmed = kinName(trimmed);
         if (!trimmed) continue;
       }
-      if (rule.uncued && uncuedNotName(trimmed)) continue;
+      if (
+        rule.uncued &&
+        uncuedNotName(
+          rule.particlesAllowed
+            ? trimmed
+                .split(/[ \t]+/u)
+                .filter((word) => !PARTICLES.has(word.toLowerCase()))
+                .join(" ")
+            : trimmed,
+        )
+      )
+        continue;
       if (
         rule.givenNameFirst &&
         !isKnownGivenName(
