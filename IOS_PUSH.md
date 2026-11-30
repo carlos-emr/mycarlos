@@ -57,7 +57,10 @@ profile. See `IOS_RELEASE.md` for the signed-build checks and remaining Apple De
   old one active**; set the new path and key id on the portal and restart it; check that a push is accepted;
   only then revoke the old key in the Apple account. A 403 ends that send and clears the cached provider
   token so the next push signs a new one. The portal clears an expired device token after a 410 and retries
-  later after a 429, a server error, or a transport failure.
+  later after a 429, a server error, or a transport failure. (Checked against carlos-portal
+  `notification_transports.py`, `ApnsTokenTransport`: 429, 5xx and a lost connection are retryable, 410 means
+  the destination is gone, and any other 4xx, 403 included, is permanent; a 403 also calls the transport's
+  `on_auth_rejected`, which drops the cached provider token.)
   The portal's own steps are in its `docs/apns-key-operations.md`.
 
 ## HTTP/2
@@ -68,7 +71,9 @@ refuses to start with push on (`apns_http2_unavailable`).
 See the new row in `PRIVACY_NOTICE_DRAFT.md`: Apple sees the push token and the app, the time of each push, the
 portal's internet address, and the fixed key and opaque code while the push waits. The portal holds the token
 **encrypted at rest** and deletes it when it processes revocation, removes the device, or receives an Apple
-410. The draft App Privacy label already lists a device identifier for App Functionality as linked to the user
+410. On the phone, only a SHA-256 digest of destination, Apple service and token is kept between runs, in the
+Keychain (`ios_push_handles.rs`); the token itself is held only while it is being used. The draft App Privacy
+label already lists a device identifier for App Functionality as linked to the user
 and unused for tracking. **[LEGAL REVIEW: DOES THE APNs TOKEN REQUIRE A SEPARATE DISCLOSURE?]**
 
 ## Checks
