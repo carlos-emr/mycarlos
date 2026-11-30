@@ -1753,10 +1753,13 @@ interface Rule {
 
 const HEALTH_CARD_LABEL =
   "(?:[Hh]ealth [Cc]ard(?: [Nn]umber| [Nn]o\\.?| #)?|[Hh]ealth (?:[Ii]nsurance )?[Nn]umber|HCN|PHN|OHIP|RAMQ|MSP|AHCIP|NAM|[Hh]ealth #|[Cc]arte d'assurance maladie|[Nn]uméro d'assurance maladie)";
+// Labels of other provinces and territories, read in any case ("MEDICARE NUMBER: 123456789").
+const HEALTH_CARD_LABEL_MORE =
+  "(?:ULI|MCP|MSI|IFH|UHIP|PHIN|BCSC|Alberta Health(?: Care)?(?: Card)?(?: Number| No\\.?| #)?|Medicare(?: Number| No\\.?| #)|BC Services Card|(?:BC )?Care ?Card|(?:Yukon|Nunavut|Northwest Territories|NWT|Prince Edward Island|PEI|Manitoba|Saskatchewan|Sask|Nova Scotia|New Brunswick|Newfoundland and Labrador|Newfoundland|British Columbia|Ontario|Quebec|Québec|NL|NS|NB|AB|SK|MB|YT|NU|NT|ON) Health(?: Card| Insurance)?(?: Number| No\\.?| #)?)";
 // Digit groups with an optional two-letter version code, or Quebec's form:
 // nothing after them on the line is taken.
 const HEALTH_CARD_VALUE =
-  "(?:[A-Z]{4}[ -]?\\d{4}[ -]?\\d{4}|(?:\\d{4,5}[ -]?\\d{3,4}[ -]?\\d{3,4}|\\d{8,12})(?:[ -]?[A-Z]{2}(?![\\p{L}]))?)";
+  "(?:[A-Z]{4}[ -]?\\d{4}[ -]?\\d{4}|(?:\\d{4,5}[ .-]?\\d{3,4}[ .-]?\\d{3,4}|\\d{5}[ -]\\d{4}|\\d{4}[ -]\\d{5}|\\d{8,12})(?:[ -]?[A-Z]{2}(?![\\p{L}]))?)";
 
 // Plural family words, for relatives named together.
 const KIN_PLURAL_WORDS = anyCase([
@@ -2750,6 +2753,14 @@ const RULES: Rule[] = [
     ),
     group: 1,
   },
+  {
+    kind: "healthCard",
+    pattern: new RegExp(
+      `\\b${HEALTH_CARD_LABEL_MORE}[ \\t]*[:#]?[ \\t]*(${HEALTH_CARD_VALUE})`,
+      "giu",
+    ),
+    group: 1,
+  },
   // Ontario and BC (ten digits in 4-3-3 groups, maybe a version code), and
   // Quebec (four letters, eight digits), unlabelled.
   {
@@ -2786,6 +2797,16 @@ const RULES: Rule[] = [
       `(?<![\\p{L}])(?:Insurance policy|Policy|Certificate|Student ID|Student number|Exam|Examen|Visit|Clinic file|Claim|Reference|Référence patient|Référence|Usager|Numéro de police|Numéro scolaire|Numéro d['’]examen|Numéro d['’]usager|IPP|Identifiant patient IPP|NHC|Prontuário|Prontuario|Dossier|Nr księgi głównej|Nr księgi|Número de póliza|Número de apólice|Póliza|Polisa|Apólice|Pedido|N\\.?º de petición|Número de petición|historia clínica|historii choroby|Nr zlecenia|Numer zlecenia|numer prawa wykonywania zawodu|NPWZ|PWZ|Colegiada|Licencia|Licença|Licenca|CNH|CRM|COREN|CRO|CREFITO|Colegiado|Col\\.|Registro profissional)(?:-[A-Z]{2})?(?:[ \\t]+(?:number|no\\.?|nr\\.?|n°|nº|n\\.º|#|numéro|número|numer|de licencia|de licença))?[ \\t]*[:#]?[ \\t]*((?:[A-Z]{1,4}[ ](?=\\d{4}))?(?=(?:[A-Za-z/.-]*\\d){4})[A-Za-z0-9][A-Za-z0-9/.-]*(?:[ ]\\d{3,8})?)(?![ \\t]*(?:mg|mcg|µg|ug|g|kg|ml|l|dl|mmol|umol|µmol|meq|iu|u|%|mm|cm|m|bpm|mmhg|ng|pg|fl|\\/))`,
       "giu",
     ),
+    group: 1,
+    skipDates: true,
+  },
+  // More English labels for a record or patient number (MR, Med rec, PID, UR, FIN, CSN, EMPI,
+  // NHN, Hosp, Chart nr, Episode, Admission, Registration, Req, Referral, Demographic). The value
+  // must carry four or more digits, so "MR 3+", "Admission 2 days" and "FIN 3 values" stay.
+  {
+    kind: "recordNumber",
+    pattern:
+      /(?<![\p{L}])(?:MR(?: number| no\.?| ?#)|Med(?:ical)?\.?[ \t]*rec(?:ord)?\.?(?: number| no\.?| ?#)?|MRN[ \t]+(?:is|was)|PID|UR(?: number| no\.?| ?#)|Acct ?#|Chart ?#|FIN|Encounter ID|CSN|EMPI|NHN|Hosp(?:ital)?\.?(?: ID| number| no\.?| ?#)|Chart (?:nr|id)\.?|Patient (?:identifier|reference)|Episode(?: number| no\.?| ?#)|Admission(?: number| no\.?| ?#)|Registration(?: number| no\.?| ?#)|Reg\.?(?: no\.?| ?#)|Req(?:uisition)?\.?(?: no\.?| ?#)|Referral(?: number| no\.?| ?#| ID)|Demographic(?: number| no\.?| ?#| ID)|Demo(?: number| no\.?| ?#| ID))[ \t]*[:#]?[ \t]*((?!(?:19|20)\d{2}(?:[ ](?:19|20)\d{2})*(?![A-Za-z0-9/-]|[ ]\d{3,}(?!\d)))(?=(?:[A-Za-z/.-]*\d){4})[A-Za-z0-9](?:[A-Za-z0-9/.-]*[A-Za-z0-9])?(?:[ ](?!(?:19|20)\d{2}(?![A-Za-z0-9/-]|[ ]\d{3,}(?!\d)))\d{3,})*)(?![ \t]*(?:(?:mg|mcg|µg|ug|g|kg|ml|l|dl|mmol|umol|µmol|meq|iu|u|mm|cm|m|bpm|mmhg|ng|pg|fl)(?![\p{L}])|%|\/))/giu,
     group: 1,
     skipDates: true,
   },
