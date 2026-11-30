@@ -2506,6 +2506,8 @@ reader-android-zoomOut = Zoom out
 
 interface-video-name = Video, { $date }, { $time }.mp4
 interface-RecordDialog-recordAVideo = Record a video
+interface-RecordDialog-recordAVideoFor = Record a video for { $name }
+interface-RecordDialog-recordingSettings = Recording settings
 interface-RecordDialog-unavailable = Video recording isn't available on this device.
 interface-RecordDialog-why = Why?
 interface-RecordDialog-startingTheCameraAndMicrophone = Starting the camera and microphone…
@@ -2521,6 +2523,9 @@ interface-RecordDialog-unnamedCamera = Camera { $number }
 interface-RecordDialog-unnamedMicrophone = Microphone { $number }
 interface-RecordDialog-systemDefaultDevice = System default
 interface-RecordDialog-deviceFellBack = The camera or microphone you used last is not connected, so the system's default is in use.
+interface-RecordDialog-deviceNotSwitched = The camera or microphone you chose could not be opened, so the one in use is still on.
+interface-RecordDialog-saySomething = Say something: the bar should move.
+interface-RecordDialog-settingsNote = The video is saved encrypted. myCarlos remembers these choices on this device.
 interface-RecordDialog-testMicrophone = Test microphone
 interface-RecordDialog-stopTestingMicrophone = Stop testing
 interface-RecordDialog-microphoneLevel = Microphone level
@@ -2806,6 +2811,12 @@ native-error-49 = This unlocked session has already tried the most passphrases i
 
 native-error-50 = At least one person has to stay in the library, so the last one cannot be hidden. Add another person first.
 
+native-error-51 = That folder belongs to myCarlos, so nothing can be saved there. Choose a folder outside the myCarlos folder, such as Documents or Desktop.
+
+native-error-52 = The file was written but could not be checked afterwards, so it was not kept. Nothing was changed. Try again, and if it keeps happening, choose a different folder.
+
+native-error-53 = The passphrase contains a line break or a tab. Remove it (a paste often adds one at the end) and try again.
+
 hiddenPeople-title = Hidden people
 
 hiddenPeople-body = People you have hidden are out of the library, search and the AI helper. Nothing is deleted: they stay in this vault and in your backups. Anyone who knows your passphrase can bring them back.
@@ -2948,6 +2959,8 @@ notifications-testWait = Wait a few seconds, then try again.
 
 notifications-testFailed = The test notice could not be shown.
 notifications-testOff = Notices are turned off in myCarlos. Turn them on, then try again.
+
+native-backupExclusionFailed = This phone could not keep the vault out of device backups. Try again.
 
 interface-AddVideo-add = Add a video
 

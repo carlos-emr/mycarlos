@@ -2541,6 +2541,8 @@ reader-android-zoomOut = Réduire
 
 interface-video-name = Vidéo, { $date }, { $time }.mp4
 interface-RecordDialog-recordAVideo = Enregistrer une vidéo
+interface-RecordDialog-recordAVideoFor = Enregistrer une vidéo pour { $name }
+interface-RecordDialog-recordingSettings = Réglages de l’enregistrement
 interface-RecordDialog-unavailable = L’enregistrement vidéo n’est pas disponible sur cet appareil.
 interface-RecordDialog-why = Pourquoi ?
 interface-RecordDialog-startingTheCameraAndMicrophone = Démarrage de l’appareil photo et du microphone…
@@ -2556,6 +2558,9 @@ interface-RecordDialog-unnamedCamera = Caméra { $number }
 interface-RecordDialog-unnamedMicrophone = Microphone { $number }
 interface-RecordDialog-systemDefaultDevice = Par défaut du système
 interface-RecordDialog-deviceFellBack = La caméra ou le microphone utilisé la dernière fois n’est pas branché ; celui par défaut du système est utilisé.
+interface-RecordDialog-deviceNotSwitched = La caméra ou le microphone choisi n’a pas pu être ouvert ; celui qui était utilisé reste actif.
+interface-RecordDialog-saySomething = Dites quelque chose : la barre doit bouger.
+interface-RecordDialog-settingsNote = La vidéo est enregistrée chiffrée. myCarlos se souvient de ces choix sur cet appareil.
 interface-RecordDialog-testMicrophone = Tester le microphone
 interface-RecordDialog-stopTestingMicrophone = Arrêter le test
 interface-RecordDialog-microphoneLevel = Niveau du microphone
@@ -2841,6 +2846,12 @@ native-error-49 = Cette session déverrouillée a déjà essayé le maximum de p
 
 native-error-50 = Au moins une personne doit rester dans la bibliothèque : la dernière ne peut pas être masquée. Ajoutez d'abord une autre personne.
 
+native-error-51 = Ce dossier appartient à myCarlos : rien ne peut y être enregistré. Choisissez un dossier en dehors du dossier de myCarlos, par exemple Documents ou le Bureau.
+
+native-error-52 = Le fichier a été écrit, mais il n'a pas pu être vérifié ensuite ; il n'a donc pas été conservé. Rien n'a été modifié. Réessayez et, si le problème persiste, choisissez un autre dossier.
+
+native-error-53 = La phrase secrète contient un saut de ligne ou une tabulation. Supprimez-le (un copier-coller en ajoute souvent un à la fin) et réessayez.
+
 hiddenPeople-title = Personnes masquées
 
 hiddenPeople-body = Les personnes que vous avez masquées sont absentes de la bibliothèque, de la recherche et de l'assistant IA. Rien n'est supprimé : elles restent dans ce coffre et dans vos sauvegardes. Toute personne qui connaît votre phrase secrète peut les rétablir.
@@ -2983,6 +2994,8 @@ notifications-testWait = Patientez quelques secondes, puis réessayez.
 
 notifications-testFailed = L’avis de test n’a pas pu être affiché.
 notifications-testOff = Les avis sont désactivés dans myCarlos. Activez-les, puis réessayez.
+
+native-backupExclusionFailed = Ce téléphone n’a pas pu garder le coffre-fort hors des sauvegardes de l’appareil. Veuillez réessayer.
 
 interface-AddVideo-add = Ajouter une vidéo
 

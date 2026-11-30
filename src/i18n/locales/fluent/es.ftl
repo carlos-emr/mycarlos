@@ -2541,6 +2541,8 @@ reader-android-zoomOut = Alejar
 
 interface-video-name = Video, { $date }, { $time }.mp4
 interface-RecordDialog-recordAVideo = Grabar un video
+interface-RecordDialog-recordAVideoFor = Grabar un video para { $name }
+interface-RecordDialog-recordingSettings = Ajustes de grabación
 interface-RecordDialog-unavailable = La grabación de video no está disponible en este dispositivo.
 interface-RecordDialog-why = ¿Por qué?
 interface-RecordDialog-startingTheCameraAndMicrophone = Iniciando la cámara y el micrófono…
@@ -2556,6 +2558,9 @@ interface-RecordDialog-unnamedCamera = Cámara { $number }
 interface-RecordDialog-unnamedMicrophone = Micrófono { $number }
 interface-RecordDialog-systemDefaultDevice = Predeterminado del sistema
 interface-RecordDialog-deviceFellBack = La cámara o el micrófono que usó la última vez no está conectado, así que se usa el predeterminado del sistema.
+interface-RecordDialog-deviceNotSwitched = No se pudo abrir la cámara o el micrófono que elegiste, así que sigue activo el que estaba en uso.
+interface-RecordDialog-saySomething = Di algo: la barra debería moverse.
+interface-RecordDialog-settingsNote = El video se guarda cifrado. myCarlos recuerda estas opciones en este dispositivo.
 interface-RecordDialog-testMicrophone = Probar el micrófono
 interface-RecordDialog-stopTestingMicrophone = Dejar de probar
 interface-RecordDialog-microphoneLevel = Nivel del micrófono
@@ -2841,6 +2846,12 @@ native-error-49 = Esta sesión desbloqueada ya probó el máximo de frases de co
 
 native-error-50 = Al menos una persona debe quedar en la biblioteca, así que no se puede ocultar a la última. Añada antes a otra persona.
 
+native-error-51 = Esa carpeta pertenece a myCarlos, así que no se puede guardar nada en ella. Elija una carpeta fuera de la carpeta de myCarlos, como Documentos o el Escritorio.
+
+native-error-52 = El archivo se escribió, pero después no se pudo comprobar, así que no se conservó. No se cambió nada. Inténtelo de nuevo y, si sigue ocurriendo, elija otra carpeta.
+
+native-error-53 = La frase de contraseña contiene un salto de línea o un tabulador. Quítelo (al pegar suele añadirse uno al final) e inténtelo de nuevo.
+
 hiddenPeople-title = Personas ocultas
 
 hiddenPeople-body = Las personas que ocultó no aparecen en la biblioteca, la búsqueda ni el asistente de IA. No se elimina nada: siguen en esta bóveda y en sus copias de seguridad. Cualquiera que conozca su frase de contraseña puede recuperarlas.
@@ -2983,6 +2994,8 @@ notifications-testWait = Espere unos segundos y vuelva a intentarlo.
 
 notifications-testFailed = No se pudo mostrar el aviso de prueba.
 notifications-testOff = Los avisos están desactivados en myCarlos. Actívelos y vuelva a intentarlo.
+
+native-backupExclusionFailed = Este teléfono no pudo mantener la bóveda fuera de las copias de seguridad del dispositivo. Inténtelo de nuevo.
 
 interface-AddVideo-add = Añadir un video
 

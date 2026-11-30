@@ -526,6 +526,7 @@ pub enum MessageId {
     InterfaceRecordDialogCamera,
     InterfaceRecordDialogCameraAndMicrophone,
     InterfaceRecordDialogDeviceFellBack,
+    InterfaceRecordDialogDeviceNotSwitched,
     InterfaceRecordDialogHigh,
     InterfaceRecordDialogKeepRecording,
     InterfaceRecordDialogLowOnRoom,
@@ -539,13 +540,17 @@ pub enum MessageId {
     InterfaceRecordDialogPausedCameraAndMicrophoneStillOn,
     InterfaceRecordDialogPictureQuality,
     InterfaceRecordDialogRecordAVideo,
+    InterfaceRecordDialogRecordAVideoFor,
     InterfaceRecordDialogRecorded,
     InterfaceRecordDialogRecording,
     InterfaceRecordDialogRecordingAt,
     InterfaceRecordDialogRecordingPaused,
     InterfaceRecordDialogRecordingResumed,
+    InterfaceRecordDialogRecordingSettings,
     InterfaceRecordDialogResumeRecording,
     InterfaceRecordDialogSavingTheVideo,
+    InterfaceRecordDialogSaySomething,
+    InterfaceRecordDialogSettingsNote,
     InterfaceRecordDialogStandard,
     InterfaceRecordDialogStartRecording,
     InterfaceRecordDialogStartingTheCameraAndMicrophone,
@@ -911,6 +916,7 @@ pub enum MessageId {
     LockWarningTitle,
     NativeBackupNoteEmptied,
     NativeBackupNoteUntouched,
+    NativeBackupExclusionFailed,
     NativeCancel,
     NativeError01,
     NativeError02,
@@ -962,6 +968,9 @@ pub enum MessageId {
     NativeError48,
     NativeError49,
     NativeError50,
+    NativeError51,
+    NativeError52,
+    NativeError53,
     NativeErrorSpeedTest,
     NativeFilterBackups,
     NativeFilterModels,
@@ -1950,6 +1959,7 @@ impl MessageId {
         Self::InterfaceRecordDialogCamera,
         Self::InterfaceRecordDialogCameraAndMicrophone,
         Self::InterfaceRecordDialogDeviceFellBack,
+        Self::InterfaceRecordDialogDeviceNotSwitched,
         Self::InterfaceRecordDialogHigh,
         Self::InterfaceRecordDialogKeepRecording,
         Self::InterfaceRecordDialogLowOnRoom,
@@ -1963,13 +1973,17 @@ impl MessageId {
         Self::InterfaceRecordDialogPausedCameraAndMicrophoneStillOn,
         Self::InterfaceRecordDialogPictureQuality,
         Self::InterfaceRecordDialogRecordAVideo,
+        Self::InterfaceRecordDialogRecordAVideoFor,
         Self::InterfaceRecordDialogRecorded,
         Self::InterfaceRecordDialogRecording,
         Self::InterfaceRecordDialogRecordingAt,
         Self::InterfaceRecordDialogRecordingPaused,
         Self::InterfaceRecordDialogRecordingResumed,
+        Self::InterfaceRecordDialogRecordingSettings,
         Self::InterfaceRecordDialogResumeRecording,
         Self::InterfaceRecordDialogSavingTheVideo,
+        Self::InterfaceRecordDialogSaySomething,
+        Self::InterfaceRecordDialogSettingsNote,
         Self::InterfaceRecordDialogStandard,
         Self::InterfaceRecordDialogStartRecording,
         Self::InterfaceRecordDialogStartingTheCameraAndMicrophone,
@@ -2335,6 +2349,7 @@ impl MessageId {
         Self::LockWarningTitle,
         Self::NativeBackupNoteEmptied,
         Self::NativeBackupNoteUntouched,
+        Self::NativeBackupExclusionFailed,
         Self::NativeCancel,
         Self::NativeError01,
         Self::NativeError02,
@@ -2386,6 +2401,9 @@ impl MessageId {
         Self::NativeError48,
         Self::NativeError49,
         Self::NativeError50,
+        Self::NativeError51,
+        Self::NativeError52,
+        Self::NativeError53,
         Self::NativeErrorSpeedTest,
         Self::NativeFilterBackups,
         Self::NativeFilterModels,
@@ -3538,6 +3556,9 @@ impl MessageId {
                 "interface-RecordDialog-cameraAndMicrophone"
             }
             Self::InterfaceRecordDialogDeviceFellBack => "interface-RecordDialog-deviceFellBack",
+            Self::InterfaceRecordDialogDeviceNotSwitched => {
+                "interface-RecordDialog-deviceNotSwitched"
+            }
             Self::InterfaceRecordDialogHigh => "interface-RecordDialog-high",
             Self::InterfaceRecordDialogKeepRecording => "interface-RecordDialog-keepRecording",
             Self::InterfaceRecordDialogLowOnRoom => "interface-RecordDialog-lowOnRoom",
@@ -3557,6 +3578,7 @@ impl MessageId {
             }
             Self::InterfaceRecordDialogPictureQuality => "interface-RecordDialog-pictureQuality",
             Self::InterfaceRecordDialogRecordAVideo => "interface-RecordDialog-recordAVideo",
+            Self::InterfaceRecordDialogRecordAVideoFor => "interface-RecordDialog-recordAVideoFor",
             Self::InterfaceRecordDialogRecorded => "interface-RecordDialog-recorded",
             Self::InterfaceRecordDialogRecording => "interface-RecordDialog-recording",
             Self::InterfaceRecordDialogRecordingAt => "interface-RecordDialog-recordingAt",
@@ -3564,8 +3586,13 @@ impl MessageId {
             Self::InterfaceRecordDialogRecordingResumed => {
                 "interface-RecordDialog-recordingResumed"
             }
+            Self::InterfaceRecordDialogRecordingSettings => {
+                "interface-RecordDialog-recordingSettings"
+            }
             Self::InterfaceRecordDialogResumeRecording => "interface-RecordDialog-resumeRecording",
             Self::InterfaceRecordDialogSavingTheVideo => "interface-RecordDialog-savingTheVideo",
+            Self::InterfaceRecordDialogSaySomething => "interface-RecordDialog-saySomething",
+            Self::InterfaceRecordDialogSettingsNote => "interface-RecordDialog-settingsNote",
             Self::InterfaceRecordDialogStandard => "interface-RecordDialog-standard",
             Self::InterfaceRecordDialogStartRecording => "interface-RecordDialog-startRecording",
             Self::InterfaceRecordDialogStartingTheCameraAndMicrophone => {
@@ -4143,6 +4170,7 @@ impl MessageId {
             Self::LockWarningTitle => "lockWarning-title",
             Self::NativeBackupNoteEmptied => "native-backup-noteEmptied",
             Self::NativeBackupNoteUntouched => "native-backup-noteUntouched",
+            Self::NativeBackupExclusionFailed => "native-backupExclusionFailed",
             Self::NativeCancel => "native-cancel",
             Self::NativeError01 => "native-error-01",
             Self::NativeError02 => "native-error-02",
@@ -4194,6 +4222,9 @@ impl MessageId {
             Self::NativeError48 => "native-error-48",
             Self::NativeError49 => "native-error-49",
             Self::NativeError50 => "native-error-50",
+            Self::NativeError51 => "native-error-51",
+            Self::NativeError52 => "native-error-52",
+            Self::NativeError53 => "native-error-53",
             Self::NativeErrorSpeedTest => "native-error-speedTest",
             Self::NativeFilterBackups => "native-filter-backups",
             Self::NativeFilterModels => "native-filter-models",
@@ -6246,6 +6277,12 @@ impl MessageId {
             "reader.android.zoomOut" => Some(Self::ReaderAndroidZoomOut),
             "interface.video.name" => Some(Self::InterfaceVideoName),
             "interface.RecordDialog.recordAVideo" => Some(Self::InterfaceRecordDialogRecordAVideo),
+            "interface.RecordDialog.recordAVideoFor" => {
+                Some(Self::InterfaceRecordDialogRecordAVideoFor)
+            }
+            "interface.RecordDialog.recordingSettings" => {
+                Some(Self::InterfaceRecordDialogRecordingSettings)
+            }
             "interface.RecordDialog.unavailable" => Some(Self::InterfaceRecordDialogUnavailable),
             "interface.RecordDialog.why" => Some(Self::InterfaceRecordDialogWhy),
             "interface.RecordDialog.startingTheCameraAndMicrophone" => {
@@ -6283,6 +6320,11 @@ impl MessageId {
             "interface.RecordDialog.deviceFellBack" => {
                 Some(Self::InterfaceRecordDialogDeviceFellBack)
             }
+            "interface.RecordDialog.deviceNotSwitched" => {
+                Some(Self::InterfaceRecordDialogDeviceNotSwitched)
+            }
+            "interface.RecordDialog.saySomething" => Some(Self::InterfaceRecordDialogSaySomething),
+            "interface.RecordDialog.settingsNote" => Some(Self::InterfaceRecordDialogSettingsNote),
             "interface.RecordDialog.testMicrophone" => {
                 Some(Self::InterfaceRecordDialogTestMicrophone)
             }
@@ -6537,6 +6579,9 @@ impl MessageId {
             "handover.unfinished" => Some(Self::HandoverUnfinished),
             "native.error.49" => Some(Self::NativeError49),
             "native.error.50" => Some(Self::NativeError50),
+            "native.error.51" => Some(Self::NativeError51),
+            "native.error.52" => Some(Self::NativeError52),
+            "native.error.53" => Some(Self::NativeError53),
             "hiddenPeople.title" => Some(Self::HiddenPeopleTitle),
             "hiddenPeople.body" => Some(Self::HiddenPeopleBody),
             "hiddenPeople.list" => Some(Self::HiddenPeopleList),
@@ -6595,6 +6640,7 @@ impl MessageId {
             "notifications.testOff" => Some(Self::NotificationsTestOff),
             "preferences.moreAutomatic" => Some(Self::PreferencesMoreAutomatic),
             "preferences.moreBackground" => Some(Self::PreferencesMoreBackground),
+            "native.backupExclusionFailed" => Some(Self::NativeBackupExclusionFailed),
             "interface.AddVideo.add" => Some(Self::InterfaceAddVideoAdd),
             "interface.AddVideo.hint" => Some(Self::InterfaceAddVideoHint),
             "interface.AddVideo.checking" => Some(Self::InterfaceAddVideoChecking),

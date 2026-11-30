@@ -76,6 +76,8 @@ mod profile_import;
 #[cfg_attr(not(test), allow(dead_code))]
 mod profile_package;
 #[cfg(test)]
+mod refusal_tests;
+#[cfg(test)]
 mod save_stage_tests;
 // Backups that carry the videos or leave them out (#359 PR 6).
 mod backup_video;
@@ -395,6 +397,10 @@ pub enum VaultError {
     AlreadyExists,
     #[error("the vault has not been created")]
     Missing,
+    /// iOS: the app's data folder could not be kept out of iCloud and computer backups
+    /// (`backup_exclusion.rs`), so no vault is created or opened until it can.
+    #[error("this phone could not keep the vault out of device backups")]
+    BackupExclusionFailed,
     #[error("the vault is locked")]
     Locked,
     #[error("the vault is open in another app instance")]
@@ -411,6 +417,18 @@ pub enum VaultError {
     NotFound,
     #[error("the requested change is not valid")]
     Invalid,
+    /// A save destination in the folder that holds the vault (or with no folder): the file would
+    /// not be one the patient can take away. The patient is told to choose another folder.
+    #[error("the file cannot be saved in the myCarlos folder")]
+    SaveLocationInsideVault,
+    /// A file that was written could not be read back and checked: nothing was kept as the
+    /// result. Not a typing mistake, so it is not `Invalid`.
+    #[error("the file could not be checked after it was written")]
+    PackageNotVerified,
+    /// A typed passphrase holds a control character (a line break or a tab a paste added, which
+    /// the field hides): said as that, not as a generic refusal.
+    #[error("the passphrase holds a line break or another control character")]
+    PassphraseControlCharacter,
     /// A document keeps at most 32 AI answers, hidden ones included, and
     /// none is ever deleted (D3): a new one is refused, said as such.
     #[error("the document keeps the most AI answers it can")]
@@ -936,7 +954,8 @@ struct HistorySegment {
     entry_count: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultRecord {
     pub id: Uuid,
@@ -979,6 +998,7 @@ pub struct VaultRecord {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reading_aid: Option<crate::portal_delivery::ReadingAidView>,
 }
+redact_debug!(VaultRecord);
 
 // JSON numbers must remain exact when the renderer compares capture order.
 const MAX_SNAPSHOT_SEQUENCE: u64 = (1_u64 << 53) - 1;
@@ -1027,15 +1047,18 @@ pub(crate) const HOW_PERSON_HIDDEN: &str = "personHidden";
 
 /// A document that arrived for a person while they were hidden and now waits in Shared with
 /// me (#360): offered back to them when they are restored.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ArrivedWhileHidden {
     pub record_id: Uuid,
     pub display_name: String,
 }
+redact_debug!(ArrivedWhileHidden);
 
 /// The clinic's own words for the patient of a document (#340): as the signed delivery says them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClinicPatient {
     pub name: String,
@@ -1053,9 +1076,11 @@ pub struct ClinicPatient {
     /// with me, so filing under one of them does not make the next documents file themselves.
     pub matching_people: Vec<Uuid>,
 }
+redact_debug!(ClinicPatient);
 
 /// A hidden person as Security's Hidden people list shows them (#360).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HiddenProfile {
     pub id: Uuid,
@@ -1064,12 +1089,14 @@ pub struct HiddenProfile {
     /// All the person's documents, those hidden one by one included.
     pub documents: usize,
 }
+redact_debug!(HiddenProfile);
 
 /// Why an unlocked session refuses changes. Each reason has its own way out.
 /// What the vault knows about a document's patient (#72 part B). Names and
 /// birth dates feed the native re-check; the provider and the clinic feed
 /// the remover in page code.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KnownIdentifiers {
     pub names: Vec<String>,
@@ -1078,6 +1105,7 @@ pub struct KnownIdentifiers {
     pub doctor_names: Vec<String>,
     pub clinic_names: Vec<String>,
 }
+redact_debug!(KnownIdentifiers);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1094,6 +1122,27 @@ pub enum RecoveryReason {
     /// A redundant write or a repair failed. Storage is not reliable enough
     /// to commit; a later unlock retries the repair.
     WriteFailed,
+}
+
+/// What a store's folder says about the vault its notice keys belong to (#357).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NoticeKeyVault {
+    /// The vault's id, from the open vault or a locked one's header.
+    Id(Uuid),
+    /// No vault is made here (the folder is not there): it holds no keys.
+    None,
+    /// A vault is here but its id cannot be read: the caller must not guess.
+    Unknown,
+}
+
+impl NoticeKeyVault {
+    /// The id, when there is one.
+    pub(crate) fn id(self) -> Option<Uuid> {
+        match self {
+            Self::Id(id) => Some(id),
+            Self::None | Self::Unknown => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
@@ -3826,11 +3875,7 @@ impl VaultStore {
         // lock, a pending reset, a create stage, the export journal. No export
         // may land anywhere in it, whatever it is called, so the check needs no
         // list of names.
-        let home = fs::canonicalize(vault_home(&self.root)?)?;
-        let destination_parent = destination.parent().ok_or(VaultError::Invalid)?;
-        if fs::canonicalize(destination_parent)?.starts_with(&home) {
-            return Err(VaultError::Invalid);
-        }
+        let destination_parent = refuse_destination_inside_home(&self.root, destination)?;
 
         // Refused before anything is journaled or staged.
         if self.session().is_none() {
@@ -3916,11 +3961,7 @@ impl VaultStore {
         destination: &Path,
         content: &[u8],
     ) -> Result<(), VaultError> {
-        let home = fs::canonicalize(vault_home(&self.root)?)?;
-        let destination_parent = destination.parent().ok_or(VaultError::Invalid)?;
-        if fs::canonicalize(destination_parent)?.starts_with(&home) {
-            return Err(VaultError::Invalid);
-        }
+        let destination_parent = refuse_destination_inside_home(&self.root, destination)?;
         {
             let guard = self.session();
             let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
@@ -4644,11 +4685,7 @@ impl VaultStore {
         now_ms: u64,
         locale: crate::ui_text::UiLocale,
     ) -> Result<(), VaultError> {
-        let home = fs::canonicalize(vault_home(&self.root)?)?;
-        let destination_parent = destination.parent().ok_or(VaultError::Invalid)?;
-        if fs::canonicalize(destination_parent)?.starts_with(&home) {
-            return Err(VaultError::Invalid);
-        }
+        refuse_destination_inside_home(&self.root, destination)?;
         let kit = self.recovery_kit_in(now_ms, locale)?;
         let mut options = OpenOptions::new();
         options.write(true).create(true).truncate(true);
@@ -5206,11 +5243,7 @@ impl VaultStore {
         now_ms: u64,
         leave_videos_out: bool,
     ) -> Result<(), VaultError> {
-        let home = fs::canonicalize(vault_home(&self.root)?)?;
-        let destination_parent = destination.parent().ok_or(VaultError::Invalid)?;
-        if fs::canonicalize(destination_parent)?.starts_with(&home) {
-            return Err(VaultError::Invalid);
-        }
+        let destination_parent = refuse_destination_inside_home(&self.root, destination)?;
         // The videos are found once: the size, the check and the write all use them.
         let plan = self.plan_backup(leave_videos_out)?;
         let size = self.backup_size_planned(&plan)?;
@@ -5759,8 +5792,13 @@ fn judge_new_passphrase(
     // Every rule applies to the form the KDF will see. The same visible text
     // must pass or fail alike whichever composition form a keyboard produced.
     let passphrase = normalize_passphrase(passphrase);
-    if passphrase.len() > MAX_PASSPHRASE_BYTES || passphrase.chars().any(char::is_control) {
+    if passphrase.len() > MAX_PASSPHRASE_BYTES {
         return Err(VaultError::Invalid);
+    }
+    // A line break or tab (a paste can add one the field does not show) is said as that, so the
+    // patient knows what to remove; it is no weakness of the passphrase and no generic refusal.
+    if passphrase.chars().any(char::is_control) {
+        return Err(VaultError::PassphraseControlCharacter);
     }
     let long_enough = passphrase.chars().count() >= MIN_PASSPHRASE_CHARS;
     // Names are normalized before they are split: a combining mark is not
@@ -5831,20 +5869,36 @@ fn file_extension(name: &str) -> &str {
     }
 }
 
+/// The characters a file name never keeps: the control characters (`char::is_control`, which
+/// leaves out the Unicode line and paragraph separators and the format characters) and the
+/// invisible ones that show nothing or change how the text around them reads: the Arabic letter
+/// mark, the zero-width characters and direction marks (U+200B to U+200F), the line and paragraph
+/// separators (U+2028, U+2029), the embeddings and overrides (U+202A to U+202E), the word joiner
+/// (U+2060), the isolates (U+2066 to U+2069) and the byte order mark (U+FEFF). **The one predicate**
+/// of `sanitize_basename` (what is stored) and of the routing of a provider's own file name
+/// (`routing_name` in `lib.rs`), so that a character the routing lets through is never one the store then drops.
+pub(crate) fn is_hidden_name_char(character: char) -> bool {
+    character.is_control()
+        || matches!(
+            character,
+            '\u{061c}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2060}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{feff}'
+        )
+}
+
 pub(crate) fn sanitize_basename(value: &str) -> String {
     let raw = value.rsplit(['/', '\\']).next().unwrap_or("Imported file");
     let mut cleaned = String::new();
-    for character in raw.chars().filter(|character| {
-        !character.is_control()
-            && !matches!(
-                *character,
-                '\u{061c}'
-                    | '\u{200b}'..='\u{200f}'
-                    | '\u{202a}'..='\u{202e}'
-                    | '\u{2066}'..='\u{2069}'
-                    | '\u{feff}'
-            )
-    }) {
+    for character in raw
+        .chars()
+        .filter(|character| !is_hidden_name_char(*character))
+    {
         let character = if matches!(character, '<' | '>' | ':' | '"' | '|' | '?' | '*') {
             '_'
         } else {
@@ -9026,6 +9080,27 @@ fn vault_home(root: &Path) -> Result<&Path, VaultError> {
     root.parent().ok_or(VaultError::Storage)
 }
 
+/// Refuses a save destination that has no folder, or whose folder lies anywhere inside the vault
+/// home (the folder that holds the vault and its working files: whatever is saved there is not a
+/// file the patient can take away). Said as its own error, never as "something you typed" (a
+/// save dialog that opened in that folder made every export look like a typing mistake).
+///
+/// Returns the destination's folder (as given, not canonicalised) for the callers that go on to
+/// stage a file beside the destination or check its free space.
+fn refuse_destination_inside_home<'a>(
+    root: &Path,
+    destination: &'a Path,
+) -> Result<&'a Path, VaultError> {
+    let home = fs::canonicalize(vault_home(root)?)?;
+    let parent = destination
+        .parent()
+        .ok_or(VaultError::SaveLocationInsideVault)?;
+    if fs::canonicalize(parent)?.starts_with(&home) {
+        return Err(VaultError::SaveLocationInsideVault);
+    }
+    Ok(parent)
+}
+
 fn sibling_path(root: &Path, suffix: &str) -> Result<PathBuf, VaultError> {
     let mut name = root.file_name().ok_or(VaultError::Storage)?.to_os_string();
     name.push(suffix);
@@ -9843,6 +9918,27 @@ impl VaultStore {
     /// The open vault's id, for what is kept outside it (#230's notice keys).
     pub(crate) fn open_vault_id(&self) -> Option<Uuid> {
         self.session().as_ref().map(|open| open.manifest.vault_id)
+    }
+
+    /// Which vault, if any, the notice keys of this store belong to, open or locked: the open
+    /// vault's own id, else the one its header names (in the clear). It looks at the folder only
+    /// (no storage lock, no repair), so it is safe on the notice path (#357).
+    pub(crate) fn notice_key_vault(&self) -> NoticeKeyVault {
+        if let Some(id) = self.open_vault_id() {
+            return NoticeKeyVault::Id(id);
+        }
+        if !self.root.exists() {
+            return NoticeKeyVault::None;
+        }
+        let files = read_header_files(&self.root);
+        match files.candidates.first().map(|header| header.vault_id) {
+            // The header slots of one vault name one id; two ids are a folder that cannot be read
+            // as one vault.
+            Some(id) if files.candidates.iter().all(|header| header.vault_id == id) => {
+                NoticeKeyVault::Id(id)
+            }
+            _ => NoticeKeyVault::Unknown,
+        }
     }
 
     /// Wipes the notice keys of the open vault whose link is no longer in it (#160), reading the
@@ -12014,19 +12110,19 @@ mod tests {
             .imported[0];
         assert!(matches!(
             store.export_atomic(record, &sibling_path(&root, ".lock").unwrap()),
-            Err(VaultError::Invalid)
+            Err(VaultError::SaveLocationInsideVault)
         ));
         // Windows and macOS resolve a differently cased name to the same file.
         assert!(matches!(
             store.export_atomic(record, &root.with_file_name("VAULT.LOCK")),
-            Err(VaultError::Invalid)
+            Err(VaultError::SaveLocationInsideVault)
         ));
         // A regular file under a pending-reset name would make every later
         // status, unlock, create and reset fail closed.
         for name in ["vault.reset-pending", "Vault.Reset-Pending"] {
             assert!(matches!(
                 store.export_atomic(record, &root.with_file_name(name)),
-                Err(VaultError::Invalid)
+                Err(VaultError::SaveLocationInsideVault)
             ));
             assert!(!root.with_file_name(name).exists());
         }
@@ -12289,7 +12385,7 @@ mod tests {
             assert!(
                 matches!(
                     store.export_atomic(record, &home.join(name)),
-                    Err(VaultError::Invalid)
+                    Err(VaultError::SaveLocationInsideVault)
                 ),
                 "{name}"
             );
@@ -14922,7 +15018,7 @@ mod tests {
         let inside = vault_home(&root).unwrap().join("kit.txt");
         assert!(matches!(
             store.save_recovery_kit(&inside, 1),
-            Err(VaultError::Invalid)
+            Err(VaultError::SaveLocationInsideVault)
         ));
         assert!(!inside.exists());
 
@@ -18526,7 +18622,7 @@ mod tests {
         let header_before = fs::read(&header_path).unwrap();
         assert!(matches!(
             store.export_atomic(record, &header_path),
-            Err(VaultError::Invalid)
+            Err(VaultError::SaveLocationInsideVault)
         ));
         assert_eq!(fs::read(header_path).unwrap(), header_before);
 
@@ -20101,9 +20197,27 @@ mod tests {
             validate_new_passphrase("short phrase!!", &[]),
             Err(VaultError::Invalid)
         ));
+        // A line break, a tab or another control character (a paste can add one the field does
+        // not show) is said as that, not as the generic refusal.
+        for hidden in [
+            "fifteen chars\nmore",
+            "fifteen chars\tmore",
+            "fifteen chars more\r",
+            "fifteen chars\u{7f}more",
+            "fifteen chars\u{85}more",
+        ] {
+            assert!(
+                matches!(
+                    validate_new_passphrase(hidden, &[]),
+                    Err(VaultError::PassphraseControlCharacter)
+                ),
+                "{hidden:?}"
+            );
+        }
+        // A control character is the same fault in a typed package passphrase.
         assert!(matches!(
-            validate_new_passphrase("fifteen chars\nmore", &[]),
-            Err(VaultError::Invalid)
+            validate_new_passphrase("a perfectly strong passphrase 8841\n", &[]),
+            Err(VaultError::PassphraseControlCharacter)
         ));
         assert!(matches!(
             validate_new_passphrase(&"a".repeat(MAX_PASSPHRASE_BYTES + 1), &[]),
@@ -20151,12 +20265,15 @@ mod tests {
         }
         // Refused outright, as the vault refuses them: no answers at all.
         let too_long = "a".repeat(MAX_PASSPHRASE_BYTES + 1);
-        for passphrase in ["fifteen chars\nmore", too_long.as_str()] {
-            assert!(matches!(
-                judge_new_passphrase(passphrase, &name, false),
-                Err(VaultError::Invalid)
-            ));
-        }
+        assert!(matches!(
+            judge_new_passphrase(too_long.as_str(), &name, false),
+            Err(VaultError::Invalid)
+        ));
+        // A control character is refused as that, so the patient knows what to remove.
+        assert!(matches!(
+            judge_new_passphrase("fifteen chars\nmore", &name, false),
+            Err(VaultError::PassphraseControlCharacter)
+        ));
         // Three answers, named, and nothing else crosses to the renderer.
         let answers = serde_json::to_value(
             judge_new_passphrase("river azimuth cobalt sparrow 934", &name, false).unwrap(),
@@ -20420,6 +20537,16 @@ mod tests {
         assert_eq!(sanitize_basename("report\u{202e}fdp.exe"), "reportfdp.exe");
         assert_eq!(sanitize_basename("bad:name?.pdf. "), "bad_name_.pdf");
         assert_eq!(sanitize_basename("\u{200b}\u{feff}"), "Imported file");
+        // The line and paragraph separators and the word joiner are dropped too (one predicate with
+        // the routing of a provider's name), and a name that is only those is the stand-in.
+        assert_eq!(
+            sanitize_basename("a\u{2028}b\u{2029}c\u{2060}d.pdf"),
+            "abcd.pdf"
+        );
+        assert_eq!(
+            sanitize_basename("\u{2028}\u{2029}\u{2060}"),
+            "Imported file"
+        );
         assert!(sanitize_basename(&"🩺".repeat(100)).len() <= 240);
     }
 

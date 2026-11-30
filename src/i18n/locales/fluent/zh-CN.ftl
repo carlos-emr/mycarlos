@@ -2288,6 +2288,8 @@ reader-android-zoomOut = 缩小
 
 interface-video-name = 视频，{ $date }，{ $time }.mp4
 interface-RecordDialog-recordAVideo = 录制视频
+interface-RecordDialog-recordAVideoFor = 为 { $name } 录制视频
+interface-RecordDialog-recordingSettings = 录制设置
 interface-RecordDialog-unavailable = 此设备上无法录制视频。
 interface-RecordDialog-why = 为什么？
 interface-RecordDialog-startingTheCameraAndMicrophone = 正在启动相机和麦克风…
@@ -2303,6 +2305,9 @@ interface-RecordDialog-unnamedCamera = 摄像头 { $number }
 interface-RecordDialog-unnamedMicrophone = 麦克风 { $number }
 interface-RecordDialog-systemDefaultDevice = 系统默认
 interface-RecordDialog-deviceFellBack = 上次使用的摄像头或麦克风未连接，因此正在使用系统默认设备。
+interface-RecordDialog-deviceNotSwitched = 无法打开您选择的摄像头或麦克风，因此仍在使用原来的设备。
+interface-RecordDialog-saySomething = 说点什么：指示条应该会动。
+interface-RecordDialog-settingsNote = 视频会加密保存。myCarlos 会在此设备上记住这些选择。
 interface-RecordDialog-testMicrophone = 测试麦克风
 interface-RecordDialog-stopTestingMicrophone = 停止测试
 interface-RecordDialog-microphoneLevel = 麦克风音量
@@ -2560,6 +2565,12 @@ native-error-49 = 此次解锁期间已尝试了文件口令的最多次数。�
 
 native-error-50 = 资料库中至少要留下一个人，因此无法隐藏最后一个人。请先添加另一个人。
 
+native-error-51 = 该文件夹属于 myCarlos，无法在其中保存任何内容。请选择 myCarlos 文件夹之外的文件夹，例如“文档”或“桌面”。
+
+native-error-52 = 文件已写入，但之后无法通过检查，因此没有保留。未做任何更改。请重试；如果仍然出现，请选择其他文件夹。
+
+native-error-53 = 密码短语中含有换行符或制表符。请删除它（粘贴时常会在末尾多出一个），然后重试。
+
 hiddenPeople-title = 已隐藏的人
 
 hiddenPeople-body = 您隐藏的人不会出现在资料库、搜索和 AI 助手中。不会删除任何内容：他们仍保存在此保险库和您的备份中。任何知道您口令的人都可以将他们恢复。
@@ -2674,6 +2685,8 @@ notifications-testWait = 请等待几秒钟后再试。
 
 notifications-testFailed = 无法显示测试通知。
 notifications-testOff = myCarlos 中的通知已关闭。请先开启，然后重试。
+
+native-backupExclusionFailed = 这部手机无法让保险库不被设备备份。请重试。
 
 interface-AddVideo-add = 添加视频
 

@@ -45,7 +45,7 @@ pub fn link(
             let mut response = client
                 .post(request.endpoint)
                 .header("Content-Type", "application/json")
-                .header("X-MyCarlos-Device-Assertion", request.assertion)
+                .header("X-MyCarlos-Device-Assertion", request.assertion.as_str())
                 .body(request.body.to_vec())
                 .send()
                 .await
@@ -1386,7 +1386,7 @@ mod network_tests {
         LinkRequest {
             endpoint: tauri::Url::parse(endpoint).unwrap(),
             body: zeroize::Zeroizing::new(br#"{"code":"x"}"#.to_vec()),
-            assertion: "FAKE.assertion".into(),
+            assertion: zeroize::Zeroizing::new("FAKE.assertion".into()),
         }
     }
 
@@ -1443,6 +1443,42 @@ mod network_tests {
         }
         // A 200 that is not a link reply is refused by the reader, not taken.
         assert!(ask("/link/anything").is_err());
+    }
+
+    #[test]
+    fn should_link_on_an_answer_with_replacement_fields_and_refuse_any_other_unknown_one() {
+        let _root = Trusting::test_root(Duration::from_secs(5));
+        // The portal's own link-lifecycle-v1 answer for a clinic whose key was replaced twice.
+        let (answer, device, _) =
+            crate::portal_link::lifecycle_answers::answer("bootstrap-historical-chain");
+        let mut unrelated: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+        unrelated["note"] = "FAKE".into();
+        let unrelated = serde_json::to_vec(&unrelated).unwrap();
+        let server = serve(move |request| {
+            let body: &[u8] = if request.target == "/link/unrelated" {
+                &unrelated
+            } else {
+                &answer
+            };
+            Step::Reply(http(200, &[("Content-Type", "application/json")], body))
+        });
+        let ask = |route: &str| {
+            link(
+                link_request(&format!("{}{route}", server.base())),
+                &device,
+                NEVER,
+            )
+        };
+        let clinic = ask("/link/replacement").unwrap();
+        assert_eq!(clinic.clinic_keys.len(), 3);
+        assert!(clinic
+            .clinic_keys
+            .iter()
+            .any(|key| { key.status == crate::portal_link::KeyStatus::Active }));
+        assert!(matches!(
+            ask("/link/unrelated"),
+            Err(LinkError::InvalidResponse)
+        ));
     }
 
     #[test]

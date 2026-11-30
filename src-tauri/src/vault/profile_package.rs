@@ -140,6 +140,9 @@ pub(crate) enum PackageError {
     /// A typed passphrase that breaks the vault's rules for a new one.
     #[error("the passphrase is too weak")]
     WeakPassphrase,
+    /// A typed passphrase with a line break, tab or other control character in it.
+    #[error("the passphrase holds a control character")]
+    PassphraseControlCharacter,
     /// A size, count or length past what a package may hold.
     #[error("the package is too large")]
     TooLarge,
@@ -165,6 +168,7 @@ impl From<VaultError> for PackageError {
     fn from(error: VaultError) -> Self {
         match error {
             VaultError::WeakPassphrase => Self::WeakPassphrase,
+            VaultError::PassphraseControlCharacter => Self::PassphraseControlCharacter,
             VaultError::Invalid => Self::Invalid,
             VaultError::Cancelled | VaultError::Locked => Self::Cancelled,
             _ => Self::Storage,
@@ -249,7 +253,8 @@ pub(crate) struct PackageRecord {
     pub carried: Option<serde_json::Value>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct PackageAiAnswer {
     pub object: PackageObject,
@@ -263,6 +268,7 @@ pub(crate) struct PackageAiAnswer {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub superseded: bool,
 }
+redact_debug!(PackageAiAnswer);
 
 // A manifest holds names, birth dates and clinic evidence. A `{:?}` of one (an
 // `unwrap` message, a log line, a failed assertion) must never print them, so its
