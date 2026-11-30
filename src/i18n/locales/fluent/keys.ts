@@ -55,6 +55,7 @@ export const MESSAGE_KEYS = [
   "frame.state.opening",
   "frame.state.settingUp",
   "frame.window.label",
+  "interface.CameraDialog.cameraFellBack",
   "interface.CameraDialog.cameraReady",
   "interface.CameraDialog.cameraView",
   "interface.CameraDialog.myCarlosUsesTheCameraToSavePhotos",
@@ -1202,8 +1203,7 @@ export const MESSAGE_KEYS = [
   "interface.VideoViewer.thisVideoCouldNotBePlayed",
   "interface.VideoViewer.controls",
   "interface.VideoViewer.playPause",
-  "interface.VideoViewer.back",
-  "interface.VideoViewer.forward",
+  "interface.VideoViewer.arrowKeys",
   "interface.VideoViewer.backBig",
   "interface.VideoViewer.forwardBig",
   "interface.VideoViewer.volumeUp",
@@ -1346,6 +1346,9 @@ export const MESSAGE_KEYS = [
   "handover.unfinished",
   "native.error.49",
   "native.error.50",
+  "native.error.51",
+  "native.error.52",
+  "native.error.53",
   "hiddenPeople.title",
   "hiddenPeople.body",
   "hiddenPeople.list",
@@ -1488,6 +1491,8 @@ const FLUENT_IDS_BY_KEY = {
   "frame.state.opening": "frame-state-opening",
   "frame.state.settingUp": "frame-state-settingUp",
   "frame.window.label": "frame-window-label",
+  "interface.CameraDialog.cameraFellBack":
+    "interface-CameraDialog-cameraFellBack",
   "interface.CameraDialog.cameraReady": "interface-CameraDialog-cameraReady",
   "interface.CameraDialog.cameraView": "interface-CameraDialog-cameraView",
   "interface.CameraDialog.myCarlosUsesTheCameraToSavePhotos":
@@ -2895,8 +2900,7 @@ const FLUENT_IDS_BY_KEY = {
     "interface-VideoViewer-thisVideoCouldNotBePlayed",
   "interface.VideoViewer.controls": "interface-VideoViewer-controls",
   "interface.VideoViewer.playPause": "interface-VideoViewer-playPause",
-  "interface.VideoViewer.back": "interface-VideoViewer-back",
-  "interface.VideoViewer.forward": "interface-VideoViewer-forward",
+  "interface.VideoViewer.arrowKeys": "interface-VideoViewer-arrowKeys",
   "interface.VideoViewer.backBig": "interface-VideoViewer-backBig",
   "interface.VideoViewer.forwardBig": "interface-VideoViewer-forwardBig",
   "interface.VideoViewer.volumeUp": "interface-VideoViewer-volumeUp",
@@ -3058,6 +3062,9 @@ const FLUENT_IDS_BY_KEY = {
   "handover.unfinished": "handover-unfinished",
   "native.error.49": "native-error-49",
   "native.error.50": "native-error-50",
+  "native.error.51": "native-error-51",
+  "native.error.52": "native-error-52",
+  "native.error.53": "native-error-53",
   "hiddenPeople.title": "hiddenPeople-title",
   "hiddenPeople.body": "hiddenPeople-body",
   "hiddenPeople.list": "hiddenPeople-list",
@@ -3214,6 +3221,7 @@ export interface MessageArgsByKey {
   "frame.state.opening": undefined;
   "frame.state.settingUp": undefined;
   "frame.window.label": undefined;
+  "interface.CameraDialog.cameraFellBack": undefined;
   "interface.CameraDialog.cameraReady": undefined;
   "interface.CameraDialog.cameraView": undefined;
   "interface.CameraDialog.myCarlosUsesTheCameraToSavePhotos": undefined;
@@ -4475,8 +4483,7 @@ export interface MessageArgsByKey {
   "interface.VideoViewer.thisVideoCouldNotBePlayed": undefined;
   "interface.VideoViewer.controls": undefined;
   "interface.VideoViewer.playPause": undefined;
-  "interface.VideoViewer.back": { seconds: FluentArgument };
-  "interface.VideoViewer.forward": { seconds: FluentArgument };
+  "interface.VideoViewer.arrowKeys": { seconds: FluentArgument };
   "interface.VideoViewer.backBig": { seconds: FluentArgument };
   "interface.VideoViewer.forwardBig": { seconds: FluentArgument };
   "interface.VideoViewer.volumeUp": undefined;
@@ -4625,6 +4632,9 @@ export interface MessageArgsByKey {
   "handover.unfinished": undefined;
   "native.error.49": undefined;
   "native.error.50": undefined;
+  "native.error.51": undefined;
+  "native.error.52": undefined;
+  "native.error.53": undefined;
   "hiddenPeople.title": undefined;
   "hiddenPeople.body": undefined;
   "hiddenPeople.list": undefined;

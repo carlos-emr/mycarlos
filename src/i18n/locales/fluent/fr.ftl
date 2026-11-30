@@ -115,6 +115,7 @@ frame-window-label = Coffre-fort privé myCarlos
 
 interface-camera-denied = myCarlos ne peut pas utiliser l’appareil photo. { $help } Choisissez ensuite Réessayer.
 
+interface-CameraDialog-cameraFellBack = L’appareil photo utilisé la dernière fois n’est pas branché ; celui par défaut du système est utilisé.
 interface-CameraDialog-cameraReady = Appareil photo prêt.
 
 interface-CameraDialog-cameraView = Vue de l’appareil photo
@@ -2599,8 +2600,7 @@ interface-VideoViewer-player = Lecteur vidéo : { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = Cette vidéo n’a pas pu être lue.
 interface-VideoViewer-controls = Commandes du lecteur
 interface-VideoViewer-playPause = Lecture/Pause (k)
-interface-VideoViewer-back = Reculer de { $seconds } s (←)
-interface-VideoViewer-forward = Avancer de { $seconds } s (→)
+interface-VideoViewer-arrowKeys = Les touches ← et → se déplacent de { $seconds } s
 interface-VideoViewer-backBig = Reculer de { $seconds } s (j)
 interface-VideoViewer-forwardBig = Avancer de { $seconds } s (l)
 interface-VideoViewer-volumeUp = Augmenter le volume (↑)
@@ -2849,6 +2849,12 @@ handover-unfinished = Une transmission n'a pas été terminée. Toute clé que v
 native-error-49 = Cette session déverrouillée a déjà essayé le maximum de phrases secrètes pour un fichier. Verrouillez myCarlos puis déverrouillez-le de nouveau pour continuer, ou laissez myCarlos créer une clé pour le fichier.
 
 native-error-50 = Au moins une personne doit rester dans la bibliothèque : la dernière ne peut pas être masquée. Ajoutez d'abord une autre personne.
+
+native-error-51 = Ce dossier appartient à myCarlos : rien ne peut y être enregistré. Choisissez un dossier en dehors du dossier de myCarlos, par exemple Documents ou le Bureau.
+
+native-error-52 = Le fichier a été écrit, mais il n'a pas pu être vérifié ensuite ; il n'a donc pas été conservé. Rien n'a été modifié. Réessayez et, si le problème persiste, choisissez un autre dossier.
+
+native-error-53 = La phrase secrète contient un saut de ligne ou une tabulation. Supprimez-le (un copier-coller en ajoute souvent un à la fin) et réessayez.
 
 hiddenPeople-title = Personnes masquées
 
