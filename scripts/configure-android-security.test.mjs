@@ -646,3 +646,51 @@ test("the committed FAKE test key belongs to the debug test root, and the root s
   );
   assert.equal(root.ca, true);
 });
+
+test("the FAKE test root, whose key is public, is name-constrained and short-lived, and the fixtures chain to it", async () => {
+  const read = (name) =>
+    readFile(new URL(name, import.meta.url), "utf8").then((text) =>
+      Buffer.from(text.replace(/\s+/g, ""), "base64"),
+    );
+  const fixtures = "../src-tauri/tests/fixtures/portal-test-pki/";
+  const root = new X509Certificate(await read(`${fixtures}ca.der.b64`));
+  const der = root.raw;
+  // A critical NameConstraints extension (OID 2.5.29.30, critical TRUE) that permits only local names and
+  // private or loopback addresses: the extension's bytes are searched, since Node does not print it.
+  const extension = der.indexOf(Buffer.from([0x06, 0x03, 0x55, 0x1d, 0x1e]));
+  assert.ok(extension > 0, "no NameConstraints extension");
+  assert.deepEqual(
+    [...der.subarray(extension + 5, extension + 8)],
+    [0x01, 0x01, 0xff],
+    "the extension is not critical",
+  );
+  const constraints = der.subarray(extension);
+  for (const name of ["localhost", "local", "test"]) {
+    assert.ok(constraints.includes(Buffer.from(name, "ascii")), name);
+  }
+  // Each permitted IPv4 range as address then mask (RFC 5280); nothing outside them is named.
+  for (const range of [
+    [127, 0, 0, 0, 255, 0, 0, 0],
+    [10, 0, 0, 0, 255, 0, 0, 0],
+    [172, 16, 0, 0, 255, 240, 0, 0],
+    [192, 168, 0, 0, 255, 255, 0, 0],
+    [169, 254, 0, 0, 255, 255, 0, 0],
+  ]) {
+    assert.ok(constraints.includes(Buffer.from(range)), range.join("."));
+  }
+  assert.ok(!constraints.includes(Buffer.from("example", "ascii")));
+  // Five years, not a hundred: the key is public.
+  const days =
+    (Date.parse(root.validTo) - Date.parse(root.validFrom)) / 86_400_000;
+  assert.ok(days > 1000 && days <= 1830, `${days} days`);
+  // The server fixtures are issued by it, and the `other` one is for a name the root permits.
+  for (const name of ["leaf", "other"]) {
+    const certificate = new X509Certificate(
+      await read(`${fixtures}${name}.der.b64`),
+    );
+    assert.ok(certificate.checkIssued(root), name);
+    assert.ok(certificate.verify(root.publicKey), name);
+  }
+  const other = new X509Certificate(await read(`${fixtures}other.der.b64`));
+  assert.equal(other.subjectAltName, "DNS:other.test");
+});

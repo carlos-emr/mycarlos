@@ -971,7 +971,7 @@ refusal, never a real portal answer, so a run proves the handshake and the HTTP 
 | Mode | What the app should do |
 | --- | --- |
 | `trusted` (certificate for `127.0.0.1` and `localhost` under the test root of `src-tauri/tests/fixtures/portal-test-pki`) | A build that trusts the test root (a debug Android build, #478) reads `403 link_code_invalid` as "The portal did not accept that code." A build that does not trust it says "The portal request could not be completed." and the fixture logs no request. |
-| `other` (certificate for `other.example` only) | Refused even by a build that trusts the root (wrong name): "could not be completed", no request logged. |
+| `other` (certificate for `other.test` only) | Refused even by a build that trusts the root (wrong name): "could not be completed", no request logged. |
 | `redirect` | A `302` is not followed: one request logged, never the target. |
 | `--plain-port` | A clear-text listener that only logs a connection: a `http://` address is refused before any connection (the log stays empty). |
 
@@ -1100,14 +1100,18 @@ a commit that contains #621 (an older APK does not trust the root).
 iOS uses its system trust, so the test root has to be installed on that phone and fully trusted: send yourself
 `ca.pem` as a file (name it `fake-test-root.crt`), open it, **Settings → General → VPN & Device Management →
 Downloaded Profile → Install**, then **Settings → General → About → Certificate Trust Settings** and switch on full
-trust for **FAKE myCarlos loopback test root**. Remove the profile when you finish; while it is on, this root vouches
-for any site on that phone. (Whether the current iOS builds link a portal is not covered by this section.)
+trust for **FAKE myCarlos loopback test root**. Do this **only on a device used for nothing else**, and remove the
+profile when you finish. The root's key is public, so anyone can make a certificate under it; the root is limited to
+`localhost`, `.local` and `.test` names and to loopback, private (10/8, 172.16/12, 192.168/16) and link-local
+addresses, which keeps it from vouching for a public site (a client that enforces name constraints, as iOS does, refuses
+anything else), and it expires after 5 years. (Whether the current iOS builds link a portal is not covered by this section.)
 
 **Windows, macOS or Linux app.** The computer builds trust the operating system's certificate store, not the debug
-root. Install `ca.pem` for **your own user only** (Windows: `certutil -user -addstore Root ca.pem`; macOS: `security
+root. Install `ca.pem` **only on a computer or virtual machine used for nothing else** (Windows: `certutil -user -addstore Root ca.pem`; macOS: `security
 add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db ca.pem`; Linux: your distribution's
 `update-ca-certificates` for a system store, or the app's own store) and **remove it afterwards**; a root in the store
-makes every build, release included, trust a certificate from this root. A virtual machine is safer than your own account.
+makes every build, release included, trust a certificate from this root for the names above. A virtual machine is safer
+than your own account.
 
 ## Password-protected PDFs
 

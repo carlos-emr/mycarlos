@@ -42,8 +42,8 @@ trap 'rm -rf "$work"' EXIT
 
 # 1. The root certificate, from the repository's base64 DER, and a guard that it is the FAKE one.
 tr -d ' \n' < "$ROOT_DER_B64" | base64 -d > "$work/ca.der"
-openssl x509 -inform DER -in "$work/ca.der" -out "$out/ca.pem"
-case "$(openssl x509 -in "$out/ca.pem" -noout -subject)" in
+openssl x509 -inform DER -in "$work/ca.der" -out "$work/ca.pem"
+case "$(openssl x509 -in "$work/ca.pem" -noout -subject)" in
   *"FAKE myCarlos loopback test root"*) ;;
   *) echo "that is not the FAKE test root" >&2; exit 1 ;;
 esac
@@ -53,9 +53,11 @@ if [ -z "$ca_key_pem" ]; then
   tr -d ' \n' < "$KEY_B64" | base64 -d | openssl pkey -inform DER -out "$work/ca.key.pem"
   ca_key_pem="$work/ca.key.pem"
 fi
-want="$(openssl x509 -in "$out/ca.pem" -noout -pubkey | openssl pkey -pubin -outform DER | sha256sum | cut -d' ' -f1)"
+want="$(openssl x509 -in "$work/ca.pem" -noout -pubkey | openssl pkey -pubin -outform DER | sha256sum | cut -d' ' -f1)"
 have="$(openssl pkey -in "$ca_key_pem" -pubout -outform DER 2>/dev/null | sha256sum | cut -d' ' -f1)"
 [ "$want" = "$have" ] || { echo "that key does not belong to the FAKE test root" >&2; exit 1; }
+# Only now is anything written to DIR: a mismatch above leaves it untouched.
+cp "$work/ca.pem" "$out/ca.pem"
 
 # 3. Subject alternative names: an IP needs an IP entry, a name a DNS entry; localhost is always there.
 san="DNS:localhost,IP:127.0.0.1"
@@ -79,8 +81,13 @@ openssl x509 -req -in "$work/server.csr" -CA "$out/ca.pem" -CAkey "$ca_key_pem" 
   -CAserial "$work/ca.srl" -days "$days" -sha256 -extfile "$work/ext.cnf" -out "$out/server.pem" > /dev/null 2>&1
 cat "$out/server.pem" "$out/ca.pem" > "$out/chain.pem"
 
-# 5. Check it the way a client would: the chain, and every host name or address.
-openssl verify -CAfile "$out/ca.pem" "$out/server.pem" > /dev/null
+# 5. Check it the way a client would: the chain, and every host name or address. The root is name-constrained
+#    (see test-pki/README.md): a host outside its permitted names is refused here, not by the phone later.
+if ! openssl verify -CAfile "$out/ca.pem" "$out/server.pem" > /dev/null 2>&1; then
+  echo "the certificate does not verify under the FAKE root. The root only vouches for localhost, *.local, *.test," >&2
+  echo "127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 and 169.254.0.0/16: check the host names and addresses." >&2
+  exit 1
+fi
 for h in "${hosts[@]}" localhost; do
   if [[ "$h" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     openssl verify -CAfile "$out/ca.pem" -verify_ip "$h" "$out/server.pem" > /dev/null

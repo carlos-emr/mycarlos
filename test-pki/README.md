@@ -13,9 +13,15 @@ root signs proves nothing about who holds the server. That is safe only because 
   or allows it.
 - The portal connection uses the app's network security configuration (#621), so a debug build trusts this root and a
   release build does not. A build made before #621 does not trust it; TESTING.md says how to tell.
+- The root is **name-constrained** (a critical NameConstraints extension) and **expires after 5 years** (30 Nov 2031),
+  because its key is public: it vouches only for `localhost`, `*.local`, `*.test`, loopback, 10.0.0.0/8, 172.16.0.0/12,
+  192.168.0.0/16 and link-local addresses, so a client that enforces name constraints refuses a certificate it signs for
+  anything else. (A client may not enforce them on a trust anchor: Android's platform validation reads them from
+  intermediate certificates, so only the debug build's narrow use keeps that safe; rustls's webpki enforces them.)
+  `issue-portal-test-cert.sh` refuses names outside them.
 - The portal address a debug build is pointed at must be a **test portal with FAKE data**. Never put real patient
-  data behind a certificate from this root, and never install `ca.pem` as a trusted root on a phone or computer you
-  use for anything else.
+  data behind a certificate from this root, and install `ca.pem` as a trusted root **only on a device or virtual
+  machine used for nothing else** (and remove it afterwards).
 - Do not use it for a clinic, a demo that shows real names, or a public address.
 
 | File | What it is |
