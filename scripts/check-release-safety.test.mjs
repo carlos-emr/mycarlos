@@ -1606,3 +1606,24 @@ test("features given through the shell cannot be checked and are refused", () =>
   assert.deepEqual(found("cargo test --features $FEATURES"), "");
   assert.deepEqual(found("cargo build --features serde"), "");
 });
+
+test("grep -F is a fixed-string search, not a feature list; cargo's and tauri's -F still are", () => {
+  const found = (text) => checkBuildCommands(text, "c").join("|");
+  // What the Android notice test script does: nothing here builds anything.
+  assert.equal(found('grep -F "$package" "$RUNNER_TEMP/notice-list"'), "");
+  assert.equal(found('adb shell dumpsys activity | grep -F "$main"'), "");
+  assert.equal(found('if grep -Fq "$main"; then break; fi'), "");
+  assert.equal(found('FOO=1 grep -F "$x" file'), "");
+  assert.equal(found('/usr/bin/grep -F "$x" file'), "");
+  assert.equal(found('rg -F "$x" file'), "");
+  // A feature list is still refused for the tools that take one, even beside a grep.
+  assert.match(found('cargo build -F "$FEATURES"'), /through the shell/);
+  assert.match(found("cargo build -F cloud-ai"), /cloud-ai/);
+  assert.match(found("tauri build -F x,cloud-ai"), /cloud-ai/);
+  assert.match(
+    found('grep -F x file | cargo build -F "$F"'),
+    /through the shell/,
+  );
+  assert.match(found("cargo build -F cloud-ai grep"), /cloud-ai/);
+  assert.match(found("grep --features cloud-ai file"), /cloud-ai/);
+});

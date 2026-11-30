@@ -287,6 +287,32 @@ const NOT_A_BUILD = new Set([
   "vet",
 ]);
 
+// Search tools whose `-F` means "fixed strings", not a Cargo feature list: `grep -F "$package"` in a
+// test script is not a build that gives its features through the shell.
+const FIXED_STRING_TOOLS = new Set([
+  "grep",
+  "egrep",
+  "fgrep",
+  "rg",
+  "ag",
+  "ack",
+]);
+
+/**
+ * Whether the `-F` at `tokens[at]` belongs to a search tool: the nearest word before it that is not
+ * itself an option is `grep` or one of its kin (`grep -F "$x"`, `if grep -Fq "$x"`, `/usr/bin/grep
+ * -F x`). A command is not split at line breaks here (a YAML folded block is one command), so the
+ * tool is found next to the flag, not by taking the first word of the command. Anything not
+ * recognised returns false, so an unfamiliar command keeps being checked.
+ */
+function dashFBelongsToASearchTool(tokens, at) {
+  for (let j = at - 1; j >= 0; j--) {
+    if (tokens[j].startsWith("-")) continue;
+    return FIXED_STRING_TOOLS.has(tokens[j].split("/").pop());
+  }
+  return false;
+}
+
 /** Shell-ish words of a command: quotes honoured, backslash-newlines joined. */
 export function words(text) {
   const out = [];
@@ -340,15 +366,24 @@ export function checkCommandText(text, label) {
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
       let list = null;
+      // `-F` is a feature list for cargo and tauri, and "fixed strings" for grep and its kin.
+      const shortFlagIsFeatures = !dashFBelongsToASearchTool(tokens, i);
       if (token === "--all-features")
         problems.push(
           `${label} builds with --all-features (every feature, the stub included)`,
         );
-      else if (token === "--features" || token === "-F")
+      else if (
+        token === "--features" ||
+        (token === "-F" && shortFlagIsFeatures)
+      )
         list = tokens[i + 1] ?? "";
       else if (token.startsWith("--features="))
         list = token.slice("--features=".length);
-      else if (/^-F.+/.test(token) && !token.startsWith("--"))
+      else if (
+        shortFlagIsFeatures &&
+        /^-F.+/.test(token) &&
+        !token.startsWith("--")
+      )
         list = token.slice(2);
       if (list !== null) {
         if (/[$`]/.test(list)) {
