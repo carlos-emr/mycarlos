@@ -15,12 +15,13 @@ REVIEWED = ["glib", "tauri-plugin-single-instance", "wry"]
 # The platform verifier's Kotlin half is not a crate: it is a few files of the upstream repository at a commit,
 # compiled into the app's Android trust plugin. Its provenance is its own manifest, checked the same way.
 KOTLIN_NAME = "rustls-platform-verifier-android-kotlin"
-KOTLIN_MANIFEST = VENDOR / "android-kotlin-upstream.json"
+# A name, not a path: VENDOR is read when the check runs, so a test can point it at a fake directory.
+KOTLIN_MANIFEST = "android-kotlin-upstream.json"
 KOTLIN_BASE = "https://raw.githubusercontent.com/rustls/rustls-platform-verifier/"
 
 
 def verify_kotlin():
-    entry = json.loads(KOTLIN_MANIFEST.read_text())
+    entry = json.loads((VENDOR / KOTLIN_MANIFEST).read_text())
     revision = entry["upstreamRevision"]
     if entry["name"] != KOTLIN_NAME or not (len(revision) == 40 and all(c in "0123456789abcdef" for c in revision)):
         raise ValueError("Unexpected Kotlin vendor manifest")
@@ -64,7 +65,7 @@ def verify():
     if [entry["name"] for entry in entries] != REVIEWED:
         raise ValueError(f"The reviewed dependencies must be exactly {REVIEWED}, once each")
     # Anything else under vendor/ would be unreviewed source that no check covers.
-    allowed = {"README.md", "upstream.json", KOTLIN_MANIFEST.name, KOTLIN_NAME, f"{KOTLIN_NAME}.patch"} | {
+    allowed = {"README.md", "upstream.json", KOTLIN_MANIFEST, KOTLIN_NAME, f"{KOTLIN_NAME}.patch"} | {
         item for entry in entries for item in (entry["name"], f"{entry['name']}.patch")
     }
     unexpected = sorted(path.name for path in VENDOR.iterdir()
