@@ -1102,7 +1102,7 @@ const CLINICIAN_TITLE = anyCase([
 const PROVINCES =
   "(?:ON|BC|QC|AB|MB|SK|NS|NB|NL|PE|YT|NT|NU|Ontario|British Columbia|Colombie-Britannique|Qu[eé]bec|Alberta|Manitoba|Saskatchewan|Nova Scotia|Nouvelle-[ÉE]cosse|New Brunswick|Nouveau-Brunswick|Newfoundland and Labrador|Terre-Neuve-et-Labrador|Prince Edward Island|[ÎI]le-du-Prince-[ÉE]douard|Yukon|Northwest Territories|Territoires du Nord-Ouest|Nunavut)";
 const STREET_TYPE =
-  "(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Lane|Ln|Way|Court|Ct|Crescent|Cres|Place|Pl|Terrace|Parkway|Pkwy|Highway|Hwy|Circle|Cir|Trail|Square|Sq|Gate|Row)";
+  "(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Lane|Ln|Way|Court|Ct|Crescent|Cres|Place|Pl|Terrace|Parkway|Pkwy|Highway|Hwy|Circle|Cir|Trail|Square|Sq|Gate|Row|Quay|Grove|Mews|Heights|Gardens|Landing|Ridge|Hill|Esplanade|Sideroad)";
 // French street types come first, in lower case or capitalized.
 const either = (word: string) =>
   `[${word[0].toUpperCase()}${word[0]}]${escapeRegExp(word.slice(1))}`;
@@ -2972,7 +2972,14 @@ const RULES: Rule[] = [
   {
     kind: "postalCode",
     pattern:
-      /\b[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d\b/gi,
+      /\b[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z](?:[ \t]{1,3}|-)?\d[ABCEGHJ-NPRSTV-Z]\d\b/gi,
+  },
+  // A US ZIP code after its label: "ZIP 90210", "Zip code: 02115-1234", "Postal code 02115".
+  {
+    kind: "postalCode",
+    pattern:
+      /(?<![\p{L}])(?:ZIP(?:[ \t]*code)?|Postal[ \t]*code|Post[ \t]*code)[ \t]*[:#]?[ \t]*(\d{5}(?:-\d{4})?)(?!\d)/giu,
+    group: 1,
   },
   {
     kind: "postalCode",
@@ -2989,9 +2996,44 @@ const RULES: Rule[] = [
   {
     kind: "address",
     pattern: new RegExp(
-      `${UNIT_FIRST}\\b\\d{1,6}[A-Za-z]?(?:-\\d{1,6})?[ \\t]+(?:${NAME_WORD}\\.?[ \\t]+){1,4}${STREET_TYPE}\\b\\.?(?:[ \\t]+(?:East|West|North|South|E|W|N|S)\\b)?${UNIT}${TOWN_AFTER}`,
+      `${UNIT_FIRST}\\b\\d{1,6}[A-Za-z]?(?:-\\d{1,6}|-[A-Za-z])?[ \\t]+(?:${NAME_WORD}\\.?[ \\t]+){1,4}${STREET_TYPE}\\b\\.?(?:[ \\t]+(?:NE|NW|SE|SW|East|West|North|South|E|W|N|S)\\b)?${UNIT}${TOWN_AFTER}`,
       "gu",
     ),
+  },
+  // A numbered street: "1234 5th Avenue", "100 2nd Street SW", "45 1st Ave NE, Calgary".
+  {
+    kind: "address",
+    pattern: new RegExp(
+      `${UNIT_FIRST}\\b\\d{1,6}[A-Za-z]?(?:-\\d{1,6}|-[A-Za-z])?[ \\t]+\\d{1,3}(?:st|nd|rd|th)[ \\t]+(?:${NAME_WORD}[ \\t]+){0,2}${STREET_TYPE}\\b\\.?(?:[ \\t]+(?:NE|NW|SE|SW|East|West|North|South|E|W|N|S)\\b)?${UNIT}${TOWN_AFTER}`,
+      "gu",
+    ),
+  },
+  // A rural route written in full, and a general delivery: "Rural Route 3, Site 4", "General
+  // Delivery". Capitals as written: "general delivery of care" is ordinary text.
+  {
+    kind: "address",
+    pattern: new RegExp(
+      `\\b(?:Rural[ \\t]+Route[ \\t]*#?\\d{1,3}\\b(?:,?[ \\t]*(?:(?:Site|Comp\\.?|Compartment)[ \\t]*\\d{1,3}|Box[ \\t]*\\d+)\\b)*|General[ \\t]+Delivery\\b)(?:,[ \\t]*${NAME_WORD}(?:[ -]${NAME_WORD}){0,3}(?:,?[ \\t]*${PROVINCES}\\b)?)?`,
+      "gu",
+    ),
+  },
+  // "RR 2, Site 4, Box 12", "R.R. 2", "RR 2, Smalltown, ON": a rural route with a site or
+  // compartment number, a town and a province, or written "R.R.". A bare "RR 18" is a
+  // respiratory rate ("RR 16, S1 S2 normal"), so "RR" is read only in capitals and only with
+  // such a tail.
+  {
+    kind: "address",
+    pattern: new RegExp(
+      `\\b(?:RR[ \\t]*#?\\d{1,3}(?:,?[ \\t]*(?:(?:Site|Comp\\.?|Compartment)[ \\t]*\\d{1,3}|Box[ \\t]*\\d+)\\b)+(?:,[ \\t]*${NAME_WORD}(?:[ -]${NAME_WORD}){0,3}(?:,?[ \\t]*${PROVINCES}\\b)?)?|R\\.R\\.[ \\t]*#?\\d{1,3}\\b(?:,?[ \\t]*(?:(?:Site|Comp\\.?|Compartment)[ \\t]*\\d{1,3}|Box[ \\t]*\\d+)\\b)*(?:,[ \\t]*${NAME_WORD}(?:[ -]${NAME_WORD}){0,3}(?:,?[ \\t]*${PROVINCES}\\b)?)?|RR[ \\t]*#?\\d{1,3},[ \\t]*${NAME_WORD}(?:[ -]${NAME_WORD}){0,3},?[ \\t]*${PROVINCES}\\b)`,
+      "gu",
+    ),
+  },
+  // A rural road with a house number: "12345 Highway 7", "4450 Concession Road 7", "88 Regional
+  // Road 15", "Lot 5 Concession 3". In capitals as written: "12 regional 3 nodes" stays.
+  {
+    kind: "address",
+    pattern:
+      /\b(?:\d{1,6}[ \t]+(?:Concession|County|Township|Regional)[ \t]+(?:Road|Rd)[ \t]+#?\d{1,4}\b|\d{1,6}[ \t]+(?:Highway|Hwy)[ \t]+#?\d{1,3}\b|\d{1,6}[ \t]+Side[ \t]?[Rr]oad[ \t]+#?\d{1,3}\b|\d{1,6}[ \t]+Concession[ \t]+#?\d{1,3}\b|Lot[ \t]+\d{1,3},?[ \t]+Concession[ \t]+\d{1,3}\b)/g,
   },
   {
     // 1234, rue Imaginaire Est; 88, boul. Émile-Exemple Ouest, app. 5
