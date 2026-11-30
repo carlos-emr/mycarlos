@@ -415,6 +415,16 @@ function foldYamlScalars(text) {
     ) {
       joined += ` ${lines[++i].trim()}`;
     }
+    // A quoted value (`run: "cargo build -F x"`) is the command inside the quotes; left quoted it would
+    // be read as one word and its flags never seen.
+    const quoted = /^(\s*(?:-\s+)?run:\s*)(["'])(.*)\2\s*$/s.exec(joined);
+    if (quoted) {
+      const value =
+        quoted[2] === '"'
+          ? quoted[3].replace(/\\(["\\/])/g, "$1").replace(/\\n/g, "\n")
+          : quoted[3].replace(/''/g, "'");
+      joined = quoted[1] + value;
+    }
     out.push(joined);
   }
   return out.join("\n");
@@ -441,7 +451,10 @@ export function checkCommandText(text, label) {
     const entries = wordsWithLines(command);
     const tokens = entries.map((entry) => entry.word);
     const lineStarts = entries.map((entry) => entry.startsLine);
-    const at = tokens.indexOf("cargo");
+    // `(cargo test ...)`: a command in parentheses or braces is still cargo.
+    const at = tokens.findIndex(
+      (word) => word.replace(/^[({]+/, "") === "cargo",
+    );
     const cargoSub =
       at >= 0
         ? tokens
@@ -476,6 +489,9 @@ export function checkCommandText(text, label) {
       )
         list = token.slice(2);
       if (list !== null) {
+        // A command in parentheses or braces ends with the closer on its last word:
+        // `(cargo build -F cloud-ai)` gives the list `cloud-ai)`.
+        list = list.replace(/[)}\]]+$/, "");
         if (/[$`]/.test(list)) {
           problems.push(
             `${label} gives its features through the shell (${list}), which cannot be checked`,

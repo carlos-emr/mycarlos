@@ -1628,6 +1628,30 @@ test("grep -F is a fixed-string search, not a feature list; cargo's and tauri's 
   assert.match(found("grep --features cloud-ai file"), /cloud-ai/);
 });
 
+test("a build in parentheses or in a quoted workflow value is read like any other", () => {
+  const found = (text) => checkBuildCommands(text, "c").join("|");
+  for (const text of [
+    "(cargo build -F cloud-ai)",
+    "(cargo build --features cloud-ai)",
+    "$(cargo build -F cloud-ai)",
+    "{ cargo build -F cloud-ai; }",
+    '    run: "cargo build -F cloud-ai"\n',
+    "    run: 'cargo build -F cloud-ai'\n",
+    '    run: "cargo build --features cloud-ai"\n',
+    '  - run: "cargo build --features \\"cloud-ai\\""\n',
+    '    run: "cargo build\n      -F cloud-ai"\n',
+  ])
+    assert.match(found(text), /cloud-ai/, text);
+  // A test or a lint is still not a build, in parentheses or quotes too.
+  for (const text of [
+    "(cargo test --features cloud-ai)",
+    '    run: "cargo test --features cloud-ai"\n',
+    "    run: 'cargo clippy -F cloud-ai'\n",
+    '    run: "cargo build --features serde"\n',
+  ])
+    assert.equal(found(text), "", text);
+});
+
 test("a search tool's name as an argument or an option value does not hide a feature list", () => {
   const found = (text) => checkBuildCommands(text, "c").join("|");
   // `grep`, `rg` and `ack` here are a binary, a package, an example, a directory, a path or a
