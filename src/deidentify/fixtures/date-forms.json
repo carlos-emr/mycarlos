@@ -360,6 +360,122 @@
     {
       "text": "就诊日期 5月14日。",
       "date": true
-    }
+    },
+    {
+      "text": "Nació el 17-abr-1961.",
+      "date": true
+    },
+    {
+      "text": "Nació el 17 abr. 1961.",
+      "date": true
+    },
+    {
+      "text": "Nasceu em 17 de set. de 1961.",
+      "date": true
+    },
+    {
+      "text": "Nasceu em 17 de dez de 1961.",
+      "date": true
+    },
+    {
+      "text": "Wizyta 17 kwi 1961 r.",
+      "date": true
+    },
+    {
+      "text": "Wizyta 17 paź 2023.",
+      "date": true
+    },
+    {
+      "text": "Hace 17 ago y 20 dic.",
+      "date": false
+    },
+    {
+      "text": "Nació el abril 17 de 1961.",
+      "date": true
+    },
+    {
+      "text": "Nació el abril 17 del 1961.",
+      "date": true
+    },
+    {
+      "text": "Wizyta 17.IV.2023 r.",
+      "date": true
+    },
+    {
+      "text": "Operowana 3. III. 2023.",
+      "date": true
+    },
+    {
+      "text": "Wizyta 17 IV 2023 r.",
+      "date": true
+    },
+    {
+      "text": "Wizyta 5 V 2020 roku.",
+      "date": false
+    },
+    {
+      "text": "民國50年4月17日接受手術。",
+      "date": true
+    },
+    {
+      "text": "民國 112 年 3 月 3 日就診。",
+      "date": true
+    },
+    {
+      "text": "112年3月3日就診。",
+      "date": true
+    },
+    {
+      "text": "一九六一年四月十七日出生。",
+      "date": true
+    },
+    {
+      "text": "二〇二三年三月三日就診。",
+      "date": true
+    },
+    {
+      "text": "民國五十年四月十七日出生。",
+      "date": true
+    },
+    {
+      "text": "Visto el 05 de junio de 2026.",
+      "date": true
+    },
+    {
+      "text": "Visto el 1.º de junio, 2026.",
+      "date": true
+    },
+    {
+      "text": "Visto em 05 de junho, 2026.",
+      "date": true
+    },
+    {
+      "text": "Visto em 1º do junho de 2026.",
+      "date": true
+    },
+    {
+      "text": "Vu le 01 juin, 2026.",
+      "date": true
+    },
+    {
+      "text": "Seen 05th June, 2026.",
+      "date": true
+    },
+    {
+      "text": "Wizyta 05 maja, 2026.",
+      "date": true
+    },
+    { "text": "Wizyta 17 IV 2023 roku.", "date": true },
+    { "text": "Wizyta 17.IV.2023.", "date": true },
+    { "text": "Give 5 IV 2000 mL.", "date": false },
+    { "text": "Stage 3 II 2020.", "date": false },
+    { "text": "Room 12 III 2021 beds.", "date": false },
+    { "text": "Ref AB17.IV.1961.", "date": false },
+    { "text": "ID_17.IV.1961 kod.", "date": false },
+    { "text": "民國 五十年四月十七日出生。", "date": true },
+    { "text": "民國 112 年 3 月 3 日就診。", "date": true },
+    { "text": "7一九六一年四月十七日。", "date": false },
+    { "text": "Seen 61年13月99日.", "date": false },
+    { "text": "Seen 61年2月30日.", "date": false }
   ]
 }
