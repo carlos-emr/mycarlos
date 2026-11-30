@@ -33,9 +33,10 @@ private final class PdfWebView: WKWebView {
         return moved
     }
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        // Keep accessible text selection/copy, without Share, lookup or opening
+        // Keep selection for accessibility, without Copy (a copied passage of a medical record
+        // reaches the system pasteboard and Universal Clipboard), Share, lookup or opening
         // another app from a PDF's selection menu.
-        let allowed = [#selector(copy(_:)), #selector(select(_:)), #selector(selectAll(_:))]
+        let allowed = [#selector(select(_:)), #selector(selectAll(_:))]
         return allowed.contains(action) && super.canPerformAction(action, withSender: sender)
     }
 }
@@ -114,11 +115,11 @@ private final class PdfReader: UIViewController, WKNavigationDelegate, WKUIDeleg
             reader.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor)
         ])
         webview = reader
-        if var data = bytes {
+        if let data = bytes {
             reader.load(data, mimeType: "application/pdf", characterEncodingName: "",
                         baseURL: URL(string: "about:blank")!)
-            // WebKit has its own copy. Release the view controller's input copy.
-            data.resetBytes(in: 0..<data.count)
+            // WebKit has its own copy. Release ours; Swift's Data is copy-on-write, so zeroing
+            // a local would zero a copy and not the buffer held here, which is only released.
             bytes = nil
         }
     }
@@ -136,7 +137,7 @@ private final class PdfReader: UIViewController, WKNavigationDelegate, WKUIDeleg
         guard !completed else { return }
         completed = true
         try? activity.send(["event": "closed"])
-        if var data = bytes { data.resetBytes(in: 0..<data.count) }
+        // Released, not overwritten: Data is copy-on-write and cannot be wiped reliably.
         bytes = nil
         webview?.stopLoading()
         webview?.navigationDelegate = nil

@@ -1111,7 +1111,11 @@ With FAKE PDFs only, check on Simulator and then a real iPhone:
    memory (Xcode's Memory gauge or Instruments). Record the peak and whether it returns. The PDF is
    held decrypted, then as base64 (about a third larger), then again in the plugin's JSON and in
    Swift; until this is measured the cap stays at 10 MiB (`ios_pdf::MAX_BYTES`, checked by
-   `PdfPlugin.swift` too), and it is raised only with the measurement written here.
+   `PdfPlugin.swift` too), and it is raised only with the measurement written here. Do the same
+   while rotating the phone between reads, and check the navigation gate: with the reader open,
+   links in the PDF, long-press and rotation must open nothing outside it.
+7. Select a passage of a FAKE PDF: the menu offers Select and Select All, and no Copy, Share or
+   Look Up; nothing reaches the pasteboard (paste into Notes to confirm).
 
 The iPhone reader shows the **display copy** of a document (what every other viewer in the app
 reads), not the signed original: reading is for looking, the WebKit view checks no signature, and

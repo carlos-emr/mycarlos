@@ -328,7 +328,9 @@ above do not establish this path's parser isolation.
 
 The PDF crosses the plugin channel as base64. Rust wipes its owned document and encoded
 buffers, but serialization, Swift `Data`, and WebKit can hold additional plaintext copies
-that the app cannot reliably wipe. WebKit may retain copies for the web-content process's
+that the app cannot reliably wipe (the plugin releases its `Data`; Swift's copy-on-write means
+zeroing it would zero a copy, so it does not pretend to). The selection menu has no Copy, so
+nothing from a record is put on the system pasteboard or Universal Clipboard. WebKit may retain copies for the web-content process's
 lifetime. The mobile SDK also retains per-read activity-channel bookkeeping until app exit;
 repeated-read memory growth and the largest allowed PDF still need physical-device profiling.
 
