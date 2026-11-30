@@ -216,11 +216,14 @@ pub(crate) fn permission_from_status(status: &str) -> Permission {
 
 /// The permission is the iPhone's, one for the whole device. Why the last ask failed belongs to
 /// the vault that asked: a refusal seen in one vault is not shown in another.
-#[derive(Debug, Default)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Default)]
 struct Observed {
     permission: Permission,
     refusals: std::collections::HashMap<Uuid, Refusal>,
 }
+// Keyed by vault ids: a release build prints only the type's name.
+redact_debug!(Observed);
 
 /// Apple token requests are serial. While one runs, retain the latest vault opening for the
 /// worker to handle next.
@@ -252,10 +255,39 @@ impl<T> OpeningRefreshQueue<T> {
     }
 }
 
+/// Held by the worker while it runs. If the worker panics or its task is dropped before `take`
+/// has said there is nothing left, dropping the guard clears `running`, so the next opening starts
+/// a new worker instead of waiting for one that is gone (which would stop every refresh until the
+/// app restarts). A worker that ends normally calls `finished`: `take` already cleared `running`,
+/// and a new worker may have started since, which a late reset would wrongly allow a second beside.
+pub(crate) struct OpeningRefreshWorker<'a, T> {
+    queue: Option<&'a Mutex<OpeningRefreshQueue<T>>>,
+}
+
+impl<'a, T> OpeningRefreshWorker<'a, T> {
+    pub(crate) fn new(queue: &'a Mutex<OpeningRefreshQueue<T>>) -> Self {
+        Self { queue: Some(queue) }
+    }
+
+    pub(crate) fn finished(mut self) {
+        self.queue = None;
+    }
+}
+
+impl<T> Drop for OpeningRefreshWorker<'_, T> {
+    fn drop(&mut self) {
+        if let Some(queue) = self.queue {
+            queue.lock().unwrap_or_else(|e| e.into_inner()).running = false;
+        }
+    }
+}
+
 /// What this run knows about iPhone push: the permission the plugin last reported and why the last
 /// ask failed. In memory only. It is the `PushSource` the vault's remote-notice policy asks.
-#[derive(Debug, Default)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Default)]
 pub(crate) struct IosPushState(Mutex<Observed>);
+redact_debug!(IosPushState);
 
 impl IosPushState {
     pub(crate) fn record_permission(&self, status: &str) {
@@ -277,6 +309,8 @@ impl IosPushState {
         if refusal == Refusal::PermissionRefused {
             seen.permission = Permission::Denied;
         }
+        // With no vault open nothing is kept for one, on purpose: a vault opened later never asked,
+        // so it must not show this failure. Do not add a global fallback.
         if let Some(vault) = vault {
             seen.refusals.insert(vault, refusal);
         }
@@ -381,6 +415,47 @@ mod tests {
         assert_eq!(queue.take(), None);
         assert!(queue.enqueue(("A", 5)));
         assert_eq!(queue.take(), Some(("A", 5)));
+    }
+
+    #[test]
+    fn a_worker_that_panics_or_is_dropped_early_lets_the_next_opening_start_a_new_one() {
+        let queue = Mutex::new(OpeningRefreshQueue::new());
+        // Early exit: the task is dropped after taking an opening, before it finished.
+        assert!(queue.lock().unwrap().enqueue(1));
+        {
+            let _worker = OpeningRefreshWorker::new(&queue);
+            assert_eq!(queue.lock().unwrap().take(), Some(1));
+        }
+        assert!(
+            queue.lock().unwrap().enqueue(2),
+            "a new worker must be asked for"
+        );
+
+        // A panic while it works: the unwind drops the guard.
+        assert_eq!(queue.lock().unwrap().take(), Some(2));
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _worker = OpeningRefreshWorker::new(&queue);
+            panic!("FAKE refresh panic");
+        }));
+        assert!(panicked.is_err());
+        assert!(
+            queue.lock().unwrap().enqueue(3),
+            "a new worker must be asked for"
+        );
+    }
+
+    #[test]
+    fn a_worker_that_finished_normally_does_not_reset_a_newer_workers_flag() {
+        let queue = Mutex::new(OpeningRefreshQueue::new());
+        assert!(queue.lock().unwrap().enqueue(1));
+        let old = OpeningRefreshWorker::new(&queue);
+        assert_eq!(queue.lock().unwrap().take(), Some(1));
+        assert_eq!(queue.lock().unwrap().take(), None);
+        // A new opening starts a second worker before the first has returned.
+        assert!(queue.lock().unwrap().enqueue(2));
+        old.finished();
+        // The second is still the only worker: another opening only queues.
+        assert!(!queue.lock().unwrap().enqueue(3));
     }
 
     fn id(n: u128) -> Uuid {

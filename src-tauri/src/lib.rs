@@ -3833,6 +3833,8 @@ fn refresh_iphone_push_soon(
         return;
     }
     tauri::async_runtime::spawn(async move {
+        // Cleared on a panic or an aborted task, so a later opening can start a new worker.
+        let worker = ios_push_handles::OpeningRefreshWorker::new(&IPHONE_OPENINGS);
         loop {
             let opening = IPHONE_OPENINGS
                 .lock()
@@ -3843,6 +3845,7 @@ fn refresh_iphone_push_soon(
             };
             refresh_iphone_push(app.clone(), opening).await;
         }
+        worker.finished();
     });
 }
 
