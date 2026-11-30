@@ -12,6 +12,41 @@ ROOT = Path(__file__).resolve().parents[1]
 VENDOR = ROOT / "src-tauri" / "vendor"
 # The local copies, in the order upstream.json lists them. Anything else is unreviewed.
 REVIEWED = ["glib", "tauri-plugin-single-instance", "wry"]
+# The platform verifier's Kotlin half is not a crate: it is a few files of the upstream repository at a commit,
+# compiled into the app's Android trust plugin. Its provenance is its own manifest, checked the same way.
+KOTLIN_NAME = "rustls-platform-verifier-android-kotlin"
+KOTLIN_MANIFEST = VENDOR / "android-kotlin-upstream.json"
+KOTLIN_BASE = "https://raw.githubusercontent.com/rustls/rustls-platform-verifier/"
+
+
+def verify_kotlin():
+    entry = json.loads(KOTLIN_MANIFEST.read_text())
+    revision = entry["upstreamRevision"]
+    if entry["name"] != KOTLIN_NAME or not (len(revision) == 40 and all(c in "0123456789abcdef" for c in revision)):
+        raise ValueError("Unexpected Kotlin vendor manifest")
+    if entry["baseUrl"] != f"{KOTLIN_BASE}{revision}/":
+        raise ValueError("Unexpected upstream location for the Kotlin component")
+    with tempfile.TemporaryDirectory(prefix="mycarlos-vendor-kotlin-") as temporary:
+        expected = Path(temporary)
+        for relative, sha256 in entry["files"].items():
+            if relative.startswith("/") or ".." in Path(relative).parts:
+                raise ValueError(f"Unexpected upstream path: {relative}")
+            with urllib.request.urlopen(entry["baseUrl"] + relative, timeout=60) as response:
+                data = response.read()
+            if hashlib.sha256(data).hexdigest() != sha256:
+                raise ValueError(f"Upstream checksum mismatch: {relative}")
+            target = expected / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        patch = VENDOR / f"{KOTLIN_NAME}.patch"
+        subprocess.run(["git", "apply", "--check", str(patch)], cwd=expected, check=True)
+        subprocess.run(["git", "apply", str(patch)], cwd=expected, check=True)
+        original = file_contents(expected)
+        actual = file_contents(VENDOR / KOTLIN_NAME)
+        changed = sorted(key for key in original.keys() | actual.keys() if original.get(key) != actual.get(key))
+        if changed:
+            raise ValueError(f"Unreviewed changes in {KOTLIN_NAME}: {', '.join(changed)}")
+        print(f"Verified {KOTLIN_NAME} {entry['version']}: {len(actual)} files match upstream plus patch")
 
 
 def file_contents(directory):
@@ -29,7 +64,7 @@ def verify():
     if [entry["name"] for entry in entries] != REVIEWED:
         raise ValueError(f"The reviewed dependencies must be exactly {REVIEWED}, once each")
     # Anything else under vendor/ would be unreviewed source that no check covers.
-    allowed = {"README.md", "upstream.json"} | {
+    allowed = {"README.md", "upstream.json", KOTLIN_MANIFEST.name, KOTLIN_NAME, f"{KOTLIN_NAME}.patch"} | {
         item for entry in entries for item in (entry["name"], f"{entry['name']}.patch")
     }
     unexpected = sorted(path.name for path in VENDOR.iterdir()
@@ -74,6 +109,7 @@ def verify():
             if changed:
                 raise ValueError(f"Unreviewed changes in {name}: {', '.join(changed)}")
             print(f"Verified {name} {version}: {len(actual)} files match upstream plus patch")
+    verify_kotlin()
 
 
 if __name__ == "__main__":
