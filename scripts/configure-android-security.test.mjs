@@ -7,6 +7,11 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
+import {
+  createPrivateKey,
+  createPublicKey,
+  X509Certificate,
+} from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -618,4 +623,26 @@ test("a missing or damaged test root stops the configuration, loudly", async () 
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("the committed FAKE test key belongs to the debug test root, and the root says it is not to be trusted", async () => {
+  const read = (name) =>
+    readFile(new URL(name, import.meta.url), "utf8").then((text) =>
+      Buffer.from(text.replace(/\s+/g, ""), "base64"),
+    );
+  const root = new X509Certificate(
+    await read("../src-tauri/tests/fixtures/portal-test-pki/ca.der.b64"),
+  );
+  const key = createPrivateKey({
+    key: await read("../test-pki/ca.pkcs8.b64"),
+    format: "der",
+    type: "pkcs8",
+  });
+  const spki = (value) => value.export({ type: "spki", format: "der" });
+  assert.deepEqual(spki(createPublicKey(key)), spki(root.publicKey));
+  assert.match(
+    root.subject,
+    /FAKE myCarlos loopback test root \(never trust\)/,
+  );
+  assert.equal(root.ca, true);
 });

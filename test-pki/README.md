@@ -1,0 +1,34 @@
+# FAKE test root, trusted only by debug builds; the release gate refuses it; never use it for anything real
+
+This folder holds the **private key of the FAKE test root** that a **debug** build of myCarlos trusts, and a
+script that uses it to issue a certificate for a **test portal** running on your own computer. It exists so that a
+developer can link a real phone to a test portal on the same network (see TESTING.md, "Linking a phone to a test
+portal on your computer").
+
+**The key is public on purpose.** It is FAKE and for tests only. Anyone can read it here, so a certificate that this
+root signs proves nothing about who holds the server. That is safe only because of how the root is used:
+
+- It is bundled **only into debug builds**, in `src/debug/res/raw` with `debug-overrides` (`scripts/configure-android-security.mjs`).
+  A release APK or AAB has no such resource, and `npm run check:release-safety` refuses a release build that carries
+  or allows it.
+- **Whether a debug build's portal client actually honours that bundled root is unconfirmed** (the platform verifier it uses
+  builds its trust from `AndroidCAStore`, which Android's trust manager factory treats without reading the app's
+  network security config); TESTING.md says what to expect and how to check it on a phone.
+- The portal address a debug build is pointed at must be a **test portal with FAKE data**. Never put real patient
+  data behind a certificate from this root, and never install `ca.pem` as a trusted root on a phone or computer you
+  use for anything else.
+- Do not use it for a clinic, a demo that shows real names, or a public address.
+
+| File | What it is |
+| --- | --- |
+| `ca.pkcs8.b64` | the root's private key, ECDSA P-256, PKCS#8 DER in base64 (no PEM armour, like the other test keys) |
+| `issue-portal-test-cert.sh` | `test-pki/issue-portal-test-cert.sh --out DIR 192.168.1.20 my-pc.local`: a 90-day server certificate for those addresses |
+| *(the root certificate)* | `src-tauri/tests/fixtures/portal-test-pki/ca.der.b64`: the same file the debug build bundles |
+
+The public key of `ca.pkcs8.b64` equals the root certificate's (SHA-256 of the SubjectPublicKeyInfo DER,
+`ca0518dcba3eef05099e23bcbc8c508b956e4b499f2ca013b007e59ac1e154bc`). A test in
+`scripts/configure-android-security.test.mjs` checks that on every run, and the script refuses a key that
+does not match.
+
+**Secret scanners will flag this key.** That is expected; mark it as a test credential. It is the one private key
+the project keeps in the repository on purpose, and nothing real is protected by it.
