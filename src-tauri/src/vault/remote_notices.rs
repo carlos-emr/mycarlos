@@ -626,12 +626,15 @@ mod tests {
         }
         let token = |n: u8| NoticeToken::parse(&format!("{n:022}")).unwrap();
         let mut pending = PendingNotices::default();
-        pending.push(std::sync::Arc::clone(&first), token(1));
-        pending.push(std::sync::Arc::clone(&second), token(2));
-        pending.push(std::sync::Arc::clone(&second), token(3));
+        // Only a push that adds a vault to the queue asks the worker to wake: a second token for a
+        // vault that is already waiting, or a replay of a token already seen, does not.
+        assert!(pending.push(std::sync::Arc::clone(&first), token(1)));
+        assert!(pending.push(std::sync::Arc::clone(&second), token(2)));
+        assert!(!pending.push(std::sync::Arc::clone(&second), token(3)));
         first.lock();
         first.unlock(PASSWORD).unwrap();
-        pending.push(std::sync::Arc::clone(&first), token(4));
+        assert!(!pending.push(std::sync::Arc::clone(&first), token(4)));
+        assert!(!pending.push(std::sync::Arc::clone(&first), token(4)));
 
         let notices = pending.take();
         assert_eq!(notices.len(), 2);
