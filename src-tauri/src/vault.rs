@@ -108,14 +108,14 @@ pub use ai_results::{check_answer as check_ai_answer, AiResultInfo, AiResultInpu
 /// taken at merge (VAULT_FORMAT.md, "Format numbers are taken at merge"); the numbers
 /// after it are the profile handover's 14 and hiding a person's 15 (#360), link removal's 16
 /// (#160), device approval contract v2's 17 (#418) and the cloud AI key draft's 18 (#389),
-/// each taken at merge: #418 merges first here, so #389 renumbers. A renumber changes this
+/// each taken at merge: whichever of #418 and #389 merges second renumbers. A renumber changes this
 /// line, the section in VAULT_FORMAT.md and the tests that name 12 and 13.
 const MANIFEST_FORMAT_PREVIOUS_FULL_NAMES: u32 = 13;
 /// Format 14 (provisional, #360) is the profile handover: a profile can be hidden, can say
 /// the handover file it came from and carry the excerpt of its old history, and a record can
 /// carry the clinic evidence of a delivery whose link did not come along. Its number is taken
 /// at merge, with no gap (VAULT_FORMAT.md, "Format numbers are taken at merge"); the cloud
-/// AI key draft (#389) also holds 14 provisionally, so whichever merges second renumbers. A
+/// AI key draft (#389) once held 14 provisionally too and now holds 18, so it renumbers. A
 /// renumber changes this line, the section in VAULT_FORMAT.md and the gates that name it.
 const MANIFEST_FORMAT_PROFILE_HANDOVER: u32 = 14;
 /// Format 15 (provisional, #360 PR 7) lets a whole person be hidden: `hidden` on a profile.
