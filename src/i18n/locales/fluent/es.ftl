@@ -115,6 +115,7 @@ frame-window-label = Bóveda privada de myCarlos
 
 interface-camera-denied = myCarlos no puede usar la cámara. { $help } Después elija Intentar de nuevo.
 
+interface-CameraDialog-cameraFellBack = La cámara que usó la última vez no está conectada, así que se usa la cámara predeterminada del sistema.
 interface-CameraDialog-cameraReady = Cámara lista.
 
 interface-CameraDialog-cameraView = Vista de la cámara
@@ -2599,8 +2600,7 @@ interface-VideoViewer-player = Reproductor de video: { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = No se pudo reproducir este video.
 interface-VideoViewer-controls = Controles del reproductor
 interface-VideoViewer-playPause = Reproducir/Pausar (k)
-interface-VideoViewer-back = Retroceder { $seconds } s (←)
-interface-VideoViewer-forward = Avanzar { $seconds } s (→)
+interface-VideoViewer-arrowKeys = Las teclas ← y → saltan { $seconds } s
 interface-VideoViewer-backBig = Retroceder { $seconds } s (j)
 interface-VideoViewer-forwardBig = Avanzar { $seconds } s (l)
 interface-VideoViewer-volumeUp = Subir volumen (↑)
@@ -2849,6 +2849,12 @@ handover-unfinished = Una entrega no se terminó. Cualquier clave que haya copia
 native-error-49 = Esta sesión desbloqueada ya probó el máximo de frases de contraseña para un archivo. Bloquee myCarlos y desbloquéelo de nuevo para seguir intentándolo, o deje que myCarlos cree una clave para el archivo.
 
 native-error-50 = Al menos una persona debe quedar en la biblioteca, así que no se puede ocultar a la última. Añada antes a otra persona.
+
+native-error-51 = Esa carpeta pertenece a myCarlos, así que no se puede guardar nada en ella. Elija una carpeta fuera de la carpeta de myCarlos, como Documentos o el Escritorio.
+
+native-error-52 = El archivo se escribió, pero después no se pudo comprobar, así que no se conservó. No se cambió nada. Inténtelo de nuevo y, si sigue ocurriendo, elija otra carpeta.
+
+native-error-53 = La frase de contraseña contiene un salto de línea o un tabulador. Quítelo (al pegar suele añadirse uno al final) e inténtelo de nuevo.
 
 hiddenPeople-title = Personas ocultas
 

@@ -114,6 +114,7 @@ frame-window-label = myCarlos private vault
 
 interface-camera-denied = myCarlos can't use the camera. { $help } Then choose Try again.
 
+interface-CameraDialog-cameraFellBack = The camera you used last is not connected, so the system's default camera is in use.
 interface-CameraDialog-cameraReady = Camera ready.
 
 interface-CameraDialog-cameraView = Camera view
@@ -2564,8 +2565,7 @@ interface-VideoViewer-player = Video player: { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = This video could not be played.
 interface-VideoViewer-controls = Player controls
 interface-VideoViewer-playPause = Play/Pause (k)
-interface-VideoViewer-back = Back { $seconds } s (←)
-interface-VideoViewer-forward = Forward { $seconds } s (→)
+interface-VideoViewer-arrowKeys = The ← and → keys skip { $seconds } s
 interface-VideoViewer-backBig = Back { $seconds } s (j)
 interface-VideoViewer-forwardBig = Forward { $seconds } s (l)
 interface-VideoViewer-volumeUp = Volume up (↑)
@@ -2814,6 +2814,12 @@ handover-unfinished = A handover was not finished. Any key you copied or wrote d
 native-error-49 = This unlocked session has already tried the most passphrases it can for a file. Lock myCarlos and unlock it again to keep trying, or let myCarlos make a key for the file instead.
 
 native-error-50 = At least one person has to stay in the library, so the last one cannot be hidden. Add another person first.
+
+native-error-51 = That folder belongs to myCarlos, so nothing can be saved there. Choose a folder outside the myCarlos folder, such as Documents or Desktop.
+
+native-error-52 = The file was written but could not be checked afterwards, so it was not kept. Nothing was changed. Try again, and if it keeps happening, choose a different folder.
+
+native-error-53 = The passphrase contains a line break or a tab. Remove it (a paste often adds one at the end) and try again.
 
 hiddenPeople-title = Hidden people
 

@@ -116,6 +116,7 @@ frame-window-label = Prywatny sejf myCarlos
 
 interface-camera-denied = myCarlos nie może używać aparatu. { $help } Następnie proszę wybrać Spróbuj ponownie.
 
+interface-CameraDialog-cameraFellBack = Aparat użyty ostatnio nie jest podłączony, więc używany jest aparat domyślny systemu.
 interface-CameraDialog-cameraReady = Aparat gotowy.
 
 interface-CameraDialog-cameraView = Podgląd aparatu
@@ -2679,8 +2680,7 @@ interface-VideoViewer-player = Odtwarzacz filmu: { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = Nie można odtworzyć tego filmu.
 interface-VideoViewer-controls = Sterowanie odtwarzaczem
 interface-VideoViewer-playPause = Odtwórz/Wstrzymaj (k)
-interface-VideoViewer-back = Cofnij o { $seconds } s (←)
-interface-VideoViewer-forward = Do przodu o { $seconds } s (→)
+interface-VideoViewer-arrowKeys = Klawisze ← i → przewijają o { $seconds } s
 interface-VideoViewer-backBig = Cofnij o { $seconds } s (j)
 interface-VideoViewer-forwardBig = Do przodu o { $seconds } s (l)
 interface-VideoViewer-volumeUp = Głośniej (↑)
@@ -2936,6 +2936,12 @@ handover-unfinished = Przekazanie nie zostało zakończone. Żaden skopiowany an
 native-error-49 = W tej odblokowanej sesji wypróbowano już maksymalną liczbę haseł dla pliku. Zablokuj myCarlos i odblokuj go ponownie, aby próbować dalej, albo pozwól, by myCarlos utworzył klucz dla pliku.
 
 native-error-50 = W bibliotece musi zostać co najmniej jedna osoba, więc ostatniej nie można ukryć. Najpierw dodaj inną osobę.
+
+native-error-51 = Ten folder należy do myCarlos, więc nie można w nim nic zapisać. Wybierz folder poza folderem myCarlos, na przykład Dokumenty lub Pulpit.
+
+native-error-52 = Plik został zapisany, ale potem nie dało się go sprawdzić, więc go nie zachowano. Nic nie zostało zmienione. Spróbuj ponownie, a jeśli problem się powtarza, wybierz inny folder.
+
+native-error-53 = Hasło zawiera podział wiersza lub tabulator. Usuń go (wklejanie często dodaje taki znak na końcu) i spróbuj ponownie.
 
 hiddenPeople-title = Ukryte osoby
 

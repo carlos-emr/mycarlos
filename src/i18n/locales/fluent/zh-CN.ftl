@@ -108,6 +108,7 @@ frame-state-settingUp = 正在设置
 
 frame-window-label = myCarlos 个人保险库
 
+interface-CameraDialog-cameraFellBack = 上次使用的相机未连接，因此正在使用系统默认相机。
 interface-CameraDialog-cameraReady = 相机已就绪。
 
 interface-CameraDialog-cameraView = 相机画面
@@ -2346,8 +2347,7 @@ interface-VideoViewer-player = 视频播放器：{ $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = 无法播放此视频。
 interface-VideoViewer-controls = 播放器控制
 interface-VideoViewer-playPause = 播放/暂停 (k)
-interface-VideoViewer-back = 后退 { $seconds } 秒 (←)
-interface-VideoViewer-forward = 快进 { $seconds } 秒 (→)
+interface-VideoViewer-arrowKeys = ← 和 → 键每次跳转 { $seconds } 秒
 interface-VideoViewer-backBig = 后退 { $seconds } 秒 (j)
 interface-VideoViewer-forwardBig = 快进 { $seconds } 秒 (l)
 interface-VideoViewer-volumeUp = 调大音量 (↑)
@@ -2568,6 +2568,12 @@ handover-unfinished = 有一次移交没有完成。您复制或记下的任何�
 native-error-49 = 此次解锁期间已尝试了文件口令的最多次数。请锁定 myCarlos 后重新解锁以继续尝试，或改由 myCarlos 为文件生成密钥。
 
 native-error-50 = 资料库中至少要留下一个人，因此无法隐藏最后一个人。请先添加另一个人。
+
+native-error-51 = 该文件夹属于 myCarlos，无法在其中保存任何内容。请选择 myCarlos 文件夹之外的文件夹，例如“文档”或“桌面”。
+
+native-error-52 = 文件已写入，但之后无法通过检查，因此没有保留。未做任何更改。请重试；如果仍然出现，请选择其他文件夹。
+
+native-error-53 = 密码短语中含有换行符或制表符。请删除它（粘贴时常会在末尾多出一个），然后重试。
 
 hiddenPeople-title = 已隐藏的人
 
