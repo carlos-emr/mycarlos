@@ -429,19 +429,23 @@ pub(crate) mod tests {
             OpModeS, Serializable,
         };
         use p256::ecdsa::{signature::Signer, SigningKey};
+        // hpke 0.14 takes a rand_core 0.10 generator; the app's own `rand` is still 0.8, so this
+        // shim hands it the operating system's generator through the 0.8 trait.
         struct Rng;
-        impl hpke::rand_core::RngCore for Rng {
-            fn next_u32(&mut self) -> u32 {
-                rand::RngCore::next_u32(&mut rand::rngs::OsRng)
+        impl hpke::rand_core::TryRng for Rng {
+            type Error = hpke::rand_core::Infallible;
+            fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+                Ok(rand::RngCore::next_u32(&mut rand::rngs::OsRng))
             }
-            fn next_u64(&mut self) -> u64 {
-                rand::RngCore::next_u64(&mut rand::rngs::OsRng)
+            fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+                Ok(rand::RngCore::next_u64(&mut rand::rngs::OsRng))
             }
-            fn fill_bytes(&mut self, bytes: &mut [u8]) {
+            fn try_fill_bytes(&mut self, bytes: &mut [u8]) -> Result<(), Self::Error> {
                 rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, bytes);
+                Ok(())
             }
         }
-        impl hpke::rand_core::CryptoRng for Rng {}
+        impl hpke::rand_core::TryCryptoRng for Rng {}
         type K = X25519HkdfSha256;
         let mut x = fixture();
         if let Some(receiver) = packet.get("receiver") {
@@ -488,7 +492,7 @@ pub(crate) mod tests {
         parts[1] = compact.as_bytes();
         let plain = frame(&parts);
         let public = <K as Kem>::PublicKey::from_bytes(&link.keys.public().0).unwrap();
-        let (enc, mut context) = hpke::setup_sender::<ChaCha20Poly1305, HkdfSha256, K, _>(
+        let (enc, mut context) = hpke::setup_sender_with_rng::<ChaCha20Poly1305, HkdfSha256, K>(
             &OpModeS::Base,
             &public,
             b"carlos-emr/mycarlos-delivery/v1",

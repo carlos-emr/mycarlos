@@ -421,6 +421,42 @@ not itself enforce that ownership requirement in callers. Source inspection foun
 no application `AsyncFd` use; this is not proof of exploitability or its absence.
 Other advisory warnings remain visible through the existing native audit command.
 
+### Dalek 3 and HPKE 0.14 (RUSTSEC-2026-0620, 30 November 2026)
+
+[RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html) (a scalar multiplication
+bug in curve25519-dalek's AVX-512 backend, affecting 1.1.0 to 5.0.0, patched in `>=5.1.0`, no 4.x
+backport) is cleared by selection, not by an ignore. `ed25519-dalek` 3.0.0, `x25519-dalek` 3.0.0
+and `hpke` 0.14.0, all exact-pinned in `src-tauri/Cargo.toml`, resolve `curve25519-dalek` 5.1.0 (one
+copy in the lock). Licences are unchanged (BSD-3-Clause for the dalek crates, MIT OR Apache-2.0 for
+`hpke`).
+
+| Package | Before | After | Note |
+|---|---|---|---|
+| curve25519-dalek | 4.1.3 | 5.1.0 | the patched release; MSRV 1.85, below the pinned toolchain |
+| ed25519-dalek | 2.2.0 | 3.0.0 | features now `zeroize` only: the `std` feature no longer exists |
+| x25519-dalek | 2.0.1 | 3.0.0 | features now `static_secrets`, `zeroize`: the `alloc` feature no longer exists |
+| hpke | 0.13.0 | 0.14.0 | features now `alloc`, `x25519`, `chacha`: no `std` feature; ChaCha20-Poly1305 is behind `chacha`, and `seal`/`open` need `alloc`; defaults stay off, so post-quantum KEMs, the P-256 KEM and AES-GCM are not selected |
+
+The lock also gains `aead` 0.6.1, `chacha20poly1305` 0.11.0, `hkdf` 0.13.0, `poly1305` 0.9.1 and
+`universal-hash` 0.6.1 (the RustCrypto 0.11 generation that `hpke` 0.14 uses), and updates `ed25519`
+3.0.0 and `fiat-crypto` 0.3.0. It drops `aes`, `aes-gcm`, `ctr`, `ghash`, `polyval`, `pkcs8` 0.10.2
+and `signature` 2.2.0, so the AES-GCM stack that `hpke` 0.13 carried even though only
+ChaCha20-Poly1305 is used is gone. The application's own `chacha20poly1305` 0.10, `hkdf` 0.12 and
+`rand` 0.8 stay; the dalek crates and `hpke` now use `rand_core` 0.10 beside the 0.6 line, so the
+two RNG generations coexist.
+
+Wire and storage formats are unchanged: Ed25519 (RFC 8032), X25519 (RFC 7748) and HPKE (RFC 9180)
+are fixed by their specifications, and the app stores seeds and bytes, not library types. The RFC
+9180 A.2.1 vector test and the delivery fixtures run unchanged. The only source change is test
+code: the test sender's RNG shim in `portal_delivery.rs` and `hpke::setup_sender_with_rng`.
+
+This selection needs no ignore: the audit helper still ignores no advisory. The alternative was a
+reasoned risk acceptance in the audit script (the affected backend is selected only on nightly or
+by a backend flag, and this build uses stable with neither). If that ignore (`IGNORED_ADVISORIES`
+in `scripts/audit-native-dependencies.py` and its "Reviewed advisory" entry) has landed first, this
+change removes both. Source metadata and lock resolution are not a build or an advisory clearance:
+the native audit job and the platform builds are what establish it.
+
 ### Previous removal validation (historical)
 
 All seven jobs passed in the linked run for code commit `c5f682b`: Windows, macOS,
@@ -463,9 +499,10 @@ recipient can become Verified. This changes no outer portal delivery schema or v
 
 ## Future native linking dependency selection (#55)
 
-This separate evaluation branch selects exact `ed25519-dalek` 2.2.0 and
-`x25519-dalek` 2.0.1 (BSD-3-Clause). Their 2.x APIs share the existing rand_core
-0.6 / rand 0.8 and SHA-256 0.10 lines. Signing uses a seed-derived public key;
+(Superseded on 30 November 2026: both are now 3.0.0, see "Dalek 3 and HPKE 0.14"; the next
+sentences describe the 2.x selection.) This separate evaluation branch selects exact
+`ed25519-dalek` 2.2.0 and `x25519-dalek` 2.0.1 (BSD-3-Clause). Their 2.x APIs share the existing
+rand_core 0.6 / rand 0.8 and SHA-256 0.10 lines. Signing uses a seed-derived public key;
 `hazmat`, legacy compatibility and batch verification are not enabled. Zeroize
 is explicit on both libraries. RustSec RUSTSEC-2022-0093 is fixed from Ed25519
 2.0; this selection does not assert the dependency graph has no other advisories.
@@ -513,6 +550,8 @@ scan. No independent final dependency approval or feature build has passed yet.
 
 ### Gated native pickup and first-device approval (26 October 2026)
 
+(Superseded on 30 November 2026: `hpke` is now 0.14.0 with `alloc,x25519,chacha`, see "Dalek 3
+and HPKE 0.14"; the rest of this paragraph describes 0.13.0.)
 The `portal-linking` feature now also selects pinned `hpke = 0.13.0`
 (MIT OR Apache-2.0), with defaults disabled and only `std,x25519`. The frozen
 suite is DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305, base mode,
