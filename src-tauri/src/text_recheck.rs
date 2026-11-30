@@ -859,9 +859,12 @@ fn apostrophe_year_at(text: &[char], at: usize) -> Option<(u32, usize)> {
 /// Dose and measurement units that end a number: "5-2000 mL", "6/2020 mmol", "Vit b. 2000 IU".
 /// Units of two letters or more only: a letter ("m", "g", "u"), "x", "%" or "/" after a date is
 /// no unit ("Patient b. 1961 M", "Seen 10/2026 g"), and a date left in the text is the worse mistake.
-const DOSE_UNITS: [&str; 23] = [
-    "mg", "mcg", "µg", "μg", "ug", "kg", "ml", "dl", "mmol", "umol", "µmol", "μmol", "meq", "iu",
-    "unit", "units", "mm", "cm", "bpm", "mmhg", "ng", "pg", "fl",
+/// Not the units that are also clinical abbreviations ("mm", "fl", "ng", "pg", "ug", "cm"): this text
+/// is case-folded, so "Dx 03/2026 MM", "Seen 10/2026 NG tube" or "Born 1961 FL" would read as units
+/// and the date would stay. A measured range ("5-2000 mm") over-redacted is the lesser mistake.
+const DOSE_UNITS: [&str; 17] = [
+    "mg", "mcg", "µg", "μg", "kg", "ml", "dl", "mmol", "umol", "µmol", "μmol", "meq", "iu", "unit",
+    "units", "bpm", "mmhg",
 ];
 
 /// Whether a dose or measurement unit (a whole word of two letters or more) follows `end`, after

@@ -421,9 +421,13 @@ interface DateForm {
 // A dose or measurement unit of two letters or more after a number: "5-2000 mL", "6/2020 mmol",
 // "Vit b. 2000 IU" are no dates. A letter after the unit ("ml" in "mlle") ends it. Not a unit of
 // one letter, nor "%", "/" or "x": "Patient b. 1961 M", "DOB born 1961 u/k", "Seen 10/2026 g" or
-// "x2" are real dates, and a date left in the text is the worse mistake.
+// "x2" are real dates, and a date left in the text is the worse mistake. For the same reason the units
+// that are also clinical abbreviations are not here: "Dx 03/2026 MM", "Seen 10/2026 NG tube", "Born 1961
+// FL" and "Admitted 10/2026 PG course" are real dates, and the native re-check reads a case-folded text, so
+// "mm", "fl", "ng", "pg", "ug" and "cm" would also match "MM", "FL", "NG", "PG", "UG" and "CM" there. A
+// measured range ("5-2000 mm") over-redacted is the lesser mistake.
 const DOSE_UNIT =
-  "(?:mg|mcg|µg|ug|kg|ml|dl|mmol|umol|µmol|meq|iu|units?|mm|cm|bpm|mmhg|ng|pg|fl)(?![\\p{L}])";
+  "(?:mg|mcg|µg|kg|ml|dl|mmol|umol|µmol|meq|iu|units?|bpm|mmhg)(?![\\p{L}])";
 // A word that makes a following "2020/12" a code or a version, not a month: "ICD 2020/12".
 const CODE_WORD_BEFORE =
   "\\b(?:ICD|CPT|DRG|SNOMED|version|ver|rev|release|build)[ \\t.-]*";
@@ -538,8 +542,9 @@ const DATE_FORMS: DateForm[] = [
   {
     // October eighth, 2026, October the eighth 2026
     id: "ordinalWordMdy",
-    // Not "He may third 2020": a month word after a pronoun is a verb.
-    pattern: `(?<![\\p{L}])(?<!\\b(?:he|she|it|they|we|you|i|who|that)[ ]+)(${MONTH})[ ]+(?:the[ ]+)?(${ORDINAL_DAY}),?[ ]+(\\d{4})\\b`,
+    // Not "He may third 2020": "may" after a pronoun is a verb. Only "may" is: "Since that October eighth,
+    // 2026 visit" and "Visit was that March third, 2021" are dates (the native re-check guards "may" only).
+    pattern: `(?<![\\p{L}])(?:(?!may\\b)|(?<!\\b(?:he|she|it|they|we|you|i|who|that)[ ]+))(${MONTH})[ ]+(?:the[ ]+)?(${ORDINAL_DAY}),?[ ]+(\\d{4})\\b`,
     read: (m) => ({ year: +m[3], month: monthOf(m[1]), day: dayOfWord(m[2]) }),
   },
   {

@@ -430,6 +430,19 @@
     { "text": "Seen October thirty-second, 2026.", "date": false },
     { "text": "The first October after surgery.", "date": false },
     { "text": "Take the second May tablet.", "date": false },
-    { "text": "Weight 1961 g, lot 2019.", "date": false }
+    { "text": "Weight 1961 g, lot 2019.", "date": false },
+    { "text": "Dx 03/2026 MM, stage II.", "date": true },
+    { "text": "Dx 03/2026 FL grade 2.", "date": true },
+    { "text": "Seen 10/2026 NG tube placed.", "date": true },
+    { "text": "Admitted 10/2026 PG course.", "date": true },
+    { "text": "Seen 2026-10 UG clinic.", "date": true },
+    { "text": "Born 1961 MM.", "date": true },
+    { "text": "Patient b. 1961 FL.", "date": true },
+    { "text": "Seen 10/2026 CM visit.", "date": true },
+    { "text": "Since that October eighth, 2026 visit.", "date": true },
+    { "text": "I October eighth 2026 saw her.", "date": true },
+    { "text": "Visit was that March third, 2021.", "date": true },
+    { "text": "She said it may third 2020 tablets.", "date": false },
+    { "text": "He may third 2020 tablets.", "date": false }
   ]
 }
