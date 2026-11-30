@@ -442,7 +442,10 @@
     { "text": "Since that October eighth, 2026 visit.", "date": true },
     { "text": "I October eighth 2026 saw her.", "date": true },
     { "text": "Visit was that March third, 2021.", "date": true },
-    { "text": "She said it may third 2020 tablets.", "date": false },
+    { "text": "She said it may third 2020 tablets.", "date": true },
+    { "text": "Since that May third, 2020 visit.", "date": true },
+    { "text": "The patient who May third 2020 came in.", "date": true },
+    { "text": "She may third 2020 tablets.", "date": false },
     { "text": "He may third 2020 tablets.", "date": false }
   ]
 }

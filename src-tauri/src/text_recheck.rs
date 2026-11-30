@@ -883,11 +883,11 @@ fn dose_unit_follows(text: &[char], end: usize) -> bool {
     }
 }
 
-/// Whether a pronoun that takes a verb ("he", "she", "it", "they", "we", "you", "i", "who",
-/// "that") is the word before `at`.
+/// Whether a pronoun that takes a verb ("he", "she", "they", "we", "you", "i") is the word before
+/// `at`. Not "it", "who" or "that": "Since that May third, 2020 visit" and "The patient who May
+/// third 2020 came in" are dates, and a date left in the text is the worse mistake.
 fn pronoun_before(text: &[char], at: usize) -> bool {
-    ["he", "she", "it", "they", "we", "you", "i", "who", "that"]
-        .contains(&word_before(text, at).as_str())
+    ["he", "she", "they", "we", "you", "i"].contains(&word_before(text, at).as_str())
 }
 
 /// The word (letters only) just before `at`, after any spaces; empty if none.

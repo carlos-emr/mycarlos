@@ -542,9 +542,11 @@ const DATE_FORMS: DateForm[] = [
   {
     // October eighth, 2026, October the eighth 2026
     id: "ordinalWordMdy",
-    // Not "He may third 2020": "may" after a pronoun is a verb. Only "may" is: "Since that October eighth,
-    // 2026 visit" and "Visit was that March third, 2021" are dates (the native re-check guards "may" only).
-    pattern: `(?<![\\p{L}])(?:(?!may\\b)|(?<!\\b(?:he|she|it|they|we|you|i|who|that)[ ]+))(${MONTH})[ ]+(?:the[ ]+)?(${ORDINAL_DAY}),?[ ]+(\\d{4})\\b`,
+    // Not "He may third 2020": "may" after a pronoun that takes a verb is a verb. Only "may" is, and not after
+    // "it", "who" or "that" (a leak is the worse mistake: "Since that May third, 2020 visit" and "The patient
+    // who May third 2020 came in" are dates, as are "that October eighth, 2026 visit"). The native re-check
+    // guards the same pronouns, "may" only.
+    pattern: `(?<![\\p{L}])(?:(?!may\\b)|(?<!\\b(?:he|she|they|we|you|i)[ ]+))(${MONTH})[ ]+(?:the[ ]+)?(${ORDINAL_DAY}),?[ ]+(\\d{4})\\b`,
     read: (m) => ({ year: +m[3], month: monthOf(m[1]), day: dayOfWord(m[2]) }),
   },
   {
