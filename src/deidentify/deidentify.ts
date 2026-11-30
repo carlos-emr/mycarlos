@@ -394,7 +394,19 @@ interface DateForm {
     | "zhMonthYear"
     | "zhMonthDay"
     | "monthDay"
-    | "year";
+    | "year"
+    | "mdyDash"
+    | "glued"
+    | "gluedYmd"
+    | "dmyHyphen2"
+    | "dmyApostrophe"
+    | "mdyApostrophe"
+    | "monthYearApostrophe"
+    | "ordinalWordMdy"
+    | "ordinalWordDmy"
+    | "dayList"
+    | "numericMonthYear"
+    | "numericYearMonth";
   pattern: string;
   /** Read only after a date label (see RULES). */
   labelOnly?: true;
@@ -408,6 +420,19 @@ interface DateForm {
 }
 const monthOf = (word: string) =>
   MONTH_WORDS.get(word.toLowerCase().replace(/\.$/, ""))?.month ?? 0;
+// The days of the month in words: "eighth", "twenty-first", "thirty-first".
+const ORDINAL_DAYS =
+  "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth twenty-first twenty-second twenty-third twenty-fourth twenty-fifth twenty-sixth twenty-seventh twenty-eighth twenty-ninth thirtieth thirty-first".split(
+    " ",
+  );
+const ORDINAL_DAY = `(?:${[...ORDINAL_DAYS]
+  .sort((a, b) => b.length - a.length)
+  .map((word) => word.replace("-", "[- ]"))
+  .join("|")})`;
+const dayOfWord = (word: string) =>
+  ORDINAL_DAYS.indexOf(word.toLowerCase().replace(/ /g, "-")) + 1;
+/** The numbers of a list of days ("8, 12 and 15"): 0 if one is no day of the month. */
+const listedDays = (list: string) => list.match(/\d+/g)?.map(Number) ?? [];
 const twoDigitYear = (year: number) => {
   // Within the last 100 years, up to next year.
   const now = new Date().getUTCFullYear();
@@ -454,6 +479,81 @@ const DATE_FORMS: DateForm[] = [
     read: (m) => ({ year: +m[3], month: monthOf(m[1]), day: +m[2] }),
   },
   {
+    // Oct-08-2026, Oct/08/2026
+    id: "mdyDash",
+    pattern: `(?<![\\p{L}])(${MONTH})[-/](\\d{1,2})[-/](\\d{4})\\b`,
+    read: (m) => ({ year: +m[3], month: monthOf(m[1]), day: +m[2] }),
+  },
+  {
+    // 08Oct2026, 8Oct.2026
+    id: "glued",
+    pattern: `\\b(\\d{1,2})(${MONTH})(\\d{4})\\b`,
+    read: (m) => ({ year: +m[3], month: monthOf(m[2]), day: +m[1] }),
+  },
+  {
+    // 2026Oct08
+    id: "gluedYmd",
+    pattern: `\\b(\\d{4})(${MONTH})(\\d{1,2})\\b`,
+    read: (m) => ({ year: +m[1], month: monthOf(m[2]), day: +m[3] }),
+  },
+  {
+    // 8-Oct-26 (hyphens only: "8 Oct 26" could be a dose)
+    id: "dmyHyphen2",
+    pattern: `\\b(\\d{1,2})-(${MONTH})-(\\d{2})\\b(?![\\d-])`,
+    read: (m) => ({
+      year: twoDigitYear(+m[3]),
+      month: monthOf(m[2]),
+      day: +m[1],
+    }),
+  },
+  {
+    // 17 Apr '61, 17-Apr-'61
+    id: "dmyApostrophe",
+    pattern: `\\b(\\d{1,2})(?:er|st|nd|rd|th)?[ -](${MONTH})[ ,-]*['’‘](\\d{2})\\b`,
+    read: (m) => ({
+      year: twoDigitYear(+m[3]),
+      month: monthOf(m[2]),
+      day: +m[1],
+    }),
+  },
+  {
+    // Apr 17th '61, Oct. 8, '26
+    id: "mdyApostrophe",
+    pattern: `(?<![\\p{L}])(${MONTH})[ ](\\d{1,2})(?:st|nd|rd|th)?,?[ ]*['’‘](\\d{2})\\b`,
+    read: (m) => ({
+      year: twoDigitYear(+m[3]),
+      month: monthOf(m[1]),
+      day: +m[2],
+    }),
+  },
+  {
+    // October eighth, 2026, October the eighth 2026
+    id: "ordinalWordMdy",
+    pattern: `(?<![\\p{L}])(${MONTH})[ ]+(?:the[ ]+)?(${ORDINAL_DAY}),?[ ]+(\\d{4})\\b`,
+    read: (m) => ({ year: +m[3], month: monthOf(m[1]), day: dayOfWord(m[2]) }),
+  },
+  {
+    // the eighth of October 2026, twenty-first of March, 2026
+    id: "ordinalWordDmy",
+    pattern: `(?<![\\p{L}])(${ORDINAL_DAY})[ ]+of[ ]+(${MONTH}),?[ ]+(\\d{4})\\b`,
+    read: (m) => ({ year: +m[3], month: monthOf(m[2]), day: dayOfWord(m[1]) }),
+  },
+  {
+    // Oct 8, 12 and 15, 2026: the days of one month in one year, read as one date (the first)
+    id: "dayList",
+    pattern: `(?<![\\p{L}])(${MONTH})[ ]+(\\d{1,2}(?:st|nd|rd|th)?(?:(?:,[ ]*|[ ]+and[ ]+|[ ]*&[ ]*)\\d{1,2}(?:st|nd|rd|th)?)+),?[ ]+(\\d{4})\\b`,
+    read: (m) => {
+      const days = listedDays(m[2]);
+      const month = monthOf(m[1]);
+      const valid = days.every((day) => {
+        const date = new Date(0);
+        date.setUTCFullYear(+m[3], month - 1, day);
+        return day >= 1 && date.getUTCMonth() === month - 1;
+      });
+      return valid ? { year: +m[3], month, day: days[0] } : null;
+    },
+  },
+  {
     // 08/10/2026 or 10/08/2026, and with full stops
     // No backreference: the forms are joined into one pattern for dates of
     // birth, where group numbers move.
@@ -488,9 +588,36 @@ const DATE_FORMS: DateForm[] = [
   {
     // October 2026, oct. 2026, mars 2026: moved with its 15th day.
     id: "monthYear",
-    pattern: `(?<![\\p{L}\\d]|\\d[ -])(${MONTH})(?:[ ,]+del?)?[ ,]+(\\d{4})\\b`,
+    pattern: `(?<![\\p{L}\\d]|\\d[ -])(${MONTH})(?:[ ,]+del?)?[ ,/-]+(\\d{4})\\b`,
     partial: "monthYear",
     read: (m) => ({ year: +m[2], month: monthOf(m[1]), day: 15 }),
+  },
+  {
+    // April '61: moved with its 15th day.
+    id: "monthYearApostrophe",
+    pattern: `(?<![\\p{L}\\d]|\\d[ -])(${MONTH})[ ,]+['’‘](\\d{2})\\b`,
+    partial: "monthYear",
+    read: (m) => ({
+      year: twoDigitYear(+m[2]),
+      month: monthOf(m[1]),
+      day: 15,
+    }),
+  },
+  {
+    // 10/2026, 5-2026: a month and a year, moved with its 15th day.
+    id: "numericMonthYear",
+    pattern:
+      "(?<![\\d/.-])(0?[1-9]|1[0-2])[/-]((?:19|20)\\d{2})(?!\\d|[/-]\\d|\\.\\d)",
+    partial: "monthYear",
+    read: (m) => ({ year: +m[2], month: +m[1], day: 15 }),
+  },
+  {
+    // 2026-10, 2026/10: a year and a month, moved with its 15th day.
+    id: "numericYearMonth",
+    pattern:
+      "(?<![\\d/.-])((?:19|20)\\d{2})[/-](0[1-9]|1[0-2])(?!\\d|[/-]\\d|\\.\\d)",
+    partial: "monthYear",
+    read: (m) => ({ year: +m[1], month: +m[2], day: 15 }),
   },
   {
     // 2026年10月 (Chinese): moved with its 15th day.
@@ -532,7 +659,7 @@ const DATE_FORMS: DateForm[] = [
 ];
 /** The cue words a year alone follows. */
 const YEAR_CUE =
-  "(?:in|since|from|until|till|by|during|before|after|en|depuis|dès|avant|après|jusqu['’]en|vers)";
+  "(?:in|since|from|until|till|by|during|before|after|en|depuis|dès|avant|après|jusqu['’]en|vers|born|b\\.|yob:?|year of birth:?|birth year:?)";
 function dayMonth(
   first: number,
   second: number,
