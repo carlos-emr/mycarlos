@@ -20,6 +20,10 @@ describe("a name after Dear, Pt, Patient, named or called", () => {
     ["PATIENT Dale McKay", "McKay"],
     ["PT. Dale McKay is stable.", "McKay"],
     ["Dear Fiona,", "Fiona"],
+    ["Dear Fiona and Dale,", "Dale"],
+    ["Pt Fiona and Dale Fakewell were seen.", "Dale"],
+    ["Pt Rose Fakewell was seen.", "Fakewell"],
+    ["Pt Will Fakewell was seen.", "Fakewell"],
     ["Pt Fiona was seen.", "Fiona"],
     ["named Fiona de la Fakewell", "Fakewell"],
     ["Patient Fiona van der Berg arrived.", "Berg"],
@@ -52,9 +56,25 @@ describe("a name after Dear, Pt, Patient, named or called", () => {
     "named Tylenol Extra",
     "Patient Safety Plan reviewed.",
     "Patient Will Follow Up.",
+    "Pt Will return Monday.",
+    "Pt Will be seen again.",
+    "Pt Rose to 5 cm.",
+    "Pt Grace period ended.",
+    "Pt Mark Complete.",
+    "Pt Will Return Monday.",
+    "Pt Hope Complete.",
     "Pt Care Summary attached.",
   ])("leaves %s alone", (text) => {
     expect(run(text)).toBe(text);
+  });
+});
+
+describe("two people greeted together", () => {
+  it("takes the second name only when it is a given name too", () => {
+    expect(run("Dear Fiona and Dale,")).toBe("Dear [NAME 1],");
+    expect(run("Dear Fiona and Colleagues,")).toBe(
+      "Dear [NAME 1] and Colleagues,",
+    );
   });
 });
 
