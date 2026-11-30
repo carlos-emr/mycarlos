@@ -18,3 +18,26 @@ describe("the date forms the remover and the native re-check agree on", () => {
     }
   });
 });
+
+// A date is read as numbers, not only found: the vault's own birth date is known by its
+// reading, whatever the form.
+describe("the vault's birth date in the forms of es, pt, pl, zh-CN and zh-TW", () => {
+  it.each([
+    "Nació el 17-abr-1961.",
+    "Nasceu em 17 de set. de 1961.",
+    "Urodzony 17.IV.1961 r.",
+    "Urodzony 17 IV 1961 r.",
+    "Nació el abril 17 de 1961.",
+    "民國50年4月17日出生。",
+    "民國五十年四月十七日出生。",
+    "一九六一年四月十七日出生。",
+  ])("%s", (text) => {
+    // The 17th of April (the Portuguese line names September).
+    const sent = deidentify(text, {
+      knownNames: [],
+      knownBirthDates: [text.includes("set.") ? "1961-09-17" : "1961-04-17"],
+    }).toSend;
+    expect(sent).toMatch(/\[DATE OF BIRTH 1\]/);
+    expect(sent).not.toMatch(/1961|五十|六一/);
+  });
+});

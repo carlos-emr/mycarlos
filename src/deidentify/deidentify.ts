@@ -376,6 +376,29 @@ const MONTH = `(?:${[...MONTH_WORDS.keys()]
   .map(escapeRegExp)
   .join("|")})\\.?`;
 
+// Spanish, Portuguese and Polish short months, folded, read ONLY inside a date that has a
+// number on each side ("17-abr-1961", "17 de set. de 1961", "17 kwi 1961"): alone, "ago",
+// "set", "dic", "out" or "sie" are ordinary words, so they stay out of `MONTH` and the forms
+// that have no day or no year.
+const SHORT_MONTH_WORDS = new Map<string, number>();
+for (const words of [
+  "ene feb mar abr may jun jul ago sep oct nov dic",
+  "jan fev mar abr mai jun jul ago set out nov dez",
+  "sty lut mar kwi maj cze lip sie wrz paz lis gru",
+])
+  words.split(" ").forEach((word, index) => {
+    if (!MONTH_WORDS.has(word)) SHORT_MONTH_WORDS.set(word, index + 1);
+  });
+SHORT_MONTH_WORDS.set("set", 9);
+/** A month for a date with a number on each side: `MONTH` and the short forms above. */
+const MONTH_BETWEEN_NUMBERS = `(?:${[
+  ...MONTH_WORDS.keys(),
+  ...SHORT_MONTH_WORDS.keys(),
+]
+  .sort((a, b) => b.length - a.length)
+  .map(escapeRegExp)
+  .join("|")})\\.?`;
+
 /** A date form: how to find it, and how to read it back as numbers. */
 interface DateForm {
   id:
@@ -391,6 +414,10 @@ interface DateForm {
     | "monthYear"
     | "dayMonth"
     | "zhYmd"
+    | "zhRocYmd"
+    | "zhShortYmd"
+    | "zhNumeralYmd"
+    | "romanDmy"
     | "zhMonthYear"
     | "zhMonthDay"
     | "monthDay"
@@ -406,14 +433,53 @@ interface DateForm {
     dayFirst: boolean,
   ) => { year: number; month: number; day: number; unclear?: true } | null;
 }
-const monthOf = (word: string) =>
-  MONTH_WORDS.get(word.toLowerCase().replace(/\.$/, ""))?.month ?? 0;
+const monthOf = (word: string) => {
+  const bare = word.toLowerCase().replace(/\.$/, "");
+  return MONTH_WORDS.get(bare)?.month ?? SHORT_MONTH_WORDS.get(bare) ?? 0;
+};
 const twoDigitYear = (year: number) => {
   // Within the last 100 years, up to next year.
   const now = new Date().getUTCFullYear();
   const century = Math.floor(now / 100) * 100;
   return century + year > now + 1 ? century - 100 + year : century + year;
 };
+// Chinese numerals in a date: 一九六一年 reads digit by digit; a month, a day (十七, 二十) and a
+// Republic of China year (五十, 一百一十二) by place value.
+const ZH_DIGITS = "〇零一二三四五六七八九";
+const ZH_DIGIT_VALUE = new Map(
+  [...ZH_DIGITS].map((digit, index) => [digit, index < 2 ? 0 : index - 1]),
+);
+const zhCount = (text: string) => {
+  let total = 0;
+  let current = 0;
+  for (const character of text) {
+    if (character === "百") {
+      total += (current || 1) * 100;
+      current = 0;
+    } else if (character === "十") {
+      total += (current || 1) * 10;
+      current = 0;
+    } else current = ZH_DIGIT_VALUE.get(character) ?? 0;
+  }
+  return total + current;
+};
+// The Roman numerals for the months: Polish records write 17.IV.1961.
+const ROMAN_MONTHS = [
+  "I",
+  "II",
+  "III",
+  "IV",
+  "V",
+  "VI",
+  "VII",
+  "VIII",
+  "IX",
+  "X",
+  "XI",
+  "XII",
+];
+const ROMAN_MONTH = "XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I";
+const ROMAN_MONTH_LONG = "XII|XI|IX|VIII|VII|VI|IV|III|II";
 const DATE_FORMS: DateForm[] = [
   {
     // 2026-10-08
@@ -429,6 +495,51 @@ const DATE_FORMS: DateForm[] = [
     read: (m) => ({ year: +m[1], month: +m[2], day: +m[3] }),
   },
   {
+    // 民國50年4月17日 (Taiwan: the year counts from 1911)
+    id: "zhRocYmd",
+    pattern:
+      "(?<!\\d)民[國国][ ]?(\\d{1,3})[ ]?年[ ]?(\\d{1,2})[ ]?月[ ]?(\\d{1,2})[ ]?日",
+    read: (m) => ({ year: 1911 + +m[1], month: +m[2], day: +m[3] }),
+  },
+  {
+    // 112年3月3日 (Taiwan, no 民國: three digits count from 1911) and 61年4月17日 (two digits
+    // could be either era or a short year: read as unclear, a plain mark)
+    id: "zhShortYmd",
+    pattern: "(?<![\\d民國国])(\\d{2,3})年[ ]?(\\d{1,2})月[ ]?(\\d{1,2})日",
+    read: (m) =>
+      m[1].length === 3
+        ? { year: 1911 + +m[1], month: +m[2], day: +m[3] }
+        : {
+            year: twoDigitYear(+m[1]),
+            month: +m[2],
+            day: +m[3],
+            unclear: true,
+          },
+  },
+  {
+    // 一九六一年四月十七日, 二〇二三年三月三日, 民國五十年四月十七日
+    id: "zhNumeralYmd",
+    pattern: `(?:(?<![${ZH_DIGITS}])([${ZH_DIGITS}]{4})|民[國国]([${ZH_DIGITS}十百]{1,5}))年[ ]?([一二三四五六七八九十]{1,3})月[ ]?([一二三四五六七八九十]{1,3})日`,
+    read: (m) => ({
+      year: m[1]
+        ? +[...m[1]].map((digit) => ZH_DIGIT_VALUE.get(digit)).join("")
+        : 1911 + zhCount(m[2]),
+      month: zhCount(m[3]),
+      day: zhCount(m[4]),
+    }),
+  },
+  {
+    // 17.IV.1961, 17. IV. 1961 and 17 IV 1961 (Polish: the month in Roman numerals; a single
+    // letter, which could be a word, only between full stops)
+    id: "romanDmy",
+    pattern: `\\b(\\d{1,2})(?:\\.[ ]?(${ROMAN_MONTH})\\.[ ]?|[ ]+(${ROMAN_MONTH_LONG})[ ]+)(\\d{4})\\b`,
+    read: (m) => ({
+      year: +m[4],
+      month: ROMAN_MONTHS.indexOf((m[2] ?? m[3]).toUpperCase()) + 1,
+      day: +m[1],
+    }),
+  },
+  {
     // 2026/10/08
     id: "slashYmd",
     pattern: "\\b(\\d{4})/(\\d{1,2})/(\\d{1,2})\\b",
@@ -437,20 +548,20 @@ const DATE_FORMS: DateForm[] = [
   {
     // 2026-Oct-08
     id: "ymdWord",
-    pattern: `\\b(\\d{4})-(${MONTH})-(\\d{1,2})\\b`,
+    pattern: `\\b(\\d{4})-(${MONTH_BETWEEN_NUMBERS})-(\\d{1,2})\\b`,
     read: (m) => ({ year: +m[1], month: monthOf(m[2]), day: +m[3] }),
   },
   {
     // 8 October 2026, 17-Apr-1961, 2 mars 1958, 1er mars 1958, 8th October
     // 2026, 8th of October 2026
     id: "dmy",
-    pattern: `\\b(\\d{1,2})(?:er|st|nd|rd|th|\\.o|o|a|°)?(?:[ ]+(?:of|de|do))?([ -])(${MONTH})(?:[ ,-]+del?[ ]+|[ ,-]*)(\\d{4})\\b`,
+    pattern: `\\b(\\d{1,2})(?:er|st|nd|rd|th|\\.o|o|a|°)?(?:[ ]+(?:of|de|do))?([ -])(${MONTH_BETWEEN_NUMBERS})(?:[ ,-]+del?[ ]+|[ ,-]*)(\\d{4})\\b`,
     read: (m) => ({ year: +m[4], month: monthOf(m[3]), day: +m[1] }),
   },
   {
-    // October 8, 2026, Oct. 8 2026 and October 8th, 2026
+    // October 8, 2026, Oct. 8 2026, October 8th, 2026 and abril 17 de 1961
     id: "mdy",
-    pattern: `(?<![\\p{L}])(${MONTH}) (\\d{1,2})(?:st|nd|rd|th)?,? (\\d{4})\\b`,
+    pattern: `(?<![\\p{L}])(${MONTH}) (\\d{1,2})(?:st|nd|rd|th)?(?:,|[ ]+del?)? (\\d{4})\\b`,
     read: (m) => ({ year: +m[3], month: monthOf(m[1]), day: +m[2] }),
   },
   {
