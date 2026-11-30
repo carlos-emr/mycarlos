@@ -1,0 +1,28 @@
+# Local vision-model harness (#611, Step 1)
+
+A **developer tool, not part of the app**. It runs llama.cpp's own `llama-mtmd-cli` over a small set of **freely licensed** skin
+photos with several local vision models and scores the answers with a rubric written beforehand (`rubric.md`). Nothing here
+changes the shipped app, and **no image is ever committed or put in CI**: the repository holds only these scripts, the
+manifest (id, source, licence, attribution, label, skin type, SHA-256) and the rubric.
+
+Not a diagnosis, not a screening test, not evidence of safety on any skin tone, and not a clinician's grading.
+
+## Layout on the machine that runs it (`/root/image-eval/`, outside any repository)
+`scripts/` (these files) · `llama-src` and `llama-build` (llama.cpp from the **same source myCarlos vendors**, `llama-cpp-sys-2`
+0.1.160, built CPU-only with `tools/CMakeLists.txt` cut to the multimodal tool, see `build-mtmd.sh`) · `venv` (Pillow) ·
+`images/<set>-<date>/` (each download in its own new directory) · `models/<name>-<date>/` · `results/`.
+
+## Steps
+1. `build-mtmd.sh`: build `llama-mtmd-cli` from the vendored source (the registry copy is untouched).
+2. `build-manifest.py`, `prepare-images.py`, `finalize-manifest.py`: choose the images from the archives' **own per-image licence fields**
+   (ISIC archive records marked CC-0 or CC-BY; Wikimedia Commons files whose own licence is CC0, CC BY or public domain; no NC, SA or ND),
+   download them, make 768 px EXIF-free copies and two blurred controls, and write `manifest.json` with SHA-256 hashes and licence statements.
+3. `download-model.py <name>`: fetch one model's GGUF and projector, verified against the repository's own size and SHA-256. It **refuses a gated repository**
+   (MedGemma needs its terms accepted by a person first).
+4. `make-nothink-template.py`: for a model whose template turns thinking on in `mtmd-cli` (Gemma 4), write its own template with thinking off.
+5. `run-model.sh <name>` (hold `/root/supervisor/locks/model.lock`; needs 5.5 GB of free memory; `THREADS` and `CPUS` set the pinning): one fresh process per image,
+   wall time and the process's peak memory from `wait4`, the CLI's image-token lines kept.
+6. `score.py`, `make-sheet.py` (the rubric sheet with an empty `agrees` column for a person), `make-report.py` (fills `results-template.md`).
+   `selftest.sh` runs all three on fake answers.
+
+The fixed prompt is in `run-eval.py`. The scoring word lists in `score.py` were fixed before any answer was read.
