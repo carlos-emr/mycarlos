@@ -419,7 +419,10 @@ describe("handing a person's records over: saving", () => {
     await toSaveStep();
     fireEvent.click(button("handover.export.chooseWhere"));
     await heading("handover.export.title");
-    expect(await screen.findByRole("alert")).toBeVisible();
+    // The words are the vault's own: this error has none of its own wording, so its message is shown.
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "FAKE picker failed",
+    );
     expect(h.saveProfileExportToPicked).not.toHaveBeenCalled();
     fireEvent.click(button("handover.export.continue"));
     await heading("handover.export.keyTitle");
@@ -435,7 +438,13 @@ describe("handing a person's records over: saving", () => {
     await toSaveStep();
     fireEvent.click(button("handover.export.chooseWhere"));
     await heading("handover.export.title");
-    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "FAKE write failed",
+    );
+    // The key is gone with the spent preparation: nothing of it is on the screen.
+    expect(
+      screen.queryByRole("list", { name: en("handover.export.keyLabel") }),
+    ).toBeNull();
   });
 
   it("tells the lock to the screen when the vault locks while saving", async () => {
