@@ -107,6 +107,12 @@ describe("record numbers after the labels hospitals use", () => {
     ["MRN is 123.456.78", "123.456.78"],
     ["Encounter ID: 12/34/5678", "12/34/5678"],
     ["MR# 1234 5678", "5678"],
+    // A number that starts like a year, then a group of digits, is a record number.
+    ["PID 2019 456789", "456789"],
+    ["MR# 2020 123456", "123456"],
+    ["FIN 1999 1234567", "1234567"],
+    ["Encounter ID: 2021 0099887", "0099887"],
+    ["Admission no. 2018 55661", "55661"],
   ])("%s", (text, secret) => {
     const sent = run(text);
     expect(sent).not.toContain(secret);
