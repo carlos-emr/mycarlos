@@ -82,6 +82,37 @@ describe("two people greeted together", () => {
   });
 });
 
+describe("a known given name after Pt or Patient that is left in the text is flagged for the preview", () => {
+  const flagged = (text: string) =>
+    deidentify(text, { knownNames: [] }).onDevice.possibleNames.map(
+      (possible) => possible.original,
+    );
+
+  it.each([
+    ["Patient Fiona was seen.", "Fiona"],
+    ["Pt Mark was seen.", "Mark"],
+    ["Patient Avery was calm.", "Avery"],
+    ["Pt Will return Monday.", "Will"],
+  ])("%s", (text, word) => {
+    // Left as it is (the patient may send it as it stands), and named for the preview.
+    expect(run(text)).toBe(text);
+    expect(flagged(text)).toEqual([word]);
+  });
+
+  it.each([
+    "Patient Tolerated Procedure well.",
+    "Pt Advised to rest.",
+    "Patient Education given.",
+    "Dear Colleague,",
+  ])("flags nothing in %s", (text) => {
+    expect(flagged(text)).toEqual([]);
+  });
+
+  it("flags no name that is removed", () => {
+    expect(flagged("Patient Dale McKay was seen.")).toEqual([]);
+  });
+});
+
 describe("a name after a title", () => {
   it.each([
     ["Mrs. St. Pierre called.", "Pierre"],

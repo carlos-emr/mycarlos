@@ -1780,6 +1780,9 @@ interface Rule {
   /** After "Pt" and "Patient": a given name that is also a common word is a name only with more of a
    * name after it and no heading word (`cuedNameOk`). */
   commonWordSkip?: true;
+  /** A word that may be a name but that the remover does not take: left in the text and flagged
+   * for the preview ("Patient Fiona was seen"), which the patient may send as it is. */
+  possibleOnly?: true;
   /** "Fiona and Dale": the word after "and" must be a known given name too (and no common word). */
   andPair?: true;
   /** Particles between the words of the name ("de la") are not checked as words of the name. */
@@ -3153,6 +3156,20 @@ const RULES: Rule[] = [
       particlesAllowed: true as const,
     })),
   ),
+  // A known given name right after "Pt" or "Patient" that no rule above took ("Patient Fiona was
+  // seen", "Pt Mark was seen", "Pt Will return Monday"): left in the text, as a note or a heading
+  // may use it, but flagged in the preview as a possible name for the patient to look at.
+  {
+    kind: "name",
+    pattern: new RegExp(
+      `(?<![\\p{L}])(?:Pt\\.?|PT\\.?|Patient|PATIENT)[ \\t]+(${CUED_NAME_WORD})(?![\\p{L}'’-])`,
+      "gu",
+    ),
+    group: 1,
+    uncued: true,
+    givenNameFirst: true,
+    possibleOnly: true,
+  },
   // Two people greeted or named together: "Dear Fiona and Dale,", "Pt Fiona and Dale Fakewell" (both
   // first words known given names).
   {
@@ -4139,12 +4156,13 @@ function ruleFindings(text: string, options: DeidentifyOptions): Finding[] {
       }
       const end = start + trimmed.length;
       found.push({
-        kind:
-          rule.reviewClinicalConflict &&
-          (clinicalNameOccurrence(text, start, end) ||
-            /\b(?:syndrome|disease|maladie|palsy|paralysis|paralysie|tenosynovitis|tenosynovite|sign|signe)\b/iu.test(
-              trimmed,
-            ))
+        kind: rule.possibleOnly
+          ? "possibleName"
+          : rule.reviewClinicalConflict &&
+              (clinicalNameOccurrence(text, start, end) ||
+                /\b(?:syndrome|disease|maladie|palsy|paralysis|paralysie|tenosynovitis|tenosynovite|sign|signe)\b/iu.test(
+                  trimmed,
+                ))
             ? "possibleName"
             : rule.kind,
         start,
