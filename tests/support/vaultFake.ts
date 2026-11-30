@@ -199,6 +199,10 @@ export interface FakeVaultSetup {
   /** With the clinic approved: how many of its documents failed their
    * checks and are remembered as refused (#143); Try again forgets them. */
   refusedDeliveries?: number;
+  /** With the clinic approved: why its link cannot be removed (#160): documents from this clinic
+   * are saved in the vault, or document notices are on for it. Natively the vault refuses the
+   * removal with the code "invalid" in either case. Default: neither. */
+  linkKeeps?: "documents" | "notices";
   /** With a clinic linked ("linked" only; anything else is refused by
    * fakeVaultWith) but not approved: the current approval request's state,
    * and whether a new request may be started (natively: an expired or
@@ -349,6 +353,8 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         approvalReason?: string | null;
         approvalCanRestart?: boolean;
         refusedDeliveries?: number;
+        hasDocuments?: boolean;
+        noticesEnrolled?: boolean;
       };
       type Snapshot = {
         profiles: {
@@ -655,6 +661,12 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
                         ...link(1, "https://fake-clinic.example.com", true),
                         ...(setup.refusedDeliveries
                           ? { refusedDeliveries: setup.refusedDeliveries }
+                          : {}),
+                        ...(setup.linkKeeps === "documents"
+                          ? { hasDocuments: true }
+                          : {}),
+                        ...(setup.linkKeeps === "notices"
+                          ? { noticesEnrolled: true }
                           : {}),
                       },
                 ]
@@ -1681,6 +1693,25 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               recovery: false,
             };
           }
+          // #160: removes a link that delivered nothing. As natively, a link whose clinic has
+          // documents saved here, or that has document notices on, is refused with "invalid"
+          // and nothing changes; a removal writes its history entry; a link that is not there is
+          // not an error (native `remove_portal_link` answers Ok and writes nothing).
+          case "vault_portal_remove_link": {
+            const links = snapshot.portalLinks ?? [];
+            const at = links.findIndex(
+              (candidate) => candidate.id === args.linkId,
+            );
+            if (at < 0) return;
+            // Not reachable from the screen while the card hides its Remove button for these two
+            // states (remove-clinic-link.spec.ts checks the hiding); kept so that the fake
+            // answers as native does if a spec calls the command another way.
+            if (links[at].hasDocuments || links[at].noticesEnrolled)
+              throw refuse("invalid", "native.error.19");
+            links.splice(at, 1);
+            wrote("portalLinkRemoved");
+            return;
+          }
           case "vault_forget_refused_deliveries": {
             const found = snapshot.portalLinks?.find(
               (candidate) => candidate.id === args.linkId,
@@ -2268,6 +2299,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       portal: setup.portal ?? null,
       clinicServiceDate: setup.clinicServiceDate ?? null,
       refusedDeliveries: setup.refusedDeliveries ?? 0,
+      linkKeeps: setup.linkKeeps ?? null,
       approval: setup.approval ?? null,
       backup: setup.backup ?? null,
       missingFiles: setup.missingFiles ?? [],
