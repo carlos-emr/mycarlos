@@ -1627,3 +1627,49 @@ test("grep -F is a fixed-string search, not a feature list; cargo's and tauri's 
   assert.match(found("cargo build -F cloud-ai grep"), /cloud-ai/);
   assert.match(found("grep --features cloud-ai file"), /cloud-ai/);
 });
+
+test("a search tool's name as an argument or an option value does not hide a feature list", () => {
+  const found = (text) => checkBuildCommands(text, "c").join("|");
+  // `grep`, `rg` and `ack` here are a binary, a package, an example, a directory, a path or a
+  // config file: not the command, so the `-F` after them is cargo's or tauri's and is read.
+  for (const text of [
+    "cargo run --bin grep -F cloud-ai",
+    "cargo build --bin grep -F cloud-ai",
+    "cargo build -p grep -F cloud-ai",
+    "cargo build --package rg -F cloud-ai",
+    "cargo build --example ack -F cloud-ai",
+    "cargo build --target-dir grep -F cloud-ai",
+    "cargo build --bin /usr/bin/grep -F cloud-ai",
+    "cargo build --manifest-path rg -F cloud-ai",
+    "cargo run --bin grep -Fcloud-ai",
+    "cargo build -F x grep -F cloud-ai",
+    "tauri build --config grep -F cloud-ai",
+    "grep -F x file\ncargo build -F cloud-ai",
+    "grep -F x file \\\n  | cargo build -F cloud-ai",
+    "run: |\n  grep -F x file\n  cargo build -F cloud-ai\n",
+    "cargo build \\\n  --bin grep \\\n  -F cloud-ai",
+    // A workflow's plain or folded `run:` value is one line to the shell, so the second line is an
+    // argument of the first command, not a `grep` of its own.
+    "run: >-\n  cargo build --bin\n  grep -F cloud-ai\n",
+    "- run: cargo build --bin\n    grep -F cloud-ai\n",
+  ])
+    assert.match(found(text), /cloud-ai/, text);
+  assert.match(
+    found("cargo build --bin grep -F $FEATURES"),
+    /through the shell/,
+  );
+  // Command position is what counts: after a separator, a keyword, a parenthesis or an assignment, and
+  // at the start of a line of a script.
+  for (const text of [
+    "x | grep -F cloud-ai file",
+    "x && grep -F cloud-ai file",
+    "x; grep -F cloud-ai file",
+    "(grep -F cloud-ai file)",
+    "! grep -F cloud-ai file",
+    "while grep -Fq cloud-ai file; do x; done",
+    "FOO=1 BAR=2 grep -F cloud-ai file",
+    "make\ngrep -F cloud-ai file\n",
+    "run: |\n  make\n  grep -F cloud-ai file\n",
+  ])
+    assert.equal(found(text), "", text);
+});

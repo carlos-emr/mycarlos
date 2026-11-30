@@ -298,47 +298,131 @@ const FIXED_STRING_TOOLS = new Set([
   "ack",
 ]);
 
-/**
- * Whether the `-F` at `tokens[at]` belongs to a search tool: the nearest word before it that is not
- * itself an option is `grep` or one of its kin (`grep -F "$x"`, `if grep -Fq "$x"`, `/usr/bin/grep
- * -F x`). A command is not split at line breaks here (a YAML folded block is one command), so the
- * tool is found next to the flag, not by taking the first word of the command. Anything not
- * recognised returns false, so an unfamiliar command keeps being checked.
- */
-function dashFBelongsToASearchTool(tokens, at) {
-  for (let j = at - 1; j >= 0; j--) {
-    if (tokens[j].startsWith("-")) continue;
-    return FIXED_STRING_TOOLS.has(tokens[j].split("/").pop());
+// Words that may stand in front of a program in a command, and a `VAR=value` assignment: a search tool
+// after only these is the command itself, not an argument or an option value of another command.
+const WORDS_BEFORE_A_PROGRAM = new Set([
+  "if",
+  "then",
+  "elif",
+  "else",
+  "do",
+  "while",
+  "until",
+  "!",
+  "{",
+  "(",
+  "time",
+]);
+
+/** Whether `tokens[at]` is in command position: only prefix words or assignments stand in front of it on its line. */
+function inCommandPosition(tokens, lineStarts, at) {
+  let start = at;
+  while (start > 0 && !lineStarts[start]) start--;
+  for (let j = start; j < at; j++) {
+    if (WORDS_BEFORE_A_PROGRAM.has(tokens[j])) continue;
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[j])) continue;
+    return false;
   }
-  return false;
+  return true;
 }
 
-/** Shell-ish words of a command: quotes honoured, backslash-newlines joined. */
-export function words(text) {
+/**
+ * Whether the `-F` at `tokens[at]` belongs to a search tool: the word before its options is `grep` or
+ * one of its kin **in command position** (`grep -F "$x"`, `if grep -Fq "$x"`, `(grep -F x)`, `FOO=1
+ * /usr/bin/grep -F x`). A search tool's name used as an argument or an option value of anything else
+ * (`cargo run --bin grep -F cloud-ai`, `-p grep`, `--config rg`, `cargo build -F x grep -F ...`) is not
+ * in command position, so the `-F` after it is still a feature list. Anything not recognised returns
+ * false, so an unfamiliar command keeps being checked.
+ */
+function dashFBelongsToASearchTool(tokens, lineStarts, at) {
+  let tool = at - 1;
+  while (tool >= 0 && tokens[tool].startsWith("-")) tool--;
+  if (tool < 0) return false;
+  const name = tokens[tool]
+    .replace(/^[({]+/, "")
+    .split("/")
+    .pop();
+  return (
+    FIXED_STRING_TOOLS.has(name) && inCommandPosition(tokens, lineStarts, tool)
+  );
+}
+
+/**
+ * Shell-ish words of a command: quotes honoured, backslash-newlines joined. Each word also says
+ * whether it is the first on its line (a real line break before it), which starts a new shell
+ * command.
+ */
+function wordsWithLines(text) {
   const out = [];
   let word = null;
   let quote = null;
+  let newline = true;
+  let startsLine = true;
   const joined = text.replace(/\\\r?\n/g, " ");
+  const finish = () => {
+    if (word !== null) out.push({ word, startsLine });
+    word = null;
+  };
   for (let i = 0; i < joined.length; i++) {
     const c = joined[i];
     if (quote) {
       if (c === quote) quote = null;
       else word += c;
     } else if (c === '"' || c === "'") {
+      if (word === null) startsLine = newline;
+      newline = false;
       quote = c;
       word ??= "";
     } else if (/\s/.test(c)) {
-      if (word !== null) out.push(word);
-      word = null;
-    } else word = (word ?? "") + c;
+      finish();
+      if (c === "\n") newline = true;
+    } else {
+      if (word === null) startsLine = newline;
+      newline = false;
+      word = (word ?? "") + c;
+    }
   }
-  if (word !== null) out.push(word);
+  finish();
   return out;
+}
+
+/** Shell-ish words of a command: quotes honoured, backslash-newlines joined. */
+export function words(text) {
+  return wordsWithLines(text).map((entry) => entry.word);
+}
+
+/**
+ * A workflow's `run:` value that is a plain or folded (`>`) YAML scalar is one line to the shell: YAML
+ * joins its lines with spaces, so `run: >-` / `cargo build --bin` / `grep -F x` is one command, not a
+ * `cargo build` and a `grep`. Join them here, so no later step takes the second line for a command of
+ * its own. A literal block (`|`) keeps its line breaks, which really are shell line breaks.
+ */
+function foldYamlScalars(text) {
+  const lines = text.split("\n");
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const key = /^(\s*)(-\s+)?run:\s*(.*)$/.exec(lines[i]);
+    if (!key || key[3].startsWith("|")) {
+      out.push(lines[i]);
+      continue;
+    }
+    const keyIndent = key[1].length + (key[2] ? key[2].length : 0);
+    let joined = lines[i];
+    while (
+      i + 1 < lines.length &&
+      lines[i + 1].trim() !== "" &&
+      /^\s*/.exec(lines[i + 1])[0].length > keyIndent
+    ) {
+      joined += ` ${lines[++i].trim()}`;
+    }
+    out.push(joined);
+  }
+  return out.join("\n");
 }
 
 /** Splits a script or workflow into commands: at `&&`, `;`, `|`, a YAML step (`- `) and `run:`. */
 function commandsOf(text) {
-  return text
+  return foldYamlScalars(text)
     .replace(/\\\r?\n/g, " ")
     .split(/&&|\|\||;|\||\n\s*-\s|\brun:\s*[>|]?[-+]?/)
     .map((segment) => segment.trim())
@@ -354,7 +438,9 @@ function commandsOf(text) {
 export function checkCommandText(text, label) {
   const problems = [];
   for (const command of commandsOf(text)) {
-    const tokens = words(command);
+    const entries = wordsWithLines(command);
+    const tokens = entries.map((entry) => entry.word);
+    const lineStarts = entries.map((entry) => entry.startsLine);
     const at = tokens.indexOf("cargo");
     const cargoSub =
       at >= 0
@@ -367,7 +453,11 @@ export function checkCommandText(text, label) {
       const token = tokens[i];
       let list = null;
       // `-F` is a feature list for cargo and tauri, and "fixed strings" for grep and its kin.
-      const shortFlagIsFeatures = !dashFBelongsToASearchTool(tokens, i);
+      const shortFlagIsFeatures = !dashFBelongsToASearchTool(
+        tokens,
+        lineStarts,
+        i,
+      );
       if (token === "--all-features")
         problems.push(
           `${label} builds with --all-features (every feature, the stub included)`,
