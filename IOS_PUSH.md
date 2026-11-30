@@ -72,7 +72,7 @@ See the new row in `PRIVACY_NOTICE_DRAFT.md`: Apple sees the push token and the 
 portal's internet address, and the fixed key and opaque code while the push waits. The portal holds the token
 **encrypted at rest** and deletes it when it processes revocation, removes the device, or receives an Apple
 410. On the phone, only a SHA-256 digest of destination, Apple service and token is kept between runs, in the
-Keychain (`ios_push_handles.rs`); the token itself is held only while it is being used. The draft App Privacy
+Keychain (`ios_push_handles.rs`, added by #479); the token itself is held only while it is being used. The draft App Privacy
 label already lists a device identifier for App Functionality as linked to the user
 and unused for tracking. **[LEGAL REVIEW: DOES THE APNs TOKEN REQUIRE A SEPARATE DISCLOSURE?]**
 
