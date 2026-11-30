@@ -13,9 +13,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # The only advisory this gate ignores, and why (DEPENDENCY_REVIEW.md, "Reviewed advisory: RUSTSEC-2026-0620").
 # curve25519-dalek's AVX-512 backend bug is reachable only on a nightly build (4.0.0 to 4.1.3 select that backend at
 # run time only on nightly, with avx512ifma and avx512vl) or by forcing a backend through a cfg flag. myCarlos builds on
-# the pinned stable Rust and sets no backend. The only patched release (5.1.0) needs a dalek major bump: ed25519-dalek
-# and x25519-dalek releases built on curve25519-dalek 5.1 or later, which this lock does not use. Remove this ignore
-# when the dalek 5.x line is adopted.
+# the pinned stable Rust and sets no backend. The only patched release (5.1.0) needs ed25519-dalek 3.0.0,
+# x25519-dalek 3.0.0 and hpke 0.14.x, which this lock does not use (it pins 2.2.0, 2.0.1 and 0.13.0). Remove this
+# ignore when those are adopted.
 IGNORED_ADVISORIES = ("RUSTSEC-2026-0620",)
 
 
