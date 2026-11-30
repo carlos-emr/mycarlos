@@ -1836,7 +1836,7 @@ reader-iphone-failed = myCarlos n’a pas pu afficher ce document. Enregistrez u
 
 reader-iphone-opening = Ouverture du document…
 
-reader-iphone-tooLarge = Ce PDF dépasse 20 Mo. Enregistrez une copie pour le lire dans une autre application.
+reader-iphone-tooLarge = Ce PDF dépasse 10 Mo. Enregistrez une copie pour le lire dans une autre application.
 portal-checkAgain = Pour vérifier de nouveau, choisissez { $button }.
 
 portal-unlockCheckConsent = Après chaque déverrouillage, myCarlos communique avec les portails des cliniques associées pour vérifier les mises à jour de l’approbation et rechercher de nouveaux documents si la clinique a approuvé l’appareil ou si une demande d’approbation est encore en cours.

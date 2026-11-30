@@ -1836,7 +1836,7 @@ reader-iphone-failed = myCarlos no pudo mostrar este documento. Guarde una copia
 
 reader-iphone-opening = Abriendo documento…
 
-reader-iphone-tooLarge = Este PDF supera los 20 MB. Guarde una copia para leerlo en otra aplicación.
+reader-iphone-tooLarge = Este PDF supera los 10 MB. Guarde una copia para leerlo en otra aplicación.
 portal-checkAgain = Para buscar de nuevo, elija { $button }.
 
 portal-unlockCheckConsent = Después de cada desbloqueo, myCarlos se comunica con los portales de las clínicas vinculadas para consultar novedades sobre la aprobación y buscar documentos nuevos si la clínica ha aprobado el dispositivo o una solicitud de aprobación sigue abierta.

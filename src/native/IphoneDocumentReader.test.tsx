@@ -52,7 +52,7 @@ describe("iPhone document reading", () => {
   it.each([
     [
       "pdf_mobile_too_large",
-      "This PDF is larger than 20 MB. Save a copy to read it in another app.",
+      "This PDF is larger than 10 MB. Save a copy to read it in another app.",
     ],
     [
       "pdf_view_failed",

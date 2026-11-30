@@ -461,8 +461,8 @@ Device testing and release review remain separate gates.
 `src-tauri/ios-pdf` is a first-party Tauri mobile plugin; it adds no third-party PDF engine
 or new registry packages. It uses Apple's `WKWebView.load(Data, mimeType:...)`, a separate
 configuration without Tauri scripts/message handlers, JavaScript disabled and a nonpersistent
-data store. The app writes no plaintext temporary file. Input is limited to 20 MiB before
-export and again in Swift; URLs, new windows, downloads and external context-menu actions
+data store. The app writes no plaintext temporary file. Input is limited to 10 MiB (half of
+Android's, until the memory is measured on a device) before export and again in Swift; URLs, new windows, downloads and external context-menu actions
 are refused. Cancellation is checked in both Rust and the native presentation queue.
 
 This is a different boundary from the desktop helper: WebKit controls PDF implementation

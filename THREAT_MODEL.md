@@ -319,7 +319,10 @@ must separately approve intended use and data handling.
 The separate native WebKit preview is not the desktop PDF helper. Its view has no Tauri
 bridge, scripts or vault commands; JavaScript is disabled, storage is nonpersistent, and
 links, new windows, downloads and external context-menu actions are denied. The app passes
-at most 20 MiB in native memory and creates no plaintext temporary file. WebKit controls
+at most 10 MiB in native memory (half of Android's, kept low until the repeated-read peak is
+measured on a device) and creates no plaintext temporary file. The view shows the display
+copy of a document, not the signed original (which stays in the vault for Save a copy and the
+signature check). WebKit controls
 its PDF implementation and process placement, so desktop helper isolation guarantees
 above do not establish this path's parser isolation.
 

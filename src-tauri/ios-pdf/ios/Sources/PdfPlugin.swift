@@ -2,7 +2,9 @@ import Tauri
 import UIKit
 import WebKit
 
-private let maxPdfBytes = 20 * 1024 * 1024
+// The same number as `ios_pdf::MAX_BYTES` (10 MiB, conservative until the memory is measured on a
+// device); a Rust test reads this line and fails if the two differ.
+private let maxPdfBytes = 10 * 1024 * 1024
 
 // Direct native lifecycle cancellation reaches Rust even if the renderer or
 // a begin command is still queued. No document data crosses this function.

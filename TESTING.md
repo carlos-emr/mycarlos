@@ -1101,11 +1101,22 @@ With FAKE PDFs only, check on Simulator and then a real iPhone:
    request must never reopen. Lock, switch records and close during a pending open as well.
 3. Set automatic lock to one minute. Genuine scrolling/zooming must postpone both clocks;
    leaving the reader alone must close it. Input after the lock is owed must not revive it.
-4. Test a damaged PDF and one larger than 20 MiB. The reader must leave a recoverable screen
+4. Test a damaged PDF and one larger than 10 MiB (the iPhone cap, half of Android's, kept low
+   until step 6 measures the memory). The reader must leave a recoverable screen
    with **Close**, with no phantom success or plaintext export. PDF links and long-press menus
    must not open websites, downloads, another window or another app.
 5. With VoiceOver, confirm the document and **Close** are reachable, page text is readable
    where WebKit supports it, and focus returns after closing. Repeat with larger text.
+6. Memory: read a PDF just under 10 MiB, close it, and repeat ten times while watching the app's
+   memory (Xcode's Memory gauge or Instruments). Record the peak and whether it returns. The PDF is
+   held decrypted, then as base64 (about a third larger), then again in the plugin's JSON and in
+   Swift; until this is measured the cap stays at 10 MiB (`ios_pdf::MAX_BYTES`, checked by
+   `PdfPlugin.swift` too), and it is raised only with the measurement written here.
+
+The iPhone reader shows the **display copy** of a document (what every other viewer in the app
+reads), not the signed original: reading is for looking, the WebKit view checks no signature, and
+the signed original stays byte for byte in the vault for **Save a copy** and for the signature
+check. Android's native reader opens the original.
 
 ## Android PDF reader (#358)
 

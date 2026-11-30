@@ -2,7 +2,13 @@
 //! It is sent to Swift too, so a cancelled open cannot reappear from its UI queue.
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-pub(crate) const MAX_BYTES: usize = 20 * 1024 * 1024;
+/// The largest PDF the iPhone reader shows: **10 MiB, deliberately conservative.** The PDF is held
+/// decrypted, then as base64 (about 4/3 the size), then again in the plugin's JSON and in Swift,
+/// where the app cannot wipe it (THREAT_MODEL, "Draft iPhone PDF preview boundary"). Android
+/// reads up to 20 MiB through a sealed memory file instead. Until a real iPhone has read a large PDF
+/// repeatedly and the peak is measured (TESTING.md, iPhone checks), the cap stays at half of
+/// Android's; raise it only with that measurement. `PdfPlugin.swift` checks the same number.
+pub(crate) const MAX_BYTES: usize = 10 * 1024 * 1024;
 
 #[derive(Default)]
 pub(crate) struct Gate(AtomicU64);
@@ -59,6 +65,13 @@ pub(crate) fn prepare(
         return Err(VaultError::PdfMobileTooLarge);
     }
     let mut buffer = crate::LimitedBuffer::new(MAX_BYTES);
+    // One allocation of the right size: a growing buffer would leave unwiped copies behind (the
+    // same hardening as Android's `prepare`, #361).
+    buffer.bytes.reserve_exact(record.plaintext_size as usize);
+    // The display copy, the same bytes every other viewer in the app reads (`read_for_view`), not
+    // the signed original (`export`, which Android's reader and Save a copy use): reading is for
+    // looking, the WebKit view checks no signature, and the original stays byte for byte in the
+    // vault for saving and for the signature check.
     let displayed = store.read_for_view(record_id, &mut buffer);
     if buffer.over {
         return Err(VaultError::PdfMobileTooLarge);
@@ -147,5 +160,55 @@ mod tests {
             prepare(&store, id),
             Err(VaultError::PdfMobileTooLarge)
         ));
+    }
+
+    #[test]
+    fn the_cap_is_conservative_until_the_memory_is_measured_on_a_device() {
+        // Half of Android's 20 MiB, and the same number the Swift plugin checks.
+        assert_eq!(MAX_BYTES, 10 * 1024 * 1024);
+        assert!(MAX_BYTES < crate::android_pdf::MAX_BYTES);
+        let swift = include_str!("../ios-pdf/ios/Sources/PdfPlugin.swift");
+        assert!(
+            swift.contains("private let maxPdfBytes = 10 * 1024 * 1024"),
+            "PdfPlugin.swift must check the same cap as ios_pdf::MAX_BYTES"
+        );
+    }
+
+    #[test]
+    fn a_pdf_just_under_the_cap_is_prepared_whole() {
+        let mut bytes = vec![b' '; MAX_BYTES];
+        bytes[..5].copy_from_slice(b"%PDF-");
+        let (_temp, store, id) = stored(bytes.clone());
+        let (shown, _title) = prepare(&store, id).unwrap();
+        assert_eq!(shown.len(), MAX_BYTES);
+        assert_eq!(&shown[..], &bytes[..]);
+    }
+
+    #[test]
+    fn the_prepared_buffer_is_one_allocation_of_the_documents_exact_size() {
+        // Read the function's own source, as the vault's source-scan tests do: a buffer that grows
+        // by doubling would leave unwiped copies of the PDF behind (Android's `prepare`, #361).
+        let source = include_str!("ios_pdf.rs");
+        let function = &source[source.find("pub(crate) fn prepare").unwrap()
+            ..source.find("#[cfg(test)]\nmod tests").unwrap()];
+        let reserve = function
+            .find("buffer.bytes.reserve_exact(record.plaintext_size as usize)")
+            .expect("prepare reserves the document's exact size");
+        let read = function
+            .find("store.read_for_view(")
+            .expect("it reads the view copy");
+        assert!(reserve < read, "the reservation comes before the read");
+    }
+
+    #[test]
+    fn the_reader_shows_the_display_copy_never_the_signed_original() {
+        // iPhone reads what every other viewer reads (`read_for_view`); `export` is the signed
+        // original, kept byte for byte for Save a copy and for the signature check.
+        let source = include_str!("ios_pdf.rs");
+        let function = &source[source.find("pub(crate) fn prepare").unwrap()
+            ..source.find("#[cfg(test)]\nmod tests").unwrap()];
+        assert!(function.contains("store.read_for_view("));
+        assert!(!function.contains("store.export("));
+        assert!(!function.contains("read_for_suggestion("));
     }
 }

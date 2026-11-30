@@ -1652,7 +1652,7 @@ reader-iphone-failed = myCarlos 無法顯示此文件。請儲存副本，以便
 
 reader-iphone-opening = 正在開啟文件…
 
-reader-iphone-tooLarge = 此 PDF 超過 20 MB。請儲存副本，以便在其他 App 中閱讀。
+reader-iphone-tooLarge = 此 PDF 超過 10 MB。請儲存副本，以便在其他 App 中閱讀。
 portal-checkAgain = 若要再次檢查，請選擇「{ $button }」。
 
 portal-unlockCheckConsent = 每次解鎖後，如果診所已核准該裝置，或核准請求仍未結束，myCarlos 就會聯絡已連結的診所入口網站，檢查核准狀態更新和新文件。

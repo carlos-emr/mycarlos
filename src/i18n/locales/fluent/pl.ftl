@@ -1874,7 +1874,7 @@ reader-iphone-failed = myCarlos nie może wyświetlić tego dokumentu. Zapisz ko
 
 reader-iphone-opening = Otwieranie dokumentu…
 
-reader-iphone-tooLarge = Ten plik PDF jest większy niż 20 MB. Zapisz kopię, aby przeczytać go w innej aplikacji.
+reader-iphone-tooLarge = Ten plik PDF jest większy niż 10 MB. Zapisz kopię, aby przeczytać go w innej aplikacji.
 portal-checkAgain = Aby sprawdzić ponownie, proszę wybrać { $button }.
 
 portal-unlockCheckConsent = Po każdym odblokowaniu sejfu myCarlos łączy się z portalami połączonych przychodni, aby sprawdzić zmiany w zatwierdzeniu i nowe dokumenty, jeśli przychodnia zatwierdziła urządzenie lub prośba o zatwierdzenie nadal jest otwarta.

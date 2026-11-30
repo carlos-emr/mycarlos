@@ -1800,7 +1800,7 @@ reader-iphone-failed = myCarlos could not show this document. Save a copy to rea
 
 reader-iphone-opening = Opening document…
 
-reader-iphone-tooLarge = This PDF is larger than 20 MB. Save a copy to read it in another app.
+reader-iphone-tooLarge = This PDF is larger than 10 MB. Save a copy to read it in another app.
 portal-checkAgain = To check again, choose { $button }.
 
 portal-unlockCheckConsent = After each unlock, myCarlos contacts linked clinic portals to check for approval updates and new documents when the clinic has approved the device or an approval request is still open.
