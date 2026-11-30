@@ -85,12 +85,15 @@ test("Escape keeps the link too, and Enter on the first focus cancels rather tha
   await page.keyboard.press("Escape");
   await expect(confirmation(page)).toHaveCount(0);
   await expect(clinicHeading(page)).toBeVisible();
+  // As for Cancel, the focus goes back to the button that opened the question.
+  await expect(removeButton(page)).toBeFocused();
 
   await removeButton(page).click();
   await expect(confirmation(page)).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(confirmation(page)).toHaveCount(0);
   await expect(clinicHeading(page)).toBeVisible();
+  await expect(removeButton(page)).toBeFocused();
   await expect(page.getByText(en("portal.removed"))).toHaveCount(0);
   await expectOnlyFakedCommands(page);
 });

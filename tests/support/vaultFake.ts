@@ -1695,13 +1695,17 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           }
           // #160: removes a link that delivered nothing. As natively, a link whose clinic has
           // documents saved here, or that has document notices on, is refused with "invalid"
-          // and nothing changes; a removal writes its history entry.
+          // and nothing changes; a removal writes its history entry; a link that is not there is
+          // not an error (native `remove_portal_link` answers Ok and writes nothing).
           case "vault_portal_remove_link": {
             const links = snapshot.portalLinks ?? [];
             const at = links.findIndex(
               (candidate) => candidate.id === args.linkId,
             );
-            if (at < 0) throw refuse("not_found", "native.error.18");
+            if (at < 0) return;
+            // Not reachable from the screen while the card hides its Remove button for these two
+            // states (remove-clinic-link.spec.ts checks the hiding); kept so that the fake
+            // answers as native does if a spec calls the command another way.
             if (links[at].hasDocuments || links[at].noticesEnrolled)
               throw refuse("invalid", "native.error.19");
             links.splice(at, 1);
