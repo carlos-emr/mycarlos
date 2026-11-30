@@ -23,6 +23,7 @@ describe("telephone numbers in the forms of zh-CN, zh-TW, es, pt and pl", () => 
     ["電話號碼：0912345678", "0912345678"],
     ["傳真：(02) 2345-6789", "2345-6789"],
     ["Telefon komórkowy: 512345678", "512345678"],
+    ["Telefone de contato: 11987654321", "87654321"],
     ["Telefon kontaktowy: 22 123 45 67", "123 45 67"],
     ["Nr telefonu: 512345678", "512345678"],
     ["Numer telefonu 512 345 678", "512"],
@@ -41,6 +42,8 @@ describe("telephone numbers in the forms of zh-CN, zh-TW, es, pt and pl", () => 
     expect(sent).not.toContain(secret);
     // Nine digits in threes are also read as a national number; either way it is gone.
     expect(sent).toMatch(/\[(?:PHONE|SIN) \d+\]/);
+    // The whole number is gone, not a part of it.
+    expect(sent.replace(/\[[^\]]*\]/g, "")).not.toMatch(/\d{3}/);
   });
 
   it.each([
@@ -76,6 +79,12 @@ describe("addresses and postal codes in the forms of zh-CN, zh-TW, es, pt and pl
     ["CEP 01310-100", "01310-100"],
     ["Código postal: 28001", "28001"],
     ["Calle Falsa 12, 28001 Madrid", "28001"],
+    ["Hospital Teste\n28001 Madrid\n", "Madrid"],
+    ["15001 A Coruña,", "Coruña"],
+    ["00-950 WARSZAWA", "WARSZAWA"],
+    ["Rua de Teste 12, 4000-100 PORTO", "PORTO"],
+    ["地址：北京市朝阳区测试路12号 邮编 100020", "100020"],
+    ["地址：北京市朝阳区测试路12号 邮编 100020", "测试路"],
     ["Cód. postal 08001", "08001"],
     ["al. Testowa 7 m. 3, 31-001 Kraków", "31-001"],
     ["ul. Polna 3, 00-950 Warszawa", "00-950"],
@@ -87,6 +96,11 @@ describe("addresses and postal codes in the forms of zh-CN, zh-TW, es, pt and pl
     expect(sent).not.toBe(text);
     expect(sent).not.toContain(secret);
     expect(sent).toMatch(/\[(?:ADDRESS|POSTAL CODE)(?: \d+)?\]/);
+    // The whole value is gone, not only the part the case names: no digit, and no place word of a
+    // Chinese address, is left once the placeholders are taken out.
+    expect(sent.replace(/\[[^\]]*\]/g, "")).not.toMatch(
+      /\d|[区區市路街号號巷弄]/,
+    );
   });
 
   it.each([
@@ -97,6 +111,10 @@ describe("addresses and postal codes in the forms of zh-CN, zh-TW, es, pt and pl
     "该药每日12号线路外用。",
     "患者乘地铁12号线上班。",
     "Código 28001 de la muestra.",
+    "10000 Pacientes fueron vistos.",
+    "Dosis 1000-500 MCG diaria.",
+    "Dosis 1000-500 KGS diaria.",
+    "Wartość 10-300 MG.",
     "Kod próbki 31-001 zarejestrowano.",
   ])("leaves %s alone", (text) => {
     expect(run(text)).toBe(text);
@@ -113,6 +131,8 @@ describe("ages of 90 and over in the forms of pl, zh-CN and zh-TW", () => {
     "患者94岁女性",
     "病患104歲",
     "年龄：94",
+    "年龄：九十四",
+    "年齡：一百零四",
     "年齡：101",
     "一百零四岁",
     "患者九十四岁。",

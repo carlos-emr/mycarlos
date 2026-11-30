@@ -2737,6 +2737,9 @@ function uncuedNotName(candidate: string): boolean {
       );
     });
 }
+// The town after a postal code: "Lisboa", "Kraków", "WARSZAWA", "A Coruña", "El Puerto de Santa María".
+const POSTAL_TOWN =
+  "(?:(?:A|O|El|La|Las|Los)[ \\t]+)?(?!\\p{Lu}{1,3}(?![\\p{L}]))\\p{Lu}[\\p{L}'’]{2,}(?:[ -]\\p{Lu}[\\p{L}'’]*){0,2}";
 const RULES: Rule[] = [
   {
     kind: "email",
@@ -2838,7 +2841,7 @@ const RULES: Rule[] = [
   {
     kind: "phone",
     pattern:
-      /(?<![\p{L}\p{N}])(?:Phone|Téléphone|Telephone|Tél|Fax|Teléfono|Telefono|Telefone|Telefon|Numer telefonu|Nr telefonu|Nr tel|Tel|Tfno|Móvil|Movil|Celular|Cel|Fone|WhatsApp|Contacto|Contato|kom|tel\. kom)\.?(?:[ \t]+(?:móvil|movil|fijo|celular|de contacto|particular|residencial|comercial|pessoal|principal|kontaktowy|komórkowy|stacjonarny|domowy|służbowy|kom\.?|kont\.?))?[ \t]*[:#]?[ \t]*(?:\r?\n[ \t]*)?(\+?[\d(][\d ().-]{5,16}\d)(?![\p{L}\p{N}/-])/giu,
+      /(?<![\p{L}\p{N}])(?:Phone|Téléphone|Telephone|Tél|Fax|Teléfono|Telefono|Telefone|Telefon|Numer telefonu|Nr telefonu|Nr tel|Tel|Tfno|Móvil|Movil|Celular|Cel|Fone|WhatsApp|Contacto|Contato|kom|tel\. kom)\.?(?:[ \t]+(?:móvil|movil|fijo|celular|de contacto|de contato|particular|residencial|comercial|pessoal|principal|kontaktowy|komórkowy|stacjonarny|domowy|służbowy|kom\.?|kont\.?))?[ \t]*[:#]?[ \t]*(?:\r?\n[ \t]*)?(\+?[\d(][\d ().-]{5,16}\d)(?![\p{L}\p{N}/-])/giu,
     group: 1,
     skipDates: true,
   },
@@ -2930,7 +2933,7 @@ const RULES: Rule[] = [
   {
     kind: "age",
     pattern:
-      /(?<![\d.])(?:9\d|1[01]\d)[ ]?[岁歲]|(?:年龄|年齡)[ \t]*[:：]?[ \t]*(?:9\d|1[01]\d)(?!\d)|(?:九十[一二三四五六七八九]?|一百(?:零[一二三四五六七八九]|一?十[一二三四五六七八九]?)?)[ ]?[岁歲]/gu,
+      /(?<![\d.])(?:9\d|1[01]\d)[ ]?[岁歲]|(?:年龄|年齡)[ \t]*[:：]?[ \t]*(?:(?:9\d|1[01]\d)(?!\d)|九十[一二三四五六七八九]?|一百(?:零[一二三四五六七八九]|一?十[一二三四五六七八九]?)?)|(?:九十[一二三四五六七八九]?|一百(?:零[一二三四五六七八九]|一?十[一二三四五六七八九]?)?)[ ]?[岁歲]/gu,
   },
   {
     kind: "postalCode",
@@ -2985,8 +2988,12 @@ const RULES: Rule[] = [
   // from a range of values ("1000-500 mg", "10-300 mg/dl"), so the code is taken with the town.
   {
     kind: "address",
-    pattern:
-      /(?<=,[ \t]*|^[ \t]*|\n[ \t]*)(?:\d{4}-\d{3}|\d{2}-\d{3})[ \t]+\p{Lu}\p{Ll}{2,}[\p{L}'’]*(?:[ -]\p{Lu}[\p{L}'’]*){0,2}|(?<=,[ \t]*)\d{5}[ \t]+\p{Lu}\p{Ll}{2,}[\p{L}'’]*(?:[ -]\p{Lu}[\p{L}'’]*){0,2}/gmu,
+    // The town: a capitalised or all-capitals word (not a unit such as MCG or KGS: three capitals
+    // or fewer), after a short article ("A Coruña", "El Puerto"), with up to two more words.
+    pattern: new RegExp(
+      `(?<=,[ \\t]*|^[ \\t]*|\\n[ \\t]*)(?:\\d{4}-\\d{3}|\\d{2}-\\d{3})[ \\t]+${POSTAL_TOWN}|(?<=,[ \\t]*)\\d{5}[ \\t]+${POSTAL_TOWN}|(?<=^[ \\t]*|\\n[ \\t]*)\\d{5}[ \\t]+${POSTAL_TOWN}(?=[ \\t]*(?:,|\\r?$))`,
+      "gmu",
+    ),
   },
   {
     kind: "address",
