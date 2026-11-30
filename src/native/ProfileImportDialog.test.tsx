@@ -135,12 +135,19 @@ describe("adding a person from a file: choosing the file", () => {
     );
   });
 
-  it("closes from Cancel, from Escape and from a click outside, and asks the bridge for nothing", () => {
+  // Each way out is tried alone, in its own render, so that one that fires twice cannot hide another
+  // that never fires.
+  it.each([
+    ["Cancel", () => fireEvent.click(button("common.cancel"))],
+    ["Escape", () => fireEvent.keyDown(document, { key: "Escape" })],
+    [
+      "a click outside",
+      () => fireEvent.mouseDown(document.querySelector(".dialog-backdrop")!),
+    ],
+  ])("closes once from %s and asks the bridge for nothing", (_way, close) => {
     const h = setup();
-    fireEvent.click(button("common.cancel"));
-    fireEvent.keyDown(document, { key: "Escape" });
-    fireEvent.mouseDown(document.querySelector(".dialog-backdrop")!);
-    expect(h.onClose).toHaveBeenCalledTimes(3);
+    close();
+    expect(h.onClose).toHaveBeenCalledOnce();
     expect(h.pickProfileImportSource).not.toHaveBeenCalled();
   });
 
@@ -374,6 +381,16 @@ describe("adding a person from a file: what the file says", () => {
     fireEvent.change(name, { target: { value: "   " } });
     expect(button("handover.import.add")).toBeDisabled();
     expect(name).toHaveAttribute("maxlength", "120");
+    // A paste that got past the field's own limit is still refused, by the count of characters.
+    fireEvent.change(name, { target: { value: "B".repeat(121) } });
+    expect(button("handover.import.add")).toBeDisabled();
+    fireEvent.change(name, { target: { value: "B".repeat(120) } });
+    expect(button("handover.import.add")).toBeEnabled();
+    // Characters are counted as people see them, not as UTF-16 units: 120 of these are 240 units.
+    fireEvent.change(name, { target: { value: "\u{1F600}".repeat(120) } });
+    expect(button("handover.import.add")).toBeEnabled();
+    fireEvent.change(name, { target: { value: "\u{1F600}".repeat(121) } });
+    expect(button("handover.import.add")).toBeDisabled();
     fireEvent.change(name, { target: { value: "FAKE B" } });
     expect(button("handover.import.add")).toBeEnabled();
   });
@@ -430,11 +447,10 @@ describe("adding a person from a file: what the file says", () => {
       }),
     });
     await toPreviewStep();
-    expect(
-      screen.getByRole("status", {
-        name: "",
-      }),
-    ).toHaveHumanTextContent(
+    const group = screen.getByRole("group", {
+      name: en("handover.import.duplicate.legend"),
+    });
+    expect(within(group).getByRole("status")).toHaveHumanTextContent(
       text("handover.import.duplicate.content", { count: 2 }),
     );
   });
