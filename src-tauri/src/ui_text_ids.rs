@@ -218,6 +218,7 @@ pub enum MessageId {
     CloudAiRemoveTitle,
     CloudAiSend,
     CloudAiSendFailed,
+    CloudAiSendMayHaveArrived,
     CloudAiSyntheticOnly,
     CloudAiTitle,
     CloudAiUnderstand,
@@ -1696,6 +1697,7 @@ impl MessageId {
         Self::CloudAiRemoveTitle,
         Self::CloudAiSend,
         Self::CloudAiSendFailed,
+        Self::CloudAiSendMayHaveArrived,
         Self::CloudAiSyntheticOnly,
         Self::CloudAiTitle,
         Self::CloudAiUnderstand,
@@ -3174,6 +3176,7 @@ impl MessageId {
             Self::CloudAiRemoveTitle => "cloudAi-removeTitle",
             Self::CloudAiSend => "cloudAi-send",
             Self::CloudAiSendFailed => "cloudAi-sendFailed",
+            Self::CloudAiSendMayHaveArrived => "cloudAi-sendMayHaveArrived",
             Self::CloudAiSyntheticOnly => "cloudAi-syntheticOnly",
             Self::CloudAiTitle => "cloudAi-title",
             Self::CloudAiUnderstand => "cloudAi-understand",
@@ -6840,6 +6843,7 @@ impl MessageId {
             "cloudAi.keyTestUnexpected" => Some(Self::CloudAiKeyTestUnexpected),
             "cloudAi.keyTestUnreachable" => Some(Self::CloudAiKeyTestUnreachable),
             "cloudAi.sendFailed" => Some(Self::CloudAiSendFailed),
+            "cloudAi.sendMayHaveArrived" => Some(Self::CloudAiSendMayHaveArrived),
             _ => None,
         }
     }

@@ -2770,6 +2770,7 @@ cloudAi-cancelled = 已取消。Anthropic 可能已經收到文字，並可能�
 cloudAi-answerTitle = 回答
 cloudAi-answerLabel = 由 AI 撰寫，可能有誤。請向您的醫師確認。
 cloudAi-sendFailed = 無法傳送文字，或無法使用該回答。未保留任何內容。
+cloudAi-sendMayHaveArrived = 無法使用該回答，但 Anthropic 可能已經收到文字，並可能收費。此處未保留任何內容。
 cloudAi-keyTest = 測試此金鑰
 cloudAi-answerFlagged = 這些標記未被還原，按原樣顯示：{ $marks }。
 cloudAi-keyTestRunning = 正在測試金鑰…

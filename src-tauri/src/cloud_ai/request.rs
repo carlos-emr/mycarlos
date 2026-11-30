@@ -224,8 +224,12 @@ pub(crate) struct Estimate {
     pub cost_usd: f64,
 }
 
-/// An answer of about this many tokens is assumed for the estimate.
-const ASSUMED_ANSWER_TOKENS: u64 = 1_500;
+/// An answer of about this many tokens is assumed for the estimate. **This is not a ceiling:** the
+/// request allows `MAX_TOKENS` (8,000) for the answer, and the model's own thinking counts toward
+/// that, so an answer can cost several times the figure shown. The confirmation therefore calls the
+/// cost "a rough estimate that assumes a short answer; the real cost can be higher". Nor does the
+/// flat price model a provider's tier above a long input (Haiku's rises above 100,000 tokens, which a
+/// document near the 1 MiB text cap can reach); the same wording covers it (review of #392, S4).
 
 /// Whether `character` is written in a script that costs about two tokens a character, not a quarter
 /// of one: Chinese (Han), Japanese (kana) and Korean (Hangul). Four to a token is a rule for English;
@@ -249,8 +253,9 @@ fn is_wide_script(character: char) -> bool {
 }
 
 /// A rough token count for the estimate: four characters to a token, except two tokens for each
-/// character of a wide script (`is_wide_script`). It leans high on purpose: the figure is shown as
-/// a rough ceiling, and a patient is better surprised by a lower bill than a higher one.
+/// character of a wide script (`is_wide_script`). The input side leans high on purpose, since a
+/// patient is better surprised by a lower bill than a higher one; the answer side is the assumed
+/// short answer (`ASSUMED_ANSWER_TOKENS`) and is not a ceiling.
 pub(crate) fn estimated_tokens(text: &str) -> u64 {
     let (mut wide, mut other) = (0_u64, 0_u64);
     for character in text.chars() {

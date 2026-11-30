@@ -339,6 +339,39 @@ describe("with the cloud AI flag on", () => {
       );
     });
 
+    it("says the provider may already have the text when the failure came after the request went out", async () => {
+      const user = userEvent.setup();
+      const { bridge } = fakeBridge([home], true);
+      bridge.send = vi.fn(async () => {
+        throw {
+          code: "unusable",
+          messageKey: "cloudAi.sendMayHaveArrived",
+        };
+      });
+      render(<Step bridge={bridge} />);
+      await user.click(
+        await screen.findByRole("button", { name: "Send to my AI provider…" }),
+      );
+      const status = await screen.findByRole("status");
+      expect(status).toHaveTextContent("may already have received the text");
+      expect(status).not.toHaveTextContent("could not be sent");
+    });
+
+    it("keeps the plain 'could not be sent' for a failure before anything went out", async () => {
+      const user = userEvent.setup();
+      const { bridge } = fakeBridge([home], true);
+      bridge.send = vi.fn(async () => {
+        throw { code: "unreachable", messageKey: "cloudAi.sendFailed" };
+      });
+      render(<Step bridge={bridge} />);
+      await user.click(
+        await screen.findByRole("button", { name: "Send to my AI provider…" }),
+      );
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "could not be sent",
+      );
+    });
+
     it("says nothing was kept when the send fails, and offers Cancel while waiting", async () => {
       const user = userEvent.setup();
       const { bridge, calls } = fakeBridge([home], true);

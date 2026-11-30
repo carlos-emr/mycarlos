@@ -4,6 +4,7 @@ import { getLocale } from "../i18n";
 import {
   cloudAiBuild,
   cloudErrorCode,
+  cloudTextMayHaveArrived,
   type CloudAiBridge,
   type CloudKeyInfo,
   type CloudPrepareRequest,
@@ -111,7 +112,9 @@ export function CloudSendStep({
           message(
             cloudErrorCode(failure) === "declined"
               ? "cloudAi.cancelled"
-              : "cloudAi.sendFailed",
+              : cloudTextMayHaveArrived(failure)
+                ? "cloudAi.sendMayHaveArrived"
+                : "cloudAi.sendFailed",
           ),
         );
     } finally {

@@ -3079,6 +3079,7 @@ cloudAi-cancelled = Cancelado. A Anthropic pode já ter recebido o texto e pode 
 cloudAi-answerTitle = Resposta
 cloudAi-answerLabel = Escrito por uma IA e pode conter erros. Confirme com seu médico.
 cloudAi-sendFailed = Não foi possível enviar o texto, ou a resposta não pôde ser usada. Nada foi guardado.
+cloudAi-sendMayHaveArrived = A resposta não pôde ser usada, mas a Anthropic pode já ter recebido o texto e pode cobrar por ele. Nada foi guardado aqui.
 cloudAi-keyTest = Testar esta chave
 cloudAi-answerFlagged = Estas marcas não foram recolocadas e aparecem como foram escritas: { $marks }.
 cloudAi-keyTestRunning = Testando a chave…

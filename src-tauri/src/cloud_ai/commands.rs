@@ -416,6 +416,10 @@ fn send_error(error: SendError) -> PublicError {
         SendError::Request(_) => refuse("badRequest"),
         SendError::Failed(failure, _request_id) => {
             let mut refusal = refuse(failure.name());
+            if failure.text_may_have_reached_the_provider() {
+                // The generic "could not be sent" would be untrue: say the provider may have it.
+                refusal.message_key = "cloudAi.sendMayHaveArrived";
+            }
             if let Failure::RateLimited {
                 retry_after_secs: Some(seconds),
             } = failure
@@ -493,6 +497,49 @@ pub(crate) async fn cloud_send_cancel(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failure_after_the_text_went_out_says_the_provider_may_have_it() {
+        // Every outcome that follows a request reaching the provider, a refused key included.
+        for failure in [
+            Failure::Truncated,
+            Failure::Declined,
+            Failure::Unusable,
+            Failure::InvalidRequest,
+            Failure::KeyRejected,
+            Failure::Billing,
+            Failure::Forbidden,
+            Failure::ModelUnavailable,
+            Failure::TooLarge,
+            Failure::RateLimited {
+                retry_after_secs: Some(3),
+            },
+            Failure::Busy,
+            Failure::Unexpected,
+            Failure::Unreachable {
+                maybe_arrived: true,
+            },
+        ] {
+            let name = failure.name();
+            let refusal = send_error(SendError::Failed(failure, None));
+            assert_eq!(refusal.code, name);
+            assert_eq!(refusal.message_key, "cloudAi.sendMayHaveArrived", "{name}");
+        }
+    }
+
+    #[test]
+    fn a_failure_before_anything_was_sent_keeps_the_plain_message() {
+        for failure in [
+            Failure::Cancelled,
+            Failure::Unreachable {
+                maybe_arrived: false,
+            },
+        ] {
+            let name = failure.name();
+            let refusal = send_error(SendError::Failed(failure, None));
+            assert_eq!(refusal.message_key, "cloudAi.sendFailed", "{name}");
+        }
+    }
 
     #[test]
     fn a_lock_stops_what_runs_and_clears_what_is_prepared() {

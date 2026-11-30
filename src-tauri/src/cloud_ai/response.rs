@@ -92,6 +92,19 @@ impl Failure {
             Self::Cancelled => "cancelled",
         }
     }
+
+    /// Whether the text may already have reached the provider, which can bill it: every outcome
+    /// but a cancel (it has its own words) and a failure before anything was sent. A refusal such
+    /// as a wrong key still means the provider received the request, so the patient is told so.
+    pub(crate) fn text_may_have_reached_the_provider(&self) -> bool {
+        !matches!(
+            self,
+            Self::Cancelled
+                | Self::Unreachable {
+                    maybe_arrived: false
+                }
+        )
+    }
 }
 
 #[derive(Deserialize)]

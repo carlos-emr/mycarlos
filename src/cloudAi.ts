@@ -114,3 +114,16 @@ export function cloudErrorCode(error: unknown): string | null {
       : undefined;
   return typeof code === "string" ? code : null;
 }
+
+/**
+ * Whether the native side says the text may already have reached the provider (which can bill it):
+ * the failure came after the request was sent. The page then says so, not "could not be sent".
+ */
+export function cloudTextMayHaveArrived(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { messageKey?: unknown }).messageKey ===
+      "cloudAi.sendMayHaveArrived"
+  );
+}

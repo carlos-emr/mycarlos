@@ -1474,6 +1474,7 @@ export const MESSAGE_KEYS = [
   "cloudAi.keyTestUnexpected",
   "cloudAi.keyTestUnreachable",
   "cloudAi.sendFailed",
+  "cloudAi.sendMayHaveArrived",
 ] as const;
 
 export type MessageKey = (typeof MESSAGE_KEYS)[number];
@@ -3230,6 +3231,7 @@ const FLUENT_IDS_BY_KEY = {
   "cloudAi.keyTestUnexpected": "cloudAi-keyTestUnexpected",
   "cloudAi.keyTestUnreachable": "cloudAi-keyTestUnreachable",
   "cloudAi.sendFailed": "cloudAi-sendFailed",
+  "cloudAi.sendMayHaveArrived": "cloudAi-sendMayHaveArrived",
 } as const satisfies Record<MessageKey, string>;
 export const fluentId = (key: MessageKey) => FLUENT_IDS_BY_KEY[key];
 
@@ -4856,6 +4858,7 @@ export interface MessageArgsByKey {
   "cloudAi.keyTestUnexpected": undefined;
   "cloudAi.keyTestUnreachable": undefined;
   "cloudAi.sendFailed": undefined;
+  "cloudAi.sendMayHaveArrived": undefined;
 }
 
 export type MessageArgs<K extends MessageKey> = MessageArgsByKey[K];
