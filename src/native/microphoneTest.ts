@@ -10,8 +10,8 @@
  * preview and a later recording keep them.
  *
  * UNVERIFIED ON PHONES. Playback goes through Web Audio (`decodeAudioData`, then a buffer source),
- * because the installed app's media policy refuses a `blob:` audio source. It runs in Chromium and
- * WebKitGTK in CI. Check it on the Android and iPhone builds: whether the web view starts the
+ * because the installed app's media policy refuses a `blob:` audio source. It runs in Chromium
+ * (Playwright) in CI. Check it on the Android and iPhone builds: whether the web view starts the
  * output after the click (`resume()`), and whether Safari can decode the type `MediaRecorder` gives
  * it. A device that cannot ends the test as "did not work", never as silence. */
 
