@@ -21,9 +21,15 @@
 //!   is refused. Every read-modify-write holds a device lock file ([`Registry::update`]). A damaged file
 //!   is **never overwritten**: it is set aside under another name ([`set_aside_damaged`]) and recovered
 //!   from by trying the passphrase against the slot folders.
-//! - **Duplicates.** At most [`DUPLICATE_NAME_CAP`] vaults share a name, so an unlock always makes that
-//!   many passphrase attempts (real ones and decoys): the timing never says how many share it. An
-//!   unknown name must run the same decoy attempts (the unlock path's job, a later step).
+//! - **Names are unique** (Ben's decision on #562, 30 Nov 2026): one vault per name on a device, and
+//!   adding or renaming a vault onto a name another holds is refused ([`RegistryError::NameTaken`]).
+//!   A name is guessable, not secret, so "that name is taken" tells nothing a guess would not. An
+//!   unlock by name therefore makes exactly ONE passphrase derivation: the named vault's, or one
+//!   decoy when the name is unknown, so an unknown name and a wrong passphrase take the same time and
+//!   give the same answer. The first vault is named [`MAIN_NAME`] (the default the screen pre-fills).
+//!   A registry that holds duplicates (a development one, from the days of up to four vaults per
+//!   name) is healed when it is read ([`Registry::heal`]): the oldest keeps the name, the others
+//!   lose it and are never deleted.
 //! - **Damaged and unsupported.** A file that is not exactly what this version writes, or whose
 //!   payload is not consistent, is `Damaged`: it is never read as an empty registry, never repaired by
 //!   guessing and never overwritten. A file with a NEWER file version or name-normalisation number than
@@ -58,16 +64,17 @@ const VAULT_DIR: &str = "vault-v1";
 /// is only comparable under the rules it was made with, so a file with another number is `Damaged`
 /// here, and a later version that changes the rules reads the old number and rehashes at unlock.
 pub(crate) const NORMALISATION_VERSION: u32 = 1;
-/// At most this many vaults may share one name. A lookup then costs a FIXED number of passphrase
-/// attempts (this many, the real ones and decoys), so the timing of an unlock never says how many
-/// vaults share a name. A tampered file with more is cut to this many.
-pub(crate) const DUPLICATE_NAME_CAP: usize = 4;
-/// The work of one unlock attempt by name, from [`Registry::plan_for`]: the vaults to try the
-/// passphrase against, in registry order, and how many decoy derivations to add so the attempt does
-/// the same number whatever the name matched. `unlock_plan::run_plan` carries it out.
+/// The name of the vault a device has today, the one the unlock screen pre-fills. It is stored like
+/// any other name (as a hash), so "Main" is taken and no other vault can be added or renamed to it.
+pub(crate) const MAIN_NAME: &str = "Main";
+/// How many passphrase derivations every unlock attempt makes: the named vault's, or one decoy.
+const DERIVATIONS_PER_ATTEMPT: usize = 1;
+/// The work of one unlock attempt by name, from [`Registry::plan_for`]: the vault to try the
+/// passphrase against, if the name matched one, and a decoy derivation when it matched none, so the
+/// attempt does ONE derivation whatever the name was. `unlock_plan::run_plan` carries it out.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct UnlockPlan {
-    /// Vaults the name matched (never more than [`DUPLICATE_NAME_CAP`]).
+    /// The vault the name matched: none or one, since a name belongs to one vault.
     pub(crate) real: Vec<SlotId>,
     /// Derivations to run against a decoy.
     pub(crate) decoys: usize,
@@ -140,7 +147,7 @@ pub(crate) enum RegistryError {
     UnknownSlot,
     /// A hashing cost outside what a phone can bear.
     Cost,
-    /// [`DUPLICATE_NAME_CAP`] vaults already have this name.
+    /// Another vault already has this name: a name belongs to one vault on a device.
     NameTaken,
     /// The file was written by a NEWER version of the app (a later file version or name
     /// normalisation). It is good, only not readable here: never replaced, never set aside.
@@ -312,15 +319,54 @@ impl Registry {
         })
     }
 
-    /// The registry of a device that has only the vault it has today: `Main`, the default, no name.
+    /// The registry of a device that has only the vault it has today: `Main`, the default, named
+    /// [`MAIN_NAME`].
     pub(crate) fn with_main(cost: HashCost) -> Result<Registry, RegistryError> {
         let mut registry = Registry::new(cost)?;
+        let hash = registry.hash_name(&normalise_name(MAIN_NAME));
         registry.entries.push(Entry {
             slot: SlotId::Main,
             default: true,
-            name_hash: None,
+            name_hash: Some(hash),
         });
         Ok(registry)
+    }
+
+    /// Brings a registry that an earlier version wrote to the rule that names are unique, and says
+    /// whether it changed anything. The vault a device has today gets [`MAIN_NAME`] when it has no
+    /// name (it takes the name before any other vault, so an extra vault that was called "main" gives
+    /// it up), and when several vaults share a name the oldest keeps it and the others lose theirs.
+    /// A vault that lost its name is never deleted: it stays in the registry, reached through the
+    /// search for unlisted vaults, which names it again under this rule. Costs one name hash when
+    /// `Main` has no name, none otherwise. Nothing is written here: the next write of the registry
+    /// carries the change.
+    pub(crate) fn heal(&mut self) -> bool {
+        let mut changed = false;
+        if let Some(main) = self
+            .entries
+            .iter()
+            .position(|entry| entry.slot == SlotId::Main && entry.name_hash.is_none())
+        {
+            let hash = self.hash_name(&normalise_name(MAIN_NAME));
+            self.entries[main].name_hash = Some(hash);
+            changed = true;
+        }
+        // The vault the device had first is first in line, then the others as they were added.
+        let mut order: Vec<usize> = (0..self.entries.len()).collect();
+        order.sort_by_key(|&index| self.entries[index].slot != SlotId::Main);
+        let mut kept: Vec<[u8; NAME_HASH_BYTES]> = Vec::new();
+        for index in order {
+            let Some(hash) = self.entries[index].name_hash else {
+                continue;
+            };
+            if kept.iter().any(|seen| constant_time_eq(seen, &hash)) {
+                self.entries[index].name_hash = None;
+                changed = true;
+            } else {
+                kept.push(hash);
+            }
+        }
+        changed
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -364,13 +410,13 @@ impl Registry {
     }
 
     /// Adds a vault of its own, with the name it will be found by, and gives back its slot. The first
-    /// vault in an empty registry is the default. A name may be shared with another vault (a check at
-    /// the unlock screen would tell anyone there which names exist).
+    /// vault in an empty registry is the default. A name another vault holds is `NameTaken`: names
+    /// are guessable, not secret, so saying so reveals nothing a guess would not.
     pub(crate) fn add_extra(&mut self, name: &str) -> Result<SlotId, RegistryError> {
         let name = checked_name(name).map_err(RegistryError::Name)?;
         let slot = SlotId::Extra(Uuid::new_v4());
         let hash = self.hash_name(&name);
-        self.refuse_a_name_taken_too_often(&hash, None)?;
+        self.refuse_a_name_taken(&hash, None)?;
         self.entries.push(Entry {
             slot,
             default: self.entries.is_empty(),
@@ -382,14 +428,14 @@ impl Registry {
     /// Lists a vault that already exists on disk under `slot` (its folder was found, and opened by
     /// the owner's passphrase) with the name the owner now gives it (#357 4c-2). Never the default
     /// unless the registry was empty. `slot` must be an extra one the registry does not list yet
-    /// (`UnknownSlot` otherwise), and the name follows the same cap as any other.
+    /// (`UnknownSlot` otherwise), and the name must be free like any other.
     pub(crate) fn add_recovered(&mut self, slot: SlotId, name: &str) -> Result<(), RegistryError> {
         if !matches!(slot, SlotId::Extra(_)) || self.contains(slot) {
             return Err(RegistryError::UnknownSlot);
         }
         let name = checked_name(name).map_err(RegistryError::Name)?;
         let hash = self.hash_name(&name);
-        self.refuse_a_name_taken_too_often(&hash, None)?;
+        self.refuse_a_name_taken(&hash, None)?;
         self.entries.push(Entry {
             slot,
             default: self.entries.is_empty(),
@@ -398,25 +444,23 @@ impl Registry {
         Ok(())
     }
 
-    /// A name may be shared (a check at the unlock screen would tell anyone there which names exist),
-    /// but by at most [`DUPLICATE_NAME_CAP`] vaults, so an unlock tries a fixed number.
-    fn refuse_a_name_taken_too_often(
+    /// A name belongs to one vault: refused when any vault but `except` (the one being renamed)
+    /// already holds it. Every entry is compared, with no early exit.
+    fn refuse_a_name_taken(
         &self,
         hash: &[u8; NAME_HASH_BYTES],
         except: Option<SlotId>,
     ) -> Result<(), RegistryError> {
-        let sharing = self
-            .entries
-            .iter()
-            .filter(|entry| Some(entry.slot) != except)
-            .filter(|entry| {
-                entry
-                    .name_hash
-                    .as_ref()
-                    .is_some_and(|stored| constant_time_eq(stored, hash))
-            })
-            .count();
-        if sharing >= DUPLICATE_NAME_CAP {
+        let mut taken = false;
+        for entry in &self.entries {
+            if Some(entry.slot) == except {
+                continue;
+            }
+            if let Some(stored) = entry.name_hash.as_ref() {
+                taken |= constant_time_eq(stored, hash);
+            }
+        }
+        if taken {
             return Err(RegistryError::NameTaken);
         }
         Ok(())
@@ -432,7 +476,7 @@ impl Registry {
             Some(typed) => {
                 let name = checked_name(typed).map_err(RegistryError::Name)?;
                 let hash = self.hash_name(&name);
-                self.refuse_a_name_taken_too_often(&hash, Some(slot))?;
+                self.refuse_a_name_taken(&hash, Some(slot))?;
                 Some(hash)
             }
             None => None,
@@ -474,11 +518,13 @@ impl Registry {
         Ok(())
     }
 
-    /// The vaults a typed name stands for, oldest first. An empty name (nothing left after
-    /// normalising) is the default vault alone. Anything else costs ONE name hash, whatever it is
-    /// and whatever the registry holds, and is compared with every stored hash with no early exit, so
-    /// a name the registry does not know takes as long as one it does and no entry is skipped. A name
-    /// of no vault is an empty list, never an error: the caller shows its one message for it.
+    /// The vault a typed name stands for: none or one (a list of at most one, for the plan). An
+    /// empty name (nothing left after normalising) is the default vault alone. Anything else costs
+    /// ONE name hash, whatever it is and whatever the registry holds, and is compared with every
+    /// stored hash with no early exit, so a name the registry does not know takes as long as one it
+    /// does and no entry is skipped. A name of no vault is an empty list, never an error: the caller
+    /// shows its one message for it. Names are unique, so more than one match can only come from a
+    /// file written by hand; the oldest is the one.
     pub(crate) fn slots_named(&self, typed: &str) -> Vec<SlotId> {
         let probe = Zeroizing::new(
             normalise_name(typed)
@@ -500,23 +546,20 @@ impl Registry {
                 found.push(entry.slot);
             }
         }
-        // The cap holds for what this version wrote; a tampered file cannot widen it.
-        found.truncate(DUPLICATE_NAME_CAP);
+        // Names are unique for what this version wrote; a file written by hand cannot widen it.
+        found.truncate(DERIVATIONS_PER_ATTEMPT);
         found
     }
 
-    /// What one unlock attempt with a typed name must do (#357, PR 4a). **A named attempt always
-    /// makes [`DUPLICATE_NAME_CAP`] derivations**: the vaults the name matched (0 to the cap), then
-    /// decoys up to the cap, so 0, 1 or 4 matches cost the same and no one learns from the time how
-    /// many vaults share a name, or whether it names any. An empty name is the default vault alone,
-    /// ONE derivation as today (a known default reveals nothing). Costs one name hash for a named
-    /// attempt, none for an empty one.
+    /// What one unlock attempt with a typed name must do (#357, PR 4a). **Every attempt makes ONE
+    /// derivation**: the matched vault's, or a decoy when the name matched none, so an unknown name
+    /// and a wrong passphrase take the same time and give the same answer. An empty name is the
+    /// default vault alone, ONE derivation as well. Costs one name hash for a named attempt, none
+    /// for an empty one.
     pub(crate) fn plan_for(&self, typed: &str) -> UnlockPlan {
-        let named = !normalise_name(typed).is_empty();
         let real = self.slots_named(typed);
-        let total = if named { DUPLICATE_NAME_CAP } else { 1 };
         UnlockPlan {
-            decoys: total.saturating_sub(real.len()),
+            decoys: DERIVATIONS_PER_ATTEMPT.saturating_sub(real.len()),
             real,
         }
     }
@@ -621,8 +664,19 @@ impl Registry {
 
     /// The registry of a device, or `None` when it has none yet (the file is absent). A symbolic link,
     /// a folder or another non-file at its place, a file over the size bound (checked before it is
-    /// read) and a file that is not a registry are errors: **never an empty registry**.
+    /// read) and a file that is not a registry are errors: **never an empty registry**. A registry
+    /// an earlier version wrote is healed to the rule that names are unique ([`Registry::heal`]),
+    /// in memory; the next write of it carries the change.
     pub(crate) fn load(data_dir: &Path) -> Result<Option<Registry>, RegistryError> {
+        Ok(Registry::read_file(data_dir)?.map(|mut registry| {
+            registry.heal();
+            registry
+        }))
+    }
+
+    /// The registry exactly as the file holds it, with no healing: for the checks that only ask
+    /// whether the file is a registry.
+    fn read_file(data_dir: &Path) -> Result<Option<Registry>, RegistryError> {
         let path = data_dir.join(FILE_NAME);
         let metadata = match fs::symlink_metadata(&path) {
             Ok(metadata) => metadata,
@@ -654,7 +708,7 @@ impl Registry {
         let path = data_dir.join(FILE_NAME);
         if fs::symlink_metadata(&path).is_ok() {
             // Whatever is there must be a registry this version reads: load says Damaged otherwise.
-            Registry::load(data_dir)?;
+            Registry::read_file(data_dir)?;
         }
         let bytes = self.to_bytes();
         AtomicFile::new(&path, AllowOverwrite)
@@ -726,7 +780,7 @@ impl RegistryLock {
 /// damaged file with `Damaged`, and the caller then calls this.
 pub(crate) fn set_aside_damaged(data_dir: &Path) -> Result<PathBuf, RegistryError> {
     let _lock = RegistryLock::take(data_dir)?;
-    match Registry::load(data_dir) {
+    match Registry::read_file(data_dir) {
         Err(RegistryError::Damaged) => {}
         Ok(_) => return Err(RegistryError::NotDamaged),
         Err(other) => return Err(other),
@@ -924,11 +978,65 @@ mod tests {
     }
 
     #[test]
-    fn given_two_vaults_with_one_name_when_looked_up_then_both_are_tried_oldest_first() {
+    fn given_a_name_already_held_when_another_vault_is_added_then_it_is_refused_however_it_is_typed(
+    ) {
         let mut registry = registry();
         let first = registry.add_extra("Sam").unwrap();
-        let second = registry.add_extra("sam").unwrap();
-        assert_eq!(registry.slots_named("SAM"), vec![first, second]);
+        for again in ["sam", "SAM", " Sam ", "S\u{200B}am"] {
+            assert_eq!(
+                registry.add_extra(again),
+                Err(RegistryError::NameTaken),
+                "{again:?}"
+            );
+        }
+        assert_eq!(registry.len(), 2);
+        assert_eq!(registry.slots_named("SAM"), vec![first]);
+    }
+
+    #[test]
+    fn given_the_first_vault_when_made_then_it_is_named_main_and_the_name_is_taken() {
+        let mut registry = registry();
+        for typed in ["Main", "main", " MAIN "] {
+            assert_eq!(registry.slots_named(typed), vec![SlotId::Main], "{typed:?}");
+            assert_eq!(registry.add_extra(typed), Err(RegistryError::NameTaken));
+        }
+        let other = registry.add_extra("Other").unwrap();
+        assert_eq!(
+            registry.set_name(other, Some("main")),
+            Err(RegistryError::NameTaken)
+        );
+        assert_eq!(
+            registry.add_recovered(SlotId::Extra(Uuid::new_v4()), "Main"),
+            Err(RegistryError::NameTaken)
+        );
+        // Main may be given its own name again, or another one, and then "Main" is free.
+        assert_eq!(registry.set_name(SlotId::Main, Some("MAIN")), Ok(()));
+        registry.set_name(SlotId::Main, Some("Clinic")).unwrap();
+        assert_eq!(registry.set_name(other, Some("Main")), Ok(()));
+    }
+
+    #[test]
+    fn given_an_unknown_name_or_a_known_one_when_planned_then_each_is_exactly_one_derivation() {
+        let mut registry = registry();
+        let ana = registry.add_extra("Ana").unwrap();
+        let known = registry.plan_for("ana");
+        assert_eq!((known.real.clone(), known.decoys), (vec![ana], 0));
+        let main = registry.plan_for("Main");
+        assert_eq!((main.real.clone(), main.decoys), (vec![SlotId::Main], 0));
+        for unknown in ["nobody", &"a".repeat(65), &"a".repeat(100_000)] {
+            let plan = registry.plan_for(unknown);
+            assert_eq!((plan.real.len(), plan.decoys), (0, 1));
+        }
+        // The empty name is the default vault, one derivation too.
+        let empty = registry.plan_for("");
+        assert_eq!((empty.real, empty.decoys), (vec![SlotId::Main], 0));
+        for typed in ["ana", "nobody", "", "Main"] {
+            assert_eq!(registry.plan_for(typed).derivations(), 1, "{typed:?}");
+        }
+        // No default and no name: still one (a decoy).
+        let empty_registry = Registry::new(HashCost::TEST).unwrap();
+        let plan = empty_registry.plan_for("");
+        assert_eq!((plan.real.len(), plan.decoys), (0, 1));
     }
 
     #[test]
@@ -944,7 +1052,8 @@ mod tests {
 
     #[test]
     fn given_a_vault_with_no_name_when_looked_up_by_any_name_then_it_is_never_found() {
-        let registry = registry();
+        let mut registry = registry();
+        registry.set_name(SlotId::Main, None).unwrap();
         for typed in ["main", "default", "0", "ana"] {
             assert!(registry.slots_named(typed).is_empty(), "{typed}");
         }
@@ -1490,34 +1599,27 @@ mod tests {
     }
 
     #[test]
-    fn given_more_vaults_than_the_cap_with_one_name_when_added_or_renamed_then_it_is_refused() {
+    fn given_a_name_held_by_another_vault_when_one_is_renamed_to_it_then_it_is_refused() {
         let mut registry = registry();
-        let mut slots = Vec::new();
-        for _ in 0..DUPLICATE_NAME_CAP {
-            slots.push(registry.add_extra("Sam").unwrap());
-        }
-        assert_eq!(registry.add_extra("sam"), Err(RegistryError::NameTaken));
-        // A fifth vault with another name, renamed to the full name, is refused too.
+        let sam = registry.add_extra("Sam").unwrap();
         let other = registry.add_extra("Other").unwrap();
         assert_eq!(
             registry.set_name(other, Some("SAM")),
             Err(RegistryError::NameTaken)
         );
-        // Renaming one of the four to the same name is not a new sharer.
-        assert_eq!(registry.set_name(slots[0], Some("sam")), Ok(()));
-        assert_eq!(registry.slots_named("sam").len(), DUPLICATE_NAME_CAP);
-        // Taking one away makes room.
-        registry.set_name(slots[1], None).unwrap();
+        // The refusal changed nothing.
+        assert_eq!(registry.slots_named("other"), vec![other]);
+        // A vault may be given its own name again; taking a name away makes it free.
+        assert_eq!(registry.set_name(sam, Some("sam")), Ok(()));
+        registry.set_name(sam, None).unwrap();
         assert_eq!(registry.set_name(other, Some("SAM")), Ok(()));
     }
 
     #[test]
-    fn given_a_tampered_file_with_too_many_sharers_when_looked_up_then_the_answer_is_cut_to_the_cap(
+    fn given_a_file_written_by_hand_with_one_name_on_many_vaults_when_looked_up_then_only_the_oldest_is_the_answer(
     ) {
         let mut registry = registry();
-        for _ in 0..DUPLICATE_NAME_CAP {
-            registry.add_extra("Sam").unwrap();
-        }
+        registry.add_extra("Sam").unwrap();
         let hash = registry.entries[1].name_hash;
         for _ in 0..3 {
             registry.entries.push(Entry {
@@ -1526,8 +1628,86 @@ mod tests {
                 name_hash: hash,
             });
         }
+        let first = registry.entries[1].slot;
+        // Unhealed (from the bytes, as a caller of `from_bytes` sees it): one slot, one derivation.
         let read = Registry::from_bytes(&registry.to_bytes()).unwrap();
-        assert_eq!(read.slots_named("sam").len(), DUPLICATE_NAME_CAP);
+        assert_eq!(read.slots_named("sam"), vec![first]);
+        assert_eq!(read.plan_for("sam").derivations(), 1);
+    }
+
+    #[test]
+    fn given_older_registries_when_healed_then_main_is_named_and_the_oldest_keeps_a_shared_name() {
+        // An earlier version: Main has no name, and three vaults share "Sam" and one "main".
+        let mut old = registry();
+        old.set_name(SlotId::Main, None).unwrap();
+        let sam = old.add_extra("Sam").unwrap();
+        let hash = old.entries[1].name_hash;
+        let mut twins = Vec::new();
+        for _ in 0..2 {
+            let slot = SlotId::Extra(Uuid::new_v4());
+            old.entries.push(Entry {
+                slot,
+                default: false,
+                name_hash: hash,
+            });
+            twins.push(slot);
+        }
+        let hash_of_main = old.hash_name("main");
+        let main_twin = SlotId::Extra(Uuid::new_v4());
+        old.entries.push(Entry {
+            slot: main_twin,
+            default: false,
+            name_hash: Some(hash_of_main),
+        });
+        let mut healed = Registry::from_bytes(&old.to_bytes()).unwrap();
+        assert!(healed.heal());
+        assert_eq!(healed.slots_named("main"), vec![SlotId::Main]);
+        assert_eq!(healed.slots_named("SAM"), vec![sam]);
+        // The others are not deleted: still listed, with no name, and no longer reached by it.
+        for slot in twins.iter().chain([&main_twin]) {
+            assert!(healed.contains(*slot));
+        }
+        assert_eq!(healed.len(), old.len());
+        assert_eq!(healed.default_slot(), old.default_slot());
+        // Healing twice changes nothing more, and a healed registry round-trips.
+        assert!(!healed.heal());
+        assert_eq!(Registry::from_bytes(&healed.to_bytes()).unwrap(), healed);
+        // A named vault that lost its name is named again under the rule.
+        assert_eq!(healed.set_name(twins[0], Some("Sam two")), Ok(()));
+    }
+
+    #[test]
+    fn given_a_registry_that_needs_no_healing_when_healed_then_nothing_changes_and_no_hash_is_made()
+    {
+        let mut registry = registry();
+        registry.add_extra("Ana").unwrap();
+        let before = registry.clone();
+        let hashes = NAME_HASHES.with(|count| count.get());
+        assert!(!registry.heal());
+        assert_eq!(registry, before);
+        assert_eq!(NAME_HASHES.with(|count| count.get()), hashes);
+    }
+
+    #[test]
+    fn given_an_older_file_when_loaded_then_main_answers_to_its_name_and_the_next_write_keeps_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut old = registry();
+        old.set_name(SlotId::Main, None).unwrap();
+        old.save(temp.path()).unwrap();
+        // The file as it is says Main has no name; reading it names Main.
+        assert_eq!(
+            Registry::read_file(temp.path())
+                .unwrap()
+                .unwrap()
+                .slots_named("Main"),
+            Vec::<SlotId>::new()
+        );
+        let loaded = Registry::load(temp.path()).unwrap().unwrap();
+        assert_eq!(loaded.slots_named("Main"), vec![SlotId::Main]);
+        // `update` writes the healed registry back, so the change is on disk afterwards.
+        Registry::update(temp.path(), || unreachable!(), |_| Ok(())).unwrap();
+        let again = Registry::read_file(temp.path()).unwrap().unwrap();
+        assert_eq!(again.slots_named("main"), vec![SlotId::Main]);
     }
 
     #[cfg(unix)]
