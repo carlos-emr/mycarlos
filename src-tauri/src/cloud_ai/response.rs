@@ -77,7 +77,9 @@ impl Failure {
     pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::Truncated => "truncated",
-            Self::Declined => "declined",
+            // Not "declined": that is the code of the patient's own Cancel in the confirmation
+            // (`SendError::Declined`), which sent nothing. A refusal by the model is after the send.
+            Self::Declined => "modelDeclined",
             Self::Unusable => "unusable",
             Self::InvalidRequest => "invalidRequest",
             Self::KeyRejected => "keyRejected",

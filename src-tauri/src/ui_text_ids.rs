@@ -210,6 +210,7 @@ pub enum MessageId {
     CloudAiKeyTestUnreachable,
     CloudAiLabelField,
     CloudAiNoKey,
+    CloudAiNotSent,
     CloudAiNotice,
     CloudAiPreviewNote,
     CloudAiRemove,
@@ -1689,6 +1690,7 @@ impl MessageId {
         Self::CloudAiKeyTestUnreachable,
         Self::CloudAiLabelField,
         Self::CloudAiNoKey,
+        Self::CloudAiNotSent,
         Self::CloudAiNotice,
         Self::CloudAiPreviewNote,
         Self::CloudAiRemove,
@@ -3168,6 +3170,7 @@ impl MessageId {
             Self::CloudAiKeyTestUnreachable => "cloudAi-keyTestUnreachable",
             Self::CloudAiLabelField => "cloudAi-labelField",
             Self::CloudAiNoKey => "cloudAi-noKey",
+            Self::CloudAiNotSent => "cloudAi-notSent",
             Self::CloudAiNotice => "cloudAi-notice",
             Self::CloudAiPreviewNote => "cloudAi-previewNote",
             Self::CloudAiRemove => "cloudAi-remove",
@@ -6844,6 +6847,7 @@ impl MessageId {
             "cloudAi.keyTestUnreachable" => Some(Self::CloudAiKeyTestUnreachable),
             "cloudAi.sendFailed" => Some(Self::CloudAiSendFailed),
             "cloudAi.sendMayHaveArrived" => Some(Self::CloudAiSendMayHaveArrived),
+            "cloudAi.notSent" => Some(Self::CloudAiNotSent),
             _ => None,
         }
     }

@@ -1473,5 +1473,6 @@
   "cloudAi.keyTestUnexpected",
   "cloudAi.keyTestUnreachable",
   "cloudAi.sendFailed",
-  "cloudAi.sendMayHaveArrived"
+  "cloudAi.sendMayHaveArrived",
+  "cloudAi.notSent"
 ]

@@ -230,6 +230,7 @@ pub(crate) struct Estimate {
 /// cost "a rough estimate that assumes a short answer; the real cost can be higher". Nor does the
 /// flat price model a provider's tier above a long input (Haiku's rises above 100,000 tokens, which a
 /// document near the 1 MiB text cap can reach); the same wording covers it (review of #392, S4).
+const ASSUMED_ANSWER_TOKENS: u64 = 1_500;
 
 /// Whether `character` is written in a script that costs about two tokens a character, not a quarter
 /// of one: Chinese (Han), Japanese (kana) and Korean (Hangul). Four to a token is a rule for English;

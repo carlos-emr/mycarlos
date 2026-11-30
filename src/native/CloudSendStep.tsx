@@ -110,8 +110,11 @@ export function CloudSendStep({
         // Cancel or Escape in the native dialog sends nothing and says so, not "failed".
         setStatus(
           message(
+            // Cancel or Escape in the native dialog ("declined") sent nothing and says so; a
+            // refusal by the model is "modelDeclined" and follows its message like any failure
+            // after the text went out.
             cloudErrorCode(failure) === "declined"
-              ? "cloudAi.cancelled"
+              ? "cloudAi.notSent"
               : cloudTextMayHaveArrived(failure)
                 ? "cloudAi.sendMayHaveArrived"
                 : "cloudAi.sendFailed",

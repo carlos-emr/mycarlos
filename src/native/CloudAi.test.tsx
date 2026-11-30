@@ -334,9 +334,29 @@ describe("with the cloud AI flag on", () => {
       await user.click(
         await screen.findByRole("button", { name: "Send to my AI provider…" }),
       );
-      expect(await screen.findByRole("status")).not.toHaveTextContent(
-        "could not be sent",
+      const status = await screen.findByRole("status");
+      expect(status).not.toHaveTextContent("could not be sent");
+      // Nothing left the device, and it says so (not "may already have received").
+      expect(status).toHaveTextContent("Nothing was sent");
+      expect(status).not.toHaveTextContent("may already have received");
+    });
+
+    it("says a refusal by the model may have reached the provider, not that it was cancelled", async () => {
+      const user = userEvent.setup();
+      const { bridge } = fakeBridge([home], true);
+      bridge.send = vi.fn(async () => {
+        throw {
+          code: "modelDeclined",
+          messageKey: "cloudAi.sendMayHaveArrived",
+        };
+      });
+      render(<Step bridge={bridge} />);
+      await user.click(
+        await screen.findByRole("button", { name: "Send to my AI provider…" }),
       );
+      const status = await screen.findByRole("status");
+      expect(status).toHaveTextContent("may already have received the text");
+      expect(status).not.toHaveTextContent("Nothing was sent");
     });
 
     it("says the provider may already have the text when the failure came after the request went out", async () => {

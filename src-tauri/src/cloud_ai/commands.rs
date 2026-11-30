@@ -411,7 +411,12 @@ impl Confirmer for NativeConfirmer {
 
 fn send_error(error: SendError) -> PublicError {
     match error {
-        SendError::Declined => refuse("declined"),
+        SendError::Declined => {
+            // Cancel or Escape in the native dialog: nothing left the device, and it says so.
+            let mut refusal = refuse("declined");
+            refusal.message_key = "cloudAi.notSent";
+            refusal
+        }
         SendError::History(error) | SendError::Vault(error) => error.into(),
         SendError::Request(_) => refuse("badRequest"),
         SendError::Failed(failure, _request_id) => {
@@ -525,6 +530,19 @@ mod tests {
             assert_eq!(refusal.code, name);
             assert_eq!(refusal.message_key, "cloudAi.sendMayHaveArrived", "{name}");
         }
+    }
+
+    #[test]
+    fn a_refusal_by_the_model_and_the_dialogs_cancel_are_different_codes_with_different_words() {
+        // The model refused after the text went out: its own code, and "may have received".
+        let refused = send_error(SendError::Failed(Failure::Declined, None));
+        assert_eq!(refused.code, "modelDeclined");
+        assert_eq!(refused.message_key, "cloudAi.sendMayHaveArrived");
+        // The patient's Cancel in the dialog sent nothing, and says "nothing was sent".
+        let cancelled = send_error(SendError::Declined);
+        assert_eq!(cancelled.code, "declined");
+        assert_eq!(cancelled.message_key, "cloudAi.notSent");
+        assert_ne!(refused.code, cancelled.code);
     }
 
     #[test]
