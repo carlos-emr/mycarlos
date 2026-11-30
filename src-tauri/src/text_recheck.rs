@@ -857,18 +857,18 @@ fn apostrophe_year_at(text: &[char], at: usize) -> Option<(u32, usize)> {
 }
 
 /// Dose and measurement units that end a number: "5-2000 mL", "6/2020 mmol", "Vit b. 2000 IU".
-const DOSE_UNITS: [&str; 26] = [
-    "mg", "mcg", "µg", "μg", "ug", "g", "kg", "ml", "l", "dl", "mmol", "umol", "µmol", "μmol",
-    "meq", "iu", "u", "unit", "units", "mm", "cm", "m", "bpm", "mmhg", "ng", "pg",
+/// Units of two letters or more only: a letter ("m", "g", "u"), "x", "%" or "/" after a date is
+/// no unit ("Patient b. 1961 M", "Seen 10/2026 g"), and a date left in the text is the worse mistake.
+const DOSE_UNITS: [&str; 23] = [
+    "mg", "mcg", "µg", "μg", "ug", "kg", "ml", "dl", "mmol", "umol", "µmol", "μmol", "meq", "iu",
+    "unit", "units", "mm", "cm", "bpm", "mmhg", "ng", "pg", "fl",
 ];
 
-/// Whether a dose or measurement unit (a whole word, or "x", "%" or "/") follows `end`, after
+/// Whether a dose or measurement unit (a whole word of two letters or more) follows `end`, after
 /// spaces or tabs.
 fn dose_unit_follows(text: &[char], end: usize) -> bool {
     let at = skip(text, end, &[' ', '\t']);
     match text.get(at) {
-        Some('%' | '/') => true,
-        Some('x') if not_word_after(text, at + 1) => true,
         Some(c) if c.is_alphabetic() => {
             let word_end = (at..text.len())
                 .find(|&i| !text[i].is_alphabetic())
@@ -883,14 +883,19 @@ fn dose_unit_follows(text: &[char], end: usize) -> bool {
 /// Whether a pronoun that takes a verb ("he", "she", "it", "they", "we", "you", "i", "who",
 /// "that") is the word before `at`.
 fn pronoun_before(text: &[char], at: usize) -> bool {
+    ["he", "she", "it", "they", "we", "you", "i", "who", "that"]
+        .contains(&word_before(text, at).as_str())
+}
+
+/// The word (letters only) just before `at`, after any spaces; empty if none.
+fn word_before(text: &[char], at: usize) -> String {
     let end = skip_back(text, at);
     let start = (0..end)
         .rev()
         .take_while(|&i| text[i].is_alphabetic())
         .last()
         .unwrap_or(end);
-    let word: String = text[start..end].iter().collect();
-    ["he", "she", "it", "they", "we", "you", "i", "who", "that"].contains(&word.as_str())
+    text[start..end].iter().collect()
 }
 
 /// The position after the last non-space character before `at`.
@@ -1075,9 +1080,13 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
                     }
                 }
             }
-            // 10/2026, 05-2026: a month (two digits: "1/2000" is a ratio) and a year
+            // 10/2026, 5-2026: a month and a year (not the ratio "1/2000")
             if de < text.len()
-                && de - at == 2
+                && !(de - at == 1
+                    && glued_day == 1
+                    && text[de] == '/'
+                    && text[de + 1..].starts_with(&['2', '0', '0', '0'])
+                    && !text.get(de + 5).is_some_and(|c| c.is_ascii_digit()))
                 && (text[de] == '/' || text[de] == '-')
                 && (1..=12).contains(&glued_day)
                 && before.is_none_or(|c| !matches!(c, '/' | '.' | '-'))
@@ -1296,7 +1305,12 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
         }
         // A year alone after a cue: "in 2019", "depuis 2019"
         for cue in YEAR_CUES {
+            let is_b_dot = cue == "b.";
             let cue: Vec<char> = cue.chars().collect();
+            // "Vit b. 2000": the vitamin, not a birth.
+            if is_b_dot && word_before(text, at) == "vit" {
+                continue;
+            }
             if text[at..].starts_with(&cue) {
                 let mut k = at + cue.len();
                 let spaced = k;
