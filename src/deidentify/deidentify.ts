@@ -2846,7 +2846,26 @@ const RULES: Rule[] = [
   {
     kind: "phone",
     pattern:
-      /(?<![\p{L}\p{N}])(?:Phone|Téléphone|Telephone|Tél|Fax|Teléfono|Telefono|Telefone|Telefon|Tel|Tfno|Móvil|Movil|Celular|Cel|kom|tel\. kom|Ph|Pager|Beeper|Work|Home|Office|Cell(?:phone)?|Mobile|Call(?:[ \t]+at)?|Reach[ \t]+(?:her|him|them)[ \t]+at|\((?:H|W|C)\))\.?(?:[ \t]+(?:number|no\.?|num\.?|#))?[ \t]*[:#]?[ \t]*(?:\r?\n[ \t]*)?(\+?[\d(][\d ().-]{5,16}\d)(?![\p{L}\p{N}/-])/giu,
+      /(?<![\p{L}\p{N}])(?:Phone|Téléphone|Telephone|Tél|Fax|Teléfono|Telefono|Telefone|Telefon|Tel|Tfno|Móvil|Movil|Celular|Cel|kom|tel\. kom)\.?(?:[ \t]+(?:number|no\.?|num\.?|#))?[ \t]*[:#]?[ \t]*(?:\r?\n[ \t]*)?(\+?[\d(][\d ().-]{5,16}\d(?:[ \t]*(?:ext\.?|x)[ \t]*\d{1,5}\b)?)(?![\p{L}\p{N}/-])/giu,
+    group: 1,
+    skipDates: true,
+  },
+  // Plain words that are only sometimes a telephone label (Work, Home, Cell, Mobile, Call, Pager)
+  // are read only before a real North American number: seven digits, or ten with an area code.
+  // Not "Work: 2015-2020", "Work: 1500-1800 hrs", "Home 2020-2023" or "Mobile 1200-1500 steps".
+  {
+    kind: "phone",
+    pattern:
+      /(?<![\p{L}\p{N}])(?:Pager|Beeper|Work|Home|Office|Cell(?:phone)?|Mobile|Call(?:[ \t]+at)?|Reach[ \t]+(?:her|him|them)[ \t]+at|\((?:H|W|C)\))\.?(?:[ \t]+(?:number|no\.?|num\.?|#))?[ \t]*[:#]?[ \t]*((?:(?:\+?1[ .-]?)?(?:\(\d{3}\)[ ]?|\d{3}[ .-]?)\d{3}[ .-]?\d{4}|\d{3}[ .-]?\d{4})(?:[ \t]*(?:ext\.?|x)[ \t]*\d{1,5}\b)?)(?![\p{L}\p{N}/-])/giu,
+    group: 1,
+    skipDates: true,
+  },
+  // "Ph: 555-0142", "Ph. 555-0142", "Ph # 555-0142", with the same real shape. Capitals as
+  // written, and a colon, a full stop or "#": "pH 7.35-7.45" is a blood gas.
+  {
+    kind: "phone",
+    pattern:
+      /(?<![\p{L}\p{N}])Ph(?:[ \t]*[:#.]|\.)[ \t]*((?:(?:\+?1[ .-]?)?(?:\(\d{3}\)[ ]?|\d{3}[ .-]?)\d{3}[ .-]?\d{4}|\d{3}[ .-]?\d{4})(?:[ \t]*(?:ext\.?|x)[ \t]*\d{1,5}\b)?)(?![\p{L}\p{N}/-])/gu,
     group: 1,
     skipDates: true,
   },
@@ -2913,14 +2932,14 @@ const RULES: Rule[] = [
   {
     kind: "age",
     pattern:
-      /(?<![\p{L}\d.,/-])(?:9\d|1[01]\d)(?:\.\d)?[ \t-]?(?:(?:years?|yrs?)\b\.?(?![ \t]*(?:ago|later|before|after|from|since|prior|earlier|ahead|hence|of(?![ \t]+age))\b)|y[-.]?o\.?[ \t]?[FM]\b|y[-.]?o\b|y(?![\p{L}]))/giu,
+      /(?<![\p{L}\d.,/-])(?<!(?:past|last|next|within|following|previous|coming)[ \t]+)(?:9\d|1[01]\d)(?:\.\d)?[ \t-]?(?:(?:years?|yrs?)\b\.?(?![ \t]*(?:ago|later|before|after|from|since|prior|earlier|ahead|hence|of(?![ \t]+age))\b)|y[-.]?o\.?[ \t]?[FM]\b|y[-.]?o\b|y(?![\p{L}]))/giu,
   },
   // An age after a word that gives it: "she is 93", "he's 93", "turning 91", "at the age of 91",
   // "in her 92nd year" is not read. A pulse or a weight after "she is" is not an age.
   {
     kind: "age",
     pattern:
-      /(?<=(?<![\p{L}])(?:(?:she|he)(?:['’]s|[ \t]+(?:is|was|turned|turns|will[ \t]+be))|turn(?:s|ed|ing)|(?:the[ \t]+)?age[ \t]+of|at[ \t]+age|in[ \t]+(?:her|his|their))[ \t]+)(?:9\d|1[01]\d)(?![\p{L}\d%/-]|\.\d|[ \t]*(?:%|mg|mcg|ml|mmhg|bpm|kg|lbs?|cm|mm|units?|degrees?|°|\/))/giu,
+      /(?<=(?<![\p{L}])(?:(?:she|he)(?:['’]s|[ \t]+(?:is|was|turned|turns|will[ \t]+be))|turn(?:s|ed|ing)|(?:the[ \t]+)?age[ \t]+of|at[ \t]+age|in[ \t]+(?:her|his|their))[ \t]+)(?:9\d|1[01]\d)(?![\p{L}\d%/-]|\.\d|[ \t]*(?:%|mg|mcg|ml|mmhg|bpm|kg|lbs?|pounds?|kilograms?|kilos?|grams?|cm|mm|units?|degrees?|days?|weeks?|months?|hours?|minutes?|mins?|seconds?|°|\/))/giu,
   },
   // "91st birthday", "93rd birthday".
   {
@@ -2935,7 +2954,7 @@ const RULES: Rule[] = [
   {
     kind: "age",
     pattern:
-      /(?<=(?:^|[(\[,;]|\b(?:[Aa]|[Aa]n|[Pp]t|PT|[Pp]atient|is|was|[Aa]dmitted:?|[Ss]ex:?)[ \t])[ \t]*)(?<!(?:[Tt]emp\w*|[Ff]ever|[Rr]oom|RM|rm|[Bb]ed|[Ww]ard|[Ff]loor|[Uu]nit|[Ss]uite|[Aa]pt|[Ll]ot|Tmax)[^\n.;]{0,12})(?:9\d|1[01]\d)[ \t]?[FM](?![\p{L}\d°.%/-])|(?<![\p{L}\d/.-])(?:9\d|1[01]\d)[ \t]?\/[ \t]?[FM](?![\p{L}\d])|(?<![\p{L}\d/])[FM][ \t]?\/[ \t]?(?:9\d|1[01]\d)(?![\p{L}\d%/.-])/gmu,
+      /(?<=(?:^|[(\[,;]|\b(?:[Aa]|[Aa]n|[Pp]t|PT|[Pp]atient|PATIENT|is|IS|was|WAS|[Aa]dmitted:?|[Ss]ex:?)[ \t])[ \t]*)(?<!(?:[Tt]emp\w*|TEMP\w*|[Ff]ever|FEVER|[Rr]oom|ROOM|RM|rm|[Bb]ed|BED|[Ww]ard|WARD|[Ff]loor|[Uu]nit|[Ss]uite|[Aa]pt|[Ll]ot|Tmax)[^\n.;]{0,30})(?:9\d|1[01]\d)[ \t]?[FM](?![\p{L}\d°%/-]|\.\d)|(?<![\p{L}\d/.-])(?:9\d|1[01]\d)[ \t]?\/[ \t]?[FM](?![\p{L}\d])|(?<![\p{L}\d/])[FM][ \t]?\/[ \t]?(?:9\d|1[01]\d)(?![\p{L}\d%/.-])/gmu,
   },
   // An age beside a word for the sex: "92 and female", "92, female", "Female, 92".
   {
@@ -4904,7 +4923,7 @@ function build(
     const words = original.toLowerCase().split(/\s+/);
     // An age of 90 or over: one number per age, so that two ages in one
     // document come back as their own.
-    const age = kind === "age" ? /\d+/.exec(original)?.[0] : undefined;
+    const age = kind === "age" ? /\d+(?:\.\d)?/.exec(original)?.[0] : undefined;
     const identity = `${kind}:${
       age ??
       finding.person ??
