@@ -2990,7 +2990,15 @@ const RULES: Rule[] = [
   },
   {
     kind: "address",
-    pattern: /\b(?:P\.?O\.? Box|Box|C\.?P\.?|Case postale) \d+\b/giu,
+    pattern:
+      /\b(?:P\.?[ ]?O\.?[ ]?Box|Post[ ]Office[ ]Box|C\.?P\.?|Case postale) \d+\b/giu,
+  },
+  // A bare "Box 12" is a post office box only with a town or a postal code after it: "Box 12,
+  // Smalltown", "Box 12 K1A 0B1". "Box 12 of syringes" and "Box 3 checked" are a box of something.
+  {
+    kind: "address",
+    pattern:
+      /(?<![\p{L}\d.-])(?:Box|BOX|box) \d+\b(?=,[ \t]*\p{Lu}|[ \t]+[A-Z]\d[A-Z][ ]?\d[A-Z]\d\b)/gu,
   },
   {
     kind: "address",
