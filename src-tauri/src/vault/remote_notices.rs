@@ -642,6 +642,14 @@ mod tests {
         assert_eq!(notices[0].session, first.portal_link_ticket());
         assert!(std::sync::Arc::ptr_eq(&notices[1].store, &second));
         assert!(pending.take().is_empty());
+
+        // With the vault no longer queued, only the refusal of a token already seen explains a
+        // false here (the earlier replay was false because the vault was still waiting).
+        assert!(!pending.push(std::sync::Arc::clone(&first), token(4)));
+        assert!(pending.take().is_empty());
+        // A fresh token after the queue drained wakes the worker again.
+        assert!(pending.push(std::sync::Arc::clone(&first), token(5)));
+        assert_eq!(pending.take().len(), 1);
     }
 
     /// Every file's bytes under `root`, but the open store's lock file: it is empty, and on
