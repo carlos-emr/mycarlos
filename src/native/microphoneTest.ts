@@ -7,7 +7,13 @@
  * everything is dropped (the pieces emptied, the playback disconnected, the audio context closed) when the
  * playback ends, when the patient stops it, on an error, and when the dialog closes or a real
  * recording begins (the caller stops the test then). It never stops a track of the stream: the
- * preview and a later recording keep them. */
+ * preview and a later recording keep them.
+ *
+ * UNVERIFIED ON PHONES. Playback goes through Web Audio (`decodeAudioData`, then a buffer source),
+ * because the installed app's media policy refuses a `blob:` audio source. It runs in Chromium and
+ * WebKitGTK in CI. Check it on the Android and iPhone builds: whether the web view starts the
+ * output after the click (`resume()`), and whether Safari can decode the type `MediaRecorder` gives
+ * it. A device that cannot ends the test as "did not work", never as silence. */
 
 /** About three seconds of sound is enough to hear the microphone and short enough to repeat. */
 export const MICROPHONE_TEST_MS = 3000;
