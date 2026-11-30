@@ -711,6 +711,11 @@ const AS_WRITTEN = `${LABEL_PART}(?:[ \\t]+(?:${PARTICLE_ANY_CASE}[ \\t]+)*${LAB
 const LABELLED_NAME = `(?:${SURNAME_FIRST}|${AS_WRITTEN})`;
 // Initials before a name: "Dr. J. Smith", "cc: Dr. A. Patel" (#80 review).
 const INITIALS = `(?:${UPPER}\\.[ \\t]*)*`;
+// A word of a name after a cue such as "Patient": in title case, not a run of capitals ("MRN"),
+// and one space between words, so that a header's column gap does not join the next field.
+const CUED_NAME_WORD = `(?!\\p{Lu}{2,}(?![\\p{L}]))${NAME_PART}`;
+// An abbreviated first word of a name: "St. Pierre", "Wm. Fakewell".
+const ABBREVIATED_FIRST = `(?:(?:St|Ste|Mt|Wm|Jas|Chas|Thos|Geo|Robt)\\.[ \\t]+)?`;
 // A clinician after a title or a label: initials and a name, or surname
 // first ("Okafor, Margaret").
 const CLINICIAN_NAME = `(?:${SURNAME_FIRST}|${INITIALS}${AS_WRITTEN})`;
@@ -1741,6 +1746,9 @@ interface Rule {
   relationLabel?: true;
   /** A name with no person cue (a header line, a care verb): refused for any non-name word. */
   uncued?: true;
+  /** A name after a cue that also starts a title-case heading ("Patient Tolerated Procedure"):
+   * taken only when its first word is a known given name (`isKnownGivenName`). */
+  givenNameFirst?: true;
   /** A header line's name: kept only as "SURNAME, Given" (see find()). */
   uncuedHeader?: true;
   /** A Han name: taken only when it reads as a known surname and a given name (`isLikelyHanName`). */
@@ -3066,11 +3074,26 @@ const RULES: Rule[] = [
   {
     kind: "name",
     pattern: new RegExp(
-      `(?<![\\p{L}])(?:(?:Mr|Mrs|Ms|Miss|Mx|Prof|Pr|Mme|Mlle|Sra|Srta|Sr|Don|Doña|Doña|Pani|Pan(?![ \\t]+Am(?:erican)?(?![\\p{L}])))\\.?|M\\.)[ \\t]+(${INITIALS}${CAPITALIZED_NAME})`,
+      `(?<![\\p{L}])(?:(?:Mr|Mrs|Ms|Miss|Mx|Prof|Pr|Rev|Reverend|Mme|Mlle|Sra|Srta|Sr|Don|Doña|Doña|Pani|Pan(?![ \\t]+Am(?:erican)?(?![\\p{L}])))\\.?|M\\.)[ \\t]+(${INITIALS}${ABBREVIATED_FIRST}${CAPITALIZED_NAME})`,
       "gu",
     ),
     group: 1,
   },
+  // A name after a word that introduces a person in a letter or a note: "Dear Fiona Fakewell,",
+  // "Pt Fiona Fakewell", "Patient Dale McKay was seen", "a 70F named Fiona Fakewell". The same
+  // words start headings ("Patient Tolerated Procedure", "Pt Advised", "Dear Colleague"), so
+  // the first word must be a known given name and no word a clinical, heading or status word.
+  // Three words, then two (the longer wins).
+  ...[3, 2].map((words) => ({
+    kind: "name" as const,
+    pattern: new RegExp(
+      `(?<![\\p{L}])(?:Dear|Pt\\.?|PT|Patient|PATIENT|named|called)[ \\t]+(${ABBREVIATED_FIRST}${CUED_NAME_WORD}(?:[ ](?:${PARTICLE}[ ])*${CUED_NAME_WORD}){${words - 1}})(?![\\p{L}'’-])`,
+      "gu",
+    ),
+    group: 1,
+    uncued: true as const,
+    givenNameFirst: true as const,
+  })),
   {
     kind: "name",
     pattern: new RegExp(
@@ -3962,6 +3985,13 @@ function ruleFindings(text: string, options: DeidentifyOptions): Finding[] {
         if (!trimmed) continue;
       }
       if (rule.uncued && uncuedNotName(trimmed)) continue;
+      if (
+        rule.givenNameFirst &&
+        !isKnownGivenName(
+          trimmed.split(/[ \t]+/u).find((word) => !/\.$/u.test(word)) ?? "",
+        )
+      )
+        continue;
       if (rule.surnameGate && !isLikelyHanName(trimmed)) continue;
       if (rule.columnLabel) {
         const words = trimmed
