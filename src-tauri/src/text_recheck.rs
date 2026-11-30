@@ -1273,7 +1273,9 @@ mod tests {
             assert!(!hits.is_empty(), "{vault} in {text}");
         }
         // Another surname is no hit.
-        assert!(identifier_hits("Seen: O\u{2019}Neil.", &["Jean O'Brien".to_owned()], &[]).is_empty());
+        assert!(
+            identifier_hits("Seen: O\u{2019}Neil.", &["Jean O'Brien".to_owned()], &[]).is_empty()
+        );
     }
 
     #[test]
