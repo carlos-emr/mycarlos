@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+import { deidentify } from "./deidentify";
+
+// Synthetic numbers only. Health-card and record-number labels the English notes of other
+// provinces and hospitals use. The native re-check has no health-card or record-number check,
+// so the page remover is the only net for these.
+const run = (text: string) => deidentify(text, { knownNames: [] }).toSend;
+
+describe("health-card numbers after the labels of other provinces", () => {
+  it.each([
+    ["ULI 1234-56789", "56789"],
+    ["ULI: 1234 56789", "56789"],
+    ["AHCIP: 1234-56789", "56789"],
+    ["Alberta Health Care 12345-6789", "6789"],
+    ["Alberta health care number 123456789", "456789"],
+    ["Alberta Health Care Number: 123456789", "456789"],
+    ["Medicare number 123456789", "456789"],
+    ["Medicare no. 123456789", "456789"],
+    ["MCP 1234 567 890", "567 890"],
+    ["NL MCP 123456789012", "456789"],
+    ["MSI 1234567890", "567890"],
+    ["Yukon health 123456789", "456789"],
+    ["Nunavut health card 123456789", "456789"],
+    ["Manitoba Health 123456789", "456789"],
+    ["Nova Scotia health card number: 1234 567 890", "567 890"],
+    ["IFH 123456789", "456789"],
+    ["UHIP 123456789", "456789"],
+    ["PHIN 123456789", "456789"],
+    ["BC Services Card 9123456789", "3456789"],
+    ["BCSC: 9123 456 789", "456 789"],
+    ["BC Care Card 9123456789", "3456789"],
+    ["OHIP 1234.567.890", "567.890"],
+    ["Health card 1234.567.890", "567.890"],
+  ])("%s", (text, secret) => {
+    const sent = run(text);
+    expect(sent).not.toContain(secret);
+    expect(sent).toMatch(/\[(?:HEALTH CARD|SIN|PHONE) \d+\]/);
+  });
+
+  it.each([
+    "MSI-H tumour, MCP joints 2 and 3.",
+    "MCP 2 and 3 swollen.",
+    "Medicare card was lost.",
+    "Medicare 2 years ago.",
+    "Alberta Health Care 2024 budget.",
+    "ULI test negative.",
+    "Dose 1234-567 mg daily.",
+    "Give 5 IV 2000 mL.",
+    "BP 120/80, HR 92.",
+  ])("leaves %s alone", (text) => {
+    expect(run(text)).toBe(text);
+  });
+});
+
+describe("record numbers after the labels hospitals use", () => {
+  it.each([
+    ["MR# 123456", "123456"],
+    ["MR no. 123456", "123456"],
+    ["MR number: 123456", "123456"],
+    ["Med rec # 123456", "123456"],
+    ["Medical rec no. 123456", "123456"],
+    ["MRN is 1234567", "1234567"],
+    ["MRN was 1234567", "1234567"],
+    ["PID 123456", "123456"],
+    ["UR number 123456", "123456"],
+    ["Acct# 123456", "123456"],
+    ["Chart# 123456", "123456"],
+    ["FIN 1234567", "1234567"],
+    ["FIN# 1234567", "1234567"],
+    ["Encounter ID: 1234567", "1234567"],
+    ["CSN 123456789", "123456789"],
+    ["EMPI 123456789", "123456789"],
+    ["NHN 123456789", "123456789"],
+    ["Hosp # 123456", "123456"],
+    ["Hosp. no. 123456", "123456"],
+    ["Hospital ID: H123456", "123456"],
+    ["Chart nr 123456", "123456"],
+    ["Patient identifier 123456", "123456"],
+    ["Episode no 12345", "12345"],
+    ["Admission no. 12345", "12345"],
+    ["Admission # 12345", "12345"],
+    ["Registration number 12345", "12345"],
+    ["Reg # 12345", "12345"],
+    ["Req # 123456", "123456"],
+    ["Referral # 123456", "123456"],
+    ["Referral ID: R12345", "12345"],
+    ["Demographic no. 12345", "12345"],
+    ["Demo no 12345", "12345"],
+  ])("%s", (text, secret) => {
+    const sent = run(text);
+    expect(sent).not.toContain(secret);
+    expect(sent).toMatch(/\[(?:RECORD NUMBER|HEALTH CARD|SIN|PHONE) \d+\]/);
+  });
+
+  it.each([
+    "MR 3+ regurgitation.",
+    "MR is mild, AR trivial.",
+    "PID in the pelvis.",
+    "PID 3 weeks ago.",
+    "FIN 3 values.",
+    "UR 2 stones.",
+    "Episode 3 of 5.",
+    "Admission 2 days ago.",
+    "Admission no. 2 ward.",
+    "Registration 4 weeks.",
+    "Req 3 tests.",
+    "Reg 5 mg.",
+    "Referral 3 times.",
+    "Demographic 3 groups.",
+    "Hosp 5 days.",
+    "Chart review 2024.",
+    "Patient identifier checked twice.",
+    "Lot 12345 expires 2027.",
+    "Dose 10-300 mg, HR 92, BP 120/80.",
+    "Weight 12345 g.",
+    "Give 5 IV 2000 mL.",
+  ])("leaves %s alone", (text) => {
+    expect(run(text)).toBe(text);
+  });
+});
