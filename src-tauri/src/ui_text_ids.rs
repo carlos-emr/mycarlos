@@ -551,6 +551,7 @@ pub enum MessageId {
     InterfaceRecordDialogMicrophoneTestLowRate,
     InterfaceRecordDialogMicrophoneTestPlaying,
     InterfaceRecordDialogMicrophoneTestRecording,
+    InterfaceRecordDialogMicrophoneTestSpeakerChanged,
     InterfaceRecordDialogNotEnoughRoom,
     InterfaceRecordDialogNothingWasRecorded,
     InterfaceRecordDialogPauseRecording,
@@ -569,6 +570,7 @@ pub enum MessageId {
     InterfaceRecordDialogSavingTheVideo,
     InterfaceRecordDialogSaySomething,
     InterfaceRecordDialogSettingsNote,
+    InterfaceRecordDialogSpeaker,
     InterfaceRecordDialogStandard,
     InterfaceRecordDialogStartRecording,
     InterfaceRecordDialogStartingTheCameraAndMicrophone,
@@ -584,6 +586,7 @@ pub enum MessageId {
     InterfaceRecordDialogUnavailable,
     InterfaceRecordDialogUnnamedCamera,
     InterfaceRecordDialogUnnamedMicrophone,
+    InterfaceRecordDialogUnnamedSpeaker,
     InterfaceRecordDialogUseTheCameraAndMicrophone,
     InterfaceRecordDialogVideoKeptUnfinished,
     InterfaceRecordDialogVideoNeedsBoth,
@@ -2002,6 +2005,7 @@ impl MessageId {
         Self::InterfaceRecordDialogMicrophoneTestLowRate,
         Self::InterfaceRecordDialogMicrophoneTestPlaying,
         Self::InterfaceRecordDialogMicrophoneTestRecording,
+        Self::InterfaceRecordDialogMicrophoneTestSpeakerChanged,
         Self::InterfaceRecordDialogNotEnoughRoom,
         Self::InterfaceRecordDialogNothingWasRecorded,
         Self::InterfaceRecordDialogPauseRecording,
@@ -2020,6 +2024,7 @@ impl MessageId {
         Self::InterfaceRecordDialogSavingTheVideo,
         Self::InterfaceRecordDialogSaySomething,
         Self::InterfaceRecordDialogSettingsNote,
+        Self::InterfaceRecordDialogSpeaker,
         Self::InterfaceRecordDialogStandard,
         Self::InterfaceRecordDialogStartRecording,
         Self::InterfaceRecordDialogStartingTheCameraAndMicrophone,
@@ -2035,6 +2040,7 @@ impl MessageId {
         Self::InterfaceRecordDialogUnavailable,
         Self::InterfaceRecordDialogUnnamedCamera,
         Self::InterfaceRecordDialogUnnamedMicrophone,
+        Self::InterfaceRecordDialogUnnamedSpeaker,
         Self::InterfaceRecordDialogUseTheCameraAndMicrophone,
         Self::InterfaceRecordDialogVideoKeptUnfinished,
         Self::InterfaceRecordDialogVideoNeedsBoth,
@@ -3631,6 +3637,9 @@ impl MessageId {
             Self::InterfaceRecordDialogMicrophoneTestRecording => {
                 "interface-RecordDialog-microphoneTestRecording"
             }
+            Self::InterfaceRecordDialogMicrophoneTestSpeakerChanged => {
+                "interface-RecordDialog-microphoneTestSpeakerChanged"
+            }
             Self::InterfaceRecordDialogNotEnoughRoom => "interface-RecordDialog-notEnoughRoom",
             Self::InterfaceRecordDialogNothingWasRecorded => {
                 "interface-RecordDialog-nothingWasRecorded"
@@ -3657,6 +3666,7 @@ impl MessageId {
             Self::InterfaceRecordDialogSavingTheVideo => "interface-RecordDialog-savingTheVideo",
             Self::InterfaceRecordDialogSaySomething => "interface-RecordDialog-saySomething",
             Self::InterfaceRecordDialogSettingsNote => "interface-RecordDialog-settingsNote",
+            Self::InterfaceRecordDialogSpeaker => "interface-RecordDialog-speaker",
             Self::InterfaceRecordDialogStandard => "interface-RecordDialog-standard",
             Self::InterfaceRecordDialogStartRecording => "interface-RecordDialog-startRecording",
             Self::InterfaceRecordDialogStartingTheCameraAndMicrophone => {
@@ -3690,6 +3700,7 @@ impl MessageId {
             Self::InterfaceRecordDialogUnnamedMicrophone => {
                 "interface-RecordDialog-unnamedMicrophone"
             }
+            Self::InterfaceRecordDialogUnnamedSpeaker => "interface-RecordDialog-unnamedSpeaker",
             Self::InterfaceRecordDialogUseTheCameraAndMicrophone => {
                 "interface-RecordDialog-useTheCameraAndMicrophone"
             }
@@ -6382,6 +6393,10 @@ impl MessageId {
             "interface.RecordDialog.unnamedMicrophone" => {
                 Some(Self::InterfaceRecordDialogUnnamedMicrophone)
             }
+            "interface.RecordDialog.speaker" => Some(Self::InterfaceRecordDialogSpeaker),
+            "interface.RecordDialog.unnamedSpeaker" => {
+                Some(Self::InterfaceRecordDialogUnnamedSpeaker)
+            }
             "interface.RecordDialog.systemDefaultDevice" => {
                 Some(Self::InterfaceRecordDialogSystemDefaultDevice)
             }
@@ -6410,6 +6425,9 @@ impl MessageId {
             }
             "interface.RecordDialog.microphoneTestFailed" => {
                 Some(Self::InterfaceRecordDialogMicrophoneTestFailed)
+            }
+            "interface.RecordDialog.microphoneTestSpeakerChanged" => {
+                Some(Self::InterfaceRecordDialogMicrophoneTestSpeakerChanged)
             }
             "interface.RecordDialog.microphoneTestLowRate" => {
                 Some(Self::InterfaceRecordDialogMicrophoneTestLowRate)

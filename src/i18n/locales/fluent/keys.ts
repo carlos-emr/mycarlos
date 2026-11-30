@@ -1165,6 +1165,8 @@ export const MESSAGE_KEYS = [
   "interface.RecordDialog.microphone",
   "interface.RecordDialog.unnamedCamera",
   "interface.RecordDialog.unnamedMicrophone",
+  "interface.RecordDialog.speaker",
+  "interface.RecordDialog.unnamedSpeaker",
   "interface.RecordDialog.systemDefaultDevice",
   "interface.RecordDialog.deviceFellBack",
   "interface.RecordDialog.deviceNotSwitched",
@@ -1176,6 +1178,7 @@ export const MESSAGE_KEYS = [
   "interface.RecordDialog.microphoneTestRecording",
   "interface.RecordDialog.microphoneTestPlaying",
   "interface.RecordDialog.microphoneTestFailed",
+  "interface.RecordDialog.microphoneTestSpeakerChanged",
   "interface.RecordDialog.microphoneTestLowRate",
   "interface.RecordDialog.microphoneTestHeadphones",
   "interface.RecordDialog.standard",
@@ -2853,6 +2856,9 @@ const FLUENT_IDS_BY_KEY = {
     "interface-RecordDialog-unnamedCamera",
   "interface.RecordDialog.unnamedMicrophone":
     "interface-RecordDialog-unnamedMicrophone",
+  "interface.RecordDialog.speaker": "interface-RecordDialog-speaker",
+  "interface.RecordDialog.unnamedSpeaker":
+    "interface-RecordDialog-unnamedSpeaker",
   "interface.RecordDialog.systemDefaultDevice":
     "interface-RecordDialog-systemDefaultDevice",
   "interface.RecordDialog.deviceFellBack":
@@ -2873,6 +2879,8 @@ const FLUENT_IDS_BY_KEY = {
     "interface-RecordDialog-microphoneTestPlaying",
   "interface.RecordDialog.microphoneTestFailed":
     "interface-RecordDialog-microphoneTestFailed",
+  "interface.RecordDialog.microphoneTestSpeakerChanged":
+    "interface-RecordDialog-microphoneTestSpeakerChanged",
   "interface.RecordDialog.microphoneTestLowRate":
     "interface-RecordDialog-microphoneTestLowRate",
   "interface.RecordDialog.microphoneTestHeadphones":
@@ -4480,6 +4488,8 @@ export interface MessageArgsByKey {
   "interface.RecordDialog.microphone": undefined;
   "interface.RecordDialog.unnamedCamera": { number: FluentArgument };
   "interface.RecordDialog.unnamedMicrophone": { number: FluentArgument };
+  "interface.RecordDialog.speaker": undefined;
+  "interface.RecordDialog.unnamedSpeaker": { number: FluentArgument };
   "interface.RecordDialog.systemDefaultDevice": undefined;
   "interface.RecordDialog.deviceFellBack": undefined;
   "interface.RecordDialog.deviceNotSwitched": undefined;
@@ -4491,6 +4501,7 @@ export interface MessageArgsByKey {
   "interface.RecordDialog.microphoneTestRecording": undefined;
   "interface.RecordDialog.microphoneTestPlaying": undefined;
   "interface.RecordDialog.microphoneTestFailed": undefined;
+  "interface.RecordDialog.microphoneTestSpeakerChanged": undefined;
   "interface.RecordDialog.microphoneTestLowRate": { khz: FluentArgument };
   "interface.RecordDialog.microphoneTestHeadphones": undefined;
   "interface.RecordDialog.standard": undefined;

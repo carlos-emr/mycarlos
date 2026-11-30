@@ -56,13 +56,22 @@ function soundOnlyType(): string | undefined {
  * "playing"; `done` is told once, with whether it went well, when it is over for any reason (the
  * patient's stop counts as well). Returns `null`, having started nothing, when the device cannot
  * record sound or the stream has no live microphone.
+ *
+ * `speaker` is the output the clip is played on (the browser's output id), where the web view can
+ * route Web Audio (`AudioContext.setSinkId`); null, or a web view that cannot, plays it on the
+ * system's default. An output that is gone or refused is not an error: the clip plays on the
+ * default, and nothing is said. Only when the browser itself moves the sound to another output
+ * during the test (a pulled headset) is `on.speakerChanged` told, so the patient is not left
+ * wondering where it went.
  */
 export function startMicrophoneTest(
   stream: MediaStream,
   on: {
     phase: (phase: MicrophoneTestPhase) => void;
     done: (ok: boolean) => void;
+    speakerChanged?: () => void;
   },
+  speaker: string | null = null,
 ): MicrophoneTest | null {
   if (typeof MediaRecorder === "undefined") return null;
   const tracks = stream
@@ -169,8 +178,35 @@ export function startMicrophoneTest(
   });
 
   try {
-    // Request playback while the microphone-test click still has user activation.
-    resumed = context.resume().catch(() => finish(false));
+    // Name the output first, then request playback, both while the microphone-test click still
+    // has user activation. A refusal (the output is gone) is quiet: the default plays.
+    const route = (
+      context as AudioContext & {
+        setSinkId?: (id: string) => Promise<void>;
+      }
+    ).setSinkId;
+    let routed = speaker === null;
+    const asked =
+      speaker !== null && typeof route === "function"
+        ? route
+            .call(context, speaker)
+            .catch(() => {})
+            .then(() => {
+              // The change event of our own setSinkId may arrive just after its promise: it is
+              // ignored for a moment, so only a change the patient did not ask for is said.
+              window.setTimeout(() => {
+                routed = true;
+              }, 500);
+            })
+        : Promise.resolve();
+    // The browser moving the sound later (not our own choice just made) is the one thing said.
+    context.addEventListener("sinkchange", () => {
+      if (routed && !finished) on.speakerChanged?.();
+    });
+    resumed = Promise.all([asked, context.resume()]).then(
+      () => undefined,
+      () => finish(false),
+    );
     recorder.start();
   } catch {
     finished = true;

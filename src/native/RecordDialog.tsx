@@ -26,9 +26,12 @@ import {
   devicesInUse,
   listDevices,
   microphoneConstraints,
+  canChooseSpeaker,
   openLevelReader,
   readDeviceChoice,
+  readSpeakerChoice,
   rememberDeviceChoice,
+  rememberSpeakerChoice,
   type DeviceChoice,
   type DeviceLists,
 } from "./mediaDevices";
@@ -159,6 +162,16 @@ export function RecordDialog({
   // play leaves a note until the next one.
   const [micTest, setMicTest] = useState<MicrophoneTestPhase | null>(null);
   const [micFailed, setMicFailed] = useState(false);
+  // The speaker the test plays back on (remembered on this device) and whether the browser moved
+  // the sound to another output during the last test. The list is shown only where the web view can
+  // route the sound and more than one output is connected; the choice is used only while that
+  // output is still connected (a gone one plays on the system's default, quietly).
+  const [speaker, setSpeaker] = useState<string | null>(readSpeakerChoice);
+  const [speakerMoved, setSpeakerMoved] = useState(false);
+  const speakerInUse =
+    speaker !== null && devices.speakers.some((one) => one.id === speaker)
+      ? speaker
+      : null;
   // The rate the microphone really captures at, once a test has started: a low one (a headset in
   // call mode) is said, because a recording will sound the same.
   const [micRate, setMicRate] = useState<number | null>(null);
@@ -194,14 +207,20 @@ export function RecordDialog({
     const stream = streamRef.current;
     if (stage !== "ready" || !stream || micTestRef.current) return;
     setMicFailed(false);
-    const test = startMicrophoneTest(stream, {
-      phase: setMicTest,
-      done: (ok) => {
-        micTestRef.current = null;
-        setMicTest(null);
-        if (!ok) setMicFailed(true);
+    setSpeakerMoved(false);
+    const test = startMicrophoneTest(
+      stream,
+      {
+        phase: setMicTest,
+        done: (ok) => {
+          micTestRef.current = null;
+          setMicTest(null);
+          if (!ok) setMicFailed(true);
+        },
+        speakerChanged: () => setSpeakerMoved(true),
       },
-    });
+      canChooseSpeaker() ? speakerInUse : null,
+    );
     if (test) {
       micTestRef.current = test;
       setMicRate(test.captureRate ?? null);
@@ -1217,6 +1236,24 @@ export function RecordDialog({
                     disabled={stage !== "ready"}
                     onChange={(kind, id) => void switchDevice(kind, id)}
                   />
+                  {/* The output the test plays on. Nothing at all (no box, no explanation) where the
+                      web view cannot route sound, or there is only one output to choose. */}
+                  {typeof MediaRecorder !== "undefined" &&
+                    canChooseSpeaker() &&
+                    devices.speakers.length > 1 && (
+                      <DevicePick
+                        kind="speaker"
+                        label={translateNow("interface.RecordDialog.speaker")}
+                        unnamed="interface.RecordDialog.unnamedSpeaker"
+                        devices={devices.speakers}
+                        current={speakerInUse}
+                        disabled={stage !== "ready"}
+                        onChange={(_kind, id) => {
+                          setSpeaker(id);
+                          rememberSpeakerChoice(id);
+                        }}
+                      />
+                    )}
                   {stage === "ready" &&
                     typeof MediaRecorder !== "undefined" && (
                       <div className="record-mic-test">
@@ -1266,6 +1303,13 @@ export function RecordDialog({
                             {translateNow(
                               "interface.RecordDialog.microphoneTestLowRate",
                               { khz: Math.round(micRate / 100) / 10 },
+                            )}
+                          </p>
+                        )}
+                        {speakerMoved && (
+                          <p className="record-mic-test-note" role="note">
+                            {translateNow(
+                              "interface.RecordDialog.microphoneTestSpeakerChanged",
                             )}
                           </p>
                         )}
