@@ -111,6 +111,9 @@ describe("record numbers after the labels hospitals use", () => {
     ["PID 2019 456789", "456789"],
     ["MR# 2020 2021 123456", "123456"],
     ["PID 2018 2019 2020 123456", "123456"],
+    ["PID 2017 2018 2019 2020 123456", "123456"],
+    [`PID ${"2015 ".repeat(5)}123456`, "123456"],
+    [`MR# ${"2010 ".repeat(8)}9876543`, "9876543"],
     ["MR# 2020 123456", "123456"],
     ["FIN 1999 1234567", "1234567"],
     ["Encounter ID: 2021 0099887", "0099887"],
@@ -134,6 +137,8 @@ describe("record numbers after the labels hospitals use", () => {
 
   it.each([
     "PID 2020 2021 cases.",
+    "PID 2020 2021 3 cases.",
+    "MR# 2019 2020 2021 12 audits.",
     "Medical rec 2020 2021 review.",
     "MR# 2019 and 2020 audits.",
     "Admission no. 2022 2023 trend.",
@@ -166,5 +171,18 @@ describe("record numbers after the labels hospitals use", () => {
     "Give 5 IV 2000 mL.",
   ])("leaves %s alone", (text) => {
     expect(run(text)).toBe(text);
+  });
+
+  // The groups after a label are matched one after another with no cap: a long run of year-like
+  // groups must stay fast (it was a worry for an unbounded repeat).
+  it("stays fast on a long run of year-like groups, and removes the number at its end", () => {
+    const years = "2020 ".repeat(20000);
+    const started = performance.now();
+    const kept = run(`PID ${years}cases.`);
+    const removed = run(`PID ${years}123456`);
+    const elapsed = performance.now() - started;
+    expect(kept).toBe(`PID ${years}cases.`);
+    expect(removed).toMatch(/^PID \[RECORD NUMBER \d+\]$/);
+    expect(elapsed).toBeLessThan(5000);
   });
 });
