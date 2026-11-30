@@ -712,6 +712,38 @@ const AS_WRITTEN = `${LABEL_PART}(?:[ \\t]+(?:${PARTICLE_ANY_CASE}[ \\t]+)*${LAB
 const LABELLED_NAME = `(?:${SURNAME_FIRST}|${AS_WRITTEN})`;
 // Initials before a name: "Dr. J. Smith", "cc: Dr. A. Patel" (#80 review).
 const INITIALS = `(?:${UPPER}\\.[ \\t]*)*`;
+// A word of a name after a cue such as "Patient": in title case, not a run of capitals ("MRN"),
+// and one space between words, so that a header's column gap does not join the next field.
+const CUED_NAME_WORD = `(?!\\p{Lu}{2,}(?![\\p{L}]))${NAME_PART}`;
+// Given names that are also common words: "Pt Will return Monday", "Pt Rose to 5 cm", "Pt Grace
+// period ended". After a cue they are a name only with more of a name after them and no heading
+// word among those ("Pt Mark Complete" is a heading).
+const COMMON_WORD_GIVEN_NAMES = new Set(
+  "will rose grace mark bill hope faith joy may june april august dawn art pat summer sandy ginger penny chase hunter ray sue lance bob jack rob don".split(
+    " ",
+  ),
+);
+const CUE_HEADING_WORDS = new Set(
+  "return complete completed review reviewed follow followed discharge discharged consent declined refused transfer transferred report reported present presented request requested admit admitted seen stable agreed continue continued start started stop stopped monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december be is was has had will to of for with up".split(
+    " ",
+  ),
+);
+/** Whether the words after a cue are a person's: the first a known given name; and when that is also
+ * a common word, a name of two words or more and no heading word after it. */
+function cuedNameOk(candidate: string, skipCommonWords: boolean): boolean {
+  const words = candidate
+    .split(/[ \t]+/u)
+    .filter((word) => !/\.$/u.test(word) && !PARTICLES.has(word.toLowerCase()));
+  if (!isKnownGivenName(words[0] ?? "")) return false;
+  if (!skipCommonWords || !COMMON_WORD_GIVEN_NAMES.has(words[0].toLowerCase()))
+    return true;
+  return (
+    words.length > 1 &&
+    !words.slice(1).some((word) => CUE_HEADING_WORDS.has(word.toLowerCase()))
+  );
+}
+// An abbreviated first word of a name: "St. Pierre", "Wm. Fakewell".
+const ABBREVIATED_FIRST = `(?:(?:St|Ste|Mt|Wm|Jas|Chas|Thos|Geo|Robt)\\.[ \\t]+)?`;
 // A clinician after a title or a label: initials and a name, or surname
 // first ("Okafor, Margaret").
 const CLINICIAN_NAME = `(?:${SURNAME_FIRST}|${INITIALS}${AS_WRITTEN})`;
@@ -1742,6 +1774,16 @@ interface Rule {
   relationLabel?: true;
   /** A name with no person cue (a header line, a care verb): refused for any non-name word. */
   uncued?: true;
+  /** A name after a cue that also starts a title-case heading ("Patient Tolerated Procedure"):
+   * taken only when its first word is a known given name (`isKnownGivenName`). */
+  givenNameFirst?: true;
+  /** After "Pt" and "Patient": a given name that is also a common word is a name only with more of a
+   * name after it and no heading word (`cuedNameOk`). */
+  commonWordSkip?: true;
+  /** "Fiona and Dale": the word after "and" must be a known given name too (and no common word). */
+  andPair?: true;
+  /** Particles between the words of the name ("de la") are not checked as words of the name. */
+  particlesAllowed?: true;
   /** A header line's name: kept only as "SURNAME, Given" (see find()). */
   uncuedHeader?: true;
   /** A Han name: taken only when it reads as a known surname and a given name (`isLikelyHanName`). */
@@ -3075,10 +3117,54 @@ const RULES: Rule[] = [
   {
     kind: "name",
     pattern: new RegExp(
-      `(?<![\\p{L}])(?:(?:Mr|Mrs|Ms|Miss|Mx|Prof|Pr|Mme|Mlle|Sra|Srta|Sr|Don|Doña|Doña|Pani|Pan(?![ \\t]+Am(?:erican)?(?![\\p{L}])))\\.?|M\\.)[ \\t]+(${INITIALS}${CAPITALIZED_NAME})`,
+      `(?<![\\p{L}])(?:(?:Mr|Mrs|Ms|Miss|Mx|Prof|Pr|Rev|Reverend|Mme|Mlle|Sra|Srta|Sr|Don|Doña|Doña|Pani|Pan(?![ \\t]+Am(?:erican)?(?![\\p{L}])))\\.?|M\\.)[ \\t]+(${INITIALS}${ABBREVIATED_FIRST}${CAPITALIZED_NAME})`,
       "gu",
     ),
     group: 1,
+  },
+  // A name after a word that introduces a person in a letter or a note: "Dear Fiona Fakewell,",
+  // "Pt Fiona Fakewell", "Patient Dale McKay was seen", "a 70F named Fiona Fakewell". The same
+  // words start headings ("Patient Tolerated Procedure", "Pt Advised", "Dear Colleague"), so
+  // the first word must be a known given name and no word a clinical, heading or status word.
+  // Three words, then two (the longer wins).
+  // One word too: "Dear Fiona,", "Pt Fiona was seen", when it is a known given name and no
+  // capitalised word follows. Not after "Patient": "Patient Avery was calm." is pinned to stay
+  // (otherLanguages.test.ts, #252 review), since a header's column label starts the same way.
+  // After "Pt", "PT." and "Patient" a given name that is also a common word is a name only with
+  // more of a name after it (a note's "Pt Will return Monday" is not a name); after "Dear",
+  // "named" and "called" it is always a name ("Dear Rose,", "He was named Will.").
+  ...[3, 2, 1].flatMap((words) =>
+    [
+      {
+        cues: words > 1 ? "Pt\\.?|PT\\.?|Patient|PATIENT" : "Pt\\.?|PT\\.?",
+        weak: true,
+      },
+      { cues: "Dear|named|called", weak: false },
+    ].map(({ cues, weak }) => ({
+      kind: "name" as const,
+      pattern: new RegExp(
+        `(?<![\\p{L}])(?:${cues})[ \\t]+(${ABBREVIATED_FIRST}${CUED_NAME_WORD}${words > 1 ? `(?:[ ](?:${PARTICLE}[ ])*${CUED_NAME_WORD}){${words - 1}}` : ""})(?![\\p{L}'’-])${words === 1 ? "(?![ \\t]+\\p{Lu})" : ""}`,
+        "gu",
+      ),
+      group: 1,
+      uncued: true as const,
+      givenNameFirst: true as const,
+      commonWordSkip: weak ? (true as const) : undefined,
+      particlesAllowed: true as const,
+    })),
+  ),
+  // Two people greeted or named together: "Dear Fiona and Dale,", "Pt Fiona and Dale Fakewell" (both
+  // first words known given names).
+  {
+    kind: "name",
+    pattern: new RegExp(
+      `(?<![\\p{L}])(?:Dear|Pt\\.?|PT\\.?|named|called)[ \\t]+(${CUED_NAME_WORD}[ ]and[ ]${CUED_NAME_WORD}(?:[ ]${CUED_NAME_WORD})?)(?![\\p{L}'’-])`,
+      "gu",
+    ),
+    group: 1,
+    uncued: true,
+    givenNameFirst: true,
+    andPair: true,
   },
   {
     kind: "name",
@@ -3970,7 +4056,29 @@ function ruleFindings(text: string, options: DeidentifyOptions): Finding[] {
         trimmed = kinName(trimmed);
         if (!trimmed) continue;
       }
-      if (rule.uncued && uncuedNotName(trimmed)) continue;
+      if (
+        rule.uncued &&
+        uncuedNotName(
+          rule.particlesAllowed
+            ? trimmed
+                .split(/[ \t]+/u)
+                .filter((word) => !PARTICLES.has(word.toLowerCase()))
+                .join(" ")
+            : trimmed,
+        )
+      )
+        continue;
+      if (rule.givenNameFirst && !cuedNameOk(trimmed, !!rule.commonWordSkip))
+        continue;
+      if (rule.andPair) {
+        const second =
+          trimmed.split(/[ \t]+and[ \t]+/u)[1]?.split(/[ \t]+/u)[0] ?? "";
+        if (
+          !isKnownGivenName(second) ||
+          COMMON_WORD_GIVEN_NAMES.has(second.toLowerCase())
+        )
+          continue;
+      }
       if (rule.surnameGate && !isLikelyHanName(trimmed)) continue;
       if (rule.columnLabel) {
         const words = trimmed
