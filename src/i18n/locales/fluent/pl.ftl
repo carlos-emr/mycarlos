@@ -1261,14 +1261,6 @@ security-encryption-state = Włączone — zawsze
 
 security-encryption-title = Szyfrowanie
 
-security-erase-body = Trwale usuwa wszystkie zaszyfrowane dokumenty, profile i foldery. Tej operacji nie można cofnąć.
-
-security-erase-show = Pokaż opcje usuwania
-
-security-erase-submit = Usuń cały sejf
-
-security-erase-title = Usuń cały sejf
-
 security-lockNow = Zablokuj teraz
 
 security-oldBackups-deleteOlder = Proszę usunąć starsze kopie zapasowe: pliki, których nazwy zaczynają się od „myCarlos backup”, oraz te, których nazwy zostały zmienione, z wyjątkiem nowej kopii i jej kopii. Znajdują się tam, gdzie zostały zapisane: w folderze, na pendrivie, a na telefonie w aplikacji Pliki lub na dysku w chmurze.
@@ -1654,6 +1646,14 @@ portal-approvalPickedUp = System dokumentacji przychodni odebrał tę prośbę. 
 portal-approvalReplyInvalid = Nie udało się zweryfikować odpowiedzi portalu przychodni na temat tej prośby, więc nie została użyta. Proszę skontaktować się z przychodnią.
 
 portal-approvalStillOpen = Ta prośba o zatwierdzenie jest nadal otwarta w portalu przychodni. Proszę poczekać, aż się zakończy, przed rozpoczęciem nowej.
+
+portal-approvalStaffOpen =
+    { $count ->
+    [one] Ta prośba pozostaje otwarta jeszcze około { $count } godzinę. Personel przychodni może do tego czasu zatwierdzić to urządzenie, a myCarlos sprawdza ponownie przy każdym odblokowaniu.
+    [few] Ta prośba pozostaje otwarta jeszcze około { $count } godziny. Personel przychodni może do tego czasu zatwierdzić to urządzenie, a myCarlos sprawdza ponownie przy każdym odblokowaniu.
+    [many] Ta prośba pozostaje otwarta jeszcze około { $count } godzin. Personel przychodni może do tego czasu zatwierdzić to urządzenie, a myCarlos sprawdza ponownie przy każdym odblokowaniu.
+    *[other] Ta prośba pozostaje otwarta jeszcze około { $count } godziny. Personel przychodni może do tego czasu zatwierdzić to urządzenie, a myCarlos sprawdza ponownie przy każdym odblokowaniu.
+    }
 
 portal-approvalTimeLeft =
     { $count ->
@@ -2732,6 +2732,31 @@ restore-leftOut = Ta kopia zapasowa została wykonana bez filmów. Jej przywróc
 security-backup-sizeCalculating = Obliczanie rozmiaru kopii zapasowej…
 interface-hidden-videoLeftOut = Film pominięty w kopii zapasowej
 
+backupReminder-label = Przypomnienie o kopii zapasowej
+
+backupReminder-never = Nie zrobiono jeszcze kopii zapasowej myCarlos tego sejfu.
+
+backupReminder-old = Ostatnia kopia zapasowa myCarlos pochodzi z dnia { $date }.
+
+backupReminder-many = { $count ->
+        [one] Od ostatniej kopii zapasowej myCarlos dodano { $count } dokument.
+        [few] Od ostatniej kopii zapasowej myCarlos dodano { $count } dokumenty.
+       *[other] Od ostatniej kopii zapasowej myCarlos dodano { $count } dokumentów.
+    }
+
+backupReminder-partial = Ostatnia kopia zapasowa myCarlos pominęła Twoje filmy, więc nie zawiera wszystkiego.
+
+backupReminder-ios = Na iPhonie lub iPadzie Twój sejf nie jest częścią iCloud ani kopii zapasowych samego urządzenia. Jeśli zgubisz lub wymienisz to urządzenie bez kopii zapasowej myCarlos, stracisz sejf.
+
+backupReminder-android = Na telefonie lub tablecie z Androidem Twój sejf nie jest częścią kopii zapasowych samego urządzenia. Jeśli zgubisz lub wymienisz to urządzenie bez kopii zapasowej myCarlos, stracisz sejf.
+
+backupReminder-computer = Twój sejf jest przechowywany tylko na tym komputerze. Jeśli ten komputer zostanie zgubiony, wymieniony lub zresetowany bez kopii zapasowej myCarlos, a Twoje własne kopie zapasowe komputera nie obejmują folderu myCarlos, stracisz sejf.
+
+backupReminder-make = Zrób zaszyfrowaną kopię zapasową
+
+backupReminder-notNow = Nie teraz
+
+backupReminder-postponed = Przypomnimy o tym za { $days } dni.
 handover-section-title = Przekazanie dokumentów osoby
 
 handover-section-body = Skopiuj dokumenty jednej osoby do pliku dla innego urządzenia, na przykład aby dać dziecku jego własne dokumenty. Plik ma własny klucz i nie zmienia Twojego sejfu. Możesz też dodać osobę z pliku, który ktoś Ci przekazał.

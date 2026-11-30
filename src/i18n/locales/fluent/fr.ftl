@@ -1233,14 +1233,6 @@ security-encryption-state = Activé — toujours
 
 security-encryption-title = Chiffrement
 
-security-erase-body = Supprime définitivement tous les documents, profils et dossiers chiffrés. Cette action est irréversible.
-
-security-erase-show = Afficher les commandes d’effacement
-
-security-erase-submit = Effacer tout le coffre-fort
-
-security-erase-title = Effacer tout le coffre-fort
-
 security-lockNow = Verrouiller maintenant
 
 security-oldBackups-deleteOlder = Supprimez les anciennes sauvegardes : les fichiers dont le nom commence par « myCarlos backup », et celles que vous avez renommées, sauf la nouvelle et ses copies. Elles se trouvent là où vous les avez enregistrées : un dossier, une clé USB ou, sur un téléphone, l’application Fichiers ou un espace de stockage en nuage.
@@ -1620,6 +1612,13 @@ portal-approvalPickedUp = Le système de dossiers de votre clinique a pris en ch
 portal-approvalReplyInvalid = La réponse du portail de la clinique au sujet de cette demande n’a pas pu être vérifiée. Elle n’a donc pas été utilisée. Communiquez avec votre clinique.
 
 portal-approvalStillOpen = Cette demande d’approbation est toujours ouverte sur le portail de la clinique. Attendez qu’elle prenne fin avant d’en créer une nouvelle.
+
+portal-approvalStaffOpen =
+    { $count ->
+    [one] Cette demande reste ouverte encore environ { $count } heure. Le personnel de la clinique peut approuver cet appareil d’ici là, et myCarlos vérifie de nouveau à chaque déverrouillage.
+    [many] Cette demande reste ouverte encore environ { $count } d’heures. Le personnel de la clinique peut approuver cet appareil d’ici là, et myCarlos vérifie de nouveau à chaque déverrouillage.
+    *[other] Cette demande reste ouverte encore environ { $count } heures. Le personnel de la clinique peut approuver cet appareil d’ici là, et myCarlos vérifie de nouveau à chaque déverrouillage.
+    }
 
 portal-approvalTimeLeft =
     { $count ->
@@ -2652,6 +2651,30 @@ restore-leftOut = Cette sauvegarde a été faite sans les vidéos. La restaurer 
 security-backup-sizeCalculating = Calcul de la taille de la sauvegarde…
 interface-hidden-videoLeftOut = Vidéo laissée de côté dans la sauvegarde
 
+backupReminder-label = Rappel de sauvegarde
+
+backupReminder-never = Vous n’avez pas encore fait de sauvegarde myCarlos de ce coffre.
+
+backupReminder-old = Votre dernière sauvegarde myCarlos date du { $date }.
+
+backupReminder-many = { $count ->
+        [one] { $count } document a été ajouté depuis votre dernière sauvegarde myCarlos.
+       *[other] { $count } documents ont été ajoutés depuis votre dernière sauvegarde myCarlos.
+    }
+
+backupReminder-partial = Votre dernière sauvegarde myCarlos a laissé de côté vos vidéos : elle ne contient donc pas tout.
+
+backupReminder-ios = Sur un iPhone ou un iPad, votre coffre ne fait partie ni d’iCloud ni des sauvegardes de l’appareil lui-même. Si vous perdez ou remplacez cet appareil sans sauvegarde myCarlos, vous perdez votre coffre.
+
+backupReminder-android = Sur un téléphone ou une tablette Android, votre coffre ne fait pas partie des sauvegardes de l’appareil lui-même. Si vous perdez ou remplacez cet appareil sans sauvegarde myCarlos, vous perdez votre coffre.
+
+backupReminder-computer = Votre coffre n’est conservé que sur cet ordinateur. Si cet ordinateur est perdu, remplacé ou réinitialisé sans sauvegarde myCarlos, et que vos propres sauvegardes d’ordinateur n’incluent pas le dossier de myCarlos, vous perdez votre coffre.
+
+backupReminder-make = Faire une sauvegarde chiffrée
+
+backupReminder-notNow = Pas maintenant
+
+backupReminder-postponed = Nous vous le rappellerons dans { $days } jours.
 handover-section-title = Transmettre les dossiers d'une personne
 
 handover-section-body = Copiez les documents d'une personne dans un fichier pour un autre appareil, par exemple pour donner à un enfant ses propres dossiers. Le fichier a sa propre clé et ne modifie pas votre coffre. Vous pouvez aussi ajouter une personne à partir d'un fichier que quelqu'un vous a remis.
