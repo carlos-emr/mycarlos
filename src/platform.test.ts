@@ -81,16 +81,26 @@ describe("the browser preview's platform bridge", () => {
     await expect(pending).resolves.toBeNull();
   });
 
-  it("answers only the first event: a later change cannot replace a cancel", async () => {
+  it("reads the chosen file once: a second change event on the same input is not listened to", async () => {
     const captured = captureInput();
     const pending = createPlatformBridge().selectPdf();
-    captured.input!.dispatchEvent(new Event("cancel"));
-    chooseFiles(captured.input!, [
-      new File([new Uint8Array(1)], "FAKE_late.pdf", {
-        type: "application/pdf",
-      }),
-    ]);
+    const item = vi.fn(
+      () =>
+        new File([new Uint8Array(1)], "FAKE_first.pdf", {
+          type: "application/pdf",
+        }),
+    );
+    Object.defineProperty(captured.input!, "files", {
+      configurable: true,
+      value: { item, length: 1 },
+    });
     captured.input!.dispatchEvent(new Event("change"));
-    await expect(pending).resolves.toBeNull();
+    captured.input!.dispatchEvent(new Event("change"));
+    await expect(pending).resolves.toEqual({
+      name: "FAKE_first.pdf",
+      sizeBytes: 1,
+    });
+    // The listener is `once`: it read the file list one time, not once per event.
+    expect(item).toHaveBeenCalledTimes(1);
   });
 });
