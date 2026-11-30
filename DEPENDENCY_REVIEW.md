@@ -439,9 +439,12 @@ copy in the lock). Licences are unchanged (BSD-3-Clause for the dalek crates, MI
 
 The lock also gains `aead` 0.6.1, `chacha20poly1305` 0.11.0, `hkdf` 0.13.0, `poly1305` 0.9.1 and
 `universal-hash` 0.6.1 (the RustCrypto 0.11 generation that `hpke` 0.14 uses), and updates `ed25519`
-3.0.0 and `fiat-crypto` 0.3.0. It drops `aes`, `aes-gcm`, `ctr`, `ghash`, `polyval`, `pkcs8` 0.10.2
-and `signature` 2.2.0, so the AES-GCM stack that `hpke` 0.13 carried even though only
-ChaCha20-Poly1305 is used is gone. The application's own `chacha20poly1305` 0.10, `hkdf` 0.12 and
+3.0.0 and `fiat-crypto` 0.3.0. It drops `aes` 0.8.4, `aes-gcm`, `ctr`, `ghash`, `polyval`,
+`pkcs8` 0.10.2 and `signature` 2.2.0 entirely as versions; `aes` 0.9.3 (used by `lopdf`),
+`pkcs8` 0.11.0 and `signature` 3.0.0 were already locked and stay. So the AES-GCM stack that
+`hpke` 0.13 carried even though only ChaCha20-Poly1305 is used is gone. `hpke` is pinned at 0.14.0,
+the release whose source and tests were read and compiled against here; 0.14.1 (5 September 2026)
+only improves zeroization in the KEMs and is a candidate follow-up bump, not a known requirement. The application's own `chacha20poly1305` 0.10, `hkdf` 0.12 and
 `rand` 0.8 stay; the dalek crates and `hpke` now use `rand_core` 0.10 beside the 0.6 line, so the
 two RNG generations coexist.
 
