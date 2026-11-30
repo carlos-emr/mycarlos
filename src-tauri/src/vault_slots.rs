@@ -109,7 +109,9 @@ impl VaultSlots {
     /// registry file it is the Main slot alone and nothing is written. The screen starts on the
     /// registry's default slot.
     pub(crate) fn open(data_dir: PathBuf, app_id: String) -> VaultSlots {
-        let (registry, problem) = match Registry::load(&data_dir) {
+        // An older registry is healed to the rule that names are unique, and written back once,
+        // here, so no later read repeats the work (`Registry::load_and_persist`).
+        let (registry, problem) = match Registry::load_and_persist(&data_dir) {
             Ok(Some(registry)) => (Some(registry), None),
             Ok(None) => (None, None),
             Err(error) => (None, Some(error)),
@@ -385,7 +387,7 @@ impl VaultSlots {
     /// Nothing is written unless the screen's vault is at rest (an add opens a vault and moves the
     /// screen: it would otherwise leave two open), and one add or unlock by name runs at a time per
     /// device, so an add cannot overlap a guess. An add is not a guess and is not counted (the
-    /// command refuses it while a wait is running). A name already shared by four vaults is
+    /// command refuses it while a wait is running). A name another vault already holds is
     /// `AlreadyExists`, a name that cannot be a name is `Invalid`, and a registry that cannot be read
     /// or written is `Storage`; the typed name is hashed (never stored) by the registry.
     pub(crate) fn add_vault(
@@ -558,7 +560,7 @@ impl VaultSlots {
     /// new one as `vaults.v1.damaged-<seconds>-<id>`), then a registry with Main as the default and
     /// these vaults is written, the in-memory registry is read again and each vault gets its store.
     /// Every slot must be a folder a search opened (and could list), once; a name that cannot be one, or
-    /// that four vaults already have, refuses the whole call with the registry as it was. It
+    /// that another vault already has, refuses the whole call with the registry as it was. It
     /// opens nothing: the owner unlocks a recovered vault by its name like any other.
     pub(crate) fn register_found(&self, named: &[(SlotId, String)]) -> Result<(), VaultError> {
         let Some(_attempt) = self.begin_named_attempt() else {
@@ -1161,6 +1163,60 @@ mod tests {
     }
 
     #[test]
+    fn given_an_older_registry_with_a_shared_name_when_opened_then_it_is_healed_on_disk_and_the_vault_taken_out_is_found_named_and_unlocked(
+    ) {
+        use crate::vault_registry::Registry as R;
+        let temp = tempfile::tempdir().unwrap();
+        let mut older = Registry::with_main(HashCost::TEST).unwrap();
+        let first = older.add_extra("Sam").unwrap();
+        // What an earlier version allowed: a second vault with the same name.
+        let twin = older.push_named_without_checking("Sam");
+        older.save(temp.path()).unwrap();
+        for (slot, passphrase) in [(first, PASSWORD), (twin, OTHER_PASSWORD)] {
+            let store = VaultSlots::new_store(temp.path(), "FAKE.app", slot);
+            store.create(passphrase, "FAKE Person", 1).unwrap();
+            store.lock();
+        }
+        let before = fs::read(temp.path().join("vaults.v1")).unwrap();
+        assert_eq!(R::from_bytes(&before).unwrap().len(), 3);
+
+        let slots = slots_in(temp.path());
+        // Healed and written back once: the oldest keeps "Sam", the twin is out of the registry, Main
+        // is named; the file on disk says so, and nothing of the twin's folder was touched.
+        assert_eq!(slots.slots(), vec![SlotId::Main, first]);
+        let after = fs::read(temp.path().join("vaults.v1")).unwrap();
+        assert_ne!(after, before);
+        assert_eq!(R::from_bytes(&after).unwrap().len(), 2);
+        assert!(slot_store_root(temp.path(), twin).exists());
+
+        // The oldest's own passphrase opens it by the shared name, as in any unique-name registry.
+        let opened = slots.unlock_named("SAM", PASSWORD, || {}).unwrap();
+        assert!(Arc::ptr_eq(&opened, slots.store_of(first).unwrap()));
+        opened.lock();
+        // The twin cannot be reached by that name.
+        assert!(matches!(
+            slots.unlock_named("sam", OTHER_PASSWORD, || {}),
+            Err(VaultError::WrongPassphrase)
+        ));
+
+        // The owner's "Find my other vaults" finds it by its passphrase, names it under a free name
+        // (the shared one is taken), and then it unlocks by that name.
+        let (result, _) = find(&slots, OTHER_PASSWORD);
+        assert_eq!(result.unwrap().found, vec![twin]);
+        assert!(matches!(
+            slots.register_found(&[(twin, "Sam".into())]),
+            Err(VaultError::AlreadyExists)
+        ));
+        slots
+            .register_found(&[(twin, "Sam at the farm".into())])
+            .unwrap();
+        let opened = slots
+            .unlock_named("sam at the FARM", OTHER_PASSWORD, || {})
+            .unwrap();
+        assert!(Arc::ptr_eq(&opened, slots.store_of(twin).unwrap()));
+    }
+
+    #[test]
     fn given_a_named_attempt_in_flight_when_another_comes_then_it_is_busy_whatever_the_name() {
         let temp = tempfile::tempdir().unwrap();
         let (second, _third) = three_vault_device(temp.path());
@@ -1755,7 +1811,7 @@ mod tests {
     }
 
     #[test]
-    fn given_a_name_four_vaults_have_or_a_slot_not_found_when_named_then_nothing_is_written() {
+    fn given_a_name_that_cannot_be_one_or_a_slot_not_found_when_named_then_nothing_is_written() {
         let temp = tempfile::tempdir().unwrap();
         let (first, second) = device_that_lost_its_registry(temp.path());
         let slots = slots_in(temp.path());

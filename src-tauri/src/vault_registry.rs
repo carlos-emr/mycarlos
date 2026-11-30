@@ -28,8 +28,9 @@
 //!   decoy when the name is unknown, so an unknown name and a wrong passphrase take the same time and
 //!   give the same answer. The first vault is named [`MAIN_NAME`] (the default the screen pre-fills).
 //!   A registry that holds duplicates (a development one, from the days of up to four vaults per
-//!   name) is healed when it is read ([`Registry::heal`]): the oldest keeps the name, the others
-//!   lose it and are never deleted.
+//!   name) is healed when it is read ([`Registry::heal`]): the oldest keeps the name, and the others
+//!   are taken out of the registry. Their folders are never touched, so "Find my other vaults" finds
+//!   each by its passphrase and lists it again under a free name ([`Registry::add_recovered`]).
 //! - **Damaged and unsupported.** A file that is not exactly what this version writes, or whose
 //!   payload is not consistent, is `Damaged`: it is never read as an empty registry, never repaired by
 //!   guessing and never overwritten. A file with a NEWER file version or name-normalisation number than
@@ -335,11 +336,13 @@ impl Registry {
     /// Brings a registry that an earlier version wrote to the rule that names are unique, and says
     /// whether it changed anything. The vault a device has today gets [`MAIN_NAME`] when it has no
     /// name (it takes the name before any other vault, so an extra vault that was called "main" gives
-    /// it up), and when several vaults share a name the oldest keeps it and the others lose theirs.
-    /// A vault that lost its name is never deleted: it stays in the registry, reached through the
-    /// search for unlisted vaults, which names it again under this rule. Costs one name hash when
-    /// `Main` has no name, none otherwise. Nothing is written here: the next write of the registry
-    /// carries the change.
+    /// it up), and when several vaults share a name the oldest keeps it and **the others are taken
+    /// out of the registry**. Nothing of such a vault is deleted: its folder stays exactly as it was,
+    /// so the owner's "Find my other vaults" finds it by its passphrase and names it again under this
+    /// rule (a vault the registry still listed, with no name, could not be found or named: it is
+    /// listed, so the search skips it, and it has no name to type). When the one taken out was the
+    /// default, the oldest vault left is. Costs one name hash when `Main` has no name, none
+    /// otherwise. Nothing is written here: see [`Registry::load_and_persist`].
     pub(crate) fn heal(&mut self) -> bool {
         let mut changed = false;
         if let Some(main) = self
@@ -355,18 +358,49 @@ impl Registry {
         let mut order: Vec<usize> = (0..self.entries.len()).collect();
         order.sort_by_key(|&index| self.entries[index].slot != SlotId::Main);
         let mut kept: Vec<[u8; NAME_HASH_BYTES]> = Vec::new();
+        let mut shared: Vec<usize> = Vec::new();
         for index in order {
             let Some(hash) = self.entries[index].name_hash else {
                 continue;
             };
             if kept.iter().any(|seen| constant_time_eq(seen, &hash)) {
-                self.entries[index].name_hash = None;
-                changed = true;
+                shared.push(index);
             } else {
                 kept.push(hash);
             }
         }
+        shared.sort_unstable_by(|a, b| b.cmp(a));
+        let mut lost_default = false;
+        for index in shared {
+            lost_default |= self.entries.remove(index).default;
+            changed = true;
+        }
+        if lost_default {
+            if let Some(oldest) = self.entries.first_mut() {
+                oldest.default = true;
+            }
+        }
         changed
+    }
+
+    /// The registry of a device like [`Registry::load`], and when reading it had to heal it
+    /// ([`Registry::heal`]) the healed registry is written back at once, under the device lock, so
+    /// the work (one name hash for an unnamed `Main`) is done once and not at every read. A failed
+    /// write leaves the file as it was and the healed registry in memory; the next read heals again.
+    pub(crate) fn load_and_persist(data_dir: &Path) -> Result<Option<Registry>, RegistryError> {
+        let Some(mut registry) = Registry::read_file(data_dir)? else {
+            return Ok(None);
+        };
+        if !registry.heal() {
+            return Ok(Some(registry));
+        }
+        // Under the lock the file is read and healed again (another window may have written it),
+        // and written back by `update` itself.
+        let persisted = Registry::update(data_dir, || Ok(registry.clone()), |_| Ok(()));
+        match persisted {
+            Ok(()) => Registry::load(data_dir),
+            Err(_) => Ok(Some(registry)),
+        }
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -423,6 +457,20 @@ impl Registry {
             name_hash: Some(hash),
         });
         Ok(slot)
+    }
+
+    /// An entry with `name`, added with no check that the name is free, as a registry an earlier
+    /// version wrote can hold: for tests that heal one.
+    #[cfg(test)]
+    pub(crate) fn push_named_without_checking(&mut self, name: &str) -> SlotId {
+        let slot = SlotId::Extra(Uuid::new_v4());
+        let hash = self.hash_name(&normalise_name(name));
+        self.entries.push(Entry {
+            slot,
+            default: self.entries.is_empty(),
+            name_hash: Some(hash),
+        });
+        slot
     }
 
     /// Lists a vault that already exists on disk under `slot` (its folder was found, and opened by
@@ -1663,17 +1711,82 @@ mod tests {
         assert!(healed.heal());
         assert_eq!(healed.slots_named("main"), vec![SlotId::Main]);
         assert_eq!(healed.slots_named("SAM"), vec![sam]);
-        // The others are not deleted: still listed, with no name, and no longer reached by it.
+        // The others are taken out of the registry (their folders are not touched: the search for
+        // unlisted vaults finds them), so each can be listed again under a name of its own.
         for slot in twins.iter().chain([&main_twin]) {
-            assert!(healed.contains(*slot));
+            assert!(!healed.contains(*slot));
         }
-        assert_eq!(healed.len(), old.len());
+        assert_eq!(healed.slots(), vec![SlotId::Main, sam]);
         assert_eq!(healed.default_slot(), old.default_slot());
         // Healing twice changes nothing more, and a healed registry round-trips.
         assert!(!healed.heal());
         assert_eq!(Registry::from_bytes(&healed.to_bytes()).unwrap(), healed);
-        // A named vault that lost its name is named again under the rule.
-        assert_eq!(healed.set_name(twins[0], Some("Sam two")), Ok(()));
+        // A vault the search found is named again under the rule, and by a free name only.
+        assert_eq!(
+            healed.add_recovered(twins[0], "Sam"),
+            Err(RegistryError::NameTaken)
+        );
+        assert_eq!(healed.add_recovered(twins[0], "Sam two"), Ok(()));
+        assert_eq!(healed.slots_named("sam TWO"), vec![twins[0]]);
+    }
+
+    #[test]
+    fn given_an_older_registry_whose_default_shares_a_name_when_healed_then_the_oldest_vault_left_is_the_default(
+    ) {
+        let mut old = registry();
+        let first = old.add_extra("Sam").unwrap();
+        let hash = old.entries[1].name_hash;
+        let twin = SlotId::Extra(Uuid::new_v4());
+        old.entries.push(Entry {
+            slot: twin,
+            default: false,
+            name_hash: hash,
+        });
+        old.set_default(twin).unwrap();
+        let mut healed = Registry::from_bytes(&old.to_bytes()).unwrap();
+        assert!(healed.heal());
+        assert!(!healed.contains(twin));
+        // Exactly one default is left, as the file format requires.
+        assert_eq!(
+            healed.entries.iter().filter(|entry| entry.default).count(),
+            1
+        );
+        assert_eq!(healed.default_slot(), Some(SlotId::Main));
+        assert_eq!(healed.slots(), vec![SlotId::Main, first]);
+        assert_eq!(Registry::from_bytes(&healed.to_bytes()).unwrap(), healed);
+    }
+
+    #[test]
+    fn given_an_older_file_when_loaded_and_persisted_then_the_healed_registry_is_on_disk_and_read_again_unchanged(
+    ) {
+        let temp = tempfile::tempdir().unwrap();
+        let mut old = registry();
+        old.set_name(SlotId::Main, None).unwrap();
+        old.add_extra("Sam").unwrap();
+        let hash = old.entries[1].name_hash;
+        old.entries.push(Entry {
+            slot: SlotId::Extra(Uuid::new_v4()),
+            default: false,
+            name_hash: hash,
+        });
+        old.save(temp.path()).unwrap();
+        let on_disk = Registry::read_file(temp.path()).unwrap().unwrap();
+        assert_eq!(on_disk.len(), 3);
+        let loaded = Registry::load_and_persist(temp.path()).unwrap().unwrap();
+        assert_eq!(loaded.len(), 2);
+        // The file itself was rewritten: reading it raw, with no healing, gives the healed registry.
+        let raw = Registry::read_file(temp.path()).unwrap().unwrap();
+        assert_eq!(raw.len(), 2);
+        assert_eq!(raw.slots_named("Main"), vec![SlotId::Main]);
+        // A second read has nothing to heal, so makes no name hash.
+        let hashes = NAME_HASHES.with(|count| count.get());
+        let again = Registry::load_and_persist(temp.path()).unwrap().unwrap();
+        assert_eq!(again, raw);
+        assert_eq!(NAME_HASHES.with(|count| count.get()), hashes);
+        // No file is no registry, and nothing is written.
+        let empty = tempfile::tempdir().unwrap();
+        assert_eq!(Registry::load_and_persist(empty.path()), Ok(None));
+        assert!(!empty.path().join(FILE_NAME).exists());
     }
 
     #[test]
