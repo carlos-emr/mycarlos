@@ -4987,7 +4987,10 @@ function build(
         ),
       ]
         .sort()
-        .join(" ");
+        .join(" ")
+        // The apostrophes as they were written: the fold reads ’ as ', but a paste-back puts each
+        // placeholder back as the words that stood there, so "O'Brien" and "O’Brien" are two forms.
+        .concat("|", original.match(/['’‘ʼ]/gu)?.join("") ?? "");
       const forms = formsOf.get(finding.person) ?? new Map<string, number>();
       formsOf.set(finding.person, forms);
       let index = forms.get(form);
