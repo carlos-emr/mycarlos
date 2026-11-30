@@ -2071,6 +2071,19 @@ export function VaultLibrary({
         }),
         documents: documentCount,
       });
+  // The page behind a dialog (the title bar, the section tabs and the body) is inert while any of
+  // these is open: one list for the three, so that a new dialog is added once.
+  const behindDialog = Boolean(
+    activeRecord ||
+      renameTarget ||
+      cameraOpen ||
+      videoUiOpen ||
+      profileDialogOpen ||
+      clinicDialogOpen ||
+      folderToHide ||
+      confirmHideDamaged ||
+      recoverySetup,
+  );
   const searchLabel = inShared
     ? translateNow("interface.VaultLibrary.searchSharedWithMe")
     : currentFolder
@@ -2112,17 +2125,7 @@ export function VaultLibrary({
           <header
             className="titlebar"
             aria-hidden={renaming || undefined}
-            inert={Boolean(
-              activeRecord ||
-                renameTarget ||
-                cameraOpen ||
-                videoUiOpen ||
-                profileDialogOpen ||
-                clinicDialogOpen ||
-                folderToHide ||
-                confirmHideDamaged ||
-                recoverySetup,
-            )}
+            inert={behindDialog}
           >
             <span className="window-title">myCarlos</span>
             {/* The pill shows the vault's state, then the button. The button
@@ -2155,17 +2158,7 @@ export function VaultLibrary({
             className="mobile-section-picker native-section-tabs"
             aria-label={translateNow("interface.VaultLibrary.section")}
             aria-hidden={renaming || undefined}
-            inert={Boolean(
-              activeRecord ||
-                renameTarget ||
-                cameraOpen ||
-                videoUiOpen ||
-                profileDialogOpen ||
-                clinicDialogOpen ||
-                folderToHide ||
-                confirmHideDamaged ||
-                recoverySetup,
-            )}
+            inert={behindDialog}
           >
             {(computer ? [...PHONE_TABS, AI_TAB] : PHONE_TABS).map(
               ([value, label]) => (
@@ -2206,17 +2199,7 @@ export function VaultLibrary({
           <div
             className="app-body"
             aria-hidden={renaming || undefined}
-            inert={Boolean(
-              activeRecord ||
-                renameTarget ||
-                cameraOpen ||
-                videoUiOpen ||
-                profileDialogOpen ||
-                clinicDialogOpen ||
-                folderToHide ||
-                confirmHideDamaged ||
-                recoverySetup,
-            )}
+            inert={behindDialog}
           >
             <LibrarySidebar
               profileName={

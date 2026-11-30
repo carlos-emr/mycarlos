@@ -4,9 +4,12 @@ import { translate } from "./support/fluent";
 import {
   FAKE_IDS,
   fakeCalls,
+  fakeSnapshot,
   fakeUuid,
   fakeVaultWith,
   myRecords,
+  refusal,
+  scriptFake,
 } from "./support/vaultFake";
 
 const en = (
@@ -151,6 +154,38 @@ test("hides a folder with its contents and restores it from Security at 320px", 
     expect(await fakeCalls(page, command)).toEqual([
       { request: { folderId: FAKE_IDS.folder } },
     ]);
+  await expectOnlyFakedCommands(page);
+});
+
+test("a refused hide says why and leaves the folder, its documents and the library as they were", async ({
+  page,
+}) => {
+  await fakeVaultWith(page, { start: "unlocked" });
+  await page.goto("/");
+  await expect(myRecords(page)).toBeVisible();
+  await folder(page, RESULTS).click();
+  const heading = page.getByRole("heading", { level: 1, name: RESULTS });
+  await expect(heading).toBeVisible();
+  const before = await fakeSnapshot(page);
+  await scriptFake(page, "vault_hide_folder", {
+    reject: refusal("storage", "native.error.35"),
+  });
+  await hideOpenFolder(page);
+
+  await expect(
+    page.getByText(en("native.error.35"), { exact: true }),
+  ).toBeVisible();
+  // Still in the folder, with its document, and the dialog is gone.
+  await expect(heading).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: BLOODWORK, exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(hideFolder(page)).toBeEnabled();
+  expect(await fakeCalls(page, "vault_hide_folder")).toEqual([
+    { request: { folderId: FAKE_IDS.folder } },
+  ]);
+  expect((await fakeSnapshot(page)).records).toEqual(before.records);
   await expectOnlyFakedCommands(page);
 });
 
