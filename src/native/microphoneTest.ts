@@ -12,6 +12,9 @@
 /** About three seconds of sound is enough to hear the microphone and short enough to repeat. */
 export const MICROPHONE_TEST_MS = 3000;
 
+/** How long the clip waits, once decoded, for the output the click asked for to start. */
+export const MICROPHONE_RESUME_WAIT_MS = 1000;
+
 /**
  * The clip is encoded at a high bitrate, so that what comes back is the microphone and not the
  * encoder: 192 kbps Opus (Opus always runs at 48 kHz) is transparent for a voice, far above the
@@ -79,6 +82,8 @@ export function startMicrophoneTest(
   let finished = false;
   let timer: number | undefined;
   let source: AudioBufferSourceNode | undefined;
+  // The request to start the output, asked at the click. It never rejects: a refusal ends the test.
+  let resumed: Promise<void> = Promise.resolve();
   const drop = () => {
     window.clearTimeout(timer);
     pieces.length = 0;
@@ -130,7 +135,17 @@ export function startMicrophoneTest(
       if (finished) return;
       const decoded = await context.decodeAudioData(bytes);
       if (finished) return;
-      // A device can leave resume() pending when it denies playback.
+      // resume() was asked at the click and may still be settling when the decode ends: wait for
+      // it, but only briefly, because a device that denies playback can leave it pending for ever.
+      let waiting: number | undefined;
+      await Promise.race([
+        resumed,
+        new Promise<void>((done) => {
+          waiting = window.setTimeout(done, MICROPHONE_RESUME_WAIT_MS);
+        }),
+      ]);
+      window.clearTimeout(waiting);
+      if (finished) return;
       if (context.state !== "running") {
         finish(false);
         return;
@@ -149,7 +164,7 @@ export function startMicrophoneTest(
 
   try {
     // Request playback while the microphone-test click still has user activation.
-    void context.resume().catch(() => finish(false));
+    resumed = context.resume().catch(() => finish(false));
     recorder.start();
   } catch {
     finished = true;

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  MICROPHONE_RESUME_WAIT_MS,
   MICROPHONE_TEST_BITS_PER_SECOND,
   MICROPHONE_TEST_MS,
   startMicrophoneTest,
@@ -229,6 +230,20 @@ describe("the microphone test", () => {
     expect(events.phases).toEqual(["recording"]);
   });
 
+  // The clip's bytes arrive at once, so only microtasks and the fake clock move the test along:
+  // `vi.waitFor` advances fake time on its own, which would spend the wait for the output.
+  const flush = async () => {
+    for (let turn = 0; turn < 30; turn++) await Promise.resolve();
+  };
+  const decodeWithoutWaiting = async (recorder: FakeRecorder) => {
+    vi.spyOn(Blob.prototype, "arrayBuffer").mockResolvedValue(
+      new ArrayBuffer(4),
+    );
+    recorder.give("heard");
+    recorder.stop();
+    await flush();
+  };
+
   it("ends a captured test if the device leaves playback suspended", async () => {
     vi.stubGlobal(
       "AudioContext",
@@ -238,10 +253,63 @@ describe("the microphone test", () => {
       },
     );
     const { recorder } = begin();
-    recorder.give("heard");
-    recorder.stop();
-    await vi.waitFor(() => expect(events.done).toEqual([false]));
+    await decodeWithoutWaiting(recorder);
+    vi.advanceTimersByTime(MICROPHONE_RESUME_WAIT_MS);
+    await flush();
+    expect(events.done).toEqual([false]);
     expect(context.createBufferSource).not.toHaveBeenCalled();
+    expect(context.close).toHaveBeenCalledOnce();
+  });
+
+  it("waits for the output to start when it settles after the clip is decoded", async () => {
+    let allow!: () => void;
+    vi.stubGlobal(
+      "AudioContext",
+      class extends FakeContext {
+        state = "suspended";
+        resume = vi.fn(
+          () =>
+            new Promise<void>((resolve) => {
+              allow = () => {
+                this.state = "running";
+                resolve();
+              };
+            }),
+        );
+      },
+    );
+    const { recorder } = begin();
+    await decodeWithoutWaiting(recorder);
+    // Decoded, and the output is still starting: not judged yet.
+    expect(context.decodeAudioData).toHaveBeenCalledOnce();
+    expect(events.done).toEqual([]);
+    expect(events.phases).toEqual(["recording"]);
+    expect(context.close).not.toHaveBeenCalled();
+    allow();
+    await flush();
+    expect(playback.start).toHaveBeenCalledOnce();
+    expect(events.phases).toEqual(["recording", "playing"]);
+    playback.onended!();
+    expect(events.done).toEqual([true]);
+  });
+
+  it("gives a pending output only a short wait before it ends the test", async () => {
+    vi.stubGlobal(
+      "AudioContext",
+      class extends FakeContext {
+        state = "suspended";
+        resume = vi.fn(() => new Promise<void>(() => {}));
+      },
+    );
+    const { recorder } = begin();
+    await decodeWithoutWaiting(recorder);
+    vi.advanceTimersByTime(MICROPHONE_RESUME_WAIT_MS - 1);
+    await flush();
+    expect(events.done).toEqual([]);
+    vi.advanceTimersByTime(1);
+    await flush();
+    expect(events.done).toEqual([false]);
+    expect(playback.start).not.toHaveBeenCalled();
     expect(context.close).toHaveBeenCalledOnce();
   });
 
