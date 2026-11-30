@@ -624,7 +624,7 @@ native-backup-noteUntouched = 您选择的保存位置可能留下空文件（0 
 
 native-cancel = 取消
 native-cloud-send-title = 要发送给 { $provider } 吗？
-native-cloud-send-body = 要用您自己的密钥“{ $key }”和模型 { $model }，把“{ $document }”的文本发送给 { $provider }（{ $host }）吗？只发送预览中显示的文本，约 { $characters } 个字符，约 { $tokens } 个词元，费用约 { $cost }。{ $provider } 会按其对您账户的规则决定保留文本多久；myCarlos 看不到也无法更改。已删除的信息会留在此设备上。
+native-cloud-send-body = 要用您自己的密钥“{ $key }”和模型 { $model }，把“{ $document }”的文本发送给 { $provider }（{ $host }）吗？只发送预览中显示的文本，约 { $characters } 个字符，约 { $tokens } 个词元，费用约 { $cost }（粗略估算，假设回答较短；实际费用可能更高）。{ $provider } 会按其对您账户的规则决定保留文本多久；myCarlos 看不到也无法更改。已删除的信息会留在此设备上。
 native-cloud-send-keep = 不发送
 native-cloud-send-go = 发送
 

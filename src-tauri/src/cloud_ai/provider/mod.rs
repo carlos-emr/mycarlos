@@ -242,7 +242,7 @@ const ASSUMED_ANSWER_TOKENS: u64 = 1_500;
 
 pub(crate) fn estimate(text: &str, model: &ModelSpec) -> Estimate {
     let characters = text.chars().count();
-    let tokens = (characters as u64).div_ceil(4);
+    let tokens = super::request::estimated_tokens(text);
     let cost_usd = match (model.input_per_mtok, model.output_per_mtok) {
         (Some(input), Some(output)) => Some(
             tokens as f64 * input / 1_000_000.0
@@ -511,6 +511,66 @@ mod tests {
     }
 
     #[test]
+    fn no_request_builder_takes_another_providers_key() {
+        for provider in Provider::ALL {
+            let model = provider
+                .models()
+                .first()
+                .expect("a model, a fake one under test");
+            for other in Provider::ALL {
+                if provider == other {
+                    continue;
+                }
+                assert_eq!(
+                    build_summary_request(
+                        provider,
+                        key_of(other),
+                        model.id,
+                        UiLocale::En,
+                        "FAKE text."
+                    )
+                    .err(),
+                    Some(RequestError::BadKey),
+                    "{provider:?}'s summary request took {other:?}'s key"
+                );
+                assert_eq!(
+                    build_key_test_request(provider, key_of(other)).err(),
+                    Some(RequestError::BadKey),
+                    "{provider:?}'s key test took {other:?}'s key"
+                );
+            }
+            // The right key still builds, so the refusals above are the key's shape and nothing else.
+            assert!(build_summary_request(
+                provider,
+                key_of(provider),
+                model.id,
+                UiLocale::En,
+                "FAKE text."
+            )
+            .is_ok());
+            assert!(build_key_test_request(provider, key_of(provider)).is_ok());
+        }
+    }
+
+    #[test]
+    fn a_release_build_offers_anthropic_and_no_provider_with_an_unverified_list() {
+        // Not `selectable()` or `models()`: under `cfg(test)` those read the FAKE lists, so a check
+        // on them would pass for the wrong reason. These are the lists a release build reads.
+        let release_models = |provider: Provider| -> &'static [ModelSpec] {
+            match provider {
+                Provider::Anthropic => anthropic::MODELS,
+                Provider::OpenAi => openai::VERIFIED_MODELS,
+                Provider::Gemini => gemini::VERIFIED_MODELS,
+            }
+        };
+        let offered: Vec<_> = Provider::ALL
+            .into_iter()
+            .filter(|provider| !release_models(*provider).is_empty())
+            .collect();
+        assert_eq!(offered, [Provider::Anthropic]);
+    }
+
+    #[test]
     fn a_price_that_is_not_verified_is_cost_unknown_never_a_number() {
         let priced = ModelSpec {
             id: "FAKE-priced",
@@ -530,5 +590,9 @@ mod tests {
         assert_eq!(known.tokens, 2_000);
         assert!((known.cost_usd.unwrap() - (0.004 + 0.015)).abs() < 1e-9);
         assert_eq!(estimate(&text, &unpriced).cost_usd, None);
+        // A wide script is estimated at two tokens a character, as on the live path.
+        let chinese = estimate(&"汉".repeat(1_000), &priced);
+        assert_eq!(chinese.characters, 1_000);
+        assert_eq!(chinese.tokens, 2_000);
     }
 }

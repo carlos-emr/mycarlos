@@ -708,7 +708,7 @@ native-backup-noteUntouched = An empty file (0 bytes) may be left where you chos
 
 native-cancel = Cancel
 native-cloud-send-title = Send to { $provider }?
-native-cloud-send-body = Send the text of “{ $document }” to { $provider } ({ $host }), using your own key “{ $key }” and the model { $model }? Only the text shown in the preview goes, about { $characters } characters, about { $tokens } tokens, at about { $cost }. { $provider }’s own rules for your account decide how long it keeps the text; myCarlos cannot see or change that. The details taken out stay on this device.
+native-cloud-send-body = Send the text of “{ $document }” to { $provider } ({ $host }), using your own key “{ $key }” and the model { $model }? Only the text shown in the preview goes, about { $characters } characters, about { $tokens } tokens, at about { $cost } (a rough estimate that assumes a short answer; the real cost can be higher). { $provider }’s own rules for your account decide how long it keeps the text; myCarlos cannot see or change that. The details taken out stay on this device.
 native-cloud-send-keep = Do not send
 native-cloud-send-go = Send
 

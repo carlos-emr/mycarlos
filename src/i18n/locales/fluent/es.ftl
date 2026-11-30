@@ -729,7 +729,7 @@ native-backup-noteUntouched = Puede quedar un archivo vacío (0 bytes) donde eli
 
 native-cancel = Cancelar
 native-cloud-send-title = ¿Enviar a { $provider }?
-native-cloud-send-body = ¿Enviar el texto de «{ $document }» a { $provider } ({ $host }), con su propia clave «{ $key }» y el modelo { $model }? Solo se envía el texto que muestra la vista previa, unos { $characters } caracteres, unos { $tokens } tokens, por unos { $cost }. Las reglas de { $provider } para su cuenta deciden cuánto tiempo conserva el texto; myCarlos no puede verlas ni cambiarlas. Los datos eliminados permanecen en este dispositivo.
+native-cloud-send-body = ¿Enviar el texto de «{ $document }» a { $provider } ({ $host }), con su propia clave «{ $key }» y el modelo { $model }? Solo se envía el texto que muestra la vista previa, unos { $characters } caracteres, unos { $tokens } tokens, por unos { $cost } (una estimación aproximada que supone una respuesta corta; el costo real puede ser mayor). Las reglas de { $provider } para su cuenta deciden cuánto tiempo conserva el texto; myCarlos no puede verlas ni cambiarlas. Los datos eliminados permanecen en este dispositivo.
 native-cloud-send-keep = No enviar
 native-cloud-send-go = Enviar
 

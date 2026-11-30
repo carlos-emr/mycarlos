@@ -227,9 +227,45 @@ pub(crate) struct Estimate {
 /// An answer of about this many tokens is assumed for the estimate.
 const ASSUMED_ANSWER_TOKENS: u64 = 1_500;
 
+/// Whether `character` is written in a script that costs about two tokens a character, not a quarter
+/// of one: Chinese (Han), Japanese (kana) and Korean (Hangul). Four to a token is a rule for English;
+/// applying it to these scripts under-estimates the cost two to eight times, for the readers who most
+/// need the figure to be right. The ranges are blocks, not a language test.
+fn is_wide_script(character: char) -> bool {
+    matches!(
+        u32::from(character),
+        0x1100..=0x11FF   // Hangul Jamo
+        | 0x2E80..=0x2FDF // CJK radicals
+        | 0x3040..=0x30FF // Hiragana and Katakana
+        | 0x3130..=0x318F // Hangul compatibility Jamo
+        | 0x3400..=0x4DBF // CJK extension A
+        | 0x4E00..=0x9FFF // CJK unified ideographs
+        | 0xA960..=0xA97F // Hangul Jamo extended A
+        | 0xAC00..=0xD7FF // Hangul syllables and Jamo extended B
+        | 0xF900..=0xFAFF // CJK compatibility ideographs
+        | 0xFF66..=0xFF9F // half-width Katakana
+        | 0x20000..=0x2FA1F // CJK extensions B to F and compatibility supplement
+    )
+}
+
+/// A rough token count for the estimate: four characters to a token, except two tokens for each
+/// character of a wide script (`is_wide_script`). It leans high on purpose: the figure is shown as
+/// a rough ceiling, and a patient is better surprised by a lower bill than a higher one.
+pub(crate) fn estimated_tokens(text: &str) -> u64 {
+    let (mut wide, mut other) = (0_u64, 0_u64);
+    for character in text.chars() {
+        if is_wide_script(character) {
+            wide += 1;
+        } else {
+            other += 1;
+        }
+    }
+    other.div_ceil(4) + 2 * wide
+}
+
 pub(crate) fn estimate(text: &str, model: &Model) -> Estimate {
     let characters = text.chars().count();
-    let tokens = (characters as u64).div_ceil(4);
+    let tokens = estimated_tokens(text);
     let cost_usd = tokens as f64 * model.input_per_mtok / 1_000_000.0
         + ASSUMED_ANSWER_TOKENS as f64 * model.output_per_mtok / 1_000_000.0;
     Estimate {
@@ -367,6 +403,32 @@ mod tests {
         );
         let haiku = estimate(&text, model("claude-haiku-5-5").unwrap());
         assert!(haiku.cost_usd < opus.cost_usd / 20.0);
+    }
+
+    #[test]
+    fn a_wide_script_costs_two_tokens_a_character_and_the_rest_a_quarter() {
+        assert_eq!(estimated_tokens(""), 0);
+        assert_eq!(estimated_tokens(&"x".repeat(8)), 2);
+        assert_eq!(estimated_tokens(&"汉".repeat(1_000)), 2_000);
+        assert_eq!(estimated_tokens(&"か".repeat(10)), 20);
+        assert_eq!(estimated_tokens(&"한".repeat(10)), 20);
+        // Mixed: eight Latin characters are two tokens and three Chinese ones are six.
+        assert_eq!(estimated_tokens("abcdefgh汉字符"), 8);
+        // Accented Latin, Cyrillic and Arabic stay on the four-to-a-token rule.
+        assert_eq!(estimated_tokens("éééé"), 1);
+        assert_eq!(estimated_tokens("привет мир"), 3);
+    }
+
+    #[test]
+    fn a_chinese_document_is_not_estimated_like_an_english_one() {
+        let english = "x".repeat(4_000);
+        let chinese = "汉".repeat(4_000);
+        let model = model("claude-haiku-5-5").unwrap();
+        let english = estimate(&english, model);
+        let chinese = estimate(&chinese, model);
+        assert_eq!(english.characters, chinese.characters);
+        assert_eq!(chinese.tokens, 8 * english.tokens);
+        assert!(chinese.cost_usd > english.cost_usd);
     }
 
     #[test]
