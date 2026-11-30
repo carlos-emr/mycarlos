@@ -243,7 +243,20 @@ mod tests {
         request: &ProviderRequest,
         cancel: &AtomicBool,
     ) -> Result<ProviderResponse, TransportFailure> {
-        let client = base_builder().build().expect("a test client");
+        // reqwest is built with `rustls-no-provider`, so even a plain-HTTP client needs a TLS config
+        // that names its provider (the app installs no process-wide one; `client()` names its own).
+        // The same explicit ring provider as `client()`, with no roots: a loopback test never does TLS.
+        let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_protocol_versions(&[&rustls::version::TLS13, &rustls::version::TLS12])
+        .expect("the ring provider supports TLS 1.2 and 1.3")
+        .with_root_certificates(rustls::RootCertStore::empty())
+        .with_no_client_auth();
+        let client = base_builder()
+            .use_preconfigured_tls(tls)
+            .build()
+            .expect("a test client");
         tauri::async_runtime::block_on(exchange(client, request, cancel))
     }
 
