@@ -7,6 +7,8 @@ manifest (id, source, licence, attribution, label, skin type, SHA-256) and the r
 
 Not a diagnosis, not a screening test, not evidence of safety on any skin tone, and not a clinician's grading.
 
+The first results (two models, 36 images each) are in [`results-summary-20261130.md`](results-summary-20261130.md).
+
 ## Layout on the machine that runs it (`/root/image-eval/`, outside any repository)
 `scripts/` (these files) · `llama-src` and `llama-build` (llama.cpp from the **same source myCarlos vendors**, `llama-cpp-sys-2`
 0.1.160, built CPU-only with `tools/CMakeLists.txt` cut to the multimodal tool, see `build-mtmd.sh`) · `venv` (Pillow) ·
