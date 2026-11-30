@@ -30,14 +30,15 @@ or MIT OR Apache-2.0, compatible with AGPL-3.0-or-later.
 Vendor reconstruction verifies both patches against their checksum-pinned
 archives. The graph check allows only these two local dependency identities;
 the audit helper restores both registry identities in a temporary lockfile so
-upstream advisories remain visible. It does not ignore or suppress any advisory.
+upstream advisories remain visible. It ignores no advisory; RUSTSEC-2026-0620 is cleared
+by the dalek 3 upgrade (see "Dalek 3 and HPKE 0.14" below).
 Host codec tests and cross-compilation do not replace real Windows IPC and
 two-process lifecycle acceptance, or the remaining installer/Explorer checks.
 
 On 27 October 2026, the actual pinned `cargo-audit` 0.22.2 scans of the temporary
 registry-restored main lock and the separate glib regression lock both exited zero.
 The main scan reported these twelve nonfatal warnings under the scanner's default
-policy. None was ignored or suppressed; an exit of zero is not advisory clearance.
+policy. None was ignored or suppressed at that date; an exit of zero is not advisory clearance.
 
 | Package | Locked version | Warning / advisory |
 |---|---|---|
@@ -453,11 +454,11 @@ are fixed by their specifications, and the app stores seeds and bytes, not libra
 9180 A.2.1 vector test and the delivery fixtures run unchanged. The only source change is test
 code: the test sender's RNG shim in `portal_delivery.rs` and `hpke::setup_sender_with_rng`.
 
-This selection needs no ignore: the audit helper still ignores no advisory. The alternative was a
-reasoned risk acceptance in the audit script (the affected backend is selected only on nightly or
-by a backend flag, and this build uses stable with neither). If that ignore (`IGNORED_ADVISORIES`
-in `scripts/audit-native-dependencies.py` and its "Reviewed advisory" entry) has landed first, this
-change removes both. Source metadata and lock resolution are not a build or an advisory clearance:
+This selection needs no ignore: the audit helper ignores no advisory. Until #594, the audit script
+carried a reasoned risk acceptance instead (the affected backend is selected only on nightly or by
+a backend flag, and this build uses stable with neither). This change removes that ignore
+(`IGNORED_ADVISORIES` in `scripts/audit-native-dependencies.py`) and its "Reviewed advisory:
+RUSTSEC-2026-0620" entry, as that entry said to do when the dalek 3 line was adopted. Source metadata and lock resolution are not a build or an advisory clearance:
 the native audit job and the platform builds are what establish it.
 
 ### Previous removal validation (historical)
