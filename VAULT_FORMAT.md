@@ -1456,8 +1456,9 @@ trailer  as format 1, with format 2 and "omitted": [record id, ...] (ids, never 
 - **What it holds.** The same entries as a format-1 backup except the objects of the omitted records (the
   videos myCarlos recorded: the history says they were added with the camera and the file starts as an MP4
   does, never the bytes alone, so an iPhone HEIC photo, an M4A voice memo or a camera raw file is never
-  omitted; a video the patient hid stays in the backup, since restoring a document the patient hid needs its
-  file and marking it as missing would erase that choice; their history, names and sizes are in the manifest
+  omitted; a video the patient hid, and a video of a hidden person or a hidden folder, stay in the backup,
+  since restoring what the patient hid needs its file and marking it as missing would erase that choice;
+  their history, names and sizes are in the manifest
   as usual). The videos are found once for each save and the same list is used for the size, the check and
   the write.
   The trailer still lists every entry's length and SHA-256 (the note included) and is authenticated as
