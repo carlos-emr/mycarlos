@@ -765,6 +765,8 @@ pub enum MessageId {
     InterfaceHistoryEventAiResultSaved,
     InterfaceHistoryEventBackupRestored,
     InterfaceHistoryEventBackupSaved,
+    InterfaceHistoryEventCloudAiOff,
+    InterfaceHistoryEventCloudAiOn,
     InterfaceHistoryEventCloudKeyAdded,
     InterfaceHistoryEventCloudKeyRemoved,
     InterfaceHistoryEventCopySaved,
@@ -1359,6 +1361,7 @@ pub enum MessageId {
     RestoreChoose,
     RestoreChooseOther,
     RestoreChosen,
+    RestoreCloudAiOn,
     RestoreConsequenceDiffers,
     RestoreConsequenceNothing,
     RestoreConsequenceOtherVault,
@@ -2240,6 +2243,8 @@ impl MessageId {
         Self::InterfaceHistoryEventAiResultSaved,
         Self::InterfaceHistoryEventBackupRestored,
         Self::InterfaceHistoryEventBackupSaved,
+        Self::InterfaceHistoryEventCloudAiOff,
+        Self::InterfaceHistoryEventCloudAiOn,
         Self::InterfaceHistoryEventCloudKeyAdded,
         Self::InterfaceHistoryEventCloudKeyRemoved,
         Self::InterfaceHistoryEventCopySaved,
@@ -2834,6 +2839,7 @@ impl MessageId {
         Self::RestoreChoose,
         Self::RestoreChooseOther,
         Self::RestoreChosen,
+        Self::RestoreCloudAiOn,
         Self::RestoreConsequenceDiffers,
         Self::RestoreConsequenceNothing,
         Self::RestoreConsequenceOtherVault,
@@ -4037,6 +4043,8 @@ impl MessageId {
             Self::InterfaceHistoryEventAiResultSaved => "interface-history-event-aiResultSaved",
             Self::InterfaceHistoryEventBackupRestored => "interface-history-event-backupRestored",
             Self::InterfaceHistoryEventBackupSaved => "interface-history-event-backupSaved",
+            Self::InterfaceHistoryEventCloudAiOff => "interface-history-event-cloudAiOff",
+            Self::InterfaceHistoryEventCloudAiOn => "interface-history-event-cloudAiOn",
             Self::InterfaceHistoryEventCloudKeyAdded => "interface-history-event-cloudKeyAdded",
             Self::InterfaceHistoryEventCloudKeyRemoved => "interface-history-event-cloudKeyRemoved",
             Self::InterfaceHistoryEventCopySaved => "interface-history-event-copySaved",
@@ -4693,6 +4701,7 @@ impl MessageId {
             Self::RestoreChoose => "restore-choose",
             Self::RestoreChooseOther => "restore-chooseOther",
             Self::RestoreChosen => "restore-chosen",
+            Self::RestoreCloudAiOn => "restore-cloudAiOn",
             Self::RestoreConsequenceDiffers => "restore-consequence-differs",
             Self::RestoreConsequenceNothing => "restore-consequence-nothing",
             Self::RestoreConsequenceOtherVault => "restore-consequence-otherVault",
@@ -6339,6 +6348,8 @@ impl MessageId {
             "interface.history.event.cloudKeyRemoved" => {
                 Some(Self::InterfaceHistoryEventCloudKeyRemoved)
             }
+            "interface.history.event.cloudAiOn" => Some(Self::InterfaceHistoryEventCloudAiOn),
+            "interface.history.event.cloudAiOff" => Some(Self::InterfaceHistoryEventCloudAiOff),
             "interface.history.event.aiCloudSent" => Some(Self::InterfaceHistoryEventAiCloudSent),
             "interface.history.event.aiCloudAnswered" => {
                 Some(Self::InterfaceHistoryEventAiCloudAnswered)
@@ -6594,6 +6605,7 @@ impl MessageId {
             "security.backup.sizeNoVideos" => Some(Self::SecurityBackupSizeNoVideos),
             "security.backup.leaveVideosOut" => Some(Self::SecurityBackupLeaveVideosOut),
             "security.backup.leaveVideosOutHelp" => Some(Self::SecurityBackupLeaveVideosOutHelp),
+            "restore.cloudAiOn" => Some(Self::RestoreCloudAiOn),
             "restore.leftOut" => Some(Self::RestoreLeftOut),
             "security.backup.sizeCalculating" => Some(Self::SecurityBackupSizeCalculating),
             "interface.hidden.videoLeftOut" => Some(Self::InterfaceHiddenVideoLeftOut),

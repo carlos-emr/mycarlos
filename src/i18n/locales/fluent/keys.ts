@@ -1084,6 +1084,8 @@ export const MESSAGE_KEYS = [
   "interface.history.event.aiResultSaved",
   "interface.history.event.cloudKeyAdded",
   "interface.history.event.cloudKeyRemoved",
+  "interface.history.event.cloudAiOn",
+  "interface.history.event.cloudAiOff",
   "interface.history.event.aiCloudSent",
   "interface.history.event.aiCloudAnswered",
   "interface.history.how.summary",
@@ -1245,6 +1247,7 @@ export const MESSAGE_KEYS = [
   "security.backup.sizeNoVideos",
   "security.backup.leaveVideosOut",
   "security.backup.leaveVideosOutHelp",
+  "restore.cloudAiOn",
   "restore.leftOut",
   "security.backup.sizeCalculating",
   "interface.hidden.videoLeftOut",
@@ -2786,6 +2789,8 @@ const FLUENT_IDS_BY_KEY = {
     "interface-history-event-cloudKeyAdded",
   "interface.history.event.cloudKeyRemoved":
     "interface-history-event-cloudKeyRemoved",
+  "interface.history.event.cloudAiOn": "interface-history-event-cloudAiOn",
+  "interface.history.event.cloudAiOff": "interface-history-event-cloudAiOff",
   "interface.history.event.aiCloudSent": "interface-history-event-aiCloudSent",
   "interface.history.event.aiCloudAnswered":
     "interface-history-event-aiCloudAnswered",
@@ -2994,6 +2999,7 @@ const FLUENT_IDS_BY_KEY = {
   "security.backup.sizeNoVideos": "security-backup-sizeNoVideos",
   "security.backup.leaveVideosOut": "security-backup-leaveVideosOut",
   "security.backup.leaveVideosOutHelp": "security-backup-leaveVideosOutHelp",
+  "restore.cloudAiOn": "restore-cloudAiOn",
   "restore.leftOut": "restore-leftOut",
   "security.backup.sizeCalculating": "security-backup-sizeCalculating",
   "interface.hidden.videoLeftOut": "interface-hidden-videoLeftOut",
@@ -4438,6 +4444,8 @@ export interface MessageArgsByKey {
   "interface.history.event.aiResultSaved": undefined;
   "interface.history.event.cloudKeyAdded": undefined;
   "interface.history.event.cloudKeyRemoved": undefined;
+  "interface.history.event.cloudAiOn": undefined;
+  "interface.history.event.cloudAiOff": undefined;
   "interface.history.event.aiCloudSent": undefined;
   "interface.history.event.aiCloudAnswered": undefined;
   "interface.history.how.summary": undefined;
@@ -4614,6 +4622,7 @@ export interface MessageArgsByKey {
   "security.backup.sizeNoVideos": { size: FluentArgument };
   "security.backup.leaveVideosOut": undefined;
   "security.backup.leaveVideosOutHelp": undefined;
+  "restore.cloudAiOn": undefined;
   "restore.leftOut": undefined;
   "security.backup.sizeCalculating": undefined;
   "interface.hidden.videoLeftOut": undefined;

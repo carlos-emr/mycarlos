@@ -1681,6 +1681,10 @@ interface-history-error-unverified = L’historique n’a pas pu être lu et vé
 interface-history-event-aiResultSaved = Réponse de l’IA conservée
 interface-history-event-cloudKeyAdded = Clé d'IA infonuagique ajoutée
 interface-history-event-cloudKeyRemoved = Clé d'IA infonuagique retirée
+
+interface-history-event-cloudAiOn = IA infonuagique activée
+
+interface-history-event-cloudAiOff = IA infonuagique désactivée
 interface-history-event-aiCloudSent = Texte envoyé à une IA infonuagique
 interface-history-event-aiCloudAnswered = Fin de l'envoi à l'IA infonuagique
 
@@ -2638,7 +2642,9 @@ security-backup-sizeWithVideos = Environ { $size }, dont { $videos } de vidéos.
 security-backup-sizeNoVideos = Environ { $size }, sans les vidéos.
 security-backup-leaveVideosOut = Laisser de côté les vidéos
 security-backup-leaveVideosOutHelp = La sauvegarde ne contiendra pas vos vidéos. Si vous la restaurez, les vidéos ne reviennent pas.
-restore-leftOut = Cette sauvegarde a été faite sans les vidéos. La restaurer ramène tout le reste, et vos vidéos n’y seront pas. Elles figurent parmi les documents masqués, comme des fichiers manquants.
+restore-cloudAiOn = Cette sauvegarde a l'IA infonuagique activée; le coffre restauré l'aura donc aussi. Vous pouvez la désactiver dans les Paramètres; chaque envoi vous demande toujours confirmation.
+
+restore-leftOut =Cette sauvegarde a été faite sans les vidéos. La restaurer ramène tout le reste, et vos vidéos n’y seront pas. Elles figurent parmi les documents masqués, comme des fichiers manquants.
 security-backup-sizeCalculating = Calcul de la taille de la sauvegarde…
 interface-hidden-videoLeftOut = Vidéo laissée de côté dans la sauvegarde
 
@@ -3042,7 +3048,7 @@ cloudAi-title = IA infonuagique (facultatif)
 cloudAi-syntheticOnly = Données synthétiques seulement pour l'instant : n'utilisez pas de renseignements réels sur des patients.
 cloudAi-notice = Quand vous appuyez sur Envoyer pour un document, myCarlos envoie son texte, dont les noms et autres détails ont été remplacés, aux serveurs d'Anthropic avec votre propre clé. Rien n'est envoyé avant que vous appuyiez sur Envoyer. Votre clé relie la demande à votre compte Anthropic : Anthropic sait donc à qui appartient le compte, quoi qu'on ait retiré. Les règles de votre compte Anthropic décident de la durée de conservation du texte et de son utilisation pour améliorer ses modèles; myCarlos ne peut ni les voir ni les changer. Créez une nouvelle clé réservée à myCarlos et fixez-lui une limite de dépenses. Chaque résumé coûte quelques cents ou moins, facturés par Anthropic.
 cloudAi-understand = Je comprends
-cloudAi-enable = Activer l'IA infonuagique sur cet ordinateur
+cloudAi-enable = Activer l'IA infonuagique pour ce coffre
 cloudAi-disable = Désactiver l'IA infonuagique
 cloudAi-enabledState = L'IA infonuagique est activée.
 cloudAi-disabledState = L'IA infonuagique est désactivée.

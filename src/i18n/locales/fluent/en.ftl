@@ -1648,6 +1648,10 @@ interface-history-error-unverified = The history could not be read and verified.
 interface-history-event-aiResultSaved = AI answer kept
 interface-history-event-cloudKeyAdded = Cloud AI key added
 interface-history-event-cloudKeyRemoved = Cloud AI key removed
+
+interface-history-event-cloudAiOn = Cloud AI turned on
+
+interface-history-event-cloudAiOff = Cloud AI turned off
 interface-history-event-aiCloudSent = Text sent to a cloud AI
 interface-history-event-aiCloudAnswered = Cloud AI send ended
 
@@ -2603,7 +2607,9 @@ security-backup-sizeWithVideos = About { $size }, of which videos { $videos }.
 security-backup-sizeNoVideos = About { $size }, without videos.
 security-backup-leaveVideosOut = Leave videos out
 security-backup-leaveVideosOutHelp = The backup will not contain your videos. If you restore it, the videos are not brought back.
-restore-leftOut = This backup was made without videos. Restoring it brings back everything else, and your videos will not be there. They are listed with the hidden documents, as files that are missing.
+restore-cloudAiOn = This backup has cloud AI turned on, so the restored vault will have it on too. Turn it off in Settings if you do not want it; every send still asks you first.
+
+restore-leftOut =This backup was made without videos. Restoring it brings back everything else, and your videos will not be there. They are listed with the hidden documents, as files that are missing.
 security-backup-sizeCalculating = Working out how big the backup will be…
 interface-hidden-videoLeftOut = Video left out of the backup
 
@@ -3007,7 +3013,7 @@ cloudAi-title = Cloud AI (optional)
 cloudAi-syntheticOnly = Synthetic data only for now: do not use real patient information.
 cloudAi-notice = When you press Send on one document, myCarlos sends its text, with names and other details replaced, to Anthropic's servers using your own key. Nothing is sent until you press Send. Your key ties the request to your Anthropic account, so Anthropic knows whose account it is whatever was removed. Anthropic's rules for your account decide how long it keeps the text and whether it is used to improve its models; myCarlos cannot see or change that. Make a new key just for myCarlos and set a spending limit on it. Each summary costs a few cents or less, billed to you by Anthropic.
 cloudAi-understand = I understand this
-cloudAi-enable = Turn on cloud AI on this computer
+cloudAi-enable = Turn on cloud AI for this vault
 cloudAi-disable = Turn off cloud AI
 cloudAi-enabledState = Cloud AI is on.
 cloudAi-disabledState = Cloud AI is off.

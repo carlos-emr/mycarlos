@@ -8,7 +8,7 @@
 //! the allow-list, or any say in what the confirmation dialog shows (it is worked out here from
 //! the vault and the re-checked text).
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -29,33 +29,35 @@ use crate::idle::AnswerOrigin;
 use crate::ui_text::UiLocale;
 use crate::ui_text_ids::MessageId;
 use crate::vault::{CloudKeyError, CloudKeyInfo, VaultError, VaultStore};
+use crate::vault_source::StoreHandle;
 use crate::{confirmed_natively, now_ms, text_recheck, CommandResult, PublicError};
 
-/// This device's consent for this unlocked session, and the one prepared send. Memory only: a
-/// lock or a restart starts again with cloud AI off, so the patient turns it on each time.
+/// The one prepared send of this unlocked session. Memory only. The patient's consent is NOT here:
+/// it is the unlocked vault's own, kept encrypted inside it (`VaultStore::cloud_ai_consent`), off by
+/// default, remembered across locks and unlocks, and never shared with another vault. Every send
+/// still asks for its own native confirmation.
 #[derive(Default)]
 pub(crate) struct CloudSession {
-    consent: Mutex<Option<AnswerOrigin>>,
     exchanges: Exchanges<Prepared, AnswerOrigin>,
 }
 
 impl CloudSession {
-    fn enabled(&self, origin: AnswerOrigin) -> bool {
-        *self.consent.lock().unwrap_or_else(|e| e.into_inner()) == Some(origin)
-    }
-    fn set_enabled(&self, origin: AnswerOrigin, on: bool) {
-        *self.consent.lock().unwrap_or_else(|e| e.into_inner()) = on.then_some(origin);
-        // Consent off ends what the consent allowed: a prepared text goes, a running send stops.
-        if !on {
-            self.exchanges.clear();
-        }
-    }
-
-    /// A lock, an idle lock or a reset: consent off, what was prepared dropped (and zeroed), every
-    /// running send or key test asked to stop. Called from every path that locks the vault.
+    /// A lock, an idle lock or a reset: what was prepared is dropped (and zeroed) and every running
+    /// send or key test is asked to stop. The vault's consent stays as it was, and the next unlock
+    /// begins with nothing prepared. Called from every path that locks the vault.
     pub(crate) fn lock(&self) {
-        *self.consent.lock().unwrap_or_else(|e| e.into_inner()) = None;
         self.exchanges.clear();
+    }
+}
+
+/// The unlocked session, when this vault's cloud AI is on; otherwise the refusal ("locked" or
+/// "off").
+fn require_enabled(store: &VaultStore) -> Result<AnswerOrigin, PublicError> {
+    let origin = origin_of(store)?;
+    match store.cloud_ai_consent() {
+        Ok(true) => Ok(origin),
+        Ok(false) => Err(refuse("off")),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -78,6 +80,7 @@ fn refuse(code: &'static str) -> PublicError {
         record_id: None,
         note_key: None,
         retry_after_ms: None,
+        memory: None,
     }
 }
 
@@ -105,18 +108,15 @@ where
 }
 
 #[tauri::command]
-pub(crate) async fn cloud_ai_enabled(
-    store: State<'_, StoreHandle>,
-    session: State<'_, Arc<CloudSession>>,
-) -> CommandResult<bool> {
+pub(crate) async fn cloud_ai_enabled(store: State<'_, StoreHandle>) -> CommandResult<bool> {
     let store = store.pin();
-    Ok(store
-        .answer_origin()
-        .is_some_and(|origin| session.enabled(origin)))
+    // Locked: off. The answer is this vault's own, whichever vault is open.
+    Ok(store.cloud_ai_consent().unwrap_or(false))
 }
 
-/// Turns cloud AI on for this unlocked session (the patient has read the notice and ticked "I
-/// understand": the page's step) or off.
+/// Turns cloud AI on for this vault (the patient has read the notice and ticked "I understand":
+/// the page's step) or off. It is remembered, encrypted in the vault, until it is turned off.
+/// Turning it off ends what it allowed: a prepared text goes and a running send stops.
 #[tauri::command]
 pub(crate) async fn cloud_ai_set_enabled(
     store: State<'_, StoreHandle>,
@@ -126,8 +126,16 @@ pub(crate) async fn cloud_ai_set_enabled(
     let store = store.pin();
     // The consent comes first and a key after it (the screen adds one only while it is on); a send
     // still needs a key, and removing the last key turns this off again.
-    let origin = origin_of(&store)?;
-    session.set_enabled(origin, on);
+    origin_of(&store)?;
+    blocking(store.arc(), move |store| {
+        store
+            .set_cloud_ai_consent(on, now_ms())
+            .map_err(PublicError::from)
+    })
+    .await?;
+    if !on {
+        session.exchanges.clear();
+    }
     Ok(())
 }
 
@@ -153,7 +161,6 @@ pub(crate) struct CloudKeyAddRequest {
 #[tauri::command]
 pub(crate) async fn cloud_key_add(
     store: State<'_, StoreHandle>,
-    session: State<'_, Arc<CloudSession>>,
     request: CloudKeyAddRequest,
 ) -> CommandResult<CloudKeyInfo> {
     let store = store.pin();
@@ -165,14 +172,10 @@ pub(crate) async fn cloud_key_add(
     // A key is added only after the patient turned cloud AI on in this session. (Removing one is
     // always allowed: a patient must be able to delete a key.) The typed key is zeroed on a
     // refusal too.
-    let origin = match origin_of(&store) {
-        Ok(origin) if session.enabled(origin) => origin,
-        refused => {
-            key.zeroize();
-            return Err(refused.err().unwrap_or_else(|| refuse("off")));
-        }
-    };
-    let _ = origin;
+    if let Err(refused) = require_enabled(&store) {
+        key.zeroize();
+        return Err(refused);
+    }
     blocking(store.arc(), move |store| {
         let result = store.cloud_key_add(&provider, &label, &key, now_ms());
         key.zeroize();
@@ -188,15 +191,16 @@ pub(crate) async fn cloud_key_remove(
     id: Uuid,
 ) -> CommandResult<()> {
     let store = store.pin();
-    let origin = origin_of(&store)?;
+    origin_of(&store)?;
     let left = blocking(store.arc(), move |store| {
         store.cloud_key_remove(id, now_ms())?;
         Ok(store.cloud_keys()?.len())
     })
     .await?;
-    // Removing the last key turns cloud AI off.
+    // Removing the last key turns cloud AI off (the vault did it in the same write); what it
+    // allowed ends too.
     if left == 0 {
-        session.set_enabled(origin, false);
+        session.exchanges.clear();
     }
     Ok(())
 }
@@ -210,10 +214,7 @@ pub(crate) async fn cloud_key_test(
     test_id: Option<Uuid>,
 ) -> CommandResult<KeyTest> {
     let store = store.pin();
-    let origin = origin_of(&store)?;
-    if !session.enabled(origin) {
-        return Err(refuse("off"));
-    }
+    require_enabled(&store)?;
     let session = Arc::clone(session.inner());
     blocking(store.arc(), move |store| {
         // Under the id the page chose (if any), so that `cloud_send_cancel` can stop this one.
@@ -280,10 +281,7 @@ pub(crate) async fn cloud_send_prepare(
     request: PrepareSendRequest,
 ) -> CommandResult<PrepareOutcome> {
     let store = store.pin();
-    let origin = origin_of(&store)?;
-    if !session.enabled(origin) {
-        return Err(refuse("off"));
-    }
+    let origin = require_enabled(&store)?;
     let session = Arc::clone(session.inner());
     blocking(store.arc(), move |store| {
         let removed = request
@@ -441,10 +439,7 @@ pub(crate) async fn cloud_send(
     locale: Option<UiLocale>,
 ) -> CommandResult<CloudSendAnswer> {
     let store = store.pin();
-    let origin = origin_of(&store)?;
-    if !session.enabled(origin) {
-        return Err(refuse("off"));
-    }
+    let origin = require_enabled(&store)?;
     let session = Arc::clone(session.inner());
     let locale = locale.unwrap_or_default();
     blocking(store.arc(), move |store| {
@@ -500,15 +495,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_lock_clears_what_is_prepared_turns_consent_off_and_stops_what_runs() {
+    fn a_lock_stops_what_runs_and_clears_what_is_prepared() {
         // The session's own parts, with plain values: the rules are in `Exchanges` and here.
         let session = CloudSession::default();
         let flag = session.exchanges.start_running_as(Uuid::nil()).unwrap();
-        // Consent is per unlocked session; set it through the same field the commands use.
-        *session.consent.lock().unwrap() = None;
         session.lock();
         assert!(flag.load(std::sync::atomic::Ordering::Acquire));
-        assert!(session.consent.lock().unwrap().is_none());
+    }
+
+    fn unlocked_vault() -> (tempfile::TempDir, VaultStore) {
+        let temp = tempfile::tempdir().unwrap();
+        let store = VaultStore::new(temp.path().join("vault"));
+        store
+            .create("harbor-lantern-violet-meadow-582", "Jamie", 1)
+            .unwrap();
+        (temp, store)
+    }
+
+    #[test]
+    fn a_send_needs_this_vaults_consent_and_a_lock_does_not_take_it_away() {
+        let (_temp, store) = unlocked_vault();
+        // Off by default: refused as "off" before anything else is looked at.
+        assert_eq!(require_enabled(&store).unwrap_err().code, "off");
+        store.set_cloud_ai_consent(true, 2).unwrap();
+        assert!(require_enabled(&store).is_ok());
+        // The session's lock (what every lock path calls) leaves the remembered consent alone.
+        CloudSession::default().lock();
+        assert!(require_enabled(&store).is_ok());
+        store.set_cloud_ai_consent(false, 3).unwrap();
+        assert_eq!(require_enabled(&store).unwrap_err().code, "off");
+    }
+
+    #[test]
+    fn a_locked_vault_is_refused_as_locked_not_as_off() {
+        let (_temp, store) = unlocked_vault();
+        store.set_cloud_ai_consent(true, 2).unwrap();
+        store.lock();
+        assert_eq!(require_enabled(&store).unwrap_err().code, "locked");
     }
 
     #[test]

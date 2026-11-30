@@ -1681,6 +1681,10 @@ interface-history-error-unverified = Não foi possível ler e verificar o histó
 interface-history-event-aiResultSaved = Resposta da IA guardada
 interface-history-event-cloudKeyAdded = Chave de IA na nuvem adicionada
 interface-history-event-cloudKeyRemoved = Chave de IA na nuvem removida
+
+interface-history-event-cloudAiOn = IA na nuvem ativada
+
+interface-history-event-cloudAiOff = IA na nuvem desativada
 interface-history-event-aiCloudSent = Texto enviado a uma IA na nuvem
 interface-history-event-aiCloudAnswered = Envio à IA na nuvem concluído
 
@@ -2638,7 +2642,9 @@ security-backup-sizeWithVideos = Cerca de { $size }, dos quais { $videos } são 
 security-backup-sizeNoVideos = Cerca de { $size }, sem vídeos.
 security-backup-leaveVideosOut = Deixar os vídeos de fora
 security-backup-leaveVideosOutHelp = O backup não conterá seus vídeos. Se você restaurá-lo, os vídeos não voltam.
-restore-leftOut = Este backup foi feito sem vídeos. Restaurá-lo traz de volta todo o resto, e seus vídeos não estarão lá. Eles aparecem entre os documentos ocultos, como arquivos ausentes.
+restore-cloudAiOn = Este backup tem a IA na nuvem ativada, então o cofre restaurado também a terá ativada. Você pode desativá-la nas Configurações; cada envio ainda pede sua confirmação.
+
+restore-leftOut =Este backup foi feito sem vídeos. Restaurá-lo traz de volta todo o resto, e seus vídeos não estarão lá. Eles aparecem entre os documentos ocultos, como arquivos ausentes.
 security-backup-sizeCalculating = Calculando o tamanho do backup…
 interface-hidden-videoLeftOut = Vídeo deixado de fora do backup
 
@@ -3042,7 +3048,7 @@ cloudAi-title = IA na nuvem (opcional)
 cloudAi-syntheticOnly = Somente dados sintéticos por enquanto: não use informações reais de pacientes.
 cloudAi-notice = Ao tocar em Enviar em um documento, o myCarlos envia o texto dele, com nomes e outros detalhes substituídos, aos servidores da Anthropic usando a sua própria chave. Nada é enviado até você tocar em Enviar. Sua chave liga a solicitação à sua conta na Anthropic, então a Anthropic sabe de quem é a conta, mesmo que algo tenha sido removido. As regras da sua conta na Anthropic decidem por quanto tempo o texto é guardado e se ele é usado para melhorar os modelos; o myCarlos não pode ver nem mudar isso. Crie uma chave nova só para o myCarlos e defina um limite de gastos nela. Cada resumo custa alguns centavos ou menos, cobrados de você pela Anthropic.
 cloudAi-understand = Eu entendo
-cloudAi-enable = Ativar a IA na nuvem neste computador
+cloudAi-enable = Ativar a IA na nuvem para este cofre
 cloudAi-disable = Desativar a IA na nuvem
 cloudAi-enabledState = A IA na nuvem está ativada.
 cloudAi-disabledState = A IA na nuvem está desativada.

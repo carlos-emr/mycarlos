@@ -1512,6 +1512,10 @@ interface-history-error-unverified = 无法读取并验证记录，因此不显�
 interface-history-event-aiResultSaved = AI 回答已保存
 interface-history-event-cloudKeyAdded = 已添加云端 AI 密钥
 interface-history-event-cloudKeyRemoved = 已移除云端 AI 密钥
+
+interface-history-event-cloudAiOn = 已开启云端 AI
+
+interface-history-event-cloudAiOff = 已关闭云端 AI
 interface-history-event-aiCloudSent = 文本已发送到云端 AI
 interface-history-event-aiCloudAnswered = 发送到云端 AI 已结束
 
@@ -2385,7 +2389,9 @@ security-backup-sizeWithVideos = 约 { $size }，其中视频占 { $videos }。
 security-backup-sizeNoVideos = 约 { $size }，不含视频。
 security-backup-leaveVideosOut = 不包含视频
 security-backup-leaveVideosOutHelp = 备份将不包含您的视频。如果您恢复该备份，视频不会恢复。
-restore-leftOut = 此备份是在不含视频的情况下制作的。恢复它会带回其他所有内容，但您的视频不会在其中。它们会作为缺失的文件列在隐藏文档中。
+restore-cloudAiOn = 此备份已开启云端 AI，因此恢复后的保险库也会开启。如不需要，可在“设置”中关闭；每次发送仍会先征求您的确认。
+
+restore-leftOut =此备份是在不含视频的情况下制作的。恢复它会带回其他所有内容，但您的视频不会在其中。它们会作为缺失的文件列在隐藏文档中。
 security-backup-sizeCalculating = 正在计算备份大小…
 interface-hidden-videoLeftOut = 备份中未包含的视频
 
@@ -2733,7 +2739,7 @@ cloudAi-title = 云端 AI（可选）
 cloudAi-syntheticOnly = 目前仅限合成数据：请勿使用真实的患者信息。
 cloudAi-notice = 当您对某份文件按下“发送”时，myCarlos 会使用您自己的密钥，把该文件已替换姓名及其他细节的文本发送到 Anthropic 的服务器。在您按下“发送”之前不会发送任何内容。您的密钥会把请求与您的 Anthropic 账户关联，所以无论删去了什么，Anthropic 都知道这是谁的账户。您的 Anthropic 账户规则决定文本保存多久，以及是否用于改进其模型；myCarlos 无法查看或更改。请专门为 myCarlos 新建一个密钥并为它设置支出上限。每份摘要的费用为几美分或更少，由 Anthropic 向您收费。
 cloudAi-understand = 我已了解
-cloudAi-enable = 在此电脑上开启云端 AI
+cloudAi-enable = 为此保险库开启云端 AI
 cloudAi-disable = 关闭云端 AI
 cloudAi-enabledState = 云端 AI 已开启。
 cloudAi-disabledState = 云端 AI 已关闭。

@@ -1681,6 +1681,10 @@ interface-history-error-unverified = No se pudo leer ni verificar el historial. 
 interface-history-event-aiResultSaved = Respuesta de la IA guardada
 interface-history-event-cloudKeyAdded = Clave de IA en la nube añadida
 interface-history-event-cloudKeyRemoved = Clave de IA en la nube quitada
+
+interface-history-event-cloudAiOn = IA en la nube activada
+
+interface-history-event-cloudAiOff = IA en la nube desactivada
 interface-history-event-aiCloudSent = Texto enviado a una IA en la nube
 interface-history-event-aiCloudAnswered = Terminó el envío a la IA en la nube
 
@@ -2638,7 +2642,9 @@ security-backup-sizeWithVideos = Unos { $size }, de los cuales los videos son { 
 security-backup-sizeNoVideos = Unos { $size }, sin videos.
 security-backup-leaveVideosOut = Dejar fuera los videos
 security-backup-leaveVideosOutHelp = La copia de seguridad no contendrá tus videos. Si la restauras, los videos no se recuperan.
-restore-leftOut = Esta copia de seguridad se hizo sin videos. Al restaurarla se recupera todo lo demás, y tus videos no estarán. Aparecen entre los documentos ocultos, como archivos que faltan.
+restore-cloudAiOn = Esta copia de seguridad tiene la IA en la nube activada, así que la bóveda restaurada también la tendrá activada. Puede desactivarla en Configuración; cada envío le pide confirmación antes.
+
+restore-leftOut =Esta copia de seguridad se hizo sin videos. Al restaurarla se recupera todo lo demás, y tus videos no estarán. Aparecen entre los documentos ocultos, como archivos que faltan.
 security-backup-sizeCalculating = Calculando el tamaño de la copia de seguridad…
 interface-hidden-videoLeftOut = Video que se dejó fuera de la copia de seguridad
 
@@ -3042,7 +3048,7 @@ cloudAi-title = IA en la nube (opcional)
 cloudAi-syntheticOnly = Solo datos sintéticos por ahora: no use información real de pacientes.
 cloudAi-notice = Cuando pulsa Enviar en un documento, myCarlos envía su texto, con los nombres y otros datos reemplazados, a los servidores de Anthropic con su propia clave. No se envía nada hasta que pulse Enviar. Su clave vincula la solicitud con su cuenta de Anthropic, así que Anthropic sabe de quién es la cuenta aunque se haya quitado algo. Las reglas de su cuenta de Anthropic deciden cuánto tiempo conserva el texto y si lo usa para mejorar sus modelos; myCarlos no puede verlas ni cambiarlas. Cree una clave nueva solo para myCarlos y póngale un límite de gasto. Cada resumen cuesta unos centavos o menos, que le factura Anthropic.
 cloudAi-understand = Lo entiendo
-cloudAi-enable = Activar la IA en la nube en este equipo
+cloudAi-enable = Activar la IA en la nube para esta bóveda
 cloudAi-disable = Desactivar la IA en la nube
 cloudAi-enabledState = La IA en la nube está activada.
 cloudAi-disabledState = La IA en la nube está desactivada.

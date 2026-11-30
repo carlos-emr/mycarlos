@@ -1716,6 +1716,10 @@ interface-history-error-unverified = Nie udało się odczytać ani zweryfikować
 interface-history-event-aiResultSaved = Zachowano odpowiedź AI
 interface-history-event-cloudKeyAdded = Dodano klucz AI w chmurze
 interface-history-event-cloudKeyRemoved = Usunięto klucz AI w chmurze
+
+interface-history-event-cloudAiOn = Włączono AI w chmurze
+
+interface-history-event-cloudAiOff = Wyłączono AI w chmurze
 interface-history-event-aiCloudSent = Tekst wysłany do AI w chmurze
 interface-history-event-aiCloudAnswered = Zakończono wysyłanie do AI w chmurze
 
@@ -2718,7 +2722,9 @@ security-backup-sizeWithVideos = Około { $size }, z czego filmy to { $videos }.
 security-backup-sizeNoVideos = Około { $size }, bez filmów.
 security-backup-leaveVideosOut = Pomiń filmy
 security-backup-leaveVideosOutHelp = Kopia zapasowa nie będzie zawierać Twoich filmów. Jeśli ją przywrócisz, filmy nie wrócą.
-restore-leftOut = Ta kopia zapasowa została wykonana bez filmów. Jej przywrócenie przywraca wszystko inne, a filmów nie będzie. Są wymienione wśród ukrytych dokumentów jako brakujące pliki.
+restore-cloudAiOn = Ta kopia zapasowa ma włączone AI w chmurze, więc przywrócony sejf też je będzie miał włączone. Możesz je wyłączyć w Ustawieniach; każde wysłanie nadal wymaga Twojego potwierdzenia.
+
+restore-leftOut =Ta kopia zapasowa została wykonana bez filmów. Jej przywrócenie przywraca wszystko inne, a filmów nie będzie. Są wymienione wśród ukrytych dokumentów jako brakujące pliki.
 security-backup-sizeCalculating = Obliczanie rozmiaru kopii zapasowej…
 interface-hidden-videoLeftOut = Film pominięty w kopii zapasowej
 
@@ -3136,7 +3142,7 @@ cloudAi-title = Sztuczna inteligencja w chmurze (opcjonalnie)
 cloudAi-syntheticOnly = Na razie tylko dane syntetyczne: nie używaj prawdziwych informacji o pacjentach.
 cloudAi-notice = Gdy naciśniesz Wyślij przy jednym dokumencie, myCarlos wysyła jego tekst, z zastąpionymi imionami i innymi szczegółami, na serwery Anthropic przy użyciu Twojego własnego klucza. Nic nie jest wysyłane, dopóki nie naciśniesz Wyślij. Klucz łączy zapytanie z Twoim kontem Anthropic, więc Anthropic wie, czyje to konto, niezależnie od tego, co usunięto. Zasady Twojego konta Anthropic określają, jak długo tekst jest przechowywany i czy służy do ulepszania modeli; myCarlos nie może tego zobaczyć ani zmienić. Utwórz nowy klucz tylko dla myCarlos i ustaw na nim limit wydatków. Jedno streszczenie kosztuje kilka centów lub mniej i rozlicza je z Tobą Anthropic.
 cloudAi-understand = Rozumiem
-cloudAi-enable = Włącz sztuczną inteligencję w chmurze na tym komputerze
+cloudAi-enable = Włącz sztuczną inteligencję w chmurze dla tego sejfu
 cloudAi-disable = Wyłącz sztuczną inteligencję w chmurze
 cloudAi-enabledState = Sztuczna inteligencja w chmurze jest włączona.
 cloudAi-disabledState = Sztuczna inteligencja w chmurze jest wyłączona.

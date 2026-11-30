@@ -113,6 +113,12 @@ pub enum HistoryEvent {
     /// A cloud AI key was removed from the vault; `how` is the provider. Older backups still
     /// hold it.
     CloudKeyRemoved,
+    /// The patient turned cloud AI on for this vault (#72). Nothing else: no provider, key or
+    /// document. The consent is remembered until it is turned off.
+    CloudAiOn,
+    /// Cloud AI was turned off for this vault; `how` says by what: "switch" (Settings),
+    /// "lastKeyRemoved" or "reset" (the vault was set aside while unlocked).
+    CloudAiOff,
     /// A document's de-identified text is about to be sent to a cloud AI provider with the
     /// patient's own key (#72): `how` is the provider, `detail` the model. Written BEFORE the send,
     /// so a text that left the device always has a record. Never the text.

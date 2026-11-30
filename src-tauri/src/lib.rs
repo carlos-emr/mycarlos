@@ -11666,6 +11666,7 @@ mod tests {
             differs_from_this_device: differs,
             document_count: 3,
             left_out: 0,
+            cloud_ai_consent: false,
             fingerprint: [0; 32],
         };
         assert!(restore_warning(&preview(RestoreReplaces::Nothing, false)).is_none());
