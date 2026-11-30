@@ -23,6 +23,18 @@ describe("a city or town standing alone", () => {
     ["Toronto's winters are cold.", "Toronto"],
     ["Seen in Hamilton.", "Hamilton"],
     ["Seen at Mississauga General.", "Mississauga"],
+    ["Lives in Scarborough.", "Scarborough"],
+    ["Moved from Etobicoke.", "Etobicoke"],
+    ["A clinic in Kanata.", "Kanata"],
+    ["Raised in Nepean.", "Nepean"],
+    ["Born in Orleans.", "Orleans"],
+    ["Seen in Dartmouth.", "Dartmouth"],
+    ["Lives in Surrey.", "Surrey"],
+    ["Referred from Sudbury.", "Sudbury"],
+    ["Lives in North York.", "North York"],
+    ["A Toronto-based clinic.", "Toronto"],
+    ["The Ottawa-area family doctor.", "Ottawa"],
+    ["Edmonton-born patient.", "Edmonton"],
   ])("%s", (text, city) => {
     const sent = run(text);
     expect(sent).toMatch(/\[ADDRESS \d+\]/);
@@ -56,6 +68,16 @@ describe("words that are also place names stay", () => {
     "Mission and Orange are words.",
     "Rose and Grace came in.",
     "Dr. Hamilton saw her.",
+    "She lives in London.",
+    "Back from Paris and Athens.",
+    "Montreal Cognitive Assessment 24/30.",
+    "Ottawa Ankle Rules negative.",
+    "Ottawa Knee Rules and Ottawa Foot Rules applied.",
+    "Hamilton Depression Rating Scale 12.",
+    "Hamilton Anxiety Rating Scale 9.",
+    "Edmonton Symptom Assessment System, pain 3.",
+    "Edmonton Frail Scale 4.",
+    "The Toronto-Ottawa train.",
   ])("%s", (text) => {
     const sent = run(text);
     expect(sent).not.toMatch(/\[ADDRESS \d+\]/);
