@@ -289,6 +289,7 @@ interface-notice-movedMany =
 interface-notice-movedNamed = { $name } moved to { $where }.
 
 interface-notice-notPdf = { $name } is not a PDF document, so myCarlos did not add it. For now only PDF documents can be shared to myCarlos.
+interface-notice-receivedNotOpened = { $name } could not be opened or read, so myCarlos did not add it. Share it again if you still need it.
 
 interface-notice-pdfUnlocked = An unlocked copy was added. The locked original is now called { $name }.
 
@@ -466,6 +467,8 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = This document is l
 interface-UnlockPdfDialog-unlocking = Unlocking…
 
 interface-VaultApp-chooseFilesToImport = Choose files to import
+
+interface-VaultLibrary-picturesNote = Place, time and camera details are removed from pictures you add.
 
 interface-VaultApp-finishingTheTransfer = Finishing the transfer
 
@@ -747,7 +750,7 @@ native-error-20 = Choose a less predictable passphrase that is not based on comm
 
 native-error-21 = Choose no more than 100 files in one import.
 
-native-error-22 = One of the files is not a PDF document, so nothing was added. myCarlos keeps PDF documents only.
+native-error-22 = One of the files is not a PDF document or a JPEG or PNG picture, so nothing was added. myCarlos keeps PDF documents and JPEG and PNG pictures. If it is an iPhone picture (HEIC), share it as a JPEG instead.
 
 native-error-23 = This document is locked with a password. Enter the document password from your patient portal.
 
@@ -797,7 +800,7 @@ native-error-45 = myCarlos could not open that file. If it is in a cloud or shar
 
 native-error-46 = A document in the vault is damaged and can no longer be read, so no backup was saved. Nothing was changed.
 
-native-error-47 = This is not a photo myCarlos can save or show: it must be a complete JPEG picture of at most 25 MB and 8,192 pixels on each side. Nothing was changed.
+native-error-47 = This is not a photo myCarlos can save or show: it must be a complete JPEG or PNG picture (not an animated one) of at most 25 MB, 8,192 pixels on each side and 50 million pixels in all (24 million on a phone). Nothing was changed.
 
 native-error-48 = The backup was checked, but restoring it has not finished. Close myCarlos and open it again to finish. Then open the vault with the backup's passphrase or recovery key.
 
@@ -806,6 +809,13 @@ native-error-speedTest = The speed test stopped before it finished. Nothing was 
 native-filter-backups = myCarlos backups
 
 native-filter-pdf = PDF documents
+
+native-filter-video = Videos (MP4 or MOV)
+native-filter-pictures = JPEG and PNG pictures
+
+native-filter-pdfAndPictures = PDF documents and JPEG and PNG pictures
+
+native-filter-pdfPicturesAndVideos = PDF documents, JPEG and PNG pictures and videos (MP4 or MOV)
 
 native-kit-text =
     myCarlos recovery kit
@@ -1034,6 +1044,8 @@ recoveryKey-reason-legend = Why are you replacing it?
 
 recoveryKey-reason-routine = I just want a new key: its kit is safe
 
+recoveryKey-kitCloudWarning = This file is not encrypted. A folder that syncs to the cloud (OneDrive, iCloud Drive, Dropbox, Google Drive) uploads it, so save it somewhere that does not sync.
+
 recoveryKey-saveKit = Save recovery kit…
 
 recoveryKey-threeMisses = That did not match three times. Look at your recovery key again, then check it.
@@ -1169,6 +1181,8 @@ security-autoLock-shorter = Shorter delay
 security-autoLock-title = Lock automatically
 
 security-backup-body = One file holding your whole vault, still encrypted. Keep it somewhere other than this device, such as a USB drive. It opens with the passphrase or recovery key you have when you save it, and keeps opening with them even after you change them here. To restore one, lock the vault and choose Restore from a backup.
+
+security-backup-cloudWarning = This file is encrypted, but it shows how many documents it holds and how large each one is. A folder that syncs to the cloud (OneDrive, iCloud Drive, Dropbox, Google Drive) uploads it.
 
 security-backup-save = Save encrypted backup…
 
@@ -1681,9 +1695,19 @@ interface-history-event-portalLinkStarted = Clinic link started
 
 interface-history-event-portalLinked = Clinic linked
 
+interface-history-event-portalLinkRemoved = Clinic link removed
+
 interface-history-event-profileCreated = Patient profile added
 
 interface-history-event-profileDetailsChanged = Personal details changed
+
+interface-history-event-profileExported = Patient profile exported
+
+interface-history-event-profileHidden = Patient profile hidden
+
+interface-history-event-profileRestored = Patient profile restored
+
+interface-history-event-profileImported = Patient profile added from a handover file
 
 interface-history-event-readingAidFiled = Reading aid saved
 
@@ -1835,6 +1859,21 @@ portal-tryAgainFor = Try again for { $clinic }
 
 portal-linkAnother = Link another clinic
 
+portal-removeLink = Remove this link
+
+portal-removeTitle = Remove this link?
+
+portal-removeBody = { $clinic }, device “{ $device }”. This device stops being linked here, and its saved device keys are erased from this device. Earlier backups of your vault still hold those keys until they are replaced. Your clinic may still list this device.
+
+portal-removeConfirm = Remove link
+
+portal-removeKept = Documents from this clinic are saved in your vault, so this link stays.
+
+portal-removeNotices = Document notices are on for this clinic. Turn them off first, then remove the link.
+
+portal-removed = Link removed.
+
+
 ai-summary-button = Summary
 
 ai-summary-title = Summary in plain words
@@ -1857,11 +1896,11 @@ aiHelper-resultLabelInfo = What “AI draft” means
 
 ai-label-settingsTitle = Warning on AI answers
 
-ai-label-settingsBody = Each AI answer says it was written by AI and may be wrong. After “Don't show this again”, a short “AI draft” tag stands in for the full sentence. The tag is never removed. The choice is kept on this device, and starts over if the model or the tool changes.
+ai-label-settingsBody = AI answers can be wrong. Each one says so. If you choose “Don't show this again” on an answer, later answers show a short “AI draft” label instead of the full sentence.
 
 ai-label-settingsShowFull = Show the full warning again
 
-ai-label-settingsFullShown = The full warning is shown on every AI answer.
+ai-label-settingsFullBack = The full warning is back on every AI answer.
 
 ai-label-settingsShortShown = A short “AI draft” tag is shown on the AI answers you chose it for.
 
@@ -2355,22 +2394,26 @@ interface-AiHelperNotice-continue = Continue
 
 interface-AnonymizePreview-footerNote = The file will end with this line:
 
-notifications-title = Notices after document checks
-notifications-help = When a clinic document is saved after a manual check, Windows can show a generic notice. Open myCarlos normally to read it. Documents are not checked automatically.
-notifications-allow = Allow document arrival notices
+notifications-title = Checking for documents
+notifications-allow = Show a notice when a document arrives
 notifications-blocked = Windows is blocking notifications. Review its notification settings.
 notifications-unknown = Windows notification permission could not be checked.
-notifications-error = This setting could not be saved. Notices are off for this session.
-notifications-unavailable = Document notices are unavailable. Open myCarlos normally to check your documents.
-notifications-helpAutomatic = Windows can show a generic notice after a clinic document is saved. Open myCarlos normally to read it.
+notifications-error = This setting could not be saved. Notices and automatic checks are off for this session.
+notifications-unavailable = These settings are unavailable right now. Open myCarlos normally to check your documents.
+notifications-helpAutomatic = myCarlos can check for new clinic documents by itself while it is open and unlocked. New documents then appear in your library.
+notifications-notYetAsked = Windows has not shown a myCarlos notice yet, so it has no setting for it. Notices are allowed until you turn them off in Windows settings.
+notifications-blockedMac = macOS is not allowing notifications from myCarlos. Turn them on in System Settings, under Notifications.
+notifications-notYetAskedMac = macOS has not been asked yet. It will ask when you turn on notices.
 notifications-autoAllow = Check for clinic documents automatically while unlocked
-notifications-autoNeedsNotices = Allow document arrival notices first to turn this on.
-notifications-autoHelp = With your permission, myCarlos checks saved, approved clinic links while this app is open and the vault is unlocked, with at least two minutes between attempts. Checks can continue if Windows blocks notices. Locking the vault or closing the app stops further checks.
+notifications-autoConsent = Turning this on lets myCarlos contact your clinic's portal on a schedule, at least two minutes apart, only while it is open and unlocked. Turn it off to stop.
+notifications-noticesHelp = Windows can show a generic notice after a clinic document is saved. Open myCarlos normally to read it.
+notifications-autoHelp = With your permission, myCarlos checks saved, approved clinic links while this app is open and the vault is unlocked, with at least two minutes between attempts. New documents appear in your library. Locking the vault or closing the app stops further checks. Notices are a separate choice and are not needed for this.
 notifications-autoPaused = Automatic checks need a manual check to continue. Open Connected clinics and choose Check for new documents.
 notifications-checkBusy = A document check is stopping. Choose Check for new documents again in a moment.
-noticesStep-title = Notices from your clinic
-noticesStep-intro = Your clinic is linked. myCarlos can let you know when a new document arrives. Nothing is turned on unless you tick it.
+noticesStep-title = Documents from your clinic
+noticesStep-intro = Your clinic is linked. myCarlos can check for new documents for you, and show a notice when one arrives on a computer that can. Nothing is turned on unless you tick it.
 noticesStep-later = You can change these any time in { $settings }, under { $preferences }: { $notices }.
+noticesStep-laterBackground = You can change the background choices any time in { $settings }, under { $preferences }: { $background }.
 noticesStep-done = Done
 noticesStep-notNow = Not now
 
@@ -2469,6 +2512,8 @@ reader-android-zoomOut = Zoom out
 
 interface-video-name = Video, { $date }, { $time }.mp4
 interface-RecordDialog-recordAVideo = Record a video
+interface-RecordDialog-recordAVideoFor = Record a video for { $name }
+interface-RecordDialog-recordingSettings = Recording settings
 interface-RecordDialog-unavailable = Video recording isn't available on this device.
 interface-RecordDialog-why = Why?
 interface-RecordDialog-startingTheCameraAndMicrophone = Starting the camera and microphone…
@@ -2477,6 +2522,19 @@ interface-RecordDialog-yourPhoneAsksOnce = Your phone asks once whether myCarlos
 interface-RecordDialog-theCameraAndMicrophoneAreOn = The camera and microphone are on only while you record. They turn off when you stop, close this window, or myCarlos locks.
 interface-RecordDialog-theCameraAndMicrophoneAreOnNow = The camera and microphone are on, but nothing is recorded until you choose Start recording.
 interface-RecordDialog-pictureQuality = Picture quality
+interface-RecordDialog-cameraAndMicrophone = Camera and microphone
+interface-RecordDialog-camera = Camera
+interface-RecordDialog-microphone = Microphone
+interface-RecordDialog-unnamedCamera = Camera { $number }
+interface-RecordDialog-unnamedMicrophone = Microphone { $number }
+interface-RecordDialog-systemDefaultDevice = System default
+interface-RecordDialog-deviceFellBack = The camera or microphone you used last is not connected, so the system's default is in use.
+interface-RecordDialog-deviceNotSwitched = The camera or microphone you chose could not be opened, so the one in use is still on.
+interface-RecordDialog-saySomething = Say something: the bar should move.
+interface-RecordDialog-settingsNote = The video is saved encrypted. myCarlos remembers these choices on this device.
+interface-RecordDialog-testMicrophone = Test microphone
+interface-RecordDialog-stopTestingMicrophone = Stop testing
+interface-RecordDialog-microphoneLevel = Microphone level
 interface-RecordDialog-standard = Standard (720p)
 interface-RecordDialog-high = High (1080p)
 interface-RecordDialog-aboutStandardPerHour = About 1.1 GB an hour
@@ -2506,7 +2564,18 @@ interface-RecordDialog-videoSavedSlow = Recording stopped because the video coul
 interface-VideoViewer-video = Video
 interface-VideoViewer-player = Video player: { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = This video could not be played.
-interface-VideoViewer-keys = Space plays or pauses. Left and right arrows skip { $seconds } seconds. Up and down change the volume. M mutes.
+interface-VideoViewer-controls = Player controls
+interface-VideoViewer-playPause = Play/Pause (k)
+interface-VideoViewer-back = Back { $seconds } s (←)
+interface-VideoViewer-forward = Forward { $seconds } s (→)
+interface-VideoViewer-backBig = Back { $seconds } s (j)
+interface-VideoViewer-forwardBig = Forward { $seconds } s (l)
+interface-VideoViewer-volumeUp = Volume up (↑)
+interface-VideoViewer-volumeDown = Volume down (↓)
+interface-VideoViewer-mute = Mute (m)
+interface-VideoViewer-unmute = Unmute (m)
+interface-VideoViewer-start = To the start (Home)
+interface-VideoViewer-end = To the end (End)
 interface-VideoViewer-playVideo = Play video
 interface-VideoHelp-title = Why can't I record video here?
 interface-VideoHelp-engine = Recording a video needs this device's built-in web engine to record MP4 video with sound. This device's engine does not offer that.
@@ -2540,3 +2609,401 @@ security-backup-leaveVideosOutHelp = The backup will not contain your videos. If
 restore-leftOut = This backup was made without videos. Restoring it brings back everything else, and your videos will not be there. They are listed with the hidden documents, as files that are missing.
 security-backup-sizeCalculating = Working out how big the backup will be…
 interface-hidden-videoLeftOut = Video left out of the backup
+
+handover-section-title = Hand a person's records over
+
+handover-section-body = Copy one person's documents into a file for another device, for example to give a child their own records. The file has its own key and does not change your vault. You can also add a person from a file someone gave you.
+
+handover-export-button = Hand records over…
+
+handover-import-button = Add a person from a file…
+
+handover-close = Close
+
+handover-export-title = Hand a person's records over
+
+handover-export-about = This makes a file holding one person's documents, with a key of its own, for another device to read. Nothing in your vault changes.
+
+handover-export-caution = This copies health records. A letter may name other people, such as a parent or guardian, and each document is copied whole and unedited. Check that the person who will open the file is the right one and can read it.
+
+handover-export-person = Whose records
+
+handover-export-history = Include the history of these documents (when they were added, renamed or moved)
+
+handover-export-keyKind-legend = How the file is locked
+
+handover-export-keyKind-generated = A key myCarlos makes (recommended)
+
+handover-export-keyKind-passphrase = A passphrase I choose
+
+handover-export-passphrase = Passphrase for the file
+
+handover-export-passphraseHint = At least 15 characters, and not easy to guess. It must not be your vault's passphrase or your recovery key.
+
+handover-export-continue = Continue
+
+handover-export-preparing = Preparing…
+
+handover-export-keyTitle = Write down the key for this file
+
+handover-export-keyBody = Anyone who has the file and this key can read these records. Give the key to the person separately from the file. myCarlos does not keep it: if it is lost, make the file again.
+
+handover-export-keyLabel = Key for the file
+
+handover-export-keyGroup = Group { $number }: { $characters }
+
+handover-export-copy = Copy the key
+
+handover-export-copied = Key copied. If nothing else is copied meanwhile, it is cleared from the clipboard in a minute.
+
+handover-export-copyFailed = The key could not be copied. Write it down instead.
+
+handover-export-keySaved = I have written the key down or put it somewhere safe
+
+handover-export-saveTitle = Save the file
+
+handover-export-summary = The file will hold { $name }'s records:
+
+handover-export-apart = Keep the file and the key apart.
+
+handover-export-provider = On some phones, if saving fails the place you chose can be left empty or incomplete. If that happens, delete that file and try again.
+
+handover-export-chooseWhere = Choose where to save…
+
+handover-export-saving = Saving and checking the file…
+
+handover-export-noLocation = No place was chosen. Nothing was saved.
+
+handover-export-doneTitle = File saved
+
+handover-export-done =
+    { $count ->
+        [one] Saved one document for { $name }, and read the file back to check it.
+       *[other] Saved { $count } documents for { $name }, and read the file back to check it.
+    }
+
+handover-export-doneApart = Keep the file and the key apart. This file does not change your vault.
+
+handover-export-hideOffer = Hide { $name } in this vault
+
+handover-export-leftOut =
+    { $count ->
+        [one] One document left out because its file cannot be read.
+       *[other] { $count } documents left out because their files cannot be read.
+    }
+
+handover-export-evidenceLeftOut =
+    { $count ->
+        [one] The clinic's signature could not be included for one document (the document itself is in the file).
+       *[other] The clinic's signature could not be included for { $count } documents (the documents themselves are in the file).
+    }
+
+handover-count-documents = Documents: { $count }
+
+handover-count-hidden = Hidden by you: { $count }
+
+handover-count-folders = Folders: { $count }
+
+handover-count-answers = AI helper answers: { $count }
+
+handover-count-evidence = Documents with a clinic's signed delivery: { $count }
+
+handover-count-size = Size: { $size }
+
+handover-import-title = Add a person from a file
+
+handover-import-about = Choose a file someone gave you, and have the key or passphrase they gave you ready. The person arrives as a new person; nothing already here is changed.
+
+handover-import-choose = Choose the file…
+
+handover-import-noFile = No file was chosen. Nothing changed.
+
+handover-import-keyTitle = Open the file
+
+handover-import-key = Key
+
+handover-import-passphrase = Passphrase
+
+handover-import-keyHint = Seven groups of four letters and numbers. Capitals, spaces and dashes do not matter.
+
+handover-import-passphraseHint = The passphrase whoever made the file chose for it.
+
+handover-import-open = Open the file
+
+handover-import-opening = Opening…
+
+handover-import-error-typo = That key does not look right. Check it against what you were given.
+
+handover-import-error-recovery = That looks like a recovery key, not the key for this file. Check the key you were given for the file, and check for a typo. If you were not given one, ask for the key made for the file.
+
+handover-import-error-wrong = That does not open this file.
+
+handover-import-error-newer = This file was made by a newer myCarlos. Update myCarlos and try again.
+
+handover-import-error-damaged = This file is incomplete, has been changed, or cannot be added here. Ask for a new copy.
+
+handover-import-previewTitle = What the file says
+
+handover-import-says = The file says it holds the records of { $name }.
+
+handover-import-birth = Born { $date }, as whoever made the file recorded it.
+
+handover-import-madeOn = Made on { $date }.
+
+handover-import-evidenceNote = Some documents carry a clinic's signed delivery. Until you link this device to that clinic, myCarlos can only say that they were checked on the device that made the file, not that this clinic vouches for them.
+
+handover-import-duplicate-legend = You may already have this person
+
+handover-import-duplicate-package = You have already added this file here.
+
+handover-import-duplicate-content =
+    { $count ->
+        [one] One of the documents in this file has exactly the same contents as a document you already have under another person here.
+       *[other] { $count } of the documents in this file have exactly the same contents as documents you already have under another person here.
+    }
+
+handover-import-duplicate-anyway = Add it as another person anyway
+
+handover-import-nameLabel = What to call this person here
+
+handover-import-add = Add this person
+
+handover-import-adding = Adding and checking the records…
+
+handover-import-doneTitle = Done
+
+handover-import-done =
+    { $count ->
+        [one] Added one document for { $name }.
+       *[other] Added { $count } documents for { $name }.
+    }
+
+handover-import-doneAnswers =
+    { $count ->
+        [one] One AI helper answer came with them, marked as from an imported file.
+       *[other] { $count } AI helper answers came with them, marked as from an imported file.
+    }
+
+handover-import-doneEvidence = Clinic documents show only what could be checked here. To have them checked with the clinic's key on this device, link this device to the clinic.
+
+handover-import-doneDropped =
+    { $count ->
+        [one] One item in the file was left out because it did not meet this vault's rules.
+       *[other] { $count } items in the file were left out because they did not meet this vault's rules.
+    }
+
+handover-import-receipt = Receipt code:
+
+handover-import-receiptNote = You can give this code to whoever made the file. It shows that someone who had the file and its key opened the whole file and read it through. It does not show that the records were added anywhere, or that your copy is still safe.
+
+handover-import-nothingNew = Nothing was added: this vault already has this person.
+
+handover-importedAnswer = From an imported file
+
+handover-export-leavingWarning = Stay in myCarlos while this key is shown. Switching to another app locks your vault, and this key stops working: you would start again and get a new one.
+
+handover-export-leave-title = Leave without saving a file?
+
+handover-export-leave-body = No file has been saved. The key on this screen will stop working, so do not hand it to anyone. To hand the records over, start again and you will get a new key.
+
+handover-export-leave-confirm = Leave
+
+
+handover-export-error-weak = That passphrase cannot be used. It may be too easy to guess, contain the person's name, or be too much like your vault's passphrase or recovery key. Choose another.
+
+handover-unfinished = A handover was not finished. Any key you copied or wrote down opens nothing. To hand the records over, start again to get a new key.
+
+native-error-49 = This unlocked session has already tried the most passphrases it can for a file. Lock myCarlos and unlock it again to keep trying, or let myCarlos make a key for the file instead.
+
+native-error-50 = At least one person has to stay in the library, so the last one cannot be hidden. Add another person first.
+
+hiddenPeople-title = Hidden people
+
+hiddenPeople-body = People you have hidden are out of the library, search and the AI helper. Nothing is deleted: they stay in this vault and in your backups. Anyone who knows your passphrase can bring them back.
+
+hiddenPeople-list = Hidden people
+
+hiddenPeople-since = hidden on { $date }
+
+hiddenPeople-documents =
+    { $count ->
+        [one] { $count } document
+       *[other] { $count } documents
+    }
+
+hiddenPeople-restore = Restore
+
+hiddenPeople-restoreFor = Restore { $name }
+
+hiddenPeople-handOver = Hand over…
+
+hiddenPeople-handOverFor = Hand { $name }'s records over
+
+hiddenPeople-hide = Hide
+
+hiddenPeople-hideFor = Hide { $name }
+
+hiddenPeople-lastPerson = At least one person has to stay in the library.
+
+hiddenPeople-confirm-title = Hide { $name }?
+
+hiddenPeople-confirm-body = This hides { $name } and all their documents in myCarlos. Nothing is deleted. They stay in this vault and in your backups, and you can bring them back at any time under Hidden people. Hiding does not stop anyone who knows your passphrase from restoring them.
+
+hiddenPeople-confirm-hide = Hide { $name }
+
+hiddenPeople-hidden = { $name } is now hidden.
+
+hiddenPeople-restored = { $name } is back in the library.
+
+hiddenPeople-arrived-title = Move the new documents to { $name }?
+
+hiddenPeople-arrived-body =
+    { $count ->
+        [one] While { $name } was hidden, { $count } document arrived for them and is in Shared with me. Move it to { $name }?
+       *[other] While { $name } was hidden, { $count } documents arrived for them and are in Shared with me. Move them to { $name }?
+    }
+
+hiddenPeople-arrived-move = Move to { $name }
+
+hiddenPeople-arrived-leave = Leave in Shared with me
+
+hiddenPeople-arrived-list = Documents that arrived
+
+portal-arrivedForHidden =
+    { $count ->
+        [one] A document arrived from { $clinic } and is in Shared with me. The person it is for is hidden.
+       *[other] { $count } documents arrived from { $clinic } and are in Shared with me. The people they are for are hidden.
+    }
+
+hiddenPeople-damagedToo =
+    { $count ->
+        [one] This also hides { $count } damaged document of a hidden person. It is not listed here, so that who is hidden is not shown.
+       *[other] This also hides { $count } damaged documents of hidden people. They are not listed here, so that who is hidden is not shown.
+    }
+
+interface-history-aboutHiddenPeople =
+    { $count ->
+        [one] { $count } entry about a hidden person is not shown. It is kept, and shown again when the person is restored.
+       *[other] { $count } entries about hidden people are not shown. They are kept, and shown again when the people are restored.
+    }
+
+interface-history-how-personHidden = Filed in Shared with me while the person was hidden
+
+portal-arrivedForHiddenNoClinic =
+    { $count ->
+        [one] A document arrived and is in Shared with me. The person it is for is hidden.
+       *[other] { $count } documents arrived and are in Shared with me. The people they are for are hidden.
+    }
+
+fileUnder-button = File under…
+
+fileUnder-title = File { $document } under a person
+
+fileUnder-fromClinic = From the clinic
+
+fileUnder-words = { $name }, born { $date }
+
+fileUnder-clinicWords = From the clinic: { $name }, born { $date }.
+
+fileUnder-rule = myCarlos files a clinic document on its own only when exactly one person has this birth date and this full name (or a previous full name). Nothing is chosen for you.
+
+fileUnder-person = Person
+
+fileUnder-what-both = the full name “{ $name }” and the birth date { $date }
+
+fileUnder-what-name = the full name “{ $name }”
+
+fileUnder-what-date = the birth date { $date }
+
+fileUnder-saveDetails = Also save { $what } as the details of { $person }, so that the next documents from this clinic are filed under { $person } on their own.
+
+fileUnder-confirm = File under { $person }
+
+fileUnder-choose = Choose a person
+
+fileUnder-differs = The clinic's details differ from this person's, so none are offered to be saved. Check that this is the right person.
+
+fileUnder-saveDetailsOnly = Also save { $what } as the details of { $person }.
+
+fileUnder-notOnItsOwn = The next documents from this clinic may still wait in Shared with me: this clinic's link is tied to another person, or another person already has the same name and birth date.
+
+handover-import-previousNames = Previous names in the file: { $names }. These names will also be used to file new clinic documents under this person.
+
+library-fileSaysChecked = The file this came in says it was checked on the device it came from, on { $date }. This vault has not checked it.
+
+handover-nowVerified =
+    { $count ->
+        [one] { $count } document that came in a handover file is now verified with { $clinic }, whose key this vault holds.
+       *[other] { $count } documents that came in a handover file are now verified with { $clinic }, whose key this vault holds.
+    }
+
+
+notifications-autoSummary = myCarlos collects new clinic documents on its own only while it is open and unlocked. While it is locked in the background, it can only tell you that something is waiting.
+
+background-keepRunningSummary = myCarlos can stay in the background after you close its window. Your vault locks as the window closes.
+
+background-startAtLoginSummary = myCarlos can start when you sign in to this computer. With the choice above on, it starts quietly in the background with your vault locked.
+
+preferences-moreAutomatic = More about automatic checks
+
+preferences-moreBackground = More about running in the background
+
+native-notice-test = This is a test notice from myCarlos.
+
+notifications-testButton = Show a test notice
+
+notifications-testSent = Test notice sent. If you do not see it, check Windows notification settings.
+notifications-testSentMac = Test notice sent. If you do not see it, check System Settings, under Notifications.
+
+notifications-testWait = Wait a few seconds, then try again.
+
+notifications-testFailed = The test notice could not be shown.
+notifications-testOff = Notices are turned off in myCarlos. Turn them on, then try again.
+
+native-backupExclusionFailed = This phone could not keep the vault out of device backups. Try again.
+
+interface-AddVideo-add = Add a video
+
+interface-AddVideo-hint = Choose an MP4 or MOV video on this device. The place and the device's name and model it carries are removed first.
+
+interface-AddVideo-checking = Checking the video…
+
+interface-AddVideo-storing = Adding the video: { $percent }%
+
+interface-AddVideo-progressLabel = Adding the video
+
+interface-AddVideo-cancel = Cancel
+
+interface-AddVideo-cancelling = Cancelling…
+
+interface-AddVideo-added = The video was added.
+
+interface-AddVideo-duplicate = That video is already here. Nothing was added.
+
+interface-AddVideo-cancelled = Cancelled. Nothing was added.
+
+interface-AddVideo-notVideo = This file is not a video myCarlos can add. Choose an MP4 or MOV video.
+
+interface-AddVideo-videoAlone = A video is added on its own. Choose one video, or choose documents and pictures, but not both together. Nothing was added.
+
+interface-AddVideo-hevc = This video uses H.265 (HEVC), which many computers cannot play. Save it as an H.264 MP4 and add it again.
+
+interface-AddVideo-videoCodec = This video uses a picture format myCarlos cannot play. Save it as an H.264 MP4 and add it again.
+
+interface-AddVideo-audioCodec = The sound of this video uses a format myCarlos cannot play. Save it with AAC sound and add it again.
+
+interface-AddVideo-noVideo = This file has no picture, so it is not a video. Choose an MP4 or MOV video.
+
+interface-AddVideo-tooManyTracks = This video has more pictures or sounds than myCarlos can add. Save a simple copy with one picture and one sound, and add it again.
+
+interface-AddVideo-external = Part of this video is stored outside the file, so it cannot be added. Save a complete copy and add it again.
+
+interface-AddVideo-fragmented = This video is in a streaming format. Save it as an ordinary MP4 and add it again.
+
+interface-AddVideo-tooBig = The picture of this video is larger than myCarlos can add. Save a smaller copy and add it again.
+
+interface-AddVideo-tooLarge = This video is larger than myCarlos can add on this device (2 GB on a computer, 1 GB on a phone). Save a smaller copy and add it again.
+
+interface-AddVideo-damaged = This video is damaged or cut short, so it cannot be added. Copy it again from where it came from and try again.
+
+interface-AddVideo-adding = Adding the video…

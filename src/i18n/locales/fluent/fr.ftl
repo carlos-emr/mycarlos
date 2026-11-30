@@ -301,6 +301,7 @@ interface-notice-movedMany =
 interface-notice-movedNamed = { $name } a été déplacé vers { $where }.
 
 interface-notice-notPdf = { $name } n’est pas un document PDF; myCarlos ne l’a donc pas ajouté. Pour le moment, seuls les documents PDF peuvent être partagés avec myCarlos.
+interface-notice-receivedNotOpened = { $name } n’a pas pu être ouvert ou lu, donc myCarlos ne l’a pas ajouté. Partagez-le de nouveau si vous en avez encore besoin.
 
 interface-notice-pdfUnlocked = Une copie déverrouillée a été ajoutée. L’original verrouillé s’appelle maintenant { $name }.
 
@@ -483,6 +484,8 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = Ce document est ve
 interface-UnlockPdfDialog-unlocking = Déverrouillage…
 
 interface-VaultApp-chooseFilesToImport = Choisir les fichiers à importer
+
+interface-VaultLibrary-picturesNote = Le lieu, l’heure et les détails de l’appareil sont retirés des images que vous ajoutez.
 
 interface-VaultApp-finishingTheTransfer = Fin du transfert
 
@@ -768,7 +771,7 @@ native-error-20 = Choisissez une phrase secrète moins prévisible, qui ne soit 
 
 native-error-21 = Ne choisissez pas plus de 100 fichiers par importation.
 
-native-error-22 = L’un des fichiers n’est pas un document PDF; aucun fichier n’a donc été ajouté. myCarlos ne conserve que les documents PDF.
+native-error-22 = L’un des fichiers n’est ni un document PDF ni une image JPEG ou PNG; aucun fichier n’a donc été ajouté. myCarlos conserve les documents PDF et les images JPEG et PNG. S’il s’agit d’une image d’iPhone (HEIC), partagez-la plutôt en JPEG.
 
 native-error-23 = Ce document est verrouillé par un mot de passe. Saisissez le mot de passe du document indiqué dans votre portail patient.
 
@@ -818,7 +821,7 @@ native-error-45 = myCarlos n’a pas pu ouvrir ce fichier. S’il se trouve dans
 
 native-error-46 = Un document du coffre-fort est endommagé et ne peut plus être lu; aucune sauvegarde n’a donc été enregistrée. Rien n’a été modifié.
 
-native-error-47 = Cette photo ne peut pas être enregistrée ou affichée par myCarlos : il doit s’agir d’une image JPEG complète d’au plus 25 MB et de 8 192 pixels par côté. Rien n’a été modifié.
+native-error-47 = Cette photo ne peut pas être enregistrée ou affichée par myCarlos : il doit s’agir d’une image JPEG ou PNG complète (non animée) d’au plus 25 MB, de 8 192 pixels par côté et de 50 millions de pixels au total (24 millions sur un téléphone). Rien n’a été modifié.
 
 native-error-48 = La sauvegarde a été vérifiée, mais la restauration n’est pas terminée. Fermez myCarlos et ouvrez-le de nouveau pour terminer. Ouvrez ensuite le coffre-fort avec la phrase secrète ou la clé de récupération de la sauvegarde.
 
@@ -827,6 +830,13 @@ native-error-speedTest = Le test de vitesse s’est arrêté avant la fin. Rien 
 native-filter-backups = Sauvegardes myCarlos
 
 native-filter-pdf = Documents PDF
+
+native-filter-video = Vidéos (MP4 ou MOV)
+native-filter-pictures = Images JPEG et PNG
+
+native-filter-pdfAndPictures = Documents PDF et images JPEG et PNG
+
+native-filter-pdfPicturesAndVideos = Documents PDF, images JPEG et PNG et vidéos (MP4 ou MOV)
 
 native-kit-text =
     Trousse de récupération myCarlos
@@ -1057,6 +1067,8 @@ recoveryKey-reason-legend = Pourquoi la remplacez-vous?
 
 recoveryKey-reason-routine = Je veux seulement une nouvelle clé : sa trousse est en lieu sûr
 
+recoveryKey-kitCloudWarning = Ce fichier n’est pas chiffré. Un dossier synchronisé avec le cloud (OneDrive, iCloud Drive, Dropbox, Google Drive) le téléverse : enregistrez-le dans un endroit qui n’est pas synchronisé.
+
 recoveryKey-saveKit = Enregistrer la trousse de récupération…
 
 recoveryKey-threeMisses = La clé ne correspondait pas, trois fois de suite. Relisez votre clé de récupération, puis vérifiez-la.
@@ -1197,6 +1209,8 @@ security-autoLock-shorter = Délai plus court
 security-autoLock-title = Verrouillage automatique
 
 security-backup-body = Un seul fichier qui contient tout votre coffre-fort, toujours chiffré. Conservez-le ailleurs que sur cet appareil, par exemple sur une clé USB. Il s’ouvre avec la phrase secrète ou la clé de récupération que vous avez au moment de l’enregistrer, et continue de s’ouvrir avec elles même après que vous les avez changées ici. Pour en restaurer un, verrouillez le coffre-fort et choisissez Restaurer à partir d’une sauvegarde.
+
+security-backup-cloudWarning = Ce fichier est chiffré, mais il montre combien de documents il contient et la taille de chacun. Un dossier synchronisé avec le cloud (OneDrive, iCloud Drive, Dropbox, Google Drive) le téléverse.
 
 security-backup-save = Enregistrer une sauvegarde chiffrée…
 
@@ -1715,9 +1729,19 @@ interface-history-event-portalLinkStarted = Liaison avec la clinique commencée
 
 interface-history-event-portalLinked = Clinique liée
 
+interface-history-event-portalLinkRemoved = Lien avec la clinique supprimé
+
 interface-history-event-profileCreated = Profil patient ajouté
 
 interface-history-event-profileDetailsChanged = Renseignements personnels modifiés
+
+interface-history-event-profileExported = Profil patient exporté
+
+interface-history-event-profileHidden = Profil patient masqué
+
+interface-history-event-profileRestored = Profil patient restauré
+
+interface-history-event-profileImported = Profil patient ajouté depuis un fichier de transfert
 
 interface-history-event-readingAidFiled = Aide à la lecture enregistrée
 
@@ -1872,6 +1896,21 @@ portal-tryAgainFor = Réessayer pour { $clinic }
 
 portal-linkAnother = Associer une autre clinique
 
+portal-removeLink = Supprimer ce lien
+
+portal-removeTitle = Supprimer ce lien ?
+
+portal-removeBody = { $clinic }, appareil « { $device } ». Cet appareil n’est plus lié ici et ses clés enregistrées sont effacées de cet appareil. Les sauvegardes antérieures de votre coffre conservent ces clés jusqu’à leur remplacement. Votre clinique peut encore afficher cet appareil.
+
+portal-removeConfirm = Supprimer le lien
+
+portal-removeKept = Des documents de cette clinique sont enregistrés dans votre coffre : ce lien est donc conservé.
+
+portal-removeNotices = Les avis de documents sont activés pour cette clinique. Désactivez-les d’abord, puis supprimez le lien.
+
+portal-removed = Lien supprimé.
+
+
 ai-summary-button = Résumé
 
 ai-summary-title = Résumé en mots simples
@@ -1894,11 +1933,11 @@ aiHelper-resultLabelInfo = Ce que signifie « Brouillon IA »
 
 ai-label-settingsTitle = Avertissement sur les réponses de l’IA
 
-ai-label-settingsBody = Chaque réponse de l’IA indique qu’elle a été écrite par une IA et peut contenir des erreurs. Après « Ne plus afficher », une courte étiquette « Brouillon IA » remplace la phrase complète. L’étiquette n’est jamais retirée. Le choix est gardé sur cet appareil et recommence si le modèle ou l’outil change.
+ai-label-settingsBody = Les réponses de l’IA peuvent contenir des erreurs, et chacune l’indique. Si vous choisissez « Ne plus afficher » sur une réponse, les réponses suivantes affichent une courte étiquette « Brouillon IA » au lieu de la phrase complète.
 
 ai-label-settingsShowFull = Afficher de nouveau l’avertissement complet
 
-ai-label-settingsFullShown = L’avertissement complet est affiché sur chaque réponse de l’IA.
+ai-label-settingsFullBack = L’avertissement complet est de nouveau affiché sur chaque réponse de l’IA.
 
 ai-label-settingsShortShown = Une courte étiquette « Brouillon IA » est affichée sur les réponses de l’IA pour lesquelles vous l’avez choisie.
 
@@ -2391,22 +2430,26 @@ interface-AiHelperNotice-continue = Continuer
 
 interface-AnonymizePreview-footerNote = Le fichier se terminera par cette ligne :
 
-notifications-title = Avis après la vérification des documents
-notifications-help = Lorsqu’un document de la clinique est enregistré après une vérification manuelle, Windows peut afficher un avis général. Ouvrez myCarlos normalement pour le lire. Les documents ne sont pas vérifiés automatiquement.
-notifications-allow = Autoriser les avis d’arrivée de documents
+notifications-title = Vérification des documents
+notifications-allow = Afficher un avis lorsqu’un document arrive
 notifications-blocked = Windows bloque les notifications. Vérifiez ses paramètres de notification.
 notifications-unknown = Impossible de vérifier l’autorisation de notification de Windows.
-notifications-error = Ce réglage n’a pas pu être enregistré. Les avis sont désactivés pour cette session.
-notifications-unavailable = Les avis de documents ne sont pas disponibles. Ouvrez myCarlos normalement pour consulter vos documents.
-notifications-helpAutomatic = Windows peut afficher un avis générique après l’enregistrement d’un document de la clinique. Ouvrez myCarlos normalement pour le lire.
+notifications-error = Ce réglage n’a pas pu être enregistré. Les avis et les vérifications automatiques sont désactivés pour cette session.
+notifications-unavailable = Ces réglages ne sont pas disponibles pour le moment. Ouvrez myCarlos normalement pour consulter vos documents.
+notifications-helpAutomatic = myCarlos peut vérifier lui-même les nouveaux documents de la clinique lorsqu’il est ouvert et déverrouillé. Les nouveaux documents apparaissent alors dans votre bibliothèque.
+notifications-notYetAsked = Windows n’a pas encore affiché d’avis myCarlos, il n’a donc pas encore de paramètre pour eux. Les avis sont autorisés jusqu’à ce que vous les désactiviez dans les paramètres de Windows.
+notifications-blockedMac = macOS n’autorise pas les notifications de myCarlos. Activez-les dans Réglages Système, sous Notifications.
+notifications-notYetAskedMac = macOS n’a pas encore été interrogé. Il le fera quand vous activerez les avis.
 notifications-autoAllow = Vérifier automatiquement les documents des cliniques lorsque le coffre est déverrouillé
-notifications-autoNeedsNotices = Autorisez d’abord les avis d’arrivée de documents pour activer cette option.
-notifications-autoHelp = Avec votre accord, myCarlos vérifie les liens enregistrés et approuvés des cliniques lorsque cette application est ouverte et le coffre déverrouillé, avec au moins deux minutes entre les tentatives. Les vérifications peuvent continuer si Windows bloque les avis. Verrouiller le coffre ou fermer l’application arrête les vérifications suivantes.
+notifications-autoConsent = En activant ceci, vous permettez à myCarlos de contacter le portail de votre clinique selon un calendrier, avec au moins deux minutes entre les tentatives, uniquement lorsqu’il est ouvert et déverrouillé. Désactivez-le pour l’arrêter.
+notifications-noticesHelp = Windows peut afficher un avis générique après l’enregistrement d’un document de la clinique. Ouvrez myCarlos normalement pour le lire.
+notifications-autoHelp = Avec votre accord, myCarlos vérifie les liens enregistrés et approuvés des cliniques lorsque cette application est ouverte et le coffre déverrouillé, avec au moins deux minutes entre les tentatives. Les nouveaux documents apparaissent dans votre bibliothèque. Verrouiller le coffre ou fermer l’application arrête les vérifications suivantes. Les avis sont un choix distinct et ne sont pas nécessaires pour cela.
 notifications-autoPaused = Une vérification manuelle est nécessaire pour poursuivre les vérifications automatiques. Ouvrez Cliniques connectées et choisissez Rechercher de nouveaux documents.
 notifications-checkBusy = Une vérification de documents est en cours d’arrêt. Choisissez à nouveau Rechercher de nouveaux documents dans un instant.
-noticesStep-title = Avis de votre clinique
-noticesStep-intro = Votre clinique est associée. myCarlos peut vous avertir quand un nouveau document arrive. Rien n’est activé à moins que vous ne le cochiez.
+noticesStep-title = Documents de votre clinique
+noticesStep-intro = Votre clinique est associée. myCarlos peut vérifier les nouveaux documents pour vous, et afficher un avis à l’arrivée de l’un d’eux sur un ordinateur qui le permet. Rien n’est activé à moins que vous ne le cochiez.
 noticesStep-later = Vous pouvez les modifier à tout moment dans { $settings }, sous { $preferences } : { $notices }.
+noticesStep-laterBackground = Vous pouvez modifier les choix d’arrière-plan à tout moment dans { $settings }, sous { $preferences } : { $background }.
 noticesStep-done = Terminé
 noticesStep-notNow = Pas maintenant
 
@@ -2505,6 +2548,8 @@ reader-android-zoomOut = Réduire
 
 interface-video-name = Vidéo, { $date }, { $time }.mp4
 interface-RecordDialog-recordAVideo = Enregistrer une vidéo
+interface-RecordDialog-recordAVideoFor = Enregistrer une vidéo pour { $name }
+interface-RecordDialog-recordingSettings = Réglages de l’enregistrement
 interface-RecordDialog-unavailable = L’enregistrement vidéo n’est pas disponible sur cet appareil.
 interface-RecordDialog-why = Pourquoi ?
 interface-RecordDialog-startingTheCameraAndMicrophone = Démarrage de l’appareil photo et du microphone…
@@ -2513,6 +2558,19 @@ interface-RecordDialog-yourPhoneAsksOnce = Votre téléphone demande une seule f
 interface-RecordDialog-theCameraAndMicrophoneAreOn = L’appareil photo et le microphone ne sont actifs que pendant l’enregistrement. Ils s’éteignent quand vous arrêtez, fermez cette fenêtre ou que myCarlos se verrouille.
 interface-RecordDialog-theCameraAndMicrophoneAreOnNow = L’appareil photo et le microphone sont actifs, mais rien n’est enregistré tant que vous ne choisissez pas Démarrer l’enregistrement.
 interface-RecordDialog-pictureQuality = Qualité de l’image
+interface-RecordDialog-cameraAndMicrophone = Caméra et microphone
+interface-RecordDialog-camera = Caméra
+interface-RecordDialog-microphone = Microphone
+interface-RecordDialog-unnamedCamera = Caméra { $number }
+interface-RecordDialog-unnamedMicrophone = Microphone { $number }
+interface-RecordDialog-systemDefaultDevice = Par défaut du système
+interface-RecordDialog-deviceFellBack = La caméra ou le microphone utilisé la dernière fois n’est pas branché ; celui par défaut du système est utilisé.
+interface-RecordDialog-deviceNotSwitched = La caméra ou le microphone choisi n’a pas pu être ouvert ; celui qui était utilisé reste actif.
+interface-RecordDialog-saySomething = Dites quelque chose : la barre doit bouger.
+interface-RecordDialog-settingsNote = La vidéo est enregistrée chiffrée. myCarlos se souvient de ces choix sur cet appareil.
+interface-RecordDialog-testMicrophone = Tester le microphone
+interface-RecordDialog-stopTestingMicrophone = Arrêter le test
+interface-RecordDialog-microphoneLevel = Niveau du microphone
 interface-RecordDialog-standard = Standard (720p)
 interface-RecordDialog-high = Élevée (1080p)
 interface-RecordDialog-aboutStandardPerHour = Environ 1,1 Go par heure
@@ -2542,7 +2600,18 @@ interface-RecordDialog-videoSavedSlow = L’enregistrement s’est arrêté car 
 interface-VideoViewer-video = Vidéo
 interface-VideoViewer-player = Lecteur vidéo : { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = Cette vidéo n’a pas pu être lue.
-interface-VideoViewer-keys = La barre d’espace lance ou met en pause. Les flèches gauche et droite avancent ou reculent de { $seconds } secondes. Haut et bas changent le volume. M coupe le son.
+interface-VideoViewer-controls = Commandes du lecteur
+interface-VideoViewer-playPause = Lecture/Pause (k)
+interface-VideoViewer-back = Reculer de { $seconds } s (←)
+interface-VideoViewer-forward = Avancer de { $seconds } s (→)
+interface-VideoViewer-backBig = Reculer de { $seconds } s (j)
+interface-VideoViewer-forwardBig = Avancer de { $seconds } s (l)
+interface-VideoViewer-volumeUp = Augmenter le volume (↑)
+interface-VideoViewer-volumeDown = Baisser le volume (↓)
+interface-VideoViewer-mute = Couper le son (m)
+interface-VideoViewer-unmute = Rétablir le son (m)
+interface-VideoViewer-start = Au début (Origine)
+interface-VideoViewer-end = À la fin (Fin)
 interface-VideoViewer-playVideo = Lire la vidéo
 interface-VideoHelp-title = Pourquoi ne puis-je pas enregistrer de vidéo ici ?
 interface-VideoHelp-engine = Pour enregistrer une vidéo, le moteur web intégré à cet appareil doit pouvoir enregistrer de la vidéo MP4 avec le son. Le moteur de cet appareil ne le permet pas.
@@ -2576,3 +2645,401 @@ security-backup-leaveVideosOutHelp = La sauvegarde ne contiendra pas vos vidéos
 restore-leftOut = Cette sauvegarde a été faite sans les vidéos. La restaurer ramène tout le reste, et vos vidéos n’y seront pas. Elles figurent parmi les documents masqués, comme des fichiers manquants.
 security-backup-sizeCalculating = Calcul de la taille de la sauvegarde…
 interface-hidden-videoLeftOut = Vidéo laissée de côté dans la sauvegarde
+
+handover-section-title = Transmettre les dossiers d'une personne
+
+handover-section-body = Copiez les documents d'une personne dans un fichier pour un autre appareil, par exemple pour donner à un enfant ses propres dossiers. Le fichier a sa propre clé et ne modifie pas votre coffre. Vous pouvez aussi ajouter une personne à partir d'un fichier que quelqu'un vous a remis.
+
+handover-export-button = Transmettre des dossiers…
+
+handover-import-button = Ajouter une personne depuis un fichier…
+
+handover-close = Fermer
+
+handover-export-title = Transmettre les dossiers d'une personne
+
+handover-export-about = Cela crée un fichier contenant les documents d'une personne, avec sa propre clé, qu'un autre appareil pourra lire. Rien ne change dans votre coffre.
+
+handover-export-caution = Cela copie des dossiers de santé. Une lettre peut nommer d'autres personnes, comme un parent ou un tuteur, et chaque document est copié en entier, sans modification. Vérifiez que la personne qui ouvrira le fichier est la bonne et qu'elle peut le lire.
+
+handover-export-person = De qui sont les dossiers
+
+handover-export-history = Inclure l'historique de ces documents (quand ils ont été ajoutés, renommés ou déplacés)
+
+handover-export-keyKind-legend = Comment le fichier est verrouillé
+
+handover-export-keyKind-generated = Une clé créée par myCarlos (recommandé)
+
+handover-export-keyKind-passphrase = Une phrase secrète que je choisis
+
+handover-export-passphrase = Phrase secrète du fichier
+
+handover-export-passphraseHint = Au moins 15 caractères, et difficile à deviner. Ce ne doit pas être la phrase secrète de votre coffre ni votre clé de récupération.
+
+handover-export-continue = Continuer
+
+handover-export-preparing = Préparation…
+
+handover-export-keyTitle = Notez la clé de ce fichier
+
+handover-export-keyBody = Quiconque possède le fichier et cette clé peut lire ces dossiers. Remettez la clé à la personne séparément du fichier. myCarlos ne la conserve pas : si elle est perdue, refaites le fichier.
+
+handover-export-keyLabel = Clé du fichier
+
+handover-export-keyGroup = Groupe { $number } : { $characters }
+
+handover-export-copy = Copier la clé
+
+handover-export-copied = Clé copiée. Si rien d'autre n'est copié entre-temps, elle est effacée du presse-papiers dans une minute.
+
+handover-export-copyFailed = La clé n'a pas pu être copiée. Notez-la plutôt.
+
+handover-export-keySaved = J'ai noté la clé ou je l'ai rangée en lieu sûr
+
+handover-export-saveTitle = Enregistrer le fichier
+
+handover-export-summary = Le fichier contiendra les dossiers de { $name } :
+
+handover-export-apart = Conservez le fichier et la clé séparément.
+
+handover-export-provider = Sur certains téléphones, si l'enregistrement échoue, l'emplacement choisi peut rester vide ou incomplet. Dans ce cas, supprimez ce fichier et réessayez.
+
+handover-export-chooseWhere = Choisir où enregistrer…
+
+handover-export-saving = Enregistrement et vérification du fichier…
+
+handover-export-noLocation = Aucun emplacement n'a été choisi. Rien n'a été enregistré.
+
+handover-export-doneTitle = Fichier enregistré
+
+handover-export-done =
+    { $count ->
+        [one] Un document de { $name } a été enregistré, et le fichier a été relu pour le vérifier.
+       *[other] { $count } documents de { $name } ont été enregistrés, et le fichier a été relu pour le vérifier.
+    }
+
+handover-export-doneApart = Conservez le fichier et la clé séparément. Ce fichier ne modifie pas votre coffre.
+
+handover-export-hideOffer = Masquer { $name } dans ce coffre
+
+handover-export-leftOut =
+    { $count ->
+        [one] Un document exclu, car son fichier est illisible.
+       *[other] { $count } documents exclus, car leurs fichiers sont illisibles.
+    }
+
+handover-export-evidenceLeftOut =
+    { $count ->
+        [one] La signature de la clinique n'a pas pu être incluse pour un document (le document est bien dans le fichier).
+       *[other] La signature de la clinique n'a pas pu être incluse pour { $count } documents (les documents sont bien dans le fichier).
+    }
+
+handover-count-documents = Documents : { $count }
+
+handover-count-hidden = Masqués par vous : { $count }
+
+handover-count-folders = Dossiers : { $count }
+
+handover-count-answers = Réponses de l'assistant IA : { $count }
+
+handover-count-evidence = Documents avec la remise signée d'une clinique : { $count }
+
+handover-count-size = Taille : { $size }
+
+handover-import-title = Ajouter une personne depuis un fichier
+
+handover-import-about = Choisissez un fichier que quelqu'un vous a remis et gardez à portée de main la clé ou la phrase secrète qu'on vous a donnée. La personne arrive comme une nouvelle personne ; rien de ce qui est déjà ici n'est modifié.
+
+handover-import-choose = Choisir le fichier…
+
+handover-import-noFile = Aucun fichier n'a été choisi. Rien n'a changé.
+
+handover-import-keyTitle = Ouvrir le fichier
+
+handover-import-key = Clé
+
+handover-import-passphrase = Phrase secrète
+
+handover-import-keyHint = Sept groupes de quatre lettres et chiffres. Les majuscules, les espaces et les tirets n'ont pas d'importance.
+
+handover-import-passphraseHint = La phrase secrète choisie pour le fichier par la personne qui l'a créé.
+
+handover-import-open = Ouvrir le fichier
+
+handover-import-opening = Ouverture…
+
+handover-import-error-typo = Cette clé ne semble pas correcte. Comparez-la avec celle qu'on vous a donnée.
+
+handover-import-error-recovery = Cela ressemble à une clé de récupération, pas à la clé de ce fichier. Vérifiez la clé qu’on vous a donnée pour le fichier et qu’il n’y a pas de faute de frappe. Si on ne vous en a pas donné, demandez la clé créée pour le fichier.
+
+handover-import-error-wrong = Cela n'ouvre pas ce fichier.
+
+handover-import-error-newer = Ce fichier a été créé par une version plus récente de myCarlos. Mettez myCarlos à jour et réessayez.
+
+handover-import-error-damaged = Ce fichier est incomplet, a été modifié ou ne peut pas être ajouté ici. Demandez-en une nouvelle copie.
+
+handover-import-previewTitle = Ce que dit le fichier
+
+handover-import-says = Le fichier indique qu'il contient les dossiers de { $name }.
+
+handover-import-birth = Né(e) le { $date }, tel que l'a noté la personne qui a créé le fichier.
+
+handover-import-madeOn = Créé le { $date }.
+
+handover-import-evidenceNote = Certains documents portent la remise signée d'une clinique. Tant que vous n'avez pas lié cet appareil à cette clinique, myCarlos peut seulement dire qu'ils ont été vérifiés sur l'appareil qui a créé le fichier, pas que cette clinique s'en porte garante.
+
+handover-import-duplicate-legend = Vous avez peut-être déjà cette personne
+
+handover-import-duplicate-package = Vous avez déjà ajouté ce fichier ici.
+
+handover-import-duplicate-content =
+    { $count ->
+        [one] Un des documents de ce fichier a exactement le même contenu qu'un document que vous avez déjà pour une autre personne ici.
+       *[other] { $count } des documents de ce fichier ont exactement le même contenu que des documents que vous avez déjà pour une autre personne ici.
+    }
+
+handover-import-duplicate-anyway = L'ajouter quand même comme autre personne
+
+handover-import-nameLabel = Comment appeler cette personne ici
+
+handover-import-add = Ajouter cette personne
+
+handover-import-adding = Ajout et vérification des dossiers…
+
+handover-import-doneTitle = Terminé
+
+handover-import-done =
+    { $count ->
+        [one] Un document a été ajouté pour { $name }.
+       *[other] { $count } documents ont été ajoutés pour { $name }.
+    }
+
+handover-import-doneAnswers =
+    { $count ->
+        [one] Une réponse de l'assistant IA est arrivée avec eux, marquée comme provenant d'un fichier importé.
+       *[other] { $count } réponses de l'assistant IA sont arrivées avec eux, marquées comme provenant d'un fichier importé.
+    }
+
+handover-import-doneEvidence = Les documents de la clinique n'indiquent que ce qui a pu être vérifié ici. Pour les faire vérifier avec la clé de la clinique sur cet appareil, liez cet appareil à la clinique.
+
+handover-import-doneDropped =
+    { $count ->
+        [one] Un élément du fichier a été exclu, car il ne respectait pas les règles de ce coffre.
+       *[other] { $count } éléments du fichier ont été exclus, car ils ne respectaient pas les règles de ce coffre.
+    }
+
+handover-import-receipt = Code de réception :
+
+handover-import-receiptNote = Vous pouvez donner ce code à la personne qui a créé le fichier. Il montre que quelqu'un qui avait le fichier et sa clé a ouvert tout le fichier et l'a lu en entier. Il ne prouve pas que les dossiers ont été ajoutés quelque part, ni que votre copie est toujours en sécurité.
+
+handover-import-nothingNew = Rien n'a été ajouté : ce coffre a déjà cette personne.
+
+handover-importedAnswer = D'un fichier importé
+
+handover-export-leavingWarning = Restez dans myCarlos tant que cette clé est affichée. Passer à une autre application verrouille votre coffre et cette clé cesse de fonctionner : vous recommenceriez et obtiendriez une nouvelle clé.
+
+handover-export-leave-title = Quitter sans enregistrer de fichier ?
+
+handover-export-leave-body = Aucun fichier n'a été enregistré. La clé affichée cessera de fonctionner : ne la remettez à personne. Pour transmettre les dossiers, recommencez et vous obtiendrez une nouvelle clé.
+
+handover-export-leave-confirm = Quitter
+
+
+handover-export-error-weak = Cette phrase secrète ne peut pas être utilisée. Elle est peut-être trop facile à deviner, contient le nom de la personne ou ressemble trop à la phrase secrète de votre coffre ou à votre clé de récupération. Choisissez-en une autre.
+
+handover-unfinished = Une transmission n'a pas été terminée. Toute clé que vous avez copiée ou notée n'ouvre rien. Pour transmettre les dossiers, recommencez pour obtenir une nouvelle clé.
+
+native-error-49 = Cette session déverrouillée a déjà essayé le maximum de phrases secrètes pour un fichier. Verrouillez myCarlos puis déverrouillez-le de nouveau pour continuer, ou laissez myCarlos créer une clé pour le fichier.
+
+native-error-50 = Au moins une personne doit rester dans la bibliothèque : la dernière ne peut pas être masquée. Ajoutez d'abord une autre personne.
+
+hiddenPeople-title = Personnes masquées
+
+hiddenPeople-body = Les personnes que vous avez masquées sont absentes de la bibliothèque, de la recherche et de l'assistant IA. Rien n'est supprimé : elles restent dans ce coffre et dans vos sauvegardes. Toute personne qui connaît votre phrase secrète peut les rétablir.
+
+hiddenPeople-list = Personnes masquées
+
+hiddenPeople-since = masquée le { $date }
+
+hiddenPeople-documents =
+    { $count ->
+        [one] { $count } document
+       *[other] { $count } documents
+    }
+
+hiddenPeople-restore = Rétablir
+
+hiddenPeople-restoreFor = Rétablir { $name }
+
+hiddenPeople-handOver = Transmettre…
+
+hiddenPeople-handOverFor = Transmettre les dossiers de { $name }
+
+hiddenPeople-hide = Masquer
+
+hiddenPeople-hideFor = Masquer { $name }
+
+hiddenPeople-lastPerson = Au moins une personne doit rester dans la bibliothèque.
+
+hiddenPeople-confirm-title = Masquer { $name } ?
+
+hiddenPeople-confirm-body = Cela masque { $name } et tous ses documents dans myCarlos. Rien n'est supprimé. Ils restent dans ce coffre et dans vos sauvegardes, et vous pouvez les rétablir à tout moment sous Personnes masquées. Masquer n'empêche pas une personne qui connaît votre phrase secrète de les rétablir.
+
+hiddenPeople-confirm-hide = Masquer { $name }
+
+hiddenPeople-hidden = { $name } est maintenant masquée.
+
+hiddenPeople-restored = { $name } est de retour dans la bibliothèque.
+
+hiddenPeople-arrived-title = Déplacer les nouveaux documents vers { $name } ?
+
+hiddenPeople-arrived-body =
+    { $count ->
+        [one] Pendant que { $name } était masquée, { $count } document est arrivé pour cette personne et se trouve dans Partagés avec moi. Le déplacer vers { $name } ?
+       *[other] Pendant que { $name } était masquée, { $count } documents sont arrivés pour cette personne et se trouvent dans Partagés avec moi. Les déplacer vers { $name } ?
+    }
+
+hiddenPeople-arrived-move = Déplacer vers { $name }
+
+hiddenPeople-arrived-leave = Laisser dans Partagés avec moi
+
+hiddenPeople-arrived-list = Documents arrivés
+
+portal-arrivedForHidden =
+    { $count ->
+        [one] Un document est arrivé de { $clinic } et se trouve dans Partagés avec moi. La personne concernée est masquée.
+       *[other] { $count } documents sont arrivés de { $clinic } et se trouvent dans Partagés avec moi. Les personnes concernées sont masquées.
+    }
+
+hiddenPeople-damagedToo =
+    { $count ->
+        [one] Cela masque aussi { $count } document endommagé d'une personne masquée. Il n'est pas listé ici, pour ne pas montrer qui est masqué.
+       *[other] Cela masque aussi { $count } documents endommagés de personnes masquées. Ils ne sont pas listés ici, pour ne pas montrer qui est masqué.
+    }
+
+interface-history-aboutHiddenPeople =
+    { $count ->
+        [one] { $count } entrée concernant une personne masquée n'est pas affichée. Elle est conservée et réaffichée quand la personne est rétablie.
+       *[other] { $count } entrées concernant des personnes masquées ne sont pas affichées. Elles sont conservées et réaffichées quand les personnes sont rétablies.
+    }
+
+interface-history-how-personHidden = Classé dans Partagés avec moi pendant que la personne était masquée
+
+portal-arrivedForHiddenNoClinic =
+    { $count ->
+        [one] Un document est arrivé et se trouve dans Partagés avec moi. La personne concernée est masquée.
+       *[other] { $count } documents sont arrivés et se trouvent dans Partagés avec moi. Les personnes concernées sont masquées.
+    }
+
+fileUnder-button = Classer sous…
+
+fileUnder-title = Classer { $document } sous une personne
+
+fileUnder-fromClinic = De la clinique
+
+fileUnder-words = { $name }, né(e) le { $date }
+
+fileUnder-clinicWords = De la clinique : { $name }, né(e) le { $date }.
+
+fileUnder-rule = myCarlos classe un document de clinique tout seul uniquement lorsqu'une seule personne a cette date de naissance et ce nom complet (ou un ancien nom complet). Rien n'est choisi à votre place.
+
+fileUnder-person = Personne
+
+fileUnder-what-both = le nom complet « { $name } » et la date de naissance { $date }
+
+fileUnder-what-name = le nom complet « { $name } »
+
+fileUnder-what-date = la date de naissance { $date }
+
+fileUnder-saveDetails = Enregistrer aussi { $what } comme informations de { $person }, afin que les prochains documents de cette clinique soient classés sous { $person } tout seuls.
+
+fileUnder-confirm = Classer sous { $person }
+
+fileUnder-choose = Choisissez une personne
+
+fileUnder-differs = Les informations de la clinique diffèrent de celles de cette personne : aucune n'est proposée à l'enregistrement. Vérifiez qu'il s'agit bien de la bonne personne.
+
+fileUnder-saveDetailsOnly = Enregistrer aussi { $what } comme informations de { $person }.
+
+fileUnder-notOnItsOwn = Les prochains documents de cette clinique pourront rester dans Partagés avec moi : le lien de cette clinique est lié à une autre personne, ou une autre personne a déjà le même nom et la même date de naissance.
+
+handover-import-previousNames = Anciens noms dans le fichier : { $names }. Ces noms serviront aussi à classer les nouveaux documents de clinique sous cette personne.
+
+library-fileSaysChecked = Le fichier dans lequel il est arrivé indique qu'il a été contrôlé sur l'appareil d'origine, le { $date }. Ce coffre ne l'a pas contrôlé.
+
+handover-nowVerified =
+    { $count ->
+        [one] { $count } document arrivé dans un fichier de transmission est maintenant vérifié avec { $clinic }, dont ce coffre détient la clé.
+       *[other] { $count } documents arrivés dans un fichier de transmission sont maintenant vérifiés avec { $clinic }, dont ce coffre détient la clé.
+    }
+
+
+notifications-autoSummary = myCarlos ne récupère de lui-même les nouveaux documents de la clinique que lorsqu’il est ouvert et déverrouillé. Lorsqu’il est verrouillé en arrière-plan, il peut seulement vous signaler que quelque chose vous attend.
+
+background-keepRunningSummary = myCarlos peut rester en arrière-plan après la fermeture de sa fenêtre. Votre coffre se verrouille à la fermeture de la fenêtre.
+
+background-startAtLoginSummary = myCarlos peut démarrer lorsque vous ouvrez une session sur cet ordinateur. Si le choix ci-dessus est activé, il démarre discrètement en arrière-plan avec votre coffre verrouillé.
+
+preferences-moreAutomatic = En savoir plus sur les vérifications automatiques
+
+preferences-moreBackground = En savoir plus sur l’exécution en arrière-plan
+
+native-notice-test = Ceci est un avis de test de myCarlos.
+
+notifications-testButton = Afficher un avis de test
+
+notifications-testSent = Avis de test envoyé. Si vous ne le voyez pas, vérifiez les paramètres de notification de Windows.
+notifications-testSentMac = Avis de test envoyé. Si vous ne le voyez pas, vérifiez Réglages Système, sous Notifications.
+
+notifications-testWait = Patientez quelques secondes, puis réessayez.
+
+notifications-testFailed = L’avis de test n’a pas pu être affiché.
+notifications-testOff = Les avis sont désactivés dans myCarlos. Activez-les, puis réessayez.
+
+native-backupExclusionFailed = Ce téléphone n’a pas pu garder le coffre-fort hors des sauvegardes de l’appareil. Veuillez réessayer.
+
+interface-AddVideo-add = Ajouter une vidéo
+
+interface-AddVideo-hint = Choisissez une vidéo MP4 ou MOV sur cet appareil. Le lieu, ainsi que le nom et le modèle de l’appareil qu’elle contient, sont d’abord supprimés.
+
+interface-AddVideo-checking = Vérification de la vidéo…
+
+interface-AddVideo-storing = Ajout de la vidéo : { $percent } %
+
+interface-AddVideo-progressLabel = Ajout de la vidéo
+
+interface-AddVideo-cancel = Annuler
+
+interface-AddVideo-cancelling = Annulation…
+
+interface-AddVideo-added = La vidéo a été ajoutée.
+
+interface-AddVideo-duplicate = Cette vidéo est déjà ici. Rien n’a été ajouté.
+
+interface-AddVideo-cancelled = Annulé. Rien n’a été ajouté.
+
+interface-AddVideo-notVideo = Ce fichier n’est pas une vidéo que myCarlos peut ajouter. Choisissez une vidéo MP4 ou MOV.
+
+interface-AddVideo-videoAlone = Une vidéo s’ajoute seule. Choisissez une seule vidéo, ou choisissez des documents et des images, mais pas les deux ensemble. Rien n’a été ajouté.
+
+interface-AddVideo-hevc = Cette vidéo utilise le H.265 (HEVC), que de nombreux ordinateurs ne peuvent pas lire. Enregistrez-la en MP4 H.264 et ajoutez-la de nouveau.
+
+interface-AddVideo-videoCodec = Cette vidéo utilise un format d’image que myCarlos ne peut pas lire. Enregistrez-la en MP4 H.264 et ajoutez-la de nouveau.
+
+interface-AddVideo-audioCodec = Le son de cette vidéo utilise un format que myCarlos ne peut pas lire. Enregistrez-la avec un son AAC et ajoutez-la de nouveau.
+
+interface-AddVideo-noVideo = Ce fichier n’a pas d’image : ce n’est donc pas une vidéo. Choisissez une vidéo MP4 ou MOV.
+
+interface-AddVideo-tooManyTracks = Cette vidéo contient plus d’images ou de sons que myCarlos ne peut en ajouter. Enregistrez une copie simple avec une image et un son, puis ajoutez-la de nouveau.
+
+interface-AddVideo-external = Une partie de cette vidéo est stockée hors du fichier : elle ne peut pas être ajoutée. Enregistrez une copie complète et ajoutez-la de nouveau.
+
+interface-AddVideo-fragmented = Cette vidéo est dans un format de diffusion en continu. Enregistrez-la en MP4 ordinaire et ajoutez-la de nouveau.
+
+interface-AddVideo-tooBig = L’image de cette vidéo est plus grande que ce que myCarlos peut ajouter. Enregistrez une copie plus petite et ajoutez-la de nouveau.
+
+interface-AddVideo-tooLarge = Cette vidéo est plus volumineuse que ce que myCarlos peut ajouter sur cet appareil (2 Go sur un ordinateur, 1 Go sur un téléphone). Enregistrez une copie plus petite et ajoutez-la de nouveau.
+
+interface-AddVideo-damaged = Cette vidéo est endommagée ou tronquée : elle ne peut pas être ajoutée. Copiez-la de nouveau depuis son origine et réessayez.
+
+interface-AddVideo-adding = Ajout de la vidéo…

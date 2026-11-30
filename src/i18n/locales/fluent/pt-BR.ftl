@@ -301,6 +301,7 @@ interface-notice-movedMany =
 interface-notice-movedNamed = { $name } foi movido para { $where }.
 
 interface-notice-notPdf = { $name } não é um documento PDF, então o myCarlos não o adicionou. Por enquanto, só documentos PDF podem ser compartilhados com o myCarlos.
+interface-notice-receivedNotOpened = Não foi possível abrir nem ler { $name }, então o myCarlos não o adicionou. Compartilhe-o de novo se ainda precisar dele.
 
 interface-notice-pdfUnlocked = Uma cópia desbloqueada foi adicionada. O original protegido agora se chama { $name }.
 
@@ -483,6 +484,8 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = Este documento est
 interface-UnlockPdfDialog-unlocking = Desbloqueando…
 
 interface-VaultApp-chooseFilesToImport = Escolha os arquivos para importar
+
+interface-VaultLibrary-picturesNote = O local, a hora e os dados da câmera são removidos das imagens que você adiciona.
 
 interface-VaultApp-finishingTheTransfer = Concluindo a transferência
 
@@ -768,7 +771,7 @@ native-error-20 = Escolha uma frase secreta menos previsível que não seja base
 
 native-error-21 = Escolha no máximo 100 arquivos em uma importação.
 
-native-error-22 = Um dos arquivos não é um documento PDF, então nada foi adicionado. O myCarlos guarda apenas documentos PDF.
+native-error-22 = Um dos arquivos não é um documento PDF nem uma imagem JPEG ou PNG, então nada foi adicionado. O myCarlos guarda documentos PDF e imagens JPEG e PNG. Se for uma imagem de iPhone (HEIC), compartilhe-a como JPEG.
 
 native-error-23 = Este documento está protegido por senha. Digite a senha do documento que está no seu portal do paciente.
 
@@ -818,7 +821,7 @@ native-error-45 = O myCarlos não conseguiu abrir esse arquivo. Se ele estiver e
 
 native-error-46 = Um documento no cofre está danificado e não pode mais ser lido, então nenhuma cópia de segurança foi salva. Nada foi alterado.
 
-native-error-47 = Esta não é uma foto que o myCarlos pode salvar ou mostrar: ela precisa ser uma imagem JPEG completa de no máximo 25 MB e 8.192 pixels de cada lado. Nada foi alterado.
+native-error-47 = Esta não é uma foto que o myCarlos pode salvar ou mostrar: ela precisa ser uma imagem JPEG ou PNG completa (não animada) de no máximo 25 MB, 8.192 pixels de cada lado e 50 milhões de pixels no total (24 milhões em um telefone). Nada foi alterado.
 
 native-error-48 = A cópia de segurança foi verificada, mas a restauração não terminou. Feche o myCarlos e abra-o de novo para concluir. Depois, abra o cofre com a frase secreta ou a chave de recuperação da cópia de segurança.
 
@@ -827,6 +830,13 @@ native-error-speedTest = O teste de velocidade parou antes de terminar. Nada foi
 native-filter-backups = Cópias de segurança do myCarlos
 
 native-filter-pdf = Documentos PDF
+
+native-filter-video = Vídeos (MP4 ou MOV)
+native-filter-pictures = Imagens JPEG e PNG
+
+native-filter-pdfAndPictures = Documentos PDF e imagens JPEG e PNG
+
+native-filter-pdfPicturesAndVideos = Documentos PDF, imagens JPEG e PNG e vídeos (MP4 ou MOV)
 
 native-kit-text =
     Kit de recuperação do myCarlos
@@ -1057,6 +1067,8 @@ recoveryKey-reason-legend = Por que você está substituindo a chave?
 
 recoveryKey-reason-routine = Só quero uma chave nova: o kit dela está seguro
 
+recoveryKey-kitCloudWarning = Este arquivo não é criptografado. Uma pasta sincronizada com a nuvem (OneDrive, iCloud Drive, Dropbox, Google Drive) o envia, então salve-o em um lugar que não seja sincronizado.
+
 recoveryKey-saveKit = Salvar o kit de recuperação…
 
 recoveryKey-threeMisses = Não coincidiu três vezes. Olhe de novo sua chave de recuperação e depois verifique-a.
@@ -1197,6 +1209,8 @@ security-autoLock-shorter = Tempo menor
 security-autoLock-title = Bloqueio automático
 
 security-backup-body = Um único arquivo com todo o seu cofre, ainda criptografado. Guarde-o em outro lugar que não este dispositivo, como um pen drive. Ele abre com a frase secreta ou a chave de recuperação que você tiver ao salvá-lo, e continua abrindo com elas mesmo depois que você as mudar aqui. Para restaurar uma cópia, bloqueie o cofre e escolha Restaurar a partir de uma cópia de segurança.
+
+security-backup-cloudWarning = Este arquivo é criptografado, mas mostra quantos documentos contém e o tamanho de cada um. Uma pasta sincronizada com a nuvem (OneDrive, iCloud Drive, Dropbox, Google Drive) o envia.
 
 security-backup-save = Salvar cópia de segurança criptografada…
 
@@ -1715,9 +1729,19 @@ interface-history-event-portalLinkStarted = Vinculação com a clínica iniciada
 
 interface-history-event-portalLinked = Clínica vinculada
 
+interface-history-event-portalLinkRemoved = Vínculo com a clínica removido
+
 interface-history-event-profileCreated = Perfil de paciente adicionado
 
 interface-history-event-profileDetailsChanged = Dados pessoais alterados
+
+interface-history-event-profileExported = Perfil de paciente exportado
+
+interface-history-event-profileHidden = Perfil de paciente oculto
+
+interface-history-event-profileRestored = Perfil de paciente restaurado
+
+interface-history-event-profileImported = Perfil de paciente adicionado de um arquivo de transferência
 
 interface-history-event-readingAidFiled = Auxílio de leitura salvo
 
@@ -1872,6 +1896,21 @@ portal-tryAgainFor = Tentar de novo para { $clinic }
 
 portal-linkAnother = Vincular outra clínica
 
+portal-removeLink = Remover este vínculo
+
+portal-removeTitle = Remover este vínculo?
+
+portal-removeBody = { $clinic }, dispositivo “{ $device }”. Este dispositivo deixa de estar vinculado aqui e suas chaves salvas são apagadas deste dispositivo. Backups anteriores do seu cofre mantêm essas chaves até serem substituídos. A clínica ainda pode listar este dispositivo.
+
+portal-removeConfirm = Remover vínculo
+
+portal-removeKept = Os documentos desta clínica estão salvos no seu cofre, então este vínculo permanece.
+
+portal-removeNotices = Os avisos de documentos estão ativados para esta clínica. Desative-os primeiro e depois remova o vínculo.
+
+portal-removed = Vínculo removido.
+
+
 ai-summary-button = Resumo
 
 ai-summary-title = Resumo em palavras simples
@@ -1894,11 +1933,11 @@ aiHelper-resultLabelInfo = O que significa “Rascunho de IA”
 
 ai-label-settingsTitle = Aviso nas respostas da IA
 
-ai-label-settingsBody = Cada resposta da IA informa que foi escrita por IA e pode conter erros. Depois de “Não mostrar novamente”, uma etiqueta curta “Rascunho de IA” substitui a frase completa. A etiqueta nunca é removida. A escolha fica guardada neste dispositivo e recomeça se o modelo ou a ferramenta mudar.
+ai-label-settingsBody = As respostas da IA podem conter erros, e cada uma informa isso. Se você escolher “Não mostrar novamente” em uma resposta, as respostas seguintes mostram uma etiqueta curta “Rascunho de IA” no lugar da frase completa.
 
 ai-label-settingsShowFull = Mostrar o aviso completo novamente
 
-ai-label-settingsFullShown = O aviso completo é mostrado em cada resposta da IA.
+ai-label-settingsFullBack = O aviso completo voltou a ser mostrado em cada resposta da IA.
 
 ai-label-settingsShortShown = Uma etiqueta curta “Rascunho de IA” é mostrada nas respostas da IA para as quais você a escolheu.
 
@@ -2391,22 +2430,26 @@ interface-AiHelperNotice-continue = Continuar
 
 interface-AnonymizePreview-footerNote = O arquivo terminará com esta linha:
 
-notifications-title = Avisos após verificar documentos
-notifications-help = Quando um documento da clínica é salvo após uma verificação manual, o Windows pode mostrar um aviso genérico. Abra o myCarlos normalmente para lê-lo. Os documentos não são verificados automaticamente.
-notifications-allow = Permitir avisos de chegada de documentos
+notifications-title = Verificação de documentos
+notifications-allow = Mostrar um aviso quando um documento chegar
 notifications-blocked = O Windows está bloqueando as notificações. Verifique as configurações de notificação.
 notifications-unknown = Não foi possível verificar a permissão de notificações do Windows.
-notifications-error = Não foi possível salvar esta configuração. Os avisos estão desativados nesta sessão.
-notifications-unavailable = Os avisos de documentos estão indisponíveis. Abra o myCarlos normalmente para verificar seus documentos.
-notifications-helpAutomatic = O Windows pode mostrar um aviso genérico depois que um documento da clínica for salvo. Abra o myCarlos normalmente para lê-lo.
+notifications-error = Não foi possível salvar esta configuração. Os avisos e as verificações automáticas estão desativados nesta sessão.
+notifications-unavailable = Estas configurações estão indisponíveis no momento. Abra o myCarlos normalmente para verificar seus documentos.
+notifications-helpAutomatic = O myCarlos pode verificar sozinho os documentos novos da clínica enquanto está aberto e desbloqueado. Os documentos novos aparecem então na sua biblioteca.
+notifications-notYetAsked = O Windows ainda não mostrou nenhum aviso do myCarlos, então ainda não tem uma configuração para eles. Os avisos são permitidos até que você os desative nas configurações do Windows.
+notifications-blockedMac = O macOS não está permitindo as notificações do myCarlos. Ative-as em Ajustes do Sistema, em Notificações.
+notifications-notYetAskedMac = O macOS ainda não foi consultado. Ele perguntará quando você ativar os avisos.
 notifications-autoAllow = Buscar documentos das clínicas automaticamente enquanto o cofre estiver desbloqueado
-notifications-autoNeedsNotices = Primeiro permita os avisos de chegada de documentos para ativar esta opção.
-notifications-autoHelp = Com sua permissão, o myCarlos consulta os vínculos salvos e aprovados das clínicas enquanto este aplicativo está aberto e o cofre está desbloqueado, com pelo menos dois minutos entre as tentativas. As consultas podem continuar se o Windows bloquear os avisos. Bloquear o cofre ou fechar o aplicativo interrompe novas consultas.
+notifications-autoConsent = Ao ativar isto, o myCarlos entra em contato com o portal da sua clínica de forma programada, com pelo menos dois minutos entre as tentativas, somente enquanto estiver aberto e desbloqueado. Desative para parar.
+notifications-noticesHelp = O Windows pode mostrar um aviso genérico depois que um documento da clínica for salvo. Abra o myCarlos normalmente para lê-lo.
+notifications-autoHelp = Com sua permissão, o myCarlos consulta os vínculos salvos e aprovados das clínicas enquanto este aplicativo está aberto e o cofre está desbloqueado, com pelo menos dois minutos entre as tentativas. Os documentos novos aparecem na sua biblioteca. Bloquear o cofre ou fechar o aplicativo interrompe novas consultas. Os avisos são uma escolha à parte e não são necessários para isso.
 notifications-autoPaused = É preciso fazer uma consulta manual para continuar as consultas automáticas. Abra Clínicas conectadas e escolha Verificar novos documentos.
 notifications-checkBusy = Uma consulta de documentos está sendo interrompida. Escolha Verificar novos documentos novamente em instantes.
-noticesStep-title = Avisos da sua clínica
-noticesStep-intro = Sua clínica está vinculada. O myCarlos pode avisar quando chegar um documento novo. Nada é ativado a menos que você marque.
+noticesStep-title = Documentos da sua clínica
+noticesStep-intro = Sua clínica está vinculada. O myCarlos pode verificar os documentos novos para você e mostrar um aviso quando um chegar, em um computador que possa fazê-lo. Nada é ativado a menos que você marque.
 noticesStep-later = Você pode mudar isso a qualquer momento em { $settings }, em { $preferences }: { $notices }.
+noticesStep-laterBackground = Você pode mudar as opções de segundo plano a qualquer momento em { $settings }, em { $preferences }: { $background }.
 noticesStep-done = Concluído
 noticesStep-notNow = Agora não
 
@@ -2505,6 +2548,8 @@ reader-android-zoomOut = Diminuir o zoom
 
 interface-video-name = Vídeo, { $date }, { $time }.mp4
 interface-RecordDialog-recordAVideo = Gravar um vídeo
+interface-RecordDialog-recordAVideoFor = Gravar um vídeo para { $name }
+interface-RecordDialog-recordingSettings = Configurações da gravação
 interface-RecordDialog-unavailable = A gravação de vídeo não está disponível neste dispositivo.
 interface-RecordDialog-why = Por quê?
 interface-RecordDialog-startingTheCameraAndMicrophone = Iniciando a câmera e o microfone…
@@ -2513,6 +2558,19 @@ interface-RecordDialog-yourPhoneAsksOnce = Seu celular pergunta uma vez se o myC
 interface-RecordDialog-theCameraAndMicrophoneAreOn = A câmera e o microfone ficam ligados só enquanto você grava. Desligam quando você para, fecha esta janela ou o myCarlos bloqueia.
 interface-RecordDialog-theCameraAndMicrophoneAreOnNow = A câmera e o microfone estão ligados, mas nada é gravado até você escolher Iniciar gravação.
 interface-RecordDialog-pictureQuality = Qualidade da imagem
+interface-RecordDialog-cameraAndMicrophone = Câmera e microfone
+interface-RecordDialog-camera = Câmera
+interface-RecordDialog-microphone = Microfone
+interface-RecordDialog-unnamedCamera = Câmera { $number }
+interface-RecordDialog-unnamedMicrophone = Microfone { $number }
+interface-RecordDialog-systemDefaultDevice = Padrão do sistema
+interface-RecordDialog-deviceFellBack = A câmera ou o microfone usado por último não está conectado, então o padrão do sistema está em uso.
+interface-RecordDialog-deviceNotSwitched = Não foi possível abrir a câmera ou o microfone escolhido, então o que estava em uso continua ligado.
+interface-RecordDialog-saySomething = Diga algo: a barra deve se mover.
+interface-RecordDialog-settingsNote = O vídeo é salvo criptografado. O myCarlos lembra essas escolhas neste dispositivo.
+interface-RecordDialog-testMicrophone = Testar o microfone
+interface-RecordDialog-stopTestingMicrophone = Parar o teste
+interface-RecordDialog-microphoneLevel = Nível do microfone
 interface-RecordDialog-standard = Padrão (720p)
 interface-RecordDialog-high = Alta (1080p)
 interface-RecordDialog-aboutStandardPerHour = Cerca de 1,1 GB por hora
@@ -2542,7 +2600,18 @@ interface-RecordDialog-videoSavedSlow = A gravação parou porque o vídeo não 
 interface-VideoViewer-video = Vídeo
 interface-VideoViewer-player = Player de vídeo: { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = Não foi possível reproduzir este vídeo.
-interface-VideoViewer-keys = A barra de espaço reproduz ou pausa. As setas para a esquerda e para a direita avançam ou voltam { $seconds } segundos. As setas para cima e para baixo mudam o volume. M silencia.
+interface-VideoViewer-controls = Controles do player
+interface-VideoViewer-playPause = Reproduzir/Pausar (k)
+interface-VideoViewer-back = Voltar { $seconds } s (←)
+interface-VideoViewer-forward = Avançar { $seconds } s (→)
+interface-VideoViewer-backBig = Voltar { $seconds } s (j)
+interface-VideoViewer-forwardBig = Avançar { $seconds } s (l)
+interface-VideoViewer-volumeUp = Aumentar o volume (↑)
+interface-VideoViewer-volumeDown = Diminuir o volume (↓)
+interface-VideoViewer-mute = Silenciar (m)
+interface-VideoViewer-unmute = Ativar o som (m)
+interface-VideoViewer-start = Ir ao início (Home)
+interface-VideoViewer-end = Ir ao fim (End)
 interface-VideoViewer-playVideo = Reproduzir vídeo
 interface-VideoHelp-title = Por que não consigo gravar vídeo aqui?
 interface-VideoHelp-engine = Gravar vídeo exige que o mecanismo web integrado deste dispositivo grave vídeo MP4 com som. O mecanismo deste dispositivo não oferece isso.
@@ -2576,3 +2645,401 @@ security-backup-leaveVideosOutHelp = O backup não conterá seus vídeos. Se voc
 restore-leftOut = Este backup foi feito sem vídeos. Restaurá-lo traz de volta todo o resto, e seus vídeos não estarão lá. Eles aparecem entre os documentos ocultos, como arquivos ausentes.
 security-backup-sizeCalculating = Calculando o tamanho do backup…
 interface-hidden-videoLeftOut = Vídeo deixado de fora do backup
+
+handover-section-title = Entregar os registros de uma pessoa
+
+handover-section-body = Copie os documentos de uma pessoa para um arquivo para outro dispositivo, por exemplo para dar a uma criança os próprios registros. O arquivo tem sua própria chave e não altera o seu cofre. Você também pode adicionar uma pessoa a partir de um arquivo que alguém lhe entregou.
+
+handover-export-button = Entregar registros…
+
+handover-import-button = Adicionar uma pessoa de um arquivo…
+
+handover-close = Fechar
+
+handover-export-title = Entregar os registros de uma pessoa
+
+handover-export-about = Isto cria um arquivo com os documentos de uma pessoa, com uma chave própria, para outro dispositivo ler. Nada muda no seu cofre.
+
+handover-export-caution = Isto copia registros de saúde. Uma carta pode citar outras pessoas, como um pai, uma mãe ou um responsável, e cada documento é copiado inteiro e sem edição. Verifique se a pessoa que abrirá o arquivo é a certa e consegue lê-lo.
+
+handover-export-person = De quem são os registros
+
+handover-export-history = Incluir o histórico destes documentos (quando foram adicionados, renomeados ou movidos)
+
+handover-export-keyKind-legend = Como o arquivo é protegido
+
+handover-export-keyKind-generated = Uma chave criada pelo myCarlos (recomendado)
+
+handover-export-keyKind-passphrase = Uma frase secreta que eu escolho
+
+handover-export-passphrase = Frase secreta do arquivo
+
+handover-export-passphraseHint = Pelo menos 15 caracteres e difícil de adivinhar. Não pode ser a frase secreta do seu cofre nem a sua chave de recuperação.
+
+handover-export-continue = Continuar
+
+handover-export-preparing = Preparando…
+
+handover-export-keyTitle = Anote a chave deste arquivo
+
+handover-export-keyBody = Quem tiver o arquivo e esta chave pode ler estes registros. Entregue a chave à pessoa separadamente do arquivo. O myCarlos não a guarda: se for perdida, crie o arquivo de novo.
+
+handover-export-keyLabel = Chave do arquivo
+
+handover-export-keyGroup = Grupo { $number }: { $characters }
+
+handover-export-copy = Copiar a chave
+
+handover-export-copied = Chave copiada. Se nada mais for copiado nesse meio tempo, ela é apagada da área de transferência em um minuto.
+
+handover-export-copyFailed = Não foi possível copiar a chave. Anote-a em vez disso.
+
+handover-export-keySaved = Anotei a chave ou a guardei em um lugar seguro
+
+handover-export-saveTitle = Salvar o arquivo
+
+handover-export-summary = O arquivo conterá os registros de { $name }:
+
+handover-export-apart = Guarde o arquivo e a chave separadamente.
+
+handover-export-provider = Em alguns telefones, se o salvamento falhar, o local escolhido pode ficar vazio ou incompleto. Se isso acontecer, exclua esse arquivo e tente de novo.
+
+handover-export-chooseWhere = Escolher onde salvar…
+
+handover-export-saving = Salvando e verificando o arquivo…
+
+handover-export-noLocation = Nenhum local foi escolhido. Nada foi salvo.
+
+handover-export-doneTitle = Arquivo salvo
+
+handover-export-done =
+    { $count ->
+        [one] Foi salvo um documento de { $name } e o arquivo foi relido para conferência.
+       *[other] Foram salvos { $count } documentos de { $name } e o arquivo foi relido para conferência.
+    }
+
+handover-export-doneApart = Guarde o arquivo e a chave separadamente. Este arquivo não altera o seu cofre.
+
+handover-export-hideOffer = Ocultar { $name } neste cofre
+
+handover-export-leftOut =
+    { $count ->
+        [one] Um documento deixado de fora porque o arquivo não pode ser lido.
+       *[other] { $count } documentos deixados de fora porque os arquivos não podem ser lidos.
+    }
+
+handover-export-evidenceLeftOut =
+    { $count ->
+        [one] A assinatura da clínica não pôde ser incluída para um documento (o próprio documento está no arquivo).
+       *[other] A assinatura da clínica não pôde ser incluída para { $count } documentos (os próprios documentos estão no arquivo).
+    }
+
+handover-count-documents = Documentos: { $count }
+
+handover-count-hidden = Ocultos por você: { $count }
+
+handover-count-folders = Pastas: { $count }
+
+handover-count-answers = Respostas do assistente de IA: { $count }
+
+handover-count-evidence = Documentos com a entrega assinada de uma clínica: { $count }
+
+handover-count-size = Tamanho: { $size }
+
+handover-import-title = Adicionar uma pessoa de um arquivo
+
+handover-import-about = Escolha um arquivo que alguém lhe entregou e tenha em mãos a chave ou a frase secreta que lhe deram. A pessoa chega como uma pessoa nova; nada do que já está aqui muda.
+
+handover-import-choose = Escolher o arquivo…
+
+handover-import-noFile = Nenhum arquivo foi escolhido. Nada mudou.
+
+handover-import-keyTitle = Abrir o arquivo
+
+handover-import-key = Chave
+
+handover-import-passphrase = Frase secreta
+
+handover-import-keyHint = Sete grupos de quatro letras e números. Maiúsculas, espaços e traços não importam.
+
+handover-import-passphraseHint = A frase secreta que quem criou o arquivo escolheu para ele.
+
+handover-import-open = Abrir o arquivo
+
+handover-import-opening = Abrindo…
+
+handover-import-error-typo = Essa chave não parece correta. Compare-a com a que lhe deram.
+
+handover-import-error-recovery = Isso parece uma chave de recuperação, não a chave deste arquivo. Confira a chave que lhe deram para o arquivo e veja se não há erro de digitação. Se não lhe deram nenhuma, peça a chave criada para o arquivo.
+
+handover-import-error-wrong = Isso não abre este arquivo.
+
+handover-import-error-newer = Este arquivo foi criado por uma versão mais recente do myCarlos. Atualize o myCarlos e tente de novo.
+
+handover-import-error-damaged = Este arquivo está incompleto, foi alterado ou não pode ser adicionado aqui. Peça uma nova cópia.
+
+handover-import-previewTitle = O que o arquivo diz
+
+handover-import-says = O arquivo diz que contém os registros de { $name }.
+
+handover-import-birth = Nascimento: { $date }, conforme registrado por quem criou o arquivo.
+
+handover-import-madeOn = Criado em { $date }.
+
+handover-import-evidenceNote = Alguns documentos trazem a entrega assinada de uma clínica. Até que você vincule este dispositivo a essa clínica, o myCarlos só pode dizer que foram conferidos no dispositivo que criou o arquivo, não que essa clínica os garante.
+
+handover-import-duplicate-legend = Você já pode ter esta pessoa
+
+handover-import-duplicate-package = Você já adicionou este arquivo aqui.
+
+handover-import-duplicate-content =
+    { $count ->
+        [one] Um dos documentos deste arquivo tem exatamente o mesmo conteúdo de um documento que você já tem em outra pessoa aqui.
+       *[other] { $count } dos documentos deste arquivo têm exatamente o mesmo conteúdo de documentos que você já tem em outra pessoa aqui.
+    }
+
+handover-import-duplicate-anyway = Adicionar mesmo assim como outra pessoa
+
+handover-import-nameLabel = Como chamar esta pessoa aqui
+
+handover-import-add = Adicionar esta pessoa
+
+handover-import-adding = Adicionando e conferindo os registros…
+
+handover-import-doneTitle = Concluído
+
+handover-import-done =
+    { $count ->
+        [one] Foi adicionado um documento de { $name }.
+       *[other] Foram adicionados { $count } documentos de { $name }.
+    }
+
+handover-import-doneAnswers =
+    { $count ->
+        [one] Uma resposta do assistente de IA veio com eles, marcada como de um arquivo importado.
+       *[other] { $count } respostas do assistente de IA vieram com eles, marcadas como de um arquivo importado.
+    }
+
+handover-import-doneEvidence = Os documentos da clínica mostram apenas o que pôde ser conferido aqui. Para que sejam conferidos com a chave da clínica neste dispositivo, vincule este dispositivo à clínica.
+
+handover-import-doneDropped =
+    { $count ->
+        [one] Um item do arquivo foi deixado de fora por não cumprir as regras deste cofre.
+       *[other] { $count } itens do arquivo foram deixados de fora por não cumprirem as regras deste cofre.
+    }
+
+handover-import-receipt = Código de recibo:
+
+handover-import-receiptNote = Você pode dar este código a quem criou o arquivo. Ele mostra que alguém que tinha o arquivo e a chave abriu o arquivo inteiro e o leu até o fim. Não mostra que os registros foram adicionados em algum lugar, nem que a sua cópia ainda está segura.
+
+handover-import-nothingNew = Nada foi adicionado: este cofre já tem esta pessoa.
+
+handover-importedAnswer = De um arquivo importado
+
+handover-export-leavingWarning = Fique no myCarlos enquanto esta chave estiver na tela. Trocar para outro aplicativo bloqueia o seu cofre e esta chave deixa de funcionar: você precisaria recomeçar e receber uma nova.
+
+handover-export-leave-title = Sair sem salvar um arquivo?
+
+handover-export-leave-body = Nenhum arquivo foi salvo. A chave desta tela deixará de funcionar, então não a entregue a ninguém. Para entregar os registros, recomece e você receberá uma nova chave.
+
+handover-export-leave-confirm = Sair
+
+
+handover-export-error-weak = Essa frase secreta não pode ser usada. Pode ser fácil demais de adivinhar, conter o nome da pessoa ou ser parecida demais com a frase secreta do seu cofre ou com a sua chave de recuperação. Escolha outra.
+
+handover-unfinished = Uma entrega não foi concluída. Qualquer chave que você copiou ou anotou não abre nada. Para entregar os registros, recomece para obter uma nova chave.
+
+native-error-49 = Esta sessão desbloqueada já tentou o máximo de frases secretas para um arquivo. Bloqueie o myCarlos e desbloqueie-o de novo para continuar tentando, ou deixe o myCarlos criar uma chave para o arquivo.
+
+native-error-50 = Pelo menos uma pessoa precisa ficar na biblioteca, então a última não pode ser ocultada. Adicione outra pessoa primeiro.
+
+hiddenPeople-title = Pessoas ocultas
+
+hiddenPeople-body = As pessoas que você ocultou ficam fora da biblioteca, da busca e do assistente de IA. Nada é excluído: elas continuam neste cofre e nas suas cópias de segurança. Quem souber a sua frase secreta pode trazê-las de volta.
+
+hiddenPeople-list = Pessoas ocultas
+
+hiddenPeople-since = oculta em { $date }
+
+hiddenPeople-documents =
+    { $count ->
+        [one] { $count } documento
+       *[other] { $count } documentos
+    }
+
+hiddenPeople-restore = Restaurar
+
+hiddenPeople-restoreFor = Restaurar { $name }
+
+hiddenPeople-handOver = Entregar…
+
+hiddenPeople-handOverFor = Entregar os registros de { $name }
+
+hiddenPeople-hide = Ocultar
+
+hiddenPeople-hideFor = Ocultar { $name }
+
+hiddenPeople-lastPerson = Pelo menos uma pessoa precisa ficar na biblioteca.
+
+hiddenPeople-confirm-title = Ocultar { $name }?
+
+hiddenPeople-confirm-body = Isto oculta { $name } e todos os documentos dessa pessoa no myCarlos. Nada é excluído. Eles continuam neste cofre e nas suas cópias de segurança, e você pode trazê-los de volta a qualquer momento em Pessoas ocultas. Ocultar não impede que quem souber a sua frase secreta os restaure.
+
+hiddenPeople-confirm-hide = Ocultar { $name }
+
+hiddenPeople-hidden = { $name } agora está oculta.
+
+hiddenPeople-restored = { $name } voltou para a biblioteca.
+
+hiddenPeople-arrived-title = Mover os documentos novos para { $name }?
+
+hiddenPeople-arrived-body =
+    { $count ->
+        [one] Enquanto { $name } estava oculta, chegou { $count } documento para essa pessoa e está em Compartilhados comigo. Movê-lo para { $name }?
+       *[other] Enquanto { $name } estava oculta, chegaram { $count } documentos para essa pessoa e estão em Compartilhados comigo. Movê-los para { $name }?
+    }
+
+hiddenPeople-arrived-move = Mover para { $name }
+
+hiddenPeople-arrived-leave = Deixar em Compartilhados comigo
+
+hiddenPeople-arrived-list = Documentos que chegaram
+
+portal-arrivedForHidden =
+    { $count ->
+        [one] Chegou um documento de { $clinic } e está em Compartilhados comigo. A pessoa a quem se destina está oculta.
+       *[other] Chegaram { $count } documentos de { $clinic } e estão em Compartilhados comigo. As pessoas a quem se destinam estão ocultas.
+    }
+
+hiddenPeople-damagedToo =
+    { $count ->
+        [one] Isto também oculta { $count } documento danificado de uma pessoa oculta. Ele não aparece na lista, para não mostrar quem está oculto.
+       *[other] Isto também oculta { $count } documentos danificados de pessoas ocultas. Eles não aparecem na lista, para não mostrar quem está oculto.
+    }
+
+interface-history-aboutHiddenPeople =
+    { $count ->
+        [one] { $count } entrada sobre uma pessoa oculta não é mostrada. Ela é mantida e aparece de novo quando a pessoa é restaurada.
+       *[other] { $count } entradas sobre pessoas ocultas não são mostradas. Elas são mantidas e aparecem de novo quando as pessoas são restauradas.
+    }
+
+interface-history-how-personHidden = Arquivado em Compartilhados comigo enquanto a pessoa estava oculta
+
+portal-arrivedForHiddenNoClinic =
+    { $count ->
+        [one] Chegou um documento e está em Compartilhados comigo. A pessoa a quem se destina está oculta.
+       *[other] Chegaram { $count } documentos e estão em Compartilhados comigo. As pessoas a quem se destinam estão ocultas.
+    }
+
+fileUnder-button = Arquivar em…
+
+fileUnder-title = Arquivar { $document } em uma pessoa
+
+fileUnder-fromClinic = Da clínica
+
+fileUnder-words = { $name }, nascimento { $date }
+
+fileUnder-clinicWords = Da clínica: { $name }, nascimento { $date }.
+
+fileUnder-rule = O myCarlos arquiva sozinho um documento de uma clínica apenas quando exatamente uma pessoa tem esta data de nascimento e este nome completo (ou um nome completo anterior). Nada é escolhido no seu lugar.
+
+fileUnder-person = Pessoa
+
+fileUnder-what-both = o nome completo “{ $name }” e a data de nascimento { $date }
+
+fileUnder-what-name = o nome completo “{ $name }”
+
+fileUnder-what-date = a data de nascimento { $date }
+
+fileUnder-saveDetails = Salvar também { $what } como dados de { $person }, para que os próximos documentos desta clínica sejam arquivados em { $person } sozinhos.
+
+fileUnder-confirm = Arquivar em { $person }
+
+fileUnder-choose = Escolha uma pessoa
+
+fileUnder-differs = Os dados da clínica diferem dos desta pessoa, então nenhum é oferecido para ser salvo. Confira se é a pessoa certa.
+
+fileUnder-saveDetailsOnly = Salvar também { $what } como dados de { $person }.
+
+fileUnder-notOnItsOwn = Os próximos documentos desta clínica podem continuar esperando em Compartilhados comigo: o vínculo desta clínica é de outra pessoa, ou outra pessoa já tem o mesmo nome e data de nascimento.
+
+handover-import-previousNames = Nomes anteriores no arquivo: { $names }. Esses nomes também serão usados para arquivar novos documentos de clínicas nesta pessoa.
+
+library-fileSaysChecked = O arquivo em que isto chegou diz que foi conferido no dispositivo de origem, em { $date }. Este cofre não o conferiu.
+
+handover-nowVerified =
+    { $count ->
+        [one] { $count } documento que chegou em um arquivo de entrega agora está verificado com { $clinic }, cuja chave este cofre tem.
+       *[other] { $count } documentos que chegaram em um arquivo de entrega agora estão verificados com { $clinic }, cuja chave este cofre tem.
+    }
+
+
+notifications-autoSummary = O myCarlos só busca sozinho os novos documentos da clínica enquanto está aberto e desbloqueado. Enquanto está bloqueado em segundo plano, ele só pode avisar que há algo esperando.
+
+background-keepRunningSummary = O myCarlos pode continuar em segundo plano depois que você fecha a janela. Seu cofre é bloqueado quando a janela fecha.
+
+background-startAtLoginSummary = O myCarlos pode iniciar quando você entra neste computador. Com a opção acima ativada, ele inicia discretamente em segundo plano com seu cofre bloqueado.
+
+preferences-moreAutomatic = Saiba mais sobre as verificações automáticas
+
+preferences-moreBackground = Saiba mais sobre a execução em segundo plano
+
+native-notice-test = Este é um aviso de teste do myCarlos.
+
+notifications-testButton = Mostrar um aviso de teste
+
+notifications-testSent = Aviso de teste enviado. Se você não o vir, verifique as configurações de notificação do Windows.
+notifications-testSentMac = Aviso de teste enviado. Se você não o vir, verifique Ajustes do Sistema, em Notificações.
+
+notifications-testWait = Aguarde alguns segundos e tente novamente.
+
+notifications-testFailed = Não foi possível mostrar o aviso de teste.
+notifications-testOff = Os avisos estão desativados no myCarlos. Ative-os e tente novamente.
+
+native-backupExclusionFailed = Este telefone não conseguiu manter o cofre fora dos backups do dispositivo. Tente novamente.
+
+interface-AddVideo-add = Adicionar um vídeo
+
+interface-AddVideo-hint = Escolha um vídeo MP4 ou MOV neste dispositivo. O local e o nome e o modelo do dispositivo que ele contém são removidos antes.
+
+interface-AddVideo-checking = Verificando o vídeo…
+
+interface-AddVideo-storing = Adicionando o vídeo: { $percent }%
+
+interface-AddVideo-progressLabel = Adicionando o vídeo
+
+interface-AddVideo-cancel = Cancelar
+
+interface-AddVideo-cancelling = Cancelando…
+
+interface-AddVideo-added = O vídeo foi adicionado.
+
+interface-AddVideo-duplicate = Esse vídeo já está aqui. Nada foi adicionado.
+
+interface-AddVideo-cancelled = Cancelado. Nada foi adicionado.
+
+interface-AddVideo-notVideo = Este arquivo não é um vídeo que o myCarlos possa adicionar. Escolha um vídeo MP4 ou MOV.
+
+interface-AddVideo-videoAlone = Um vídeo é adicionado sozinho. Escolha um único vídeo, ou escolha documentos e imagens, mas não os dois juntos. Nada foi adicionado.
+
+interface-AddVideo-hevc = Este vídeo usa H.265 (HEVC), que muitos computadores não conseguem reproduzir. Salve-o como MP4 H.264 e adicione-o de novo.
+
+interface-AddVideo-videoCodec = Este vídeo usa um formato de imagem que o myCarlos não consegue reproduzir. Salve-o como MP4 H.264 e adicione-o de novo.
+
+interface-AddVideo-audioCodec = O som deste vídeo usa um formato que o myCarlos não consegue reproduzir. Salve-o com som AAC e adicione-o de novo.
+
+interface-AddVideo-noVideo = Este arquivo não tem imagem, então não é um vídeo. Escolha um vídeo MP4 ou MOV.
+
+interface-AddVideo-tooManyTracks = Este vídeo tem mais imagens ou sons do que o myCarlos pode adicionar. Salve uma cópia simples com uma imagem e um som e adicione-a de novo.
+
+interface-AddVideo-external = Parte deste vídeo está guardada fora do arquivo, então ele não pode ser adicionado. Salve uma cópia completa e adicione-a de novo.
+
+interface-AddVideo-fragmented = Este vídeo está em um formato de transmissão. Salve-o como um MP4 comum e adicione-o de novo.
+
+interface-AddVideo-tooBig = A imagem deste vídeo é maior do que o myCarlos pode adicionar. Salve uma cópia menor e adicione-a de novo.
+
+interface-AddVideo-tooLarge = Este vídeo é maior do que o myCarlos pode adicionar neste dispositivo (2 GB em um computador, 1 GB em um celular). Salve uma cópia menor e adicione-a de novo.
+
+interface-AddVideo-damaged = Este vídeo está danificado ou cortado, então não pode ser adicionado. Copie-o de novo de onde ele veio e tente outra vez.
+
+interface-AddVideo-adding = Adicionando o vídeo…
