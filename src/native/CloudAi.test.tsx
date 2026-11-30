@@ -131,7 +131,7 @@ describe("with the cloud AI flag on", () => {
       const { bridge } = fakeBridge();
       render(<CloudAiSetting bridge={bridge} />);
       const turnOn = await screen.findByRole("button", {
-        name: "Turn on cloud AI on this computer",
+        name: "Turn on cloud AI for this vault",
       });
       expect(turnOn).toBeDisabled();
       expect(screen.getByRole("button", { name: "Add key" })).toBeDisabled();
