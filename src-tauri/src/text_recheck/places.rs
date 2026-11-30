@@ -187,8 +187,21 @@ const CITY_EXCEPTIONS: [&str; 18] = [
 ];
 // Well-known communities the census list does not carry (they were amalgamated into a city).
 const EXTRA_COMMUNITIES: [&str; 16] = [
-    "scarborough", "etobicoke", "kanata", "nepean", "orleans", "dartmouth", "surrey", "sudbury",
-    "rexdale", "thornhill", "woodbridge", "unionville", "agincourt", "downsview", "willowdale",
+    "scarborough",
+    "etobicoke",
+    "kanata",
+    "nepean",
+    "orleans",
+    "dartmouth",
+    "surrey",
+    "sudbury",
+    "rexdale",
+    "thornhill",
+    "woodbridge",
+    "unionville",
+    "agincourt",
+    "downsview",
+    "willowdale",
     "gloucester",
 ];
 // A tool or a scale named for a city, kept as written (any case).
@@ -236,7 +249,9 @@ fn municipalities() -> &'static HashSet<String> {
                     .iter()
                     .filter_map(|name| name.as_str())
                     .map(fold_to_string)
-                    .filter(|name| name.chars().count() >= 5 && name.chars().all(char::is_alphabetic))
+                    .filter(|name| {
+                        name.chars().count() >= 5 && name.chars().all(char::is_alphabetic)
+                    })
                     .collect()
             })
             .unwrap_or_default()
@@ -274,7 +289,11 @@ fn word_before(chars: &[char], at: usize) -> String {
     if end == at {
         return String::new();
     }
-    end = if end > 0 && chars[end - 1] == '.' { end - 1 } else { end };
+    end = if end > 0 && chars[end - 1] == '.' {
+        end - 1
+    } else {
+        end
+    };
     let start = (0..end)
         .rev()
         .take_while(|&i| chars[i].is_alphabetic())
