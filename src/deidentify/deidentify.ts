@@ -34,6 +34,7 @@ import {
   bracketedMunicipalities,
   facilitySpans,
   isKnownGivenName,
+  isSingleWordMunicipality,
   municipalitySpans,
   isLikelyHanName,
 } from "./gazetteer";
@@ -4286,7 +4287,58 @@ function find(text: string, options: DeidentifyOptions): Finding[] {
           });
       }
     }
+  // A one-word city or town of the census list standing alone in the text ("moved from Barrie to
+  // Timmins"): removed wherever it is, but not inside a clinic's or a person's name (the clinic or
+  // the person is replaced whole: "Mississauga Hospital" stays one [CLINIC n]), not a given name,
+  // a clinical or everyday word, or one of the few that are also an English county or a brand.
+  for (const span of citySpans(text))
+    if (
+      !found.some(
+        (finding) =>
+          finding.kind !== "address" &&
+          finding.kind !== "date" &&
+          finding.start < span.end &&
+          span.start < finding.end,
+      ) &&
+      !followsTitle(text, span.start) &&
+      !isMedicalTerm(text, span.start, span.end)
+    )
+      found.push({ kind: "address", start: span.start, end: span.end });
   return dropMonthNames(text, found);
+}
+
+// One-word municipalities that are also an English county, a common surname or a brand, left to
+// the street, province and bracket rules: "Banff" and "Wawa" as words in a note are not places.
+const CITY_EXCEPTIONS = new Set([
+  "banff",
+  "wawa",
+  "york",
+  "essex",
+  "kent",
+  "durham",
+  "sussex",
+  "dover",
+  "hudson",
+  "lincoln",
+  "clinton",
+]);
+/** Where a one-word municipality stands in the matching copy, in title case or capitals. */
+function citySpans(text: string): { start: number; end: number }[] {
+  const spans: { start: number; end: number }[] = [];
+  for (const match of text.matchAll(
+    /(?<![\p{L}\d'’-])\p{Lu}[\p{L}]{4,}(?:['’]s)?(?![\p{L}\d-])/gu,
+  )) {
+    const word = match[0].replace(/['’]s$/u, "");
+    if (
+      CITY_EXCEPTIONS.has(word.toLowerCase()) ||
+      !isSingleWordMunicipality(word) ||
+      isKnownGivenName(word) ||
+      uncuedNotName(word)
+    )
+      continue;
+    spans.push({ start: match.index, end: match.index + word.length });
+  }
+  return spans;
 }
 
 /**
