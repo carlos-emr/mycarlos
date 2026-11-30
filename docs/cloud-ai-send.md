@@ -24,13 +24,17 @@ Patients can still save a de-identified file and take it to any service. The fir
   replacing the earlier rule of consent for one unlocked session). It is kept inside the encrypted
   vault, never in a device setting, so it survives a lock and an unlock, one vault's consent never
   applies to another vault on the same device, and a vault that has not turned it on has it off.
-  One switch in Settings turns it off, and removing the last key turns it off too. A reset made
-  while the vault is unlocked sets the vault aside with consent already off; a reset made from the
-  lock screen cannot write to the vault, so the set-aside copy keeps what it had, but the new vault
-  that replaces it always starts off, and an erase deletes the vault with its consent. **A backup
-  carries the consent with the vault** (as it carries the keys), so restoring one brings the
-  setting back as it was when the backup was made. Only the "turn cloud AI on" step is
-  remembered: **every send still
+  One switch in Settings turns it off, and removing the last key turns it off too; each change
+  writes a history entry (cloud AI turned on, or off with how: the switch, the last key removed,
+  or a reset). A reset made while the vault is unlocked sets the vault aside with consent already
+  off. A reset made from the lock screen cannot write to the encrypted vault, so the set-aside
+  copy may still hold "on"; a vault opened from the set-aside folder never allows cloud AI,
+  whatever it holds, and cannot turn it on. The new vault that replaces a reset one always starts
+  off, and an erase deletes the vault with its consent. **A backup carries the consent with the
+  vault** (as it carries the keys), so restoring one brings the setting back as it was when the
+  backup was made; the restore summary says so before the patient agrees. In recovery mode
+  (nothing on disk may be replaced) the switch can turn it off for the session, saved with the
+  next write, but never on. Only the "turn cloud AI on" step is remembered: **every send still
   requires a preview and its own trusted native confirmation**, and a lock still drops anything
   prepared and stops a send that is running.
 - **The page never sends and never holds the key.** Rust re-checks the final text (as it does before a

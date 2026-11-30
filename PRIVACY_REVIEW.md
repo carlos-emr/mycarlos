@@ -740,11 +740,12 @@ option stays. This assessment describes the proposed end-to-end send.
   send** that names the provider, the model, the size and an estimated cost. The patient's consent to
   turn cloud AI on is **remembered per vault until turned off** (Ben decided this on 30 November 2026):
   it is kept encrypted inside that vault, is off by default, never applies to another vault, is turned
-  off by one switch in Settings and when the last key is removed. A reset made while the vault is
-  unlocked sets it aside with consent off (a reset from the lock screen cannot write to it, so that
-  copy keeps what it had), the vault that replaces it starts off, and an erase deletes it. A backup
-  carries the consent with the vault, as it carries the keys. Only that step is remembered; each
-  send still asks. There is no background send or automatic fallback (Ben decided
+  off by one switch in Settings and when the last key is removed, and each change is in the history.
+  A reset made while the vault is unlocked sets it aside with consent off; a reset from the lock
+  screen cannot write to it, so that copy may still hold "on", but a vault opened from the set-aside
+  folder never allows cloud AI. The vault that replaces it starts off, and an erase deletes it. A
+  backup carries the consent with the vault, as it carries the keys, and the restore summary says
+  so before the patient agrees. Only that step is remembered; each send still asks. There is no background send or automatic fallback (Ben decided
   this on 30 November 2026).
 - **The key:** typed once, stored encrypted in the vault, never shown again (only its last four characters),
   removed with one confirmed action, and an administration key is refused. **A backup contains it**, and
