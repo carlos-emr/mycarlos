@@ -244,6 +244,10 @@ export interface FakeVaultSetup {
   /** What runtime_info reports: "windows" (default), "macos", "linux",
    * "android" or "ios". A computer has the app's own zoom; a phone has not. */
   platform?: string;
+  /** What `runtime_info` says about the passphrase speed test (#579): true in a development or
+   * evaluation build, false in a release build. Left out: the answer is not given, and the
+   * browser's build flags decide, as they do for a browser run. */
+  speedTest?: boolean;
   /** Pages drawn as a FAKE letter (#292), one entry per page: a letterhead
    * drawn as shapes, then `lines` from `top` (a fraction of the page's
    * height) down. A line ending in a space runs on into the next one in the
@@ -382,6 +386,12 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         portalLinkingEnabled?: boolean;
         portalLinks?: Link[];
         sharedProfileId?: string;
+        // Days only, as the native side keeps them (the patient's own calendar days).
+        backupReminder?: {
+          savedDay?: number;
+          partialDay?: number;
+          snoozedUntilDay?: number;
+        };
       };
       type Outcome = { resolve?: unknown; reject?: unknown; pending?: true };
       type HistoryEntry = {
@@ -1244,7 +1254,11 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         const snapshot = state.snapshot;
         switch (command) {
           case "runtime_info":
-            return { platform: setup.platform };
+            // `speedTest` is what a real app says (#579): true in a development or evaluation build,
+            // false in a release build. Left out, the build flags of the browser decide.
+            return typeof setup.speedTest === "boolean"
+              ? { platform: setup.platform, speedTest: setup.speedTest }
+              : { platform: setup.platform };
           // Preferences on a computer asks whether an AI model is installed (#72).
           case "ai_model_status":
             return { state: "notInstalled" };
@@ -1887,6 +1901,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           // --- Security: encrypted backup ---
           // The size the backup would have, with and without videos (#359):
           // the fake holds no video.
+          case "vault_backup_reminder_snooze":
+            refuseLocked();
+            return null;
           case "vault_backup_size": {
             refuseLocked();
             const bytes = snapshot.records.reduce(
@@ -1911,6 +1928,21 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             pick(request.pickId, "backup", true);
             refusePaused();
             state.backupsSaved += 1;
+            {
+              // Natively the reminder keeps the patient's day (the page sends it); a whole backup
+              // satisfies it and ends a snooze, one that left videos out is kept apart.
+              const [y, m, d] = String(request.localDate)
+                .split("-")
+                .map(Number);
+              const day = Date.UTC(y, m - 1, d) / 86_400_000;
+              const kept = (state.snapshot.backupReminder ??= {});
+              if (request.leaveVideosOut) kept.partialDay = day;
+              else {
+                kept.savedDay = day;
+                delete kept.partialDay;
+                delete kept.snoozedUntilDay;
+              }
+            }
             wrote("backupSaved", {
               place: "FAKE Backups/myCarlos backup.mycarlosbackup",
             });
@@ -2457,6 +2489,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       photos: setup.photos ?? [],
       videos: setup.videos ?? [],
       platform: setup.platform ?? "windows",
+      speedTest: setup.speedTest ?? null,
       drawnPages: setup.drawnPages ?? null,
       boxesAbsent: setup.boxesAbsent ?? null,
       clinic: FAKE_CLINIC,

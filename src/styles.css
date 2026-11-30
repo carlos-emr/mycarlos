@@ -1232,11 +1232,25 @@ p {
   color: var(--ink);
   font: inherit;
 }
-.native-reader-ai-result ol {
+.native-reader-ai-result ol,
+.native-reader-ai-result .ai-general ul {
   display: grid;
   gap: 6px;
   margin: 6px 0;
   padding-left: 1.4em;
+}
+/* Points not tied to one line of the document (#581): after the sourced points, under their own
+   heading, in a softer style: smaller, muted, with a rule on the side. Still readable text. */
+.native-reader-ai-result .ai-general {
+  margin: 10px 0 6px;
+  padding-left: 10px;
+  border-left: 3px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
+.native-reader-ai-result .ai-general-heading {
+  margin: 0;
+  font-weight: 600;
 }
 .native-reader-ai .ai-label {
   color: var(--ink);
@@ -1679,6 +1693,9 @@ p {
   font-weight: 700;
   line-height: 1.45;
   white-space: normal;
+  /* Wrap between the words of a status, never inside one: Chinese has no spaces, and the long
+     "Signature key revoked by the clinic" (#88) is written as two words in zh-CN and zh-TW. */
+  word-break: keep-all;
   overflow-wrap: break-word;
 }
 .record-source.verified .record-status {
@@ -2764,6 +2781,7 @@ p {
     .native-location-chip,
     .search input,
     .native-sort-choice,
+    .native-clinic-filter,
     .bulkbar,
     .native-rename-button,
     .native-section-tabs button,
@@ -3270,6 +3288,20 @@ p {
   color: var(--ink-soft);
   font-weight: 700;
 }
+/* #88: the Clinic filter sits beside "Sort by", its label in view before the choice. */
+.native-clinic-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.native-clinic-filter select {
+  min-height: 44px;
+  max-width: 100%;
+  font: inherit;
+}
 .native-sort-segment {
   flex-wrap: wrap;
   gap: 1px;
@@ -3726,6 +3758,29 @@ p {
   flex: 1 1 8rem;
   min-width: 8rem;
   height: 1.25rem;
+}
+/* What the test is doing, a failure and the headphones note each take a row of their own, so that
+   a long line in any language wraps inside the dialog (320 px) instead of pushing past it. */
+.record-video-dialog .record-mic-test-state,
+.record-video-dialog .record-mic-test-note,
+.record-video-dialog .record-mic-test .camera-failure {
+  flex: 1 1 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* Empty, the live region stays in the accessibility tree (so that a screen reader announces its
+   text when it arrives) and takes no room. */
+.record-video-dialog .record-mic-test-state:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.record-video-dialog .record-mic-test-note {
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 .record-video-dialog .record-quality {
   margin: 0;
@@ -5034,6 +5089,22 @@ button:disabled,
   overflow-wrap: anywhere;
 }
 .native-details-reminder p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+/* The library's reminder to make a myCarlos encrypted backup. Same quiet note. */
+.native-backup-reminder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-block: 8px 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.native-backup-reminder p {
   flex: 1 1 16rem;
   margin: 0;
 }

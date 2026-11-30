@@ -111,14 +111,15 @@ pub use ai_results::{check_answer as check_ai_answer, AiResultInfo, AiResultInpu
 /// Format 13 (previous full names) follows 12 (remembered refusals, #143). Its number was
 /// taken at merge (VAULT_FORMAT.md, "Format numbers are taken at merge"); the numbers
 /// after it are the profile handover's 14 and hiding a person's 15 (#360), link removal's 16
-/// (#160), the cloud AI key draft's 17 (#389) and #418's 18. A renumber changes this
+/// (#160), device approval contract v2's 17 (#418) and the cloud AI key draft's 18 (#389),
+/// each taken at merge: whichever of #418 and #389 merges second renumbers. A renumber changes this
 /// line, the section in VAULT_FORMAT.md and the tests that name 12 and 13.
 const MANIFEST_FORMAT_PREVIOUS_FULL_NAMES: u32 = 13;
 /// Format 14 (provisional, #360) is the profile handover: a profile can be hidden, can say
 /// the handover file it came from and carry the excerpt of its old history, and a record can
 /// carry the clinic evidence of a delivery whose link did not come along. Its number is taken
 /// at merge, with no gap (VAULT_FORMAT.md, "Format numbers are taken at merge"); the cloud
-/// AI key draft (#389) also holds 14 provisionally, so whichever merges second renumbers. A
+/// AI key draft (#389) once held 14 provisionally too and must take 19 or later at its own merge. A
 /// renumber changes this line, the section in VAULT_FORMAT.md and the gates that name it.
 const MANIFEST_FORMAT_PROFILE_HANDOVER: u32 = 14;
 /// Format 15 (provisional, #360 PR 7) lets a whole person be hidden: `hidden` on a profile.
@@ -134,16 +135,26 @@ const HIDDEN_PROFILES_FORMAT: Option<u32> = Some(MANIFEST_FORMAT_HIDDEN_PROFILES
 /// Format 16 (removing a clinic link, #160) adds the `portalLinkRemoved` history event. No
 /// manifest field changed; an older build refuses the vault because it cannot read the event.
 /// The number is taken at merge, after the profile handover's 14 and hiding a person's 15.
+// Named so the upgrade ladder test starts from it; nothing outside tests reads it since
+// `VAULT_FORMAT` moved on to 17 (#418).
 #[cfg(test)]
 const MANIFEST_FORMAT_LINK_REMOVAL: u32 = 16;
-/// Format 17 (provisional, #574) lets a whole folder be hidden: `hidden` on a folder, with the
+/// Format 17 (device approval contract v2, mycarlos#144, PR #418): a saved approval request may
+/// be a v2 one, whose intent lasts up to a day. It held 14 while it was drafted; main took 14 to
+/// 16 first (the profile handover, hiding a person, link removal), so it is the next number at
+/// the time of the merge of main into #418 (30 November 2026) and is taken at merge
+/// (VAULT_FORMAT.md, "Format numbers are taken at merge"): a renumber changes this line, the
+/// section in VAULT_FORMAT.md and the tests that name 16 and 17.
+const MANIFEST_FORMAT_APPROVAL_V2: u32 = 17;
+/// Format 18 (provisional, #574) lets a whole folder be hidden: `hidden` on a folder, with the
 /// folder, every folder below it and every document filed in any of them out of reach as one
 /// thing. **Its number is taken at merge, with no gap** (VAULT_FORMAT.md, "Format numbers are
-/// taken at merge"): 17 (#389, the cloud key) and 18 (#418) are claimed by branches that merge
-/// first, so this becomes the next free number then (19 or later today). A renumber changes this
+/// taken at merge"): 17 is #418's (merged, 30 November 2026), so this is the next free number
+/// after it, and it becomes a later one if another bump merges first (#389, the cloud key, is
+/// claimed by a branch that must take 19 or later at its own merge). A renumber changes this
 /// line, the section in VAULT_FORMAT.md and the tests that name it (they use the constant). An
 /// older build refuses the vault as newer, so none can read it and list a hidden folder.
-const MANIFEST_FORMAT_HIDDEN_FOLDERS: u32 = 17;
+const MANIFEST_FORMAT_HIDDEN_FOLDERS: u32 = 18;
 /// The first format that can hold a hidden folder. The library, the lists, search, the AI helper,
 /// the history, the exports and delivery filing all honour `hidden` on a folder from here.
 const HIDDEN_FOLDERS_FORMAT: Option<u32> = Some(MANIFEST_FORMAT_HIDDEN_FOLDERS);
@@ -752,7 +763,7 @@ pub struct VaultFolder {
     /// Set while the folder is hidden (#574): the folder, every folder below it and every document
     /// filed in any of them are out of reach as one thing (`Manifest::folder_in_reach`). Nothing is
     /// deleted or re-encrypted and no document's own `hidden` changes, so restoring the folder
-    /// brings back exactly what was visible. Format 17 only (`HIDDEN_FOLDERS_FORMAT`); the reason
+    /// brings back exactly what was visible. Format 18 only (`HIDDEN_FOLDERS_FORMAT`); the reason
     /// is always `patient`; never inside Shared with me (it holds no folders). Never in a snapshot
     /// (a hidden folder is not listed there).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1188,6 +1199,18 @@ pub struct VaultRecord {
     pub original_pdf_available: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verified_clinic_name: Option<String>,
+    /// The clinic this document came from, as the library searches and filters by it: the id and
+    /// the name of the LINK of this vault that checked it (the name set at linking, not the
+    /// delivery's own), whether or not the document is Verified now. Absent for a document with no
+    /// such link here (a manual import, or a handover file's claim no link of this vault backs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clinic_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clinic_name: Option<String>,
+    /// `Some(true)` when the key that signed this document is marked Revoked in that link's key
+    /// list: the screens then say so in place of "Verified". Derived at read time, never stored.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signature_key_revoked: Option<bool>,
     /// The patient name and birth date the clinic wrote on a clinic document waiting in Shared
     /// with me (#340), so that the patient sees why it did not file itself. Absent for any other
     /// document, and absent when they are a hidden person's: Shared with me must not show who
@@ -1258,6 +1281,8 @@ pub struct VaultSnapshot {
     pub recovery_key_set_at_ms: Option<u64>,
     /// Its short label, which its kit shows (not secret), if it has one.
     pub recovery_key_label: Option<String>,
+    /// What the backup reminder needs: days only, kept beside the vault, never in its format.
+    pub backup_reminder: BackupReminderState,
     /// The reserved profile that files shared to myCarlos wait in (#61), shown
     /// as the "Shared with me" folder, never as a person. Listed in `profiles`
     /// once the first file has arrived.
@@ -1559,6 +1584,9 @@ type FreeSpaceProbe = Box<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
 
 pub struct VaultStore {
     root: PathBuf,
+    // The backup reminder's file, read once per session (cleared at each unlock) and kept
+    // current by the writes, so a snapshot does not read the disk.
+    backup_reminder: Mutex<Option<BackupReminderState>>,
     collection: crate::document_collection::Controller,
     collection_resume: Mutex<Option<crate::document_collection_pickup::ResumeCache>>,
     approval_poll_progress: Mutex<HashMap<Uuid, delivery::ApprovalPollProgress>>,
@@ -1619,6 +1647,7 @@ impl VaultStore {
     pub fn new(root: PathBuf) -> Self {
         Self {
             root,
+            backup_reminder: Mutex::new(None),
             collection: crate::document_collection::Controller::new(Instant::now()),
             collection_resume: Mutex::new(None),
             approval_poll_progress: Mutex::new(HashMap::new()),
@@ -2023,6 +2052,9 @@ impl VaultStore {
         self.start_kdf_work().expect("no derivation is running")
     }
 
+    // The passphrase speed test: only the debug-assertions `kdf_benchmark` command uses it (#579), so a
+    // release build, which does not have that command, would report it unused.
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     pub fn benchmark_kdf(&self) -> Result<KdfBenchmark, VaultError> {
         self.benchmark_kdf_with(benchmark_kdf)
     }
@@ -2030,6 +2062,7 @@ impl VaultStore {
     /// `measure` is given a check that says whether the vault is still open.
     /// It asks before each derivation, so a lock during the test ends it there
     /// instead of holding off the next unlock (busy) for the derivations left.
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     fn benchmark_kdf_with<T>(
         &self,
         measure: impl FnOnce(&dyn Fn() -> bool) -> Result<T, VaultError>,
@@ -2479,6 +2512,11 @@ impl VaultStore {
     fn open_session(&self, guard: &mut Option<UnlockedVault>, vault: UnlockedVault) {
         self.invalidate_collection_cache();
         self.portal_session.fetch_add(1, Ordering::AcqRel);
+        // The reminder's file is read again for this session.
+        *self
+            .backup_reminder
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
         // A new session starts with its tries unspent.
         self.package_passphrase_tries.store(0, Ordering::Release);
         self.arrived_for_hidden
@@ -2879,6 +2917,7 @@ impl VaultStore {
                     let verified =
                         delivery::verified_clinic(record, &unlocked.manifest.portal_links);
                     let carried_verified = record.carried.is_some() && verified.is_some();
+                    let clinic = delivery::clinic_view(record, &unlocked.manifest.portal_links);
                     VaultRecord {
                         id: record.id,
                         profile_id: record.profile_id,
@@ -2967,6 +3006,11 @@ impl VaultStore {
                             // Never a date later than now: the time is the file's to claim.
                             .filter(|at| *at <= crate::now_ms()),
                         verified_clinic_name: verified,
+                        clinic_id: clinic.as_ref().map(|view| view.id.clone()),
+                        clinic_name: clinic.as_ref().map(|view| view.name.clone()),
+                        signature_key_revoked: clinic
+                            .as_ref()
+                            .and_then(|view| view.key_revoked.then_some(true)),
                         // A carried aid and service date are shown only once a link of this vault
                         // to the same clinic holds the signing key (design section 7, level 2):
                         // whoever wrote a handover file could have made a consistent aid, and
@@ -3006,6 +3050,7 @@ impl VaultStore {
             recovery: unlocked.recovery,
             recovery_key_set_at_ms: unlocked.recovery_key_set_at_ms,
             recovery_key_label: unlocked.recovery_key_id.map(recovery_key_label),
+            backup_reminder: self.backup_reminder_state(),
             shared_profile_id: shared_profile_id(unlocked.manifest.vault_id),
         }
     }
@@ -4429,7 +4474,10 @@ impl VaultStore {
 
     /// Records a backup saved, and where (#71). For a backup saved through a
     /// document provider, which `backup_atomic` does not see.
-    pub fn record_backup_saved(&self, place: &str) {
+    pub fn record_backup_saved(&self, place: &str, leave_videos_out: bool, local_day: Option<u32>) {
+        // The reminder remembers a day (the patient's own calendar day when the renderer sent
+        // it, else UTC), and whether the backup was whole.
+        self.note_backup_made(leave_videos_out, local_day);
         let mut guard = self.session();
         if let Some(unlocked) = guard.as_mut() {
             let entry =
@@ -5684,7 +5732,7 @@ impl VaultStore {
     /// the whole backup is written.
     #[cfg(test)]
     pub fn backup_atomic(&self, destination: &Path, now_ms: u64) -> Result<(), VaultError> {
-        self.backup_atomic_with(destination, now_ms, false)
+        self.backup_atomic_with(destination, now_ms, false, None)
     }
 
     /// `backup_atomic`, optionally leaving the videos out (#359). The room at the
@@ -5696,6 +5744,7 @@ impl VaultStore {
         destination: &Path,
         now_ms: u64,
         leave_videos_out: bool,
+        local_day: Option<u32>,
     ) -> Result<(), VaultError> {
         let destination_parent = refuse_destination_inside_home(&self.root, destination)?;
         // The videos are found once: the size, the check and the write all use them.
@@ -5731,7 +5780,7 @@ impl VaultStore {
         drop(stage);
         outcome?;
         written.map_err(io::Error::from)?;
-        self.record_backup_saved(&destination.to_string_lossy());
+        self.record_backup_saved(&destination.to_string_lossy(), leave_videos_out, local_day);
         Ok(())
     }
 
@@ -6116,8 +6165,75 @@ impl VaultStore {
         // The restore is in place, and the vault it replaced set aside. How
         // that vault's last session ended is nothing to the restored one.
         self.forget_last_session();
+        // A restored vault is, by definition, one that was backed up: the reminder starts from
+        // today and any snooze of the vault it replaced is gone with that vault. This is true even
+        // when the backup it came from left the videos out: the patient just chose to restore
+        // that backup, so it counts as a whole one on purpose (the videos were left out by choice).
+        self.note_backup_made(false, None);
         drop(session);
         Ok(())
+    }
+
+    /// A restore just counted as a whole backup from the UTC day; this is the same on the patient's
+    /// own calendar day (`YYYY-MM-DD`, as the renderer sends it), so that west of UTC a restore in
+    /// the evening is not dated tomorrow. A text that is not a day leaves the UTC day.
+    pub(crate) fn restart_backup_reminder(&self, local_date: Option<&str>) {
+        self.note_backup_made(false, local_date.and_then(day_of_date_text));
+    }
+
+    /// "Not now" on the backup reminder: it stays away for [`BACKUP_SNOOZE_DAYS`] days from
+    /// `today` (the patient's calendar day, `YYYY-MM-DD`). An error when the pause could not be
+    /// kept, so the page does not promise it.
+    pub fn snooze_backup_reminder(&self, today: &str) -> Result<(), VaultError> {
+        if self.session().is_none() {
+            return Err(VaultError::Locked);
+        }
+        self.snooze_backup_reminder_on(reminder_day(day_of_date_text(today), crate::now_ms()))
+    }
+
+    /// The snooze from a day number already checked by [`reminder_day`].
+    fn snooze_backup_reminder_on(&self, today: u32) -> Result<(), VaultError> {
+        let mut state = self.backup_reminder_state();
+        state.snoozed_until_day = Some(today.saturating_add(BACKUP_SNOOZE_DAYS));
+        if !self.put_backup_reminder(state) {
+            return Err(VaultError::Storage);
+        }
+        Ok(())
+    }
+
+    /// The reminder's state: read once per session, then kept current by every write.
+    fn backup_reminder_state(&self) -> BackupReminderState {
+        let mut cache = self
+            .backup_reminder
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *cache.get_or_insert_with(|| read_backup_reminder(&self.root))
+    }
+
+    /// Writes the state and keeps it as the session's; whether the write succeeded.
+    fn put_backup_reminder(&self, state: BackupReminderState) -> bool {
+        let written = write_backup_reminder(&self.root, &state);
+        *self
+            .backup_reminder
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(state);
+        written
+    }
+
+    /// A backup was saved: a whole one satisfies the reminder and ends a snooze; one that left the
+    /// videos out is remembered apart and satisfies nothing. Best effort: a failure to write only
+    /// means the reminder may show again.
+    fn note_backup_made(&self, leave_videos_out: bool, local_day: Option<u32>) {
+        let mut state = self.backup_reminder_state();
+        let today = reminder_day(local_day, crate::now_ms());
+        if leave_videos_out {
+            state.partial_day = Some(today);
+        } else {
+            state.saved_day = Some(today);
+            state.partial_day = None;
+            state.snoozed_until_day = None;
+        }
+        self.put_backup_reminder(state);
     }
 
     #[cfg(test)]
@@ -6713,6 +6829,18 @@ fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<()
             return Err(VaultError::Corrupt);
         }
     }
+    // Device approval contract v2 (#144): format 17. A build that does not know v2 reads its
+    // intent as invalid, so a manifest declaring an older format holds none.
+    if manifest.format_version < MANIFEST_FORMAT_APPROVAL_V2
+        && manifest.portal_links.iter().any(|link| {
+            link.approval
+                .iter()
+                .chain(link.approval_history.iter())
+                .any(crate::portal_approval::uses_contract_v2)
+        })
+    {
+        return Err(VaultError::Corrupt);
+    }
     // Remembered refusals (#143): format 12, for a saved link, one per
     // delivery, and a bounded number per link.
     if manifest.format_version < MANIFEST_FORMAT_REFUSED && !manifest.refused_deliveries.is_empty()
@@ -7078,10 +7206,12 @@ fn lowercase(text: &str) -> Zeroizing<String> {
 }
 
 /// How many times the speed test derives a key.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 pub const KDF_BENCHMARK_SAMPLES: usize = 5;
 
 /// How long this device takes to derive a key from a passphrase, with the
 /// settings every vault uses. See ARGON2_BENCHMARK.md.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KdfBenchmark {
@@ -7092,9 +7222,11 @@ pub struct KdfBenchmark {
     pub samples_ms: Vec<u64>,
     pub median_ms: u64,
     pub max_ms: u64,
-    /// Whether this is a release build. The evaluation builds are not,
-    /// though the key derivation in them is optimized (see the dev profile
-    /// in Cargo.toml).
+    /// Whether this is a release build. Since #579 the speed test is only in
+    /// development and evaluation builds, so this is always false where a report
+    /// is made (the key derivation in them is optimized, see the dev profile in
+    /// Cargo.toml); the field stays so the report's shape, and its line for
+    /// testers, do not change.
     pub release: bool,
     /// Whether this is an iOS Simulator build, whose timings are not a
     /// device's.
@@ -7105,6 +7237,7 @@ pub struct KdfBenchmark {
 /// made-up passphrase and salt, reads no vault and keeps nothing. Before each
 /// derivation it asks `still_open`, and stops with `Locked` once the vault has
 /// been locked.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 fn benchmark_kdf(still_open: &dyn Fn() -> bool) -> Result<KdfBenchmark, VaultError> {
     let config = kdf_config_with_salt([0x5a_u8; 16]);
     let mut samples_ms = Vec::with_capacity(KDF_BENCHMARK_SAMPLES);
@@ -9535,6 +9668,123 @@ fn read_chunk(reader: &mut dyn Read, buffer: &mut [u8]) -> Result<usize, VaultEr
         }
     }
     Ok(used)
+}
+
+/// The backup reminder asks again after this many days (the "Not now" snooze).
+const BACKUP_SNOOZE_DAYS: u32 = 14;
+const BACKUP_REMINDER_FILE: &str = "backup-reminder.json";
+/// A day number above this is not a date (it is about the year 2243): a damaged file.
+const MAX_REMINDER_DAY: u32 = 100_000;
+
+/// What the backup reminder remembers (days since 1970-01-01, UTC; no times, names or counts).
+/// It is kept in a small file inside the vault's own folder, so it is set aside with the vault
+/// on a reset, replaced with it on a restore, and not part of any backup or manifest format.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BackupReminderState {
+    /// The day of the last backup that held everything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_day: Option<u32>,
+    /// The day of a backup that left the videos out: it does not satisfy the reminder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partial_day: Option<u32>,
+    /// The reminder stays away until this day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snoozed_until_day: Option<u32>,
+}
+
+/// The day the reminder keeps: the patient's own calendar day when the renderer sent one, but only
+/// when it is within one day of the UTC day (time zones run from UTC-12 to UTC+14, so a real local
+/// day is never further). Anything else, a garbled or missing value, is the UTC day, so a bad value
+/// cannot push the reminder or the snooze far into the future.
+fn reminder_day(local: Option<u32>, now_ms: u64) -> u32 {
+    let utc = day_of(now_ms);
+    match local {
+        Some(day) if day.abs_diff(utc) <= 1 => day,
+        _ => utc,
+    }
+}
+
+fn day_of(now_ms: u64) -> u32 {
+    u32::try_from(now_ms / 86_400_000).unwrap_or(u32::MAX)
+}
+
+fn read_backup_reminder(root: &Path) -> BackupReminderState {
+    let path = root.join(BACKUP_REMINDER_FILE);
+    let Ok(bytes) = fs::read(path) else {
+        return BackupReminderState::default();
+    };
+    // A few dozen bytes: anything larger is not ours.
+    if bytes.len() > 512 {
+        return BackupReminderState::default();
+    }
+    let Ok(state) = serde_json::from_slice::<BackupReminderState>(&bytes) else {
+        return BackupReminderState::default();
+    };
+    let sane = |day: Option<u32>| day.filter(|day| *day <= MAX_REMINDER_DAY);
+    BackupReminderState {
+        saved_day: sane(state.saved_day),
+        partial_day: sane(state.partial_day),
+        snoozed_until_day: sane(state.snoozed_until_day),
+    }
+}
+
+/// Whether the state was written. A backup's note is best effort (a failure only means the reminder
+/// may show again); "Not now" reports a failure so it does not promise a pause that was not kept.
+fn write_backup_reminder(root: &Path, state: &BackupReminderState) -> bool {
+    let Ok(bytes) = serde_json::to_vec(state) else {
+        return false;
+    };
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    AtomicFile::new(root.join(BACKUP_REMINDER_FILE), AllowOverwrite)
+        .write_with_options(
+            |file| {
+                file.write_all(&bytes)?;
+                file.sync_all()
+            },
+            options,
+        )
+        .is_ok()
+}
+
+/// The day number (days since 1970-01-01) of a `YYYY-MM-DD` text: the patient's own calendar day, as
+/// the renderer sends it (like the birth-date checks' `today`). None for anything else.
+pub(crate) fn day_of_date_text(text: &str) -> Option<u32> {
+    let bytes = text.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return None;
+    }
+    let number = |range: std::ops::Range<usize>| -> Option<i64> {
+        let part = text.get(range)?;
+        part.bytes()
+            .all(|b| b.is_ascii_digit())
+            .then(|| part.parse().ok())
+            .flatten()
+    };
+    let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
+    if !(1970..=2200).contains(&year) || !(1..=12).contains(&month) || day < 1 {
+        return None;
+    }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let longest = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if day > longest {
+        return None;
+    }
+    // Days from civil (Howard Hinnant).
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    u32::try_from(era * 146_097 + doe - 719_468).ok()
 }
 
 /// The directory that holds the vault and everything the vault manages beside
@@ -19048,6 +19298,236 @@ mod tests {
         ));
     }
 
+    /// The backup reminder's state (days only, beside the vault): a whole backup satisfies it and
+    /// ends a snooze; one that left the videos out is remembered apart and satisfies nothing; the
+    /// snooze lasts 14 days from the patient's own calendar day; a damaged or foreign file reads as
+    /// nothing; the snapshot carries it and is not re-read from disk within a session.
+    #[test]
+    fn the_backup_reminder_remembers_days_and_only_a_whole_backup_satisfies_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("home").join("vault");
+        let out = temp.path().join("backups");
+        fs::create_dir(&out).unwrap();
+        let (store, _, _) = vault_with_records(&root, &["first.pdf"]);
+        store.unlock(PASSWORD).unwrap();
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder,
+            BackupReminderState::default()
+        );
+        // Late evening in Toronto is already the next day in UTC: the patient's own day (the one
+        // before the UTC day) is the one that is kept.
+        let utc = day_of(crate::now_ms());
+        let local = utc - 1;
+        let late_evening_utc = crate::now_ms();
+        // A backup that leaves the videos out is not a backup of everything.
+        store
+            .backup_atomic_with(
+                &out.join("partial.mcbak"),
+                late_evening_utc,
+                true,
+                Some(local),
+            )
+            .unwrap();
+        let state = store.snapshot().unwrap().backup_reminder;
+        assert_eq!((state.saved_day, state.partial_day), (None, Some(local)));
+        // "Not now": 14 days from the day it was said, and a whole backup ends it.
+        store.snooze_backup_reminder_on(local).unwrap();
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder.snoozed_until_day,
+            Some(local + 14)
+        );
+        store
+            .backup_atomic_with(&out.join("whole.mcbak"), late_evening_utc, false, Some(utc))
+            .unwrap();
+        let state = store.snapshot().unwrap().backup_reminder;
+        assert_eq!(state.saved_day, Some(utc));
+        assert_eq!((state.partial_day, state.snoozed_until_day), (None, None));
+        // Nothing but days is kept: no time, name, place or count.
+        let file = fs::read_to_string(root.join(BACKUP_REMINDER_FILE)).unwrap();
+        assert!(!file.contains("mcbak") && !file.contains("whole"), "{file}");
+        // Read once per session: a change on disk shows at the next unlock, not in a snapshot.
+        fs::write(root.join(BACKUP_REMINDER_FILE), "{\"savedDay\": 5}").unwrap();
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder.saved_day,
+            Some(utc)
+        );
+        store.lock();
+        store.unlock(PASSWORD).unwrap();
+        assert_eq!(store.snapshot().unwrap().backup_reminder.saved_day, Some(5));
+        // A damaged, oversized or foreign file reads as nothing.
+        for damaged in [
+            "not json".to_owned(),
+            "{\"savedDay\": \"soon\"}".to_owned(),
+            "{\"savedDay\": 4000000000}".to_owned(),
+            "{\"unknown\": 1}".to_owned(),
+            " ".repeat(600),
+        ] {
+            fs::write(root.join(BACKUP_REMINDER_FILE), damaged).unwrap();
+            store.lock();
+            store.unlock(PASSWORD).unwrap();
+            assert_eq!(
+                store.snapshot().unwrap().backup_reminder,
+                BackupReminderState::default()
+            );
+        }
+        // A garbled or far-off date is the UTC day, so nothing can push the reminder far ahead.
+        store.snooze_backup_reminder("not-a-date").unwrap();
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder.snoozed_until_day,
+            Some(utc + 14)
+        );
+        store.snooze_backup_reminder("2099-01-01").unwrap();
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder.snoozed_until_day,
+            Some(utc + 14)
+        );
+        store.record_backup_saved("somewhere", false, Some(utc + 400));
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder.saved_day,
+            Some(utc)
+        );
+        // Locked: no snooze.
+        store.lock();
+        assert!(matches!(
+            store.snooze_backup_reminder("2024-10-04"),
+            Err(VaultError::Locked)
+        ));
+    }
+
+    /// A pause that could not be written is an error, so "Not now" does not promise 14 days.
+    #[test]
+    fn a_snooze_that_cannot_be_written_is_an_error() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("home").join("vault");
+        let (store, _, _) = vault_with_records(&root, &["first.pdf"]);
+        store.unlock(PASSWORD).unwrap();
+        // A directory in the file's place makes every write fail.
+        fs::create_dir(root.join(BACKUP_REMINDER_FILE)).unwrap();
+        assert!(matches!(
+            store.snooze_backup_reminder_on(day_of(crate::now_ms())),
+            Err(VaultError::Storage)
+        ));
+        // A backup's note is best effort: it neither fails nor panics.
+        store.record_backup_saved("somewhere", false, None);
+    }
+
+    /// The provider path (a document picker's file, `record_backup_saved`) records the reminder too,
+    /// and two vaults on one device keep separate files.
+    #[test]
+    fn every_backup_path_records_the_reminder_and_two_vaults_keep_their_own() {
+        let temp = tempfile::tempdir().unwrap();
+        let first_root = temp.path().join("one").join("vault");
+        let second_root = temp.path().join("two").join("vault");
+        let (first, _, _) = vault_with_records(&first_root, &["a.pdf"]);
+        let (second, _, _) = vault_with_records(&second_root, &["b.pdf"]);
+        first.unlock(PASSWORD).unwrap();
+        second.unlock(PASSWORD).unwrap();
+        first.record_backup_saved(
+            "content://provider/file",
+            false,
+            Some(day_of(crate::now_ms())),
+        );
+        assert_eq!(
+            first.snapshot().unwrap().backup_reminder.saved_day,
+            Some(day_of(crate::now_ms()))
+        );
+        assert_eq!(
+            second.snapshot().unwrap().backup_reminder,
+            BackupReminderState::default()
+        );
+        assert!(first_root.join(BACKUP_REMINDER_FILE).exists());
+        assert!(!second_root.join(BACKUP_REMINDER_FILE).exists());
+        // Without the renderer's day, the UTC day is kept.
+        second.record_backup_saved("content://provider/other", true, None);
+        let utc = u32::try_from(crate::now_ms() / 86_400_000).unwrap();
+        assert_eq!(
+            second.snapshot().unwrap().backup_reminder.partial_day,
+            Some(utc)
+        );
+    }
+
+    #[test]
+    fn a_calendar_day_text_becomes_the_day_number_and_nothing_else_does() {
+        assert_eq!(day_of_date_text("1970-01-01"), Some(0));
+        assert_eq!(day_of_date_text("2024-02-29"), Some(19_782));
+        assert_eq!(day_of_date_text("2024-10-04"), Some(20_000));
+        for bad in [
+            "",
+            "2024-2-29",
+            "2023-02-29",
+            "2024-13-01",
+            "2024-00-10",
+            "1969-12-31",
+            "2024/10/04",
+            "2024-10-04 ",
+            "20xx-10-04",
+            "2024-10-32",
+        ] {
+            assert_eq!(day_of_date_text(bad), None, "{bad}");
+        }
+    }
+
+    /// A restored vault starts the reminder from today, and the snooze of the vault it replaced is gone.
+    #[test]
+    fn a_restore_starts_the_backup_reminder_from_today() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("home").join("vault");
+        let out = temp.path().join("backups");
+        fs::create_dir(&out).unwrap();
+        let (store, _, _) = vault_with_records(&root, &["first.pdf"]);
+        store.unlock(PASSWORD).unwrap();
+        let backup = out.join("kept.mcbak");
+        store.backup_atomic(&backup, 3).unwrap();
+        store
+            .snooze_backup_reminder_on(day_of(crate::now_ms()))
+            .unwrap();
+        store.lock();
+        let restored = VaultStore::new(temp.path().join("restored-home").join("vault"));
+        restored
+            .restore(
+                fs::File::open(&backup).unwrap(),
+                RestoreCredential::Passphrase(PASSWORD),
+                false,
+            )
+            .unwrap();
+        restored.unlock(PASSWORD).unwrap();
+        let state = restored.snapshot().unwrap().backup_reminder;
+        assert_eq!(
+            state.saved_day,
+            Some(u32::try_from(crate::now_ms() / 86_400_000).unwrap())
+        );
+        assert_eq!(state.snoozed_until_day, None);
+    }
+
+    /// The restore starts the reminder from the UTC day; the patient's own day replaces it, as for a
+    /// backup saved, but only within a day of UTC (a garbled or far-off day leaves the UTC one).
+    #[test]
+    fn a_restore_restarts_the_reminder_on_the_patients_own_day() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, _, _) = vault_with_records(&temp.path().join("vault"), &["first.pdf"]);
+        store.unlock(PASSWORD).unwrap();
+        let now = crate::now_ms();
+        let utc = day_of(now);
+        let saved = |store: &VaultStore| store.snapshot().unwrap().backup_reminder.saved_day;
+        store.restart_backup_reminder(Some(&utc_date_text(now - 86_400_000)));
+        assert_eq!(saved(&store), Some(utc - 1), "west of UTC, still yesterday");
+        store.restart_backup_reminder(Some(&utc_date_text(now + 86_400_000)));
+        assert_eq!(
+            saved(&store),
+            Some(utc + 1),
+            "east of UTC, already tomorrow"
+        );
+        for bad in [
+            None,
+            Some("not a date"),
+            Some("2001-01-01"),
+            Some("2999-01-01"),
+        ] {
+            store.restart_backup_reminder(bad);
+            assert_eq!(saved(&store), Some(utc), "{bad:?}");
+        }
+    }
+
     #[test]
     fn atomic_backup_preserves_a_restorable_destination_after_source_corruption() {
         let temp = tempfile::tempdir().unwrap();
@@ -19945,6 +20425,8 @@ mod tests {
             MANIFEST_FORMAT_PROFILE_HANDOVER,
             // Hiding a person, format 15: the last before link removal (16, #160).
             MANIFEST_FORMAT_HIDDEN_PROFILES,
+            // Link removal, format 16: the last before device approval contract v2 (17, #418).
+            MANIFEST_FORMAT_LINK_REMOVAL,
         ] {
             let root = temp.path().join(format!("format-{from}"));
             let (store, imported, master_key, vault_id) =
@@ -23113,6 +23595,25 @@ mod tests {
 
 #[cfg(test)]
 mod automatic_collection_tests;
+
+#[cfg(test)]
+mod reminder_day_tests {
+    use super::*;
+
+    #[test]
+    fn the_reminder_keeps_a_local_day_only_within_one_day_of_the_utc_day() {
+        let now = 20_000 * 86_400_000 + 5_000;
+        assert_eq!(reminder_day(Some(20_000), now), 20_000);
+        assert_eq!(reminder_day(Some(19_999), now), 19_999);
+        assert_eq!(reminder_day(Some(20_001), now), 20_001);
+        // Anything further, or nothing, is the UTC day.
+        assert_eq!(reminder_day(Some(20_002), now), 20_000);
+        assert_eq!(reminder_day(Some(19_998), now), 20_000);
+        assert_eq!(reminder_day(Some(u32::MAX), now), 20_000);
+        assert_eq!(reminder_day(Some(0), now), 20_000);
+        assert_eq!(reminder_day(None, now), 20_000);
+    }
+}
 
 #[cfg(test)]
 mod collection_cycle_tests;

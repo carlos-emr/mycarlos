@@ -339,6 +339,44 @@ pub(super) fn verified_clinic(record: &StoredRecord, links: &[StoredLink]) -> Op
         .then(|| clinic.clinic_name.clone())
 }
 
+/// The clinic a document came from, for the library's search, filter and status line.
+pub(super) struct ClinicView {
+    /// The clinic's id and name as the LINK of this vault that checked the document has them.
+    pub id: String,
+    pub name: String,
+    /// The key that signed the document is marked Revoked in that link's key list. Nothing in the
+    /// app sets a key Revoked yet (the key refresh is not built); the stored status is read as it is.
+    pub key_revoked: bool,
+}
+
+/// The status the link's own key list gives the key with this id, `None` when the list does not
+/// hold it. Only the signing key's own entry counts: a replacement edge (key refresh, not built
+/// yet) never deactivates a predecessor or a successor, and each key is revoked on its own.
+pub(super) fn key_status(
+    clinic: &crate::portal_link::LinkedClinic,
+    kid: &str,
+) -> Option<KeyStatus> {
+    clinic
+        .clinic_keys
+        .iter()
+        .find(|k| k.kid == kid)
+        .map(|k| k.status)
+}
+
+/// What the library says of a document's clinic, whether or not it is Verified now. `None` when
+/// no link of this vault backs it (so a handover file's own claim is never a clinic here).
+pub(super) fn clinic_view(record: &StoredRecord, links: &[StoredLink]) -> Option<ClinicView> {
+    let Some(c) = record.delivery.as_ref() else {
+        return super::carried::clinic_view(record, links);
+    };
+    let clinic = links.iter().find(|l| l.id == c.link_id)?.clinic.as_ref()?;
+    Some(ClinicView {
+        id: clinic.clinic_id.clone(),
+        name: clinic.clinic_name.clone(),
+        key_revoked: key_status(clinic, &c.manifest.kid) == Some(KeyStatus::Revoked),
+    })
+}
+
 /// How far one clinic code request has got in this run of the app (clinic
 /// code v1). Never the code itself.
 #[derive(Clone, Copy, Default)]
@@ -2885,11 +2923,26 @@ impl VaultStore {
             }
             let mut next = link.clone();
             next.approval_history.push(prior.clone());
-            next.approval = Some(crate::portal_approval::create(&link, now)?);
+            let version = http.contract_version(&link, &|| self.portal_link_ticket() != session);
+            // A v2 request no challenge ever answered (the clinic's CARLOS may not take v2 yet)
+            // is not repeated: the next one goes back to v1, which every clinic takes.
+            let version = if crate::portal_approval::stay_on_v1(&link) {
+                crate::portal_approval::CONTRACT_V1
+            } else {
+                version
+            };
+            next.approval = Some(crate::portal_approval::create(&link, now, version)?);
             link = self.save_approval_state(&link, next, session, true)?;
         } else if link.approval.is_none() {
             let mut next = link.clone();
-            next.approval = Some(crate::portal_approval::create(&link, now)?);
+            let version = http.contract_version(&link, &|| self.portal_link_ticket() != session);
+            // The same rule as a restart (nothing earlier here, so v2 when the portal lists it).
+            let version = if crate::portal_approval::stay_on_v1(&link) {
+                crate::portal_approval::CONTRACT_V1
+            } else {
+                version
+            };
+            next.approval = Some(crate::portal_approval::create(&link, now, version)?);
             link = self.save_approval_state(&link, next, session, false)?;
         } else {
             Self::approval_error(&link, false)?;
@@ -4407,12 +4460,20 @@ mod approval_recovery_tests {
     fn connect_with_request_made_at(
         made_at: u64,
     ) -> (tempfile::TempDir, VaultStore, StoredLink, Attempt) {
+        connect_with_request_of(made_at, portal_approval::CONTRACT_V1)
+    }
+
+    /// A linked store with a saved request made at `made_at` under contract `version`.
+    fn connect_with_request_of(
+        made_at: u64,
+        version: u8,
+    ) -> (tempfile::TempDir, VaultStore, StoredLink, Attempt) {
         let (temp, store) = new_connect_store();
         let session = store.portal_link_ticket();
         let linked = finish_connect_link(&store, session).unwrap();
         let link = saved(&store);
         assert_eq!(link.id, linked.id);
-        let attempt = portal_approval::create(&link, made_at).unwrap();
+        let attempt = portal_approval::create(&link, made_at, version).unwrap();
         store
             .mutate_recorded(|m, _| {
                 m.portal_links[0].approval = Some(attempt.clone());
@@ -4519,11 +4580,16 @@ mod approval_recovery_tests {
         let (temp, store, link, old) = setup(true);
         let now = crate::now_ms() / 1000;
         let mut history: Vec<_> = (0..count)
-            .map(|i| portal_approval::create(&link, now - 900 - i as u64).unwrap())
+            .map(|i| {
+                portal_approval::create(&link, now - 900 - i as u64, portal_approval::CONTRACT_V1)
+                    .unwrap()
+            })
             .collect();
         history[count - 1] = old.clone();
         let mut current = link;
-        current.approval = Some(portal_approval::create(&current, now - 700).unwrap());
+        current.approval = Some(
+            portal_approval::create(&current, now - 700, portal_approval::CONTRACT_V1).unwrap(),
+        );
         current.approval_history = history;
         store
             .mutate_recorded(|m, _| {
@@ -5201,6 +5267,35 @@ mod approval_recovery_tests {
             )))
         ));
         assert_eq!(only_gets(&http), vec![new_id, attempt.request_id]);
+    }
+
+    #[test]
+    fn a_v2_staff_request_gives_its_time_left_in_hours_by_the_portals_clock() {
+        let now = crate::now_ms() / 1000;
+        let (_temp, store, link, attempt) =
+            connect_with_request_of(now, portal_approval::CONTRACT_V2);
+        let session = store.portal_link_ticket();
+        assert_eq!(attempt.expires_at, now + 86_400);
+        // The clinic's staff challenge lasts the day, as the portal's v2 contract has it.
+        let challenge = portal_approval::signed_challenge(&link, &attempt, now, now + 86_400);
+        let mut http = Script::new(vec![Reply::ChallengeReady(challenge.clone())], vec![]);
+        http.portal_time = Some(now + 100);
+        let check = store
+            .poll_staff_approval_using(link.id, session, &http)
+            .unwrap();
+        assert!(check.issue.is_none());
+        assert_eq!(check.link.approval_status, Some(State::ChallengeReady));
+        // Hours, not minutes: well over the hour the v1 bound allowed.
+        assert_eq!(check.expires_in_ms, Some((86_400 - 100) * 1000));
+        assert!(check.expires_in_ms.unwrap() > 3_600_000);
+        assert!(!check.link.approval_can_restart);
+        // A portal clock 280 s behind this device's (within the allowed 300) still counts.
+        let mut http = Script::new(vec![Reply::ChallengeReady(challenge)], vec![]);
+        http.portal_time = Some(now - 280);
+        let check = store
+            .poll_staff_approval_using(link.id, session, &http)
+            .unwrap();
+        assert_eq!(check.expires_in_ms, Some((86_400 + 280) * 1000));
     }
 
     #[test]
@@ -5972,7 +6067,12 @@ mod approval_recovery_tests {
             // A second clinic's device, with a request in `state`.
             let (mut other, _, _, _) = signed_delivery();
             if let Some(state) = state {
-                let mut attempt = portal_approval::create(&other, crate::now_ms() / 1000).unwrap();
+                let mut attempt = portal_approval::create(
+                    &other,
+                    crate::now_ms() / 1000,
+                    portal_approval::CONTRACT_V1,
+                )
+                .unwrap();
                 attempt.status = Some(state);
                 other.approval = Some(attempt);
             }
@@ -6022,7 +6122,9 @@ mod approval_recovery_tests {
         }
         // A request the clinic has picked up is still open.
         let (mut other, _, _, _) = signed_delivery();
-        let mut attempt = portal_approval::create(&other, crate::now_ms() / 1000).unwrap();
+        let mut attempt =
+            portal_approval::create(&other, crate::now_ms() / 1000, portal_approval::CONTRACT_V1)
+                .unwrap();
         attempt.status = Some(State::ChallengeReady);
         other.approval = Some(attempt);
         assert!(crate::portal_pickup::worth_asking(&other));
@@ -6052,7 +6154,9 @@ mod approval_recovery_tests {
         let (mut gone, _, _, _) = signed_delivery();
         // Same portal first: the request it signs names it.
         gone.portal_base = working.portal_base.clone();
-        let mut attempt = portal_approval::create(&gone, crate::now_ms() / 1000).unwrap();
+        let mut attempt =
+            portal_approval::create(&gone, crate::now_ms() / 1000, portal_approval::CONTRACT_V1)
+                .unwrap();
         attempt.status = Some(State::Pending);
         gone.approval = Some(attempt);
         let store = VaultStore::new(temp.path().join("vault"));
@@ -6204,7 +6308,9 @@ mod approval_recovery_tests {
             .unwrap();
         let mut link = approved.clone();
         link.approval_history.push(link.approval.take().unwrap());
-        let mut current = portal_approval::create(&link, crate::now_ms() / 1000).unwrap();
+        let mut current =
+            portal_approval::create(&link, crate::now_ms() / 1000, portal_approval::CONTRACT_V1)
+                .unwrap();
         current.status = Some(State::Refused);
         current.reason = Some(Reason::StaffRequired);
         link.approval = Some(current);
@@ -6298,8 +6404,14 @@ mod approval_recovery_tests {
                         .unwrap(),
                     AidFiling::Filed
                 ));
-                link.approval =
-                    Some(portal_approval::create(&link, crate::now_ms() / 1000).unwrap());
+                link.approval = Some(
+                    portal_approval::create(
+                        &link,
+                        crate::now_ms() / 1000,
+                        portal_approval::CONTRACT_V1,
+                    )
+                    .unwrap(),
+                );
                 store
                     .mutate_recorded(|m, _| {
                         m.portal_links[0] = link.clone();
@@ -6424,7 +6536,10 @@ mod approval_recovery_tests {
                 session,
             )
             .unwrap();
-        link.approval = Some(portal_approval::create(&link, crate::now_ms() / 1000).unwrap());
+        link.approval = Some(
+            portal_approval::create(&link, crate::now_ms() / 1000, portal_approval::CONTRACT_V1)
+                .unwrap(),
+        );
         store
             .mutate_recorded(|m, _| {
                 m.portal_links[0] = link.clone();
@@ -6613,7 +6728,8 @@ mod approval_recovery_tests {
                 .unwrap();
             assert_eq!(waiting_aids(&store).len(), 1);
         }
-        link.approval = Some(portal_approval::create(&link, now).unwrap());
+        link.approval =
+            Some(portal_approval::create(&link, now, portal_approval::CONTRACT_V1).unwrap());
         store
             .mutate_recorded(|m, _| {
                 m.portal_links[0] = link.clone();
@@ -7829,8 +7945,14 @@ mod approval_recovery_tests {
     fn with_archives(store: &VaultStore, count: usize) -> StoredLink {
         let mut link = saved(store);
         for _ in 0..count {
-            link.approval_history
-                .push(portal_approval::create(&link, crate::now_ms() / 1000).unwrap());
+            link.approval_history.push(
+                portal_approval::create(
+                    &link,
+                    crate::now_ms() / 1000,
+                    portal_approval::CONTRACT_V1,
+                )
+                .unwrap(),
+            );
         }
         store
             .mutate_recorded(|m, _| {
@@ -8953,6 +9075,178 @@ mod approval_recovery_tests {
         let mut linked = manifest.clone();
         linked.portal_links.push(link.clone());
         assert!(structure_ok(&linked));
+    }
+
+    fn snapshot_record(store: &VaultStore, record_id: Uuid) -> VaultRecord {
+        let snapshot = store.snapshot().unwrap();
+        snapshot
+            .records
+            .into_iter()
+            .find(|r| r.id == record_id)
+            .unwrap()
+    }
+
+    /// Sets the stored status of one key of the (only) link, as a key refresh would one day.
+    fn set_signing_key_status(store: &VaultStore, record_id: Uuid, status: KeyStatus) {
+        let mut guard = store.session();
+        let manifest = &mut guard.as_mut().unwrap().manifest;
+        let kid = manifest
+            .records
+            .iter()
+            .find(|r| r.id == record_id)
+            .unwrap()
+            .delivery
+            .as_ref()
+            .unwrap()
+            .manifest
+            .kid
+            .clone();
+        for key in &mut manifest.portal_links[0]
+            .clinic
+            .as_mut()
+            .unwrap()
+            .clinic_keys
+        {
+            if key.kid == kid {
+                key.status = status;
+            }
+        }
+    }
+
+    #[test]
+    fn a_delivered_record_names_its_clinic_and_says_when_its_signing_key_is_revoked() {
+        let (_temp, store, link, record_id) = vault_with_pair_original();
+        let clinic = link.clinic.clone().unwrap();
+        // The name and id are the LINK's, whether or not the document is Verified.
+        let record = snapshot_record(&store, record_id);
+        assert_eq!(record.clinic_id.as_deref(), Some(clinic.clinic_id.as_str()));
+        assert_eq!(
+            record.clinic_name.as_deref(),
+            Some(clinic.clinic_name.as_str())
+        );
+        assert_eq!(
+            record.verified_clinic_name.as_deref(),
+            Some(clinic.clinic_name.as_str())
+        );
+        assert_eq!(record.signature_key_revoked, None);
+
+        // Nothing in the app marks a key Revoked yet (the key refresh is not built), so the stored
+        // status is set directly: the document loses Verified, says why, and is still the clinic's.
+        set_signing_key_status(&store, record_id, KeyStatus::Revoked);
+        let record = snapshot_record(&store, record_id);
+        assert_eq!(record.verified_clinic_name, None);
+        assert_eq!(record.signature_key_revoked, Some(true));
+        assert_eq!(
+            record.clinic_name.as_deref(),
+            Some(clinic.clinic_name.as_str())
+        );
+
+        // Only the signing key's own entry counts: another key revoked changes nothing.
+        set_signing_key_status(&store, record_id, KeyStatus::Active);
+        store.session().as_mut().unwrap().manifest.portal_links[0]
+            .clinic
+            .as_mut()
+            .unwrap()
+            .clinic_keys
+            .push(crate::portal_link::ClinicKey {
+                kid: "FAKE-other-key".into(),
+                spki: String::new(),
+                status: KeyStatus::Revoked,
+            });
+        let record = snapshot_record(&store, record_id);
+        assert_eq!(
+            record.verified_clinic_name.as_deref(),
+            Some(clinic.clinic_name.as_str())
+        );
+        assert_eq!(record.signature_key_revoked, None);
+
+        // A signing key the list does not hold is not Verified, and not "revoked" either.
+        store.session().as_mut().unwrap().manifest.portal_links[0]
+            .clinic
+            .as_mut()
+            .unwrap()
+            .clinic_keys
+            .retain(|k| k.kid == "FAKE-other-key");
+        let record = snapshot_record(&store, record_id);
+        assert_eq!(record.verified_clinic_name, None);
+        assert_eq!(record.signature_key_revoked, None);
+        assert_eq!(
+            record.clinic_name.as_deref(),
+            Some(clinic.clinic_name.as_str())
+        );
+    }
+
+    /// Ben's rule (#88): a document verified on arrival stays "Verified · From <clinic>" after the
+    /// clinic is unlinked, unless the clinic revoked its signing key. There is no machinery for
+    /// that because the case cannot arise: a link with a filed document cannot be removed, and
+    /// Verified is read from that link's key list. This pins both. Any change that allows such a
+    /// removal (or a "Stop checking" that drops the key list) must keep Verified for documents
+    /// verified at arrival (THREAT_MODEL, DEL-08).
+    #[test]
+    fn a_link_with_a_filed_document_cannot_be_removed_so_the_document_stays_verified() {
+        let (_temp, store, link, record_id) = vault_with_pair_original();
+        let clinic_name = link.clinic.as_ref().unwrap().clinic_name.clone();
+        let session = store.portal_link_ticket();
+        assert!(matches!(
+            store.remove_portal_link(link.id, session),
+            Err(VaultError::Invalid)
+        ));
+        let snapshot = store.snapshot().unwrap();
+        assert!(snapshot.portal_links.iter().any(|l| l.id == link.id));
+        let record = snapshot.records.iter().find(|r| r.id == record_id).unwrap();
+        assert_eq!(
+            record.verified_clinic_name.as_deref(),
+            Some(clinic_name.as_str())
+        );
+        assert_eq!(record.clinic_name.as_deref(), Some(clinic_name.as_str()));
+        assert_eq!(record.signature_key_revoked, None);
+    }
+
+    #[test]
+    fn a_carried_record_is_revoked_when_any_link_to_its_clinic_lists_the_key_revoked() {
+        let (_temp, store, link, record_id) = vault_with_pair_original();
+        let manifest = carried_manifest(&store, &link, record_id);
+        let record = manifest.records.iter().find(|r| r.id == record_id).unwrap();
+        let view = |links: &[StoredLink]| {
+            clinic_view(record, links).map(|v| (v.id, v.name, v.key_revoked))
+        };
+        let clinic = link.clinic.clone().unwrap();
+        let mut revoked = link.clone();
+        revoked.id = Uuid::new_v4();
+        for key in &mut revoked.clinic.as_mut().unwrap().clinic_keys {
+            key.status = KeyStatus::Revoked;
+        }
+        // One link that holds the key Active: Verified and named.
+        assert_eq!(
+            view(std::slice::from_ref(&link)),
+            Some((clinic.clinic_id.clone(), clinic.clinic_name.clone(), false))
+        );
+        assert!(verified_clinic(record, std::slice::from_ref(&link)).is_some());
+        // One that holds it Revoked: named, revoked, not Verified.
+        assert_eq!(
+            view(std::slice::from_ref(&revoked)),
+            Some((clinic.clinic_id.clone(), clinic.clinic_name.clone(), true))
+        );
+        assert_eq!(
+            verified_clinic(record, std::slice::from_ref(&revoked)),
+            None
+        );
+        // Two links to the same clinic that disagree: revoked wins, in either order.
+        for links in [
+            vec![link.clone(), revoked.clone()],
+            vec![revoked.clone(), link.clone()],
+        ] {
+            assert_eq!(view(&links).map(|v| v.2), Some(true));
+            assert_eq!(verified_clinic(record, &links), None);
+        }
+        // No link to that clinic, another clinic, or a link that holds no such key: no clinic here.
+        assert_eq!(view(&[]), None);
+        let mut other = link.clone();
+        other.clinic.as_mut().unwrap().clinic_id = "FAKE-other-clinic".into();
+        assert_eq!(view(std::slice::from_ref(&other)), None);
+        let mut without_key = link.clone();
+        without_key.clinic.as_mut().unwrap().clinic_keys.clear();
+        assert_eq!(view(std::slice::from_ref(&without_key)), None);
     }
 
     #[test]

@@ -3412,6 +3412,34 @@ mod tests {
         }
 
         #[test]
+        fn given_a_point_with_no_source_among_sourced_ones_when_summarized_then_it_is_kept_with_no_source(
+        ) {
+            // #581: a general point of the letter is never dropped (it may be a real finding the
+            // model misquoted); it keeps its words and an empty quote, and the reader groups it
+            // after the sourced points under its own heading.
+            let plain = Runner::new(config(&[], GIB));
+            plain.start(&Fixed(Some(8 * GIB))).unwrap();
+            let before = plain.summarize(plain.ticket(), &request()).unwrap();
+
+            let runner = Runner::new(config(&["--gist"], GIB));
+            runner.start(&Fixed(Some(8 * GIB))).unwrap();
+            let summary = runner.summarize(runner.ticket(), &request()).unwrap();
+
+            assert_eq!(summary.sentences.len(), before.sentences.len() + 1);
+            assert!(summary.dropped.is_empty());
+            let general = summary.sentences.last().unwrap();
+            assert!(general.text.contains("The letter is about"));
+            assert!(general.quote.is_empty());
+            // The sourced points are the same, in the same order, each with its quote.
+            assert_eq!(
+                &summary.sentences[..before.sentences.len()],
+                &before.sentences[..]
+            );
+            assert!(before.sentences.iter().all(|s| !s.quote.is_empty()));
+            assert_eq!(summary.unlocated, 1);
+        }
+
+        #[test]
         fn given_an_absence_sentence_with_a_quote_not_in_the_pages_when_summarized_then_it_is_dropped(
         ) {
             let plain = Runner::new(config(&[], GIB));
@@ -3459,6 +3487,40 @@ mod tests {
                 .sentences
                 .iter()
                 .all(|s| !s.text.contains("does not give instructions")));
+        }
+
+        #[test]
+        fn given_an_absence_sentence_and_another_unsourced_point_when_summarized_then_only_the_absence_goes(
+        ) {
+            // Ben, 30 November 2026: "the document does not say X" is dropped (it may be wrong),
+            // while every other point with no source stays, empty quote and all, for the reader
+            // to show under "General points".
+            let plain = Runner::new(config(&[], GIB));
+            plain.start(&Fixed(Some(8 * GIB))).unwrap();
+            let before = plain.summarize(plain.ticket(), &request()).unwrap();
+
+            let runner = Runner::new(config(&["--absence", "--gist"], GIB));
+            runner.start(&Fixed(Some(8 * GIB))).unwrap();
+            let summary = runner.summarize(runner.ticket(), &request()).unwrap();
+
+            // The sourced points, then the one general point; the absence sentence is gone.
+            assert_eq!(summary.sentences.len(), before.sentences.len() + 1);
+            assert_eq!(
+                &summary.sentences[..before.sentences.len()],
+                &before.sentences[..]
+            );
+            let general = summary.sentences.last().unwrap();
+            assert!(general.text.contains("The letter is about"));
+            assert!(general.quote.is_empty());
+            assert!(summary
+                .sentences
+                .iter()
+                .all(|s| !s.text.contains("does not give instructions")));
+            // Only the general point counts as unsourced; the absence sentence was dropped, not
+            // kept without a source.
+            assert_eq!(summary.unlocated, 1);
+            assert_eq!(summary.dropped.len(), 1);
+            assert_eq!(summary.dropped[0].check, "absence");
         }
 
         #[test]

@@ -305,6 +305,8 @@ export const MESSAGE_KEYS = [
   "library.noMatch.help",
   "library.noMatch.title",
   "library.rename",
+  "library.filter.allClinics",
+  "library.filter.clinicLabel",
   "library.search.cleared",
   "library.search.results",
   "library.select",
@@ -540,10 +542,6 @@ export const MESSAGE_KEYS = [
   "security.encryption.body",
   "security.encryption.state",
   "security.encryption.title",
-  "security.erase.body",
-  "security.erase.show",
-  "security.erase.submit",
-  "security.erase.title",
   "security.lockNow",
   "security.oldBackups.deleteOlder",
   "security.oldBackups.done",
@@ -796,6 +794,7 @@ export const MESSAGE_KEYS = [
   "portal.approvalPickedUp",
   "portal.approvalReplyInvalid",
   "portal.approvalStillOpen",
+  "portal.approvalStaffOpen",
   "portal.approvalTimeLeft",
   "portal.approvalTimeOver",
   "portal.approvalTimeOverRestart",
@@ -817,6 +816,7 @@ export const MESSAGE_KEYS = [
   "portal.unlockRefused",
   "library.source.clinic",
   "library.source.manualImport",
+  "library.status.keyRevoked",
   "library.status.unverified",
   "library.status.verified",
   "portal.approvedByCode",
@@ -900,6 +900,7 @@ export const MESSAGE_KEYS = [
   "ai.error.storage",
   "ai.summary.pagesMissing",
   "ai.summary.noSource",
+  "ai.summary.generalPoints",
   "ai.summary.englishOnly",
   "ai.summary.progress.before",
   "ai.summary.progress.reading",
@@ -1172,6 +1173,11 @@ export const MESSAGE_KEYS = [
   "interface.RecordDialog.testMicrophone",
   "interface.RecordDialog.stopTestingMicrophone",
   "interface.RecordDialog.microphoneLevel",
+  "interface.RecordDialog.microphoneTestRecording",
+  "interface.RecordDialog.microphoneTestPlaying",
+  "interface.RecordDialog.microphoneTestFailed",
+  "interface.RecordDialog.microphoneTestLowRate",
+  "interface.RecordDialog.microphoneTestHeadphones",
   "interface.RecordDialog.standard",
   "interface.RecordDialog.high",
   "interface.RecordDialog.aboutStandardPerHour",
@@ -1251,6 +1257,17 @@ export const MESSAGE_KEYS = [
   "interface.received.confirmTitleMany",
   "interface.received.confirmBody",
   "interface.received.import",
+  "backupReminder.label",
+  "backupReminder.never",
+  "backupReminder.old",
+  "backupReminder.many",
+  "backupReminder.partial",
+  "backupReminder.ios",
+  "backupReminder.android",
+  "backupReminder.computer",
+  "backupReminder.make",
+  "backupReminder.notNow",
+  "backupReminder.postponed",
   "interface.history.event.profileExported",
   "interface.history.event.profileHidden",
   "interface.history.event.profileRestored",
@@ -1438,6 +1455,7 @@ export const MESSAGE_KEYS = [
   "interface.AddVideo.tooLarge",
   "interface.AddVideo.damaged",
   "interface.AddVideo.adding",
+  "notification.android.newDocument",
 ] as const;
 
 export type MessageKey = (typeof MESSAGE_KEYS)[number];
@@ -1853,6 +1871,8 @@ const FLUENT_IDS_BY_KEY = {
   "library.noMatch.help": "library-noMatch-help",
   "library.noMatch.title": "library-noMatch-title",
   "library.rename": "library-rename",
+  "library.filter.allClinics": "library-filter-allClinics",
+  "library.filter.clinicLabel": "library-filter-clinicLabel",
   "library.search.cleared": "library-search-cleared",
   "library.search.results": "library-search-results",
   "library.select": "library-select",
@@ -2088,10 +2108,6 @@ const FLUENT_IDS_BY_KEY = {
   "security.encryption.body": "security-encryption-body",
   "security.encryption.state": "security-encryption-state",
   "security.encryption.title": "security-encryption-title",
-  "security.erase.body": "security-erase-body",
-  "security.erase.show": "security-erase-show",
-  "security.erase.submit": "security-erase-submit",
-  "security.erase.title": "security-erase-title",
   "security.lockNow": "security-lockNow",
   "security.oldBackups.deleteOlder": "security-oldBackups-deleteOlder",
   "security.oldBackups.done": "security-oldBackups-done",
@@ -2375,6 +2391,7 @@ const FLUENT_IDS_BY_KEY = {
   "portal.approvalPickedUp": "portal-approvalPickedUp",
   "portal.approvalReplyInvalid": "portal-approvalReplyInvalid",
   "portal.approvalStillOpen": "portal-approvalStillOpen",
+  "portal.approvalStaffOpen": "portal-approvalStaffOpen",
   "portal.approvalTimeLeft": "portal-approvalTimeLeft",
   "portal.approvalTimeOver": "portal-approvalTimeOver",
   "portal.approvalTimeOverRestart": "portal-approvalTimeOverRestart",
@@ -2396,6 +2413,7 @@ const FLUENT_IDS_BY_KEY = {
   "portal.unlockRefused": "portal-unlockRefused",
   "library.source.clinic": "library-source-clinic",
   "library.source.manualImport": "library-source-manualImport",
+  "library.status.keyRevoked": "library-status-keyRevoked",
   "library.status.unverified": "library-status-unverified",
   "library.status.verified": "library-status-verified",
   "portal.approvedByCode": "portal-approvedByCode",
@@ -2480,6 +2498,7 @@ const FLUENT_IDS_BY_KEY = {
   "ai.error.storage": "ai-error-storage",
   "ai.summary.pagesMissing": "ai-summary-pagesMissing",
   "ai.summary.noSource": "ai-summary-noSource",
+  "ai.summary.generalPoints": "ai-summary-generalPoints",
   "ai.summary.englishOnly": "ai-summary-englishOnly",
   "ai.summary.progress.before": "ai-summary-progress-before",
   "ai.summary.progress.reading": "ai-summary-progress-reading",
@@ -2857,6 +2876,16 @@ const FLUENT_IDS_BY_KEY = {
     "interface-RecordDialog-stopTestingMicrophone",
   "interface.RecordDialog.microphoneLevel":
     "interface-RecordDialog-microphoneLevel",
+  "interface.RecordDialog.microphoneTestRecording":
+    "interface-RecordDialog-microphoneTestRecording",
+  "interface.RecordDialog.microphoneTestPlaying":
+    "interface-RecordDialog-microphoneTestPlaying",
+  "interface.RecordDialog.microphoneTestFailed":
+    "interface-RecordDialog-microphoneTestFailed",
+  "interface.RecordDialog.microphoneTestLowRate":
+    "interface-RecordDialog-microphoneTestLowRate",
+  "interface.RecordDialog.microphoneTestHeadphones":
+    "interface-RecordDialog-microphoneTestHeadphones",
   "interface.RecordDialog.standard": "interface-RecordDialog-standard",
   "interface.RecordDialog.high": "interface-RecordDialog-high",
   "interface.RecordDialog.aboutStandardPerHour":
@@ -2968,6 +2997,17 @@ const FLUENT_IDS_BY_KEY = {
   "interface.received.confirmTitleMany": "interface-received-confirmTitleMany",
   "interface.received.confirmBody": "interface-received-confirmBody",
   "interface.received.import": "interface-received-import",
+  "backupReminder.label": "backupReminder-label",
+  "backupReminder.never": "backupReminder-never",
+  "backupReminder.old": "backupReminder-old",
+  "backupReminder.many": "backupReminder-many",
+  "backupReminder.partial": "backupReminder-partial",
+  "backupReminder.ios": "backupReminder-ios",
+  "backupReminder.android": "backupReminder-android",
+  "backupReminder.computer": "backupReminder-computer",
+  "backupReminder.make": "backupReminder-make",
+  "backupReminder.notNow": "backupReminder-notNow",
+  "backupReminder.postponed": "backupReminder-postponed",
   "interface.history.event.profileExported":
     "interface-history-event-profileExported",
   "interface.history.event.profileHidden":
@@ -3161,6 +3201,7 @@ const FLUENT_IDS_BY_KEY = {
   "interface.AddVideo.tooLarge": "interface-AddVideo-tooLarge",
   "interface.AddVideo.damaged": "interface-AddVideo-damaged",
   "interface.AddVideo.adding": "interface-AddVideo-adding",
+  "notification.android.newDocument": "notification-android-newDocument",
 } as const satisfies Record<MessageKey, string>;
 export const fluentId = (key: MessageKey) => FLUENT_IDS_BY_KEY[key];
 
@@ -3525,6 +3566,8 @@ export interface MessageArgsByKey {
   "library.noMatch.help": undefined;
   "library.noMatch.title": undefined;
   "library.rename": undefined;
+  "library.filter.allClinics": undefined;
+  "library.filter.clinicLabel": undefined;
   "library.search.cleared": {
     documents: FluentArgument;
     folders: FluentArgument;
@@ -3773,10 +3816,6 @@ export interface MessageArgsByKey {
   "security.encryption.body": undefined;
   "security.encryption.state": undefined;
   "security.encryption.title": undefined;
-  "security.erase.body": undefined;
-  "security.erase.show": undefined;
-  "security.erase.submit": undefined;
-  "security.erase.title": undefined;
   "security.lockNow": undefined;
   "security.oldBackups.deleteOlder": undefined;
   "security.oldBackups.done": undefined;
@@ -4052,6 +4091,7 @@ export interface MessageArgsByKey {
   "portal.approvalPickedUp": undefined;
   "portal.approvalReplyInvalid": undefined;
   "portal.approvalStillOpen": undefined;
+  "portal.approvalStaffOpen": { count: FluentArgument };
   "portal.approvalTimeLeft": { count: FluentArgument };
   "portal.approvalTimeOver": undefined;
   "portal.approvalTimeOverRestart": { button: FluentArgument };
@@ -4073,6 +4113,7 @@ export interface MessageArgsByKey {
   "portal.unlockRefused": { count: FluentArgument };
   "library.source.clinic": { clinic: FluentArgument };
   "library.source.manualImport": undefined;
+  "library.status.keyRevoked": undefined;
   "library.status.unverified": undefined;
   "library.status.verified": undefined;
   "portal.approvedByCode": undefined;
@@ -4164,6 +4205,7 @@ export interface MessageArgsByKey {
   "ai.error.storage": undefined;
   "ai.summary.pagesMissing": undefined;
   "ai.summary.noSource": undefined;
+  "ai.summary.generalPoints": undefined;
   "ai.summary.englishOnly": undefined;
   "ai.summary.progress.before": undefined;
   "ai.summary.progress.reading": undefined;
@@ -4466,6 +4508,11 @@ export interface MessageArgsByKey {
   "interface.RecordDialog.testMicrophone": undefined;
   "interface.RecordDialog.stopTestingMicrophone": undefined;
   "interface.RecordDialog.microphoneLevel": undefined;
+  "interface.RecordDialog.microphoneTestRecording": undefined;
+  "interface.RecordDialog.microphoneTestPlaying": undefined;
+  "interface.RecordDialog.microphoneTestFailed": undefined;
+  "interface.RecordDialog.microphoneTestLowRate": { khz: FluentArgument };
+  "interface.RecordDialog.microphoneTestHeadphones": undefined;
   "interface.RecordDialog.standard": undefined;
   "interface.RecordDialog.high": undefined;
   "interface.RecordDialog.aboutStandardPerHour": undefined;
@@ -4548,6 +4595,17 @@ export interface MessageArgsByKey {
   "interface.received.confirmTitleMany": { count: FluentArgument };
   "interface.received.confirmBody": undefined;
   "interface.received.import": undefined;
+  "backupReminder.label": undefined;
+  "backupReminder.never": undefined;
+  "backupReminder.old": { date: FluentArgument };
+  "backupReminder.many": { count: FluentArgument };
+  "backupReminder.partial": undefined;
+  "backupReminder.ios": undefined;
+  "backupReminder.android": undefined;
+  "backupReminder.computer": undefined;
+  "backupReminder.make": undefined;
+  "backupReminder.notNow": undefined;
+  "backupReminder.postponed": { days: FluentArgument };
   "interface.history.event.profileExported": undefined;
   "interface.history.event.profileHidden": undefined;
   "interface.history.event.profileRestored": undefined;
@@ -4741,6 +4799,7 @@ export interface MessageArgsByKey {
   "interface.AddVideo.tooLarge": undefined;
   "interface.AddVideo.damaged": undefined;
   "interface.AddVideo.adding": undefined;
+  "notification.android.newDocument": undefined;
 }
 
 export type MessageArgs<K extends MessageKey> = MessageArgsByKey[K];

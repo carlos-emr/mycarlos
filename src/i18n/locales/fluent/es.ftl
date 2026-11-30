@@ -700,6 +700,10 @@ library-noMatch-title = Ningún documento coincide
 
 library-rename = Cambiar nombre
 
+library-filter-allClinics = Todas las clínicas
+
+library-filter-clinicLabel = Clínica
+
 library-search-cleared = Búsqueda borrada. Carpetas en esta ubicación: { $folders }. Documentos: { $documents }.
 
 library-search-results = Resultados de la búsqueda. Carpetas: { $folders }. Documentos: { $documents }.
@@ -1229,14 +1233,6 @@ security-encryption-state = Activado — siempre
 
 security-encryption-title = Cifrado
 
-security-erase-body = Elimina de forma permanente todos los documentos, perfiles y carpetas cifrados. No se puede deshacer.
-
-security-erase-show = Mostrar los controles de borrado
-
-security-erase-submit = Borrar toda la bóveda
-
-security-erase-title = Borrar toda la bóveda
-
 security-lockNow = Bloquear ahora
 
 security-oldBackups-deleteOlder = Elimine las copias de seguridad anteriores: los archivos cuyo nombre empieza por “myCarlos backup” y las que haya cambiado de nombre, salvo la nueva y sus copias. Están donde las guardó: una carpeta, una memoria USB o, en un teléfono, la aplicación Archivos o un almacenamiento en la nube.
@@ -1617,6 +1613,13 @@ portal-approvalReplyInvalid = No se pudo verificar la respuesta del portal de la
 
 portal-approvalStillOpen = Esta solicitud de aprobación sigue abierta en el portal de la clínica. Espere a que termine antes de iniciar otra.
 
+portal-approvalStaffOpen =
+    { $count ->
+    [one] Esta solicitud sigue abierta unas { $count } hora más. El personal de la clínica puede aprobar este dispositivo hasta entonces, y myCarlos lo comprueba de nuevo cada vez que usted desbloquea.
+    [many] Esta solicitud sigue abierta unas { $count } de horas más. El personal de la clínica puede aprobar este dispositivo hasta entonces, y myCarlos lo comprueba de nuevo cada vez que usted desbloquea.
+    *[other] Esta solicitud sigue abierta unas { $count } horas más. El personal de la clínica puede aprobar este dispositivo hasta entonces, y myCarlos lo comprueba de nuevo cada vez que usted desbloquea.
+    }
+
 portal-approvalTimeLeft =
     { $count ->
     [one] Tiempo restante para esta solicitud: aproximadamente { $count } minuto.
@@ -1855,6 +1858,8 @@ portal-unlockRefused =
 library-source-clinic = De { $clinic }
 
 library-source-manualImport = Importación manual
+
+library-status-keyRevoked = Clave de firma revocada por la clínica
 
 library-status-unverified = No verificado
 
@@ -2108,6 +2113,8 @@ ai-error-storage = No se pudo leer el modelo del asistente de IA en este disposi
 ai-summary-pagesMissing = Algunas páginas no se pudieron leer completas, así que puede que este resumen omita partes.
 
 ai-summary-noSource = No se encontró la fuente
+
+ai-summary-generalPoints = Puntos generales (no vinculados a una línea concreta)
 
 ai-summary-englishOnly = Por ahora, los resúmenes se escriben en inglés. myCarlos solo comprueba los números y las indicaciones de «cuándo pedir ayuda» en inglés, así que compruébelos en el propio documento.
 
@@ -2569,6 +2576,11 @@ interface-RecordDialog-settingsNote = El video se guarda cifrado. myCarlos recue
 interface-RecordDialog-testMicrophone = Probar el micrófono
 interface-RecordDialog-stopTestingMicrophone = Dejar de probar
 interface-RecordDialog-microphoneLevel = Nivel del micrófono
+interface-RecordDialog-microphoneTestRecording = Grabando…
+interface-RecordDialog-microphoneTestPlaying = Reproduciendo…
+interface-RecordDialog-microphoneTestFailed = La prueba del micrófono no funcionó en este dispositivo.
+interface-RecordDialog-microphoneTestLowRate = Este micrófono graba a { $khz } kHz, lo que suena apagado (un auricular de llamadas lo hace). Una grabación sonará igual.
+interface-RecordDialog-microphoneTestHeadphones = Pruebe con auriculares o baje el volumen: el altavoz puede volver a entrar en el micrófono. La prueba solo se guarda en la memoria y se descarta al terminar.
 interface-RecordDialog-standard = Estándar (720p)
 interface-RecordDialog-high = Alta (1080p)
 interface-RecordDialog-aboutStandardPerHour = Unos 1,1 GB por hora
@@ -2643,6 +2655,30 @@ restore-leftOut = Esta copia de seguridad se hizo sin videos. Al restaurarla se 
 security-backup-sizeCalculating = Calculando el tamaño de la copia de seguridad…
 interface-hidden-videoLeftOut = Video que se dejó fuera de la copia de seguridad
 
+backupReminder-label = Recordatorio de copia de seguridad
+
+backupReminder-never = Todavía no ha hecho una copia de seguridad de myCarlos de esta bóveda.
+
+backupReminder-old = Su última copia de seguridad de myCarlos fue el { $date }.
+
+backupReminder-many = { $count ->
+        [one] Se ha añadido { $count } documento desde su última copia de seguridad de myCarlos.
+       *[other] Se han añadido { $count } documentos desde su última copia de seguridad de myCarlos.
+    }
+
+backupReminder-partial = Su última copia de seguridad de myCarlos dejó fuera sus vídeos, así que no contiene todo.
+
+backupReminder-ios = En un iPhone o iPad, su bóveda no forma parte de iCloud ni de las copias de seguridad del propio dispositivo. Si pierde o cambia este dispositivo sin una copia de seguridad de myCarlos, pierde su bóveda.
+
+backupReminder-android = En un teléfono o tableta Android, su bóveda no forma parte de las copias de seguridad del propio dispositivo. Si pierde o cambia este dispositivo sin una copia de seguridad de myCarlos, pierde su bóveda.
+
+backupReminder-computer = Su bóveda se guarda solo en este ordenador. Si este ordenador se pierde, se cambia o se restablece sin una copia de seguridad de myCarlos, y las copias de seguridad de su propio ordenador no incluyen la carpeta de myCarlos, pierde su bóveda.
+
+backupReminder-make = Hacer una copia de seguridad cifrada
+
+backupReminder-notNow = Ahora no
+
+backupReminder-postponed = Se lo recordaremos de nuevo dentro de { $days } días.
 handover-section-title = Entregar los registros de una persona
 
 handover-section-body = Copie los documentos de una persona en un archivo para otro dispositivo, por ejemplo para dar a un niño sus propios registros. El archivo tiene su propia clave y no cambia su bóveda. También puede añadir una persona desde un archivo que alguien le haya dado.
@@ -3054,3 +3090,5 @@ interface-AddVideo-tooLarge = Este video es mayor de lo que myCarlos puede añad
 interface-AddVideo-damaged = Este video está dañado o cortado, así que no se puede añadir. Cópielo de nuevo desde donde lo obtuvo e inténtelo otra vez.
 
 interface-AddVideo-adding = Añadiendo el video…
+
+notification-android-newDocument = Hay un documento nuevo en myCarlos.

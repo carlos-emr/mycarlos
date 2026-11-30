@@ -511,9 +511,11 @@ fn a_hidden_folder_needs_the_new_format_and_only_the_patients_reason_and_never_s
         at_ms: 1,
         reason: HiddenReason::Patient,
     });
-    // The format that holds a hidden folder is the constant's, after link removal's 16.
+    // The format that holds a hidden folder is the constant's, after link removal's 16 and the
+    // device approval contract v2's 17 (#418).
     assert_eq!(HIDDEN_FOLDERS_FORMAT, Some(MANIFEST_FORMAT_HIDDEN_FOLDERS));
     const { assert!(MANIFEST_FORMAT_HIDDEN_FOLDERS > MANIFEST_FORMAT_LINK_REMOVAL) };
+    const { assert!(MANIFEST_FORMAT_HIDDEN_FOLDERS > MANIFEST_FORMAT_APPROVAL_V2) };
     const { assert!(VAULT_FORMAT >= MANIFEST_FORMAT_HIDDEN_FOLDERS) };
     assert!(valid_folder_hidden(
         &folder,

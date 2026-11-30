@@ -605,6 +605,10 @@ library-noMatch-title = 找不到符合的记录
 
 library-rename = 重命名
 
+library-filter-allClinics = 所有诊所
+
+library-filter-clinicLabel = 诊所
+
 library-search-cleared = 已清除搜索。此位置的文件夹：{ $folders }。文档：{ $documents }。
 
 library-search-results = 搜索结果。文件夹：{ $folders }。文档：{ $documents }。
@@ -1089,14 +1093,6 @@ security-encryption-state = 已激活 — 一律加密
 
 security-encryption-title = 加密
 
-security-erase-body = 永久删除所有加密文档、文件和文件夹。此操作无法恢复。
-
-security-erase-show = 显示重设控制项
-
-security-erase-submit = 清除整个保险库
-
-security-erase-title = 清除整个保险库
-
 security-lockNow = 立即锁定
 
 security-oldBackups-deleteOlder = 请删除较旧的备份：名称开头为「myCarlos backup」的文件，以及您重命名过的备份，但请保留新备份及其副本。这些文件可能存放在您选择的位置，例如文件夹、USB 闪存盘，或手机上的文件应用或云端硬盘。
@@ -1453,6 +1449,8 @@ portal-approvalReplyInvalid = 无法验证诊所门户网站对此请求的答�
 
 portal-approvalStillOpen = 此批准请求在诊所门户网站上仍未结束。请等它结束后再发起新的请求。
 
+portal-approvalStaffOpen = 此请求还会保持开放约 { $count } 小时。诊所工作人员可在此之前批准此设备，myCarlos 每次解锁时都会再次检查。
+
 portal-approvalTimeLeft = 此请求剩余时间：约 { $count } 分钟。
 
 portal-approvalTimeOver = 此请求的时间已用完。
@@ -1671,6 +1669,8 @@ portal-unlockRefused = { $count } 份诊所文档无法验证，因此未添加�
 library-source-clinic = 来自 { $clinic }
 
 library-source-manualImport = 手动导入
+
+library-status-keyRevoked = 诊所已吊销 签名密钥
 
 library-status-unverified = 未验证
 
@@ -1910,6 +1910,8 @@ ai-error-storage = 无法从此设备读取 AI 助手的模型。请重试。如
 ai-summary-pagesMissing = 部分页面未能完整读取，因此此摘要可能遗漏部分内容。
 
 ai-summary-noSource = 未找到来源
+
+ai-summary-generalPoints = 一般要点（未对应到具体某一行）
 
 ai-summary-englishOnly = 目前摘要以英文撰写。myCarlos 只对英文摘要核对数字和“何时就医”的提示，请在文档本身中核对这些内容。
 
@@ -2316,6 +2318,11 @@ interface-RecordDialog-settingsNote = 视频会加密保存。myCarlos 会在此
 interface-RecordDialog-testMicrophone = 测试麦克风
 interface-RecordDialog-stopTestingMicrophone = 停止测试
 interface-RecordDialog-microphoneLevel = 麦克风音量
+interface-RecordDialog-microphoneTestRecording = 正在录音…
+interface-RecordDialog-microphoneTestPlaying = 正在回放…
+interface-RecordDialog-microphoneTestFailed = 此设备上的麦克风测试未能完成。
+interface-RecordDialog-microphoneTestLowRate = 此麦克风以 { $khz } kHz 录音，声音会偏单薄（通话模式的耳机就是这样）。录制的视频声音也会如此。
+interface-RecordDialog-microphoneTestHeadphones = 请戴耳机测试，或调低音量：扬声器的声音可能会被麦克风再次拾取。测试内容仅保存在内存中，结束后即丢弃。
 interface-RecordDialog-standard = 标准（720p）
 interface-RecordDialog-high = 高（1080p）
 interface-RecordDialog-aboutStandardPerHour = 每小时约 1.1 GB
@@ -2390,6 +2397,27 @@ restore-leftOut = 此备份是在不含视频的情况下制作的。恢复它�
 security-backup-sizeCalculating = 正在计算备份大小…
 interface-hidden-videoLeftOut = 备份中未包含的视频
 
+backupReminder-label = 备份提醒
+
+backupReminder-never = 您还没有为这个保险库做过 myCarlos 备份。
+
+backupReminder-old = 您上一次 myCarlos 备份是在 { $date }。
+
+backupReminder-many = 自上次 myCarlos 备份以来，已添加 { $count } 份文件。
+
+backupReminder-partial = 您上一次 myCarlos 备份没有包含视频，所以并不完整。
+
+backupReminder-ios = 在 iPhone 或 iPad 上，您的保险库不属于 iCloud 或设备自身的备份。如果丢失或更换这台设备而没有 myCarlos 备份，您将失去保险库。
+
+backupReminder-android = 在 Android 手机或平板上，您的保险库不属于设备自身的备份。如果丢失或更换这台设备而没有 myCarlos 备份，您将失去保险库。
+
+backupReminder-computer = 您的保险库只保存在这台电脑上。如果这台电脑丢失、被更换或被重置，而没有 myCarlos 备份，并且您自己的电脑备份不包含 myCarlos 的文件夹，您将失去保险库。
+
+backupReminder-make = 制作加密备份
+
+backupReminder-notNow = 暂不
+
+backupReminder-postponed = 我们将在 { $days } 天后再次提醒您。
 handover-section-title = 移交某人的记录
 
 handover-section-body = 将某人的文档复制到一个文件中供另一台设备使用，例如把孩子自己的记录交给孩子。该文件有自己的密钥，不会改变您的保险库。您也可以从别人交给您的文件中添加一个人。
@@ -2745,3 +2773,5 @@ interface-AddVideo-tooLarge = 此视频大于 myCarlos 在此设备上可添加�
 interface-AddVideo-damaged = 此视频已损坏或被截断，无法添加。请从来源处重新复制后再试。
 
 interface-AddVideo-adding = 正在添加视频…
+
+notification-android-newDocument = myCarlos 中有一份新文档。
