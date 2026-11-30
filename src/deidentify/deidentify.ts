@@ -2942,8 +2942,10 @@ const RULES: Rule[] = [
   // Delivery". Capitals as written: "general delivery of care" is ordinary text.
   {
     kind: "address",
-    pattern:
-      /\b(?:Rural[ \t]+Route[ \t]*#?\d{1,3}\b(?:,?[ \t]*(?:Site|Comp\.?|Compartment)[ \t]*\d{1,3}\b)*(?:,?[ \t]*Box[ \t]*\d+\b)?|General[ \t]+Delivery\b)/g,
+    pattern: new RegExp(
+      `\\b(?:Rural[ \\t]+Route[ \\t]*#?\\d{1,3}\\b(?:,?[ \\t]*(?:(?:Site|Comp\\.?|Compartment)[ \\t]*\\d{1,3}|Box[ \\t]*\\d+)\\b)*|General[ \\t]+Delivery\\b)(?:,[ \\t]*${NAME_WORD}(?:[ -]${NAME_WORD}){0,3}(?:,?[ \\t]*${PROVINCES}\\b)?)?`,
+      "gu",
+    ),
   },
   // "RR 2, Site 4, Box 12", "R.R. 2", "RR 2, Smalltown, ON": a rural route with a site or
   // compartment number, a town and a province, or written "R.R.". A bare "RR 18" is a
@@ -2952,7 +2954,7 @@ const RULES: Rule[] = [
   {
     kind: "address",
     pattern: new RegExp(
-      `\\b(?:RR[ \\t]*#?\\d{1,3},?[ \\t]*(?:Site|Comp\\.?|Compartment)[ \\t]*\\d{1,3}\\b(?:,?[ \\t]*(?:Site|Comp\\.?|Compartment)[ \\t]*\\d{1,3}\\b)*(?:,?[ \\t]*Box[ \\t]*\\d+\\b)?|R\\.R\\.[ \\t]*#?\\d{1,3}\\b(?:,?[ \\t]*(?:Site|Comp\\.?|Compartment)[ \\t]*\\d{1,3}\\b)*(?:,?[ \\t]*Box[ \\t]*\\d+\\b)?|RR[ \\t]*#?\\d{1,3},[ \\t]*${NAME_WORD}(?:[ -]${NAME_WORD}){0,3},?[ \\t]*${PROVINCES}\\b)`,
+      `\\b(?:RR[ \\t]*#?\\d{1,3}(?:,?[ \\t]*(?:(?:Site|Comp\\.?|Compartment)[ \\t]*\\d{1,3}|Box[ \\t]*\\d+)\\b)+(?:,[ \\t]*${NAME_WORD}(?:[ -]${NAME_WORD}){0,3}(?:,?[ \\t]*${PROVINCES}\\b)?)?|R\\.R\\.[ \\t]*#?\\d{1,3}\\b(?:,?[ \\t]*(?:(?:Site|Comp\\.?|Compartment)[ \\t]*\\d{1,3}|Box[ \\t]*\\d+)\\b)*(?:,[ \\t]*${NAME_WORD}(?:[ -]${NAME_WORD}){0,3}(?:,?[ \\t]*${PROVINCES}\\b)?)?|RR[ \\t]*#?\\d{1,3},[ \\t]*${NAME_WORD}(?:[ -]${NAME_WORD}){0,3},?[ \\t]*${PROVINCES}\\b)`,
       "gu",
     ),
   },
