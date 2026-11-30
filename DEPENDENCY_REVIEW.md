@@ -442,7 +442,8 @@ advisory, not on a test that exercises the backend. Remove the ignore, and this 
 dalek 3 line is adopted: `ed25519-dalek` 3.0.0, `x25519-dalek` 3.0.0 and `hpke` 0.14.x (0.14.0 or
 0.14.1; `hpke` has its own exact pin and reaches `x25519-dalek`), which resolve
 `curve25519-dalek` 5.1.0. Those releases have API changes (removed `std` and `alloc` features,
-renamed RNG-taking `hpke` functions), so the upgrade is its own reviewed dependency PR.
+renamed RNG-taking `hpke` functions), so the upgrade is its own reviewed dependency PR. A draft
+upgrade is open (#597); it is not reviewed or merged.
 
 ### Previous removal validation (historical)
 
