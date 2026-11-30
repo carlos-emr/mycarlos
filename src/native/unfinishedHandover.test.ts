@@ -43,6 +43,22 @@ describe("a handover whose key was shown and not used (#360)", () => {
     expect(window.localStorage.getItem(`${KEY}.slot-a`)).toBe("1");
   });
 
+  it("keeps the single-vault note and a vault's note apart", () => {
+    rememberUnfinishedHandover(true);
+    rememberUnfinishedHandover(true, "slot-a");
+    rememberUnfinishedHandover(false, "slot-a");
+
+    expect(takeUnfinishedHandover("slot-a")).toBe(false);
+    expect(takeUnfinishedHandover()).toBe(true);
+  });
+
+  it("counts only a stored 1, and forgets whatever else it found", () => {
+    window.localStorage.setItem(KEY, "yes");
+
+    expect(takeUnfinishedHandover()).toBe(false);
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
   it("does not fail, and says nothing, where the webview has no storage", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new DOMException("FAKE storage refused", "SecurityError");
