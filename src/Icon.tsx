@@ -8,6 +8,7 @@ export type IconName =
   | "flask"
   | "folder"
   | "folder-plus"
+  | "fullscreen"
   | "globe"
   | "grid"
   | "heart"
@@ -279,6 +280,10 @@ export function Icon({ name }: { name: IconName }) {
           <path d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.5 7.5 0 0 1 0 10.4" />
         </>
       );
+      break;
+    case "fullscreen":
+      // Four corners: show the video full screen.
+      content = <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />;
       break;
     case "volume-off":
       // A speaker struck through: mute.

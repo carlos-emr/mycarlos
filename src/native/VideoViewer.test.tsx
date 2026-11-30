@@ -6,7 +6,12 @@ import { page } from "vitest/browser";
 import { Icon } from "../Icon";
 import { LOCALES, setLocaleOverride } from "../i18n";
 import { humanText, visibleText } from "../test/humanText";
-import { BIG_SKIP_SECONDS, SKIP_SECONDS, VideoViewer } from "./VideoViewer";
+import {
+  BIG_SKIP_SECONDS,
+  SKIP_SECONDS,
+  VideoViewer,
+  clock,
+} from "./VideoViewer";
 
 const AXE = {
   runOnly: {
@@ -60,11 +65,12 @@ function open(onPlaying = vi.fn(), onClose = vi.fn()) {
 }
 
 describe("VideoViewer", () => {
-  it("never plays by itself and never repeats, with the player's own controls", () => {
+  it("never plays by itself and never repeats, with the bar under it as its controls", () => {
     const { video } = open();
     expect(video.autoplay).toBe(false);
     expect(video.loop).toBe(false);
-    expect(video.controls).toBe(true);
+    // The player's own controls are off: the bar under the picture is the player's.
+    expect(video.controls).toBe(false);
     expect(video.preload).toBe("metadata");
     expect(video.getAttribute("src")).toBe(URL);
     expect(play).not.toHaveBeenCalled();
@@ -241,36 +247,48 @@ describe("VideoViewer", () => {
 
   it("names every key on a button, and has no accessibility violations", async () => {
     open();
-    const group = screen.getByRole("group", { name: "Player controls" });
-    const labels = within(group)
-      .getAllByRole("button")
-      .map((button) => visibleText(button.textContent ?? ""));
-    // No button for the arrows' 5 s skip (the keys still do it, below): only the 10 s buttons.
-    expect(labels).toEqual([
-      "Play/Pause (k)",
-      "Back 10 s (j)",
-      "Forward 10 s (l)",
-      "Volume up (↑)",
-      "Volume down (↓)",
-      "Mute (m)",
-      "To the start (Home)",
-      "To the end (End)",
-    ]);
-    // Each button announces its key too, as its own shortcut.
-    expect(
+    // The bar (play or pause, mute, full screen) and the slim row (skip, jump, volume).
+    const bar = screen.getByRole("group", { name: "Player controls" });
+    const slim = screen.getByRole("group", { name: "Skip, jump and volume" });
+    const labels = (group: HTMLElement) =>
       within(group)
         .getAllByRole("button")
-        .map((button) => button.getAttribute("aria-keyshortcuts")),
-    ).toEqual([
-      "k Space",
+        .map((button) => visibleText(button.getAttribute("aria-label") ?? ""));
+    const keys = (group: HTMLElement) =>
+      within(group)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-keyshortcuts"));
+    // The buttons are icons only: the label is the accessible name and the tooltip, never drawn.
+    expect(labels(bar)).toEqual([
+      "Play/Pause (k)",
+      "Mute (m)",
+      "Full screen (f)",
+    ]);
+    expect(keys(bar)).toEqual(["k Space", "m", "f"]);
+    // No button for the arrows' 5 s skip (the keys still do it, below): only the 10 s buttons.
+    expect(labels(slim)).toEqual([
+      "Back 10 s (j)",
+      "Forward 10 s (l)",
+      "To the start (Home)",
+      "To the end (End)",
+      "Volume down (↓)",
+      "Volume up (↑)",
+    ]);
+    expect(keys(slim)).toEqual([
       "j",
       "l",
-      "ArrowUp",
-      "ArrowDown",
-      "m",
       "Home",
       "End",
+      "ArrowDown",
+      "ArrowUp",
     ]);
+    for (const button of [
+      ...within(bar).getAllByRole("button"),
+      ...within(slim).getAllByRole("button"),
+    ])
+      expect(button.getAttribute("title"), "tooltip").toBe(
+        button.getAttribute("aria-label"),
+      );
     // The arrows' skip has no button, so a line says it (and the keys themselves work: see the
     // keyboard test). Nothing else claims a key the buttons do not have.
     expect(
@@ -283,22 +301,113 @@ describe("VideoViewer", () => {
     expect(await axe.run(document.body, AXE)).toHaveProperty("violations", []);
   });
 
-  it("puts an icon on every button, drawing only, and keeps the visible label as the name", () => {
+  it("puts an icon on every button, drawing only, and the label is the name", () => {
     open();
-    const group = screen.getByRole("group", { name: "Player controls" });
-    for (const button of within(group).getAllByRole("button")) {
+    const buttons = [
+      ...within(
+        screen.getByRole("group", { name: "Player controls" }),
+      ).getAllByRole("button"),
+      ...within(
+        screen.getByRole("group", { name: "Skip, jump and volume" }),
+      ).getAllByRole("button"),
+    ];
+    // Three in the bar (play or pause, mute, full screen) and six in the slim row.
+    expect(buttons).toHaveLength(9);
+    for (const button of buttons) {
+      const label = button.getAttribute("aria-label") ?? "";
       const icons = button.querySelectorAll("svg.icon");
-      expect(icons, button.textContent ?? "").toHaveLength(1);
+      expect(icons, label).toHaveLength(1);
       expect(icons[0].getAttribute("aria-hidden")).toBe("true");
-      // The label is the visible text, which is also the accessible name: the icon adds none.
-      expect(visibleText(button.textContent ?? "")).not.toBe("");
+      // Nothing is drawn but the icon: the name is the label, which an icon never adds to.
+      expect(button.textContent ?? "", label).toBe("");
+      expect(visibleText(label)).not.toBe("");
     }
-    // Four groups: playback, skip, volume, jump.
+  });
+
+  it("has a scrubber that says where the video is and moves it, with the two times beside it", () => {
+    const { video, time } = open();
+    fireEvent.loadedMetadata(video);
+    const scrub = screen.getByRole("slider", { name: "Position" });
+    expect(scrub).toHaveAttribute("max", "100");
+    // (Fluent wraps each value in invisible direction marks, which visibleText removes.)
+    const said = () => visibleText(scrub.getAttribute("aria-valuetext") ?? "");
+    expect(said()).toBe("0:30 of 1:40");
+    // The two times are drawn (the slider's value text says them to a screen reader).
+    const bar = screen.getByRole("group", { name: "Player controls" });
     expect(
-      Array.from(group.querySelectorAll(".video-control-group")).map(
-        (part) => part.querySelectorAll("button").length,
-      ),
-    ).toEqual([1, 2, 3, 2]);
+      Array.from(bar.querySelectorAll(".video-time")).map((t) => t.textContent),
+    ).toEqual(["0:30", "1:40"]);
+    fireEvent.change(scrub, { target: { value: "75" } });
+    expect(time()).toBe(75);
+    expect(said()).toBe("1:15 of 1:40");
+    // It follows the video as it plays.
+    video.currentTime = 42;
+    fireEvent.timeUpdate(video);
+    expect(scrub).toHaveValue("42");
+  });
+
+  it("shows no length and a scrubber that is off until the length is known", () => {
+    const { video } = open();
+    Object.defineProperty(video, "duration", {
+      configurable: true,
+      get: () => Infinity,
+    });
+    fireEvent.loadedMetadata(video);
+    const scrub = screen.getByRole("slider", { name: "Position" });
+    expect(scrub).toBeDisabled();
+    expect(visibleText(scrub.getAttribute("aria-valuetext") ?? "")).toBe(
+      "0:30 of --:--",
+    );
+    const bar = screen.getByRole("group", { name: "Player controls" });
+    expect(bar.querySelectorAll(".video-time")[1].textContent).toBe("--:--");
+  });
+
+  it("writes a time as minutes and seconds, with hours only when there are some", () => {
+    expect(clock(0)).toBe("0:00");
+    expect(clock(5.9)).toBe("0:05");
+    expect(clock(65)).toBe("1:05");
+    expect(clock(3600)).toBe("1:00:00");
+    expect(clock(3725)).toBe("1:02:05");
+    expect(clock(Number.NaN)).toBe("--:--");
+    expect(clock(Infinity)).toBe("--:--");
+    expect(clock(-1)).toBe("--:--");
+  });
+
+  it("plays or pauses with a press on the picture", () => {
+    const { video } = open();
+    fireEvent.click(video);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes full screen from its button and from F, and has no button where it cannot", () => {
+    const request = vi.fn().mockResolvedValue(undefined);
+    const frame = () => document.querySelector<HTMLElement>(".video-frame")!;
+    const { unmount } = open();
+    frame().requestFullscreen = request;
+    fireEvent.click(screen.getByRole("button", { name: "Full screen (f)" }));
+    expect(request).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document.querySelector("video")!, { key: "f" });
+    expect(request).toHaveBeenCalledTimes(2);
+    unmount();
+    // Where neither the element API nor WebKit's video call exists, there is no button.
+    const enabled = Object.getOwnPropertyDescriptor(
+      Document.prototype,
+      "fullscreenEnabled",
+    );
+    Object.defineProperty(document, "fullscreenEnabled", {
+      configurable: true,
+      get: () => false,
+    });
+    try {
+      open();
+      expect(
+        screen.queryByRole("button", { name: "Full screen (f)" }),
+      ).toBeNull();
+    } finally {
+      delete (document as { fullscreenEnabled?: boolean }).fullscreenEnabled;
+      if (enabled)
+        Object.defineProperty(Document.prototype, "fullscreenEnabled", enabled);
+    }
   });
 
   it("shows Pause while playing and Play while not, and Unmute while muted, from the video's own events", () => {
@@ -499,62 +608,68 @@ describe("VideoViewer", () => {
     ).toBeVisible();
   });
 
-  // The row under the video, in every language, on the narrowest phone (WCAG 1.4.10) and on a
-  // desktop: nothing past the edge or its own box, a target that is at least 44 px tall, the same
-  // gap between buttons of a group, and one wider gap, the same everywhere, between groups.
+  // The bar and the slim row, in every language, on the narrowest phone (WCAG 1.4.10), a usual
+  // phone and a desktop: each is ONE row (no wrapping into blocks), nothing is past the edge, every
+  // button is a 44 px target, and the scrubber keeps room to be used.
   for (const locale of LOCALES) {
     for (const [width, height] of [
       [320, 640],
+      [390, 760],
       [1100, 760],
     ] as const) {
-      it(`lays the control row out evenly, in groups, at ${width} px in ${locale}`, async () => {
+      it(`keeps the bar and the slim row to one row each, at ${width} px in ${locale}`, async () => {
         await page.viewport(width, height);
         try {
           setLocaleOverride(locale);
           open();
-          const row = document.querySelector<HTMLElement>(".video-controls")!;
-          const groups = Array.from(
-            row.querySelectorAll<HTMLElement>(".video-control-group"),
-          );
-          expect(groups).toHaveLength(4);
-          expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth + 1);
-          const near = (a: number, b: number, why: string) =>
-            expect(Math.abs(a - b), why).toBeLessThanOrEqual(1);
-          const buttonsOf = (group: HTMLElement) =>
-            Array.from(group.querySelectorAll<HTMLElement>("button"));
-          for (const button of groups.flatMap(buttonsOf)) {
-            const box = button.getBoundingClientRect();
-            const name = button.textContent ?? "";
-            expect(box.left, name).toBeGreaterThanOrEqual(-1);
-            expect(box.right, name).toBeLessThanOrEqual(width + 1);
-            expect(box.height, name).toBeGreaterThanOrEqual(43.5);
-            expect(button.scrollWidth, name).toBeLessThanOrEqual(
-              button.clientWidth + 1,
+          const rows = [
+            document.querySelector<HTMLElement>(".video-bar")!,
+            document.querySelector<HTMLElement>(".video-slim")!,
+          ];
+          for (const row of rows) {
+            const kids = Array.from(row.children) as HTMLElement[];
+            const tops = kids.map((kid) => kid.getBoundingClientRect().top);
+            const bottoms = kids.map(
+              (kid) => kid.getBoundingClientRect().bottom,
             );
-          }
-          // Inside a group: 8 px between neighbours, along a row and down a wrapped one.
-          for (const group of groups) {
-            const boxes = buttonsOf(group).map((b) =>
-              b.getBoundingClientRect(),
+            // One row: every child starts within a few px of the first (the scrubber and the times
+            // are centred, so their tops differ from a button's, but their middles do not).
+            const middles = kids.map((kid) => {
+              const box = kid.getBoundingClientRect();
+              return (box.top + box.bottom) / 2;
+            });
+            expect(
+              Math.max(...middles) - Math.min(...middles),
+              row.className,
+            ).toBeLessThanOrEqual(2);
+            expect(
+              Math.max(...bottoms) - Math.min(...tops),
+            ).toBeLessThanOrEqual(60);
+            expect(row.scrollWidth, row.className).toBeLessThanOrEqual(
+              row.clientWidth + 1,
             );
-            for (let at = 1; at < boxes.length; at++) {
-              const [before, after] = [boxes[at - 1], boxes[at]];
-              if (Math.abs(after.top - before.top) < 2)
-                near(after.left - before.right, 8, "gap in a group row");
-              else
-                near(after.top - before.bottom, 8, "gap between wrapped rows");
+            for (const kid of kids) {
+              const box = kid.getBoundingClientRect();
+              expect(box.left, row.className).toBeGreaterThanOrEqual(-1);
+              expect(box.right, row.className).toBeLessThanOrEqual(width + 1);
             }
           }
-          // Between groups: 24 px along a row, 12 px between wrapped rows.
-          const parts = groups.map((g) => g.getBoundingClientRect());
-          for (let at = 1; at < parts.length; at++) {
-            const [before, after] = [parts[at - 1], parts[at]];
-            if (Math.abs(after.top - before.top) < 2)
-              near(after.left - before.right, 24, "gap between groups");
-            else near(after.top - before.bottom, 12, "gap between group rows");
+          for (const button of document.querySelectorAll<HTMLElement>(
+            ".video-icon",
+          )) {
+            const box = button.getBoundingClientRect();
+            const name = button.getAttribute("aria-label") ?? "";
+            // 44 px tall everywhere; the slim row's buttons may narrow to 40 px on a 320 px phone.
+            expect(box.height, name).toBeGreaterThanOrEqual(43.5);
+            expect(box.width, name).toBeGreaterThanOrEqual(39.5);
           }
-          const hint =
-            row.parentElement!.querySelector<HTMLElement>(".video-key-hint")!;
+          // The scrubber is never squeezed to nothing: at least 60 px of track on the narrowest.
+          expect(
+            document
+              .querySelector<HTMLElement>(".video-scrub")!
+              .getBoundingClientRect().width,
+          ).toBeGreaterThanOrEqual(60);
+          const hint = document.querySelector<HTMLElement>(".video-key-hint")!;
           expect(hint.getBoundingClientRect().right).toBeLessThanOrEqual(
             width + 1,
           );

@@ -86,8 +86,13 @@ const controls = (page: Page) =>
   viewer(page).getByRole("group", {
     name: en("interface.VideoViewer.controls"),
   });
+// The bar (play or pause, mute, full screen) and the slim row under it (skip, jump, volume).
+const slim = (page: Page) =>
+  viewer(page).getByRole("group", {
+    name: en("interface.VideoViewer.moreControls"),
+  });
 const button = (page: Page, name: string) =>
-  controls(page).getByRole("button", { name, exact: true });
+  viewer(page).getByRole("button", { name, exact: true });
 const clockOf = (page: Page) =>
   page.evaluate(() => document.querySelector("video")!.currentTime);
 const iconOf = (page: Page, name: string) =>
@@ -105,45 +110,57 @@ async function openViewer(page: Page) {
     .click();
   await expect(viewer(page)).toBeVisible();
   await expect(controls(page)).toBeVisible();
+  // The fake has no file, so the media element never says its length is known: say so, as a real
+  // one does when its metadata has loaded (the scrubber is off until then).
+  await page.evaluate(() =>
+    document.querySelector("video")!.dispatchEvent(new Event("loadedmetadata")),
+  );
 }
 
-test("the buttons have an icon each, in four groups, and no button for the 5 s skip", async ({
+test("the buttons are icons only, in a bar and a slim row, with a scrubber, and no button for the 5 s skip", async ({
   page,
 }) => {
   await openViewer(page);
-  const labels = [
+  // The bar: play or pause, mute and (where this browser can) full screen, with the scrubber.
+  const barLabels = [
     en("interface.VideoViewer.playPause"),
+    en("interface.VideoViewer.mute"),
+  ];
+  const slimLabels = [
     en("interface.VideoViewer.backBig", { seconds: 10 }),
     en("interface.VideoViewer.forwardBig", { seconds: 10 }),
-    en("interface.VideoViewer.volumeUp"),
-    en("interface.VideoViewer.volumeDown"),
-    en("interface.VideoViewer.mute"),
     en("interface.VideoViewer.start"),
     en("interface.VideoViewer.end"),
+    en("interface.VideoViewer.volumeDown"),
+    en("interface.VideoViewer.volumeUp"),
   ];
-  const all = controls(page).getByRole("button");
-  await expect(all).toHaveCount(labels.length);
-  for (const label of labels) {
+  await expect(slim(page).getByRole("button")).toHaveCount(slimLabels.length);
+  for (const label of [...barLabels, ...slimLabels]) {
     const one = button(page, label);
     await expect(one).toBeVisible();
-    // One drawing, hidden from screen readers; the visible label is the name.
+    // One drawing, hidden from screen readers, and nothing else drawn: the label is the name and
+    // the tooltip.
     await expect(one.locator("svg.icon")).toHaveCount(1);
     await expect(one.locator("svg.icon")).toHaveAttribute(
       "aria-hidden",
       "true",
     );
+    await expect(one).toHaveText("");
+    await expect(one).toHaveAttribute("title", label);
   }
-  // The groups: playback 1, skip 2, volume 3, jump 2.
-  expect(
-    await controls(page)
-      .locator(".video-control-group")
-      .evaluateAll((groups) =>
-        groups.map((group) => group.querySelectorAll("button").length),
-      ),
-  ).toEqual([1, 2, 3, 2]);
+  // The scrubber says where the video is (30 of 100 s) and the two times are drawn.
+  const scrub = viewer(page).getByRole("slider", {
+    name: en("interface.VideoViewer.position"),
+  });
+  await expect(scrub).toBeVisible();
+  await expect(scrub).toHaveAttribute("aria-valuetext", /0:30.*1:40/);
+  await expect(controls(page).locator(".video-time")).toHaveText([
+    "0:30",
+    "1:40",
+  ]);
   // No 5 s button, and the line that says the arrows skip 5 s.
   await expect(
-    controls(page).getByRole("button", { name: /\b5 s\b/ }),
+    viewer(page).getByRole("button", { name: /\b5 s\b/ }),
   ).toHaveCount(0);
   // The line is for a keyboard: a screen that is only touch (a phone or tablet) hides it, because
   // the 5 s step is a key and a touch user has the 10 s buttons and the scrubber.
@@ -220,62 +237,81 @@ test("play and pause, the 10 s buttons, the keys and mute do what they say, with
   await expectOnlyFakedCommands(page);
 });
 
-test("the row is laid out evenly and stays inside the screen, on this device's width", async ({
+test("the bar and the slim row are one row each and stay inside the screen, on this device's width", async ({
   page,
 }) => {
   await openViewer(page);
   const width = await page.evaluate(() => window.innerWidth);
   const layout = await page.evaluate(() => {
-    const boxes = (selector: string, within: ParentNode = document) =>
-      Array.from(within.querySelectorAll<HTMLElement>(selector)).map(
-        (element) => {
-          const box = element.getBoundingClientRect();
-          return {
-            left: box.left,
-            right: box.right,
-            top: box.top,
-            bottom: box.bottom,
-            overflow: element.scrollWidth - element.clientWidth,
-          };
-        },
-      );
-    const row = document.querySelector<HTMLElement>(".video-controls")!;
+    const boxOf = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return {
+        left: box.left,
+        right: box.right,
+        top: box.top,
+        bottom: box.bottom,
+        width: box.width,
+      };
+    };
+    const rows = [".video-bar", ".video-slim"].map((selector) => {
+      const row = document.querySelector<HTMLElement>(selector)!;
+      return {
+        selector,
+        overflow: row.scrollWidth - row.clientWidth,
+        kids: Array.from(row.children).map(boxOf),
+      };
+    });
     return {
       pageOverflow:
         document.documentElement.scrollWidth -
         document.documentElement.clientWidth,
-      rowOverflow: row.scrollWidth - row.clientWidth,
-      groups: boxes(".video-control-group", row),
-      buttons: boxes(".video-control-group button", row),
-      perGroup: Array.from(row.querySelectorAll(".video-control-group")).map(
-        (group) => boxes("button", group),
-      ),
+      rows,
+      buttons: Array.from(document.querySelectorAll(".video-icon")).map(boxOf),
+      scrub: boxOf(document.querySelector(".video-scrub")!),
     };
   });
-  // Nothing sideways, and every button inside the screen, tall enough to touch, whole.
+  // Nothing sideways on the page or in a row.
   expect(layout.pageOverflow).toBeLessThanOrEqual(1);
-  expect(layout.rowOverflow).toBeLessThanOrEqual(1);
-  for (const box of layout.buttons) {
-    expect(box.left).toBeGreaterThanOrEqual(-1);
-    expect(box.right).toBeLessThanOrEqual(width + 1);
-    expect(box.bottom - box.top).toBeGreaterThanOrEqual(43.5);
-    expect(box.overflow).toBeLessThanOrEqual(1);
-  }
-  // 8 px between the buttons of a group (along a row or down a wrapped one).
-  for (const group of layout.perGroup)
-    for (let at = 1; at < group.length; at++) {
-      const [before, after] = [group[at - 1], group[at]];
-      const gap =
-        Math.abs(after.top - before.top) < 2
-          ? after.left - before.right
-          : after.top - before.bottom;
-      expect(Math.abs(gap - 8)).toBeLessThanOrEqual(1);
+  for (const row of layout.rows) {
+    expect(row.overflow, row.selector).toBeLessThanOrEqual(1);
+    // One row: the middles of the children are on one line (no wrapping into blocks).
+    const middles = row.kids.map((kid) => (kid.top + kid.bottom) / 2);
+    expect(
+      Math.max(...middles) - Math.min(...middles),
+      row.selector,
+    ).toBeLessThanOrEqual(2);
+    for (const kid of row.kids) {
+      expect(kid.left, row.selector).toBeGreaterThanOrEqual(-1);
+      expect(kid.right, row.selector).toBeLessThanOrEqual(width + 1);
     }
-  // 24 px between groups along a row, 12 px between wrapped rows of groups.
-  for (let at = 1; at < layout.groups.length; at++) {
-    const [before, after] = [layout.groups[at - 1], layout.groups[at]];
-    const sameRow = Math.abs(after.top - before.top) < 2;
-    const gap = sameRow ? after.left - before.right : after.top - before.bottom;
-    expect(Math.abs(gap - (sameRow ? 24 : 12))).toBeLessThanOrEqual(1);
   }
+  // Every button is 44 px tall (and at least 40 px wide: the slim row narrows on a 320 px phone),
+  // and the scrubber keeps room to be used.
+  for (const box of layout.buttons) {
+    expect(box.bottom - box.top).toBeGreaterThanOrEqual(43.5);
+    expect(box.width).toBeGreaterThanOrEqual(39.5);
+  }
+  expect(layout.scrub.width).toBeGreaterThanOrEqual(60);
+});
+
+test("the scrubber moves the video, and the picture plays or pauses with a press", async ({
+  page,
+}) => {
+  await openViewer(page);
+  const scrub = viewer(page).getByRole("slider", {
+    name: en("interface.VideoViewer.position"),
+  });
+  await scrub.focus();
+  // A slider's own arrow keys move it by one second (the player's key handler leaves it alone).
+  await page.keyboard.press("ArrowRight");
+  expect(await clockOf(page)).toBe(31);
+  await page.keyboard.press("End");
+  expect(await clockOf(page)).toBe(100);
+  await expect(scrub).toHaveAttribute("aria-valuetext", /1:40.*1:40/);
+  // A press on the picture plays, and another pauses.
+  const playPause = en("interface.VideoViewer.playPause");
+  await viewer(page).locator("video").click();
+  await expect.poll(() => iconOf(page, playPause)).toBe(PAUSE);
+  await viewer(page).locator("video").click();
+  await expect.poll(() => iconOf(page, playPause)).toBe(PLAY);
 });

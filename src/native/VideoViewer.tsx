@@ -9,6 +9,9 @@ export const SKIP_SECONDS = 5;
 export const BIG_SKIP_SECONDS = 10;
 const VOLUME_STEP = 0.1;
 
+/** WebKit's video-only full screen call, which an iPhone's web view has instead of the element API. */
+type WebkitVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+
 type Action =
   | "playPause"
   | "back"
@@ -19,7 +22,21 @@ type Action =
   | "volumeDown"
   | "mute"
   | "start"
-  | "end";
+  | "end"
+  | "fullscreen";
+
+/** Minutes and seconds (`1:05`), with hours only when there are some (`1:02:05`). A length the
+ * player does not know yet shows as `--:--`. */
+export function clock(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "--:--";
+  const whole = Math.floor(seconds);
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const rest = String(whole % 60).padStart(2, "0");
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}`
+    : `${minutes}:${rest}`;
+}
 
 /** The keys and what they do (the buttons under the video do the same and say the key, except the
  * arrows' 5 s skip: those two have no button, and a line under the buttons says them). */
@@ -37,6 +54,8 @@ const ACTION_OF_KEY: Record<string, Action | undefined> = {
   ArrowDown: "volumeDown",
   m: "mute",
   M: "mute",
+  f: "fullscreen",
+  F: "fullscreen",
   Home: "start",
   End: "end",
 };
@@ -64,9 +83,23 @@ export function VideoViewer({
   // Whether the video is playing as the play button sees it: from the element's own play and
   // pause events, so the button's icon is never from counting its own presses.
   const [playing, setPlaying] = useState(false);
+  // Where the video is and how long it is, from its own events: the scrubber and the two times
+  // beside it draw from these. A length not known yet (or a stream without one) is NaN or Infinity,
+  // and the scrubber is then off, with `--:--` for the end.
+  const [time, setTime] = useState(0);
+  const [length, setLength] = useState(Number.NaN);
+  // Whether the frame is full screen now, and whether this web view can do it at all (the button is
+  // not shown where it cannot).
+  const [full, setFull] = useState(false);
+  const [canFull, setCanFull] = useState(false);
   // A different video starts not playing, whatever the parent does with this component.
-  useEffect(() => setPlaying(false), [url]);
+  useEffect(() => {
+    setPlaying(false);
+    setTime(0);
+    setLength(Number.NaN);
+  }, [url]);
   const dialogRef = useRef<HTMLElement | null>(null);
+  const frameRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const playingRef = useRef(false);
@@ -81,6 +114,20 @@ export function VideoViewer({
   onPlayingRef.current = onPlaying;
   const urlRef = useRef(url);
   urlRef.current = url;
+
+  // Full screen is the standard element API where there is one, and WebKit's own video-only call on
+  // an iPhone's web view; with neither, there is no button and the F key does nothing.
+  useEffect(() => {
+    const video = videoRef.current as WebkitVideo | null;
+    setCanFull(
+      Boolean(document.fullscreenEnabled) ||
+        typeof video?.webkitEnterFullscreen === "function",
+    );
+    const changed = () =>
+      setFull(document.fullscreenElement === frameRef.current);
+    document.addEventListener("fullscreenchange", changed);
+    return () => document.removeEventListener("fullscreenchange", changed);
+  }, []);
 
   const say = (playing: boolean) => {
     if (playingRef.current === playing) return;
@@ -152,6 +199,15 @@ export function VideoViewer({
       case "end":
         if (Number.isFinite(video.duration)) video.currentTime = video.duration;
         break;
+      case "fullscreen": {
+        const frame = frameRef.current;
+        if (document.fullscreenElement)
+          void document.exitFullscreen().catch(() => undefined);
+        else if (frame?.requestFullscreen)
+          void frame.requestFullscreen().catch(() => undefined);
+        else (video as WebkitVideo).webkitEnterFullscreen?.();
+        break;
+      }
     }
   };
 
@@ -190,74 +246,86 @@ export function VideoViewer({
     label: string;
     shortcut: string;
   };
-  // The buttons in four groups (playback, skip, volume, jump), each a row that wraps by itself.
-  // Every icon shows what pressing the button does, as its label says: Pause while playing, Play
-  // while not, Unmute while muted. The icon is drawing only (aria-hidden); the label, which names
-  // the key, is the button's visible text and its accessible name.
-  const controls: Control[][] = [
-    [
-      {
-        action: "playPause",
-        icon: playing ? "pause" : "play",
-        label: t("interface.VideoViewer.playPause"),
-        shortcut: "k Space",
-      },
-    ],
-    [
-      {
-        action: "backBig",
-        icon: "rewind",
-        label: t("interface.VideoViewer.backBig", {
-          seconds: BIG_SKIP_SECONDS,
-        }),
-        shortcut: "j",
-      },
-      {
-        action: "forwardBig",
-        icon: "fast-forward",
-        label: t("interface.VideoViewer.forwardBig", {
-          seconds: BIG_SKIP_SECONDS,
-        }),
-        shortcut: "l",
-      },
-    ],
-    [
-      {
-        action: "volumeUp",
-        icon: "volume-up",
-        label: t("interface.VideoViewer.volumeUp"),
-        shortcut: "ArrowUp",
-      },
-      {
-        action: "volumeDown",
-        icon: "volume-down",
-        label: t("interface.VideoViewer.volumeDown"),
-        shortcut: "ArrowDown",
-      },
-      {
-        action: "mute",
-        icon: muted ? "volume" : "volume-off",
-        label: t(
-          muted ? "interface.VideoViewer.unmute" : "interface.VideoViewer.mute",
-        ),
-        shortcut: "m",
-      },
-    ],
-    [
-      {
-        action: "start",
-        icon: "skip-start",
-        label: t("interface.VideoViewer.start"),
-        shortcut: "Home",
-      },
-      {
-        action: "end",
-        icon: "skip-end",
-        label: t("interface.VideoViewer.end"),
-        shortcut: "End",
-      },
-    ],
+  // The buttons are icons only, in two rows that each stay one row on a phone: the player bar
+  // (play or pause, where the video is, mute, full screen) and a slim row under it (skip, jump,
+  // volume). Every icon shows what pressing the button does, as its label says: Pause while
+  // playing, Play while not, Unmute while muted. The icon is drawing only (aria-hidden); the label,
+  // which names the key, is the button's accessible name and its tooltip (`title`).
+  const playPause: Control = {
+    action: "playPause",
+    icon: playing ? "pause" : "play",
+    label: t("interface.VideoViewer.playPause"),
+    shortcut: "k Space",
+  };
+  const mute: Control = {
+    action: "mute",
+    icon: muted ? "volume" : "volume-off",
+    label: t(
+      muted ? "interface.VideoViewer.unmute" : "interface.VideoViewer.mute",
+    ),
+    shortcut: "m",
+  };
+  const fullscreen: Control = {
+    action: "fullscreen",
+    icon: "fullscreen",
+    label: t("interface.VideoViewer.fullscreen"),
+    shortcut: "f",
+  };
+  const slim: Control[] = [
+    {
+      action: "backBig",
+      icon: "rewind",
+      label: t("interface.VideoViewer.backBig", { seconds: BIG_SKIP_SECONDS }),
+      shortcut: "j",
+    },
+    {
+      action: "forwardBig",
+      icon: "fast-forward",
+      label: t("interface.VideoViewer.forwardBig", {
+        seconds: BIG_SKIP_SECONDS,
+      }),
+      shortcut: "l",
+    },
+    {
+      action: "start",
+      icon: "skip-start",
+      label: t("interface.VideoViewer.start"),
+      shortcut: "Home",
+    },
+    {
+      action: "end",
+      icon: "skip-end",
+      label: t("interface.VideoViewer.end"),
+      shortcut: "End",
+    },
+    {
+      action: "volumeDown",
+      icon: "volume-down",
+      label: t("interface.VideoViewer.volumeDown"),
+      shortcut: "ArrowDown",
+    },
+    {
+      action: "volumeUp",
+      icon: "volume-up",
+      label: t("interface.VideoViewer.volumeUp"),
+      shortcut: "ArrowUp",
+    },
   ];
+  const iconButton = ({ action, icon, label, shortcut }: Control) => (
+    <button
+      key={action}
+      className="button video-icon"
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-keyshortcuts={shortcut}
+      aria-pressed={action === "fullscreen" ? full : undefined}
+      onClick={() => act(action)}
+    >
+      <Icon name={icon} />
+    </button>
+  );
+  const known = Number.isFinite(length);
 
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
@@ -278,18 +346,33 @@ export function VideoViewer({
             <h2 id="video-viewer-title">{name}</h2>
           </div>
         </header>
-        <div className="video-frame">
-          {/* No autoplay and no loop. Its own controls are shown, and the keys
-              below work from the dialog as well. */}
+        <div className="video-frame" ref={frameRef}>
+          {/* No autoplay and no loop. The player has no controls of its own: the bar under the
+              picture is the player's, and the keys work from the dialog as well. A press on the
+              picture plays or pauses, as on every player. */}
           <video
             ref={videoRef}
             className="video-player"
             src={url}
-            controls
             preload="metadata"
             playsInline
+            // Without the player's own controls the picture is not focusable by itself; it takes
+            // the first focus, so the keys work at once (Space, the arrows, J and L).
+            tabIndex={0}
             aria-label={t("interface.VideoViewer.player", { name })}
-            onClick={keepFocusInPlayer}
+            onClick={() => {
+              keepFocusInPlayer();
+              act("playPause");
+            }}
+            onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
+            onSeeked={(event) => setTime(event.currentTarget.currentTime)}
+            onLoadedMetadata={(event) => {
+              setLength(event.currentTarget.duration);
+              setTime(event.currentTarget.currentTime);
+            }}
+            onDurationChange={(event) =>
+              setLength(event.currentTarget.duration)
+            }
             onVolumeChange={(event) => setMuted(event.currentTarget.muted)}
             onPlay={() => {
               setPlaying(true);
@@ -313,6 +396,45 @@ export function VideoViewer({
               setFailed(true);
             }}
           />
+          {!failed && (
+            // The player bar: play or pause, how far in, the scrubber, how long, mute, full
+            // screen. It is inside the frame so that it stays with the picture in full screen.
+            <div
+              className="video-bar"
+              role="group"
+              aria-label={t("interface.VideoViewer.controls")}
+            >
+              {iconButton(playPause)}
+              <span className="video-time" aria-hidden="true">
+                {clock(time)}
+              </span>
+              <input
+                className="video-scrub"
+                type="range"
+                min={0}
+                max={known ? length : 0}
+                step={1}
+                value={known ? Math.min(time, length) : 0}
+                disabled={!known}
+                aria-label={t("interface.VideoViewer.position")}
+                aria-valuetext={t("interface.VideoViewer.positionText", {
+                  now: clock(time),
+                  total: clock(length),
+                })}
+                onChange={(event) => {
+                  const video = videoRef.current;
+                  if (!video) return;
+                  video.currentTime = Number(event.currentTarget.value);
+                  setTime(video.currentTime);
+                }}
+              />
+              <span className="video-time" aria-hidden="true">
+                {clock(length)}
+              </span>
+              {iconButton(mute)}
+              {canFull && iconButton(fullscreen)}
+            </div>
+          )}
         </div>
         {failed ? (
           <p className="camera-failure" role="alert">
@@ -322,26 +444,11 @@ export function VideoViewer({
           // The keys, as buttons that say their key: each does what its key does.
           <>
             <div
-              className="video-controls"
+              className="video-slim"
               role="group"
-              aria-label={t("interface.VideoViewer.controls")}
+              aria-label={t("interface.VideoViewer.moreControls")}
             >
-              {controls.map((group) => (
-                <div key={group[0].action} className="video-control-group">
-                  {group.map(({ action, icon, label, shortcut }) => (
-                    <button
-                      key={action}
-                      className="button"
-                      type="button"
-                      aria-keyshortcuts={shortcut}
-                      onClick={() => act(action)}
-                    >
-                      <Icon name={icon} />
-                      <span>{label}</span>
-                    </button>
-                  ))}
-                </div>
-              ))}
+              {slim.map(iconButton)}
             </div>
             {/* The arrow keys skip too, but have no button: this says so. */}
             <p className="video-key-hint">
