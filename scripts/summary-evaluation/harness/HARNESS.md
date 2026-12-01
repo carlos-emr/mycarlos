@@ -147,10 +147,20 @@ MYCARLOS_EVAL_FRESH=1                   # optional: ignore the reuse and ask the
 ```
 A document is reused only when the earlier run's header has the same model SHA-256, chat format, build fingerprint and language
 **and** the document's `pagesSha256` is equal and its record has no error; anything else goes to the model (the reason is printed).
-A reused line has `reused: {variant, commit, file}` and `wallMs` is the time of the app's steps alone; its `stats` are the
-generation's own, from the answer's record. Threads are not part of the match (the model's tokens did not depend on them), but
-the speed figures of a reused document are the earlier run's. A run with every document reused still loads the model once (the
-header names the model file as it was handed over) and takes minutes. Older run files (no `rawAnswer`) cannot be reused.
+A reused line has `reused: {variant, commit, threads, runnerSha256, file}` and `wallMs` is the time of the app's steps alone; its
+`stats` are the generation's own, from the answer's record. **`compare.py` knows this:** a reused document's seconds are the
+recorded prompt + answer time (so the speed rule cannot be passed by a quick reuse, and with no recorded stats there is no time and the
+rule fails), its helper memory is not scored, its cell is marked `reused`, and a note says how many were reused.
+The helper executable's hash is **not** in the default match key: that executable is the app itself and changes with every code change,
+including the steps being evaluated. After a change to the generation itself (the llama.cpp crate, the sampler, threads in a way that
+could matter) set `MYCARLOS_EVAL_REUSE_SAME_HELPER=1` (the earlier run's `runnerSha256` must then equal this run's) or `MYCARLOS_EVAL_FRESH=1`.
+Threads are not part of the match (the model's tokens did not depend on them across 3 and the app default); each reused line records the
+earlier run's thread count. A run with every document reused still loads the model once (the header names the model file as it was
+handed over) and takes minutes. Older run files (no `rawAnswer`) cannot be reused.
+
+**FAKE documents only:** the evaluation folder (documents, run files with their raw answers, review sheets) only ever holds FAKE
+synthetic documents and the model's words about them; a `rawAnswer` is the model's own output over such a document, never a real
+record. Keep real documents out of it, and out of the repository.
 
 A stopped run resumes only with the same actual helper and harness executable SHA-256 hashes,
 recorded commit and variant, build, model SHA/chat format, language, explicit positive thread count,

@@ -689,7 +689,8 @@ fn a_summary_build_names_its_prompt_grammar_and_caps_by_one_fingerprint() {
 /// for each document whose earlier record says the same model file, chat format, build fingerprint,
 /// language and pages hash: the model is not asked, the app's steps run on the recorded answer
 /// (`ModelRunner::finish_measured`), and the line says `reused` with where the answer came from.
-/// `MYCARLOS_EVAL_FRESH=1` ignores `MYCARLOS_EVAL_REUSE` and asks the model for every document.
+/// `MYCARLOS_EVAL_FRESH=1` ignores `MYCARLOS_EVAL_REUSE` and asks the model for every document;
+/// `MYCARLOS_EVAL_REUSE_SAME_HELPER=1` also requires the same helper executable hash.
 #[test]
 #[ignore = "needs a real model file; run by hand with --ignored --nocapture"]
 fn a_real_model_evaluation_run() {
@@ -832,7 +833,11 @@ fn a_real_model_evaluation_run() {
         optional("MYCARLOS_EVAL_REUSE"),
         optional("MYCARLOS_EVAL_FRESH"),
     ) {
-        (Some(path), None) => prior_answers(std::path::Path::new(&path), &run),
+        (Some(path), None) => prior_answers(
+            std::path::Path::new(&path),
+            &run,
+            optional("MYCARLOS_EVAL_REUSE_SAME_HELPER").is_some(),
+        ),
         (Some(_), Some(_)) => {
             println!("MYCARLOS_EVAL_FRESH is set: every document is run on the model");
             std::collections::HashMap::new()
@@ -945,9 +950,14 @@ fn a_real_model_evaluation_run() {
 /// the answer and where it came from, when the earlier run's header says the same model file, chat
 /// format, build fingerprint (prompt, grammar, caps) and language as `run`, and the document's pages
 /// have the same hash. Anything else is not reused (the reason is printed) and goes to the model.
+/// `same_helper` (`MYCARLOS_EVAL_REUSE_SAME_HELPER`) also requires the same helper executable
+/// (`runnerSha256`). That executable is the app itself, which changes with every code change, so it
+/// is not in the default key (the steps being evaluated live in it); require it after a change to the
+/// generation itself (the llama.cpp crate, the sampler), which the fingerprint does not cover.
 fn prior_answers(
     path: &std::path::Path,
     run: &serde_json::Value,
+    same_helper: bool,
 ) -> std::collections::HashMap<String, (serde_json::Value, serde_json::Value)> {
     use serde_json::{json, Value};
     let mut found = std::collections::HashMap::new();
@@ -990,6 +1000,15 @@ fn prior_answers(
             return found;
         }
     }
+    if same_helper
+        && (first["runnerSha256"].is_null() || first["runnerSha256"] != run["runnerSha256"])
+    {
+        println!(
+            "not reusing {}: the helper executable differs (MYCARLOS_EVAL_REUSE_SAME_HELPER is set)",
+            path.display()
+        );
+        return found;
+    }
     for line in lines {
         let Ok(entry) = serde_json::from_str::<Value>(line) else {
             continue;
@@ -1013,6 +1032,8 @@ fn prior_answers(
                 json!({
                     "variant": first["variant"],
                     "commit": first["commit"],
+                    "threads": first["threads"],
+                    "runnerSha256": first["runnerSha256"],
                     "file": path.display().to_string(),
                 }),
             ),
