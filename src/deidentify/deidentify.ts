@@ -4723,6 +4723,12 @@ const CITY_EXCEPTIONS = new Set([
   "hope",
   "athens",
   "alma",
+  // A province's name, which is not identifying and stands in "Quebec Health 2020 2021 summary" or
+  // "New Brunswick Health": the province is also a city ("Quebec") or a town ("Brunswick"), but
+  // read as one only where the text says so (the Quebec forms in `citySpans`).
+  "quebec",
+  "québec",
+  "brunswick",
 ]);
 // Well-known communities that are not municipalities of the census list (they were amalgamated
 // into a city) and are one word: read as a city wherever they stand.
@@ -4762,6 +4768,13 @@ function citySpans(text: string): { start: number; end: number }[] {
   const spans: { start: number; end: number }[] = [];
   for (const match of text.matchAll(
     /(?<![\p{L}])(?:North|East) York(?![\p{L}\d])/gu,
+  ))
+    spans.push({ start: match.index, end: match.index + match[0].length });
+  // "Quebec" alone is the province (kept, see CITY_EXCEPTIONS). The city is read only where the text
+  // says so: "Quebec City", "Ville de Québec", or the name before the province's own abbreviation
+  // ("Québec, QC", "Quebec QC G1R 5P9"), where the span is the city word alone.
+  for (const match of text.matchAll(
+    /(?<![\p{L}])(?:Qu[eé]bec City|Ville de Qu[eé]bec|Qu[eé]bec(?=,?[ \t]+(?:QC|Que\.?)(?![\p{L}\d])))/giu,
   ))
     spans.push({ start: match.index, end: match.index + match[0].length });
   for (const match of text.matchAll(
