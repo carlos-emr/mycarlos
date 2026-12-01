@@ -52,6 +52,46 @@ function soundOnlyType(): string | undefined {
 }
 
 /**
+ * Playing the clip on a chosen output by the app itself, where the web view cannot route Web Audio
+ * (WKWebView on a Mac has no `AudioContext.setSinkId`). The recorded clip is decoded here, as
+ * always, and its samples go to the native side as 16-bit PCM: played once there, in memory only.
+ */
+export interface NativePlayback {
+  /** Plays the clip once; resolves when it ended or was stopped, rejects when it could not play. */
+  play(clip: { sampleRate: number; channels: number; pcm: string }): Promise<void>;
+  /** Ends it now. */
+  stop(): void;
+}
+
+/** A decoded clip as the native side takes it: at most two channels, 16-bit little-endian PCM,
+ * interleaved, in base64. */
+export function pcmOf(buffer: AudioBuffer): {
+  sampleRate: number;
+  channels: number;
+  pcm: string;
+} {
+  const channels = Math.max(1, Math.min(2, buffer.numberOfChannels));
+  const bytes = new Uint8Array(buffer.length * channels * 2);
+  const view = new DataView(bytes.buffer);
+  for (let channel = 0; channel < channels; channel++) {
+    const samples = buffer.getChannelData(channel);
+    for (let frame = 0; frame < buffer.length; frame++) {
+      const value = Math.max(-1, Math.min(1, samples[frame]));
+      view.setInt16(
+        (frame * channels + channel) * 2,
+        Math.round(value < 0 ? value * 32768 : value * 32767),
+        true,
+      );
+    }
+  }
+  let text = "";
+  // In slices: one call with the whole array would overflow the argument limit.
+  for (let at = 0; at < bytes.length; at += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return { sampleRate: buffer.sampleRate, channels, pcm: btoa(text) };
+}
+
+/**
  * Starts the test on the microphone track(s) of `stream`. `phase` is told "recording" and then
  * "playing"; `done` is told once, with whether it went well, when it is over for any reason (the
  * patient's stop counts as well). Returns `null`, having started nothing, when the device cannot
@@ -72,6 +112,7 @@ export function startMicrophoneTest(
     speakerChanged?: () => void;
   },
   speaker: string | null = null,
+  native: NativePlayback | null = null,
 ): MicrophoneTest | null {
   if (typeof MediaRecorder === "undefined") return null;
   const tracks = stream
@@ -97,11 +138,17 @@ export function startMicrophoneTest(
   let finished = false;
   let timer: number | undefined;
   let source: AudioBufferSourceNode | undefined;
+  // The clip is playing through the native side (see NativePlayback), which is told to end it.
+  let nativePlaying = false;
   // The request to start the output, asked at the click. It never rejects: a refusal ends the test.
   let resumed: Promise<void> = Promise.resolve();
   const drop = () => {
     window.clearTimeout(timer);
     pieces.length = 0;
+    if (nativePlaying) {
+      nativePlaying = false;
+      native?.stop();
+    }
     if (source) {
       source.onended = null;
       // Starting or connecting the source can fail before it becomes stoppable.
@@ -150,6 +197,16 @@ export function startMicrophoneTest(
       if (finished) return;
       const decoded = await context.decodeAudioData(bytes);
       if (finished) return;
+      if (native) {
+        // The app plays it on the chosen output; the context here only decoded it.
+        nativePlaying = true;
+        on.phase("playing");
+        native.play(pcmOf(decoded)).then(
+          () => finish(true),
+          () => finish(false),
+        );
+        return;
+      }
       // resume() was asked at the click and may still be settling when the decode ends: wait for
       // it, but only briefly, because a device that denies playback can leave it pending for ever.
       let waiting: number | undefined;

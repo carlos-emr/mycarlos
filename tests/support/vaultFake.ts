@@ -248,6 +248,10 @@ export interface FakeVaultSetup {
    * evaluation build, false in a release build. Left out: the answer is not given, and the
    * browser's build flags decide, as they do for a browser run. */
   speedTest?: boolean;
+  /** The sound outputs the app's native speaker list gives (a Mac: `audio_outputs`, #636 follow-up),
+   * by name; each has the id `FAKE-output-<n>`. Left out: none, as on a platform with no native
+   * backend. `audio_play_clip` records its call and plays nothing (the fake has no sound hardware). */
+  audioOutputs?: string[];
   /** Pages drawn as a FAKE letter (#292), one entry per page: a letterhead
    * drawn as shapes, then `lines` from `top` (a fraction of the page's
    * height) down. A line ending in a space runs on into the next one in the
@@ -1161,6 +1165,18 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             return typeof setup.speedTest === "boolean"
               ? { platform: setup.platform, speedTest: setup.speedTest }
               : { platform: setup.platform };
+          // The Mac's sound outputs, and the microphone test's clip played on one (#636 follow-up).
+          case "audio_outputs":
+            return (setup.audioOutputs ?? []).map((name, index) => ({
+              id: `FAKE-output-${index + 1}`,
+              name,
+            }));
+          case "audio_play_clip":
+            // Plays nothing: the call is in the log for the test to read. It ends after a moment, as
+            // a short clip does.
+            return new Promise<void>((resolve) => setTimeout(resolve, 300));
+          case "audio_stop_clip":
+            return;
           // Preferences on a computer asks whether an AI model is installed (#72).
           case "ai_model_status":
             return { state: "notInstalled" };
@@ -2356,6 +2372,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       videos: setup.videos ?? [],
       platform: setup.platform ?? "windows",
       speedTest: setup.speedTest ?? null,
+      audioOutputs: setup.audioOutputs ?? [],
       drawnPages: setup.drawnPages ?? null,
       boxesAbsent: setup.boxesAbsent ?? null,
       clinic: FAKE_CLINIC,

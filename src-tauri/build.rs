@@ -150,6 +150,9 @@ fn main() {
     tauri_build::try_build(
         attributes.app_manifest(tauri_build::AppManifest::new().commands(&[
             "runtime_info",
+            "audio_outputs",
+            "audio_play_clip",
+            "audio_stop_clip",
             "background_status",
             "background_set_keep_running",
             "background_set_start_at_login",

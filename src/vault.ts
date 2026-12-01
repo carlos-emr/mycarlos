@@ -684,6 +684,12 @@ export interface AndroidReaderLabels {
   pageFailed: string;
 }
 
+/** One sound output as the native speaker list gives it: `id` is opaque, to be handed back. */
+export interface AudioOutput {
+  id: string;
+  name: string;
+}
+
 export interface VaultBridge {
   readonly native: boolean;
   status(): Promise<VaultStatus>;
@@ -708,6 +714,21 @@ export interface VaultBridge {
    * evaluation build does, a release build has no such command. `null`: the app did not say. A
    * bridge without this method is a browser run, which decides by its build flags instead. */
   speedTestInBuild?(): Promise<boolean | null>;
+  /** The computer's sound outputs, for the microphone test's speaker list where the web view cannot
+   * route sound itself (a Mac's: WKWebView has no `AudioContext.setSinkId`, #636). Empty on any
+   * platform without a native backend. */
+  audioOutputs?(): Promise<AudioOutput[]>;
+  /** Plays the microphone test's clip once on that output (`outputId` as `audioOutputs` gave it),
+   * returning when it ended, was stopped or failed. The clip is 16-bit little-endian PCM, interleaved,
+   * in base64; the native side keeps it in memory only. */
+  playTestClip?(clip: {
+    outputId: string;
+    sampleRate: number;
+    channels: number;
+    pcm: string;
+  }): Promise<void>;
+  /** Ends the clip that is playing now, if any. */
+  stopTestClip?(): Promise<void>;
   snapshot(): Promise<VaultSnapshot>;
   /** Reads the audit history as far as its encrypted chain checks out. */
   history(): Promise<AuditHistoryView>;
@@ -1427,6 +1448,9 @@ export function createVaultBridge(): VaultBridge {
       invoke<{ speedTest?: unknown }>("runtime_info").then((info) =>
         typeof info.speedTest === "boolean" ? info.speedTest : null,
       ),
+    audioOutputs: () => invoke<AudioOutput[]>("audio_outputs"),
+    playTestClip: (clip) => invoke<void>("audio_play_clip", { request: clip }),
+    stopTestClip: () => invoke<void>("audio_stop_clip"),
     snapshot: () => invoke<VaultSnapshot>("vault_snapshot"),
     history: () => invoke<AuditHistoryView>("vault_history"),
     checkDocuments: () => invoke("vault_check_documents"),

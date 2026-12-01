@@ -3,7 +3,9 @@ import {
   MICROPHONE_RESUME_WAIT_MS,
   MICROPHONE_TEST_BITS_PER_SECOND,
   MICROPHONE_TEST_MS,
+  pcmOf,
   startMicrophoneTest,
+  type NativePlayback,
 } from "./microphoneTest";
 
 class FakeRecorder extends EventTarget {
@@ -400,6 +402,133 @@ describe("the microphone test", () => {
     expect(store).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
     for (const log of logs) expect(log).not.toHaveBeenCalled();
+  });
+});
+
+describe("the microphone test played by the app", () => {
+  /** A decoded clip as Web Audio gives it: float channels. */
+  const buffer = (channels: number[][], sampleRate = 48_000) =>
+    ({
+      numberOfChannels: channels.length,
+      length: channels[0].length,
+      sampleRate,
+      getChannelData: (index: number) => Float32Array.from(channels[index]),
+    }) as unknown as AudioBuffer;
+  const bytesOf = (text: string) =>
+    [...atob(text)].map((character) => character.charCodeAt(0));
+  const textOf = (bytes: number[]) => btoa(String.fromCharCode(...bytes));
+
+  it("turns a decoded clip into 16-bit little-endian PCM, interleaved, for at most two channels", () => {
+    const mono = pcmOf(buffer([[0, 0.5, -0.5, 1, -1, 2]]));
+    expect(mono).toMatchObject({ sampleRate: 48_000, channels: 1 });
+    // 0.5 is 16384 (0x4000), -0.5 is -16384 (0xC000), 1 is 32767 (0x7FFF), -1 is -32768 (0x8000),
+    // and a value past full scale is clamped.
+    expect(bytesOf(mono.pcm)).toEqual([
+      0x00, 0x00, 0x00, 0x40, 0x00, 0xc0, 0xff, 0x7f, 0x00, 0x80, 0xff, 0x7f,
+    ]);
+    const stereo = pcmOf(buffer([[0.5, 0.5], [-0.5, -0.5], [1, 1]], 44_100));
+    // A third channel is left out; the others alternate, left then right.
+    expect(stereo).toMatchObject({ sampleRate: 44_100, channels: 2 });
+    expect(bytesOf(stereo.pcm)).toEqual([
+      0x00, 0x40, 0x00, 0xc0, 0x00, 0x40, 0x00, 0xc0,
+    ]);
+    // A long clip does not overflow the call that builds its text.
+    const long = pcmOf(buffer([new Array(100_000).fill(0.25)]));
+    expect(bytesOf(long.pcm)).toHaveLength(200_000);
+  });
+
+  function beginNative(native: NativePlayback) {
+    const test = startMicrophoneTest(
+      streamOf([track()]),
+      {
+        phase: (phase) => events.phases.push(phase),
+        done: (ok) => events.done.push(ok),
+      },
+      null,
+      native,
+    );
+    context.decodeAudioData.mockResolvedValue(buffer([[0, 0.5, -0.5, 1]]));
+    return { test, recorder: FakeRecorder.made.at(-1)! };
+  }
+
+  it("hands the decoded clip to the app instead of playing it, and finishes when the app says it ended", async () => {
+    let ended!: () => void;
+    const native = {
+      play: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            ended = resolve;
+          }),
+      ),
+      stop: vi.fn(),
+    };
+    const { recorder } = beginNative(native);
+    recorder.give("heard");
+    recorder.stop();
+    await vi.waitFor(() => expect(native.play).toHaveBeenCalledOnce());
+    expect(native.play).toHaveBeenCalledWith({
+      sampleRate: 48_000,
+      channels: 1,
+      pcm: textOf([0, 0, 0x00, 0x40, 0x00, 0xc0, 0xff, 0x7f]),
+    });
+    expect(events.phases).toEqual(["recording", "playing"]);
+    // The page played nothing itself.
+    expect(context.createBufferSource).not.toHaveBeenCalled();
+    expect(events.done).toEqual([]);
+    ended();
+    await vi.waitFor(() => expect(events.done).toEqual([true]));
+    // The clip is over: nothing is asked to stop.
+    expect(native.stop).not.toHaveBeenCalled();
+  });
+
+  it("asks the app to stop when the test is stopped while it plays, and ignores the app's late answer", async () => {
+    let ended!: () => void;
+    const native = {
+      play: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            ended = resolve;
+          }),
+      ),
+      stop: vi.fn(),
+    };
+    const { test, recorder } = beginNative(native);
+    recorder.give("heard");
+    recorder.stop();
+    await vi.waitFor(() => expect(native.play).toHaveBeenCalledOnce());
+    test!.stop();
+    expect(native.stop).toHaveBeenCalledOnce();
+    expect(events.done).toEqual([true]);
+    ended();
+    await Promise.resolve();
+    expect(events.done).toEqual([true]);
+    // Stopped again: still once.
+    test!.stop();
+    expect(native.stop).toHaveBeenCalledOnce();
+  });
+
+  it("says the test did not work when the app could not play the clip", async () => {
+    const native = {
+      play: vi.fn(async () => {
+        throw new Error("FAKE refusal");
+      }),
+      stop: vi.fn(),
+    };
+    const { recorder } = beginNative(native);
+    recorder.give("heard");
+    recorder.stop();
+    await vi.waitFor(() => expect(events.done).toEqual([false]));
+    expect(context.createBufferSource).not.toHaveBeenCalled();
+  });
+
+  it("stops the app's playback when the test ends for another reason (the dialog closing)", async () => {
+    const native = { play: vi.fn(() => new Promise<void>(() => {})), stop: vi.fn() };
+    const { test, recorder } = beginNative(native);
+    recorder.give("heard");
+    recorder.stop();
+    await vi.waitFor(() => expect(native.play).toHaveBeenCalledOnce());
+    test!.stop();
+    expect(native.stop).toHaveBeenCalledOnce();
   });
 });
 

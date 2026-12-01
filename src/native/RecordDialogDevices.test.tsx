@@ -1192,6 +1192,200 @@ describe("choosing the camera and the microphone", () => {
   });
 });
 
+describe("choosing the speaker where the app lists the outputs and plays the clip (no setSinkId)", () => {
+  const SPEAKER_KEY = "mycarlos.testSpeaker.v1";
+  type Routing = { setSinkId?: (id: string) => Promise<void> };
+  const routing = AudioContext.prototype as unknown as Routing;
+  const OUTPUTS = [
+    { id: "app:speakers", name: "FAKE Built-in speakers" },
+    { id: "app:headphones", name: "FAKE Headphones" },
+  ];
+  const sources: AudioBufferSourceNode[] = [];
+  let saved: PropertyDescriptor | undefined;
+  let audioOutputs: ReturnType<typeof vi.fn>;
+  let playTestClip: ReturnType<typeof vi.fn>;
+  let stopTestClip: ReturnType<typeof vi.fn>;
+  let finishClip: () => void;
+
+  const nativeBridge = (outputs = OUTPUTS) => {
+    audioOutputs = vi.fn(async () => outputs);
+    playTestClip = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishClip = resolve;
+        }),
+    );
+    stopTestClip = vi.fn(async () => undefined);
+    return {
+      ...fakeBridge(),
+      audioOutputs,
+      playTestClip,
+      stopTestClip,
+    } as RecordBridge;
+  };
+  const speakerList = () =>
+    screen.getByRole("combobox", { name: "Speaker" }) as HTMLSelectElement;
+
+  beforeEach(() => {
+    window.localStorage.removeItem(SPEAKER_KEY);
+    connected = [LAPTOP, WEBCAM, BUILT_IN, HEADSET];
+    sources.length = 0;
+    FakeRecorder.made = [];
+    // What WebKit looks like to the page: no setSinkId.
+    saved = Object.getOwnPropertyDescriptor(
+      AudioContext.prototype,
+      "setSinkId",
+    );
+    delete routing.setSinkId;
+    const makeSource = AudioContext.prototype.createBufferSource;
+    vi.spyOn(AudioContext.prototype, "resume").mockResolvedValue();
+    vi.spyOn(AudioContext.prototype, "state", "get").mockReturnValue("running");
+    vi.spyOn(AudioContext.prototype, "decodeAudioData").mockResolvedValue(
+      new AudioBuffer({ length: 480, sampleRate: 48_000 }),
+    );
+    vi.spyOn(AudioContext.prototype, "createBufferSource").mockImplementation(
+      function (this: AudioContext) {
+        const source = makeSource.call(this);
+        vi.spyOn(source, "start").mockImplementation(() => {});
+        vi.spyOn(source, "stop").mockImplementation(() => {});
+        sources.push(source);
+        return source;
+      },
+    );
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    if (saved) Object.defineProperty(AudioContext.prototype, "setSinkId", saved);
+    window.localStorage.removeItem(SPEAKER_KEY);
+  });
+
+  const clipRecorder = () =>
+    FakeRecorder.made.find(
+      (recorder) => recorder.stream.getVideoTracks().length === 0,
+    )!;
+  const startTest = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Test microphone" }));
+    await screen.findByText("Recording…");
+    clipRecorder().give("heard");
+    clipRecorder().stop();
+  };
+
+  it("lists the app's outputs under the microphone, plays the clip through the app on the chosen one, and remembers it", async () => {
+    open(nativeBridge());
+    await ready();
+    await waitFor(() =>
+      expect(names(speakerList())).toEqual([
+        "System default",
+        "FAKE Built-in speakers",
+        "FAKE Headphones",
+      ]),
+    );
+    fireEvent.change(speakerList(), { target: { value: "app:headphones" } });
+    await waitFor(() => expect(speakerList().value).toBe("app:headphones"));
+    expect(window.localStorage.getItem(SPEAKER_KEY)).toBe('"app:headphones"');
+    await startTest();
+    await screen.findByText("Playing back…");
+    expect(playTestClip).toHaveBeenCalledOnce();
+    const sent = playTestClip.mock.calls[0]![0] as {
+      outputId: string;
+      sampleRate: number;
+      channels: number;
+      pcm: string;
+    };
+    expect(sent.outputId).toBe("app:headphones");
+    expect(sent.sampleRate).toBe(48_000);
+    expect(sent.channels).toBe(1);
+    // 480 frames of 16-bit sound, in base64.
+    expect(atob(sent.pcm)).toHaveLength(960);
+    // The page did not play it too, and the list is held while it plays.
+    expect(sources).toHaveLength(0);
+    expect(speakerList()).toBeDisabled();
+    act(() => finishClip());
+    await screen.findByRole("button", { name: "Test microphone" });
+    expect(speakerList()).toBeEnabled();
+    expect(stopTestClip).not.toHaveBeenCalled();
+  });
+
+  it("asks the app to stop when Stop is pressed while it plays", async () => {
+    open(nativeBridge());
+    await ready();
+    await waitFor(() => expect(speakerList()).toBeInTheDocument());
+    fireEvent.change(speakerList(), { target: { value: "app:speakers" } });
+    await startTest();
+    await screen.findByText("Playing back…");
+    fireEvent.click(screen.getByRole("button", { name: "Stop testing" }));
+    await waitFor(() => expect(stopTestClip).toHaveBeenCalledOnce());
+    await screen.findByRole("button", { name: "Test microphone" });
+  });
+
+  it("plays on the system's default through the page when no output was chosen, naming nothing to the app", async () => {
+    open(nativeBridge());
+    await ready();
+    await waitFor(() => expect(speakerList()).toBeInTheDocument());
+    await startTest();
+    await screen.findByText("Playing back…");
+    expect(playTestClip).not.toHaveBeenCalled();
+    expect(sources).toHaveLength(1);
+  });
+
+  it("falls back to the default, quietly, when the remembered output is no longer listed", async () => {
+    window.localStorage.setItem(SPEAKER_KEY, '"app:gone"');
+    open(nativeBridge());
+    await ready();
+    await waitFor(() => expect(speakerList()).toBeInTheDocument());
+    expect(names(speakerList())[0]).toBe("System default");
+    await startTest();
+    await screen.findByText("Playing back…");
+    expect(playTestClip).not.toHaveBeenCalled();
+    expect(sources).toHaveLength(1);
+  });
+
+  it("says the test did not work when the app could not play the clip", async () => {
+    const bridge = nativeBridge();
+    open(bridge);
+    await ready();
+    await waitFor(() => expect(speakerList()).toBeInTheDocument());
+    fireEvent.change(speakerList(), { target: { value: "app:speakers" } });
+    playTestClip.mockRejectedValueOnce(new Error("FAKE refusal"));
+    await startTest();
+    expect(
+      await screen.findByText(
+        "The microphone test did not work on this device.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("shows no list and says nothing with one output, none, or an app that has no such commands", async () => {
+    for (const bridge of [
+      nativeBridge([OUTPUTS[0]]),
+      nativeBridge([]),
+      fakeBridge() as RecordBridge,
+    ]) {
+      const { unmount } = open(bridge);
+      await ready();
+      // Let the list arrive, if there is one.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(screen.queryByRole("combobox", { name: "Speaker" })).toBeNull();
+      expect(screen.queryByText("FAKE Built-in speakers")).toBeNull();
+      unmount();
+      cleanup();
+    }
+  });
+
+  it("does not ask the app where the web view can route sound itself", async () => {
+    Object.defineProperty(AudioContext.prototype, "setSinkId", {
+      configurable: true,
+      value: async () => {},
+    });
+    const bridge = nativeBridge();
+    open(bridge);
+    await ready();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(audioOutputs).not.toHaveBeenCalled();
+    expect(screen.queryByRole("combobox", { name: "Speaker" })).toBeNull();
+  });
+});
+
 describe("choosing the speaker the microphone test plays on", () => {
   const SPEAKER_KEY = "mycarlos.testSpeaker.v1";
   const output = (deviceId: string, label: string): FakeDevice => ({
