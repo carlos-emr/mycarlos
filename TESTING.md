@@ -1094,10 +1094,19 @@ other; guest networks usually do), a debug Android build, and a test portal that
 
    ```bash
    export PATIENT_PORTAL_MYCARLOS_DELIVERY_ENABLED=true
+   export PATIENT_PORTAL_MYCARLOS_MAILBOX_ENABLED=true
+   export PATIENT_PORTAL_MYCARLOS_APPROVAL_ENABLED=true
    export PATIENT_PORTAL_PUBLIC_BASE_URL=https://192.168.1.20:8493
    python -m uvicorn carlos_patient_portal.main:create_app --factory --host 0.0.0.0 --port 8493 \
      --ssl-keyfile ~/portal-test-tls/server.key --ssl-certfile ~/portal-test-tls/chain.pem
    ```
+
+   **All three `MYCARLOS_*_ENABLED` switches are needed for the intended end of step 7.** They are off by default.
+   With only the delivery switch on, **the link itself succeeds** (the portal answers 200) and the app then asks for
+   device approval, whose routes **do not exist** on a portal with approval off, so that request answers **404**.
+   The portal refuses to start with approval on unless delivery **and** the mailbox are on too ("myCarlos approval
+   requires delivery and mailbox to be enabled"), and with approval on it needs a valid `PATIENT_PORTAL_PUBLIC_BASE_URL`
+   (the https address above). A switch is read at start-up: restart the portal after changing one.
 
    Linking also needs the clinic's signing key to be **published** (otherwise the portal answers `409
    clinic_keys_missing`) and a **link code** (made on the portal's "Link myCarlos" page after signing in, or by a
@@ -1130,6 +1139,9 @@ computer share a network; step 6; the address in the certificate equals the addr
 is right; and the app is a **debug** build with the root (a release build can never link to this portal) made from
 a commit that contains #621 (an older APK does not trust the root).
 `clinic_keys_missing` or `link_code_invalid` come from the portal itself, so the road and the trust are fine.
+**A 404 after the link succeeded** (the portal's log shows the link answered 200, then a request for a device-approval
+route answered 404) means the portal runs with `PATIENT_PORTAL_MYCARLOS_APPROVAL_ENABLED` off, its default: set the
+three switches in step 4 and restart the portal.
 
 **iPhone or iPad.** There is no debug-only root on iOS. If the iOS build you installed offers **Connected clinics**,
 iOS uses its system trust, so the test root has to be installed on that phone and fully trusted: send yourself
