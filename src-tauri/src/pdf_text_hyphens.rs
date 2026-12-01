@@ -1,45 +1,97 @@
-//! Words a PDF breaks at the end of a line ("pneu-" then "monia") put back together in the text
+//! Words a PDF breaks at the end of a line ("pneu-" then "monia") made one line again in the text
 //! the AI reads (#629). The AI helper quotes the document word for word and the app looks each
-//! quote up in that same text: a word split over two lines is in no quote the model writes
-//! (it writes "pneumonia"), and a small model that sees "Sampl-" / "etown" can misread it
-//! ("Samplatown"). In the real-PDF run of 1 Dec 2026 every quote that still could not be found
-//! in text written the way a word processor writes it was such a split.
+//! quote up in that same text: a word split over two lines is in no quote the model writes (it
+//! writes "pneumonia"), and a small model that sees "Sampl-" / "etown" can misread it
+//! ("Samplatown").
 //!
-//! This only joins; it never invents a word. A line end is joined when ALL of these hold, for
-//! one page's text at a time (a page is never joined to the next):
+//! **A hyphen is only dropped on evidence.** A clinical text is full of compounds that a line end
+//! may fall in ("amoxicillin-" / "clavulanate", "HIV-" / "positive", "beta-" / "blockers", "ST-" /
+//! "elevation"), and gluing those ("amoxicillinclavulanate") would hide a medicine from every
+//! check that looks for it. So the default keeps the hyphen and only removes the line break
+//! ("amoxicillin-clavulanate"). The hyphen goes, giving the unhyphenated word, only when that word
+//! is **attested on the same page** (the page writes "pneumonia" elsewhere), or when the break is a
+//! soft hyphen, which only ever marks a place a word may break.
+//!
+//! A break is acted on only when ALL of these hold, for one page's text at a time (a page is never
+//! joined to the next):
 //!
 //! - the line ends with a letter and then a hyphen (or a soft hyphen);
 //! - the next line starts with a lowercase letter;
 //! - the line is near the full width of the lines around it (at least 85 percent of the second
-//!   longest of the seven lines about it, and 25 characters), so a short line that happens to
-//!   end in a hyphen (a list item, a heading, the last line of a paragraph) is left alone;
-//! - the hyphenated form is not one the page writes elsewhere ("blood-pressure"), and not a
-//!   one-letter or well-known prefix ("x-", "e-", "non-", "self-") or a suffix that is nearly
-//!   always hyphenated ("-il" after "dit", "-up"). Then the hyphen stays and only the line
-//!   break goes ("follow-up").
+//!   longest of the seven lines about it, and 25 characters), so a short line that happens to end
+//!   in a hyphen (a list item, a heading, the last line of a paragraph) is left alone.
 //!
-//! A hyphen after a digit ("4.0-"), a minus ("-2") or a dash at the start of a line is never at
-//! the end of a word and is not touched. Only that page's own text is read, so a compound whose
-//! hyphenated form is written on another page is joined without its hyphen. The page picture
-//! and its own copy text are not changed, only what the AI is given.
+//! Even then the hyphen is kept when the word before it is a single letter, begins with a capital
+//! (an abbreviation or a name: "HIV-", "ST-", "Beta-"), is a well-known prefix ("non-", "self-"),
+//! or the word after it is one that is nearly always hyphenated ("dit-il", "follow-up"). A hyphen
+//! after a digit ("4.0-"), a minus ("-2") or a dash at the start of a line is never touched.
+//!
+//! What this does NOT do: a word that is split and written only once on its page ("meto-" /
+//! "prolol") is not recovered; it keeps its hyphen on one line ("meto-prolol"). Recovering it
+//! needs the quote locator to ignore a hyphen at a line end (`quote_locate.rs` and its twin
+//! `locateQuote.ts`), which changes nothing the AI reads. See the pull request.
 
 use std::collections::HashSet;
 
 /// A stem that is a prefix keeping its hyphen ("non-smoker"); a single letter ("x-ray") always does.
 const KEEP_PREFIXES: &[&str] = &[
     "non", "self", "ex", "anti", "half", "cross", "well", "long", "high", "low", "semi", "quasi",
-    "co", "all", "ill", "mid",
+    "co", "all", "ill", "mid", "beta", "alpha", "pre", "post", "peri", "intra", "inter", "sub",
+    "mild", "left", "right", "upper", "lower", "bi", "multi", "poly",
 ];
 
 /// A whole word after the hyphen that is nearly always tied to the word before it by a hyphen:
 /// French pronouns after a verb ("dit-il"), Portuguese and Spanish clitics, a few English endings.
 const KEEP_SUFFIXES: &[&str] = &[
-    "il", "ils", "elle", "elles", "on", "nous", "vous", "je", "tu", "ce", "moi", "toi", "lui",
-    "leur", "les", "la", "le", "y", "en", "là", "ci", "même", "me", "te", "se", "lhe", "lhes",
-    "lo", "los", "las", "up", "off", "out", "free", "like", "based", "related", "term",
+    "il",
+    "ils",
+    "elle",
+    "elles",
+    "on",
+    "nous",
+    "vous",
+    "je",
+    "tu",
+    "ce",
+    "moi",
+    "toi",
+    "lui",
+    "leur",
+    "les",
+    "la",
+    "le",
+    "y",
+    "en",
+    "là",
+    "ci",
+    "même",
+    "me",
+    "te",
+    "se",
+    "lhe",
+    "lhes",
+    "lo",
+    "los",
+    "las",
+    "up",
+    "off",
+    "out",
+    "free",
+    "like",
+    "based",
+    "related",
+    "term",
+    "sided",
+    "positive",
+    "negative",
+    "blockers",
+    "blocker",
+    "elevation",
+    "moderate",
+    "to",
 ];
 
-/// Compounds that keep their hyphen even when the page writes them only once, split.
+/// Compounds that keep their hyphen even when the page writes the joined word.
 const KEEP_WORDS: &[&str] = &[
     "peut-être",
     "rendez-vous",
@@ -54,8 +106,10 @@ const KEEP_WORDS: &[&str] = &[
 const MAX_JOINS_PER_LINE: usize = 3;
 /// The shortest line that can count as a full line.
 const MIN_FULL_LINE: usize = 25;
+/// The shortest unhyphenated word that evidence on the page can support.
+const MIN_ATTESTED_LETTERS: usize = 5;
 
-/// `page_text` with the words hyphenated at line ends joined back (see the module note).
+/// `page_text` with the lines broken inside a word made one line again (see the module note).
 pub(crate) fn join_line_end_hyphens(page_text: &str) -> String {
     let lines: Vec<&str> = page_text.split('\n').collect();
     if lines.len() < 2 || !page_text.contains(['-', '\u{ad}']) {
@@ -65,7 +119,7 @@ pub(crate) fn join_line_end_hyphens(page_text: &str) -> String {
         .iter()
         .map(|line| line.trim().chars().count())
         .collect();
-    let known = hyphenated_words(page_text);
+    let words = page_words(page_text);
     let mut out: Vec<String> = Vec::with_capacity(lines.len());
     let mut index = 0;
     while index < lines.len() {
@@ -73,7 +127,7 @@ pub(crate) fn join_line_end_hyphens(page_text: &str) -> String {
         let mut at = index;
         let mut joins = 0;
         while at + 1 < lines.len() && joins < MAX_JOINS_PER_LINE {
-            let Some(keep_hyphen) = break_at(&lines, &lengths, at, &known) else {
+            let Some(keep_hyphen) = break_at(&lines, &lengths, at, &words) else {
                 break;
             };
             let head = current.trim_end();
@@ -94,9 +148,9 @@ pub(crate) fn join_line_end_hyphens(page_text: &str) -> String {
     out.join("\n")
 }
 
-/// Whether line `at` ends in a word break to be joined to line `at + 1`, and if so whether the
-/// hyphen stays (`Some(true)`) or goes (`Some(false)`).
-fn break_at(lines: &[&str], lengths: &[usize], at: usize, known: &HashSet<String>) -> Option<bool> {
+/// Whether line `at` ends in a word break to be made one line with line `at + 1`, and if so whether
+/// the hyphen stays (`Some(true)`) or goes (`Some(false)`).
+fn break_at(lines: &[&str], lengths: &[usize], at: usize, words: &HashSet<String>) -> Option<bool> {
     let line = lines[at].trim_end();
     let hyphen = line
         .chars()
@@ -117,29 +171,49 @@ fn break_at(lines: &[&str], lengths: &[usize], at: usize, known: &HashSet<String
         // A soft hyphen is only ever a place to break a word.
         return Some(false);
     }
-    let mut stem: Vec<char> = without
+    let mut stem_chars: Vec<char> = without
         .chars()
         .rev()
         .take_while(|c| c.is_alphabetic())
         .collect();
-    stem.reverse();
-    let stem: String = stem.into_iter().collect::<String>().to_lowercase();
+    stem_chars.reverse();
+    let stem_raw: String = stem_chars.into_iter().collect();
+    let stem = stem_raw.to_lowercase();
     let rest: String = next
         .chars()
         .take_while(|c| c.is_alphabetic())
         .collect::<String>()
         .to_lowercase();
-    if stem.chars().count() == 1
+    // A capital in the word before the hyphen: an abbreviation or a name ("HIV-", "ST-", "Beta-").
+    let capital = stem_raw.chars().any(char::is_uppercase);
+    if capital
+        || stem.chars().count() == 1
         || KEEP_PREFIXES.contains(&stem.as_str())
         || KEEP_SUFFIXES.contains(&rest.as_str())
+        || KEEP_WORDS.contains(&format!("{stem}-{rest}").as_str())
     {
         return Some(true);
     }
-    let joined = format!("{stem}-{rest}");
-    if KEEP_WORDS.contains(&joined.as_str()) || known.iter().any(|word| word.contains(&joined)) {
-        return Some(true);
+    // The hyphen goes only when the page itself writes the word without it.
+    Some(!attested(words, &format!("{stem}{rest}")))
+}
+
+/// Whether the page writes `joined` (lower case) as a word of its own, or as the same word with an
+/// ending of up to three letters either way ("pneumonia", "pneumonias").
+fn attested(words: &HashSet<String>, joined: &str) -> bool {
+    let n = joined.chars().count();
+    if n < MIN_ATTESTED_LETTERS {
+        return false;
     }
-    Some(false)
+    words.iter().any(|word| {
+        let m = word.chars().count();
+        word == joined
+            || (m > n && m - n <= 3 && word.starts_with(joined))
+            || (m >= MIN_ATTESTED_LETTERS
+                && n > m
+                && n - m <= 3
+                && joined.starts_with(word.as_str()))
+    })
 }
 
 /// Whether line `at` is about as long as the lines around it: of the seven lines `at - 3 ..= at + 3`
@@ -158,17 +232,11 @@ fn near_full_width(lengths: &[usize], at: usize) -> bool {
     length >= MIN_FULL_LINE && length * 100 >= reference * 85
 }
 
-/// The hyphenated words (letters, hyphen, letters) a page writes whole on one line, in lower case.
-fn hyphenated_words(page_text: &str) -> HashSet<String> {
+/// The words of a page that are written whole on one line (letters only), in lower case.
+fn page_words(page_text: &str) -> HashSet<String> {
     page_text
-        .split(char::is_whitespace)
-        .map(|token| token.trim_matches(|c: char| !c.is_alphabetic()))
-        .filter(|token| {
-            token.contains('-')
-                && token
-                    .split('-')
-                    .all(|part| !part.is_empty() && part.chars().all(char::is_alphabetic))
-        })
+        .split(|c: char| !c.is_alphabetic())
+        .filter(|word| !word.is_empty())
         .map(str::to_lowercase)
         .collect()
 }
@@ -182,7 +250,7 @@ mod tests {
     }
 
     #[test]
-    fn recovers_the_three_fake_cases_when_the_line_ends_are_hyphenated() {
+    fn keeps_the_hyphen_of_a_word_split_once_on_its_page_but_makes_it_one_line() {
         let text = page(&[
             "Course: Admitted with community-acquired pneu-",
             "monia. Treated with ceftriaxone 1 g IV daily,",
@@ -194,28 +262,90 @@ mod tests {
             "at 10:30).",
         ]);
         let joined = join_line_end_hyphens(&text);
-        assert!(joined.contains("community-acquired pneumonia. Treated"));
-        assert!(joined.contains("Dr. Casey Placeholder, within 1 week."));
-        assert!(joined.contains("Clinic, Sampletown General Hospital, in 2 weeks (2026-11-03"));
+        // No evidence on the page that these are not compounds: the hyphen stays.
+        assert!(joined.contains("community-acquired pneu-monia. Treated"));
+        assert!(joined.contains("Dr. Casey Placehold-er, within 1 week."));
+        assert!(joined.contains("Clinic, Sampl-etown General Hospital, in 2 weeks (2026-11-03"));
         assert_eq!(joined.lines().count(), 5);
     }
 
     #[test]
-    fn keeps_the_hyphen_when_the_page_writes_the_compound_whole_elsewhere() {
+    fn drops_the_hyphen_when_the_page_writes_the_word_whole_elsewhere() {
         let text = page(&[
-            "The blood-pressure was measured twice at the clinic",
-            "and the doctor reviewed the chart and the blood-",
-            "pressure readings from the last visit in detail ok",
+            "Admitted on 2026-10-01 with community-acquired pneu-",
+            "monia, and the pneumonia was treated with an oral",
+            "antibiotic for five days at home without trouble.",
+            "Dr. Casey Placehold-",
+            "er is the family doctor and Dr. Placeholder saw him.",
         ]);
         let joined = join_line_end_hyphens(&text);
-        assert!(joined.contains("and the blood-pressure readings"));
-        // The same split with no whole form on the page is an ordinary word break.
-        let alone = page(&[
-            "The reading was measured twice at the clinic today",
-            "and the doctor reviewed the chart and the blood-",
-            "pressure readings from the last visit in detail ok",
+        assert!(joined.contains("community-acquired pneumonia, and the pneumonia was"));
+        // The second break is short ("Dr. Casey Placehold-" is 20 characters): left alone.
+        assert!(joined.contains("Dr. Casey Placehold-\ner is the family"));
+        // An ending of a few letters counts either way: "pneumonias" attests "pneumonia".
+        let plural = page(&[
+            "The ward saw three cases of pneumonias this winter and pneu-",
+            "monia is the main reason for these admissions to the ward.",
+            "Treatment is the same for all of them in every case here.",
         ]);
-        assert!(join_line_end_hyphens(&alone).contains("and the bloodpressure readings"));
+        assert!(join_line_end_hyphens(&plural).contains("this winter and pneumonia is the main"));
+        let singular = page(&[
+            "The ward saw three cases of pneumonia this winter and pneumo-",
+            "nias is the main reason for these admissions to the ward.",
+            "Treatment is the same for all of them in every case here.",
+        ]);
+        assert!(join_line_end_hyphens(&singular).contains("winter and pneumonias is the main"));
+    }
+
+    #[test]
+    fn never_glues_a_clinical_compound_whatever_the_page_says() {
+        let cases = [
+            (
+                "The infection was treated with a course of amoxicillin-",
+                "clavulanate for ten days and she did well on it.",
+                "amoxicillin-clavulanate",
+            ),
+            (
+                "At the first visit her blood test showed she is HIV-",
+                "positive and her viral load was not detected then.",
+                "HIV-positive",
+            ),
+            (
+                "She takes a medicine for her heart every morning, a beta-",
+                "blocker, with her breakfast and a glass of water.",
+                "beta-blocker",
+            ),
+            (
+                "The first tracing in the emergency room showed ST-",
+                "elevation in the anterior leads and she went on.",
+                "ST-elevation",
+            ),
+            (
+                "At the visit she told us the pain she described was mild-",
+                "to-moderate in the chest and came and went at rest.",
+                "mild-to-moderate",
+            ),
+            (
+                "On examination the swelling of the lower leg was left-",
+                "sided and the leg was warm and tender to the touch.",
+                "left-sided",
+            ),
+        ];
+        for (head, tail, want) in cases {
+            // Neighbours of about the same width, so the line with the break is a full line.
+            let text = page(&[
+                "The patient was seen in the clinic today for a full review.",
+                head,
+                tail,
+                "The next visit is booked for the usual time in a month.",
+            ]);
+            let joined = join_line_end_hyphens(&text);
+            assert!(joined.contains(want), "{want}: {joined}");
+            assert!(
+                !joined.contains(&want.replace('-', "")),
+                "{want} was glued: {joined}"
+            );
+        }
     }
 
     #[test]
@@ -250,13 +380,20 @@ mod tests {
     }
 
     #[test]
-    fn joins_spanish_words_and_keeps_french_compounds_and_pronouns() {
+    fn keeps_spanish_and_french_hyphens_unless_the_page_attests_the_word() {
         let spanish = page(&[
             "El paciente presenta una buena informa-",
             "ción clínica y un examen físico dentro de los",
             "límites normales para su edad y su historia.",
         ]);
-        assert!(join_line_end_hyphens(&spanish).contains("buena información clínica"));
+        assert!(join_line_end_hyphens(&spanish).contains("buena informa-ción clínica"));
+        let attested = page(&[
+            "La información del paciente es completa y clara hoy.",
+            "El paciente presenta una buena informa-",
+            "ción clínica y un examen físico dentro de los",
+            "límites normales para su edad y su historia.",
+        ]);
+        assert!(join_line_end_hyphens(&attested).contains("buena información clínica"));
         let french = page(&[
             "Le médecin a vu le patient hier matin et il dit-",
             "il se sent mieux depuis la semaine dernière ok ok",

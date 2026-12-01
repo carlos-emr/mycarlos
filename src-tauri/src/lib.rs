@@ -7085,6 +7085,28 @@ const TEXT_READ_TIME_LIMIT: Duration = Duration::from_secs(180);
 /// A page this close to the helper's page limit was cut by it, silently.
 const PAGE_CUT_MARGIN: usize = 3;
 
+/// Whether a page whose text the helper sent at `helper_text_len` bytes was cut by the helper's page
+/// limit (the length of the text as the helper sent it, before any joining of line-end hyphens).
+fn page_was_cut(helper_text_len: usize) -> bool {
+    helper_text_len + PAGE_CUT_MARGIN >= pdf_view::MAX_PAGE_TEXT_BYTES
+}
+
+#[cfg(test)]
+mod page_cut_tests {
+    use super::*;
+
+    #[test]
+    fn a_page_the_helper_cut_is_reported_cut_whatever_the_joined_text_measures() {
+        // The helper sent a page at its limit; joining even two line-end hyphens takes 2 bytes off
+        // the text the AI is given, which would put it under the margin if that were measured.
+        let at_limit = pdf_view::MAX_PAGE_TEXT_BYTES - PAGE_CUT_MARGIN;
+        assert!(page_was_cut(at_limit));
+        assert!(!page_was_cut(at_limit - 1));
+        // A joined page two bytes shorter would not be reported: that is why the helper's length is used.
+        assert!(!page_was_cut(at_limit - 2));
+    }
+}
+
 /// Reads the whole text of a stored PDF for the AI helper's preview (#72
 /// part B, AI-10): decrypts it once into memory and asks the sandboxed PDF
 /// helper for each page's readable text, at a tiny width, discarding the
@@ -7200,13 +7222,16 @@ async fn vault_document_text(
             // quote it writes must be found in this text, and a split word is in no quote. One page at
             // a time, never across a page break; the reader's own page text is not changed.
             let page_text = pdf_text_hyphens::join_line_end_hyphens(&page.readable_text);
+            // Whether the helper cut the page is judged on what the helper sent, never on the joined
+            // text, which can be shorter by a few bytes per join and hide a cut page.
+            let helper_cut = page_was_cut(page.readable_text.len());
             // Whole pages only: a page past the cap is left out, and said so.
             let separator = if text.pages.is_empty() { 0 } else { 2 };
             if text.joined.len() + separator + page_text.len() > MAX_TEXT_BYTES {
                 text.truncated = true;
                 break;
             }
-            if page_text.len() + PAGE_CUT_MARGIN >= pdf_view::MAX_PAGE_TEXT_BYTES {
+            if helper_cut {
                 text.cut_pages.push(index);
             }
             if page_text.trim().is_empty() {
