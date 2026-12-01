@@ -285,11 +285,11 @@ test("the bar and the slim row are one row each and stay inside the screen, on t
       expect(kid.right, row.selector).toBeLessThanOrEqual(width + 1);
     }
   }
-  // Every button is 44 px tall (and at least 40 px wide: the slim row narrows on a 320 px phone),
-  // and the scrubber keeps room to be used.
+  // Every button is 44 px tall, and 44 px wide on any device wider than 360 px (the slim row narrows
+  // to 40 px only on the narrowest phones), and the scrubber keeps room to be used.
   for (const box of layout.buttons) {
     expect(box.bottom - box.top).toBeGreaterThanOrEqual(43.5);
-    expect(box.width).toBeGreaterThanOrEqual(39.5);
+    expect(box.width).toBeGreaterThanOrEqual(width <= 360 ? 39.5 : 43.5);
   }
   expect(layout.scrub.width).toBeGreaterThanOrEqual(60);
 });

@@ -3983,22 +3983,25 @@ p {
   gap: 4px;
   padding: 0 12px 4px;
 }
-/* A very narrow phone (320 px): the length goes, so the scrubber keeps room to drag (the scrubber's
-   spoken value still says "now of total"). */
-@media (max-width: 22.5em) {
-  .video-time-total {
-    display: none;
-  }
-}
 /* A phone's narrow dialog: the bar's own margins are the dialog's, and the times take less room. */
 @media (max-width: 26.25em) {
   .video-time {
     min-width: 2.6ch;
   }
-  /* On a 320 px phone the dialog is 280 px wide: the frame gives up its side margin, and the six
-     buttons of the slim row may narrow from 44 to 40 px (they stay 44 px tall) to stay one row. */
   .video-frame {
     padding: 12px 8px;
+  }
+  .video-key-hint {
+    padding: 0 8px 12px;
+  }
+}
+/* A very narrow phone (320 px): the dialog is 280 px wide, so the length goes (the scrubber keeps
+   room to drag; its spoken value still says "now of total"), and the six buttons of the slim row
+   may narrow from 44 to 40 px wide (they stay 44 px tall) to stay one row. Only here: from 360 px
+   up the row has room for six full 44 px buttons with their gaps. */
+@media (max-width: 22.5em) {
+  .video-time-total {
+    display: none;
   }
   .video-slim {
     gap: 0;
@@ -4008,9 +4011,6 @@ p {
     flex: 0 1 44px;
     min-width: 40px;
     width: auto;
-  }
-  .video-key-hint {
-    padding: 0 8px 12px;
   }
 }
 /* Full screen: the frame (picture and bar) fills the screen. */

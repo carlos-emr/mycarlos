@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { StrictMode } from "react";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -243,6 +249,20 @@ describe("VideoViewer", () => {
       "This video could not be played.",
     );
     expect(onPlaying).toHaveBeenLastCalledWith(false);
+  });
+
+  it("moves the focus to Close when a failure takes away the control that had it, and leaves it on the picture", () => {
+    const { video } = open();
+    // On a control of the bar, which the failure removes: the focus would drop to the page behind.
+    screen.getByRole("button", { name: "Mute (m)" }).focus();
+    fireEvent(video, new Event("error"));
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    cleanup();
+    // On the picture itself, which stays: it keeps the focus.
+    const second = open();
+    second.video.focus();
+    fireEvent(second.video, new Event("error"));
+    expect(second.video).toHaveFocus();
   });
 
   it("names every key on a button, and has no accessibility violations", async () => {
@@ -764,9 +784,12 @@ describe("VideoViewer", () => {
           )) {
             const box = button.getBoundingClientRect();
             const name = button.getAttribute("aria-label") ?? "";
-            // 44 px tall everywhere; the slim row's buttons may narrow to 40 px on a 320 px phone.
+            // 44 px tall everywhere; the slim row's buttons may narrow to 40 px wide only on the
+            // narrowest phones (360 px and below), and are the full 44 px wide above that.
             expect(box.height, name).toBeGreaterThanOrEqual(43.5);
-            expect(box.width, name).toBeGreaterThanOrEqual(39.5);
+            expect(box.width, name).toBeGreaterThanOrEqual(
+              width <= 360 ? 39.5 : 43.5,
+            );
           }
           // The scrubber is never squeezed to nothing: at least 60 px of track on the narrowest.
           expect(

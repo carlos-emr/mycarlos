@@ -180,6 +180,16 @@ export function VideoViewer({
     };
   }, []);
 
+  // When the video cannot be played the bar and the slim row go away, with whichever control had the
+  // focus: it would drop to the page behind the dialog. It goes to Close, the one control left (the
+  // picture keeps it if it already had it).
+  useEffect(() => {
+    if (!failed) return;
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.contains(document.activeElement))
+      closeRef.current?.focus();
+  }, [failed]);
+
   // A lock closes the viewer: nothing of the video stays on the screen. This runs as a layout cleanup,
   // before React removes the picture from the page, because a video that is no longer in the page can
   // no longer be asked to leave full screen. The frame leaves element full screen with its removal, but
