@@ -1,0 +1,113 @@
+{
+  "note": "Cases the page's quote locator (locateQuote.ts) and the native one (quote_locate.rs) must agree on: a quote of a word a PDF split at a line end. 'found' says whether the quote is found; 'placed' is the exact piece of 'text' it is found at (hyphen and line break included). Synthetic text only.",
+  "cases": [
+    {
+      "text": "Course: Admitted with community-acquired pneu-\nmonia. Treated with ceftriaxone, then rest.",
+      "quote": "Admitted with community-acquired pneumonia",
+      "found": true,
+      "placed": "Admitted with community-acquired pneu-\nmonia"
+    },
+    {
+      "text": "Follow-up: Family doctor, Dr. Casey Placehold-\ner, within 1 week; Clinic visit at the hospital.",
+      "quote": "Dr. Casey Placeholder, within 1 week",
+      "found": true,
+      "placed": "Dr. Casey Placehold-\ner, within 1 week"
+    },
+    {
+      "text": "Seen at the Heart Function Clinic, Sampl-\netown General Hospital, in 2 weeks.",
+      "quote": "Heart Function Clinic, Sampletown General Hospital",
+      "found": true,
+      "placed": "Heart Function Clinic, Sampl-\netown General Hospital"
+    },
+    {
+      "text": "Treated with metoprolol (meto-\nprolol 25 mg twice daily) and Furosem-\nide 40 mg once in the morning.",
+      "quote": "metoprolol 25 mg twice daily",
+      "found": true,
+      "placed": "meto-\nprolol 25 mg twice daily"
+    },
+    {
+      "text": "Treated with metoprolol (meto-\nprolol 25 mg twice daily) and Furosem-\nide 40 mg once in the morning.",
+      "quote": "Furosemide 40 mg once in the morning",
+      "found": true,
+      "placed": "Furosem-\nide 40 mg once in the morning"
+    },
+    {
+      "text": "She takes amoxicillin-\nclavulanate and has no known drug allergies.",
+      "quote": "She takes amoxicillin-clavulanate and has no known",
+      "found": true,
+      "placed": "She takes amoxicillin-\nclavulanate and has no known"
+    },
+    {
+      "text": "She takes amoxicillin-\nclavulanate and has no known drug allergies.",
+      "quote": "She takes amoxicillinclavulanate and has no known",
+      "found": true,
+      "placed": "She takes amoxicillin-\nclavulanate and has no known"
+    },
+    {
+      "text": "She takes amoxicillin-clavulanate and has no known drug allergies.",
+      "quote": "She takes amoxicillin-clavulanate and has no known",
+      "found": true,
+      "placed": "She takes amoxicillin-clavulanate and has no known"
+    },
+    {
+      "text": "She takes amoxicillin-clavulanate and has no known drug allergies.",
+      "quote": "She takes amoxicillinclavulanate and has no known",
+      "found": false,
+      "placed": null
+    },
+    {
+      "text": "Dr. Smith-\nJones is the family doctor of the patient.",
+      "quote": "Dr. SmithJones is the family doctor",
+      "found": false,
+      "placed": null
+    },
+    {
+      "text": "The reading was taken at the clinic that was well-\n\nknown to the patient.",
+      "quote": "that was well known to the patient",
+      "found": false,
+      "placed": null
+    },
+    {
+      "text": "The potassium was 3.5-\n5.0 mmol/L at the clinic today.",
+      "quote": "The potassium was 3.55.0 mmol/L at the clinic",
+      "found": false,
+      "placed": null
+    },
+    {
+      "text": "The heart fail­ure plan was reviewed by the family doctor.",
+      "quote": "The heart failure plan was reviewed",
+      "found": true,
+      "placed": "The heart fail­ure plan was reviewed"
+    },
+    {
+      "text": "Пациенту назначено новое лекар-\nство два раза в день после еды.",
+      "quote": "новое лекарство два раза в день",
+      "found": true,
+      "placed": "новое лекар-\nство два раза в день"
+    },
+    {
+      "text": "Ο ασθενής παίρνει φάρ-\nμακο κάθε πρωί πριν το φαγητό.",
+      "quote": "παίρνει φάρμακο κάθε πρωί",
+      "found": true,
+      "placed": "παίρνει φάρ-\nμακο κάθε πρωί"
+    },
+    {
+      "text": "Pacjent został przyjęty do szpi-\ntala z powodu zapalenia płuc.",
+      "quote": "przyjęty do szpitala z powodu",
+      "found": true,
+      "placed": "przyjęty do szpi-\ntala z powodu"
+    },
+    {
+      "text": "Admis pour une pneu-\nmonie communautaire traitée à domicile.",
+      "quote": "pneumonie communautaire traitée à domicile",
+      "found": true,
+      "placed": "pneu-\nmonie communautaire traitée à domicile"
+    },
+    {
+      "text": "患者因肺炎入院治疗。",
+      "quote": "患者因肺炎入院治疗",
+      "found": true,
+      "placed": "患者因肺炎入院治疗"
+    }
+  ]
+}

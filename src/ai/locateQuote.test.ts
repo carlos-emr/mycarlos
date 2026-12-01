@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fakeDocumentText } from "../test/fakeLocalModel";
+import fixture from "./fixtures/quote-line-end-hyphen.json";
 import { locateQuote } from "./locateQuote";
 
 // FAKE documents only.
@@ -251,6 +252,19 @@ describe("locateQuote", () => {
     expect(
       locateQuote(range, "The potassium was 3.55.0 mmol/L at the clinic"),
     ).toBeNull();
+  });
+
+  // The same cases run in quote_locate.rs: both locators find the same quotes at the same pieces
+  // of the text, in Latin and other scripts.
+  it.each(fixture.cases)("agrees with the native locator on $quote", (c) => {
+    const doc = fakeDocumentText([c.text]);
+    const span = locateQuote(doc, c.quote);
+    if (c.found) {
+      expect(span).not.toBeNull();
+      expect(c.text.slice(span!.start, span!.end)).toBe(c.placed);
+    } else {
+      expect(span).toBeNull();
+    }
   });
 
   it("never lets a soft hyphen be part of a word", () => {
