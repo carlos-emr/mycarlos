@@ -1247,7 +1247,9 @@ export function RecordDialog({
                         unnamed="interface.RecordDialog.unnamedSpeaker"
                         devices={devices.speakers}
                         current={speakerInUse}
-                        disabled={stage !== "ready"}
+                        // Not while a test is under way: a change would only apply to the next one,
+                        // so the list stays as it is until the test ends.
+                        disabled={stage !== "ready" || micTest !== null}
                         onChange={(_kind, id) => {
                           setSpeaker(id);
                           rememberSpeakerChoice(id);

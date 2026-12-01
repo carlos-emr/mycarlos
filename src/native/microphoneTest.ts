@@ -193,7 +193,11 @@ export function startMicrophoneTest(
             .catch(() => {})
             .then(() => {
               // The change event of our own setSinkId may arrive just after its promise: it is
-              // ignored for a moment, so only a change the patient did not ask for is said.
+              // ignored for a moment, so only a change the patient did not ask for is said. The
+              // half second is a guess, not a measured figure (the order of the promise and the
+              // event is not pinned on every web view): the worst case is one note missed, for a
+              // sound that moved within half a second of the test's start, or one note too many
+              // on a web view that fires the event later than that. Check it on a real device.
               window.setTimeout(() => {
                 routed = true;
               }, 500);

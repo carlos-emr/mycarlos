@@ -1352,6 +1352,24 @@ describe("choosing the speaker the microphone test plays on", () => {
     ).toBeNull();
   });
 
+  it("leaves the speaker list as it is while a test is under way, and frees it when the test ends", async () => {
+    open();
+    await ready();
+    expect(speakerList()).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Test microphone" }));
+    await screen.findByText("Recording…");
+    expect(speakerList()).toBeDisabled();
+    clipRecorder().give("heard");
+    clipRecorder().stop();
+    await screen.findByText("Playing back…");
+    expect(speakerList()).toBeDisabled();
+    act(() => {
+      sources[0].dispatchEvent(new Event("ended"));
+    });
+    await screen.findByRole("button", { name: "Test microphone" });
+    expect(speakerList()).toBeEnabled();
+  });
+
   it("plays on the system's default when no speaker was ever chosen", async () => {
     open();
     await ready();
