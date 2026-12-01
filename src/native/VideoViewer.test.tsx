@@ -263,7 +263,6 @@ describe("VideoViewer", () => {
     expect(play).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(dialog, { key: "m" });
     expect(video.muted).toBe(true);
-    expect(getComputedStyle(dialog).outlineStyle).toBe("none");
   });
 
   it("moves the focus to Close when a failure takes away the control that had it, and leaves it on the picture", () => {
@@ -812,9 +811,15 @@ describe("VideoViewer", () => {
         const box = dialog.getBoundingClientRect();
         expect(box.width).toBeGreaterThan(960);
         expect(box.width).toBeLessThanOrEqual(1200 + 1);
-        // The picture has its own shape, within a percent.
+        // The picture has its own shape, within a percent: as drawn, which is the whole element for a
+        // landscape or square one, and (letterboxed in a frame no narrower than the bar needs) the
+        // part of it the shape takes for a tall one.
         const picture = video.getBoundingClientRect();
-        expect(picture.width / picture.height).toBeCloseTo(shape, 1);
+        expect(
+          Math.min(picture.width, picture.height * shape) / picture.height,
+        ).toBeCloseTo(shape, 1);
+        // Never narrower than the player bar needs (a tall picture leaves bars at its sides).
+        expect(picture.width).toBeGreaterThanOrEqual(24 * 16 - 40 - 1);
         // Everything is in the window and the dialog does not scroll.
         for (const selector of [
           ".video-player",
@@ -832,16 +837,79 @@ describe("VideoViewer", () => {
         expect(dialog.scrollHeight).toBeLessThanOrEqual(
           dialog.clientHeight + 1,
         );
-        // The bar under the picture is as wide as the picture (the controls sit with it).
+        // The bar under the picture is as wide as the picture element (the controls sit with it), and
+        // neither control row runs out of its box sideways, whatever the picture's shape.
         const bar = document.querySelector<HTMLElement>(".video-bar")!;
         expect(
           Math.abs(bar.getBoundingClientRect().width - picture.width),
         ).toBeLessThanOrEqual(2);
+        for (const row of [
+          bar,
+          document.querySelector<HTMLElement>(".video-slim")!,
+        ])
+          expect(row.scrollWidth, row.className).toBeLessThanOrEqual(
+            row.clientWidth + 1,
+          );
       } finally {
         await page.viewport(1100, 760);
       }
     });
   }
+
+  // The same, in every language (the labels, the hint line and Close change), for a landscape and a
+  // tall picture.
+  for (const locale of LOCALES) {
+    for (const [videoWidth, videoHeight] of [
+      [1280, 720],
+      [720, 1280],
+    ] as const) {
+      it(`fits a ${videoWidth} by ${videoHeight} picture in a 1280 by 720 window in ${locale}`, async () => {
+        await page.viewport(1280, 720);
+        try {
+          setLocaleOverride(locale);
+          const { video } = open();
+          Object.defineProperty(video, "videoWidth", {
+            configurable: true,
+            get: () => videoWidth,
+          });
+          Object.defineProperty(video, "videoHeight", {
+            configurable: true,
+            get: () => videoHeight,
+          });
+          fireEvent.loadedMetadata(video);
+          const dialog = document.querySelector<HTMLElement>(".video-viewer")!;
+          expect(dialog.scrollHeight).toBeLessThanOrEqual(
+            dialog.clientHeight + 1,
+          );
+          expect(dialog.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+            720,
+          );
+          for (const selector of [".video-bar", ".video-slim"]) {
+            const row = document.querySelector<HTMLElement>(selector)!;
+            expect(row.scrollWidth, selector).toBeLessThanOrEqual(
+              row.clientWidth + 1,
+            );
+          }
+        } finally {
+          setLocaleOverride("en");
+          await page.viewport(1100, 760);
+        }
+      });
+    }
+  }
+
+  it("never asks for a negative picture height in a very short window (the dialog scrolls instead)", async () => {
+    await page.viewport(1280, 300);
+    try {
+      const { video } = open();
+      fireEvent.loadedMetadata(video);
+      expect(video.getBoundingClientRect().height).toBeGreaterThanOrEqual(
+        8 * 16 - 1,
+      );
+    } finally {
+      await page.viewport(1100, 760);
+    }
+  });
 
   it("leaves a phone's width as it was: the dialog is no wider than the screen", async () => {
     await page.viewport(390, 760);

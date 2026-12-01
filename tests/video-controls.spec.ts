@@ -378,6 +378,24 @@ const KEY_HINTS = [
   "(F)",
 ];
 
+test("a press on the title gives the dialog the focus without a ring, and a focus made from the keyboard keeps one", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "a computer with a mouse");
+  await openViewer(page);
+  const dialog = viewer(page);
+  await dialog.locator("h2").click();
+  await expect(dialog).toBeFocused();
+  // A mouse press: no ring (it is not a control, and the keys work from it).
+  await expect(dialog).toHaveCSS("outline-style", "none");
+  // Moved away and back by the keyboard (the viewer's own Escape handling aside): a script focus
+  // after a key press is a keyboard focus, and the browser's ring shows.
+  await page.keyboard.press("Tab");
+  await dialog.evaluate((element) => (element as HTMLElement).focus());
+  await expect(dialog).toBeFocused();
+  await expect(dialog).not.toHaveCSS("outline-style", "none");
+});
+
 test("a computer with a mouse shows all nine keys in brackets, and the line about the arrows", async ({
   page,
 }, testInfo) => {

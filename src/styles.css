@@ -3939,9 +3939,10 @@ p {
 .video-viewer {
   width: min(960px, 100%);
 }
-/* The dialog takes the focus when a press lands on text or padding (tabindex -1: never a tab stop);
-   it has no ring of its own, as the controls inside do. */
-.video-viewer:focus {
+/* The dialog takes the focus when a press lands on text or padding (tabindex -1: never a tab stop).
+   A mouse press gives it no ring; a focus made from the keyboard (script focus after a key) keeps
+   the browser's ring, so the person can see where the keys go. */
+.video-viewer:focus:not(:focus-visible) {
   outline: none;
 }
 .video-frame {
@@ -4077,25 +4078,36 @@ p {
   background: var(--camera-view);
 }
 /* A computer's window: a wider pop-up, and the picture sized by its own shape so that the picture,
-   both control rows, the hint and Close all fit in the window with no scrolling. The frame is as
-   wide as the picture can be at the height left over (the window less --video-chrome, the room
-   everything else needs), up to the dialog's width; the picture fills it exactly and the bar under
-   it is as wide as the picture. A phone's width (under 48em) is left as it is. */
+   both control rows, the hint and Close all fit in the window with no scrolling. The picture is as
+   tall as the window leaves room for (the window less --video-chrome); the frame is as wide as that
+   height gives the picture's shape, up to the dialog's width, and never narrower than the player bar
+   needs (a tall, phone-shaped video would otherwise leave a frame too narrow for its buttons): in a
+   frame wider than the picture the picture is centred with bars at its sides (object-fit: contain).
+   A phone's width (under 48em) is left as it is.
+   --video-chrome is the height of everything in the dialog but the picture (the heading, the two
+   control rows with their key hints, the hint line, Close and the padding around them, and the 20 px
+   the backdrop leaves above and below): it assumes the title is one line, as it is at this width,
+   and the hint line is one line. Change a row's height and change it here too. The least picture
+   height keeps a very short window from asking for a negative one (the dialog then scrolls). */
 @media (min-width: 48em) {
   .video-viewer {
     width: min(1200px, 94vw);
   }
   .video-frame {
     --video-chrome: 21.75rem;
+    --video-picture-height: max(8rem, calc(100vh - var(--video-chrome)));
     box-sizing: border-box;
-    width: min(
-      100%,
-      calc((100vh - var(--video-chrome)) * var(--video-ratio, 1.7778) + 40px)
+    width: max(
+      24rem,
+      min(
+        100%,
+        calc(var(--video-picture-height) * var(--video-ratio, 1.7778) + 40px)
+      )
     );
     margin: 0 auto;
   }
   .video-frame .video-player {
-    aspect-ratio: var(--video-ratio, 16 / 9);
+    height: var(--video-picture-height);
     max-height: none;
     object-fit: contain;
   }
@@ -4105,7 +4117,6 @@ p {
     margin: 0;
   }
   .video-frame:fullscreen .video-player {
-    aspect-ratio: auto;
     height: calc(100vh - 80px);
   }
 }

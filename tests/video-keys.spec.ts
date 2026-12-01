@@ -584,13 +584,28 @@ for (const [label, width, height] of [
           bottom: box?.bottom ?? 0,
         };
       });
+      // Neither control row runs out of its box sideways.
+      const sideways = [".video-bar", ".video-slim"].map((selector) => {
+        const row = document.querySelector<HTMLElement>(selector)!;
+        return { selector, over: row.scrollWidth - row.clientWidth };
+      });
       return {
         scrolls: dialog.scrollHeight > dialog.clientHeight + 1,
-        shape: picture.width / picture.height,
+        pictureWidth: picture.width,
+        pictureHeight: picture.height,
+        sideways,
         parts,
       };
     });
-    expect(fit.shape).toBeCloseTo(width / height, 1);
+    // As drawn, the picture has its own shape: the whole element for a landscape one, and the part of
+    // it the shape takes (bars at its sides) for a tall one in a frame no narrower than the bar needs.
+    const shape = width / height;
+    expect(
+      Math.min(fit.pictureWidth, fit.pictureHeight * shape) / fit.pictureHeight,
+    ).toBeCloseTo(shape, 1);
+    expect(fit.pictureWidth).toBeGreaterThanOrEqual(24 * 16 - 40 - 1);
+    for (const row of fit.sideways)
+      expect(row.over, `${row.selector} runs out sideways`).toBeLessThanOrEqual(1);
     expect(fit.scrolls).toBe(false);
     for (const part of fit.parts) {
       if (!part.shown) continue;
