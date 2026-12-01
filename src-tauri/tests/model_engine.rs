@@ -720,6 +720,18 @@ fn a_real_model_evaluation_run() {
             .as_secs()
     };
     let build = summary_build(&lang).unwrap();
+    // A run must say which prompt build it measures, and refuse to start on another: on 1 December 2026 a
+    // shared target directory let another worktree's build replace the binary between its build and its run,
+    // and the "B1" run measured the old prompt. `MYCARLOS_EVAL_EXPECT_FINGERPRINT` is the build fingerprint
+    // the caller read from the build it meant to run; `MYCARLOS_EVAL_EXPECT_RUNNER_SHA256` and
+    // `MYCARLOS_EVAL_EXPECT_HARNESS_SHA256` do the same for the helper and this test binary.
+    if let Some(expected) = optional("MYCARLOS_EVAL_EXPECT_FINGERPRINT") {
+        assert_eq!(
+            build["fingerprint"].as_str(),
+            Some(expected.as_str()),
+            "not the expected prompt build"
+        );
+    }
 
     let mut documents: Vec<(String, Value)> = std::fs::read_dir(&docs)
         .unwrap()
@@ -751,6 +763,12 @@ fn a_real_model_evaluation_run() {
         evaluation_evidence::executable_sha256(program).expect("hash the actual helper executable");
     let harness_sha256 = evaluation_evidence::executable_sha256(&std::env::current_exe().unwrap())
         .expect("hash the actual harness executable");
+    if let Some(expected) = optional("MYCARLOS_EVAL_EXPECT_RUNNER_SHA256") {
+        assert_eq!(runner_sha256, expected, "not the expected helper executable");
+    }
+    if let Some(expected) = optional("MYCARLOS_EVAL_EXPECT_HARNESS_SHA256") {
+        assert_eq!(harness_sha256, expected, "not the expected test executable");
+    }
     let started = Instant::now();
     let runner =
         ModelRunner::start_with(program, &model, &format).unwrap_or_else(|error| panic!("{error}"));

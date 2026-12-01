@@ -514,19 +514,21 @@ pub(crate) fn explain_system_prompt() -> String {
 /// After the instructions-first run (E3), it also says what is not an instruction: E1 and E3
 /// wrote visits from a printed date, a report time or the signing doctor.
 ///
-/// B1 (1 December 2026, an experiment): the B0 run found 46 of 175 sentences saying "must" where
-/// the quote has no obligation word (a booked follow-up, a medicine line, a "should"), copied
-/// from this sentence's "must". It now asks for what the document asks, and keeps the document's
-/// own strength: no obligation is added.
+/// B1 (1 December 2026, an experiment): the B0 run flagged 49 of 175 sentences for a "must" or
+/// "should" the quote does not carry; about 26 of the 49 are real (13 medicine lines, 10 booked
+/// plans or referrals, 3 "should" or a bare date made an order) and 23 are the document's own
+/// imperatives, where "must" is faithful. The "must" was copied from this sentence. It now asks
+/// for what the document asks and keeps the document's own strength: no obligation is added,
+/// and the document's own orders keep theirs.
 const SUMMARY_ORDER: &str =
     "First say what the document found: the main problem or diagnosis and the key results, each \
      with its number and unit. Then say what the document asks the patient to do and when, only \
      where the document tells the patient to do it: a doctor's name or signature, a printed, \
      collected or reported date, or a medicine already given is not an instruction. Keep the \
      document's own strength: write \"must\" only where the document says must or gives an \
-     order (\"stop\", \"do not\", \"repeat\"), write \"should\" where it says should, say that \
-     the patient takes or is prescribed a medicine the document only lists, and say that the \
-     patient has or is referred to a visit the document only books.";
+     order (\"stop\", \"do not\", \"repeat\" or any other order), write \"should\" where it \
+     says should, say that the patient is prescribed a medicine the document only lists, and \
+     say that the patient has or is referred to a visit the document only books.";
 
 /// Part (b) of the 11 Nov variant design: a rule or a medicine is stated whole, with every
 /// condition, medicine or group, number and limit, or not at all.
@@ -1394,9 +1396,10 @@ the patient to use it, such as the clinic's number to call.";
              the patient to do it: a doctor's name or signature, a printed, collected or \
              reported date, or a medicine already given is not an instruction. Keep the \
              document's own strength: write \"must\" only where the document says must or gives \
-             an order (\"stop\", \"do not\", \"repeat\"), write \"should\" where it says should, \
-             say that the patient takes or is prescribed a medicine the document only lists, and \
-             say that the patient has or is referred to a visit the document only books. Put one \
+             an order (\"stop\", \"do not\", \"repeat\" or any other order), write \"should\" \
+             where it says should, say that the patient is prescribed a medicine the document \
+             only lists, and say that the patient has or is referred to a visit the document \
+             only books. Put one \
              fact in each sentence. When \
              a sentence gives a rule with a condition (if, when, unless) or names a medicine or \
              a group of medicines, keep every condition, every medicine or group, and every \
