@@ -992,7 +992,9 @@ system's authorities only.
    test portal's address and link code and choose **Connect and request approval**. The device is
    linked and its approval status is shown there. (Before this piece Android showed "Portal linking
    is not available on this device yet.")
-2. **Which certificates are trusted.** *Requires #478 (merged before this piece).* Without #478,
+2. **Which certificates are trusted.** *Requires #478 (merged before this piece), and #621 for the debug build's FAKE
+   test root: before #621 the portal connection did not read the network security configuration, so a debug build did
+   not trust that root.* Without #478,
    Android's own default for an app that targets API 24 or later (this one does: its target SDK
    is 36, pinned by #423, and its minimum is 24) already ignores certificate authorities a person installed in the phone's settings; what only
    #478 adds is the written configuration, the gate that refuses a release build that weakens it,
@@ -1028,9 +1030,12 @@ certificate from it.
 > verifier's Android half is built from reviewed source in `src-tauri/vendor/`, and its system trust manager is the
 > platform's default one), which is what lets a debug build trust the FAKE root through `debug-overrides` and a release
 > build trust the system's authorities only. An APK built before #621 does not trust the FAKE root, and step 7 then ends
-> with "The portal request could not be completed". The debug build job passes with #621; the emulator check
-> (`scripts/android-portal-trust-check.mjs`) is what shows the trust behaviour on a device, and a phone test of
-> this section is what confirms it end to end.
+> with "The portal request could not be completed". **The downloadable APK has the fix only from the first green
+> "myCarlos evaluation" run on `main` after #621 is merged**: before that, download nothing for this section, or build
+> your own from a checkout that has #621. The debug build job passes with #621; the emulator check
+> (`scripts/android-portal-trust-check.mjs`) is meant to show the trust behaviour on a device but **has never been run
+> on an emulator yet**, so a phone test of this section is what confirms it end to end. (Once #621 is merged, drop the
+> words "Needs #621." and keep the rest.)
 
 You need: the phone and the computer on the **same Wi-Fi or LAN** (some routers isolate wireless devices from each
 other; guest networks usually do), a debug Android build, and a test portal that serves HTTPS.
