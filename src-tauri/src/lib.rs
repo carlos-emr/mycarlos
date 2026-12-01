@@ -80,6 +80,7 @@ mod glossary;
 mod local_runner;
 #[cfg(windows)]
 mod model_acl;
+mod obligation;
 // Where a model's quote is in the pages: the one rule the runner, addressee and safety share
 // with the reader's `src/ai/locateQuote.ts`.
 mod quote_locate;

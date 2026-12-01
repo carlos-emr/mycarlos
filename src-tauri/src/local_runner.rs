@@ -1365,6 +1365,25 @@ impl Runner {
                 }
             }
         }
+        // K21 (evaluation only, report only): a "must"/"should"/"needs to" over a hedged quote
+        // ("as needed", "may", PRN), or an instruction with no located quote, is named in
+        // `fallbacks` (check "obligation-hedged" / "obligation-unsourced", text unchanged) for
+        // measuring; a firm plan keeps its "must", nothing is rewritten, and nothing is logged.
+        if request.lang == "en" {
+            for (index, sentence) in sentences.iter().enumerate() {
+                let found = !sentence.quote.is_empty();
+                if let Some((kind, _)) =
+                    crate::obligation::flag(&sentence.text, &sentence.quote, found)
+                {
+                    fallbacks.push(crate::safety::Fallback {
+                        check: kind.check(),
+                        index,
+                        before: Some(sentence.text.clone()),
+                        after: sentence.text.clone(),
+                    });
+                }
+            }
+        }
         // K19 (evaluation only): after the addressee step, a short plain explanation beside the
         // first use of each medical word, germ, test or unit (`glossary`); it only inserts, and
         // the words go in `explained` for measuring, never into a log. A fallback quote is the
