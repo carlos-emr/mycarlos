@@ -1241,14 +1241,23 @@ impl Runner {
         // A sentence that only says what the document does NOT say ("The document does not give
         // instructions for taking medicine.") has no true quote, and the model was told to leave
         // out a sentence it has no quote for. When its quote is not in the pages read either, it
-        // is dropped here (English summaries only, never the last one left, and never a sentence
-        // whose quote IS found): it would otherwise reach the screen as "No source found", and
-        // may be wrong (the letter may list the very thing). The model's answer is not touched.
+        // is dropped here (English summaries only, never the last one left): it would otherwise
+        // reach the screen as "No source found", and may be wrong (the letter may list the very
+        // thing). A sentence whose quote IS found is kept only when that quote itself states an
+        // absence ("No known allergies"); a quote that exists but says nothing of the kind (B0,
+        // 1 December 2026: a referral's first line under "does not give instructions") would show
+        // an unsupported claim as if it were sourced, so that sentence goes too
+        // (`safety::absence_unsupported`): only when the sentence is nothing but the absence
+        // claim, and not when the quote states a negative in positive words ("normal", "NKDA").
+        // The step only ever removes a sentence and errs toward keeping: a word missing from its
+        // lists loses no more than the unfound-quote rule always did, and a word too many keeps
+        // one unsupported sentence. The model's answer is not touched.
         let absent: Vec<bool> = incoming
             .iter()
             .zip(&found)
             .map(|(sentence, &found)| {
-                request.lang == "en" && !found && crate::safety::is_absence_sentence(&sentence.text)
+                request.lang == "en"
+                    && crate::safety::absence_unsupported(&sentence.text, &sentence.quote, found)
             })
             .collect();
         let drop_absent = absent.iter().any(|&a| a) && absent.iter().any(|&a| !a);
@@ -3471,6 +3480,50 @@ mod tests {
             // The step runs after the model: its own figures (the answer hash among them) come
             // back as the helper reported them.
             assert_eq!(summary.stats, before.stats);
+        }
+
+        #[test]
+        fn given_an_absence_sentence_with_a_found_quote_that_says_nothing_of_it_when_summarized_then_it_is_dropped(
+        ) {
+            // B0, 1 December 2026: the quote exists (the letter's first words) and supports nothing.
+            let plain = Runner::new(config(&[], GIB));
+            plain.start(&Fixed(Some(8 * GIB))).unwrap();
+            let before = plain.summarize(plain.ticket(), &request()).unwrap();
+
+            let runner = Runner::new(config(&["--absence-found"], GIB));
+            runner.start(&Fixed(Some(8 * GIB))).unwrap();
+            let summary = runner.summarize(runner.ticket(), &request()).unwrap();
+
+            let words = |s: &Summary| {
+                s.sentences
+                    .iter()
+                    .map(|x| x.text.clone())
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(words(&summary), words(&before));
+            // The quote was found, so it was never counted as unlocated; the sentence is simply gone.
+            assert_eq!(summary.unlocated, 0);
+            assert_eq!(summary.dropped.len(), 1);
+            assert_eq!(summary.dropped[0].check, "absence");
+            assert_eq!(
+                summary.dropped[0].before.as_deref(),
+                Some("The document does not give instructions for the patient to do.")
+            );
+        }
+
+        #[test]
+        fn given_an_absence_sentence_whose_found_quote_states_a_normal_result_when_summarized_then_it_is_kept(
+        ) {
+            // The quote ("The blood test was normal") is in the pages and states the negative in
+            // positive words: the sentence has support, so only a quote that does not is dropped.
+            let runner = Runner::new(config(&["--absence-normal"], GIB));
+            runner.start(&Fixed(Some(8 * GIB))).unwrap();
+            let summary = runner.summarize(runner.ticket(), &request()).unwrap();
+            assert!(summary.dropped.is_empty());
+            assert_eq!(summary.unlocated, 0);
+            assert!(summary.sentences.iter().any(|s| s.text
+                == "The report does not describe any abnormal result."
+                && s.quote == "The blood test was normal"));
         }
 
         #[test]
