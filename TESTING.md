@@ -1107,6 +1107,14 @@ other; guest networks usually do), a debug Android build, and a test portal that
    The portal refuses to start with approval on unless delivery **and** the mailbox are on too ("myCarlos approval
    requires delivery and mailbox to be enabled"), and with approval on it needs a valid `PATIENT_PORTAL_PUBLIC_BASE_URL`
    (the https address above). A switch is read at start-up: restart the portal after changing one.
+   `PATIENT_PORTAL_MYCARLOS_APPROVAL_CONTRACT_V2_ENABLED` is **not** needed: turn it on only if the clinic's CARLOS
+   uses contract v2 (an app signs v2 when the portal lists it, and an older CARLOS cannot approve a v2 request).
+
+   **With only these switches the approval request is accepted (201) and stays pending: "waiting for clinic
+   approval" is the expected end of step 7.** Finishing the approval needs the clinic's CARLOS. For testing without
+   one, the portal's internal API has to be set up as well: `PATIENT_PORTAL_INTERNAL_API_TOKEN`,
+   `PATIENT_PORTAL_INTERNAL_STAFF_ASSERTION_PUBLIC_KEY` (the staff key's id) and
+   `PATIENT_PORTAL_INTERNAL_JOB_ASSERTION_PUBLIC_KEYRING` (a public key and key id for each job).
 
    Linking also needs the clinic's signing key to be **published** (otherwise the portal answers `409
    clinic_keys_missing`) and a **link code** (made on the portal's "Link myCarlos" page after signing in, or by a
