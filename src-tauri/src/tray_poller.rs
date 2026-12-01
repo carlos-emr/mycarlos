@@ -207,6 +207,23 @@ impl Poller {
         self.waiting
     }
 
+    /// The keys whose Portal is due at `now` (one with no schedule yet is due), in the order given:
+    /// what `tick` would ask, without asking.
+    pub(crate) fn due<'a>(
+        &self,
+        now: Duration,
+        entries: &'a [NoticeKeyEntry],
+    ) -> Vec<&'a NoticeKeyEntry> {
+        entries
+            .iter()
+            .filter(|entry| {
+                self.slots
+                    .get(&entry.link_id)
+                    .is_none_or(|slot| slot.next_at <= now)
+            })
+            .collect()
+    }
+
     /// When the next check is due, from `now`, or `None` with nothing to ask.
     pub(crate) fn next_due(&self, now: Duration) -> Option<Duration> {
         self.slots
