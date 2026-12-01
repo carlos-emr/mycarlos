@@ -1,0 +1,37 @@
+{
+ "bakeoff-cumulative-lab": {
+  "layout": "table",
+  "file": "FAKE-bakeoff-cumulative-lab.pdf",
+  "bytes": 10875
+ },
+ "bakeoff-lab-report": {
+  "layout": "table",
+  "file": "FAKE-bakeoff-lab-report.pdf",
+  "bytes": 3210
+ },
+ "bakeoff-long-discharge-summary": {
+  "layout": "columns",
+  "file": "FAKE-bakeoff-long-discharge-summary.pdf",
+  "bytes": 11310
+ },
+ "bakeoff-discharge-summary": {
+  "layout": "columns",
+  "file": "FAKE-bakeoff-discharge-summary.pdf",
+  "bytes": 2817
+ },
+ "bakeoff-referral-letter": {
+  "layout": "letter",
+  "file": "FAKE-bakeoff-referral-letter.pdf",
+  "bytes": 2896
+ },
+ "bakeoff-hospital-header": {
+  "layout": "letter",
+  "file": "FAKE-bakeoff-hospital-header.pdf",
+  "bytes": 2331
+ },
+ "bakeoff-imaging-report": {
+  "layout": "scan",
+  "file": "FAKE-bakeoff-imaging-report.pdf",
+  "bytes": 352373
+ }
+}

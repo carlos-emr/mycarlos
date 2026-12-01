@@ -112,6 +112,7 @@ class Pdf:
         real = b"/Parent %d 0 R" % pages_id
         objects = [body.replace(guess, real) if body.startswith(b"<< /Type /Page ") else body for body in objects]
         catalog = add(b"<< /Type /Catalog /Pages %d 0 R >>" % pages_id)
+        info = add(b"<< /Title (FAKE synthetic test document - no real patient) /Producer (FAKE make_fake_pdfs.py) >>")
         out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
         offsets = []
         for number, body in enumerate(objects, 1):
@@ -121,7 +122,7 @@ class Pdf:
         out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
         for offset in offsets:
             out += b"%010d 00000 n \n" % offset
-        out += b"trailer\n<< /Size %d /Root %d 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, catalog, xref)
+        out += b"trailer\n<< /Size %d /Root %d 0 R /Info %d 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, catalog, info, xref)
         path.write_bytes(bytes(out))
 
 
@@ -145,8 +146,9 @@ def furniture(pdf: Pdf, page: dict, number: int, total: int, clinic: str) -> Non
     pdf.text(page, PAGE_W - MARGIN - 70, 30, 8, "Page %d of %d" % (number, total))
 
 
-def lay_table(document: dict, path: Path) -> None:
-    """A lab grid: each cell a run of its own at a column x, the letterhead and footer on every page."""
+def lay_table(document: dict, path: Path, control: bool = False) -> None:
+    """A lab grid: each cell a run of its own at a column x (CONTROL: each row ONE run, as a word
+    processor or a report writer that lays out a line writes it), the letterhead and footer on every page."""
     pdf = Pdf()
     lines = source_lines(document)
     per_page = 44
@@ -157,7 +159,7 @@ def lay_table(document: dict, path: Path) -> None:
         y = PAGE_H - 84
         for line in chunk:
             cells = re.split(r"\s{2,}", line.strip("\n"))
-            if len(cells) == 1:
+            if control or len(cells) == 1:
                 pdf.text(page, MARGIN, y, 9, line, "F2")
             else:
                 x = MARGIN
@@ -193,8 +195,9 @@ def wrap(text: str, width: int, hyphenate: bool) -> list[str]:
     return out
 
 
-def lay_two_columns(document: dict, path: Path) -> None:
-    """Two columns, hyphenated, written row by row across (left line i, then right line i)."""
+def lay_two_columns(document: dict, path: Path, control: bool = False) -> None:
+    """Two columns, hyphenated, written row by row across (left line i, then right line i). CONTROL:
+    the left column whole, then the right (what a word processor writes), same text and positions."""
     pdf = Pdf()
     body = "\n".join(source_lines(document))
     # Join soft-wrapped source lines into paragraphs so the columns re-wrap them.
@@ -208,11 +211,17 @@ def lay_two_columns(document: dict, path: Path) -> None:
         furniture(pdf, page, number, len(chunks), "Fictional Valley Hospital - Clinical Record")
         left, right = chunk[: len(chunk) // 2 + len(chunk) % 2], chunk[len(chunk) // 2 + len(chunk) % 2 :]
         y = PAGE_H - 84
-        for i, text in enumerate(left):
-            pdf.text(page, MARGIN, y, 9, text)
-            if i < len(right):
-                pdf.text(page, PAGE_W / 2 + 6, y, 9, right[i])
-            y -= 11.5
+        if control:
+            for i, text in enumerate(left):
+                pdf.text(page, MARGIN, y - 11.5 * i, 9, text)
+            for i, text in enumerate(right):
+                pdf.text(page, PAGE_W / 2 + 6, y - 11.5 * i, 9, text)
+        else:
+            for i, text in enumerate(left):
+                pdf.text(page, MARGIN, y, 9, text)
+                if i < len(right):
+                    pdf.text(page, PAGE_W / 2 + 6, y, 9, right[i])
+                y -= 11.5
     pdf.write(path)
 
 
@@ -277,17 +286,30 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--documents", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--control", action="store_true", help="the same documents with columns written column by column and table rows as one run (file FAKE-<id>-control.pdf)")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     manifest = {}
     for doc_id, (layout, writer) in PLAN.items():
         document = json.loads((args.documents / f"{doc_id}.json").read_text(encoding="utf-8"))
         assert document.get("synthetic") is True, doc_id
-        path = args.out / f"FAKE-{doc_id}.pdf"
-        ok = lay_scan(document, path) if layout == "scan" else (writer(document, path) or True)
+        if args.control and layout not in ("table", "columns"):
+            continue  # letters and the scan are written the same way in both sets
+        path = args.out / (f"FAKE-{doc_id}-control.pdf" if args.control else f"FAKE-{doc_id}.pdf")
+        if layout == "scan":
+            ok = lay_scan(document, path)
+            if not ok:
+                print(f"SKIPPED {doc_id}: Pillow is not installed, so no scan was made")
+        else:
+            ok = (writer(document, path, control=True) if args.control else writer(document, path)) or True
         if ok:
             manifest[doc_id] = {"layout": layout, "file": path.name, "bytes": path.stat().st_size}
-    (args.out / "manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+    try:
+        import PIL
+        manifest["_scan_tooling"] = {"pillow": PIL.__version__, "font": "DejaVuSansMono.ttf (Pillow default font if missing)"}
+    except ImportError:
+        manifest["_scan_tooling"] = {"pillow": None}
+    (args.out / ("manifest-control.json" if args.control else "manifest.json")).write_text(json.dumps(manifest, indent=1), encoding="utf-8")
     print(json.dumps(manifest, indent=1))
 
 
