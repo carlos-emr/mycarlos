@@ -41,18 +41,23 @@ fn refused<T>(result: Result<T, VaultError>) {
 fn a_request_is_not_made_for_a_clock_past_the_most_a_time_can_hold() {
     let (x, link, _) = first_fixture();
     let now = x["now"].as_u64().unwrap();
-    assert!(create(&link, now).is_ok());
-    // The clock is the number of seconds a safe integer can hold, no more: the limit itself is
-    // allowed, one past it is not.
-    assert!(create(&link, 9_007_199_254_740_000).is_ok());
+    assert!(create(&link, now, CONTRACT_V1).is_ok());
+    // The clock is the number of seconds a safe integer can hold, less a day (#418: a request's
+    // end, up to a day under contract v2, must stay a safe integer, and one limit serves both
+    // contracts): the limit itself is allowed, one past it is not.
+    let limit = 9_007_199_254_740_000 - 86_400;
+    assert!(create(&link, limit, CONTRACT_V1).is_ok());
     assert!(matches!(
-        create(&link, 9_007_199_254_740_001),
+        create(&link, limit + 1, CONTRACT_V1),
         Err(VaultError::Invalid)
     ));
     // And a link with no clinic has nobody to ask.
     let mut bare = link.clone();
     bare.clinic = None;
-    assert!(matches!(create(&bare, now), Err(VaultError::Invalid)));
+    assert!(matches!(
+        create(&bare, now, CONTRACT_V1),
+        Err(VaultError::Invalid)
+    ));
 }
 
 #[test]
@@ -203,7 +208,7 @@ type Change = Box<dyn Fn(&mut serde_json::Value)>;
 fn a_saved_intent_is_trusted_only_while_each_of_its_fields_is_what_this_device_signed() {
     let (x, link, _) = first_fixture();
     let now = x["now"].as_u64().unwrap();
-    let base = create(&link, now).unwrap();
+    let base = create(&link, now, CONTRACT_V1).unwrap();
     // Re-signing it unchanged is accepted, so every refusal below is the one changed field.
     assert!(valid_saved(&link, &resigned(&link, &base, |_| {})));
     let other = |v: &mut serde_json::Value, field: &str| {
@@ -211,7 +216,9 @@ fn a_saved_intent_is_trusted_only_while_each_of_its_fields_is_what_this_device_s
         v[field] = text.into();
     };
     let refused: Vec<(&str, Change)> = vec![
-        ("v", Box::new(|v| v["v"] = 2.into())),
+        // Contract v2 is a version this build signs (#418), so the refused one is a number
+        // neither contract has.
+        ("v", Box::new(|v| v["v"] = 3.into())),
         ("typ", Box::new(move |v| other(v, "typ"))),
         ("aud", Box::new(move |v| other(v, "aud"))),
         ("iss", Box::new(move |v| other(v, "iss"))),
