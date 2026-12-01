@@ -5,7 +5,7 @@ import type { DeviceInfo } from "./mediaDevices";
  * in both, so the camera is picked the same way wherever it is used (#359). With more than one
  * device it is a list to choose from (the one in use is selected); with one, a disabled list, so the
  * patient still sees which one is in use. With none, nothing. */
-export function DevicePick({
+export function DevicePick<Kind extends "camera" | "microphone" | "speaker">({
   kind,
   label,
   unnamed,
@@ -14,15 +14,16 @@ export function DevicePick({
   disabled,
   onChange,
 }: {
-  kind: "camera" | "microphone";
+  kind: Kind;
   label: string;
   unnamed:
     | "interface.RecordDialog.unnamedCamera"
-    | "interface.RecordDialog.unnamedMicrophone";
+    | "interface.RecordDialog.unnamedMicrophone"
+    | "interface.RecordDialog.unnamedSpeaker";
   devices: DeviceInfo[];
   current: string | null;
   disabled: boolean;
-  onChange: (kind: "camera" | "microphone", id: string) => void;
+  onChange: (kind: Kind, id: string) => void;
 }) {
   if (devices.length === 0) return null;
   const nameOf = (device: DeviceInfo, index: number) =>

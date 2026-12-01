@@ -172,7 +172,11 @@ name):
   the webview's opaque device identifiers only (at most a short, checked string each), never a
   device name, a person or a recording. They can tell which hardware this device's user prefers
   and, as the browser derives them, they are specific to this app on this device. Not copied into
-  an encrypted backup.
+  an encrypted backup;
+- the speaker the patient chose for the microphone test (`mycarlos.testSpeaker.v1`): one opaque
+  output identifier, at most a short, checked string, never an output name, a person or a
+  recording. The same kind of device preference as the camera and microphone above, kept on this
+  device and not copied into an encrypted backup.
 
 Beside the vault, the app also keeps a small file counting wrong passphrase or recovery-key tries
 in a row, and when the last one was, to make the next try wait after several. It holds no secret.
