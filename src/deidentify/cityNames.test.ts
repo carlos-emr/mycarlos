@@ -54,6 +54,39 @@ describe("a city or town standing alone", () => {
   });
 });
 
+describe("a province's name that is also a city stays, until the text says it is the city", () => {
+  // Main went red when #616 (a one-word city is removed) met the Quebec Health test: "Quebec" alone
+  // is the province, which identifies nobody.
+  it.each([
+    "Quebec Health 2020 2021 summary.",
+    "She moved to Quebec last year.",
+    "Québec is a province.",
+    "New Brunswick Health 2020-2021 review.",
+    "Brunswick and Nova Scotia plans.",
+  ])("leaves %s alone", (text) => {
+    expect(run(text)).not.toContain("[ADDRESS");
+  });
+
+  it("leaves the exact sentence that failed on main unchanged", () => {
+    expect(run("Quebec Health 2020 2021 summary.")).toBe(
+      "Quebec Health 2020 2021 summary.",
+    );
+  });
+
+  it.each([
+    ["Born in Quebec City.", "Quebec"],
+    ["Born in quebec city.", "quebec"],
+    ["Clinique à Ville de Québec.", "Québec"],
+    ["Lives in Québec, QC.", "Québec"],
+    ["Lives in Quebec QC G1R 5P9.", "Quebec"],
+    ["Lives in Quebec, Que. G1R 5P9.", "Quebec"],
+  ])("takes the city out of %s", (text, city) => {
+    const sent = run(text);
+    expect(sent).toMatch(/\[ADDRESS \d+\]/);
+    expect(sent).not.toContain(city);
+  });
+});
+
 describe("words that are also place names stay", () => {
   it.each([
     "Hope and Paradise are towns.",
