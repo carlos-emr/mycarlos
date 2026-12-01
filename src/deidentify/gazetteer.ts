@@ -305,6 +305,19 @@ export const facilitySpans = (text: string) => spansOf(text, FACILITIES);
 export const municipalitySpans = (text: string) =>
   spansOf(text, MUNICIPALITIES, isEverydayPhrase);
 
+// Municipalities of one word (Mississauga, Barrie, Timmins). The census list has dropped the names
+// that are ordinary words (aspell en_CA), so these are mostly not words; the caller still checks
+// the clinical, given-name and exception lists.
+const SINGLE_WORD_MUNICIPALITIES = new Set(
+  municipalities.names
+    .map((name) => wordsOf(name))
+    .filter((words) => words.length === 1)
+    .map((words) => words[0]),
+);
+/** Whether `word` (any case) is a one-word municipality of the census list. */
+export const isSingleWordMunicipality = (word: string) =>
+  SINGLE_WORD_MUNICIPALITIES.has(fold(word));
+
 const ALL_MUNICIPALITIES = new Set(
   municipalities.names.map((name) => wordsOf(name).join(" ")),
 );

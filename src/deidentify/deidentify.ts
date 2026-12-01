@@ -34,6 +34,7 @@ import {
   bracketedMunicipalities,
   facilitySpans,
   isKnownGivenName,
+  isSingleWordMunicipality,
   municipalitySpans,
   isLikelyHanName,
 } from "./gazetteer";
@@ -394,7 +395,19 @@ interface DateForm {
     | "zhMonthYear"
     | "zhMonthDay"
     | "monthDay"
-    | "year";
+    | "year"
+    | "mdyDash"
+    | "glued"
+    | "gluedYmd"
+    | "dmyHyphen2"
+    | "dmyApostrophe"
+    | "mdyApostrophe"
+    | "monthYearApostrophe"
+    | "ordinalWordMdy"
+    | "ordinalWordDmy"
+    | "dayList"
+    | "numericMonthYear"
+    | "numericYearMonth";
   pattern: string;
   /** Read only after a date label (see RULES). */
   labelOnly?: true;
@@ -406,8 +419,34 @@ interface DateForm {
     dayFirst: boolean,
   ) => { year: number; month: number; day: number; unclear?: true } | null;
 }
+// A dose or measurement unit of two letters or more after a number: "5-2000 mL", "6/2020 mmol",
+// "Vit b. 2000 IU" are no dates. A letter after the unit ("ml" in "mlle") ends it. Not a unit of
+// one letter, nor "%", "/" or "x": "Patient b. 1961 M", "DOB born 1961 u/k", "Seen 10/2026 g" or
+// "x2" are real dates, and a date left in the text is the worse mistake. For the same reason the units
+// that are also clinical abbreviations are not here: "Dx 03/2026 MM", "Seen 10/2026 NG tube", "Born 1961
+// FL" and "Admitted 10/2026 PG course" are real dates, and the native re-check reads a case-folded text, so
+// "mm", "fl", "ng", "pg", "ug" and "cm" would also match "MM", "FL", "NG", "PG", "UG" and "CM" there. A
+// measured range ("5-2000 mm") over-redacted is the lesser mistake.
+const DOSE_UNIT =
+  "(?:mg|mcg|µg|kg|ml|dl|mmol|umol|µmol|meq|iu|units?|bpm|mmhg)(?![\\p{L}])";
+// A word that makes a following "2020/12" a code or a version, not a month: "ICD 2020/12".
+const CODE_WORD_BEFORE =
+  "\\b(?:ICD|CPT|DRG|SNOMED|version|ver|rev|release|build)[ \\t.-]*";
 const monthOf = (word: string) =>
   MONTH_WORDS.get(word.toLowerCase().replace(/\.$/, ""))?.month ?? 0;
+// The days of the month in words: "eighth", "twenty-first", "thirty-first".
+const ORDINAL_DAYS =
+  "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth twenty-first twenty-second twenty-third twenty-fourth twenty-fifth twenty-sixth twenty-seventh twenty-eighth twenty-ninth thirtieth thirty-first".split(
+    " ",
+  );
+const ORDINAL_DAY = `(?:${[...ORDINAL_DAYS]
+  .sort((a, b) => b.length - a.length)
+  .map((word) => word.replace("-", "[- ]"))
+  .join("|")})`;
+const dayOfWord = (word: string) =>
+  ORDINAL_DAYS.indexOf(word.toLowerCase().replace(/ /g, "-")) + 1;
+/** The numbers of a list of days ("8, 12 and 15"): 0 if one is no day of the month. */
+const listedDays = (list: string) => list.match(/\d+/g)?.map(Number) ?? [];
 const twoDigitYear = (year: number) => {
   // Within the last 100 years, up to next year.
   const now = new Date().getUTCFullYear();
@@ -454,6 +493,85 @@ const DATE_FORMS: DateForm[] = [
     read: (m) => ({ year: +m[3], month: monthOf(m[1]), day: +m[2] }),
   },
   {
+    // Oct-08-2026, Oct/08/2026
+    id: "mdyDash",
+    pattern: `(?<![\\p{L}])(${MONTH})[-/](\\d{1,2})[-/](\\d{4})\\b`,
+    read: (m) => ({ year: +m[3], month: monthOf(m[1]), day: +m[2] }),
+  },
+  {
+    // 08Oct2026, 8Oct.2026
+    id: "glued",
+    pattern: `\\b(\\d{1,2})(${MONTH})(\\d{4})\\b`,
+    read: (m) => ({ year: +m[3], month: monthOf(m[2]), day: +m[1] }),
+  },
+  {
+    // 2026Oct08
+    id: "gluedYmd",
+    pattern: `\\b(\\d{4})(${MONTH})(\\d{1,2})\\b`,
+    read: (m) => ({ year: +m[1], month: monthOf(m[2]), day: +m[3] }),
+  },
+  {
+    // 8-Oct-26 (hyphens only: "8 Oct 26" could be a dose)
+    id: "dmyHyphen2",
+    pattern: `\\b(\\d{1,2})-(${MONTH})-(\\d{2})\\b(?![\\d-])`,
+    read: (m) => ({
+      year: twoDigitYear(+m[3]),
+      month: monthOf(m[2]),
+      day: +m[1],
+    }),
+  },
+  {
+    // 17 Apr '61, 17-Apr-'61
+    id: "dmyApostrophe",
+    pattern: `\\b(\\d{1,2})(?:er|st|nd|rd|th)?[ -](${MONTH})[ ,-]*['’‘](\\d{2})\\b`,
+    read: (m) => ({
+      year: twoDigitYear(+m[3]),
+      month: monthOf(m[2]),
+      day: +m[1],
+    }),
+  },
+  {
+    // Apr 17th '61, Oct. 8, '26
+    id: "mdyApostrophe",
+    pattern: `(?<![\\p{L}])(${MONTH})[ ](\\d{1,2})(?:st|nd|rd|th)?,?[ ]*['’‘](\\d{2})\\b`,
+    read: (m) => ({
+      year: twoDigitYear(+m[3]),
+      month: monthOf(m[1]),
+      day: +m[2],
+    }),
+  },
+  {
+    // October eighth, 2026, October the eighth 2026
+    id: "ordinalWordMdy",
+    // Not "He may third 2020": "may" after a pronoun that takes a verb is a verb. Only "may" is, and not after
+    // "it", "who" or "that" (a leak is the worse mistake: "Since that May third, 2020 visit" and "The patient
+    // who May third 2020 came in" are dates, as are "that October eighth, 2026 visit"). The native re-check
+    // guards the same pronouns, "may" only.
+    pattern: `(?<![\\p{L}])(?:(?!may\\b)|(?<!\\b(?:he|she|they|we|you|i)[ ]+))(${MONTH})[ ]+(?:the[ ]+)?(${ORDINAL_DAY}),?[ ]+(\\d{4})\\b`,
+    read: (m) => ({ year: +m[3], month: monthOf(m[1]), day: dayOfWord(m[2]) }),
+  },
+  {
+    // the eighth of October 2026, twenty-first of March, 2026
+    id: "ordinalWordDmy",
+    pattern: `(?<![\\p{L}])(${ORDINAL_DAY})[ ]+of[ ]+(${MONTH}),?[ ]+(\\d{4})\\b`,
+    read: (m) => ({ year: +m[3], month: monthOf(m[2]), day: dayOfWord(m[1]) }),
+  },
+  {
+    // Oct 8, 12 and 15, 2026: the days of one month in one year, read as one date (the first)
+    id: "dayList",
+    pattern: `(?<![\\p{L}])(${MONTH})[ ]+(\\d{1,2}(?:st|nd|rd|th)?(?:(?:,[ ]*|[ ]+and[ ]+|[ ]*&[ ]*)\\d{1,2}(?:st|nd|rd|th)?)+),?[ ]+(\\d{4})\\b`,
+    read: (m) => {
+      const days = listedDays(m[2]);
+      const month = monthOf(m[1]);
+      const valid = days.every((day) => {
+        const date = new Date(0);
+        date.setUTCFullYear(+m[3], month - 1, day);
+        return day >= 1 && date.getUTCMonth() === month - 1;
+      });
+      return valid ? { year: +m[3], month, day: days[0] } : null;
+    },
+  },
+  {
     // 08/10/2026 or 10/08/2026, and with full stops
     // No backreference: the forms are joined into one pattern for dates of
     // birth, where group numbers move.
@@ -488,9 +606,36 @@ const DATE_FORMS: DateForm[] = [
   {
     // October 2026, oct. 2026, mars 2026: moved with its 15th day.
     id: "monthYear",
-    pattern: `(?<![\\p{L}\\d]|\\d[ -])(${MONTH})(?:[ ,]+del?)?[ ,]+(\\d{4})\\b`,
+    pattern: `(?<![\\p{L}\\d]|\\d[ -])(${MONTH})(?:[ ,]+del?)?[ ,/-]+(\\d{4})\\b`,
     partial: "monthYear",
     read: (m) => ({ year: +m[2], month: monthOf(m[1]), day: 15 }),
+  },
+  {
+    // April '61: moved with its 15th day.
+    id: "monthYearApostrophe",
+    pattern: `(?<![\\p{L}\\d]|\\d[ -])(${MONTH})[ ,]+['’‘](\\d{2})\\b`,
+    partial: "monthYear",
+    read: (m) => ({
+      year: twoDigitYear(+m[2]),
+      month: monthOf(m[1]),
+      day: 15,
+    }),
+  },
+  {
+    // 10/2026, 5-2026: a month and a year, moved with its 15th day.
+    id: "numericMonthYear",
+    // No letter before it ("v2020-10"), no code word ("ICD 2020/12"), not the ratio "1/2000", and
+    // no dose unit after it ("6/2020 mmol", "5-2000 mL").
+    pattern: `(?<![\\p{L}\\d/.-])(?<!${CODE_WORD_BEFORE})(?!1/2000(?!\\d))(0?[1-9]|1[0-2])[/-]((?:19|20)\\d{2})(?!\\d|[/-]\\d|\\.\\d)(?![ \\t]*${DOSE_UNIT})`,
+    partial: "monthYear",
+    read: (m) => ({ year: +m[2], month: +m[1], day: 15 }),
+  },
+  {
+    // 2026-10, 2026/10: a year and a month, moved with its 15th day.
+    id: "numericYearMonth",
+    pattern: `(?<![\\p{L}\\d/.-])(?<!${CODE_WORD_BEFORE})((?:19|20)\\d{2})[/-](0[1-9]|1[0-2])(?!\\d|[/-]\\d|\\.\\d)(?![ \\t]*${DOSE_UNIT})`,
+    partial: "monthYear",
+    read: (m) => ({ year: +m[1], month: +m[2], day: 15 }),
   },
   {
     // 2026年10月 (Chinese): moved with its 15th day.
@@ -532,7 +677,7 @@ const DATE_FORMS: DateForm[] = [
 ];
 /** The cue words a year alone follows. */
 const YEAR_CUE =
-  "(?:in|since|from|until|till|by|during|before|after|en|depuis|dès|avant|après|jusqu['’]en|vers)";
+  "(?:in|since|from|until|till|by|during|before|after|en|depuis|dès|avant|après|jusqu['’]en|vers|born|b\\.|yob:?|year of birth:?|birth year:?)";
 function dayMonth(
   first: number,
   second: number,
@@ -711,6 +856,38 @@ const AS_WRITTEN = `${LABEL_PART}(?:[ \\t]+(?:${PARTICLE_ANY_CASE}[ \\t]+)*${LAB
 const LABELLED_NAME = `(?:${SURNAME_FIRST}|${AS_WRITTEN})`;
 // Initials before a name: "Dr. J. Smith", "cc: Dr. A. Patel" (#80 review).
 const INITIALS = `(?:${UPPER}\\.[ \\t]*)*`;
+// A word of a name after a cue such as "Patient": in title case, not a run of capitals ("MRN"),
+// and one space between words, so that a header's column gap does not join the next field.
+const CUED_NAME_WORD = `(?!\\p{Lu}{2,}(?![\\p{L}]))${NAME_PART}`;
+// Given names that are also common words: "Pt Will return Monday", "Pt Rose to 5 cm", "Pt Grace
+// period ended". After a cue they are a name only with more of a name after them and no heading
+// word among those ("Pt Mark Complete" is a heading).
+const COMMON_WORD_GIVEN_NAMES = new Set(
+  "will rose grace mark bill hope faith joy may june april august dawn art pat summer sandy ginger penny chase hunter ray sue lance bob jack rob don".split(
+    " ",
+  ),
+);
+const CUE_HEADING_WORDS = new Set(
+  "return complete completed review reviewed follow followed discharge discharged consent declined refused transfer transferred report reported present presented request requested admit admitted seen stable agreed continue continued start started stop stopped monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december be is was has had will to of for with up".split(
+    " ",
+  ),
+);
+/** Whether the words after a cue are a person's: the first a known given name; and when that is also
+ * a common word, a name of two words or more and no heading word after it. */
+function cuedNameOk(candidate: string, skipCommonWords: boolean): boolean {
+  const words = candidate
+    .split(/[ \t]+/u)
+    .filter((word) => !/\.$/u.test(word) && !PARTICLES.has(word.toLowerCase()));
+  if (!isKnownGivenName(words[0] ?? "")) return false;
+  if (!skipCommonWords || !COMMON_WORD_GIVEN_NAMES.has(words[0].toLowerCase()))
+    return true;
+  return (
+    words.length > 1 &&
+    !words.slice(1).some((word) => CUE_HEADING_WORDS.has(word.toLowerCase()))
+  );
+}
+// An abbreviated first word of a name: "St. Pierre", "Wm. Fakewell".
+const ABBREVIATED_FIRST = `(?:(?:St|Ste|Mt|Wm|Jas|Chas|Thos|Geo|Robt)\\.[ \\t]+)?`;
 // A clinician after a title or a label: initials and a name, or surname
 // first ("Okafor, Margaret").
 const CLINICIAN_NAME = `(?:${SURNAME_FIRST}|${INITIALS}${AS_WRITTEN})`;
@@ -1741,6 +1918,16 @@ interface Rule {
   relationLabel?: true;
   /** A name with no person cue (a header line, a care verb): refused for any non-name word. */
   uncued?: true;
+  /** A name after a cue that also starts a title-case heading ("Patient Tolerated Procedure"):
+   * taken only when its first word is a known given name (`isKnownGivenName`). */
+  givenNameFirst?: true;
+  /** After "Pt" and "Patient": a given name that is also a common word is a name only with more of a
+   * name after it and no heading word (`cuedNameOk`). */
+  commonWordSkip?: true;
+  /** "Fiona and Dale": the word after "and" must be a known given name too (and no common word). */
+  andPair?: true;
+  /** Particles between the words of the name ("de la") are not checked as words of the name. */
+  particlesAllowed?: true;
   /** A header line's name: kept only as "SURNAME, Given" (see find()). */
   uncuedHeader?: true;
   /** A Han name: taken only when it reads as a known surname and a given name (`isLikelyHanName`). */
@@ -3207,10 +3394,54 @@ const RULES: Rule[] = [
   {
     kind: "name",
     pattern: new RegExp(
-      `(?<![\\p{L}])(?:(?:Mr|Mrs|Ms|Miss|Mx|Prof|Pr|Mme|Mlle|Sra|Srta|Sr|Don|Doña|Doña|Pani|Pan(?![ \\t]+Am(?:erican)?(?![\\p{L}])))\\.?|M\\.)[ \\t]+(${INITIALS}${CAPITALIZED_NAME})`,
+      `(?<![\\p{L}])(?:(?:Mr|Mrs|Ms|Miss|Mx|Prof|Pr|Rev|Reverend|Mme|Mlle|Sra|Srta|Sr|Don|Doña|Doña|Pani|Pan(?![ \\t]+Am(?:erican)?(?![\\p{L}])))\\.?|M\\.)[ \\t]+(${INITIALS}${ABBREVIATED_FIRST}${CAPITALIZED_NAME})`,
       "gu",
     ),
     group: 1,
+  },
+  // A name after a word that introduces a person in a letter or a note: "Dear Fiona Fakewell,",
+  // "Pt Fiona Fakewell", "Patient Dale McKay was seen", "a 70F named Fiona Fakewell". The same
+  // words start headings ("Patient Tolerated Procedure", "Pt Advised", "Dear Colleague"), so
+  // the first word must be a known given name and no word a clinical, heading or status word.
+  // Three words, then two (the longer wins).
+  // One word too: "Dear Fiona,", "Pt Fiona was seen", when it is a known given name and no
+  // capitalised word follows. Not after "Patient": "Patient Avery was calm." is pinned to stay
+  // (otherLanguages.test.ts, #252 review), since a header's column label starts the same way.
+  // After "Pt", "PT." and "Patient" a given name that is also a common word is a name only with
+  // more of a name after it (a note's "Pt Will return Monday" is not a name); after "Dear",
+  // "named" and "called" it is always a name ("Dear Rose,", "He was named Will.").
+  ...[3, 2, 1].flatMap((words) =>
+    [
+      {
+        cues: words > 1 ? "Pt\\.?|PT\\.?|Patient|PATIENT" : "Pt\\.?|PT\\.?",
+        weak: true,
+      },
+      { cues: "Dear|named|called", weak: false },
+    ].map(({ cues, weak }) => ({
+      kind: "name" as const,
+      pattern: new RegExp(
+        `(?<![\\p{L}])(?:${cues})[ \\t]+(${ABBREVIATED_FIRST}${CUED_NAME_WORD}${words > 1 ? `(?:[ ](?:${PARTICLE}[ ])*${CUED_NAME_WORD}){${words - 1}}` : ""})(?![\\p{L}'’-])${words === 1 ? "(?![ \\t]+\\p{Lu})" : ""}`,
+        "gu",
+      ),
+      group: 1,
+      uncued: true as const,
+      givenNameFirst: true as const,
+      commonWordSkip: weak ? (true as const) : undefined,
+      particlesAllowed: true as const,
+    })),
+  ),
+  // Two people greeted or named together: "Dear Fiona and Dale,", "Pt Fiona and Dale Fakewell" (both
+  // first words known given names).
+  {
+    kind: "name",
+    pattern: new RegExp(
+      `(?<![\\p{L}])(?:Dear|Pt\\.?|PT\\.?|named|called)[ \\t]+(${CUED_NAME_WORD}[ ]and[ ]${CUED_NAME_WORD}(?:[ ]${CUED_NAME_WORD})?)(?![\\p{L}'’-])`,
+      "gu",
+    ),
+    group: 1,
+    uncued: true,
+    givenNameFirst: true,
+    andPair: true,
   },
   {
     kind: "name",
@@ -3734,7 +3965,7 @@ const RULES: Rule[] = [
   ...DATE_FORMS.filter((form) => form.partial === "year").map((form) => ({
     kind: "date" as const,
     pattern: new RegExp(
-      `(?<![\\p{L}])${YEAR_CUE}[ \\t]+(${form.pattern})`,
+      `(?<![\\p{L}])(?<!\\bvit[ \\t]*)${YEAR_CUE}[ \\t]+(${form.pattern})(?![ \\t]*${DOSE_UNIT})`,
       "giu",
     ),
     group: 1,
@@ -4102,7 +4333,29 @@ function ruleFindings(text: string, options: DeidentifyOptions): Finding[] {
         trimmed = kinName(trimmed);
         if (!trimmed) continue;
       }
-      if (rule.uncued && uncuedNotName(trimmed)) continue;
+      if (
+        rule.uncued &&
+        uncuedNotName(
+          rule.particlesAllowed
+            ? trimmed
+                .split(/[ \t]+/u)
+                .filter((word) => !PARTICLES.has(word.toLowerCase()))
+                .join(" ")
+            : trimmed,
+        )
+      )
+        continue;
+      if (rule.givenNameFirst && !cuedNameOk(trimmed, !!rule.commonWordSkip))
+        continue;
+      if (rule.andPair) {
+        const second =
+          trimmed.split(/[ \t]+and[ \t]+/u)[1]?.split(/[ \t]+/u)[0] ?? "";
+        if (
+          !isKnownGivenName(second) ||
+          COMMON_WORD_GIVEN_NAMES.has(second.toLowerCase())
+        )
+          continue;
+      }
       if (rule.surnameGate && !isLikelyHanName(trimmed)) continue;
       if (rule.columnLabel) {
         const words = trimmed
@@ -4427,7 +4680,111 @@ function find(text: string, options: DeidentifyOptions): Finding[] {
           });
       }
     }
+  // A one-word city or town of the census list standing alone in the text ("moved from Barrie to
+  // Timmins"): removed wherever it is, but not inside a clinic's or a person's name (the clinic or
+  // the person is replaced whole: "Mississauga Hospital" stays one [CLINIC n]), not a given name,
+  // a clinical or everyday word, or one of the few that are also an English county or a brand.
+  for (const span of citySpans(text))
+    if (
+      !found.some(
+        (finding) =>
+          finding.kind !== "address" &&
+          finding.kind !== "date" &&
+          finding.start < span.end &&
+          span.start < finding.end,
+      ) &&
+      !followsTitle(text, span.start) &&
+      !isMedicalTerm(text, span.start, span.end)
+    )
+      found.push({ kind: "address", start: span.start, end: span.end });
   return dropMonthNames(text, found);
+}
+
+// One-word municipalities that are also an English county, a common surname or a brand, left to
+// the street, province and bracket rules: "Banff" and "Wawa" as words in a note are not places.
+const CITY_EXCEPTIONS = new Set([
+  "banff",
+  "wawa",
+  "york",
+  "essex",
+  "kent",
+  "durham",
+  "sussex",
+  "dover",
+  "hudson",
+  "lincoln",
+  "clinton",
+  // Towns that are also a common word, a given name or a famous place elsewhere: left alone on
+  // purpose (Ben, 30 Nov 2026), whatever the sentence.
+  "london",
+  "victoria",
+  "regina",
+  "paris",
+  "hope",
+  "athens",
+  "alma",
+]);
+// Well-known communities that are not municipalities of the census list (they were amalgamated
+// into a city) and are one word: read as a city wherever they stand.
+const EXTRA_COMMUNITIES = new Set([
+  "scarborough",
+  "etobicoke",
+  "kanata",
+  "nepean",
+  "orleans",
+  "dartmouth",
+  "surrey",
+  "sudbury",
+  "rexdale",
+  "thornhill",
+  "woodbridge",
+  "unionville",
+  "agincourt",
+  "downsview",
+  "willowdale",
+  "gloucester",
+]);
+// A tool or a scale named for a city is kept as written: "Montreal Cognitive Assessment", "Ottawa
+// Ankle Rules", the Hamilton and Edmonton scales.
+const NAMED_TOOLS =
+  /(?<![\p{L}])(?:Montreal Cognitive Assessment|Ottawa (?:Ankle|Knee|Foot|SAH|COPD|Heart Failure)(?: Rules?| Risk Scales?)?|Hamilton (?:Depression|Anxiety)(?: Rating)?(?: Scales?)?|Hamilton Rating Scales? for (?:Depression|Anxiety)|Edmonton (?:Symptom Assessment|Frail|Obesity Staging|Functional Assessment)(?: System| Scale| Tool)?|Toronto Western Spasmodic Torticollis Rating Scale|New Orleans|Dartmouth College)(?![\p{L}])/giu;
+// A hyphen after a city is part of it only before a word that says where someone is from or
+// based: "Toronto-based", "Ottawa-area". Any other hyphen ("Toronto-Ottawa") is left to its rules.
+const CITY_HYPHEN_SUFFIX =
+  "(?:based|area|born|raised|bound|wide|region|resident|native|centred|centered|trained|educated)";
+/** Where a one-word municipality stands in the matching copy, in title case or capitals, and
+ * "North York" and "East York". */
+function citySpans(text: string): { start: number; end: number }[] {
+  const kept = [...text.matchAll(NAMED_TOOLS)].map((tool) => ({
+    start: tool.index,
+    end: tool.index + tool[0].length,
+  }));
+  const spans: { start: number; end: number }[] = [];
+  for (const match of text.matchAll(
+    /(?<![\p{L}])(?:North|East) York(?![\p{L}\d])/gu,
+  ))
+    spans.push({ start: match.index, end: match.index + match[0].length });
+  for (const match of text.matchAll(
+    new RegExp(
+      `(?<![\\p{L}\\d'’-])\\p{Lu}[\\p{L}]{4,}(?:['’]s)?(?![\\p{L}\\d])(?!-(?!${CITY_HYPHEN_SUFFIX}(?![\\p{L}])))`,
+      "gu",
+    ),
+  )) {
+    const word = match[0].replace(/['’]s$/u, "");
+    const key = word.toLowerCase();
+    if (
+      CITY_EXCEPTIONS.has(key) ||
+      !(EXTRA_COMMUNITIES.has(key) || isSingleWordMunicipality(word)) ||
+      isKnownGivenName(word) ||
+      uncuedNotName(word)
+    )
+      continue;
+    const span = { start: match.index, end: match.index + word.length };
+    if (kept.some((tool) => tool.start <= span.start && span.end <= tool.end))
+      continue;
+    spans.push(span);
+  }
+  return spans;
 }
 
 /**
