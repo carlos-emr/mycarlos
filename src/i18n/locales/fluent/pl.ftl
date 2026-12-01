@@ -3215,6 +3215,28 @@ iphonePush-needsAttention = Nie udało się skonfigurować powiadomień z Twoją
 
 iphonePush-error = Nie udało się zapisać ustawienia. Proszę spróbować ponownie.
 
+androidNotices-title = Powiadomienia, gdy myCarlos jest zamknięty
+
+androidNotices-help = Gdy myCarlos jest zamknięty, a Twój sejf zablokowany, telefon może zapytać Twoje przychodnie, czy czeka nowy dokument. Wtedy pokazuje jedno powiadomienie: „Czeka nowy dokument. Odblokuj myCarlos, aby go zobaczyć.” Powiadomienie nigdy nie wymienia przychodni, osoby ani dokumentu.
+
+androidNotices-timing = Sprawdza mniej więcej co godzinę. Telefon może opóźnić sprawdzenie, aby oszczędzać baterię. Nigdy nie otwiera Twoich dokumentów.
+
+androidNotices-allow = Powiadom mnie, gdy czeka nowy dokument
+
+androidNotices-refused = Nie przyznano telefonowi uprawnienia do powiadomień, więc ta opcja pozostaje wyłączona. Aby zezwolić na powiadomienia, otwórz Ustawienia telefonu, wybierz Aplikacje, potem myCarlos, potem Powiadomienia i włącz je. Następnie włącz tę opcję ponownie.
+
+androidNotices-systemOff = Powiadomienia myCarlos są wyłączone w Ustawieniach telefonu, więc żadne się nie pokaże. Aby na nie zezwolić, otwórz Ustawienia, wybierz Aplikacje, potem myCarlos, potem Powiadomienia.
+
+androidNotices-unavailable = Sprawdzanie w tle nie jest dostępne na tym telefonie, więc ta opcja pozostaje wyłączona.
+
+androidNotices-error = Nie udało się zmienić tego ustawienia. Pozostaje bez zmian.
+
+androidNotices-checkNow = Sprawdź teraz (tylko wersje testowe)
+
+androidNotices-checkAsked = Rozpoczęto sprawdzanie. Powiadomienie pojawi się tylko wtedy, gdy czeka dokument.
+
+androidNotices-checkFailed = Nie udało się rozpocząć sprawdzania.
+
 native-backupExclusionFailed = Ten telefon nie zdołał wyłączyć skarbca z kopii zapasowych urządzenia. Spróbuj ponownie.
 
 interface-AddVideo-add = Dodaj film

@@ -3119,6 +3119,28 @@ iphonePush-needsAttention = Les avis n’ont pas pu être mis en place auprès d
 
 iphonePush-error = Le paramètre n’a pas pu être enregistré. Réessayez.
 
+androidNotices-title = Avis lorsque myCarlos est fermé
+
+androidNotices-help = Lorsque myCarlos est fermé et que votre coffre est verrouillé, votre téléphone peut demander à vos cliniques si un nouveau document est en attente. Il affiche alors un seul avis : « Un nouveau document est en attente. Déverrouillez myCarlos pour le voir. » L’avis ne nomme jamais une clinique, une personne ou un document.
+
+androidNotices-timing = Vérifie environ toutes les heures. Votre téléphone peut retarder la vérification pour économiser la batterie. Elle n’ouvre jamais vos dossiers.
+
+androidNotices-allow = M’avertir lorsqu’un nouveau document est en attente
+
+androidNotices-refused = L’autorisation d’afficher des avis n’a pas été accordée au téléphone, donc cette option reste désactivée. Pour autoriser les avis, ouvrez les Paramètres de votre téléphone, choisissez Applications, puis myCarlos, puis Notifications, et activez-les. Activez ensuite cette option de nouveau.
+
+androidNotices-systemOff = Les avis de myCarlos sont désactivés dans les Paramètres de votre téléphone, donc aucun ne s’affichera. Pour les autoriser, ouvrez les Paramètres, choisissez Applications, puis myCarlos, puis Notifications.
+
+androidNotices-unavailable = La vérification en arrière-plan n’est pas disponible sur ce téléphone, donc cette option reste désactivée.
+
+androidNotices-error = Ce paramètre n’a pas pu être modifié. Il reste tel qu’il était.
+
+androidNotices-checkNow = Vérifier maintenant (versions de test seulement)
+
+androidNotices-checkAsked = Une vérification a été lancée. Un avis ne s’affiche que si un document est en attente.
+
+androidNotices-checkFailed = La vérification n’a pas pu être lancée.
+
 native-backupExclusionFailed = Ce téléphone n’a pas pu garder le coffre-fort hors des sauvegardes de l’appareil. Veuillez réessayer.
 
 interface-AddVideo-add = Ajouter une vidéo

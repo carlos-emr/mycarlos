@@ -1494,6 +1494,17 @@ export const MESSAGE_KEYS = [
   "iphonePush.timedOut",
   "iphonePush.needsAttention",
   "iphonePush.error",
+  "androidNotices.title",
+  "androidNotices.help",
+  "androidNotices.timing",
+  "androidNotices.allow",
+  "androidNotices.refused",
+  "androidNotices.systemOff",
+  "androidNotices.unavailable",
+  "androidNotices.error",
+  "androidNotices.checkNow",
+  "androidNotices.checkAsked",
+  "androidNotices.checkFailed",
   "notification.android.newDocument",
 ] as const;
 
@@ -3281,6 +3292,17 @@ const FLUENT_IDS_BY_KEY = {
   "iphonePush.timedOut": "iphonePush-timedOut",
   "iphonePush.needsAttention": "iphonePush-needsAttention",
   "iphonePush.error": "iphonePush-error",
+  "androidNotices.title": "androidNotices-title",
+  "androidNotices.help": "androidNotices-help",
+  "androidNotices.timing": "androidNotices-timing",
+  "androidNotices.allow": "androidNotices-allow",
+  "androidNotices.refused": "androidNotices-refused",
+  "androidNotices.systemOff": "androidNotices-systemOff",
+  "androidNotices.unavailable": "androidNotices-unavailable",
+  "androidNotices.error": "androidNotices-error",
+  "androidNotices.checkNow": "androidNotices-checkNow",
+  "androidNotices.checkAsked": "androidNotices-checkAsked",
+  "androidNotices.checkFailed": "androidNotices-checkFailed",
   "notification.android.newDocument": "notification-android-newDocument",
 } as const satisfies Record<MessageKey, string>;
 export const fluentId = (key: MessageKey) => FLUENT_IDS_BY_KEY[key];
@@ -4918,6 +4940,17 @@ export interface MessageArgsByKey {
   "iphonePush.timedOut": undefined;
   "iphonePush.needsAttention": undefined;
   "iphonePush.error": undefined;
+  "androidNotices.title": undefined;
+  "androidNotices.help": undefined;
+  "androidNotices.timing": undefined;
+  "androidNotices.allow": undefined;
+  "androidNotices.refused": undefined;
+  "androidNotices.systemOff": undefined;
+  "androidNotices.unavailable": undefined;
+  "androidNotices.error": undefined;
+  "androidNotices.checkNow": undefined;
+  "androidNotices.checkAsked": undefined;
+  "androidNotices.checkFailed": undefined;
   "notification.android.newDocument": undefined;
 }
 

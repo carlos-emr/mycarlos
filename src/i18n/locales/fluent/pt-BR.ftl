@@ -3119,6 +3119,28 @@ iphonePush-needsAttention = Não foi possível configurar os avisos com a sua cl
 
 iphonePush-error = Não foi possível salvar o ajuste. Tente novamente.
 
+androidNotices-title = Avisos quando o myCarlos está fechado
+
+androidNotices-help = Quando o myCarlos está fechado e o seu cofre está bloqueado, o seu telefone pode perguntar às suas clínicas se há um novo documento esperando. Ele então mostra um único aviso: “Há um novo documento esperando. Desbloqueie o myCarlos para vê-lo.” O aviso nunca cita uma clínica, uma pessoa ou um documento.
+
+androidNotices-timing = Verifica cerca de uma vez por hora. O seu telefone pode atrasar a verificação para economizar bateria. Ela nunca abre os seus registros.
+
+androidNotices-allow = Avisar-me quando houver um novo documento esperando
+
+androidNotices-refused = A permissão de avisos não foi dada ao telefone, então esta opção continua desligada. Para permitir os avisos, abra os Ajustes do telefone, escolha Apps, depois myCarlos, depois Notificações, e ative-as. Depois ative esta opção de novo.
+
+androidNotices-systemOff = Os avisos do myCarlos estão desligados nos Ajustes do seu telefone, então nenhum aparecerá. Para permiti-los, abra os Ajustes, escolha Apps, depois myCarlos, depois Notificações.
+
+androidNotices-unavailable = A verificação em segundo plano não está disponível neste telefone, então esta opção continua desligada.
+
+androidNotices-error = Não foi possível alterar este ajuste. Ele continua como estava.
+
+androidNotices-checkNow = Verificar agora (apenas versões de teste)
+
+androidNotices-checkAsked = Uma verificação foi iniciada. Um aviso só aparece se houver um documento esperando.
+
+androidNotices-checkFailed = Não foi possível iniciar a verificação.
+
 native-backupExclusionFailed = Este telefone não conseguiu manter o cofre fora dos backups do dispositivo. Tente novamente.
 
 interface-AddVideo-add = Adicionar um vídeo

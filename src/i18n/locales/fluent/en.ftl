@@ -3083,6 +3083,28 @@ iphonePush-needsAttention = Notices could not be set up with your clinic. Turn t
 
 iphonePush-error = The setting could not be saved. Try again.
 
+androidNotices-title = Notices when myCarlos is closed
+
+androidNotices-help = When myCarlos is closed and your vault is locked, your phone can ask your clinics whether a new document is waiting. It then shows one notice: “A new document is waiting. Unlock myCarlos to see it.” The notice never names a clinic, a person or a document.
+
+androidNotices-timing = Checks about every hour. Your phone may delay it to save battery. It never opens your records.
+
+androidNotices-allow = Tell me when a new document is waiting
+
+androidNotices-refused = The phone’s permission for notices was not given, so this stays off. To allow notices, open your phone’s Settings, choose Apps, then myCarlos, then Notifications, and turn them on. Then turn this on again.
+
+androidNotices-systemOff = Notices are turned off for myCarlos in your phone’s Settings, so none will show. To allow them, open Settings, choose Apps, then myCarlos, then Notifications.
+
+androidNotices-unavailable = Checking in the background is not available on this phone, so this stays off.
+
+androidNotices-error = This setting could not be changed. It stays as it was.
+
+androidNotices-checkNow = Check now (test builds only)
+
+androidNotices-checkAsked = A check was started. A notice shows only if a document is waiting.
+
+androidNotices-checkFailed = The check could not be started.
+
 native-backupExclusionFailed = This phone could not keep the vault out of device backups. Try again.
 
 interface-AddVideo-add = Add a video
