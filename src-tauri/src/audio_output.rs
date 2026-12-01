@@ -14,7 +14,7 @@
 //! the clip, the conversion to a device's rate and channels, the list, the stop switch) is here as
 //! plain code with a fake backend in the tests; only `cpal_backend` talks to CoreAudio, on macOS.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
@@ -27,6 +27,8 @@ pub const MIN_SAMPLE_RATE: u32 = 8_000;
 pub const MAX_SAMPLE_RATE: u32 = 192_000;
 /// The most outputs listed.
 const MAX_OUTPUTS: usize = 32;
+/// The most channels of a device the clip is spread over (the clip has one or two).
+pub const MAX_DEVICE_CHANNELS: u16 = 8;
 /// The longest name or id kept, in characters.
 const MAX_TEXT: usize = 200;
 
@@ -82,16 +84,61 @@ pub struct Clip {
 pub trait OutputBackend {
     fn outputs(&self) -> Vec<AudioOutput>;
     /// Plays `clip` once on the output named `output_id`, returning when it ended, was stopped
-    /// (`stop` became true) or failed.
-    fn play(&self, output_id: &str, clip: &Clip, stop: &AtomicBool) -> Result<(), PlayError>;
+    /// (`stop.requested()` became true) or failed.
+    fn play(&self, output_id: &str, clip: &Clip, stop: &StopSignal) -> Result<(), PlayError>;
 }
 
-/// The switch `audio_stop_clip` sets and a playing clip watches.
-static STOP: AtomicBool = AtomicBool::new(false);
+/// Which clip is the current one. Every clip that starts, and every stop, moves the generation on;
+/// a playing clip holds the generation it started with and ends when the current one is another.
+/// A counter, not a flag: a flag set and cleared by the next clip can be missed by the clip it was
+/// meant to end (it polls), whereas a generation that moved on never moves back.
+pub struct Player {
+    generation: AtomicU64,
+}
+
+impl Player {
+    pub const fn new() -> Self {
+        Self {
+            generation: AtomicU64::new(0),
+        }
+    }
+
+    /// Starts a clip: any clip playing now is no longer the current one, and ends.
+    fn begin(&self) -> StopSignal<'_> {
+        let mine = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        StopSignal { player: self, mine }
+    }
+
+    /// Ends the clip playing now, if any. Nothing is left set for the next clip.
+    pub fn stop(&self) {
+        self.generation.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+impl Default for Player {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// What a playing clip watches: true once another clip started or a stop was asked for.
+pub struct StopSignal<'a> {
+    player: &'a Player,
+    mine: u64,
+}
+
+impl StopSignal<'_> {
+    pub fn requested(&self) -> bool {
+        self.player.generation.load(Ordering::SeqCst) != self.mine
+    }
+}
+
+/// The app's one player: one clip at a time.
+static PLAYER: Player = Player::new();
 
 /// Ends a clip that is playing now, if any. Safe to call when nothing plays.
 pub fn stop_clip() {
-    STOP.store(true, Ordering::SeqCst);
+    PLAYER.stop();
 }
 
 /// The outputs, cleaned: no empty id or name, no repeat of an id, a bounded number of bounded names.
@@ -160,10 +207,15 @@ pub fn decode_clip(request: &PlayClipRequest) -> Result<Clip, ClipError> {
 
 /// The clip as a device wants it: at the device's rate (linear interpolation, enough for a voice
 /// test) and with its channels (mono is copied to every channel, stereo goes to the first two, any
-/// other channels are silent; stereo to one channel is the average).
+/// other channels are silent; stereo to one channel is the average). A device with more than
+/// [`MAX_DEVICE_CHANNELS`] channels (or none) is refused with an empty result: 10 s at 192 kHz in
+/// 32 channels would be some 250 MB of samples for a voice check that needs two.
 pub fn convert_for_device(clip: &Clip, rate: u32, channels: u16) -> Vec<f32> {
     let in_channels = usize::from(clip.channels);
-    let out_channels = usize::from(channels.max(1));
+    if channels == 0 || channels > MAX_DEVICE_CHANNELS {
+        return Vec::new();
+    }
+    let out_channels = usize::from(channels);
     let in_frames = clip.samples.len() / in_channels.max(1);
     if in_frames == 0 || rate == 0 {
         return Vec::new();
@@ -201,13 +253,21 @@ pub fn play_clip(
     backend: &dyn OutputBackend,
     request: &PlayClipRequest,
 ) -> Result<(), PlayClipError> {
+    play_clip_on(&PLAYER, backend, request)
+}
+
+/// [`play_clip`] on a given player (a test uses its own, so parallel tests do not end each other's
+/// clips).
+pub fn play_clip_on(
+    player: &Player,
+    backend: &dyn OutputBackend,
+    request: &PlayClipRequest,
+) -> Result<(), PlayClipError> {
     let clip = decode_clip(request).map_err(PlayClipError::Refused)?;
-    // A clip that is already playing ends: this one replaces it. The switch is cleared for this one.
-    STOP.store(true, Ordering::SeqCst);
-    std::thread::yield_now();
-    STOP.store(false, Ordering::SeqCst);
+    // This clip becomes the current one, which ends any clip still playing.
+    let signal = player.begin();
     backend
-        .play(&request.output_id, &clip, &STOP)
+        .play(&request.output_id, &clip, &signal)
         .map_err(PlayClipError::Failed)
 }
 
@@ -229,7 +289,7 @@ impl OutputBackend for PlatformOutputs {
     fn outputs(&self) -> Vec<AudioOutput> {
         Vec::new()
     }
-    fn play(&self, _: &str, _: &Clip, _: &AtomicBool) -> Result<(), PlayError> {
+    fn play(&self, _: &str, _: &Clip, _: &StopSignal) -> Result<(), PlayError> {
         Err(PlayError::NoSuchOutput)
     }
 }
@@ -245,7 +305,7 @@ mod cpal_backend {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use cpal::{Device, FromSample, SampleFormat, SizedSample, StreamConfig};
 
-    use super::{convert_for_device, AudioOutput, Clip, OutputBackend, PlayError};
+    use super::{convert_for_device, AudioOutput, Clip, OutputBackend, PlayError, StopSignal};
 
     pub struct CpalOutputs;
 
@@ -264,7 +324,7 @@ mod cpal_backend {
                 .collect()
         }
 
-        fn play(&self, output_id: &str, clip: &Clip, stop: &AtomicBool) -> Result<(), PlayError> {
+        fn play(&self, output_id: &str, clip: &Clip, stop: &StopSignal) -> Result<(), PlayError> {
             let host = cpal::default_host();
             let id: cpal::DeviceId = output_id.parse().map_err(|_| PlayError::NoSuchOutput)?;
             let device = host.device_by_id(&id).ok_or(PlayError::NoSuchOutput)?;
@@ -293,7 +353,7 @@ mod cpal_backend {
         device: &Device,
         config: StreamConfig,
         samples: Vec<f32>,
-        stop: &AtomicBool,
+        stop: &StopSignal,
     ) -> Result<(), PlayError>
     where
         T: SizedSample + FromSample<f32> + Send + 'static,
@@ -330,14 +390,11 @@ mod cpal_backend {
             .map_err(|_| PlayError::Device)?;
         stream.play().map_err(|_| PlayError::Device)?;
         let started = Instant::now();
-        while !finished.load(Ordering::SeqCst)
-            && !stop.load(Ordering::SeqCst)
-            && started.elapsed() < limit
-        {
+        while !finished.load(Ordering::SeqCst) && !stop.requested() && started.elapsed() < limit {
             std::thread::sleep(Duration::from_millis(20));
         }
         // The last samples are still in the device's buffer.
-        if finished.load(Ordering::SeqCst) && !stop.load(Ordering::SeqCst) {
+        if finished.load(Ordering::SeqCst) && !stop.requested() {
             std::thread::sleep(Duration::from_millis(150));
         }
         drop(stream);
@@ -377,7 +434,7 @@ mod tests {
         fn outputs(&self) -> Vec<AudioOutput> {
             self.outputs.clone()
         }
-        fn play(&self, output_id: &str, clip: &Clip, _: &AtomicBool) -> Result<(), PlayError> {
+        fn play(&self, output_id: &str, clip: &Clip, _: &StopSignal) -> Result<(), PlayError> {
             if let Some(error) = self.fail {
                 return Err(error);
             }
@@ -632,6 +689,94 @@ mod tests {
         let fake = Fake::new(&[("FAKE:speakers", "FAKE Speakers")]);
         play_clip(&fake, &request(&[1, 2, 3])).unwrap();
         assert_eq!(fake.played.lock().unwrap().len(), 1);
+    }
+
+    /// A backend whose clip plays until it is told to stop, and says that it was.
+    struct Blocking {
+        started: std::sync::atomic::AtomicBool,
+        ended_by_stop: std::sync::atomic::AtomicBool,
+    }
+
+    impl OutputBackend for Blocking {
+        fn outputs(&self) -> Vec<AudioOutput> {
+            Vec::new()
+        }
+        fn play(&self, _: &str, _: &Clip, stop: &StopSignal) -> Result<(), PlayError> {
+            self.started.store(true, Ordering::SeqCst);
+            while !stop.requested() {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            self.ended_by_stop.store(true, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    fn blocking() -> Blocking {
+        Blocking {
+            started: std::sync::atomic::AtomicBool::new(false),
+            ended_by_stop: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
+
+    fn wait_until(what: &std::sync::atomic::AtomicBool) {
+        let begun = std::time::Instant::now();
+        while !what.load(Ordering::SeqCst) {
+            assert!(
+                begun.elapsed() < std::time::Duration::from_secs(5),
+                "timed out"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    #[test]
+    fn given_a_clip_playing_when_another_is_played_then_the_first_ends_and_the_second_plays() {
+        let player = Player::new();
+        let first = blocking();
+        let second = Fake::new(&[("FAKE:speakers", "FAKE Speakers")]);
+        std::thread::scope(|scope| {
+            let playing = scope.spawn(|| play_clip_on(&player, &first, &request(&[1, 2, 3])));
+            wait_until(&first.started);
+            play_clip_on(&player, &second, &request(&[4, 5, 6])).unwrap();
+            assert_eq!(playing.join().unwrap(), Ok(()));
+        });
+        assert!(first.ended_by_stop.load(Ordering::SeqCst));
+        assert_eq!(second.played.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn given_a_clip_playing_when_stopped_then_it_ends_and_the_next_clip_is_not_stopped() {
+        let player = Player::new();
+        let first = blocking();
+        std::thread::scope(|scope| {
+            let playing = scope.spawn(|| play_clip_on(&player, &first, &request(&[1, 2, 3])));
+            wait_until(&first.started);
+            player.stop();
+            assert_eq!(playing.join().unwrap(), Ok(()));
+        });
+        assert!(first.ended_by_stop.load(Ordering::SeqCst));
+        // A stop leaves nothing set: the next clip starts and is not ended at once.
+        let next = Fake::new(&[("FAKE:speakers", "FAKE Speakers")]);
+        let signal_check = player.begin();
+        assert!(!signal_check.requested());
+        play_clip_on(&player, &next, &request(&[1, 2])).unwrap();
+        assert_eq!(next.played.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn given_a_device_with_too_many_channels_when_converted_then_nothing_is_made() {
+        let clip = Clip {
+            sample_rate: 48_000,
+            channels: 1,
+            samples: vec![0.5; 4800],
+        };
+        assert!(convert_for_device(&clip, 192_000, MAX_DEVICE_CHANNELS + 1).is_empty());
+        assert!(convert_for_device(&clip, 192_000, 32).is_empty());
+        assert!(convert_for_device(&clip, 192_000, 0).is_empty());
+        assert_eq!(
+            convert_for_device(&clip, 48_000, MAX_DEVICE_CHANNELS).len(),
+            4800 * usize::from(MAX_DEVICE_CHANNELS)
+        );
     }
 
     #[cfg(not(target_os = "macos"))]
