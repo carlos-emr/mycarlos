@@ -13,6 +13,7 @@ FIRST_PARTY = {
     "tauri-plugin-android-pdf": "src-tauri/android-pdf/Cargo.toml",
     "tauri-plugin-android-trust": "src-tauri/android-trust/Cargo.toml",
     "tauri-plugin-ios-push": "src-tauri/ios-push/Cargo.toml",
+    "tauri-plugin-ios-audio-route": "src-tauri/ios-audio-route/Cargo.toml",
 }
 
 

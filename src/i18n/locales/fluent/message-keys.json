@@ -1180,6 +1180,7 @@
   "interface.RecordDialog.microphoneTestFailed",
   "interface.RecordDialog.microphoneTestLowRate",
   "interface.RecordDialog.microphoneTestHeadphones",
+  "interface.RecordDialog.chooseSoundRoute",
   "interface.RecordDialog.standard",
   "interface.RecordDialog.high",
   "interface.RecordDialog.aboutStandardPerHour",

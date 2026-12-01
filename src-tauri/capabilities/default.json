@@ -46,6 +46,8 @@
     "allow-vault-set-automatic-document-checks",
     "allow-vault-iphone-push-status",
     "allow-vault-iphone-push-set",
+    "allow-iphone-route-picker-probe",
+    "allow-iphone-route-picker-show",
     "allow-vault-request-device-approval",
     "allow-vault-restart-device-approval",
     "allow-vault-refresh-device-approval",

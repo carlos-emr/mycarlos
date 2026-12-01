@@ -33,6 +33,7 @@ import {
   type DeviceLists,
 } from "./mediaDevices";
 import { DevicePick } from "./DevicePick";
+import { RoutePickerButton } from "./RoutePickerButton";
 import {
   startMicrophoneTest,
   type MicrophoneTest,
@@ -1215,6 +1216,10 @@ export function RecordDialog({
                     // shows the device in use again.
                     disabled={stage !== "ready"}
                     onChange={(kind, id) => void switchDevice(kind, id)}
+                  />
+                  {/* iPhone only (nothing elsewhere): Apple's sheet for where the sound plays. */}
+                  <RoutePickerButton
+                    disabled={stage !== "ready" || micTest !== null}
                   />
                   {stage === "ready" &&
                     typeof MediaRecorder !== "undefined" && (

@@ -2578,6 +2578,7 @@ interface-RecordDialog-microphoneTestPlaying = Reproduzindo…
 interface-RecordDialog-microphoneTestFailed = O teste do microfone não funcionou neste dispositivo.
 interface-RecordDialog-microphoneTestLowRate = Este microfone grava a { $khz } kHz, o que soa abafado (um fone no modo de chamada faz isso). Uma gravação soará igual.
 interface-RecordDialog-microphoneTestHeadphones = Teste com fones de ouvido ou abaixe o volume: o alto-falante pode voltar para o microfone. O teste fica só na memória e é descartado ao terminar.
+interface-RecordDialog-chooseSoundRoute = Escolher onde o som toca
 interface-RecordDialog-standard = Padrão (720p)
 interface-RecordDialog-high = Alta (1080p)
 interface-RecordDialog-aboutStandardPerHour = Cerca de 1,1 GB por hora

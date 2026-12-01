@@ -527,6 +527,7 @@ pub enum MessageId {
     InterfaceRecordDialogAboutStandardPerHour,
     InterfaceRecordDialogCamera,
     InterfaceRecordDialogCameraAndMicrophone,
+    InterfaceRecordDialogChooseSoundRoute,
     InterfaceRecordDialogDeviceFellBack,
     InterfaceRecordDialogDeviceNotSwitched,
     InterfaceRecordDialogHigh,
@@ -1979,6 +1980,7 @@ impl MessageId {
         Self::InterfaceRecordDialogAboutStandardPerHour,
         Self::InterfaceRecordDialogCamera,
         Self::InterfaceRecordDialogCameraAndMicrophone,
+        Self::InterfaceRecordDialogChooseSoundRoute,
         Self::InterfaceRecordDialogDeviceFellBack,
         Self::InterfaceRecordDialogDeviceNotSwitched,
         Self::InterfaceRecordDialogHigh,
@@ -3594,6 +3596,9 @@ impl MessageId {
             Self::InterfaceRecordDialogCamera => "interface-RecordDialog-camera",
             Self::InterfaceRecordDialogCameraAndMicrophone => {
                 "interface-RecordDialog-cameraAndMicrophone"
+            }
+            Self::InterfaceRecordDialogChooseSoundRoute => {
+                "interface-RecordDialog-chooseSoundRoute"
             }
             Self::InterfaceRecordDialogDeviceFellBack => "interface-RecordDialog-deviceFellBack",
             Self::InterfaceRecordDialogDeviceNotSwitched => {
@@ -6422,6 +6427,9 @@ impl MessageId {
             }
             "interface.RecordDialog.microphoneTestHeadphones" => {
                 Some(Self::InterfaceRecordDialogMicrophoneTestHeadphones)
+            }
+            "interface.RecordDialog.chooseSoundRoute" => {
+                Some(Self::InterfaceRecordDialogChooseSoundRoute)
             }
             "interface.RecordDialog.standard" => Some(Self::InterfaceRecordDialogStandard),
             "interface.RecordDialog.high" => Some(Self::InterfaceRecordDialogHigh),
