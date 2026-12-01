@@ -103,6 +103,7 @@ mod notice_key;
 #[cfg(windows)]
 mod notice_store_windows;
 mod page_boxes;
+mod pdf_text_hyphens;
 mod pdf_unlock;
 mod pdf_view;
 mod photo;
@@ -7195,7 +7196,10 @@ async fn vault_document_text(
                     text.truncated = true;
                 }
             }
-            let page_text = page.readable_text;
+            // The AI reads the page with its line-end word breaks joined ("pneu-" / "monia"): the
+            // quote it writes must be found in this text, and a split word is in no quote. One page at
+            // a time, never across a page break; the reader's own page text is not changed.
+            let page_text = pdf_text_hyphens::join_line_end_hyphens(&page.readable_text);
             // Whole pages only: a page past the cap is left out, and said so.
             let separator = if text.pages.is_empty() { 0 } else { 2 };
             if text.joined.len() + separator + page_text.len() > MAX_TEXT_BYTES {
