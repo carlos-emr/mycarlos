@@ -667,6 +667,15 @@
       },
       "raw": false
     },
+    "vault_portal_parse_link_qr": {
+      "arguments": {
+        "payload": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "raw": false
+    },
     "vault_portal_remove_link": {
       "arguments": {
         "linkId": {
@@ -914,6 +923,15 @@
     "vault_save_photo": {
       "arguments": {},
       "raw": true
+    },
+    "vault_scan_link_qr": {
+      "arguments": {
+        "labels": {
+          "optional": false,
+          "struct": "ScanLabelsRequest"
+        }
+      },
+      "raw": false
     },
     "vault_send_test_notice": {
       "arguments": {},
@@ -2012,6 +2030,25 @@
         "sources": {
           "optional": true,
           "struct": "SourceSpan"
+        }
+      },
+      "open": false
+    },
+    "ScanLabelsRequest": {
+      "ambiguous": false,
+      "denyUnknown": true,
+      "fields": {
+        "cancel": {
+          "optional": false,
+          "struct": null
+        },
+        "hint": {
+          "optional": false,
+          "struct": null
+        },
+        "title": {
+          "optional": false,
+          "struct": null
         }
       },
       "open": false

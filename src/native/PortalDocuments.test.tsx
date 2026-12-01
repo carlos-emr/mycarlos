@@ -53,6 +53,7 @@ const snapshot: VaultSnapshot = {
 };
 function fixture(
   overrides: Partial<Parameters<typeof PortalDocuments>[0]> = {},
+  bridgeExtra: Record<string, unknown> = {},
 ) {
   const bridge = {
     platform: vi.fn().mockResolvedValue("windows"),
@@ -69,6 +70,7 @@ function fixture(
     restartDeviceApproval: vi.fn().mockResolvedValue(undefined),
     submitApprovalCode: vi.fn().mockResolvedValue(undefined),
     removePortalLink: vi.fn().mockResolvedValue(undefined),
+    ...bridgeExtra,
   } as unknown as VaultBridge;
   const refresh = vi.fn().mockResolvedValue(snapshot);
   const failures: unknown[] = [];
@@ -3299,5 +3301,212 @@ describe("Remove this link (#160)", () => {
     await waitFor(() =>
       expect(document.activeElement?.id).toBe("portal-link-title-second-link"),
     );
+  });
+});
+
+describe("scanning the portal's link QR (#639)", () => {
+  const scanned = {
+    portalUrl: "https://portal.example.test/patient",
+    code: "FAKE0001-FAKE7-Q2M4K",
+  };
+  /** A phone with a stubbed scanner and a stubbed native reader: nothing opens a camera. */
+  function phone(
+    platform: string,
+    scan: unknown = { status: "text", text: "FAKE-PAYLOAD" },
+    parse: unknown = scanned,
+  ) {
+    const scanLinkQr = vi.fn().mockResolvedValue(scan);
+    const parseLinkQr =
+      parse instanceof Error
+        ? vi.fn().mockRejectedValue(parse)
+        : vi.fn().mockResolvedValue(parse);
+    const made = fixture(
+      { snapshot: unlinkedSnapshot },
+      {
+        platform: vi.fn().mockResolvedValue(platform),
+        scanLinkQr,
+        parseLinkQr,
+      },
+    );
+    return { ...made, scanLinkQr, parseLinkQr };
+  }
+  const scanButton = () =>
+    screen.getByRole("button", { name: "Scan the QR code" });
+
+  it.each(["android", "ios"])(
+    "fills the address and the code on %s, opens the camera only on the tap and sends nothing until Connect",
+    async (platform) => {
+      const { bridge, scanLinkQr, parseLinkQr } = phone(platform);
+      const user = userEvent.setup();
+      const button = await screen.findByRole("button", {
+        name: "Scan the QR code",
+      });
+      // The camera is not opened by showing the form, only by the tap.
+      expect(scanLinkQr).not.toHaveBeenCalled();
+      expect(
+        screen.getByText(/The camera opens only when you tap this/),
+      ).toBeInTheDocument();
+      await user.click(button);
+      await waitFor(() =>
+        expect(screen.getByLabelText("Portal HTTPS address")).toHaveValue(
+          scanned.portalUrl,
+        ),
+      );
+      expect(screen.getByLabelText("Linking code")).toHaveValue(scanned.code);
+      // The scanned text went to native to be read, once, and nothing else was called.
+      expect(scanLinkQr).toHaveBeenCalledTimes(1);
+      expect(parseLinkQr).toHaveBeenCalledWith("FAKE-PAYLOAD");
+      expect(bridge.connectPortal).not.toHaveBeenCalled();
+      expect(bridge.linkPortal).not.toHaveBeenCalled();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "The address and code were filled in from the QR code.",
+      );
+      // The patient still chooses the name and taps Connect.
+      await user.click(
+        screen.getByRole("button", { name: "Connect and request approval" }),
+      );
+      await waitFor(() =>
+        expect(bridge.connectPortal).toHaveBeenCalledWith({
+          portalBase: scanned.portalUrl,
+          code: scanned.code,
+          deviceName: expect.stringContaining("myCarlos on"),
+          profileId: null,
+        }),
+      );
+      expect(bridge.connectPortal).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(["windows", "macos", "linux"])(
+    "shows no scan button on %s, where the address and code are typed",
+    async (platform) => {
+      phone(platform);
+      await screen.findByLabelText("Name for this device");
+      expect(
+        screen.queryByRole("button", { name: "Scan the QR code" }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("shows no scan button when the build has no scanner", async () => {
+    fixture(
+      { snapshot: unlinkedSnapshot },
+      { platform: vi.fn().mockResolvedValue("android") },
+    );
+    await screen.findByLabelText("Name for this device");
+    expect(
+      screen.queryByRole("button", { name: "Scan the QR code" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps typed entry working when the camera permission is refused", async () => {
+    const { bridge, parseLinkQr } = phone("android", { status: "denied" });
+    const user = userEvent.setup();
+    await user.type(
+      await screen.findByLabelText("Portal HTTPS address"),
+      "https://portal.example.test/typed",
+    );
+    await user.click(scanButton());
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "The camera is off for myCarlos.",
+      ),
+    );
+    // What was typed stays, nothing was read, and the form still works by hand.
+    expect(screen.getByLabelText("Portal HTTPS address")).toHaveValue(
+      "https://portal.example.test/typed",
+    );
+    expect(parseLinkQr).not.toHaveBeenCalled();
+    await user.type(
+      screen.getByLabelText("Linking code"),
+      "01234567-89ABCDEFGH",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Connect and request approval" }),
+    );
+    await waitFor(() =>
+      expect(bridge.connectPortal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          portalBase: "https://portal.example.test/typed",
+          code: "01234567-89ABCDEFGH",
+        }),
+      ),
+    );
+  });
+
+  it("changes nothing when the camera is closed without a scan", async () => {
+    const { bridge, parseLinkQr } = phone("ios", { status: "cancelled" });
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Scan the QR code" }),
+    );
+    await waitFor(() => expect(scanButton()).toBeEnabled());
+    expect(screen.getByLabelText("Portal HTTPS address")).toHaveValue("");
+    expect(screen.getByLabelText("Linking code")).toHaveValue("");
+    expect(parseLinkQr).not.toHaveBeenCalled();
+    expect(bridge.connectPortal).not.toHaveBeenCalled();
+  });
+
+  it("says one plain thing for a QR code that is not the portal's, and fills nothing", async () => {
+    const refusal = Object.assign(new Error("refused"), {
+      code: "portal_link_qr",
+      messageKey: "portal.errorQr",
+    });
+    const { bridge } = phone("android", undefined, refusal);
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Scan the QR code" }),
+    );
+    await waitFor(() => expect(scanButton()).toBeEnabled());
+    expect(screen.getByLabelText("Portal HTTPS address")).toHaveValue("");
+    expect(screen.getByLabelText("Linking code")).toHaveValue("");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "That is not a myCarlos link code.",
+    );
+    expect(bridge.connectPortal).not.toHaveBeenCalled();
+    expect(bridge.linkPortal).not.toHaveBeenCalled();
+  });
+
+  it("turns the button off while a scan is open, so a second tap cannot open a second camera", async () => {
+    let finish!: (value: unknown) => void;
+    const pending = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const scanLinkQr = vi.fn().mockReturnValue(pending);
+    fixture(
+      { snapshot: unlinkedSnapshot },
+      {
+        platform: vi.fn().mockResolvedValue("android"),
+        scanLinkQr,
+        parseLinkQr: vi.fn().mockResolvedValue(scanned),
+      },
+    );
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Scan the QR code" }),
+    );
+    expect(scanButton()).toBeDisabled();
+    await user.click(scanButton());
+    expect(scanLinkQr).toHaveBeenCalledTimes(1);
+    finish({ status: "cancelled" });
+    await waitFor(() => expect(scanButton()).toBeEnabled());
+  });
+
+  it("has the scan wording in every language", () => {
+    for (const locale of LOCALES) {
+      for (const key of [
+        "portal.scan",
+        "portal.scanHelp",
+        "portal.scanFilled",
+        "portal.scanDenied",
+        "portal.errorQr",
+      ] as const) {
+        const text = translate(locale, key);
+        expect(text.trim(), `${locale} ${key}`).not.toBe("");
+      }
+      expect(translate(locale, "portal.scan")).not.toBe(
+        translate(locale === "en" ? "es" : "en", "portal.scan"),
+      );
+    }
   });
 });

@@ -1092,6 +1092,20 @@ other; guest networks usually do), a debug Android build, and a test portal that
 7. **Link.** Open the debug app → **Security** → **Connected clinics**, enter `https://192.168.1.20:8493` and the link
    code, choose **Connect and request approval**. Linked, with the approval pending (there is no CARLOS to approve),
    is the intended end. Do not install the root on the phone: a debug build already trusts it.
+8. **Scan the QR code instead of typing (#639; a phone or tablet, a build that has the scanner).** The portal's
+   **Link myCarlos** page shows a QR code, labelled "Scan in myCarlos", beside the code (it is drawn only when the
+   portal knows its public address: `PATIENT_PORTAL_PUBLIC_BASE_URL=https://192.168.1.20:8493`, as in step 4). In the app
+   choose **Scan the QR code** (Security → Connected clinics), allow the camera when the phone asks, and point it at
+   the QR on the computer's screen. The **address and the link code fill in**; **nothing is sent yet**. Choose a device
+   name and **Connect and request approval**, as in step 7. Check each of these:
+   - the camera opens only after the tap, never when the page opens;
+   - **refuse the camera permission** (or turn it off for the app in the phone's settings): the app says the camera is
+     off, and the address and code can still be typed, and Connect works;
+   - **scan something that is not the portal's QR** (a web page's QR, a shop's barcode): one plain sentence, "That is
+     not a myCarlos link code", and no field changes;
+   - the code lives 10 minutes and works once, so a second scan of a used code fills the fields and the portal then
+     answers `link_code_invalid`, as when typed.
+   There is no scan button on a Windows, macOS or Linux computer: type the address and code there.
 
 If it fails: the sentence **"The portal request could not be completed. Check your connection and device clock, then
 try again."** means the phone did not trust the certificate or could not connect. Check, in order: the phone and the

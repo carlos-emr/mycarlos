@@ -289,6 +289,27 @@ export interface VaultSnapshot {
   sharedProfileId?: string;
 }
 
+/** The words of the scan window, in the language in use: its title, the line saying what the camera looks
+ * for, and the button that closes it. */
+export interface ScanLabels {
+  title: string;
+  hint: string;
+  cancel: string;
+}
+
+/** What the camera gave back: the text of a QR code (not yet checked), a refused permission, or nothing. */
+export type LinkQrScan =
+  | { status: "text"; text: string }
+  | { status: "denied" }
+  | { status: "cancelled" };
+
+/** What a valid link QR fills into the Connect form: the canonical address and the code as the portal
+ * shows it (`FAKE0001-FAKE7-Q2M4K`). */
+export interface ScannedLink {
+  portalUrl: string;
+  code: string;
+}
+
 export interface PortalLinkSummary {
   id: string;
   portalBase: string;
@@ -738,6 +759,15 @@ export interface VaultBridge {
   /** Reads the audit history as far as its encrypted chain checks out. */
   history(): Promise<AuditHistoryView>;
   linkPortal?(request: PortalLinkInput): Promise<PortalLinkSummary>;
+  /** Reads what a camera scan returned (#639). Native validates it (the five-member link QR, an https
+   * address, the link-code alphabet) and gives back only the two form fields; anything else is one
+   * refusal. Nothing is sent, opened or saved: the patient still taps Connect. */
+  parseLinkQr?(payload: string): Promise<ScannedLink>;
+  /** Opens the camera, on a phone or tablet only, and gives back the text of the first QR code it
+   * reads (#639). The camera opens from this call alone, so only from the patient's tap. `denied` is a
+   * refused camera permission (typing the address and code still works); `cancelled` is a closed
+   * camera. Absent on a computer, and in a build with no scanner. */
+  scanLinkQr?(labels: ScanLabels): Promise<LinkQrScan>;
   /** One explicit action, under one native session ticket; a failed approval
    * step returns the durable original link rather than creating another one. */
   connectPortal?(request: PortalLinkInput): Promise<{
@@ -1240,6 +1270,7 @@ export function vaultErrorMessage(error: unknown, boxes?: BoxKey[]): string {
     portal_refused: "portal.approvalUnanswered",
     portal_link_address: "portal.errorAddress",
     portal_link_code: "portal.errorCode",
+    portal_link_qr: "portal.errorQr",
     portal_link_device_name: "portal.errorDeviceName",
     portal_link_code_rejected: "portal.errorCodeRejected",
     portal_link_keys_missing: "portal.errorKeys",
@@ -1473,6 +1504,10 @@ export function createVaultBridge(): VaultBridge {
       invoke<PortalApprovalCheck>("vault_refresh_device_approval", { linkId }),
     linkPortal: (request) =>
       invoke<PortalLinkSummary>("vault_portal_link", { request }),
+    parseLinkQr: (payload) =>
+      invoke<ScannedLink>("vault_portal_parse_link_qr", { payload }),
+    scanLinkQr: (labels) =>
+      invoke<LinkQrScan>("vault_scan_link_qr", { labels }),
     connectPortal: (request) => invoke("vault_portal_connect", { request }),
     changePassphrase: (currentPassphrase, newPassphrase) =>
       invoke<void>("vault_change_passphrase", {

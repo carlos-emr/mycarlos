@@ -7681,6 +7681,9 @@ describe("durable vault UI", () => {
     snapshot: "allowed",
     history: "allowed",
     linkPortal: "write",
+    // Reading a scan and opening the camera compute and pick: nothing is saved or sent (#639).
+    parseLinkQr: "allowed",
+    scanLinkQr: "allowed",
     connectPortal: "write",
     // Removes a link that has delivered nothing: a change to the vault (main's #476 added it).
     removePortalLink: "write",
@@ -7839,6 +7842,8 @@ describe("durable vault UI", () => {
       restoreProfile: vi.fn().mockResolvedValue([]),
       updateProfileDetails: vi.fn().mockResolvedValue(undefined),
       linkPortal: vi.fn().mockResolvedValue(undefined),
+      parseLinkQr: vi.fn().mockResolvedValue(undefined),
+      scanLinkQr: vi.fn().mockResolvedValue({ status: "cancelled" }),
       connectPortal: vi.fn().mockResolvedValue(undefined),
       checkDocuments: vi
         .fn()
