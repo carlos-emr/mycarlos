@@ -1113,8 +1113,9 @@ other; guest networks usually do), a debug Android build, and a test portal that
    **With only these switches the approval request is accepted (201) and stays pending: "waiting for clinic
    approval" is the expected end of step 7.** Finishing the approval needs the clinic's CARLOS. For testing without
    one, the portal's internal API has to be set up as well: `PATIENT_PORTAL_INTERNAL_API_TOKEN`,
-   `PATIENT_PORTAL_INTERNAL_STAFF_ASSERTION_PUBLIC_KEY` (the staff key's id) and
-   `PATIENT_PORTAL_INTERNAL_JOB_ASSERTION_PUBLIC_KEYRING` (a public key and key id for each job).
+   `PATIENT_PORTAL_INTERNAL_STAFF_ASSERTION_PUBLIC_KEY` (the staff public key itself) and
+   `PATIENT_PORTAL_INTERNAL_JOB_ASSERTION_PUBLIC_KEYRING` (a JSON keyring, `{"<job>":{"<key id>":"<public key>"}}`,
+   with a different key id for each job).
 
    Linking also needs the clinic's signing key to be **published** (otherwise the portal answers `409
    clinic_keys_missing`) and a **link code** (made on the portal's "Link myCarlos" page after signing in, or by a
