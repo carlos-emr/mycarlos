@@ -95,6 +95,28 @@ test("the one patch makes the system trust manager the platform's default, so th
   );
 });
 
+test("the system key store the revocation step reads is loaded (an unloaded one threw after the chain was trusted and failed every portal TLS handshake)", () => {
+  // `makeLazyTrustManager(null)` no longer loads `systemKeystore`, which upstream did through it, so
+  // the property loads it itself. `getCertificateAlias` on an unloaded key store throws
+  // "Uninitialized keystore", which is not a CertificateException and left the verifier as a failed
+  // native call: rustls sent handshake_failure for it (seen on a real phone, 1 Dec 2026).
+  const property =
+    /private val systemKeystore: KeyStore\? = try \{([^]*?)\n    \}\n/.exec(
+      kotlin,
+    );
+  assert.ok(property, "systemKeystore is declared as a try expression");
+  assert.match(
+    property[1],
+    /KeyStore\.getInstance\("AndroidCAStore"\)\.also \{ it\.load\(null\) \}/,
+  );
+  // A key store that cannot be loaded is null, which the check answers as Unavailable (fail closed).
+  assert.match(property[1], /catch \(e: Exception\) \{[^}]*\bnull\s*$/);
+  assert.match(
+    kotlin,
+    /if \(keystore == null\) \{\s*return VerificationResult\(StatusCode\.Unavailable\)\s*\}/,
+  );
+});
+
 test("R8 keeps the plugin entry and the verifier's classes by name", async () => {
   const rules = await readFile(
     new URL(
