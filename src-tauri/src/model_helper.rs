@@ -1096,7 +1096,7 @@ mod tests {
 
     /// B1 (1 December 2026, an experiment, not graded): the system text is the graded one; the
     /// summary request's `SUMMARY_ORDER` changed, so the build fingerprint below is B1's
-    /// (29f00ff0…), not the graded d2ba1ec0…. Do not merge before B1 is graded against B0.
+    /// (c8c5fb1a…, read from the build at 11d7d7c7), not the graded d2ba1ec0…. Do not merge before B1 is graded against B0.
     ///
     /// The summary wording that was graded (M2 6595b3c2, unchanged in the candidate bf4b06b9:
     /// the graded hard 10, and the unseen run of 18 Nov 2026), pinned: its system text and its
@@ -1116,7 +1116,7 @@ mod tests {
         #[cfg(any(target_os = "linux", windows))]
         assert_eq!(
             crate::model_runtime::engine_testing::summary_build("en").unwrap()["fingerprint"],
-            "29f00ff0dbae3f2e4b2b25248536b729d605dcfbe7ee80c06ee552fcb79eef64"
+            "c8c5fb1ac13b33a1aa2bdf4e3e64a263a06460485ef738a732ed5392ce5f375f"
         );
     }
 
