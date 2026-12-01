@@ -1543,6 +1543,8 @@ portal-deviceCode = Kod urządzenia
 
 portal-deviceName = Nazwa tego urządzenia
 
+portal-deviceNameHelp = Klinika widzi tę nazwę. Użyj czegoś w rodzaju „Laptop w kuchni”, a nie imienia i nazwiska osoby.
+
 portal-deviceLine = Urządzenie: { $device }
 
 portal-deviceLineLinked = Urządzenie: { $device }, połączono { $date }
@@ -1775,6 +1777,10 @@ interface-history-event-profileHidden = Ukryto profil pacjenta
 interface-history-event-profileRestored = Przywrócono profil pacjenta
 
 interface-history-event-profileImported = Dodano profil pacjenta z pliku przekazania
+
+interface-history-event-folderHidden = Folder ukryty
+
+interface-history-event-folderRestored = Folder przywrócony
 
 interface-history-event-readingAidFiled = Zapisano pomoc w czytaniu
 
@@ -2735,6 +2741,60 @@ restore-leftOut = Ta kopia zapasowa została wykonana bez filmów. Jej przywróc
 security-backup-sizeCalculating = Obliczanie rozmiaru kopii zapasowej…
 interface-hidden-videoLeftOut = Film pominięty w kopii zapasowej
 
+notices-about-title = O myCarlos
+
+notices-about-body = Biblioteki, z których zbudowano myCarlos, licencja, na jakiej jest udostępniany, i miejsce, gdzie można pobrać jego kod źródłowy.
+
+notices-open = Informacje o oprogramowaniu open source
+
+notices-title = Informacje o oprogramowaniu open source
+
+notices-back = Wróć do preferencji
+
+notices-intro = myCarlos to wolne oprogramowanie zbudowane z bibliotek open source. Każda biblioteka jest udostępniana na własnej licencji. Ich informacje i teksty licencji znajdziesz poniżej.
+
+notices-own-title = Licencja myCarlos
+
+notices-own-body = myCarlos to wolne oprogramowanie na licencji GNU Affero General Public License w wersji 3 lub (według Twojego wyboru) dowolnej późniejszej. Możesz go używać, badać, udostępniać i zmieniać na tych warunkach.
+
+notices-own-show = Pokaż pełny tekst licencji
+
+notices-source-title = Pobierz kod źródłowy
+
+notices-source-body = To jest Odpowiadający Kod Źródłowy tej wersji myCarlos ({ $version }): pełny kod źródłowy wraz z instrukcją budowania jest dostępny pod adresem poniżej. Wpisz go w przeglądarce internetowej. Jeśli nie możesz się z nim połączyć, poproś o kod źródłowy osobę, od której dostałeś myCarlos.
+
+notices-list-title = Biblioteki i narzędzia
+
+notices-loading = Wczytywanie informacji…
+
+notices-failed = Nie udało się wczytać informacji. Zamknij tę stronę i otwórz ją ponownie, aby spróbować jeszcze raz.
+
+notices-search = Szukaj bibliotek według nazwy lub licencji
+
+notices-count-all = Biblioteki i narzędzia: { $total }
+
+notices-count-filtered = { $count } z { $total } bibliotek i narzędzi
+
+notices-none = Żadna biblioteka nie pasuje do wyszukiwania.
+
+notices-noText = Licencja tej biblioteki nie wymaga dołączenia tekstu.
+
+notices-kind-javascript = Biblioteka JavaScript
+
+notices-kind-rust = Biblioteka Rust
+
+notices-kind-bundled = Dołączone do myCarlos
+
+notices-copy = Kopiuj adres
+
+notices-copied = Adres skopiowany.
+
+notices-copyFailed = Zaznacz cały adres i skopiuj go.
+
+notices-usedUnder = Używane na licencji { $license }
+
+notices-repository = Kod źródłowy: { $address }
+
 backupReminder-label = Przypomnienie o kopii zapasowej
 
 backupReminder-never = Nie zrobiono jeszcze kopii zapasowej myCarlos tego sejfu.
@@ -3050,9 +3110,9 @@ hiddenPeople-damagedToo =
 
 interface-history-aboutHiddenPeople =
     { $count ->
-        [one] { $count } wpis o ukrytej osobie nie jest pokazany. Jest zachowany i pojawi się ponownie po przywróceniu osoby.
-        [few] { $count } wpisy o ukrytych osobach nie są pokazane. Są zachowane i pojawią się ponownie po przywróceniu osób.
-       *[other] Niepokazane wpisy o ukrytych osobach: { $count }. Są zachowane i pojawią się ponownie po przywróceniu osób.
+        [one] { $count } wpis o ukrytym elemencie (osobie lub folderze) nie jest pokazany. Jest zachowany i pojawi się ponownie po przywróceniu.
+        [few] { $count } wpisy o ukrytych osobach lub folderach nie są pokazane. Są zachowane i pojawią się ponownie po przywróceniu.
+       *[other] Niepokazane wpisy o ukrytych osobach lub folderach: { $count }. Są zachowane i pojawią się ponownie po przywróceniu.
     }
 
 interface-history-how-personHidden = Zapisany w Udostępnione mi, gdy osoba była ukryta
@@ -3129,6 +3189,24 @@ notifications-testWait = Poczekaj kilka sekund i spróbuj ponownie.
 
 notifications-testFailed = Nie udało się wyświetlić powiadomienia testowego.
 notifications-testOff = Powiadomienia są wyłączone w myCarlos. Włącz je i spróbuj ponownie.
+
+iphonePush-title = Powiadomienia, gdy myCarlos jest zamknięty
+
+iphonePush-allow = Pokazuj powiadomienia, gdy myCarlos jest zamknięty (iPhone)
+
+iphonePush-help = Gdy placówka ma dokument do odebrania, usługa powiadomień push firmy Apple pokazuje powiadomienie na tym iPhonie, nawet gdy myCarlos jest zamknięty. Powiadomienie mówi tylko, że dokument czeka. Apple widzi, kiedy wysyłane jest powiadomienie, ale nigdy jego treści. Ta opcja jest wyłączona, dopóki nie zostanie włączona, a wtedy iPhone poprosi o zgodę.
+
+iphonePush-refused = Nie zezwolono na powiadomienia, gdy iPhone o to zapytał. Aby na nie zezwolić, proszę otworzyć Ustawienia na iPhonie, wybrać Powiadomienia, potem myCarlos i włączyć Zezwalaj na powiadomienia. Następnie proszę włączyć tę opcję ponownie.
+
+iphonePush-iosOff = Powiadomienia myCarlos są wyłączone w Ustawieniach iPhone’a. Aby na nie zezwolić, proszę otworzyć Ustawienia, wybrać Powiadomienia, potem myCarlos i włączyć Zezwalaj na powiadomienia.
+
+iphonePush-unavailable = Nie można połączyć się z usługą powiadomień Apple z tego iPhone’a. Proszę spróbować ponownie później.
+
+iphonePush-timedOut = Apple nie odpowiedziało na czas. Proszę wyłączyć i ponownie włączyć tę opcję, aby spróbować jeszcze raz.
+
+iphonePush-needsAttention = Nie udało się skonfigurować powiadomień z Twoją kliniką. Wyłącz i włącz tę opcję ponownie. Jeśli nadal nie działa, powiadom swoją klinikę.
+
+iphonePush-error = Nie udało się zapisać ustawienia. Proszę spróbować ponownie.
 
 native-backupExclusionFailed = Ten telefon nie zdołał wyłączyć skarbca z kopii zapasowych urządzenia. Spróbuj ponownie.
 

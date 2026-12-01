@@ -971,7 +971,7 @@ refusal, never a real portal answer, so a run proves the handshake and the HTTP 
 | Mode | What the app should do |
 | --- | --- |
 | `trusted` (certificate for `127.0.0.1` and `localhost` under the test root of `src-tauri/tests/fixtures/portal-test-pki`) | A build that trusts the test root (a debug Android build, #478) reads `403 link_code_invalid` as "The portal did not accept that code." A build that does not trust it says "The portal request could not be completed." and the fixture logs no request. |
-| `other` (certificate for `other.example` only) | Refused even by a build that trusts the root (wrong name): "could not be completed", no request logged. |
+| `other` (certificate for `other.test` only) | Refused even by a build that trusts the root (wrong name): "could not be completed", no request logged. |
 | `redirect` | A `302` is not followed: one request logged, never the target. |
 | `--plain-port` | A clear-text listener that only logs a connection: a `http://` address is refused before any connection (the log stays empty). |
 
@@ -992,7 +992,9 @@ system's authorities only.
    test portal's address and link code and choose **Connect and request approval**. The device is
    linked and its approval status is shown there. (Before this piece Android showed "Portal linking
    is not available on this device yet.")
-2. **Which certificates are trusted.** *Requires #478 (merged before this piece).* Without #478,
+2. **Which certificates are trusted.** *Requires #478 (merged before this piece), and #621 for the debug build's FAKE
+   test root: before #621 the portal connection did not read the network security configuration, so a debug build did
+   not trust that root.* Without #478,
    Android's own default for an app that targets API 24 or later (this one does: its target SDK
    is 36, pinned by #423, and its minimum is 24) already ignores certificate authorities a person installed in the phone's settings; what only
    #478 adds is the written configuration, the gate that refuses a release build that weakens it,
@@ -1014,6 +1016,107 @@ system's authorities only.
 4. If the app was just started, the Connected clinics section can be missing for a moment: linking
    is offered only once the platform certificate check has been set up, and not at all if that
    failed (the old "not available on this device yet" message), never as a choice that then fails.
+
+## Linking a phone to a test portal on your computer
+
+For developers and testers: link a **real phone** to a **FAKE test portal that runs on your own computer**,
+over your home or office network. A **debug** Android build bundles one extra certificate authority, the FAKE test
+root, and lists it in its network security configuration under `debug-overrides` (see "Linking a clinic on
+Android" above); the root's key is in [`test-pki/`](test-pki/README.md), so you can make a certificate for your
+computer's address. **FAKE data only:** a release build has no such root, and nothing real may sit behind a
+certificate from it.
+
+> **Needs #621.** The portal connection uses the app's network security configuration from #621 on (the platform
+> verifier's Android half is built from reviewed source in `src-tauri/vendor/`, and its system trust manager is the
+> platform's default one), which is what lets a debug build trust the FAKE root through `debug-overrides` and a release
+> build trust the system's authorities only. An APK built before #621 does not trust the FAKE root, and step 7 then ends
+> with "The portal request could not be completed". **The downloadable APK has the fix only from the first green
+> "myCarlos evaluation" run on `main` after #621 is merged**: before that, download nothing for this section, or build
+> your own from a checkout that has #621. The debug build job passes with #621; the emulator check
+> (`scripts/android-portal-trust-check.mjs`) is meant to show the trust behaviour on a device but **has never been run
+> on an emulator yet**, so a phone test of this section is what confirms it end to end. (Once #621 is merged, drop the
+> words "Needs #621." and keep the rest.)
+
+You need: the phone and the computer on the **same Wi-Fi or LAN** (some routers isolate wireless devices from each
+other; guest networks usually do), a debug Android build, and a test portal that serves HTTPS.
+
+1. **Get a debug APK that contains the test root.** Either download it, or build it.
+   - *Download.* Run the workflow **myCarlos evaluation** (it runs on every push to `main`; **Actions → myCarlos
+     evaluation → a green run → Artifacts**) and take **`myCarlos-Android-Evaluation`** (kept 30 days): inside it
+     `myCarlos-Evaluation-Android.apk`, a debug APK for phones (arm64) and emulators (x86_64). The same root is in
+     **`myCarlos-Android-Push-Test`** from the workflow **Android notification test** (14 days; a separate test
+     package with its own push set-up, not the normal app). On the phone, allow installing from the source you
+     used (the browser or the Files app) and open the APK.
+   - *Build.* `npm ci`, `npm run tauri android init -- --ci`, `npm run android:secure` (this puts the test root in
+     the debug source set), then `npm run tauri android build -- --debug --apk --target aarch64 --ci`.
+2. **Find your computer's LAN address** (Windows PowerShell): `Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | ForEach-Object { $_.IPv4Address.IPAddress }`.
+   On macOS or Linux, `ipconfig getifaddr en0` or `hostname -I`. Use that address below (`192.168.1.20` is an example).
+3. **Make the portal's certificate** from the FAKE root:
+
+   ```bash
+   test-pki/issue-portal-test-cert.sh --out ~/portal-test-tls 192.168.1.20
+   ```
+
+   It writes `server.key`, `server.pem`, `chain.pem` (what the portal sends) and `ca.pem` (the root). The address
+   you type is the one the phone will use, so it goes into the certificate; if it changes (DHCP), issue a new one.
+4. **Run a FAKE test portal over HTTPS on the LAN.** Start carlos-portal as in its README ("Five-minute standalone
+   demo": development mode, SQLite, FAKE data), and in addition:
+
+   ```bash
+   export PATIENT_PORTAL_MYCARLOS_DELIVERY_ENABLED=true
+   export PATIENT_PORTAL_PUBLIC_BASE_URL=https://192.168.1.20:8493
+   python -m uvicorn carlos_patient_portal.main:create_app --factory --host 0.0.0.0 --port 8493 \
+     --ssl-keyfile ~/portal-test-tls/server.key --ssl-certfile ~/portal-test-tls/chain.pem
+   ```
+
+   Linking also needs the clinic's signing key to be **published** (otherwise the portal answers `409
+   clinic_keys_missing`) and a **link code** (made on the portal's "Link myCarlos" page after signing in, or by a
+   helper). A standalone portal has no CARLOS to publish the key; the portal's own tests show the rows
+   (`tests/test_mycarlos_link_route.py`: `publish_active_clinic_key`, `new_code`). A code lives **10 minutes** and
+   works **once**.
+5. **Open the port to the phone.**
+   - *Computer running the portal directly (Windows, macOS, Linux):* allow the port in the firewall. Windows, in an
+     **administrator** PowerShell, for a **Private** network only:
+     `New-NetFirewallRule -DisplayName "myCarlos FAKE test portal 8493" -Direction Inbound -Protocol TCP -LocalPort 8493 -Action Allow -Profile Private`
+   - *Portal inside a Dev Container or WSL 2 on Windows:* the phone cannot reach the container's own address. Forward
+     the port to Windows and let Windows answer on the LAN: in VS Code, set `"remote.localPortHost": "allInterfaces"`
+     and forward port 8493 (**Ports** tab), then add the firewall rule above. Or leave VS Code on its default and use a
+     port proxy from a *different* port to the forwarded one (start the portal with `PATIENT_PORTAL_PUBLIC_BASE_URL`
+     using the proxy's port, for example 18493):
+     `netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=18493 connectaddress=127.0.0.1 connectport=8493`
+     plus a firewall rule for 18493. Take them away afterwards:
+     `netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=18493` and `Remove-NetFirewallRule -DisplayName "myCarlos FAKE test portal 8493"`.
+6. **Check the road before you check the app.** On the computer: `Test-NetConnection 192.168.1.20 -Port 8493`. On the
+   phone's browser open `https://192.168.1.20:8493/health`: a certificate warning means the road works (the browser
+   does not trust the test root, which is right; do **not** install the root on the phone for this).
+7. **Link.** Open the debug app → **Security** → **Connected clinics**, enter `https://192.168.1.20:8493` and the link
+   code, choose **Connect and request approval**. Linked, with the approval pending (there is no CARLOS to approve),
+   is the intended end. Do not install the root on the phone: a debug build already trusts it.
+
+If it fails: the sentence **"The portal request could not be completed. Check your connection and device clock, then
+try again."** means the phone did not trust the certificate or could not connect. Check, in order: the phone and the
+computer share a network; step 6; the address in the certificate equals the address you typed (`openssl x509 -in
+~/portal-test-tls/server.pem -noout -ext subjectAltName`); the certificate is not expired (90 days); the phone's date
+is right; and the app is a **debug** build with the root (a release build can never link to this portal) made from
+a commit that contains #621 (an older APK does not trust the root).
+`clinic_keys_missing` or `link_code_invalid` come from the portal itself, so the road and the trust are fine.
+
+**iPhone or iPad.** There is no debug-only root on iOS. If the iOS build you installed offers **Connected clinics**,
+iOS uses its system trust, so the test root has to be installed on that phone and fully trusted: send yourself
+`ca.pem` as a file (name it `fake-test-root.crt`), open it, **Settings → General → VPN & Device Management →
+Downloaded Profile → Install**, then **Settings → General → About → Certificate Trust Settings** and switch on full
+trust for **FAKE myCarlos loopback test root**. Do this **only on a device used for nothing else**, and remove the
+profile when you finish. The root's key is public, so anyone can make a certificate under it; the root is limited to
+`localhost`, `.local` and `.test` names and to loopback, private (10/8, 172.16/12, 192.168/16) and link-local
+addresses, which keeps it from vouching for a public site (a client that enforces name constraints, as iOS does, refuses
+anything else), and it expires after 5 years. (Whether the current iOS builds link a portal is not covered by this section.)
+
+**Windows, macOS or Linux app.** The computer builds trust the operating system's certificate store, not the debug
+root. Install `ca.pem` **only on a computer or virtual machine used for nothing else** (Windows: `certutil -user -addstore Root ca.pem`; macOS: `security
+add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db ca.pem`; Linux: your distribution's
+`update-ca-certificates` for a system store, or the app's own store) and **remove it afterwards**; a root in the store
+makes every build, release included, trust a certificate from this root for the names above. A virtual machine is safer
+than your own account.
 
 ## Password-protected PDFs
 

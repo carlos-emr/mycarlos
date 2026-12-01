@@ -98,6 +98,10 @@ mod model_limits;
 mod model_runtime;
 mod video_scheme;
 // The recording core (#359) and, in the next step, the playback address use it.
+mod ios_push;
+mod ios_push_handles;
+#[cfg(target_os = "ios")]
+mod ios_push_native;
 #[allow(dead_code)]
 mod mp4_stream;
 mod notice_key;
@@ -786,6 +790,10 @@ struct HideUnavailableRequest {
     /// How many damaged documents of hidden people the patient was told of (#360).
     #[serde(default)]
     hidden_people_documents: usize,
+    /// How many damaged documents inside a hidden folder (of a person who is shown) the patient
+    /// was told of (#574): a separate figure from the hidden people's.
+    #[serde(default)]
+    hidden_folder_documents: usize,
 }
 
 #[derive(Deserialize)]
@@ -2099,6 +2107,12 @@ struct RecordIdRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ProfileIdRequest {
     profile_id: Uuid,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct FolderIdRequest {
+    folder_id: Uuid,
 }
 
 /// An AI answer to keep with a document (#72): its document and the id `ai_summarize` /
@@ -3827,9 +3841,13 @@ async fn wipe_notice_keys_of_reset_vault(
 /// After the vault opens: remote-notice work owed from before (a revocation, a check a push
 /// asked for) runs in the background, so opening never waits on the network.
 fn after_open(store: &Arc<VaultStore>, vaults: &[Arc<VaultStore>]) {
+    #[cfg(target_os = "ios")]
+    let for_push = Arc::clone(store);
+    #[cfg(target_os = "ios")]
+    let push_session = store.portal_link_ticket();
     let store = Arc::clone(store);
     let vaults = vaults.to_vec();
-    tauri::async_runtime::spawn_blocking(move || {
+    let opened = tauri::async_runtime::spawn_blocking(move || {
         // Notice keys of a vault this device no longer holds go (#230); another vault's stay, so
         // switching between vaults keeps each one's keys (#357). With the one vault, `held` is just
         // it and every other key goes, as before. If another vault's id cannot be read, nothing is
@@ -3851,6 +3869,148 @@ fn after_open(store: &Arc<VaultStore>, vaults: &[Arc<VaultStore>]) {
         tray_notices::set_notices(store.notification_status(None).enabled);
         let _ = store.sync_notice_keys();
     });
+    // iPhone: the push token is asked for again and bound if it changed, after the work above so
+    // that two syncs never run side by side. Also in the background, and never an unlock error.
+    #[cfg(target_os = "ios")]
+    refresh_iphone_push_soon(for_push, push_session, opened);
+    #[cfg(not(target_os = "ios"))]
+    drop(opened);
+}
+
+/// The app handle the opening-time push refresh needs: `after_open` is called from commands that
+/// are not given one, and the handle is the same for the life of the process. Set once at setup.
+#[cfg(target_os = "ios")]
+static IPHONE_APP: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "ios")]
+struct IphonePushOpening {
+    store: Arc<VaultStore>,
+    session: u64,
+    after_open: tauri::async_runtime::JoinHandle<()>,
+}
+
+#[cfg(target_os = "ios")]
+static IPHONE_OPENINGS: std::sync::Mutex<ios_push_handles::OpeningRefreshQueue<IphonePushOpening>> =
+    std::sync::Mutex::new(ios_push_handles::OpeningRefreshQueue::new());
+
+/// After the vault opens, while iPhone notices are on (the iPhone push refresh, #494's follow-up):
+/// ask Apple for the token again, bind it to the portal only if its digest differs from the one
+/// the Keychain remembers, and make good a destination the portal lost (the one repair). Runs
+/// after `after_open`'s own background work, off the unlock path: nothing here is awaited by an
+/// unlock and no failure of it is an unlock error; a failure that needs a look sets the attention
+/// flag, which Settings shows (and the Keychain keeps across restarts).
+///
+/// The system's permission question is never asked here. The permission is read as it stands: only
+/// a plain "authorized" asks Apple for a token (`requestToken` asks the system for authorization
+/// first, which a provisional or ephemeral status would turn into the question); if it cannot be
+/// read, or is anything else but "denied", nothing is changed (a destination is not revoked on a
+/// guess); if it is "denied", no token is asked for and the policy revokes what the portal holds,
+/// as it does when the permission is withdrawn while the vault is open.
+#[cfg(target_os = "ios")]
+fn refresh_iphone_push_soon(
+    store: Arc<VaultStore>,
+    session: u64,
+    after_open: tauri::async_runtime::JoinHandle<()>,
+) {
+    let Some(app) = IPHONE_APP.get().cloned() else {
+        return;
+    };
+    if !IPHONE_OPENINGS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .enqueue(IphonePushOpening {
+            store,
+            session,
+            after_open,
+        })
+    {
+        // A worker is already running and now holds this opening as the latest one: an opening it
+        // replaced is dropped on purpose, with its `after_open` handle left unawaited (that task
+        // still runs to its end). Only the latest opening refreshes, so do not "fix" this by
+        // queueing every opening.
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        // Cleared on a panic or an aborted task, so a later opening can start a new worker.
+        let worker = ios_push_handles::OpeningRefreshWorker::new(&IPHONE_OPENINGS);
+        loop {
+            let opening = IPHONE_OPENINGS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take();
+            let Some(opening) = opening else {
+                break;
+            };
+            refresh_iphone_push(app.clone(), opening).await;
+        }
+        worker.finished();
+    });
+}
+
+#[cfg(target_os = "ios")]
+async fn refresh_iphone_push(app: tauri::AppHandle, opening: IphonePushOpening) {
+    let IphonePushOpening {
+        store,
+        session,
+        after_open,
+    } = opening;
+    let _ = after_open.await;
+    let due = tauri::async_runtime::spawn_blocking({
+        let store = Arc::clone(&store);
+        move || store.iphone_push_refresh_due(session)
+    })
+    .await
+    .unwrap_or(false);
+    if !due {
+        return;
+    }
+    let state = Arc::clone(iphone_push_state());
+    let Some(status) = tauri_plugin_ios_push::permission(&app)
+        .await
+        .ok()
+        .and_then(|reply| {
+            reply
+                .get("status")
+                .and_then(|s| s.as_str())
+                .map(str::to_owned)
+        })
+    else {
+        return;
+    };
+    state.record_permission(&status);
+    // `requestToken` asks the system for authorization first, so it is called only for a plain
+    // "authorized": a "provisional" or "ephemeral" status (granted for the policy) would show
+    // the system question at unlock.
+    let token = match ios_push_handles::opening_refresh_for(&status) {
+        ios_push_handles::OpeningRefresh::AskForToken => {
+            // The vault that asks, read before the ask: what comes back is noted for it only.
+            let asking = store.open_vault_id();
+            match ios_push::request_token(&app).await {
+                Ok(token) => {
+                    state.record_token(asking);
+                    Some(token)
+                }
+                Err(refusal) => {
+                    state.record_refusal(asking, refusal);
+                    None
+                }
+            }
+        }
+        ios_push_handles::OpeningRefresh::WithoutToken => None,
+        ios_push_handles::OpeningRefresh::Nothing => return,
+    };
+    let memory = ios_push_native::KeychainMemory(app);
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        // Failures are recorded as the attention flag inside; nothing is returned to a caller.
+        let _ = store.refresh_push_handle(
+            token.as_ref(),
+            &state,
+            &memory,
+            session,
+            &portal_client::api,
+        );
+    })
+    .await;
 }
 
 /// After a switch changes, or a link is made, while the vault is open (#230): the keys follow.
@@ -4387,6 +4547,103 @@ async fn vault_set_notifications(
     tray_notices::set_notices(status.enabled);
     sync_notice_keys_soon(&store);
     Ok(status)
+}
+
+/// This run's knowledge of iPhone push: the permission the plugin last reported and why the last
+/// ask failed. In memory only.
+#[cfg(target_os = "ios")]
+fn iphone_push_state() -> &'static Arc<ios_push_handles::IosPushState> {
+    static STATE: std::sync::OnceLock<Arc<ios_push_handles::IosPushState>> =
+        std::sync::OnceLock::new();
+    STATE.get_or_init(Default::default)
+}
+
+/// The iPhone Settings switch, as it stands: whether this is an iPhone, the patient's choice and
+/// why notices are not coming. Asks the system nothing (it reads the permission without asking).
+/// One function for every platform (the body differs inside), so the renderer's grant, the command
+/// count and the store-pin check each see one command; anything but an iPhone answers "not an iPhone".
+#[tauri::command]
+async fn vault_iphone_push_status(
+    app: tauri::AppHandle,
+    store: State<'_, StoreHandle>,
+) -> CommandResult<ios_push_handles::IphonePushStatus> {
+    let store = store.pin();
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = (&app, &store);
+        Ok(ios_push_handles::IphonePushStatus::NOT_AN_IPHONE)
+    }
+    #[cfg(target_os = "ios")]
+    {
+        let state = Arc::clone(iphone_push_state());
+        if let Ok(reply) = tauri_plugin_ios_push::permission(&app).await {
+            if let Some(status) = reply.get("status").and_then(|s| s.as_str()) {
+                state.record_permission(status);
+            }
+        }
+        let store = Arc::clone(store.arc());
+        let memory = ios_push_native::KeychainMemory(app);
+        tauri::async_runtime::spawn_blocking(move || store.iphone_push_status(&state, &memory))
+            .await
+            .map_err(|_| VaultError::Storage)?
+            .map_err(Into::into)
+    }
+}
+
+/// Turns notices for a closed myCarlos on or off. The system's permission question, and Apple's
+/// token, are asked for only when it is turned on. One function for every platform, as above.
+#[tauri::command]
+async fn vault_iphone_push_set(
+    app: tauri::AppHandle,
+    store: State<'_, StoreHandle>,
+    enabled: bool,
+) -> CommandResult<ios_push_handles::IphonePushStatus> {
+    let store = store.pin();
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = (&app, &store, enabled);
+        Ok(ios_push_handles::IphonePushStatus::NOT_AN_IPHONE)
+    }
+    #[cfg(target_os = "ios")]
+    {
+        let state = Arc::clone(iphone_push_state());
+        let session = store.portal_link_ticket();
+        let token = if enabled {
+            // The vault that asks, read before the ask: what comes back is noted for it only.
+            let asking = store.open_vault_id();
+            match ios_push::request_token(&app).await {
+                Ok(token) => {
+                    state.record_token(asking);
+                    Some(token)
+                }
+                Err(refusal) => {
+                    state.record_refusal(asking, refusal);
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        let store = Arc::clone(store.arc());
+        let memory = ios_push_native::KeychainMemory(app);
+        tauri::async_runtime::spawn_blocking(move || {
+            let (_, bound) = store.set_iphone_push(
+                enabled,
+                token.as_ref(),
+                &state,
+                &memory,
+                session,
+                &portal_client::api,
+            )?;
+            // Settings says so when no place for notices could be left at the portal, and the
+            // Keychain keeps that across a restart (cleared when notices are turned off).
+            store.settle_attention(session, enabled, &bound, &memory);
+            store.iphone_push_status(&state, &memory)
+        })
+        .await
+        .map_err(|_| VaultError::Storage)?
+        .map_err(Into::into)
+    }
 }
 
 #[tauri::command]
@@ -5098,6 +5355,8 @@ struct ProfileExportSummary {
     ai_answers: usize,
     with_clinic_evidence: usize,
     left_out_damaged: usize,
+    /// Of the folders, those the patient hid, which arrive hidden with their documents (#574).
+    hidden_folders: usize,
     evidence_left_out: usize,
     history_entries: usize,
     plaintext_bytes: u64,
@@ -5112,6 +5371,7 @@ impl From<&vault::ExportReport> for ProfileExportSummary {
             ai_answers: report.ai_answers,
             with_clinic_evidence: report.with_clinic_evidence,
             left_out_damaged: report.left_out_damaged,
+            hidden_folders: report.hidden_folders,
             evidence_left_out: report.evidence_left_out,
             history_entries: report.history_entries,
             plaintext_bytes: report.plaintext_bytes,
@@ -7674,6 +7934,7 @@ async fn vault_hide_unavailable_records(
         store.hide_unavailable_records_covering(
             &request.confirmed,
             request.hidden_people_documents,
+            request.hidden_folder_documents,
             now_ms(),
         )
     })
@@ -8316,6 +8577,41 @@ async fn vault_restore_profile(
     .await
 }
 
+/// Hides a whole folder as one thing (#574): one flag, one history entry, nothing deleted. The
+/// folder and its descendants leave the library. A document that loses its last visible placement
+/// leaves with them, and the AI helper forgets its pending work.
+#[tauri::command]
+async fn vault_hide_folder(
+    store: State<'_, StoreHandle>,
+    picks: State<'_, Arc<PendingPicks>>,
+    request: FolderIdRequest,
+) -> CommandResult<()> {
+    let store = store.pin();
+    let picks = Arc::clone(picks.inner());
+    run_blocking(store.arc(), move |store| {
+        // Forgotten only once the folder is hidden: a refused hide changes nothing.
+        let ids = store.hide_folder(request.folder_id, now_ms())?;
+        for record_id in ids {
+            picks.forget_texts_for(record_id);
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Brings a hidden folder back (#574): exactly what was visible before is visible again.
+#[tauri::command]
+async fn vault_restore_folder(
+    store: State<'_, StoreHandle>,
+    request: FolderIdRequest,
+) -> CommandResult<()> {
+    let store = store.pin();
+    run_blocking(store.arc(), move |store| {
+        store.restore_folder(request.folder_id)
+    })
+    .await
+}
+
 /// What a vault set aside (#71) keeps, said wherever one is set aside.
 #[cfg(test)]
 const SET_ASIDE_KEPT: &str = "The vault set aside stays on this device, encrypted, with everything in it, and its passphrase or recovery key still opens it, but myCarlos cannot open it again for you yet.";
@@ -8385,6 +8681,24 @@ async fn vault_reset(
     picks.clear();
     // The id the vault has now, for its notice keys after it is gone (#357).
     let reset_id = run_blocking(store.arc(), |vault| Ok(vault.notice_key_vault().id())).await?;
+    // The Keychain's digests of the iPhone push handles go with the vault. Best effort: the
+    // destinations are known only while the vault is open, and a digest is not the token.
+    #[cfg(target_os = "ios")]
+    {
+        let ids = store.iphone_destination_ids().unwrap_or_default();
+        let vault = store.open_vault_id();
+        let memory = ios_push_native::KeychainMemory(app.clone());
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            use ios_push_handles::HandleMemory as _;
+            for id in ids {
+                memory.forget(id);
+            }
+            if let Some(vault) = vault {
+                memory.set_attention(vault, false);
+            }
+        })
+        .await;
+    }
     run_blocking(store.arc(), VaultStore::reset).await?;
     // Its notice keys go with it (#230); another vault's stay (#357).
     wipe_notice_keys_of_reset_vault(store.arc(), store.all(), reset_id).await;
@@ -8570,6 +8884,8 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_android_pdf::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_android_trust::init());
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(tauri_plugin_ios_push::init());
     #[cfg(all(target_os = "android", feature = "android-push"))]
     let builder = builder.plugin(android_push::init());
     builder
@@ -8598,6 +8914,8 @@ pub fn run() {
             },
         )
         .setup(|app| {
+            #[cfg(target_os = "ios")]
+            let _ = IPHONE_APP.set(app.handle().clone());
             // The window is made here, not by the configuration, so that it
             // can refuse to open others: nothing in the app opens a window,
             // and one opened by page code would load whatever it was given.
@@ -8825,6 +9143,8 @@ pub fn run() {
             vault_forget_refused_deliveries,
             vault_notification_status,
             vault_set_notifications,
+            vault_iphone_push_status,
+            vault_iphone_push_set,
             vault_send_test_notice,
             vault_set_automatic_document_checks,
             vault_request_device_approval,
@@ -8905,6 +9225,8 @@ pub fn run() {
             vault_unhide_record,
             vault_hide_profile,
             vault_restore_profile,
+            vault_hide_folder,
+            vault_restore_folder,
             vault_ai_result_save,
             vault_ai_results,
             vault_ai_result_read,
@@ -11021,6 +11343,13 @@ mod tests {
         let none: HideUnavailableRequest =
             serde_json::from_str(&format!(r#"{{"confirmed":["{id}"]}}"#)).unwrap();
         assert_eq!(none.hidden_people_documents, 0);
+        assert_eq!(none.hidden_folder_documents, 0);
+        // The count of a hidden folder's damaged documents is its own key (#574).
+        let folder: HideUnavailableRequest = serde_json::from_str(&format!(
+            r#"{{"confirmed":["{id}"],"hiddenFolderDocuments":2}}"#
+        ))
+        .unwrap();
+        assert_eq!(folder.hidden_folder_documents, 2);
         // A key the struct does not know is refused, not ignored: the old snake_case spelling (or
         // any other slip) fails loudly instead of leaving a field at its default.
         assert!(serde_json::from_str::<HideUnavailableRequest>(
@@ -12713,12 +13042,16 @@ mod tests {
             "vault_add_vault",
             "vault_find_other_vaults",
             "vault_name_found_vaults",
+            // Hiding a folder (#574 PR B): the Rust core and its commands; the screen that calls
+            // them (and the grant) is PR C.
+            "vault_hide_folder",
+            "vault_restore_folder",
         ];
         for &command in WITHHELD {
             let grant = format!("allow-{}", command.replace('_', "-"));
             assert!(
                 !permissions.contains(&grant.as_str()),
-                "{grant} is withheld until its screen exists (#357 PR 5)"
+                "{grant} is withheld until its screen exists (#357 PR 5, #574 PR C)"
             );
             assert!(library.contains(&format!("fn {command}(")));
             assert!(build_script.contains(&format!("\"{command}\"")));
