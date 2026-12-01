@@ -513,11 +513,19 @@ pub(crate) fn explain_system_prompt() -> String {
 /// Part (a) of the 11 Nov variant design: what a summary says first, then what it says next.
 /// After the instructions-first run (E3), it also says what is not an instruction: E1 and E3
 /// wrote visits from a printed date, a report time or the signing doctor.
+///
+/// B1 (1 December 2026, an experiment): the B0 run found 46 of 175 sentences saying "must" where
+/// the quote has no obligation word (a booked follow-up, a medicine line, a "should"), copied
+/// from this sentence's "must". It now asks for what the document asks, and keeps the document's
+/// own strength: no obligation is added.
 const SUMMARY_ORDER: &str =
     "First say what the document found: the main problem or diagnosis and the key results, each \
-     with its number and unit. Then say what the patient must do and when, only where the \
-     document tells the patient to do it: a doctor's name or signature, a printed, collected or \
-     reported date, or a medicine already given is not an instruction.";
+     with its number and unit. Then say what the document asks the patient to do and when, only \
+     where the document tells the patient to do it: a doctor's name or signature, a printed, \
+     collected or reported date, or a medicine already given is not an instruction. Keep the \
+     document's own strength: write \"must\" only where the document says must or gives an \
+     order (\"stop\", \"do not\"), write \"should\" where it says should, and where it only lists \
+     a medicine or a planned visit, say that it is listed or planned.";
 
 /// Part (b) of the 11 Nov variant design: a rule or a medicine is stated whole, with every
 /// condition, medicine or group, number and limit, or not at all.
@@ -1377,9 +1385,13 @@ the patient to use it, such as the clinic's number to call.";
             "Summarize this document for the patient in English, in at most 10 short sentences \
              (fewer if the document is short). First say what the document found: the main \
              problem or diagnosis and the key results, each with its number and unit. Then say \
-             what the patient must do and when, only where the document tells the patient to do \
-             it: a doctor's name or signature, a printed, collected or reported date, or a \
-             medicine already given is not an instruction. Put one fact in each sentence. When \
+             what the document asks the patient to do and when, only where the document tells \
+             the patient to do it: a doctor's name or signature, a printed, collected or \
+             reported date, or a medicine already given is not an instruction. Keep the \
+             document's own strength: write \"must\" only where the document says must or gives \
+             an order (\"stop\", \"do not\"), write \"should\" where it says should, and where it \
+             only lists a medicine or a planned visit, say that it is listed or planned. Put one \
+             fact in each sentence. When \
              a sentence gives a rule with a condition (if, when, unless) or names a medicine or \
              a group of medicines, keep every condition, every medicine or group, and every \
              number or limit the document gives for it; if they do not all fit in one sentence, \
