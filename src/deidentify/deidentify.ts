@@ -34,6 +34,7 @@ import {
   bracketedMunicipalities,
   facilitySpans,
   isKnownGivenName,
+  isSingleWordMunicipality,
   municipalitySpans,
   isLikelyHanName,
 } from "./gazetteer";
@@ -4679,7 +4680,111 @@ function find(text: string, options: DeidentifyOptions): Finding[] {
           });
       }
     }
+  // A one-word city or town of the census list standing alone in the text ("moved from Barrie to
+  // Timmins"): removed wherever it is, but not inside a clinic's or a person's name (the clinic or
+  // the person is replaced whole: "Mississauga Hospital" stays one [CLINIC n]), not a given name,
+  // a clinical or everyday word, or one of the few that are also an English county or a brand.
+  for (const span of citySpans(text))
+    if (
+      !found.some(
+        (finding) =>
+          finding.kind !== "address" &&
+          finding.kind !== "date" &&
+          finding.start < span.end &&
+          span.start < finding.end,
+      ) &&
+      !followsTitle(text, span.start) &&
+      !isMedicalTerm(text, span.start, span.end)
+    )
+      found.push({ kind: "address", start: span.start, end: span.end });
   return dropMonthNames(text, found);
+}
+
+// One-word municipalities that are also an English county, a common surname or a brand, left to
+// the street, province and bracket rules: "Banff" and "Wawa" as words in a note are not places.
+const CITY_EXCEPTIONS = new Set([
+  "banff",
+  "wawa",
+  "york",
+  "essex",
+  "kent",
+  "durham",
+  "sussex",
+  "dover",
+  "hudson",
+  "lincoln",
+  "clinton",
+  // Towns that are also a common word, a given name or a famous place elsewhere: left alone on
+  // purpose (Ben, 30 Nov 2026), whatever the sentence.
+  "london",
+  "victoria",
+  "regina",
+  "paris",
+  "hope",
+  "athens",
+  "alma",
+]);
+// Well-known communities that are not municipalities of the census list (they were amalgamated
+// into a city) and are one word: read as a city wherever they stand.
+const EXTRA_COMMUNITIES = new Set([
+  "scarborough",
+  "etobicoke",
+  "kanata",
+  "nepean",
+  "orleans",
+  "dartmouth",
+  "surrey",
+  "sudbury",
+  "rexdale",
+  "thornhill",
+  "woodbridge",
+  "unionville",
+  "agincourt",
+  "downsview",
+  "willowdale",
+  "gloucester",
+]);
+// A tool or a scale named for a city is kept as written: "Montreal Cognitive Assessment", "Ottawa
+// Ankle Rules", the Hamilton and Edmonton scales.
+const NAMED_TOOLS =
+  /(?<![\p{L}])(?:Montreal Cognitive Assessment|Ottawa (?:Ankle|Knee|Foot|SAH|COPD|Heart Failure)(?: Rules?| Risk Scales?)?|Hamilton (?:Depression|Anxiety)(?: Rating)?(?: Scales?)?|Hamilton Rating Scales? for (?:Depression|Anxiety)|Edmonton (?:Symptom Assessment|Frail|Obesity Staging|Functional Assessment)(?: System| Scale| Tool)?|Toronto Western Spasmodic Torticollis Rating Scale|New Orleans|Dartmouth College)(?![\p{L}])/giu;
+// A hyphen after a city is part of it only before a word that says where someone is from or
+// based: "Toronto-based", "Ottawa-area". Any other hyphen ("Toronto-Ottawa") is left to its rules.
+const CITY_HYPHEN_SUFFIX =
+  "(?:based|area|born|raised|bound|wide|region|resident|native|centred|centered|trained|educated)";
+/** Where a one-word municipality stands in the matching copy, in title case or capitals, and
+ * "North York" and "East York". */
+function citySpans(text: string): { start: number; end: number }[] {
+  const kept = [...text.matchAll(NAMED_TOOLS)].map((tool) => ({
+    start: tool.index,
+    end: tool.index + tool[0].length,
+  }));
+  const spans: { start: number; end: number }[] = [];
+  for (const match of text.matchAll(
+    /(?<![\p{L}])(?:North|East) York(?![\p{L}\d])/gu,
+  ))
+    spans.push({ start: match.index, end: match.index + match[0].length });
+  for (const match of text.matchAll(
+    new RegExp(
+      `(?<![\\p{L}\\d'’-])\\p{Lu}[\\p{L}]{4,}(?:['’]s)?(?![\\p{L}\\d])(?!-(?!${CITY_HYPHEN_SUFFIX}(?![\\p{L}])))`,
+      "gu",
+    ),
+  )) {
+    const word = match[0].replace(/['’]s$/u, "");
+    const key = word.toLowerCase();
+    if (
+      CITY_EXCEPTIONS.has(key) ||
+      !(EXTRA_COMMUNITIES.has(key) || isSingleWordMunicipality(word)) ||
+      isKnownGivenName(word) ||
+      uncuedNotName(word)
+    )
+      continue;
+    const span = { start: match.index, end: match.index + word.length };
+    if (kept.some((tool) => tool.start <= span.start && span.end <= tool.end))
+      continue;
+    spans.push(span);
+  }
+  return spans;
 }
 
 /**
