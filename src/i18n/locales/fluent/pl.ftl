@@ -116,6 +116,7 @@ frame-window-label = Prywatny sejf myCarlos
 
 interface-camera-denied = myCarlos nie może używać aparatu. { $help } Następnie proszę wybrać Spróbuj ponownie.
 
+interface-CameraDialog-cameraFellBack = Aparat użyty ostatnio nie jest podłączony, więc używany jest aparat domyślny systemu.
 interface-CameraDialog-cameraReady = Aparat gotowy.
 
 interface-CameraDialog-cameraView = Podgląd aparatu
@@ -718,6 +719,10 @@ library-noMatch-title = Brak pasujących dokumentów
 
 library-rename = Zmień nazwę
 
+library-filter-allClinics = Wszystkie kliniki
+
+library-filter-clinicLabel = Klinika
+
 library-search-cleared = Wyszukiwanie wyczyszczone. Foldery w tej lokalizacji: { $folders }. Dokumenty: { $documents }.
 
 library-search-results = Wyniki wyszukiwania. Foldery: { $folders }. Dokumenty: { $documents }.
@@ -1256,14 +1261,6 @@ security-encryption-state = Włączone — zawsze
 
 security-encryption-title = Szyfrowanie
 
-security-erase-body = Trwale usuwa wszystkie zaszyfrowane dokumenty, profile i foldery. Tej operacji nie można cofnąć.
-
-security-erase-show = Pokaż opcje usuwania
-
-security-erase-submit = Usuń cały sejf
-
-security-erase-title = Usuń cały sejf
-
 security-lockNow = Zablokuj teraz
 
 security-oldBackups-deleteOlder = Proszę usunąć starsze kopie zapasowe: pliki, których nazwy zaczynają się od „myCarlos backup”, oraz te, których nazwy zostały zmienione, z wyjątkiem nowej kopii i jej kopii. Znajdują się tam, gdzie zostały zapisane: w folderze, na pendrivie, a na telefonie w aplikacji Pliki lub na dysku w chmurze.
@@ -1546,6 +1543,8 @@ portal-deviceCode = Kod urządzenia
 
 portal-deviceName = Nazwa tego urządzenia
 
+portal-deviceNameHelp = Klinika widzi tę nazwę. Użyj czegoś w rodzaju „Laptop w kuchni”, a nie imienia i nazwiska osoby.
+
 portal-deviceLine = Urządzenie: { $device }
 
 portal-deviceLineLinked = Urządzenie: { $device }, połączono { $date }
@@ -1649,6 +1648,14 @@ portal-approvalPickedUp = System dokumentacji przychodni odebrał tę prośbę. 
 portal-approvalReplyInvalid = Nie udało się zweryfikować odpowiedzi portalu przychodni na temat tej prośby, więc nie została użyta. Proszę skontaktować się z przychodnią.
 
 portal-approvalStillOpen = Ta prośba o zatwierdzenie jest nadal otwarta w portalu przychodni. Proszę poczekać, aż się zakończy, przed rozpoczęciem nowej.
+
+portal-approvalStaffOpen =
+    { $count ->
+    [one] Ta prośba pozostaje otwarta jeszcze około { $count } godzinę. Personel przychodni może do tego czasu zatwierdzić to urządzenie, a myCarlos sprawdza ponownie przy każdym odblokowaniu.
+    [few] Ta prośba pozostaje otwarta jeszcze około { $count } godziny. Personel przychodni może do tego czasu zatwierdzić to urządzenie, a myCarlos sprawdza ponownie przy każdym odblokowaniu.
+    [many] Ta prośba pozostaje otwarta jeszcze około { $count } godzin. Personel przychodni może do tego czasu zatwierdzić to urządzenie, a myCarlos sprawdza ponownie przy każdym odblokowaniu.
+    *[other] Ta prośba pozostaje otwarta jeszcze około { $count } godziny. Personel przychodni może do tego czasu zatwierdzić to urządzenie, a myCarlos sprawdza ponownie przy każdym odblokowaniu.
+    }
 
 portal-approvalTimeLeft =
     { $count ->
@@ -1771,6 +1778,10 @@ interface-history-event-profileRestored = Przywrócono profil pacjenta
 
 interface-history-event-profileImported = Dodano profil pacjenta z pliku przekazania
 
+interface-history-event-folderHidden = Folder ukryty
+
+interface-history-event-folderRestored = Folder przywrócony
+
 interface-history-event-readingAidFiled = Zapisano pomoc w czytaniu
 
 interface-history-event-recoveryKeySet = Ustawiono klucz odzyskiwania
@@ -1888,6 +1899,8 @@ portal-unlockRefused =
 library-source-clinic = Z { $clinic }
 
 library-source-manualImport = Import ręczny
+
+library-status-keyRevoked = Klucz podpisu unieważniony przez klinikę
 
 library-status-unverified = Nie zweryfikowano
 
@@ -2145,6 +2158,8 @@ ai-error-storage = Nie udało się odczytać modelu asystenta AI z tego urządze
 ai-summary-pagesMissing = Nie udało się w całości odczytać niektórych stron, więc w tym podsumowaniu może czegoś brakować.
 
 ai-summary-noSource = Nie znaleziono źródła
+
+ai-summary-generalPoints = Punkty ogólne (niepowiązane z jedną linijką)
 
 ai-summary-englishOnly = Na razie podsumowania są pisane po angielsku. myCarlos sprawdza liczby i zasady „kiedy szukać pomocy” tylko po angielsku, więc sprawdź je w samym dokumencie.
 
@@ -2644,6 +2659,11 @@ interface-RecordDialog-settingsNote = Film jest zapisywany w postaci zaszyfrowan
 interface-RecordDialog-testMicrophone = Sprawdź mikrofon
 interface-RecordDialog-stopTestingMicrophone = Zakończ sprawdzanie
 interface-RecordDialog-microphoneLevel = Poziom mikrofonu
+interface-RecordDialog-microphoneTestRecording = Nagrywanie…
+interface-RecordDialog-microphoneTestPlaying = Odtwarzanie…
+interface-RecordDialog-microphoneTestFailed = Sprawdzanie mikrofonu nie powiodło się na tym urządzeniu.
+interface-RecordDialog-microphoneTestLowRate = Ten mikrofon nagrywa z częstotliwością { $khz } kHz, co brzmi słabo (tak robi zestaw słuchawkowy w trybie rozmowy). Nagranie zabrzmi tak samo.
+interface-RecordDialog-microphoneTestHeadphones = Sprawdzaj w słuchawkach lub zmniejsz głośność: głośnik może sprzęgać się z mikrofonem. Nagranie testowe jest tylko w pamięci i znika po zakończeniu.
 interface-RecordDialog-standard = Standardowa (720p)
 interface-RecordDialog-high = Wysoka (1080p)
 interface-RecordDialog-aboutStandardPerHour = Około 1,1 GB na godzinę
@@ -2675,8 +2695,7 @@ interface-VideoViewer-player = Odtwarzacz filmu: { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = Nie można odtworzyć tego filmu.
 interface-VideoViewer-controls = Sterowanie odtwarzaczem
 interface-VideoViewer-playPause = Odtwórz/Wstrzymaj (k)
-interface-VideoViewer-back = Cofnij o { $seconds } s (←)
-interface-VideoViewer-forward = Do przodu o { $seconds } s (→)
+interface-VideoViewer-arrowKeys = Klawisze ← i → przewijają o { $seconds } s
 interface-VideoViewer-backBig = Cofnij o { $seconds } s (j)
 interface-VideoViewer-forwardBig = Do przodu o { $seconds } s (l)
 interface-VideoViewer-volumeUp = Głośniej (↑)
@@ -2772,6 +2791,32 @@ notices-copyFailed = Zaznacz cały adres i skopiuj go.
 notices-usedUnder = Używane na licencji { $license }
 
 notices-repository = Kod źródłowy: { $address }
+
+backupReminder-label = Przypomnienie o kopii zapasowej
+
+backupReminder-never = Nie zrobiono jeszcze kopii zapasowej myCarlos tego sejfu.
+
+backupReminder-old = Ostatnia kopia zapasowa myCarlos pochodzi z dnia { $date }.
+
+backupReminder-many = { $count ->
+        [one] Od ostatniej kopii zapasowej myCarlos dodano { $count } dokument.
+        [few] Od ostatniej kopii zapasowej myCarlos dodano { $count } dokumenty.
+       *[other] Od ostatniej kopii zapasowej myCarlos dodano { $count } dokumentów.
+    }
+
+backupReminder-partial = Ostatnia kopia zapasowa myCarlos pominęła Twoje filmy, więc nie zawiera wszystkiego.
+
+backupReminder-ios = Na iPhonie lub iPadzie Twój sejf nie jest częścią iCloud ani kopii zapasowych samego urządzenia. Jeśli zgubisz lub wymienisz to urządzenie bez kopii zapasowej myCarlos, stracisz sejf.
+
+backupReminder-android = Na telefonie lub tablecie z Androidem Twój sejf nie jest częścią kopii zapasowych samego urządzenia. Jeśli zgubisz lub wymienisz to urządzenie bez kopii zapasowej myCarlos, stracisz sejf.
+
+backupReminder-computer = Twój sejf jest przechowywany tylko na tym komputerze. Jeśli ten komputer zostanie zgubiony, wymieniony lub zresetowany bez kopii zapasowej myCarlos, a Twoje własne kopie zapasowe komputera nie obejmują folderu myCarlos, stracisz sejf.
+
+backupReminder-make = Zrób zaszyfrowaną kopię zapasową
+
+backupReminder-notNow = Nie teraz
+
+backupReminder-postponed = Przypomnimy o tym za { $days } dni.
 handover-section-title = Przekazanie dokumentów osoby
 
 handover-section-body = Skopiuj dokumenty jednej osoby do pliku dla innego urządzenia, na przykład aby dać dziecku jego własne dokumenty. Plik ma własny klucz i nie zmienia Twojego sejfu. Możesz też dodać osobę z pliku, który ktoś Ci przekazał.
@@ -2986,6 +3031,12 @@ native-error-49 = W tej odblokowanej sesji wypróbowano już maksymalną liczbę
 
 native-error-50 = W bibliotece musi zostać co najmniej jedna osoba, więc ostatniej nie można ukryć. Najpierw dodaj inną osobę.
 
+native-error-51 = Ten folder należy do myCarlos, więc nie można w nim nic zapisać. Wybierz folder poza folderem myCarlos, na przykład Dokumenty lub Pulpit.
+
+native-error-52 = Plik został zapisany, ale potem nie dało się go sprawdzić, więc go nie zachowano. Nic nie zostało zmienione. Spróbuj ponownie, a jeśli problem się powtarza, wybierz inny folder.
+
+native-error-53 = Hasło zawiera podział wiersza lub tabulator. Usuń go (wklejanie często dodaje taki znak na końcu) i spróbuj ponownie.
+
 hiddenPeople-title = Ukryte osoby
 
 hiddenPeople-body = Ukryte osoby nie są widoczne w bibliotece, wyszukiwaniu ani u asystenta AI. Nic nie jest usuwane: zostają w tym sejfie i w kopiach zapasowych. Każdy, kto zna Twoje hasło, może je przywrócić.
@@ -3056,9 +3107,9 @@ hiddenPeople-damagedToo =
 
 interface-history-aboutHiddenPeople =
     { $count ->
-        [one] { $count } wpis o ukrytej osobie nie jest pokazany. Jest zachowany i pojawi się ponownie po przywróceniu osoby.
-        [few] { $count } wpisy o ukrytych osobach nie są pokazane. Są zachowane i pojawią się ponownie po przywróceniu osób.
-       *[other] Niepokazane wpisy o ukrytych osobach: { $count }. Są zachowane i pojawią się ponownie po przywróceniu osób.
+        [one] { $count } wpis o ukrytym elemencie (osobie lub folderze) nie jest pokazany. Jest zachowany i pojawi się ponownie po przywróceniu.
+        [few] { $count } wpisy o ukrytych osobach lub folderach nie są pokazane. Są zachowane i pojawią się ponownie po przywróceniu.
+       *[other] Niepokazane wpisy o ukrytych osobach lub folderach: { $count }. Są zachowane i pojawią się ponownie po przywróceniu.
     }
 
 interface-history-how-personHidden = Zapisany w Udostępnione mi, gdy osoba była ukryta
@@ -3136,6 +3187,24 @@ notifications-testWait = Poczekaj kilka sekund i spróbuj ponownie.
 notifications-testFailed = Nie udało się wyświetlić powiadomienia testowego.
 notifications-testOff = Powiadomienia są wyłączone w myCarlos. Włącz je i spróbuj ponownie.
 
+iphonePush-title = Powiadomienia, gdy myCarlos jest zamknięty
+
+iphonePush-allow = Pokazuj powiadomienia, gdy myCarlos jest zamknięty (iPhone)
+
+iphonePush-help = Gdy placówka ma dokument do odebrania, usługa powiadomień push firmy Apple pokazuje powiadomienie na tym iPhonie, nawet gdy myCarlos jest zamknięty. Powiadomienie mówi tylko, że dokument czeka. Apple widzi, kiedy wysyłane jest powiadomienie, ale nigdy jego treści. Ta opcja jest wyłączona, dopóki nie zostanie włączona, a wtedy iPhone poprosi o zgodę.
+
+iphonePush-refused = Nie zezwolono na powiadomienia, gdy iPhone o to zapytał. Aby na nie zezwolić, proszę otworzyć Ustawienia na iPhonie, wybrać Powiadomienia, potem myCarlos i włączyć Zezwalaj na powiadomienia. Następnie proszę włączyć tę opcję ponownie.
+
+iphonePush-iosOff = Powiadomienia myCarlos są wyłączone w Ustawieniach iPhone’a. Aby na nie zezwolić, proszę otworzyć Ustawienia, wybrać Powiadomienia, potem myCarlos i włączyć Zezwalaj na powiadomienia.
+
+iphonePush-unavailable = Nie można połączyć się z usługą powiadomień Apple z tego iPhone’a. Proszę spróbować ponownie później.
+
+iphonePush-timedOut = Apple nie odpowiedziało na czas. Proszę wyłączyć i ponownie włączyć tę opcję, aby spróbować jeszcze raz.
+
+iphonePush-needsAttention = Nie udało się skonfigurować powiadomień z Twoją kliniką. Wyłącz i włącz tę opcję ponownie. Jeśli nadal nie działa, powiadom swoją klinikę.
+
+iphonePush-error = Nie udało się zapisać ustawienia. Proszę spróbować ponownie.
+
 native-backupExclusionFailed = Ten telefon nie zdołał wyłączyć skarbca z kopii zapasowych urządzenia. Spróbuj ponownie.
 
 interface-AddVideo-add = Dodaj film
@@ -3183,3 +3252,5 @@ interface-AddVideo-tooLarge = Ten film jest większy, niż myCarlos może dodać
 interface-AddVideo-damaged = Ten film jest uszkodzony lub ucięty, więc nie można go dodać. Proszę skopiować go ponownie z miejsca, z którego pochodzi, i spróbować jeszcze raz.
 
 interface-AddVideo-adding = Dodawanie filmu…
+
+notification-android-newDocument = W myCarlos jest nowy dokument.

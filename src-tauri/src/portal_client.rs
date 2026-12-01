@@ -708,7 +708,26 @@ mod network_tests {
         body: Vec<u8>,
     }
 
+    /// Headers no portal request carries: nothing that names the app's version or HTTP library
+    /// (`user-agent`), the compression it accepts (`accept-encoding`, which reqwest adds only with
+    /// a compression feature), or a page, a session or a person (`referer`, `cookie`,
+    /// `authorization`, `x-forwarded-for`). The portal sees the signed assertion and nothing else.
+    const NEVER_SENT: [&str; 6] = [
+        "user-agent",
+        "accept-encoding",
+        "referer",
+        "cookie",
+        "authorization",
+        "x-forwarded-for",
+    ];
+
     impl Captured {
+        fn assert_no_identifying_headers(&self) {
+            for name in NEVER_SENT {
+                assert_eq!(self.header(name), None, "{name}");
+            }
+        }
+
         fn header(&self, name: &str) -> Option<&str> {
             self.headers
                 .iter()
@@ -1067,10 +1086,8 @@ mod network_tests {
         );
         assert_eq!(request.body, body);
         assert_eq!(request.header("content-type"), Some("application/json"));
-        // No referrer, cookie, authorization or user-supplied identifier travels with it.
-        for name in ["referer", "cookie", "authorization", "x-forwarded-for"] {
-            assert_eq!(request.header(name), None, "{name}");
-        }
+        // No user agent, referrer, cookie, authorization or user-supplied identifier travels with it.
+        request.assert_no_identifying_headers();
         let assertion = request.header("x-mycarlos-device-assertion").unwrap();
         let claims = payload_of(assertion);
         assert_eq!(claims["aud"], "carlos-patient-portal-device-api");
@@ -1325,6 +1342,7 @@ mod network_tests {
             );
             // The device key's header is never sent from here, only the waiting key's.
             assert_eq!(request.header("x-mycarlos-device-assertion"), None);
+            request.assert_no_identifying_headers();
             let claims = payload_of(request.header("x-mycarlos-waiting-assertion").unwrap());
             assert_eq!(claims["aud"], "carlos-patient-portal-waiting-check");
             assert_eq!(claims["iss"], "mycarlos");
@@ -1446,6 +1464,42 @@ mod network_tests {
     }
 
     #[test]
+    fn should_link_on_an_answer_with_replacement_fields_and_refuse_any_other_unknown_one() {
+        let _root = Trusting::test_root(Duration::from_secs(5));
+        // The portal's own link-lifecycle-v1 answer for a clinic whose key was replaced twice.
+        let (answer, device, _) =
+            crate::portal_link::lifecycle_answers::answer("bootstrap-historical-chain");
+        let mut unrelated: serde_json::Value = serde_json::from_slice(&answer).unwrap();
+        unrelated["note"] = "FAKE".into();
+        let unrelated = serde_json::to_vec(&unrelated).unwrap();
+        let server = serve(move |request| {
+            let body: &[u8] = if request.target == "/link/unrelated" {
+                &unrelated
+            } else {
+                &answer
+            };
+            Step::Reply(http(200, &[("Content-Type", "application/json")], body))
+        });
+        let ask = |route: &str| {
+            link(
+                link_request(&format!("{}{route}", server.base())),
+                &device,
+                NEVER,
+            )
+        };
+        let clinic = ask("/link/replacement").unwrap();
+        assert_eq!(clinic.clinic_keys.len(), 3);
+        assert!(clinic
+            .clinic_keys
+            .iter()
+            .any(|key| { key.status == crate::portal_link::KeyStatus::Active }));
+        assert!(matches!(
+            ask("/link/unrelated"),
+            Err(LinkError::InvalidResponse)
+        ));
+    }
+
+    #[test]
     fn should_send_the_link_request_as_given_and_nothing_else() {
         let _root = Trusting::test_root(Duration::from_secs(5));
         let server = serve(|_| Step::Reply(http(409, &[], br#"{"code":"device_exists"}"#)));
@@ -1463,9 +1517,7 @@ mod network_tests {
             request.header("x-mycarlos-device-assertion"),
             Some("FAKE.assertion")
         );
-        for name in ["referer", "cookie", "authorization"] {
-            assert_eq!(request.header(name), None, "{name}");
-        }
+        request.assert_no_identifying_headers();
     }
 
     #[test]

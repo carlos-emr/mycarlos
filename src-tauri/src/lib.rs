@@ -22,6 +22,15 @@ macro_rules! redact_debug {
     };
 }
 
+#[cfg(all(target_os = "android", feature = "android-push"))]
+pub mod android_push;
+#[cfg(feature = "android-push")]
+pub mod android_push_owner;
+#[cfg(test)]
+#[path = "../android_push_profile.rs"]
+mod android_push_profile;
+#[cfg(all(feature = "android-push", any(target_os = "android", test)))]
+mod android_push_queue;
 #[cfg(target_os = "macos")]
 mod native_confirmation_macos;
 #[cfg(test)]
@@ -33,6 +42,7 @@ use ui_text_ids::MessageId;
 mod backup_exclusion;
 #[cfg(any(target_os = "linux", windows))]
 mod camera_permission;
+mod data_home;
 mod desktop_background;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod document_collection;
@@ -87,6 +97,10 @@ mod model_limits;
 mod model_runtime;
 mod video_scheme;
 // The recording core (#359) and, in the next step, the playback address use it.
+mod ios_push;
+mod ios_push_handles;
+#[cfg(target_os = "ios")]
+mod ios_push_native;
 #[allow(dead_code)]
 mod mp4_stream;
 mod notice_key;
@@ -196,6 +210,15 @@ struct RuntimeInfo {
     architecture: String,
     app_version: String,
     message: String,
+    /// Whether this build has the passphrase speed test (`kdf_benchmark`): only a build with debug
+    /// assertions (development and the evaluation builds, made with `--debug`) has the command, so
+    /// the renderer shows the Security row only when this is true (#579). A release build says false.
+    speed_test: bool,
+    /// True only when a DEBUG build is using `MYCARLOS_TEST_DATA_DIR` (data_home.rs); absent
+    /// otherwise, so a release build never carries the field. A test reads it to prove the override
+    /// took effect before it creates a vault.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    test_data_home: bool,
 }
 
 struct PublicError {
@@ -549,6 +572,22 @@ impl From<VaultError> for PublicText {
                 code: "package_passphrase_tries_used",
                 message_key: "native.error.49",
             },
+            // A save dialog that opened in the folder that holds the vault: choose another folder
+            // (an export, a backup and a recovery kit all say it).
+            VaultError::SaveLocationInsideVault => Self {
+                code: "save_location_inside_vault",
+                message_key: "native.error.51",
+            },
+            // The file was written and could not be read back and checked: not a typing mistake.
+            VaultError::PackageNotVerified => Self {
+                code: "package_not_verified",
+                message_key: "native.error.52",
+            },
+            // A line break or tab inside a typed passphrase (a paste can add one the field hides).
+            VaultError::PassphraseControlCharacter => Self {
+                code: "passphrase_control_character",
+                message_key: "native.error.53",
+            },
             // Security says it beside the person's Hide: someone has to stay in the library.
             VaultError::LastVisibleProfile => Self {
                 code: "last_visible_profile",
@@ -750,6 +789,10 @@ struct HideUnavailableRequest {
     /// How many damaged documents of hidden people the patient was told of (#360).
     #[serde(default)]
     hidden_people_documents: usize,
+    /// How many damaged documents inside a hidden folder (of a person who is shown) the patient
+    /// was told of (#574): a separate figure from the hidden people's.
+    #[serde(default)]
+    hidden_folder_documents: usize,
 }
 
 #[derive(Deserialize)]
@@ -851,6 +894,9 @@ struct BackupWriteRequest {
     pick_id: Uuid,
     #[serde(default)]
     leave_videos_out: bool,
+    /// The patient's own calendar day, `YYYY-MM-DD`, for the backup reminder.
+    #[serde(default)]
+    local_date: Option<String>,
 }
 
 /// The passphrase a backup was made with, or its recovery key: exactly one.
@@ -862,6 +908,10 @@ struct RestoreRequest {
     recovery_key: Option<String>,
     #[serde(default)]
     replace: bool,
+    /// Today on the patient's calendar (`YYYY-MM-DD`): the backup reminder starts from it, as it
+    /// does for a backup saved (a restore counts as one).
+    #[serde(default)]
+    local_date: Option<String>,
 }
 
 impl RestoreRequest {
@@ -2058,6 +2108,12 @@ struct ProfileIdRequest {
     profile_id: Uuid,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct FolderIdRequest {
+    folder_id: Uuid,
+}
+
 /// An AI answer to keep with a document (#72): its document and the id `ai_summarize` /
 /// `ai_explain` kept it under, and for a summary the reader's place for each sentence. The
 /// words, the model, the tool, the language and the flags are never page code's.
@@ -2100,6 +2156,8 @@ fn current_runtime_info() -> RuntimeInfo {
         architecture: std::env::consts::ARCH.to_owned(),
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
         message: "Hello from the Tauri Rust boundary".to_owned(),
+        speed_test: cfg!(debug_assertions),
+        test_data_home: data_home::override_in_use(),
     }
 }
 
@@ -3272,6 +3330,8 @@ fn ai_error(error: model_runtime::AiError) -> PublicError {
     }
 }
 
+// Only the debug-assertions `kdf_benchmark` makes one (#579); a release build has no use for it.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SpeedTestReport {
@@ -3370,11 +3430,16 @@ impl From<history::HistoryEntry> for AuditHistoryEntry {
 /// ARGON2_BENCHMARK.md. It uses a made-up passphrase, reads no vault and
 /// changes nothing.
 ///
-/// For testers, in the evaluation builds: to be taken out, with its section
-/// in Security, before a release to patients.
+/// For testers: **only in a build with debug assertions** (development and the evaluation builds,
+/// which are made with `--debug`). A release build neither contains this command nor registers it
+/// (`#[cfg(debug_assertions)]` here and on its entry in the handler list), and the Security row is
+/// hidden when `runtime_info` says `speedTest: false` (#579). The permission that `build.rs` and the
+/// capability file name for it stays in every build: a permission for a command that does not exist
+/// allows nothing. `the_passphrase_speed_test_is_not_in_a_release_build` pins all of this.
 ///
 /// Admission shares the vault's KDF guard, so a speed test cannot overlap
 /// another passphrase operation. Locking remains available throughout.
+#[cfg(debug_assertions)]
 #[tauri::command]
 async fn kdf_benchmark(store: State<'_, StoreHandle>) -> CommandResult<SpeedTestReport> {
     let store = store.pin();
@@ -3743,9 +3808,13 @@ async fn wipe_notice_keys_of_reset_vault(
 /// After the vault opens: remote-notice work owed from before (a revocation, a check a push
 /// asked for) runs in the background, so opening never waits on the network.
 fn after_open(store: &Arc<VaultStore>, vaults: &[Arc<VaultStore>]) {
+    #[cfg(target_os = "ios")]
+    let for_push = Arc::clone(store);
+    #[cfg(target_os = "ios")]
+    let push_session = store.portal_link_ticket();
     let store = Arc::clone(store);
     let vaults = vaults.to_vec();
-    tauri::async_runtime::spawn_blocking(move || {
+    let opened = tauri::async_runtime::spawn_blocking(move || {
         // Notice keys of a vault this device no longer holds go (#230); another vault's stay, so
         // switching between vaults keeps each one's keys (#357). With the one vault, `held` is just
         // it and every other key goes, as before. If another vault's id cannot be read, nothing is
@@ -3767,6 +3836,148 @@ fn after_open(store: &Arc<VaultStore>, vaults: &[Arc<VaultStore>]) {
         tray_notices::set_notices(store.notification_status(None).enabled);
         let _ = store.sync_notice_keys();
     });
+    // iPhone: the push token is asked for again and bound if it changed, after the work above so
+    // that two syncs never run side by side. Also in the background, and never an unlock error.
+    #[cfg(target_os = "ios")]
+    refresh_iphone_push_soon(for_push, push_session, opened);
+    #[cfg(not(target_os = "ios"))]
+    drop(opened);
+}
+
+/// The app handle the opening-time push refresh needs: `after_open` is called from commands that
+/// are not given one, and the handle is the same for the life of the process. Set once at setup.
+#[cfg(target_os = "ios")]
+static IPHONE_APP: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "ios")]
+struct IphonePushOpening {
+    store: Arc<VaultStore>,
+    session: u64,
+    after_open: tauri::async_runtime::JoinHandle<()>,
+}
+
+#[cfg(target_os = "ios")]
+static IPHONE_OPENINGS: std::sync::Mutex<ios_push_handles::OpeningRefreshQueue<IphonePushOpening>> =
+    std::sync::Mutex::new(ios_push_handles::OpeningRefreshQueue::new());
+
+/// After the vault opens, while iPhone notices are on (the iPhone push refresh, #494's follow-up):
+/// ask Apple for the token again, bind it to the portal only if its digest differs from the one
+/// the Keychain remembers, and make good a destination the portal lost (the one repair). Runs
+/// after `after_open`'s own background work, off the unlock path: nothing here is awaited by an
+/// unlock and no failure of it is an unlock error; a failure that needs a look sets the attention
+/// flag, which Settings shows (and the Keychain keeps across restarts).
+///
+/// The system's permission question is never asked here. The permission is read as it stands: only
+/// a plain "authorized" asks Apple for a token (`requestToken` asks the system for authorization
+/// first, which a provisional or ephemeral status would turn into the question); if it cannot be
+/// read, or is anything else but "denied", nothing is changed (a destination is not revoked on a
+/// guess); if it is "denied", no token is asked for and the policy revokes what the portal holds,
+/// as it does when the permission is withdrawn while the vault is open.
+#[cfg(target_os = "ios")]
+fn refresh_iphone_push_soon(
+    store: Arc<VaultStore>,
+    session: u64,
+    after_open: tauri::async_runtime::JoinHandle<()>,
+) {
+    let Some(app) = IPHONE_APP.get().cloned() else {
+        return;
+    };
+    if !IPHONE_OPENINGS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .enqueue(IphonePushOpening {
+            store,
+            session,
+            after_open,
+        })
+    {
+        // A worker is already running and now holds this opening as the latest one: an opening it
+        // replaced is dropped on purpose, with its `after_open` handle left unawaited (that task
+        // still runs to its end). Only the latest opening refreshes, so do not "fix" this by
+        // queueing every opening.
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        // Cleared on a panic or an aborted task, so a later opening can start a new worker.
+        let worker = ios_push_handles::OpeningRefreshWorker::new(&IPHONE_OPENINGS);
+        loop {
+            let opening = IPHONE_OPENINGS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take();
+            let Some(opening) = opening else {
+                break;
+            };
+            refresh_iphone_push(app.clone(), opening).await;
+        }
+        worker.finished();
+    });
+}
+
+#[cfg(target_os = "ios")]
+async fn refresh_iphone_push(app: tauri::AppHandle, opening: IphonePushOpening) {
+    let IphonePushOpening {
+        store,
+        session,
+        after_open,
+    } = opening;
+    let _ = after_open.await;
+    let due = tauri::async_runtime::spawn_blocking({
+        let store = Arc::clone(&store);
+        move || store.iphone_push_refresh_due(session)
+    })
+    .await
+    .unwrap_or(false);
+    if !due {
+        return;
+    }
+    let state = Arc::clone(iphone_push_state());
+    let Some(status) = tauri_plugin_ios_push::permission(&app)
+        .await
+        .ok()
+        .and_then(|reply| {
+            reply
+                .get("status")
+                .and_then(|s| s.as_str())
+                .map(str::to_owned)
+        })
+    else {
+        return;
+    };
+    state.record_permission(&status);
+    // `requestToken` asks the system for authorization first, so it is called only for a plain
+    // "authorized": a "provisional" or "ephemeral" status (granted for the policy) would show
+    // the system question at unlock.
+    let token = match ios_push_handles::opening_refresh_for(&status) {
+        ios_push_handles::OpeningRefresh::AskForToken => {
+            // The vault that asks, read before the ask: what comes back is noted for it only.
+            let asking = store.open_vault_id();
+            match ios_push::request_token(&app).await {
+                Ok(token) => {
+                    state.record_token(asking);
+                    Some(token)
+                }
+                Err(refusal) => {
+                    state.record_refusal(asking, refusal);
+                    None
+                }
+            }
+        }
+        ios_push_handles::OpeningRefresh::WithoutToken => None,
+        ios_push_handles::OpeningRefresh::Nothing => return,
+    };
+    let memory = ios_push_native::KeychainMemory(app);
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        // Failures are recorded as the attention flag inside; nothing is returned to a caller.
+        let _ = store.refresh_push_handle(
+            token.as_ref(),
+            &state,
+            &memory,
+            session,
+            &portal_client::api,
+        );
+    })
+    .await;
 }
 
 /// After a switch changes, or a link is made, while the vault is open (#230): the keys follow.
@@ -4305,6 +4516,103 @@ async fn vault_set_notifications(
     Ok(status)
 }
 
+/// This run's knowledge of iPhone push: the permission the plugin last reported and why the last
+/// ask failed. In memory only.
+#[cfg(target_os = "ios")]
+fn iphone_push_state() -> &'static Arc<ios_push_handles::IosPushState> {
+    static STATE: std::sync::OnceLock<Arc<ios_push_handles::IosPushState>> =
+        std::sync::OnceLock::new();
+    STATE.get_or_init(Default::default)
+}
+
+/// The iPhone Settings switch, as it stands: whether this is an iPhone, the patient's choice and
+/// why notices are not coming. Asks the system nothing (it reads the permission without asking).
+/// One function for every platform (the body differs inside), so the renderer's grant, the command
+/// count and the store-pin check each see one command; anything but an iPhone answers "not an iPhone".
+#[tauri::command]
+async fn vault_iphone_push_status(
+    app: tauri::AppHandle,
+    store: State<'_, StoreHandle>,
+) -> CommandResult<ios_push_handles::IphonePushStatus> {
+    let store = store.pin();
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = (&app, &store);
+        Ok(ios_push_handles::IphonePushStatus::NOT_AN_IPHONE)
+    }
+    #[cfg(target_os = "ios")]
+    {
+        let state = Arc::clone(iphone_push_state());
+        if let Ok(reply) = tauri_plugin_ios_push::permission(&app).await {
+            if let Some(status) = reply.get("status").and_then(|s| s.as_str()) {
+                state.record_permission(status);
+            }
+        }
+        let store = Arc::clone(store.arc());
+        let memory = ios_push_native::KeychainMemory(app);
+        tauri::async_runtime::spawn_blocking(move || store.iphone_push_status(&state, &memory))
+            .await
+            .map_err(|_| VaultError::Storage)?
+            .map_err(Into::into)
+    }
+}
+
+/// Turns notices for a closed myCarlos on or off. The system's permission question, and Apple's
+/// token, are asked for only when it is turned on. One function for every platform, as above.
+#[tauri::command]
+async fn vault_iphone_push_set(
+    app: tauri::AppHandle,
+    store: State<'_, StoreHandle>,
+    enabled: bool,
+) -> CommandResult<ios_push_handles::IphonePushStatus> {
+    let store = store.pin();
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = (&app, &store, enabled);
+        Ok(ios_push_handles::IphonePushStatus::NOT_AN_IPHONE)
+    }
+    #[cfg(target_os = "ios")]
+    {
+        let state = Arc::clone(iphone_push_state());
+        let session = store.portal_link_ticket();
+        let token = if enabled {
+            // The vault that asks, read before the ask: what comes back is noted for it only.
+            let asking = store.open_vault_id();
+            match ios_push::request_token(&app).await {
+                Ok(token) => {
+                    state.record_token(asking);
+                    Some(token)
+                }
+                Err(refusal) => {
+                    state.record_refusal(asking, refusal);
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        let store = Arc::clone(store.arc());
+        let memory = ios_push_native::KeychainMemory(app);
+        tauri::async_runtime::spawn_blocking(move || {
+            let (_, bound) = store.set_iphone_push(
+                enabled,
+                token.as_ref(),
+                &state,
+                &memory,
+                session,
+                &portal_client::api,
+            )?;
+            // Settings says so when no place for notices could be left at the portal, and the
+            // Keychain keeps that across a restart (cleared when notices are turned off).
+            store.settle_attention(session, enabled, &bound, &memory);
+            store.iphone_push_status(&state, &memory)
+        })
+        .await
+        .map_err(|_| VaultError::Storage)?
+        .map_err(Into::into)
+    }
+}
+
 #[tauri::command]
 async fn vault_set_automatic_document_checks(
     enabled: bool,
@@ -4459,6 +4767,18 @@ fn file_dialog(app: &tauri::AppHandle) -> tauri_plugin_dialog::FileDialogBuilder
     dialog
 }
 
+/// `file_dialog` for every "Save as": opened in the person's Documents folder, never in the
+/// folder the system last used. That could be the folder that holds the vault, where a save is
+/// refused, and an export that was refused for where it was going looked like a typing mistake
+/// (#360 export error 19). Every save picker goes through here; a source-scan test pins it.
+fn save_dialog(app: &tauri::AppHandle) -> tauri_plugin_dialog::FileDialogBuilder<tauri::Wry> {
+    let dialog = file_dialog(app);
+    match app.path().document_dir() {
+        Ok(folder) => dialog.set_directory(folder),
+        Err(_) => dialog,
+    }
+}
+
 /// Only the button that goes ahead counts as agreement: not the first
 /// button, a closed dialog, or an answer the dialog could not give.
 #[cfg(any(test, not(target_os = "macos")))]
@@ -4576,7 +4896,7 @@ async fn vault_recovery_kit_save(
     let _open = ActivityHold::new(store.idle());
     let dialog = app.clone();
     let destination = tauri::async_runtime::spawn_blocking(move || {
-        file_dialog(&dialog)
+        save_dialog(&dialog)
             .set_file_name(name)
             .blocking_save_file()
     })
@@ -4834,11 +5154,25 @@ async fn vault_backup_pick(
     let name = run_blocking(store.arc(), move |store| store.backup_file_name(&date)).await?;
     let _open = ActivityHold::new(store.idle());
     let destination = tauri::async_runtime::spawn_blocking(move || {
-        file_dialog(&app).set_file_name(name).blocking_save_file()
+        save_dialog(&app).set_file_name(name).blocking_save_file()
     })
     .await
     .map_err(|_| PublicError::from(VaultError::Storage))?;
     Ok(destination.map(|destination| picks.backups.store(session, destination)))
+}
+
+/// "Not now" on the backup reminder: it stays away for 14 days from the patient's own `localDate`
+/// (`YYYY-MM-DD`), or fails, so the page does not promise a pause that was not kept.
+#[tauri::command]
+async fn vault_backup_reminder_snooze(
+    store: State<'_, StoreHandle>,
+    local_date: String,
+) -> CommandResult<()> {
+    let store = store.pin();
+    run_blocking(store.arc(), move |store| {
+        store.snooze_backup_reminder(&local_date)
+    })
+    .await
 }
 
 /// How big a backup would be, and how much of it is video, asked before the
@@ -4867,6 +5201,10 @@ async fn vault_backup_picked(
 ) -> CommandResult<SavedBackup> {
     let store = store.pin();
     let leave_videos_out = request.leave_videos_out;
+    let local_day = request
+        .local_date
+        .as_deref()
+        .and_then(vault::day_of_date_text);
     let store = store.pin();
     let destination = picks
         .backups
@@ -4881,7 +5219,7 @@ async fn vault_backup_picked(
         // Written beside the destination and renamed over it only once
         // complete: a failure leaves nothing there.
         return run_blocking(store.arc(), move |store| {
-            store.backup_atomic_with(&path, now_ms(), leave_videos_out)?;
+            store.backup_atomic_with(&path, now_ms(), leave_videos_out, local_day)?;
             Ok(SavedBackup {
                 name,
                 bytes: std::fs::metadata(&path).ok().map(|metadata| metadata.len()),
@@ -4922,7 +5260,7 @@ async fn vault_backup_picked(
             now_ms(),
             &plan,
         )?;
-        store.record_backup_saved(&place);
+        store.record_backup_saved(&place, leave_videos_out, local_day);
         Ok(())
     })
     .await
@@ -4984,6 +5322,8 @@ struct ProfileExportSummary {
     ai_answers: usize,
     with_clinic_evidence: usize,
     left_out_damaged: usize,
+    /// Of the folders, those the patient hid, which arrive hidden with their documents (#574).
+    hidden_folders: usize,
     evidence_left_out: usize,
     history_entries: usize,
     plaintext_bytes: u64,
@@ -4998,6 +5338,7 @@ impl From<&vault::ExportReport> for ProfileExportSummary {
             ai_answers: report.ai_answers,
             with_clinic_evidence: report.with_clinic_evidence,
             left_out_damaged: report.left_out_damaged,
+            hidden_folders: report.hidden_folders,
             evidence_left_out: report.evidence_left_out,
             history_entries: report.history_entries,
             plaintext_bytes: report.plaintext_bytes,
@@ -5120,7 +5461,7 @@ async fn vault_profile_export_pick(
     let name = format!("mycarlos-handover-{date}.mycarlosprofile");
     let _open = ActivityHold::new(store.idle());
     let destination = tauri::async_runtime::spawn_blocking(move || {
-        file_dialog(&app).set_file_name(name).blocking_save_file()
+        save_dialog(&app).set_file_name(name).blocking_save_file()
     })
     .await
     .map_err(|_| PublicError::from(VaultError::Storage))?;
@@ -5702,7 +6043,10 @@ async fn vault_restore(
             open_restore_source(&app, source)?,
             request.credential()?,
             &preview,
-        )
+        )?;
+        // The restore itself started the reminder from the UTC day; the patient's own day replaces it.
+        store.restart_backup_reminder(request.local_date.as_deref());
+        Ok(())
     })
     .await
     .map_err(PublicError::of_restore)?;
@@ -7233,7 +7577,7 @@ async fn vault_export_text_pick(
         .text(MessageId::AiHelperExportFileName)?;
     let _open = ActivityHold::new(store.idle());
     let destination = tauri::async_runtime::spawn_blocking(move || {
-        file_dialog(&app)
+        save_dialog(&app)
             .set_file_name(suggested_name)
             .blocking_save_file()
     })
@@ -7481,7 +7825,7 @@ async fn vault_export_pick(
     );
     let _open = ActivityHold::new(store.idle());
     let destination = tauri::async_runtime::spawn_blocking(move || {
-        file_dialog(&app)
+        save_dialog(&app)
             .set_file_name(suggested_name)
             .blocking_save_file()
     })
@@ -7557,6 +7901,7 @@ async fn vault_hide_unavailable_records(
         store.hide_unavailable_records_covering(
             &request.confirmed,
             request.hidden_people_documents,
+            request.hidden_folder_documents,
             now_ms(),
         )
     })
@@ -8199,6 +8544,41 @@ async fn vault_restore_profile(
     .await
 }
 
+/// Hides a whole folder as one thing (#574): one flag, one history entry, nothing deleted. The
+/// folder and its descendants leave the library. A document that loses its last visible placement
+/// leaves with them, and the AI helper forgets its pending work.
+#[tauri::command]
+async fn vault_hide_folder(
+    store: State<'_, StoreHandle>,
+    picks: State<'_, Arc<PendingPicks>>,
+    request: FolderIdRequest,
+) -> CommandResult<()> {
+    let store = store.pin();
+    let picks = Arc::clone(picks.inner());
+    run_blocking(store.arc(), move |store| {
+        // Forgotten only once the folder is hidden: a refused hide changes nothing.
+        let ids = store.hide_folder(request.folder_id, now_ms())?;
+        for record_id in ids {
+            picks.forget_texts_for(record_id);
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Brings a hidden folder back (#574): exactly what was visible before is visible again.
+#[tauri::command]
+async fn vault_restore_folder(
+    store: State<'_, StoreHandle>,
+    request: FolderIdRequest,
+) -> CommandResult<()> {
+    let store = store.pin();
+    run_blocking(store.arc(), move |store| {
+        store.restore_folder(request.folder_id)
+    })
+    .await
+}
+
 /// What a vault set aside (#71) keeps, said wherever one is set aside.
 #[cfg(test)]
 const SET_ASIDE_KEPT: &str = "The vault set aside stays on this device, encrypted, with everything in it, and its passphrase or recovery key still opens it, but myCarlos cannot open it again for you yet.";
@@ -8268,6 +8648,24 @@ async fn vault_reset(
     picks.clear();
     // The id the vault has now, for its notice keys after it is gone (#357).
     let reset_id = run_blocking(store.arc(), |vault| Ok(vault.notice_key_vault().id())).await?;
+    // The Keychain's digests of the iPhone push handles go with the vault. Best effort: the
+    // destinations are known only while the vault is open, and a digest is not the token.
+    #[cfg(target_os = "ios")]
+    {
+        let ids = store.iphone_destination_ids().unwrap_or_default();
+        let vault = store.open_vault_id();
+        let memory = ios_push_native::KeychainMemory(app.clone());
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            use ios_push_handles::HandleMemory as _;
+            for id in ids {
+                memory.forget(id);
+            }
+            if let Some(vault) = vault {
+                memory.set_attention(vault, false);
+            }
+        })
+        .await;
+    }
     run_blocking(store.arc(), VaultStore::reset).await?;
     // Its notice keys go with it (#230); another vault's stay (#357).
     wipe_notice_keys_of_reset_vault(store.arc(), store.all(), reset_id).await;
@@ -8453,6 +8851,10 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_android_pdf::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_android_trust::init());
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(tauri_plugin_ios_push::init());
+    #[cfg(all(target_os = "android", feature = "android-push"))]
+    let builder = builder.plugin(android_push::init());
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -8479,6 +8881,8 @@ pub fn run() {
             },
         )
         .setup(|app| {
+            #[cfg(target_os = "ios")]
+            let _ = IPHONE_APP.set(app.handle().clone());
             // The window is made here, not by the configuration, so that it
             // can refuse to open others: nothing in the app opens a window,
             // and one opened by page code would load whatever it was given.
@@ -8541,7 +8945,8 @@ pub fn run() {
             // beside it (Main's is still `vault-home/document-notifications-v1.json`).
             // iOS: the whole data folder stays out of iCloud and computer backups (#422, guideline
             // 5.1.3(ii)). Ben decided the exclusion is kept, so a failure refuses vault work.
-            if let Err(error) = backup_exclusion::configure(app.path().app_local_data_dir()?) {
+            let data_dir = data_home::local_data_dir(&*app)?;
+            if let Err(error) = backup_exclusion::configure(data_dir.clone()) {
                 // Not fatal to start: creating, unlocking and recovering a vault refuse until it
                 // can be set (and try again each time), so no health data is ever written first.
                 #[cfg(debug_assertions)]
@@ -8550,7 +8955,7 @@ pub fn run() {
                 let _ = error;
             }
             let slots = Arc::new(vault_slots::VaultSlots::open(
-                app.path().app_local_data_dir()?,
+                data_dir.clone(),
                 app.config().identifier.clone(),
             ));
             // One worker for the app, ticking whichever vault the screen is on.
@@ -8558,22 +8963,23 @@ pub fn run() {
             slots.start_document_collection()?;
             // Commands ask the handle for "the" vault.
             app.manage(StoreHandle::from_source(slots));
+            #[cfg(all(target_os = "android", feature = "android-push"))]
+            android_push::listen(app.handle())?;
             // Wrong tries at a secret are counted for the DEVICE (#357), in `attempts.json` beside
             // the vault registry and not inside Main's `vault-home`, and read only when needed,
             // not here. The old file is copied over once and left where it was.
-            let data_dir = app.path().app_local_data_dir()?;
             throttle::migrate_counts(&data_dir);
             app.manage(Arc::new(AttemptThrottle::new(Some(throttle::counts_path(
                 &data_dir,
             )))));
             // Notice keys (#230) live beside `vault-home` too, so no vault
             // backup holds them.
-            notice_key::install(&app.path().app_local_data_dir()?);
+            notice_key::install(&data_dir);
             // Models live in `models/` beside `vault-home`, never inside it,
             // so a backup of the vault folder never holds one. A half-copied
             // file from an earlier run is removed now.
             let models = Arc::new(local_model::Store::new(
-                app.path().app_local_data_dir()?.join("models"),
+                data_dir.join("models"),
                 local_model::CATALOG,
             ));
             models.clean_leftovers();
@@ -8634,10 +9040,7 @@ pub fn run() {
             {
                 let background = desktop_background::desktop::install(
                     app,
-                    app.path()
-                        .app_local_data_dir()?
-                        .join("vault-home")
-                        .join("background-v1.json"),
+                    data_dir.join("vault-home").join("background-v1.json"),
                     close_lock(app.handle()),
                 );
                 // Tray notices (#230) need this switch: the poller and the notice keys read it.
@@ -8682,6 +9085,7 @@ pub fn run() {
             ai_model_speed,
             ai_explain,
             ai_cancel,
+            #[cfg(debug_assertions)]
             kdf_benchmark,
             vault_status,
             vault_passphrase_rules,
@@ -8703,6 +9107,8 @@ pub fn run() {
             vault_forget_refused_deliveries,
             vault_notification_status,
             vault_set_notifications,
+            vault_iphone_push_status,
+            vault_iphone_push_set,
             vault_send_test_notice,
             vault_set_automatic_document_checks,
             vault_request_device_approval,
@@ -8718,6 +9124,7 @@ pub fn run() {
             vault_recover,
             vault_backup_pick,
             vault_backup_size,
+            vault_backup_reminder_snooze,
             vault_left_out_records,
             vault_backup_picked,
             vault_profile_export_prepare,
@@ -8782,6 +9189,8 @@ pub fn run() {
             vault_unhide_record,
             vault_hide_profile,
             vault_restore_profile,
+            vault_hide_folder,
+            vault_restore_folder,
             vault_ai_result_save,
             vault_ai_results,
             vault_ai_result_read,
@@ -9188,6 +9597,68 @@ mod tests {
         assert_eq!(info.architecture, std::env::consts::ARCH);
         assert_eq!(info.app_version, env!("CARGO_PKG_VERSION"));
         assert_eq!(info.message, "Hello from the Tauri Rust boundary");
+        // Whether the speed test is in this build: only a build with debug assertions has it (#579).
+        assert_eq!(info.speed_test, cfg!(debug_assertions));
+        let json = serde_json::to_value(current_runtime_info()).unwrap();
+        assert_eq!(json["speedTest"], serde_json::json!(cfg!(debug_assertions)));
+    }
+
+    /// #579: the passphrase speed test is in development and evaluation builds (made with `--debug`)
+    /// only. A release build must neither contain the command nor register it, and must tell the
+    /// renderer so, so that the Security row is hidden. This reads this file's code (not its tests):
+    /// the command and its entry in the handler list are behind `cfg(debug_assertions)`, nothing else
+    /// names the command, and `runtime_info` reports `speedTest` from the same condition.
+    #[test]
+    fn the_passphrase_speed_test_is_not_in_a_release_build() {
+        let source = include_str!("lib.rs");
+        let production = source.split("\n#[cfg(test)]\nmod tests {").next().unwrap();
+        let code: Vec<&str> = production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect();
+        // The command: the attributes just above its `async fn` include the cfg.
+        let definition = code
+            .iter()
+            .position(|line| line.starts_with("async fn kdf_benchmark("))
+            .expect("kdf_benchmark is defined");
+        let attributes: Vec<&str> = code[..definition]
+            .iter()
+            .rev()
+            .take_while(|line| line.trim_start().starts_with("#["))
+            .copied()
+            .collect();
+        assert!(
+            attributes
+                .iter()
+                .any(|line| line.trim() == "#[cfg(debug_assertions)]"),
+            "kdf_benchmark must be #[cfg(debug_assertions)]: {attributes:?}"
+        );
+        // Its entry in the handler list.
+        let list_start = code
+            .iter()
+            .position(|line| line.contains("tauri::generate_handler!["))
+            .expect("the handler list");
+        let entry = code[list_start..]
+            .iter()
+            .position(|line| line.trim() == "kdf_benchmark,")
+            .expect("kdf_benchmark is registered")
+            + list_start;
+        assert_eq!(
+            code[entry - 1].trim(),
+            "#[cfg(debug_assertions)]",
+            "the handler entry must be behind the same cfg"
+        );
+        // Nothing else names the command (a second registration, a helper that calls it).
+        let mentions = code
+            .iter()
+            .filter(|line| line.contains("kdf_benchmark"))
+            .count();
+        assert_eq!(mentions, 2, "only the definition and its handler entry");
+        // And the renderer is told from the same condition.
+        assert!(
+            production.contains("speed_test: cfg!(debug_assertions),"),
+            "runtime_info reports speedTest from debug assertions"
+        );
     }
     #[test]
     fn a_picked_file_that_is_gone_is_not_a_storage_error() {
@@ -10022,8 +10493,26 @@ mod tests {
             .unwrap()
             .1;
         let root = setup.split_once("));").unwrap().0;
-        assert!(root.contains("app_local_data_dir()"), "{root}");
+        // Through data_home::local_data_dir, the one place that asks Tauri (and lets a debug build's
+        // test home replace it): the roaming folder is named nowhere.
+        assert!(startup.contains("let data_dir = data_home::local_data_dir(&*app)?;"));
+        assert!(root.trim_start().starts_with("data_dir.clone(),"), "{root}");
         assert!(!root.contains("app_data_dir()"), "{root}");
+        let helper = include_str!("data_home.rs");
+        assert!(
+            helper.contains(".app_local_data_dir()"),
+            "data_home must ask for the local folder"
+        );
+        assert!(
+            !helper.contains(".app_data_dir()"),
+            "data_home must not use the roaming folder"
+        );
+        // No other call site goes round the helper.
+        assert_eq!(
+            startup.matches("app_local_data_dir()").count(),
+            0,
+            "every data folder goes through data_home::local_data_dir"
+        );
         // Earlier evaluation builds kept the vault itself at `<data>/vault-v1`,
         // and on macOS and Linux local and roaming data are one directory. A
         // home of that name would hold an old vault's files loose beside the new
@@ -10707,8 +11196,9 @@ mod tests {
     ///   - `.dialog()` is called exactly twice: in the helper, for the file dialog, and in the native
     ///     confirmation, for its message (so `let d = app.dialog(); d.file()` cannot pass);
     ///   - a file dialog builder is never made directly (`FileDialogBuilder::new`);
-    ///   - `file_dialog(&` is called at exactly the eleven sites there are today (a twelfth must be added
-    ///     here on purpose, and a lost one is noticed).
+    ///   - `file_dialog(&` is called at exactly the six open-file sites there are today, and the five
+    ///     "Save as" sites go through `save_dialog(&` (a new one must be added here on purpose, and a
+    ///     lost one is noticed).
     #[test]
     fn every_file_dialog_is_opened_through_the_owned_helper() {
         fn sources(directory: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
@@ -10769,9 +11259,31 @@ mod tests {
         assert_eq!(file_calls, 1, "only the helper builds a file dialog");
         assert_eq!(builders, 0, "a file dialog builder is made directly");
         assert_eq!(
-            sites, 11,
-            "the eleven file dialog sites go through file_dialog"
+            sites, 6,
+            "the six open (not save) file dialog sites go through file_dialog"
         );
+        // Every "Save as" goes through `save_dialog`, which starts it in the person's Documents
+        // folder: not one of them opens in the last-used folder, which may be the vault's own
+        // (#360 export error 19). The five save pickers there are today are counted on both sides,
+        // so a save that skips the helper, or a sixth that is added, is noticed.
+        let (mut saves, mut save_sites) = (0, 0);
+        for file in &files {
+            let code = code(&std::fs::read_to_string(file).unwrap());
+            saves += code.matches(".blocking_save_file()").count();
+            save_sites += code.matches("save_dialog(&").count();
+        }
+        assert_eq!(saves, 5, "the five save pickers");
+        assert_eq!(
+            save_sites, 5,
+            "every save picker is opened through save_dialog"
+        );
+        // The helper keeps its starting folder, and is built on the owned helper.
+        let source = include_str!("lib.rs");
+        let save_helper = source.split("fn save_dialog(").nth(1).unwrap();
+        let save_helper = &save_helper[..save_helper.find("\n}\n").unwrap()];
+        assert!(save_helper.contains("file_dialog(app)"));
+        assert!(save_helper.contains("document_dir()"));
+        assert!(save_helper.contains("set_directory("));
         // The helper keeps its owner.
         let source = include_str!("lib.rs");
         let helper = source.split("fn file_dialog(").nth(1).unwrap();
@@ -10795,6 +11307,13 @@ mod tests {
         let none: HideUnavailableRequest =
             serde_json::from_str(&format!(r#"{{"confirmed":["{id}"]}}"#)).unwrap();
         assert_eq!(none.hidden_people_documents, 0);
+        assert_eq!(none.hidden_folder_documents, 0);
+        // The count of a hidden folder's damaged documents is its own key (#574).
+        let folder: HideUnavailableRequest = serde_json::from_str(&format!(
+            r#"{{"confirmed":["{id}"],"hiddenFolderDocuments":2}}"#
+        ))
+        .unwrap();
+        assert_eq!(folder.hidden_folder_documents, 2);
         // A key the struct does not know is refused, not ignored: the old snake_case spelling (or
         // any other slip) fails loudly instead of leaving a field at its default.
         assert!(serde_json::from_str::<HideUnavailableRequest>(
@@ -12487,12 +13006,16 @@ mod tests {
             "vault_add_vault",
             "vault_find_other_vaults",
             "vault_name_found_vaults",
+            // Hiding a folder (#574 PR B): the Rust core and its commands; the screen that calls
+            // them (and the grant) is PR C.
+            "vault_hide_folder",
+            "vault_restore_folder",
         ];
         for &command in WITHHELD {
             let grant = format!("allow-{}", command.replace('_', "-"));
             assert!(
                 !permissions.contains(&grant.as_str()),
-                "{grant} is withheld until its screen exists (#357 PR 5)"
+                "{grant} is withheld until its screen exists (#357 PR 5, #574 PR C)"
             );
             assert!(library.contains(&format!("fn {command}(")));
             assert!(build_script.contains(&format!("\"{command}\"")));
@@ -15281,6 +15804,35 @@ mod native_localization_tests {
     }
 
     #[test]
+    fn the_save_location_check_and_passphrase_refusals_have_their_own_codes_and_words() {
+        let generic = serde_json::to_value(PublicError::from(VaultError::Invalid)).unwrap();
+        for (error, code, key) in [
+            (
+                VaultError::SaveLocationInsideVault,
+                "save_location_inside_vault",
+                "native.error.51",
+            ),
+            (
+                VaultError::PackageNotVerified,
+                "package_not_verified",
+                "native.error.52",
+            ),
+            (
+                VaultError::PassphraseControlCharacter,
+                "passphrase_control_character",
+                "native.error.53",
+            ),
+        ] {
+            let value = serde_json::to_value(PublicError::from(error)).unwrap();
+            assert_eq!(value["code"], code);
+            assert_eq!(value["messageKey"], key);
+            // Never the generic "Something you typed wasn't accepted" text (error 19).
+            assert_ne!(value["message"], generic["message"], "{code}");
+            assert!(value["message"].as_str().is_some_and(|s| !s.is_empty()));
+        }
+    }
+
+    #[test]
     fn native_localization_preserves_ipc_fields_and_optional_omission_contract() {
         let base = serde_json::to_value(PublicError::from(VaultError::Storage)).unwrap();
         assert_eq!(base["code"], "storage");
@@ -15328,6 +15880,9 @@ mod native_localization_tests {
             VaultError::AiSummaryTooLarge,
             VaultError::WeakPassphrase,
             VaultError::PackagePassphraseTriesUsed,
+            VaultError::SaveLocationInsideVault,
+            VaultError::PackageNotVerified,
+            VaultError::PassphraseControlCharacter,
             VaultError::LastVisibleProfile,
             VaultError::ImportBatchLimit,
             VaultError::NotPdf,
