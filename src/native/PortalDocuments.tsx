@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type FormEvent,
@@ -185,7 +186,12 @@ function cardState(link: PortalLinkSummary, live?: LiveApproval): CardState {
   if (live?.kind === "waiting") return say("portal.awaitingClinic");
   return say("portal.awaiting");
 }
-/** Two card states are the same when they say the same thing. */
+/** Two card states are the same when they say the same thing. The comparison of two failed
+ * states (by code, below) is not reached today: a failed link is dropped from what automatic
+ * checks watch (`checked` in useApprovalPolling.ts), and every check or request the patient
+ * starts ends in `polling.restart(known)`, where `known` is the link's waiting state or nothing,
+ * so a change never goes from one failed state straight to another. Kept for a change that
+ * would let it. */
 function sameState(a: CardState, b: CardState): boolean {
   if ("key" in a || "key" in b)
     return "key" in a && "key" in b && a.key === b.key;
@@ -213,6 +219,7 @@ export function PortalDocuments({
   onDialogChange,
 }: Props) {
   const { locale, t } = useI18n();
+  const deviceNameHelpId = useId();
   const [address, setAddress] = useState("");
   const [code, setCode] = useState("");
   // The name the patient typed for this device, if any. Until they type one,
@@ -909,10 +916,13 @@ export function PortalDocuments({
           required
           value={device}
           maxLength={64}
+          aria-describedby={deviceNameHelpId}
           onChange={(e) => setDevice(e.target.value)}
           disabled={disabled}
         />
       </label>
+      {/* The clinic stores this name: say so, and ask for a device name, not a person's. */}
+      <p id={deviceNameHelpId}>{t("portal.deviceNameHelp")}</p>
       <label>
         {t("portal.person")}
         <select

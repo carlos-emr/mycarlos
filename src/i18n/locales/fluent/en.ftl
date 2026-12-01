@@ -1479,6 +1479,8 @@ portal-deviceCode = Device code
 
 portal-deviceName = Name for this device
 
+portal-deviceNameHelp = The clinic sees this name. Use something like “Kitchen laptop”, not a person’s name.
+
 portal-deviceLine = Device: { $device }
 
 portal-deviceLineLinked = Device: { $device }, linked { $date }
@@ -1709,6 +1711,10 @@ interface-history-event-profileHidden = Patient profile hidden
 interface-history-event-profileRestored = Patient profile restored
 
 interface-history-event-profileImported = Patient profile added from a handover file
+
+interface-history-event-folderHidden = Folder hidden
+
+interface-history-event-folderRestored = Folder restored
 
 interface-history-event-readingAidFiled = Reading aid saved
 
@@ -2944,8 +2950,8 @@ hiddenPeople-damagedToo =
 
 interface-history-aboutHiddenPeople =
     { $count ->
-        [one] { $count } entry about a hidden person is not shown. It is kept, and shown again when the person is restored.
-       *[other] { $count } entries about hidden people are not shown. They are kept, and shown again when the people are restored.
+        [one] { $count } entry about something hidden (a person or a folder) is not shown. It is kept, and shown again when it is restored.
+       *[other] { $count } entries about hidden people or folders are not shown. They are kept, and shown again when they are restored.
     }
 
 interface-history-how-personHidden = Filed in Shared with me while the person was hidden
@@ -3020,6 +3026,24 @@ notifications-testWait = Wait a few seconds, then try again.
 
 notifications-testFailed = The test notice could not be shown.
 notifications-testOff = Notices are turned off in myCarlos. Turn them on, then try again.
+
+iphonePush-title = Notices when myCarlos is closed
+
+iphonePush-allow = Show notices when myCarlos is closed (iPhone)
+
+iphonePush-help = When a clinic has a document for you, Apple’s push service shows a notice on this iPhone even when myCarlos is closed. The notice only says that a document is waiting. Apple sees when a push is sent, never what is in it. This is off until you turn it on, and the iPhone asks for your permission then.
+
+iphonePush-refused = You did not allow notices when the iPhone asked. To allow them, open Settings on your iPhone, choose Notifications, then myCarlos, and turn on Allow Notifications. Then turn this on again.
+
+iphonePush-iosOff = Notices are turned off for myCarlos in your iPhone’s Settings. To allow them, open Settings, choose Notifications, then myCarlos, and turn on Allow Notifications.
+
+iphonePush-unavailable = Apple’s notice service could not be reached from this iPhone. Try again later.
+
+iphonePush-timedOut = Apple did not answer in time. Turn this off and on again to try again.
+
+iphonePush-needsAttention = Notices could not be set up with your clinic. Turn this off and on again. If it still does not work, tell your clinic.
+
+iphonePush-error = The setting could not be saved. Try again.
 
 native-backupExclusionFailed = This phone could not keep the vault out of device backups. Try again.
 

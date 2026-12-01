@@ -19,6 +19,10 @@ file or opens a connection. Modes, by argument:
   --tail-page N     names page N as that last page, whatever was sent
   --quote-unread    adds a sentence quoting a page it did not read
   --absence         adds a sentence about what the document does not say, with a quote it does not contain
+  --absence-found   adds a sentence about what the document does not say, with a quote the document DOES contain
+                    (its first words) that says nothing of the kind
+  --absence-normal  adds a sentence about what the report does not describe, with a quote the document contains
+                    that states it in positive words (the first sentence, "... was normal")
   --negative-finding adds a negative result ("does not show any sign of ..."), with a quote it does not contain
   --gist            adds a general point that follows the idea of the letter, with a quote it does not contain
   --read-fd         explains with the first bytes of descriptor 3
@@ -115,6 +119,12 @@ for line in sys.stdin:
         if "--absence" in args:
             answer.append({"text": "The document does not give instructions for taking medicine.",
                            "quote": "FAKE words the document never says"})
+        if "--absence-found" in args:
+            answer.append({"text": "The document does not give instructions for the patient to do.",
+                           "quote": " ".join(text.split()[:3])})
+        if "--absence-normal" in args:
+            answer.append({"text": "The report does not describe any abnormal result.",
+                           "quote": sentences[0]})
         if "--negative-finding" in args:
             answer.append({"text": "The report does not show any sign of celiac disease.",
                            "quote": "FAKE words the document never says"})

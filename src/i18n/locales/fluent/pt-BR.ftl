@@ -1511,6 +1511,8 @@ portal-deviceCode = Código do dispositivo
 
 portal-deviceName = Nome deste dispositivo
 
+portal-deviceNameHelp = A clínica vê este nome. Use algo como “Notebook da cozinha”, não o nome de uma pessoa.
+
 portal-deviceLine = Dispositivo: { $device }
 
 portal-deviceLineLinked = Dispositivo: { $device }, vinculado em { $date }
@@ -1743,6 +1745,10 @@ interface-history-event-profileHidden = Perfil de paciente oculto
 interface-history-event-profileRestored = Perfil de paciente restaurado
 
 interface-history-event-profileImported = Perfil de paciente adicionado de um arquivo de transferência
+
+interface-history-event-folderHidden = Pasta oculta
+
+interface-history-event-folderRestored = Pasta restaurada
 
 interface-history-event-readingAidFiled = Auxílio de leitura salvo
 
@@ -2980,8 +2986,8 @@ hiddenPeople-damagedToo =
 
 interface-history-aboutHiddenPeople =
     { $count ->
-        [one] { $count } entrada sobre uma pessoa oculta não é mostrada. Ela é mantida e aparece de novo quando a pessoa é restaurada.
-       *[other] { $count } entradas sobre pessoas ocultas não são mostradas. Elas são mantidas e aparecem de novo quando as pessoas são restauradas.
+        [one] { $count } entrada sobre algo oculto (uma pessoa ou uma pasta) não é mostrada. Ela é mantida e aparece de novo quando é restaurada.
+       *[other] { $count } entradas sobre pessoas ou pastas ocultas não são mostradas. Elas são mantidas e aparecem de novo quando são restauradas.
     }
 
 interface-history-how-personHidden = Arquivado em Compartilhados comigo enquanto a pessoa estava oculta
@@ -3056,6 +3062,24 @@ notifications-testWait = Aguarde alguns segundos e tente novamente.
 
 notifications-testFailed = Não foi possível mostrar o aviso de teste.
 notifications-testOff = Os avisos estão desativados no myCarlos. Ative-os e tente novamente.
+
+iphonePush-title = Avisos quando o myCarlos está fechado
+
+iphonePush-allow = Mostrar avisos quando o myCarlos está fechado (iPhone)
+
+iphonePush-help = Quando uma clínica tem um documento para você, o serviço de notificações push da Apple mostra um aviso neste iPhone mesmo com o myCarlos fechado. O aviso diz apenas que há um documento esperando. A Apple vê quando uma notificação é enviada, nunca o que há nela. Isto fica desativado até você ativá-lo, e então o iPhone pede a sua permissão.
+
+iphonePush-refused = Você não permitiu avisos quando o iPhone perguntou. Para permiti-los, abra Ajustes no iPhone, escolha Notificações, depois myCarlos, e ative Permitir Notificações. Depois ative isto novamente.
+
+iphonePush-iosOff = Os avisos do myCarlos estão desativados nos Ajustes do seu iPhone. Para permiti-los, abra Ajustes, escolha Notificações, depois myCarlos, e ative Permitir Notificações.
+
+iphonePush-unavailable = Não foi possível acessar o serviço de avisos da Apple a partir deste iPhone. Tente novamente mais tarde.
+
+iphonePush-timedOut = A Apple não respondeu a tempo. Desative e ative isto novamente para tentar de novo.
+
+iphonePush-needsAttention = Não foi possível configurar os avisos com a sua clínica. Desative e ative esta opção novamente. Se ainda não funcionar, avise a sua clínica.
+
+iphonePush-error = Não foi possível salvar o ajuste. Tente novamente.
 
 native-backupExclusionFailed = Este telefone não conseguiu manter o cofre fora dos backups do dispositivo. Tente novamente.
 

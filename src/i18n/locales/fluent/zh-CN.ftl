@@ -1351,6 +1351,8 @@ portal-deviceCode = 设备代码
 
 portal-deviceName = 此设备的名称
 
+portal-deviceNameHelp = 诊所会看到这个名称。请用类似「厨房电脑」的名称，不要用人名。
+
 portal-deviceLine = 设备：{ $device }
 
 portal-deviceLineLinked = 设备：{ $device }，关联于 { $date }
@@ -1569,6 +1571,10 @@ interface-history-event-profileHidden = 患者档案已隐藏
 interface-history-event-profileRestored = 患者档案已恢复
 
 interface-history-event-profileImported = 已从交接文件添加患者档案
+
+interface-history-event-folderHidden = 文件夹已隐藏
+
+interface-history-event-folderRestored = 文件夹已恢复
 
 interface-history-event-readingAidFiled = 已保存阅读辅助
 
@@ -2673,7 +2679,7 @@ portal-arrivedForHidden = 来自 { $clinic } 的 { $count } 份文档已送达�
 
 hiddenPeople-damagedToo = 这还会隐藏已隐藏的人的 { $count } 份受损文档。为了不显示谁被隐藏，这里不列出它们。
 
-interface-history-aboutHiddenPeople = 有 { $count } 条与已隐藏的人有关的记录未显示。它们已保留，恢复这些人后会再次显示。
+interface-history-aboutHiddenPeople = 有 { $count } 条与已隐藏的人或文件夹有关的记录未显示。它们已保留，恢复后会再次显示。
 
 interface-history-how-personHidden = 该人被隐藏期间归档到“与我分享”
 
@@ -2739,6 +2745,24 @@ notifications-testWait = 请等待几秒钟后再试。
 
 notifications-testFailed = 无法显示测试通知。
 notifications-testOff = myCarlos 中的通知已关闭。请先开启，然后重试。
+
+iphonePush-title = myCarlos 关闭时的通知
+
+iphonePush-allow = 在 myCarlos 关闭时显示通知（iPhone）
+
+iphonePush-help = 当诊所有文档要给您时，即使 myCarlos 已关闭，Apple 的推送服务也会在这部 iPhone 上显示一条通知。通知只说明有一份文档在等待。Apple 能看到何时发送了推送，但看不到其中的内容。此选项在您打开之前保持关闭，打开时 iPhone 会请求您的许可。
+
+iphonePush-refused = iPhone 询问时，您没有允许通知。要允许，请在 iPhone 上打开“设置”，选择“通知”，再选择 myCarlos，并打开“允许通知”。然后再次打开此选项。
+
+iphonePush-iosOff = myCarlos 的通知在 iPhone 的“设置”中已关闭。要允许，请打开“设置”，选择“通知”，再选择 myCarlos，并打开“允许通知”。
+
+iphonePush-unavailable = 这部 iPhone 无法连接到 Apple 的通知服务。请稍后再试。
+
+iphonePush-timedOut = Apple 没有及时响应。请先关闭再重新打开此选项以重试。
+
+iphonePush-needsAttention = 无法与您的诊所设置通知。请关闭后再打开此选项。如果仍然不行，请告知您的诊所。
+
+iphonePush-error = 无法保存此设置。请重试。
 
 native-backupExclusionFailed = 这部手机无法让保险库不被设备备份。请重试。
 
