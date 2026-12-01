@@ -227,7 +227,8 @@ const KEYS: Case[] = [
   ...["j", "J"].map((key) => ({
     key,
     what: "goes back 10 s",
-    holds: (after: Seen, before: Seen) => near(after.t, Math.max(0, before.t - 10)),
+    holds: (after: Seen, before: Seen) =>
+      near(after.t, Math.max(0, before.t - 10)),
   })),
   ...["l", "L"].map((key) => ({
     key,
@@ -237,7 +238,8 @@ const KEYS: Case[] = [
   {
     key: "ArrowLeft",
     what: "goes back 5 s",
-    holds: (after: Seen, before: Seen) => near(after.t, Math.max(0, before.t - 5)),
+    holds: (after: Seen, before: Seen) =>
+      near(after.t, Math.max(0, before.t - 5)),
     // On the scrubber the arrows are the slider's own (one second a press): checked on its own.
     ownedBy: (place) => place === "on the scrubber",
   },
@@ -314,7 +316,9 @@ for (const place of PLACES) {
 }
 
 test.describe("a key that a focused control owns is that control's own press, once", () => {
-  test("Space and Enter on a focused button press it once", async ({ page }) => {
+  test("Space and Enter on a focused button press it once", async ({
+    page,
+  }) => {
     await openWithClip(page);
     for (const key of ["Space", "Enter"]) {
       await reset(page);
@@ -329,7 +333,9 @@ test.describe("a key that a focused control owns is that control's own press, on
       await page.keyboard.press(key);
       await expect.poll(async () => (await seen(page)).paused).toBe(false);
       await page.waitForTimeout(150);
-      expect((await seen(page)).paused, `${key} pressed Play twice`).toBe(false);
+      expect((await seen(page)).paused, `${key} pressed Play twice`).toBe(
+        false,
+      );
     }
   });
 
@@ -347,7 +353,9 @@ test.describe("a key that a focused control owns is that control's own press, on
     ] as const) {
       await reset(page);
       await scrub.focus();
-      await page.evaluate(() => (document.querySelector("video")!.currentTime = 5));
+      await page.evaluate(
+        () => (document.querySelector("video")!.currentTime = 5),
+      );
       await expect.poll(async () => (await seen(page)).t).toBeCloseTo(5, 1);
       await page.keyboard.press(key);
       await expect
@@ -365,66 +373,98 @@ test.describe("every button does what it says", () => {
       "play or pause",
       async (page) => {
         await button(page, NAME.playPause()).click();
-        await expect.poll(async () => (await seen(page)).paused, { message: "play" }).toBe(false);
+        await expect
+          .poll(async () => (await seen(page)).paused, { message: "play" })
+          .toBe(false);
         await button(page, NAME.playPause()).click();
-        await expect.poll(async () => (await seen(page)).paused, { message: "pause" }).toBe(true);
+        await expect
+          .poll(async () => (await seen(page)).paused, { message: "pause" })
+          .toBe(true);
       },
     ],
     [
       "forward and back 10 s",
       async (page) => {
         await button(page, NAME.forward()).click();
-        await expect.poll(async () => (await seen(page)).t, { message: "forward" }).toBeCloseTo(25, 1);
+        await expect
+          .poll(async () => (await seen(page)).t, { message: "forward" })
+          .toBeCloseTo(25, 1);
         await button(page, NAME.back()).click();
-        await expect.poll(async () => (await seen(page)).t, { message: "back" }).toBeCloseTo(15, 1);
+        await expect
+          .poll(async () => (await seen(page)).t, { message: "back" })
+          .toBeCloseTo(15, 1);
       },
     ],
     [
       "to the end and to the start",
       async (page) => {
         await button(page, NAME.end()).click();
-        await expect.poll(async () => (await seen(page)).t, { message: "end" }).toBeGreaterThan(29.5);
+        await expect
+          .poll(async () => (await seen(page)).t, { message: "end" })
+          .toBeGreaterThan(29.5);
         await button(page, NAME.start()).click();
-        await expect.poll(async () => (await seen(page)).t, { message: "start" }).toBeCloseTo(0, 1);
+        await expect
+          .poll(async () => (await seen(page)).t, { message: "start" })
+          .toBeCloseTo(0, 1);
       },
     ],
     [
       "volume up and down",
       async (page) => {
         await button(page, NAME.volumeUp()).click();
-        await expect.poll(async () => (await seen(page)).volume, { message: "volume up" }).toBeCloseTo(0.6, 1);
+        await expect
+          .poll(async () => (await seen(page)).volume, { message: "volume up" })
+          .toBeCloseTo(0.6, 1);
         await button(page, NAME.volumeDown()).click();
         await button(page, NAME.volumeDown()).click();
-        await expect.poll(async () => (await seen(page)).volume, { message: "volume down" }).toBeCloseTo(0.4, 1);
+        await expect
+          .poll(async () => (await seen(page)).volume, {
+            message: "volume down",
+          })
+          .toBeCloseTo(0.4, 1);
       },
     ],
     [
       "mute and unmute",
       async (page) => {
         await button(page, NAME.mute()).click();
-        await expect.poll(async () => (await seen(page)).muted, { message: "mute" }).toBe(true);
+        await expect
+          .poll(async () => (await seen(page)).muted, { message: "mute" })
+          .toBe(true);
         await button(page, NAME.mute()).click();
-        await expect.poll(async () => (await seen(page)).muted, { message: "unmute" }).toBe(false);
+        await expect
+          .poll(async () => (await seen(page)).muted, { message: "unmute" })
+          .toBe(false);
       },
     ],
     [
       "full screen, in and out",
       async (page) => {
         await button(page, NAME.fullscreen()).click();
-        await expect.poll(async () => (await seen(page)).full, { message: "full screen" }).toBe(true);
+        await expect
+          .poll(async () => (await seen(page)).full, { message: "full screen" })
+          .toBe(true);
         await button(page, NAME.fullscreen()).click();
-        await expect.poll(async () => (await seen(page)).full, { message: "leave full screen" }).toBe(false);
+        await expect
+          .poll(async () => (await seen(page)).full, {
+            message: "leave full screen",
+          })
+          .toBe(false);
       },
     ],
   ];
   for (const [label, run] of BUTTON_CASES)
-    test(`the button for ${label}, pressed with the mouse`, async ({ page }) => {
+    test(`the button for ${label}, pressed with the mouse`, async ({
+      page,
+    }) => {
       await openWithClip(page);
       await reset(page);
       await run(page);
     });
 
-  test("every key still works after the viewer was closed and opened again", async ({ page }) => {
+  test("every key still works after the viewer was closed and opened again", async ({
+    page,
+  }) => {
     await openWithClip(page);
     await viewer(page)
       .getByRole("button", { name: en("photo.close"), exact: true })
@@ -432,7 +472,10 @@ test.describe("every button does what it says", () => {
     await expect(viewer(page)).toHaveCount(0);
     // The library offers the video again: its details are open behind, so the same button.
     await page
-      .getByRole("button", { name: en("interface.VideoViewer.playVideo"), exact: true })
+      .getByRole("button", {
+        name: en("interface.VideoViewer.playVideo"),
+        exact: true,
+      })
       .click();
     await expect(viewer(page)).toBeVisible();
     // The element is a new one: it gets the clip again.
@@ -444,11 +487,15 @@ test.describe("every button does what it says", () => {
       ["m", (s: Seen) => s.muted === true],
     ] as const) {
       await page.keyboard.press(key);
-      await expect.poll(async () => holds(await seen(page)), { message: key }).toBe(true);
+      await expect
+        .poll(async () => holds(await seen(page)), { message: key })
+        .toBe(true);
     }
     await reset(page);
     await page.keyboard.press("l");
-    await expect.poll(async () => (await seen(page)).t, { message: "l" }).toBeCloseTo(25, 1);
+    await expect
+      .poll(async () => (await seen(page)).t, { message: "l" })
+      .toBeCloseTo(25, 1);
   });
 
   test("F enters full screen and F leaves it again", async ({ page }) => {
@@ -462,7 +509,9 @@ test.describe("every button does what it says", () => {
   });
 });
 
-test("the keys do nothing while the focus is in a text field", async ({ page }) => {
+test("the keys do nothing while the focus is in a text field", async ({
+  page,
+}) => {
   await openWithClip(page);
   await reset(page);
   await page.evaluate(() => {
@@ -473,7 +522,21 @@ test("the keys do nothing while the focus is in a text field", async ({ page }) 
     field.focus();
   });
   const before = await seen(page);
-  for (const key of ["k", "K", " ", "j", "l", "m", "f", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"])
+  for (const key of [
+    "k",
+    "K",
+    " ",
+    "j",
+    "l",
+    "m",
+    "f",
+    "ArrowLeft",
+    "ArrowRight",
+    "ArrowUp",
+    "ArrowDown",
+    "Home",
+    "End",
+  ])
     await page.keyboard.press(key);
   await page.waitForTimeout(200);
   const after = await seen(page);
@@ -527,12 +590,7 @@ for (const [label, width, height] of [
           context.fillStyle = "#ffffff";
           context.font = `bold ${Math.round(h / 9)}px sans-serif`;
           context.fillText(`FAKE ${seconds.toFixed(1)} s`, w / 10, h / 2);
-          context.fillRect(
-            (seconds * 200) % (w - 80),
-            h * 0.7,
-            80,
-            80,
-          );
+          context.fillRect((seconds * 200) % (w - 80), h * 0.7, 80, 80);
           if (seconds < 1.5) requestAnimationFrame(draw);
         };
         draw();
@@ -605,7 +663,9 @@ for (const [label, width, height] of [
     ).toBeCloseTo(shape, 1);
     expect(fit.pictureWidth).toBeGreaterThanOrEqual(24 * 16 - 40 - 1);
     for (const row of fit.sideways)
-      expect(row.over, `${row.selector} runs out sideways`).toBeLessThanOrEqual(1);
+      expect(row.over, `${row.selector} runs out sideways`).toBeLessThanOrEqual(
+        1,
+      );
     expect(fit.scrolls).toBe(false);
     for (const part of fit.parts) {
       if (!part.shown) continue;
