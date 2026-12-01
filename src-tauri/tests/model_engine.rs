@@ -975,17 +975,14 @@ fn a_recorded_answer_is_reused_only_for_the_same_engine_pages_and_header() {
         }
         entry
     };
-    let earlier = |engine: Value| {
+    let dir = tempfile::tempdir().unwrap();
+    let earlier = |name: &str, engine: Value| {
         let lines = [
             header(engine, "B0"),
             record("fake-one", "p1", true, false),
             record("fake-two", "p-other", true, false),
         ];
-        let path = std::env::temp_dir().join(format!(
-            "mycarlos-reuse-{}-{}.jsonl",
-            std::process::id(),
-            lines[0]["engine"]["system"].to_string().len()
-        ));
+        let path = dir.path().join(format!("{name}.jsonl"));
         std::fs::write(
             &path,
             lines
@@ -999,7 +996,7 @@ fn a_recorded_answer_is_reused_only_for_the_same_engine_pages_and_header() {
 
     // The same header: the document with the same pages hash is reused (with where it came from),
     // the one whose pages changed is not.
-    let path = earlier(engine.clone());
+    let path = earlier("recorded", engine.clone());
     let found = prior_answers(&path, &header(engine.clone(), "E1"), false);
     assert_eq!(found.len(), 1);
     assert!(found.contains_key("fake-one"));
@@ -1015,12 +1012,27 @@ fn a_recorded_answer_is_reused_only_for_the_same_engine_pages_and_header() {
     assert!(prior_answers(&path, &header(other_cpu, "E1"), false).is_empty());
     let other_binding = json!({"llamaCpp2": "0.1.161", "system": "CPU : AVX2 = 1 |"});
     assert!(prior_answers(&path, &header(other_binding, "E1"), false).is_empty());
-    std::fs::remove_file(&path).unwrap();
 
     // An earlier run that did not record its engine (an older file) is never reused.
-    let path = earlier(Value::Null);
+    let path = earlier("older", Value::Null);
     assert!(prior_answers(&path, &header(engine, "E1"), false).is_empty());
-    std::fs::remove_file(&path).unwrap();
+}
+
+/// The engine the run header records is real, not empty: llama.cpp's system information is
+/// callable before any model is loaded (it is a direct dependency of this crate), and it names the
+/// CPU features; the binding's version is the one `Cargo.toml` pins.
+#[test]
+fn the_engine_info_names_the_binding_and_the_cpu_features() {
+    let info = mycarlos_tauri_poc_lib::model_engine_testing::engine_info();
+    assert_eq!(info["llamaCpp2"], "0.1.160");
+    let system = info["system"]
+        .as_str()
+        .expect("the system information is text");
+    assert!(!system.trim().is_empty(), "empty system information");
+    assert!(
+        system.contains("CPU"),
+        "no CPU features in the system information: {system}"
+    );
 }
 
 /// What an earlier run's record allows this run to reuse (`MYCARLOS_EVAL_REUSE`): for each document
