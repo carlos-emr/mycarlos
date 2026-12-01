@@ -108,6 +108,7 @@ frame-state-settingUp = 正在设置
 
 frame-window-label = myCarlos 个人保险库
 
+interface-CameraDialog-cameraFellBack = 上次使用的相机未连接，因此正在使用系统默认相机。
 interface-CameraDialog-cameraReady = 相机已就绪。
 
 interface-CameraDialog-cameraView = 相机画面
@@ -604,6 +605,10 @@ library-noMatch-title = 找不到符合的记录
 
 library-rename = 重命名
 
+library-filter-allClinics = 所有诊所
+
+library-filter-clinicLabel = 诊所
+
 library-search-cleared = 已清除搜索。此位置的文件夹：{ $folders }。文档：{ $documents }。
 
 library-search-results = 搜索结果。文件夹：{ $folders }。文档：{ $documents }。
@@ -1088,14 +1093,6 @@ security-encryption-state = 已激活 — 一律加密
 
 security-encryption-title = 加密
 
-security-erase-body = 永久删除所有加密文档、文件和文件夹。此操作无法恢复。
-
-security-erase-show = 显示重设控制项
-
-security-erase-submit = 清除整个保险库
-
-security-erase-title = 清除整个保险库
-
 security-lockNow = 立即锁定
 
 security-oldBackups-deleteOlder = 请删除较旧的备份：名称开头为「myCarlos backup」的文件，以及您重命名过的备份，但请保留新备份及其副本。这些文件可能存放在您选择的位置，例如文件夹、USB 闪存盘，或手机上的文件应用或云端硬盘。
@@ -1354,6 +1351,8 @@ portal-deviceCode = 设备代码
 
 portal-deviceName = 此设备的名称
 
+portal-deviceNameHelp = 诊所会看到这个名称。请用类似「厨房电脑」的名称，不要用人名。
+
 portal-deviceLine = 设备：{ $device }
 
 portal-deviceLineLinked = 设备：{ $device }，关联于 { $date }
@@ -1451,6 +1450,8 @@ portal-approvalPickedUp = 诊所的病历系统已接收此请求。正在等待
 portal-approvalReplyInvalid = 无法验证诊所门户网站对此请求的答复，因此未采用。请联系诊所。
 
 portal-approvalStillOpen = 此批准请求在诊所门户网站上仍未结束。请等它结束后再发起新的请求。
+
+portal-approvalStaffOpen = 此请求还会保持开放约 { $count } 小时。诊所工作人员可在此之前批准此设备，myCarlos 每次解锁时都会再次检查。
 
 portal-approvalTimeLeft = 此请求剩余时间：约 { $count } 分钟。
 
@@ -1569,6 +1570,10 @@ interface-history-event-profileRestored = 患者档案已恢复
 
 interface-history-event-profileImported = 已从交接文件添加患者档案
 
+interface-history-event-folderHidden = 文件夹已隐藏
+
+interface-history-event-folderRestored = 文件夹已恢复
+
 interface-history-event-readingAidFiled = 已保存阅读辅助
 
 interface-history-event-recoveryKeySet = 恢复密钥已设置
@@ -1668,6 +1673,8 @@ portal-unlockRefused = { $count } 份诊所文档无法验证，因此未添加�
 library-source-clinic = 来自 { $clinic }
 
 library-source-manualImport = 手动导入
+
+library-status-keyRevoked = 诊所已吊销 签名密钥
 
 library-status-unverified = 未验证
 
@@ -1907,6 +1914,8 @@ ai-error-storage = 无法从此设备读取 AI 助手的模型。请重试。如
 ai-summary-pagesMissing = 部分页面未能完整读取，因此此摘要可能遗漏部分内容。
 
 ai-summary-noSource = 未找到来源
+
+ai-summary-generalPoints = 一般要点（未对应到具体某一行）
 
 ai-summary-englishOnly = 目前摘要以英文撰写。myCarlos 只对英文摘要核对数字和“何时就医”的提示，请在文档本身中核对这些内容。
 
@@ -2290,6 +2299,8 @@ reader-android-zoomOut = 缩小
 
 interface-video-name = 视频，{ $date }，{ $time }.mp4
 interface-RecordDialog-recordAVideo = 录制视频
+interface-RecordDialog-recordAVideoFor = 为 { $name } 录制视频
+interface-RecordDialog-recordingSettings = 录制设置
 interface-RecordDialog-unavailable = 此设备上无法录制视频。
 interface-RecordDialog-why = 为什么？
 interface-RecordDialog-startingTheCameraAndMicrophone = 正在启动相机和麦克风…
@@ -2305,9 +2316,17 @@ interface-RecordDialog-unnamedCamera = 摄像头 { $number }
 interface-RecordDialog-unnamedMicrophone = 麦克风 { $number }
 interface-RecordDialog-systemDefaultDevice = 系统默认
 interface-RecordDialog-deviceFellBack = 上次使用的摄像头或麦克风未连接，因此正在使用系统默认设备。
+interface-RecordDialog-deviceNotSwitched = 无法打开您选择的摄像头或麦克风，因此仍在使用原来的设备。
+interface-RecordDialog-saySomething = 说点什么：指示条应该会动。
+interface-RecordDialog-settingsNote = 视频会加密保存。myCarlos 会在此设备上记住这些选择。
 interface-RecordDialog-testMicrophone = 测试麦克风
 interface-RecordDialog-stopTestingMicrophone = 停止测试
 interface-RecordDialog-microphoneLevel = 麦克风音量
+interface-RecordDialog-microphoneTestRecording = 正在录音…
+interface-RecordDialog-microphoneTestPlaying = 正在回放…
+interface-RecordDialog-microphoneTestFailed = 此设备上的麦克风测试未能完成。
+interface-RecordDialog-microphoneTestLowRate = 此麦克风以 { $khz } kHz 录音，声音会偏单薄（通话模式的耳机就是这样）。录制的视频声音也会如此。
+interface-RecordDialog-microphoneTestHeadphones = 请戴耳机测试，或调低音量：扬声器的声音可能会被麦克风再次拾取。测试内容仅保存在内存中，结束后即丢弃。
 interface-RecordDialog-standard = 标准（720p）
 interface-RecordDialog-high = 高（1080p）
 interface-RecordDialog-aboutStandardPerHour = 每小时约 1.1 GB
@@ -2339,8 +2358,7 @@ interface-VideoViewer-player = 视频播放器：{ $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = 无法播放此视频。
 interface-VideoViewer-controls = 播放器控制
 interface-VideoViewer-playPause = 播放/暂停 (k)
-interface-VideoViewer-back = 后退 { $seconds } 秒 (←)
-interface-VideoViewer-forward = 快进 { $seconds } 秒 (→)
+interface-VideoViewer-arrowKeys = ← 和 → 键每次跳转 { $seconds } 秒
 interface-VideoViewer-backBig = 后退 { $seconds } 秒 (j)
 interface-VideoViewer-forwardBig = 快进 { $seconds } 秒 (l)
 interface-VideoViewer-volumeUp = 调大音量 (↑)
@@ -2383,6 +2401,27 @@ restore-leftOut = 此备份是在不含视频的情况下制作的。恢复它�
 security-backup-sizeCalculating = 正在计算备份大小…
 interface-hidden-videoLeftOut = 备份中未包含的视频
 
+backupReminder-label = 备份提醒
+
+backupReminder-never = 您还没有为这个保险库做过 myCarlos 备份。
+
+backupReminder-old = 您上一次 myCarlos 备份是在 { $date }。
+
+backupReminder-many = 自上次 myCarlos 备份以来，已添加 { $count } 份文件。
+
+backupReminder-partial = 您上一次 myCarlos 备份没有包含视频，所以并不完整。
+
+backupReminder-ios = 在 iPhone 或 iPad 上，您的保险库不属于 iCloud 或设备自身的备份。如果丢失或更换这台设备而没有 myCarlos 备份，您将失去保险库。
+
+backupReminder-android = 在 Android 手机或平板上，您的保险库不属于设备自身的备份。如果丢失或更换这台设备而没有 myCarlos 备份，您将失去保险库。
+
+backupReminder-computer = 您的保险库只保存在这台电脑上。如果这台电脑丢失、被更换或被重置，而没有 myCarlos 备份，并且您自己的电脑备份不包含 myCarlos 的文件夹，您将失去保险库。
+
+backupReminder-make = 制作加密备份
+
+backupReminder-notNow = 暂不
+
+backupReminder-postponed = 我们将在 { $days } 天后再次提醒您。
 handover-section-title = 移交某人的记录
 
 handover-section-body = 将某人的文档复制到一个文件中供另一台设备使用，例如把孩子自己的记录交给孩子。该文件有自己的密钥，不会改变您的保险库。您也可以从别人交给您的文件中添加一个人。
@@ -2562,6 +2601,12 @@ native-error-49 = 此次解锁期间已尝试了文件口令的最多次数。�
 
 native-error-50 = 资料库中至少要留下一个人，因此无法隐藏最后一个人。请先添加另一个人。
 
+native-error-51 = 该文件夹属于 myCarlos，无法在其中保存任何内容。请选择 myCarlos 文件夹之外的文件夹，例如“文档”或“桌面”。
+
+native-error-52 = 文件已写入，但之后无法通过检查，因此没有保留。未做任何更改。请重试；如果仍然出现，请选择其他文件夹。
+
+native-error-53 = 密码短语中含有换行符或制表符。请删除它（粘贴时常会在末尾多出一个），然后重试。
+
 hiddenPeople-title = 已隐藏的人
 
 hiddenPeople-body = 您隐藏的人不会出现在资料库、搜索和 AI 助手中。不会删除任何内容：他们仍保存在此保险库和您的备份中。任何知道您口令的人都可以将他们恢复。
@@ -2610,7 +2655,7 @@ portal-arrivedForHidden = 来自 { $clinic } 的 { $count } 份文档已送达�
 
 hiddenPeople-damagedToo = 这还会隐藏已隐藏的人的 { $count } 份受损文档。为了不显示谁被隐藏，这里不列出它们。
 
-interface-history-aboutHiddenPeople = 有 { $count } 条与已隐藏的人有关的记录未显示。它们已保留，恢复这些人后会再次显示。
+interface-history-aboutHiddenPeople = 有 { $count } 条与已隐藏的人或文件夹有关的记录未显示。它们已保留，恢复后会再次显示。
 
 interface-history-how-personHidden = 该人被隐藏期间归档到“与我分享”
 
@@ -2677,6 +2722,26 @@ notifications-testWait = 请等待几秒钟后再试。
 notifications-testFailed = 无法显示测试通知。
 notifications-testOff = myCarlos 中的通知已关闭。请先开启，然后重试。
 
+iphonePush-title = myCarlos 关闭时的通知
+
+iphonePush-allow = 在 myCarlos 关闭时显示通知（iPhone）
+
+iphonePush-help = 当诊所有文档要给您时，即使 myCarlos 已关闭，Apple 的推送服务也会在这部 iPhone 上显示一条通知。通知只说明有一份文档在等待。Apple 能看到何时发送了推送，但看不到其中的内容。此选项在您打开之前保持关闭，打开时 iPhone 会请求您的许可。
+
+iphonePush-refused = iPhone 询问时，您没有允许通知。要允许，请在 iPhone 上打开“设置”，选择“通知”，再选择 myCarlos，并打开“允许通知”。然后再次打开此选项。
+
+iphonePush-iosOff = myCarlos 的通知在 iPhone 的“设置”中已关闭。要允许，请打开“设置”，选择“通知”，再选择 myCarlos，并打开“允许通知”。
+
+iphonePush-unavailable = 这部 iPhone 无法连接到 Apple 的通知服务。请稍后再试。
+
+iphonePush-timedOut = Apple 没有及时响应。请先关闭再重新打开此选项以重试。
+
+iphonePush-needsAttention = 无法与您的诊所设置通知。请关闭后再打开此选项。如果仍然不行，请告知您的诊所。
+
+iphonePush-error = 无法保存此设置。请重试。
+
+native-backupExclusionFailed = 这部手机无法让保险库不被设备备份。请重试。
+
 interface-AddVideo-add = 添加视频
 
 interface-AddVideo-hint = 请在此设备上选择 MP4 或 MOV 视频。其中的地点以及设备名称和型号会先被删除。
@@ -2722,3 +2787,5 @@ interface-AddVideo-tooLarge = 此视频大于 myCarlos 在此设备上可添加�
 interface-AddVideo-damaged = 此视频已损坏或被截断，无法添加。请从来源处重新复制后再试。
 
 interface-AddVideo-adding = 正在添加视频…
+
+notification-android-newDocument = myCarlos 中有一份新文档。

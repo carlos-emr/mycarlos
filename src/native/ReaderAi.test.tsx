@@ -204,6 +204,29 @@ describe("the reader's AI helper", () => {
     expect(screen.queryByRole("region", { name: "Explain a term" })).toBeNull();
   });
 
+  it("treats a helper that cannot say what is installed as not installed, asks no model, and leads to Preferences", async () => {
+    const model = fakeLocalModel();
+    model.status = vi.fn().mockRejectedValue(new Error("FAKE status failure"));
+    const { onOpenPreferences, loadText } = renderReader(model);
+    await firstPage();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Summary" }));
+    const panel = screen.getByRole("region", {
+      name: "Summary in plain words",
+    });
+    expect(
+      await within(panel).findByText("The AI helper isn't on this device yet"),
+    ).toBeVisible();
+    // Nothing of the failure is shown, and nothing was read or asked.
+    expect(screen.queryByText(/FAKE status failure/)).toBeNull();
+    expect(loadText).not.toHaveBeenCalled();
+    expect(model.calls).toHaveLength(0);
+    await user.click(
+      within(panel).getByRole("button", { name: "Open AI helper settings" }),
+    );
+    expect(onOpenPreferences).toHaveBeenCalledTimes(1);
+  });
+
   it("labels a summary as AI's, and links only the sentences found in the document", async () => {
     const model = fakeLocalModel({
       sentences: () => [
@@ -242,15 +265,62 @@ describe("the reader's AI helper", () => {
     expect(links[1]).toHaveAccessibleDescription(
       "FAKE: repeat the test in two weeks.",
     );
-    const unsourced = within(panel).getAllByRole("listitem")[2];
-    expect(within(unsourced).getByText("No source found")).toBeVisible();
+    // A point with no source is never dropped (it may be a real finding the model misquoted) and
+    // never shown as if it had one: it follows the sourced points, under a heading that says it
+    // is not tied to one line (#581). Its own words are all there, with no link.
+    const group = within(panel).getByRole("group", {
+      name: "General points (not tied to one line)",
+    });
+    expect(group).toBeVisible();
+    const unsourced = within(group).getByRole("listitem");
+    expect(
+      within(unsourced).getByText(/something the document never says/),
+    ).toBeVisible();
     expect(within(unsourced).queryByRole("button")).toBeNull();
+    expect(within(panel).queryByText("No source found")).toBeNull();
+    // The sourced points stay first, in the model's order.
+    const items = within(panel).getAllByRole("listitem");
+    expect(items[2]).toBe(unsourced);
     expect(
       within(panel).getByText(
         humanText(/^Summary in plain words · FAKE test model · /),
       ),
     ).toBeVisible();
     expect(model.calls).toHaveLength(1);
+  });
+
+  it("labels every point as general when none has a source", async () => {
+    const model = fakeLocalModel({
+      sentences: () => [
+        {
+          text: "FAKE: the letter is about a recent visit.",
+          quote: "No evidence of malignancy",
+        },
+        {
+          text: "FAKE: the doctor was thorough.",
+          quote: "Something else the document never says",
+        },
+      ],
+    });
+    renderReader(model);
+    await firstPage();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Summary" }));
+    const panel = screen.getByRole("region", {
+      name: "Summary in plain words",
+    });
+    const group = await within(panel).findByRole("group", {
+      name: "General points (not tied to one line)",
+    });
+    expect(within(group).getAllByRole("listitem")).toHaveLength(2);
+    expect(
+      within(group).getByText(/the letter is about a recent visit/),
+    ).toBeVisible();
+    expect(within(group).getByText(/the doctor was thorough/)).toBeVisible();
+    expect(
+      within(panel).queryByRole("button", { name: "Show me in the document" }),
+    ).toBeNull();
   });
 
   it("shortens the warning to an AI draft tag after Don't show this again, never removes the tag, and brings the sentence back from the info button", async () => {
@@ -555,6 +625,30 @@ describe("the reader's AI helper", () => {
       term: "potassium",
     });
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("asks the model once and keeps one answer when Summary opens, though React runs its effect twice (StrictMode)", async () => {
+    const model = fakeLocalModel();
+    const { kept } = fakeKept([], model);
+    renderReader(model, { kept, strict: true });
+    await firstPage();
+    const user = userEvent.setup();
+    const asked = () =>
+      model.calls.filter((call) => call.tool === "summary").length;
+    // One model call and one kept answer for one opening of the panel, though StrictMode runs its
+    // effect twice. NOT a pin of the `startedFor` guard on its own: with that check dropped this
+    // still passes (the fake model is not asked twice by the second run), and opening the panel
+    // again asks again by design when nothing readable was kept. The property pinned is the
+    // outcome, not the guard.
+    await user.click(screen.getByRole("button", { name: "Summary" }));
+    await screen.findByText(AI_LABEL);
+    await waitFor(() => expect(kept.save).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(asked()).toBe(1);
+    expect(kept.save).toHaveBeenCalledTimes(1);
+    // A second press is a toggle (it closes the panel), not a second request.
+    await user.click(screen.getByRole("button", { name: "Summary" }));
+    expect(asked()).toBe(1);
   });
 
   it("shows the summary the vault kept, asks no model, and summarizes again on request", async () => {
