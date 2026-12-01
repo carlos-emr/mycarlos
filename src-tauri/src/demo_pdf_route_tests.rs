@@ -34,7 +34,7 @@ fn demo_pdfs_through_the_real_document_text_command() {
     let profile = store.snapshot().unwrap().profiles[0].id;
     let picks = Arc::new(PendingPicks::default());
     let app = tauri::test::mock_builder()
-        .manage(Arc::clone(&store))
+        .manage(vault_source::StoreHandle::single(Arc::clone(&store)))
         .manage(Arc::clone(&picks))
         .build(production_context())
         .unwrap();
