@@ -7666,6 +7666,10 @@ describe("durable vault UI", () => {
    *   screen). */
   const BRIDGE_CLASS: Record<keyof VaultBridge, "write" | "allowed"> = {
     native: "allowed",
+    // The microphone test's speaker: lists outputs and plays or stops a clip in memory; touches no record.
+    audioOutputs: "allowed",
+    playTestClip: "allowed",
+    stopTestClip: "allowed",
     status: "allowed",
     passphraseRules: "allowed",
     create: "write",

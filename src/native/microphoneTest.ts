@@ -205,9 +205,16 @@ export function startMicrophoneTest(
         // The app plays it on the chosen output; the context here only decoded it.
         nativePlaying = true;
         on.phase("playing");
+        // Once the app has answered, the clip is over (or never began): nothing is left to stop.
         native.play(pcmOf(decoded)).then(
-          () => finish(true),
-          () => finish(false),
+          () => {
+            nativePlaying = false;
+            finish(true);
+          },
+          () => {
+            nativePlaying = false;
+            finish(false);
+          },
         );
         return;
       }

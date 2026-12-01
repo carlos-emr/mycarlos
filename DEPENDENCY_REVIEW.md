@@ -605,3 +605,31 @@ which moved the two `@fluent/*` entries; no version changed. Installed with
 `npm install --save-dev --save-exact` under Node 22.14 (the
 project's minimum for its native bundler binding), then checked with `npm ci`.
 Nothing ships in the app.
+
+## Added for the microphone test's speaker on a Mac (#636 follow-up)
+
+**`cpal` 0.18.2 (Apache-2.0), macOS only.** `[target.'cfg(target_os = "macos")'.dependencies] cpal =
+{ version = "=0.18.2", default-features = false }`: no JACK and no ASIO feature. It lists the Mac's
+output devices and plays the microphone test's clip once on the chosen one
+(`src-tauri/src/audio_output.rs`). Every other platform compiles the module's stub, so nothing is
+added to the Linux, Windows or Android build, and the Linux jobs need no ALSA headers.
+
+Its macOS dependencies, all with a permissive licence: `coreaudio-rs` 0.14.2 (MIT or Apache-2.0),
+`mach2` 0.6.0 (BSD-2-Clause, MIT or Apache-2.0), `dasp_sample` 0.11.0 and `num-derive` 0.4.2 (MIT or
+Apache-2.0), and the `objc2-audio-toolbox`, `objc2-avf-audio`, `objc2-core-audio` and
+`objc2-core-audio-types` 0.3.2 crates (Zlib, Apache-2.0 or MIT). `objc2-core-foundation` and
+`objc2-foundation` were already in the tree.
+
+**What the lockfile records.** `Cargo.lock` is for every target, so it also lists cpal's own
+dependencies for other platforms (`alsa` 0.11.0 and `alsa-sys` 0.4.0 for Linux, `ndk-context` 0.1.1 for
+Android, and `windows` 0.62.2 with `windows-collections`, `-future`, `-numerics` and `-threading` for
+Windows). No build of those platforms compiles them; they are in the lock and in the notices only
+because cpal names them. 17 packages are new in the lock in all.
+
+**Checks.** The macOS backend was type-checked and clippy-checked against the real cpal 0.18.2 API for
+`aarch64-apple-darwin` from Linux; macOS CI builds the whole app. `third-party-notices.json` is
+regenerated (`npm run notices:generate`, 699 components, `notices:check` passes). `cargo audit` was **not**
+run for this addition (the tool is not installed in this environment, and the workflow runs it only on the
+`glib-variant` lock), so no advisory check of the new packages has been made: please run it, or add the
+lock to that step. The module reads and writes nothing outside memory and the sound device: the clip
+arrives as a command argument and is dropped when played.

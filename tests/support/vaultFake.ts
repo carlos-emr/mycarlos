@@ -1055,6 +1055,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
 
       // Promises and command guards belong to this window, not sessionStorage.
       const pendingViews = new Set<(reason: unknown) => void>();
+      // The clip the app is "playing" (`audio_play_clip`): it ends when a test says so
+      // (__fakeVault.endClip) or on `audio_stop_clip`, so a test can see the playing phase.
+      let endPlayingClip: (() => void) | null = null;
       // Scripted answers still pending, oldest first, for __fakeVault.settle.
       // One cancelled by cancelViews() is marked settled, so a later settle
       // skips it instead of resolving a dead promise silently.
@@ -1197,10 +1200,14 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               name,
             }));
           case "audio_play_clip":
-            // Plays nothing: the call is in the log for the test to read. It ends after a moment, as
-            // a short clip does.
-            return new Promise<void>((resolve) => setTimeout(resolve, 300));
+            // Plays nothing: the call is in the log for the test to read. The clip "plays" until the
+            // test ends it (__fakeVault.endClip) or the page stops it.
+            return new Promise<void>((resolve) => {
+              endPlayingClip = resolve;
+            });
           case "audio_stop_clip":
+            endPlayingClip?.();
+            endPlayingClip = null;
             return;
           // Preferences on a computer asks whether an AI model is installed (#72).
           case "ai_model_status":
@@ -2252,6 +2259,10 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       Reflect.set(window, "__unexpectedIpc", state.unexpected);
       Reflect.set(window, "__fakeVault", {
         calls: () => copy(state.calls),
+        endClip: () => {
+          endPlayingClip?.();
+          endPlayingClip = null;
+        },
         viewDraws: () => ({
           pending: pendingViews.size,
           cancelled: cancelledViews,
@@ -2461,6 +2472,13 @@ async function allCalls(page: Page) {
         calls: () => { command: string; args: FakeArgs }[];
       }
     ).calls(),
+  );
+}
+
+/** Ends the clip the fake app is "playing" for `audio_play_clip`, as the end of the sound does. */
+export async function fakeEndClip(page: Page) {
+  await page.evaluate(() =>
+    (Reflect.get(window, "__fakeVault") as { endClip: () => void }).endClip(),
   );
 }
 

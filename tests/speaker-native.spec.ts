@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./support/a11y";
 import { translate } from "./support/fluent";
-import { fakeCalls, fakeVaultWith } from "./support/vaultFake";
+import { fakeCalls, fakeEndClip, fakeVaultWith } from "./support/vaultFake";
 
 // The speaker of the microphone test where the web view cannot route sound itself (WKWebView on a
 // Mac, #636 follow-up): the app lists the outputs and plays the test's clip on the chosen one.
@@ -145,6 +145,7 @@ test("a web view without setSinkId lists the app's outputs, plays the clip throu
   // The page did not play it itself too.
   expect(await sourcesMade(page)).toBe(0);
   // It ends by itself when the app says the clip ended, and nothing failed.
+  await fakeEndClip(page);
   await expect(
     dialog.getByRole("button", {
       name: en("interface.RecordDialog.testMicrophone"),
@@ -201,32 +202,33 @@ test("with the default output (none chosen) the page plays the clip itself, as b
   expect(await sourcesMade(page)).toBe(1);
 });
 
-test("a platform with no native outputs, or one output, shows no speaker list and says nothing", async ({
-  page,
-}) => {
-  await asWebKit(page);
-  for (const outputs of [[], ["FAKE Built-in speakers"]]) {
-    const dialog = await openPreview(page, outputs);
+for (const [what, outputs] of [
+  ["no native outputs", []],
+  ["one native output", ["FAKE Built-in speakers"]],
+] as const) {
+  test(`a platform with ${what} shows no speaker list and says nothing`, async ({
+    page,
+  }) => {
+    await asWebKit(page);
+    const dialog = await openPreview(page, [...outputs]);
     await expect(
       dialog.getByRole("combobox", {
         name: en("interface.RecordDialog.speaker"),
       }),
     ).toHaveCount(0);
     await expect(dialog.getByText("FAKE Built-in speakers")).toHaveCount(0);
-    await page.reload();
-  }
-});
+  });
+}
 
-test("Chromium keeps its own route: no app list, and the clip is not sent to the app", async ({
+test("Chromium keeps its own route: the app's outputs are not listed, and the clip is not sent to the app", async ({
   page,
 }) => {
-  // setSinkId is there: the page routes the sound itself, whatever the app could list.
+  // setSinkId is there: the page routes the sound itself (its own list, from the browser), whatever
+  // the app could list.
   const dialog = await openPreview(page, OUTPUTS);
-  await expect(
-    dialog.getByRole("combobox", {
-      name: en("interface.RecordDialog.speaker"),
-    }),
-  ).toHaveCount(0);
+  for (const name of OUTPUTS) {
+    await expect(dialog.getByRole("option", { name })).toHaveCount(0);
+  }
   await dialog
     .getByRole("button", { name: en("interface.RecordDialog.testMicrophone") })
     .click();
