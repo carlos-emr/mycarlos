@@ -79,6 +79,9 @@ internal object NoticeWrapKey {
 
     @Synchronized
     fun get(context: Context): Read {
+        // Before the first unlock the folder may not be readable: a file that "does not exist" then
+        // is not "nothing was ever kept".
+        if (!storageReady(context)) return Read.Unavailable
         val sealed = try {
             val f = file(context)
             if (!f.exists()) return Read.None
@@ -101,27 +104,49 @@ internal object NoticeWrapKey {
         } catch (_: Exception) {
             return Read.Unavailable
         } ?: return Read.Damaged
-        return try {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, sealed, 0, IV_BYTES))
-            cipher.updateAAD(LABEL)
-            val plain = cipher.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES)
-            if (plain.size == KEY_BYTES) Read.Key(plain) else {
-                plain.fill(0)
-                Read.Damaged
+        var tries = 0
+        while (true) {
+            try {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, sealed, 0, IV_BYTES))
+                cipher.updateAAD(LABEL)
+                val plain = cipher.doFinal(sealed, IV_BYTES, sealed.size - IV_BYTES)
+                return if (plain.size == KEY_BYTES) Read.Key(plain) else {
+                    plain.fill(0)
+                    Read.Damaged
+                }
+            } catch (_: android.security.keystore.KeyPermanentlyInvalidatedException) {
+                // The Keystore says the key can never be used again: damage.
+                return Read.Damaged
+            } catch (_: java.security.InvalidKeyException) {
+                // Any other invalid-key failure can be transient (the Keystore service busy or
+                // restarting): once more, then "not now". It is never read as damage, which would
+                // wipe nothing but make the caller treat the notices as gone.
+                tries += 1
+                if (tries >= 2) return Read.Unavailable
+            } catch (_: java.security.GeneralSecurityException) {
+                // A tag that does not verify: kept but changed or cut.
+                return Read.Damaged
+            } catch (_: Exception) {
+                return Read.Unavailable
             }
-        } catch (_: java.security.GeneralSecurityException) {
-            // A tag that does not verify, a key that was invalidated: kept but unreadable.
-            Read.Damaged
-        } catch (_: Exception) {
-            Read.Unavailable
         }
+    }
+
+    /**
+     * False before the phone's first unlock after a boot: credential-encrypted storage is not there
+     * yet, so a missing file would mean nothing (not "no key"). Every command answers "not now" until
+     * then, and a worker that wakes early simply tries again later.
+     */
+    private fun storageReady(context: Context): Boolean {
+        val users = context.getSystemService(android.os.UserManager::class.java)
+        return users == null || users.isUserUnlocked
     }
 
     /** Keeps `key` (32 bytes), replacing what was kept. False when it could not be kept. */
     @Synchronized
     fun put(context: Context, key: ByteArray): Boolean {
-        if (key.size != KEY_BYTES) return false
+        if (key.size != KEY_BYTES || !storageReady(context)) return false
         return try {
             val secret = existingKey() ?: newKey()
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -147,6 +172,7 @@ internal object NoticeWrapKey {
     /** Removes the file and the Keystore key: nothing kept is fine. False when it could not be removed. */
     @Synchronized
     fun delete(context: Context): Boolean {
+        if (!storageReady(context)) return false
         return try {
             val f = file(context)
             val gone = !f.exists() || f.delete()

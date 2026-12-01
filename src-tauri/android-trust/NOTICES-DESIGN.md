@@ -36,6 +36,7 @@ Nothing here adds a Firebase dependency, and nothing in the notice logic names o
   "hide sensitive content" and per-app lock-screen settings decide what a locked screen shows. No in-app toggle.
 * **Distribution: Google Play AND a direct APK (decided later).** So no Play Services API anywhere in the check: WorkManager, the Android Keystore and `HttpsURLConnection` only. The Play declarations (background work,
   notifications, data safety) are a pre-release checklist item, not part of these pieces.
+* **The same direction applies to the whole regular Android build: no Google Play services** (so, for example, the QR scanner will use CameraX + ZXing, not ML Kit).
 * **No Gradle-cache CI patch for now** (a Maven Central 429 can still redden the Android push test job; re-run it).
 
 ## PUSH PLUGS IN HERE (not built; Ben, 1 Dec 2026: "just comment it")
@@ -55,11 +56,26 @@ Firebase Cloud Messaging on Android (and Apple's push service on iPhone) are a *
 5. **What must not change when push is added:** the notice sentence, the backoff, the wipe of a key the Portal says is gone, the "already said since the last unlock" bit, and the
    fact that the check works with no Google services at all (push is an addition, never a requirement).
 
+## How the bytes travel (so piece 2 does not assume the wrong path)
+
+* **The app running (this piece):** the Rust store asks the Kotlin plugin through the plugin bridge (`keystore_call`), so the 32 bytes cross as a standard-base64 string in the plugin's JSON, once when
+  they are made (`put`) and when the notice keys are opened (`get`). The Kotlin side wipes its byte arrays; Rust wipes its own copies, but the copy inside a JSON value cannot be wiped. Agent 1 asked
+  whether to avoid a JSON string: the plugin bridge only carries JSON, so this stays for the app-running path (rare: a notice key is made or opened, not polled).
+* **The periodic worker (piece 2/4, the app closed, NO Tauri):** the worker does NOT go through the plugin bridge. It calls `NoticeWrapKey.get(context)` directly and hands the raw bytes to Rust through
+  the one JNI entry of piece 2 (a `byte[]`, no JSON, no string), and wipes the array afterwards. That entry is where the "check now" logic lives; this piece only provides the Keystore side both paths use.
+* **Before the first unlock after a boot** every command answers "unavailable" (`UserManager.isUserUnlocked` is false: the credential-encrypted folder is not readable, so a missing file would mean
+  nothing, not "no key"), and a transient `InvalidKeyException` is retried once and then also "unavailable"; only a key the Keystore says is permanently invalid, or a file that fails its tag, is "damaged".
+
 ## This piece
 
 `NoticeWrapKey.kt` (the Keystore home), three commands on `PortalTrustPlugin` (`noticeWrapKeyGet|Put|Delete`; native-only: no capability or permission is granted for them, the page cannot call
 them), `notice_store_android.rs` (the Rust `WrapKeyStore` over a small `KeystoreBridge`, tested on any computer), `tauri_plugin_android_trust::keystore_call`. `notice_key.rs`'s `os_store()` returns it on Android.
 Nothing polls yet: the periodic job, `check_now()` and the setting are the next pieces. Until they exist, nothing on the phone calls these commands.
+
+## Follow-up for piece 6 (the emulator test)
+
+There is no Kotlin test for `NoticeWrapKey` yet: it needs the Keystore and a `Context`, so it is an **instrumented test** (an emulator), which is what piece 6 (the emulator job) adds: put, get after the
+process is killed, a wiped Keystore key reads as "damaged", delete, and the no-backup file is absent from a backup. Until then the Rust reading of every answer is the only automated test (on any computer).
 
 ## Unproven (Android parts are CI-only here)
 
