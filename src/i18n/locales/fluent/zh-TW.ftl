@@ -108,6 +108,7 @@ frame-state-settingUp = 正在設定
 
 frame-window-label = myCarlos 個人保險庫
 
+interface-CameraDialog-cameraFellBack = 上次使用的相機未連接，因此正在使用系統預設相機。
 interface-CameraDialog-cameraReady = 相機已就緒。
 
 interface-CameraDialog-cameraView = 相機畫面
@@ -236,6 +237,8 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = 此文件使用密
 interface-UnlockPdfDialog-unlocking = 正在解鎖…
 
 interface-VaultApp-chooseFilesToImport = 選擇要匯入的檔案
+
+interface-VaultLibrary-picturesNote = 您新增的圖片會移除拍攝地點、時間和相機資訊。
 
 interface-VaultApp-finishingTheTransfer = 正在完成傳輸
 
@@ -440,6 +443,7 @@ interface-notice-movedMany = 已將 { $count } 份文件移至 { $where }。
 interface-notice-movedNamed = { $name } 已移至 { $where }。
 
 interface-notice-notPdf = { $name } 不是 PDF 文件，因此 myCarlos 未新增該檔案。目前只有 PDF 文件可以分享至 myCarlos。
+interface-notice-receivedNotOpened = 無法開啟或讀取 { $name }，因此 myCarlos 沒有加入它。如果仍需要，請再次分享。
 
 interface-notice-pdfUnlocked = 已新增解鎖副本。鎖定的原始文件現在名稱為 { $name }。
 
@@ -601,6 +605,10 @@ library-noMatch-title = 找不到符合的紀錄
 
 library-rename = 重新命名
 
+library-filter-allClinics = 所有診所
+
+library-filter-clinicLabel = 診所
+
 library-search-cleared = 已清除搜尋。此位置的資料夾：{ $folders }。文件：{ $documents }。
 
 library-search-results = 搜尋結果。資料夾：{ $folders }。文件：{ $documents }。
@@ -663,7 +671,7 @@ native-error-20 = 請選擇較不容易猜測的密語，不要使用常見密�
 
 native-error-21 = 每次匯入最多可選擇 100 個檔案。
 
-native-error-22 = 其中一個檔案不是 PDF 文件，因此沒有新增任何內容。myCarlos 只保留 PDF 文件。
+native-error-22 = 其中一個檔案既不是 PDF 文件也不是 JPEG 或 PNG 圖片，因此沒有新增任何內容。myCarlos 保留 PDF 文件以及 JPEG 和 PNG 圖片。如果是 iPhone 圖片（HEIC），請改以 JPEG 分享。
 
 native-error-23 = 此文件使用密碼鎖定。請輸入病患入口網站提供的文件密碼。
 
@@ -713,7 +721,7 @@ native-error-45 = myCarlos 無法開啟該檔案。如果檔案位於雲端或�
 
 native-error-46 = 保險庫中的文件已損毀且無法再讀取，因此沒有儲存備份。沒有變更任何內容。
 
-native-error-47 = myCarlos 無法儲存或顯示此相片：相片必須是完整的 JPEG 圖片、大小不得超過 25 MB，且每邊不得超過 8,192 像素。沒有變更任何內容。
+native-error-47 = myCarlos 無法儲存或顯示此相片：相片必須是完整的 JPEG 或 PNG 圖片（不能是動畫）、大小不得超過 25 MB，每邊不得超過 8,192 像素，總計不得超過 5,000 萬像素（手機上為 2,400 萬）。沒有變更任何內容。
 
 native-error-48 = 備份已檢查，但還原作業尚未完成。請關閉 myCarlos 再重新開啟以完成作業，接著使用建立備份時的密語或復原金鑰開啟保險庫。
 
@@ -722,6 +730,13 @@ native-error-speedTest = 速度測試尚未完成就停止了。沒有變更任�
 native-filter-backups = myCarlos 備份
 
 native-filter-pdf = PDF 文件
+
+native-filter-video = 影片（MP4 或 MOV）
+native-filter-pictures = JPEG 和 PNG 圖片
+
+native-filter-pdfAndPictures = PDF 文件以及 JPEG 和 PNG 圖片
+
+native-filter-pdfPicturesAndVideos = PDF 文件、JPEG 和 PNG 圖片以及影片（MP4 或 MOV）
 
 native-kit-text =
     myCarlos 復原套件
@@ -942,6 +957,8 @@ recoveryKey-reason-legend = 為什麼要更換？
 
 recoveryKey-reason-routine = 我只是想換新金鑰；目前的套件仍安全
 
+recoveryKey-kitCloudWarning = 此檔案未加密。同步到雲端的資料夾（OneDrive、iCloud Drive、Dropbox、Google Drive）會將其上傳，請儲存到不會同步的位置。
+
 recoveryKey-saveKit = 儲存復原套件…
 
 recoveryKey-threeMisses = 連續三次輸入不相符。請再次查看復原金鑰，然後重新檢查。
@@ -1058,6 +1075,8 @@ security-autoLock-title = 自動鎖定
 
 security-backup-body = 一個檔案即可保存整個保險庫，且內容仍會加密。請將備份存放在此裝置以外的位置，例如 USB 隨身碟。備份使用儲存當下的密語或復原金鑰開啟，即使您之後變更金鑰，它們仍可開啟此備份。若要還原備份，請先鎖定保險庫，再選擇「從備份還原」。
 
+security-backup-cloudWarning = 此檔案已加密，但仍會顯示其中有多少份文件以及每份的大小。同步到雲端的資料夾（OneDrive、iCloud Drive、Dropbox、Google Drive）會將其上傳。
+
 security-backup-save = 儲存加密備份…
 
 security-backup-title = 加密備份
@@ -1073,14 +1092,6 @@ security-encryption-body = 此裝置上的檔案、名稱、資料夾和紀錄�
 security-encryption-state = 已啟用 — 一律加密
 
 security-encryption-title = 加密
-
-security-erase-body = 永久刪除所有加密文件、檔案和資料夾。此操作無法復原。
-
-security-erase-show = 顯示重設控制項
-
-security-erase-submit = 清除整個保險庫
-
-security-erase-title = 清除整個保險庫
 
 security-lockNow = 立即鎖定
 
@@ -1438,6 +1449,8 @@ portal-approvalReplyInvalid = 無法驗證診所入口網站對此請求的回�
 
 portal-approvalStillOpen = 此核准請求在診所入口網站上仍未結束。請等它結束後再提出新的請求。
 
+portal-approvalStaffOpen = 此請求還會保持開放約 { $count } 小時。診所人員可在此之前核准此裝置，myCarlos 每次解鎖時都會再次檢查。
+
 portal-approvalTimeLeft = 此請求剩餘時間：約 { $count } 分鐘。
 
 portal-approvalTimeOver = 此請求的時間已用完。
@@ -1549,6 +1562,14 @@ interface-history-event-profileCreated = 病患檔案已新增
 
 interface-history-event-profileDetailsChanged = 個人資料已變更
 
+interface-history-event-profileExported = 病患檔案已匯出
+
+interface-history-event-profileHidden = 病患檔案已隱藏
+
+interface-history-event-profileRestored = 病患檔案已還原
+
+interface-history-event-profileImported = 已從交接檔案新增病患檔案
+
 interface-history-event-readingAidFiled = 已儲存閱讀輔助
 
 interface-history-event-recoveryKeySet = 復原金鑰已設定
@@ -1649,6 +1670,8 @@ library-source-clinic = 來自 { $clinic }
 
 library-source-manualImport = 手動匯入
 
+library-status-keyRevoked = 診所已撤銷 簽署金鑰
+
 library-status-unverified = 未驗證
 
 library-status-verified = 已驗證
@@ -1742,11 +1765,11 @@ aiHelper-resultLabelInfo = 「AI 草稿」是什麼意思
 
 ai-label-settingsTitle = AI 回答上的提示
 
-ai-label-settingsBody = 每則 AI 回答都會說明由 AI 撰寫、可能有誤。選擇「不再顯示」後，完整的句子會由簡短的「AI 草稿」標籤取代。標籤不會被移除。此選擇儲存在本裝置上，模型或工具更換後會重新開始。
+ai-label-settingsBody = AI 回答可能有誤，每則回答都會這樣說明。如果您在某則回答上選擇「不再顯示」，之後的回答會顯示簡短的「AI 草稿」標籤，而不是完整的句子。
 
 ai-label-settingsShowFull = 再次顯示完整提示
 
-ai-label-settingsFullShown = 每則 AI 回答都顯示完整提示。
+ai-label-settingsFullBack = 完整警告已恢復顯示在每則 AI 回答上。
 
 ai-label-settingsShortShown = 在您選擇過的 AI 回答上，顯示簡短的「AI 草稿」標籤。
 
@@ -1909,6 +1932,8 @@ ai-error-storage = 無法從此裝置讀取 AI 助理的模型。請重試。如
 ai-summary-pagesMissing = 部分頁面未能完整讀取，因此此摘要可能遺漏部分內容。
 
 ai-summary-noSource = 未找到來源
+
+ai-summary-generalPoints = 一般要點（未對應到特定某一行）
 
 ai-summary-englishOnly = 目前摘要以英文撰寫。myCarlos 只對英文摘要核對數字與「何時就醫」的提示，請在文件本身中核對這些內容。
 
@@ -2174,22 +2199,26 @@ interface-AiHelperNotice-continue = 繼續
 
 interface-AnonymizePreview-footerNote = 檔案將以這一行結尾：
 
-notifications-title = 檢查文件後的通知
-notifications-help = 手動檢查後，診所文件儲存至 myCarlos 時，Windows 可顯示一則一般通知。請依平常方式開啟 myCarlos 閱讀文件。系統不會自動檢查文件。
-notifications-allow = 允許文件送達通知
+notifications-title = 檢查文件
+notifications-allow = 文件送達時顯示通知
 notifications-blocked = Windows 正在封鎖通知。請查看 Windows 通知設定。
 notifications-unknown = 無法檢查 Windows 通知權限。
-notifications-error = 無法儲存此設定。本次工作階段的通知已關閉。
-notifications-unavailable = 文件通知無法使用。請依平常方式開啟 myCarlos 查看文件。
-notifications-helpAutomatic = 儲存診所文件後，Windows 可以顯示不含具體內容的通知。請照常開啟 myCarlos 閱讀文件。
+notifications-error = 無法儲存此設定。本次工作階段的通知和自動檢查已關閉。
+notifications-unavailable = 這些設定目前無法使用。請依平常方式開啟 myCarlos 查看文件。
+notifications-helpAutomatic = myCarlos 可以在開啟且已解鎖時自行檢查診所的新文件。新文件隨後會出現在您的紀錄庫中。
+notifications-notYetAsked = Windows 尚未顯示過 myCarlos 的通知，因此還沒有針對它的設定。在您於 Windows 設定中將其關閉之前，通知是允許的。
+notifications-blockedMac = macOS 不允許 myCarlos 傳送通知。請在「系統設定」的「通知」中開啟。
+notifications-notYetAskedMac = 尚未詢問 macOS。您開啟通知時，它會詢問。
 notifications-autoAllow = 保險庫解鎖時自動檢查診所文件
-notifications-autoNeedsNotices = 請先允許文件送達通知，才能開啟此選項。
-notifications-autoHelp = 經您同意，myCarlos 會在此應用程式開啟且保險庫解鎖時檢查已儲存並獲核准的診所連結，每次嘗試至少間隔兩分鐘。即使 Windows 封鎖通知，檢查仍可繼續。鎖定保險庫或關閉應用程式會停止後續檢查。
+notifications-autoConsent = 開啟後，myCarlos 會依排程聯絡您診所的入口網站，每次嘗試至少間隔兩分鐘，且僅在其開啟並已解鎖時進行。關閉即可停止。
+notifications-noticesHelp = 儲存診所文件後，Windows 可以顯示不含具體內容的通知。請照常開啟 myCarlos 閱讀文件。
+notifications-autoHelp = 經您同意，myCarlos 會在此應用程式開啟且保險庫解鎖時檢查已儲存並獲核准的診所連結，每次嘗試至少間隔兩分鐘。新文件會出現在您的紀錄庫中。鎖定保險庫或關閉應用程式會停止後續檢查。通知是另一項獨立的選擇，與此無關。
 notifications-autoPaused = 需要手動檢查一次才能繼續自動檢查。請開啟「已連線的診所」並選擇「檢查新文件」。
 notifications-checkBusy = 正在停止文件檢查。請稍後再次選擇「檢查新文件」。
-noticesStep-title = 來自診所的通知
-noticesStep-intro = 您的診所已連結。myCarlos 可以在新文件送達時通知您。除非您勾選，否則不會開啟任何選項。
+noticesStep-title = 來自診所的文件
+noticesStep-intro = 您的診所已連結。myCarlos 可以為您檢查新文件，並在可顯示通知的電腦上於新文件送達時通知您。除非您勾選，否則不會開啟任何選項。
 noticesStep-later = 您隨時可以在 { $settings } 的 { $preferences } 中變更這些設定：{ $notices }。
+noticesStep-laterBackground = 您隨時可以在 { $settings } 的 { $preferences } 中變更背景執行的設定：{ $background }。
 noticesStep-done = 完成
 noticesStep-notNow = 暫不
 
@@ -2288,6 +2317,8 @@ reader-android-zoomOut = 縮小
 
 interface-video-name = 影片，{ $date }，{ $time }.mp4
 interface-RecordDialog-recordAVideo = 錄製影片
+interface-RecordDialog-recordAVideoFor = 為 { $name } 錄製影片
+interface-RecordDialog-recordingSettings = 錄製設定
 interface-RecordDialog-unavailable = 此裝置無法錄製影片。
 interface-RecordDialog-why = 為什麼？
 interface-RecordDialog-startingTheCameraAndMicrophone = 正在啟動相機和麥克風…
@@ -2296,6 +2327,24 @@ interface-RecordDialog-yourPhoneAsksOnce = 手機會詢問一次 myCarlos 是否
 interface-RecordDialog-theCameraAndMicrophoneAreOn = 相機和麥克風只在錄製時開啟，停止錄製、關閉此視窗或 myCarlos 鎖定時會關閉。
 interface-RecordDialog-theCameraAndMicrophoneAreOnNow = 相機和麥克風已開啟，但在您選擇「開始錄製」之前不會錄製任何內容。
 interface-RecordDialog-pictureQuality = 畫質
+interface-RecordDialog-cameraAndMicrophone = 攝影機和麥克風
+interface-RecordDialog-camera = 攝影機
+interface-RecordDialog-microphone = 麥克風
+interface-RecordDialog-unnamedCamera = 攝影機 { $number }
+interface-RecordDialog-unnamedMicrophone = 麥克風 { $number }
+interface-RecordDialog-systemDefaultDevice = 系統預設
+interface-RecordDialog-deviceFellBack = 上次使用的攝影機或麥克風未連接，因此正在使用系統預設裝置。
+interface-RecordDialog-deviceNotSwitched = 無法開啟您選擇的攝影機或麥克風，因此仍在使用原來的裝置。
+interface-RecordDialog-saySomething = 說點什麼：指示條應該會動。
+interface-RecordDialog-settingsNote = 影片會加密儲存。myCarlos 會在這部裝置上記住這些選擇。
+interface-RecordDialog-testMicrophone = 測試麥克風
+interface-RecordDialog-stopTestingMicrophone = 停止測試
+interface-RecordDialog-microphoneLevel = 麥克風音量
+interface-RecordDialog-microphoneTestRecording = 錄音中…
+interface-RecordDialog-microphoneTestPlaying = 播放中…
+interface-RecordDialog-microphoneTestFailed = 此裝置上的麥克風測試未能完成。
+interface-RecordDialog-microphoneTestLowRate = 此麥克風以 { $khz } kHz 錄音，聲音會偏單薄（通話模式的耳機就是這樣）。錄製的影片聲音也會如此。
+interface-RecordDialog-microphoneTestHeadphones = 請戴耳機測試，或調低音量：喇叭的聲音可能會被麥克風再次收錄。測試內容僅保存在記憶體中，結束後即捨棄。
 interface-RecordDialog-standard = 標準（720p）
 interface-RecordDialog-high = 高（1080p）
 interface-RecordDialog-aboutStandardPerHour = 每小時約 1.1 GB
@@ -2325,7 +2374,17 @@ interface-RecordDialog-videoSavedSlow = 錄製已停止，因為影片無法足�
 interface-VideoViewer-video = 影片
 interface-VideoViewer-player = 影片播放器：{ $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = 無法播放此影片。
-interface-VideoViewer-keys = 空白鍵播放或暫停。左右方向鍵快退或快進 { $seconds } 秒。上下方向鍵調整音量。M 鍵靜音。
+interface-VideoViewer-controls = 播放器控制項
+interface-VideoViewer-playPause = 播放/暫停 (k)
+interface-VideoViewer-arrowKeys = ← 和 → 鍵每次跳轉 { $seconds } 秒
+interface-VideoViewer-backBig = 倒退 { $seconds } 秒 (j)
+interface-VideoViewer-forwardBig = 快轉 { $seconds } 秒 (l)
+interface-VideoViewer-volumeUp = 調高音量 (↑)
+interface-VideoViewer-volumeDown = 調低音量 (↓)
+interface-VideoViewer-mute = 靜音 (m)
+interface-VideoViewer-unmute = 取消靜音 (m)
+interface-VideoViewer-start = 回到開頭 (Home)
+interface-VideoViewer-end = 跳到結尾 (End)
 interface-VideoViewer-playVideo = 播放影片
 interface-VideoHelp-title = 為什麼我無法在此錄製影片？
 interface-VideoHelp-engine = 錄製影片需要此裝置內建的網頁引擎能夠錄製含聲音的 MP4 影片，而此裝置的引擎不支援。
@@ -2359,3 +2418,374 @@ security-backup-leaveVideosOutHelp = 備份將不包含您的影片。如果您�
 restore-leftOut = 此備份是在不含影片的情況下製作的。還原它會帶回其他所有內容，但您的影片不會在其中。它們會作為遺失的檔案列在隱藏文件中。
 security-backup-sizeCalculating = 正在計算備份大小…
 interface-hidden-videoLeftOut = 備份中未包含的影片
+
+backupReminder-label = 備份提醒
+
+backupReminder-never = 您尚未為這個保險庫製作過 myCarlos 備份。
+
+backupReminder-old = 您上一次 myCarlos 備份是在 { $date }。
+
+backupReminder-many = 自上次 myCarlos 備份以來，已新增 { $count } 份文件。
+
+backupReminder-partial = 您上一次 myCarlos 備份未包含影片，所以並不完整。
+
+backupReminder-ios = 在 iPhone 或 iPad 上，您的保險庫不屬於 iCloud 或裝置本身的備份。若遺失或更換這部裝置而沒有 myCarlos 備份，您將失去保險庫。
+
+backupReminder-android = 在 Android 手機或平板上，您的保險庫不屬於裝置本身的備份。若遺失或更換這部裝置而沒有 myCarlos 備份，您將失去保險庫。
+
+backupReminder-computer = 您的保險庫只保存在這部電腦上。若這部電腦遺失、被更換或被重設，而沒有 myCarlos 備份，且您自己的電腦備份不包含 myCarlos 的資料夾，您將失去保險庫。
+
+backupReminder-make = 製作加密備份
+
+backupReminder-notNow = 暫不
+
+backupReminder-postponed = 我們將在 { $days } 天後再次提醒您。
+handover-section-title = 移交某人的記錄
+
+handover-section-body = 將某人的文件複製到一個檔案中供另一台裝置使用，例如把孩子自己的記錄交給孩子。該檔案有自己的金鑰，不會改變您的保險庫。您也可以從別人交給您的檔案中新增一個人。
+
+handover-export-button = 移交記錄…
+
+handover-import-button = 從檔案新增一個人…
+
+handover-close = 關閉
+
+handover-export-title = 移交某人的記錄
+
+handover-export-about = 這會產生一個包含某人文件的檔案，帶有自己的金鑰，供另一台裝置讀取。您的保險庫不會有任何改變。
+
+handover-export-caution = 這會複製健康記錄。信件中可能提到其他人，例如父母或監護人，每份文件都會完整複製、不作編輯。請確認將開啟該檔案的人是正確的人，並且能夠閱讀它。
+
+handover-export-person = 誰的記錄
+
+handover-export-history = 包含這些文件的歷史記錄（新增、重新命名或移動的時間）
+
+handover-export-keyKind-legend = 檔案如何上鎖
+
+handover-export-keyKind-generated = 由 myCarlos 產生的金鑰（建議）
+
+handover-export-keyKind-passphrase = 我自己選擇的口令
+
+handover-export-passphrase = 檔案口令
+
+handover-export-passphraseHint = 至少 15 個字元，且不易被猜到。不能是您保險庫的口令或復原金鑰。
+
+handover-export-continue = 繼續
+
+handover-export-preparing = 正在準備…
+
+handover-export-keyTitle = 記下此檔案的金鑰
+
+handover-export-keyBody = 拿到該檔案和此金鑰的人都可以閱讀這些記錄。請把金鑰與檔案分開交給對方。myCarlos 不會保存它：如果遺失，請重新產生檔案。
+
+handover-export-keyLabel = 檔案金鑰
+
+handover-export-keyGroup = 第 { $number } 組：{ $characters }
+
+handover-export-copy = 複製金鑰
+
+handover-export-copied = 金鑰已複製。如果期間沒有複製其他內容，一分鐘後會從剪貼簿中清除。
+
+handover-export-copyFailed = 無法複製金鑰，請改為手寫記下。
+
+handover-export-keySaved = 我已記下金鑰或妥善保存
+
+handover-export-saveTitle = 儲存檔案
+
+handover-export-summary = 檔案將包含 { $name } 的記錄：
+
+handover-export-apart = 請把檔案和金鑰分開保管。
+
+handover-export-provider = 在某些手機上，如果儲存失敗，您選擇的位置可能會留下空檔案或不完整的檔案。如果發生這種情況，請刪除該檔案後重試。
+
+handover-export-chooseWhere = 選擇儲存位置…
+
+handover-export-saving = 正在儲存並檢查檔案…
+
+handover-export-noLocation = 未選擇位置，沒有儲存任何內容。
+
+handover-export-doneTitle = 檔案已儲存
+
+handover-export-done = 已為 { $name } 儲存 { $count } 份文件，並重新讀取檔案進行了檢查。
+
+handover-export-doneApart = 請把檔案和金鑰分開保管。此檔案不會改變您的保險庫。
+
+handover-export-hideOffer = 在此保險庫中隱藏 { $name }
+
+handover-export-leftOut = 因檔案無法讀取而未包含的文件：{ $count }
+
+handover-export-evidenceLeftOut = 無法包含診所簽章的文件（文件本身在檔案中）：{ $count }
+
+handover-count-documents = 文件：{ $count }
+
+handover-count-hidden = 您已隱藏的：{ $count }
+
+handover-count-folders = 資料夾：{ $count }
+
+handover-count-answers = AI 助手的回答：{ $count }
+
+handover-count-evidence = 附有診所簽章送達記錄的文件：{ $count }
+
+handover-count-size = 大小：{ $size }
+
+handover-import-title = 從檔案新增一個人
+
+handover-import-about = 選擇別人交給您的檔案，並準備好他們給您的金鑰或口令。這個人會作為新的一個人加入，這裡已有的內容不會改變。
+
+handover-import-choose = 選擇檔案…
+
+handover-import-noFile = 未選擇檔案，沒有任何改變。
+
+handover-import-keyTitle = 開啟檔案
+
+handover-import-key = 金鑰
+
+handover-import-passphrase = 口令
+
+handover-import-keyHint = 七組，每組四個字母和數字。大小寫、空格和短橫線都無關緊要。
+
+handover-import-passphraseHint = 製作該檔案的人為它選擇的口令。
+
+handover-import-open = 開啟檔案
+
+handover-import-opening = 正在開啟…
+
+handover-import-error-typo = 該金鑰看起來不對，請與您拿到的金鑰核對。
+
+handover-import-error-recovery = 這看起來像復原金鑰，而不是此檔案的金鑰。請核對您拿到的該檔案金鑰，並檢查是否輸入錯誤。如果沒有拿到，請索取為該檔案產生的金鑰。
+
+handover-import-error-wrong = 這無法開啟此檔案。
+
+handover-import-error-newer = 此檔案由更新版本的 myCarlos 製作。請更新 myCarlos 後重試。
+
+handover-import-error-damaged = 此檔案不完整、已被更改，或無法新增到這裡。請索取新的副本。
+
+handover-import-previewTitle = 檔案的內容
+
+handover-import-says = 檔案聲稱其中包含 { $name } 的記錄。
+
+handover-import-birth = 出生日期：{ $date }，由製作檔案的人記錄。
+
+handover-import-madeOn = 製作於 { $date }。
+
+handover-import-evidenceNote = 部分文件附有診所的簽章送達記錄。在您把此裝置與該診所連結之前，myCarlos 只能說明它們是在製作檔案的裝置上檢查過的，而不能說明該診所為其擔保。
+
+handover-import-duplicate-legend = 您可能已經有這個人
+
+handover-import-duplicate-package = 您已經在這裡新增過這個檔案了。
+
+handover-import-duplicate-content = 此檔案中有 { $count } 份文件與您在此處另一個人下已有的文件內容完全相同。
+
+handover-import-duplicate-anyway = 仍然新增為另一個人
+
+handover-import-nameLabel = 在這裡如何稱呼此人
+
+handover-import-add = 新增此人
+
+handover-import-adding = 正在新增並檢查記錄…
+
+handover-import-doneTitle = 完成
+
+handover-import-done = 已為 { $name } 新增 { $count } 份文件。
+
+handover-import-doneAnswers = 隨文件一起到來的 AI 助手回答，已標記為來自匯入的檔案：{ $count }
+
+handover-import-doneEvidence = 診所文件只顯示在此處能夠檢查到的內容。若要在此裝置上用診所的金鑰檢查它們，請把此裝置與該診所連結。
+
+handover-import-doneDropped = 因不符合此保險庫的規則而未包含的項目：{ $count }
+
+handover-import-receipt = 回執碼：
+
+handover-import-receiptNote = 您可以把這個代碼告訴製作檔案的人。它說明有人拿著檔案和金鑰開啟了整個檔案並從頭讀完，但並不說明這些記錄已被新增到某處，也不說明您的副本仍然安全。
+
+handover-import-nothingNew = 沒有新增任何內容：此保險庫已經有這個人。
+
+handover-importedAnswer = 來自匯入的檔案
+
+handover-export-leavingWarning = 顯示此金鑰時請留在 myCarlos 中。切換到其他應用程式會鎖定您的保險庫，此金鑰也會失效：您需要重新開始並取得新的金鑰。
+
+handover-export-leave-title = 不儲存檔案就離開嗎？
+
+handover-export-leave-body = 尚未儲存任何檔案。此畫面上的金鑰將失效，請不要把它交給任何人。若要移交記錄，請重新開始，您會得到新的金鑰。
+
+handover-export-leave-confirm = 離開
+
+
+handover-export-error-weak = 無法使用該口令。它可能太容易被猜到、包含此人的姓名，或與您保險庫的口令或復原金鑰太相似。請換一個。
+
+handover-unfinished = 有一次移交沒有完成。您複製或記下的任何金鑰都無法開啟任何內容。若要移交記錄，請重新開始以取得新的金鑰。
+
+native-error-49 = 此次解鎖期間已嘗試了檔案口令的最多次數。請鎖定 myCarlos 後重新解鎖以繼續嘗試，或改由 myCarlos 為檔案產生金鑰。
+
+native-error-50 = 資料庫中至少要留下一個人，因此無法隱藏最後一個人。請先新增另一個人。
+
+native-error-51 = 該資料夾屬於 myCarlos，無法在其中儲存任何內容。請選擇 myCarlos 資料夾之外的資料夾，例如「文件」或「桌面」。
+
+native-error-52 = 檔案已寫入，但之後無法通過檢查，因此沒有保留。未做任何變更。請重試；如果仍然發生，請選擇其他資料夾。
+
+native-error-53 = 密碼短語中含有換行字元或定位字元。請刪除它（貼上時常會在結尾多出一個），然後重試。
+
+hiddenPeople-title = 已隱藏的人
+
+hiddenPeople-body = 您隱藏的人不會出現在資料庫、搜尋和 AI 助手中。不會刪除任何內容：他們仍保存在此保險庫和您的備份中。任何知道您口令的人都可以將他們還原。
+
+hiddenPeople-list = 已隱藏的人
+
+hiddenPeople-since = 隱藏於 { $date }
+
+hiddenPeople-documents = { $count } 份文件
+
+hiddenPeople-restore = 還原
+
+hiddenPeople-restoreFor = 還原 { $name }
+
+hiddenPeople-handOver = 移交…
+
+hiddenPeople-handOverFor = 移交 { $name } 的記錄
+
+hiddenPeople-hide = 隱藏
+
+hiddenPeople-hideFor = 隱藏 { $name }
+
+hiddenPeople-lastPerson = 資料庫中至少要留下一個人。
+
+hiddenPeople-confirm-title = 隱藏 { $name }？
+
+hiddenPeople-confirm-body = 這會在 myCarlos 中隱藏 { $name } 及其所有文件。不會刪除任何內容。他們仍保存在此保險庫和您的備份中，您隨時可以在「已隱藏的人」中還原。隱藏並不能阻止任何知道您口令的人將其還原。
+
+hiddenPeople-confirm-hide = 隱藏 { $name }
+
+hiddenPeople-hidden = { $name } 現已隱藏。
+
+hiddenPeople-restored = { $name } 已回到資料庫。
+
+hiddenPeople-arrived-title = 要把新文件移到 { $name } 嗎？
+
+hiddenPeople-arrived-body = { $name } 被隱藏期間，有 { $count } 份文件送達，目前在「與我分享」中。要把它們移到 { $name } 嗎？
+
+hiddenPeople-arrived-move = 移到 { $name }
+
+hiddenPeople-arrived-leave = 留在「與我分享」
+
+hiddenPeople-arrived-list = 送達的文件
+
+portal-arrivedForHidden = 來自 { $clinic } 的 { $count } 份文件已送達，目前在「與我分享」中。對應的人已被隱藏。
+
+hiddenPeople-damagedToo = 這還會隱藏已隱藏的人的 { $count } 份受損文件。為了不顯示誰被隱藏，這裡不列出它們。
+
+interface-history-aboutHiddenPeople = 有 { $count } 筆與已隱藏的人有關的記錄未顯示。它們已保留，還原這些人後會再次顯示。
+
+interface-history-how-personHidden = 該人被隱藏期間歸檔到「與我分享」
+
+portal-arrivedForHiddenNoClinic = 有 { $count } 份文件已送達，目前在「與我分享」中。對應的人已被隱藏。
+
+fileUnder-button = 歸檔到…
+
+fileUnder-title = 把 { $document } 歸檔到某人
+
+fileUnder-fromClinic = 來自診所
+
+fileUnder-words = { $name }，出生日期 { $date }
+
+fileUnder-clinicWords = 來自診所：{ $name }，出生日期 { $date }。
+
+fileUnder-rule = 只有當恰好一個人擁有此出生日期和此全名（或曾用全名）時，myCarlos 才會自行歸檔診所文件。不會替您做任何選擇。
+
+fileUnder-person = 人員
+
+fileUnder-what-both = 全名「{ $name }」和出生日期 { $date }
+
+fileUnder-what-name = 全名「{ $name }」
+
+fileUnder-what-date = 出生日期 { $date }
+
+fileUnder-saveDetails = 同時將 { $what } 儲存為 { $person } 的資料，這樣此診所之後的文件會自動歸檔到 { $person }。
+
+fileUnder-confirm = 歸檔到 { $person }
+
+fileUnder-choose = 請選擇一個人
+
+fileUnder-differs = 診所的資料與此人的資料不同，因此不會提供儲存。請確認這是否是正確的人。
+
+fileUnder-saveDetailsOnly = 同時將 { $what } 儲存為 { $person } 的資料。
+
+fileUnder-notOnItsOwn = 此診所之後的文件仍可能留在「與我分享」中：此診所的連結綁定了另一個人，或另一個人已有相同的姓名和出生日期。
+
+handover-import-previousNames = 檔案中的曾用名：{ $names }。這些名字也將用於把診所的新文件歸檔到此人名下。
+
+library-fileSaysChecked = 隨之而來的檔案稱，它已於 { $date } 在來源裝置上檢查過。此保險庫沒有檢查過。
+
+handover-nowVerified = 透過移交檔案到來的 { $count } 份文件現已透過 { $clinic } 驗證，此保險庫持有其金鑰。
+
+
+notifications-autoSummary = myCarlos 僅在開啟且已解鎖時才會自行收取診所的新文件。在背景處於鎖定狀態時，它只能告訴您有內容正在等待。
+
+background-keepRunningSummary = 關閉視窗後，myCarlos 可以留在背景執行。視窗關閉時，您的保險庫會鎖定。
+
+background-startAtLoginSummary = myCarlos 可以在您登入此電腦時啟動。開啟上方的選項後，它會在背景靜默啟動，您的保險庫保持鎖定。
+
+preferences-moreAutomatic = 關於自動檢查的更多說明
+
+preferences-moreBackground = 關於背景執行的更多說明
+
+native-notice-test = 這是來自 myCarlos 的測試通知。
+
+notifications-testButton = 顯示測試通知
+
+notifications-testSent = 測試通知已傳送。如果您沒有看到，請檢查 Windows 的通知設定。
+notifications-testSentMac = 已傳送測試通知。若沒有看到，請檢查「系統設定」中的「通知」。
+
+notifications-testWait = 請等候幾秒鐘後再試一次。
+
+notifications-testFailed = 無法顯示測試通知。
+notifications-testOff = myCarlos 中的通知已關閉。請先開啟，然後再試一次。
+
+native-backupExclusionFailed = 這支手機無法讓保險庫不被裝置備份。請再試一次。
+
+interface-AddVideo-add = 新增影片
+
+interface-AddVideo-hint = 請在此裝置上選擇 MP4 或 MOV 影片。其中的地點以及裝置名稱和型號會先被刪除。
+
+interface-AddVideo-checking = 正在檢查影片…
+
+interface-AddVideo-storing = 正在新增影片：{ $percent }%
+
+interface-AddVideo-progressLabel = 正在新增影片
+
+interface-AddVideo-cancel = 取消
+
+interface-AddVideo-cancelling = 正在取消…
+
+interface-AddVideo-added = 影片已新增。
+
+interface-AddVideo-duplicate = 此影片已在這裡，未新增任何內容。
+
+interface-AddVideo-cancelled = 已取消，未新增任何內容。
+
+interface-AddVideo-notVideo = 此檔案不是 myCarlos 可以新增的影片。請選擇 MP4 或 MOV 影片。
+
+interface-AddVideo-videoAlone = 影片需單獨新增。請只選擇一部影片，或者選擇文件和圖片，不能同時選擇。未新增任何內容。
+
+interface-AddVideo-hevc = 此影片使用 H.265（HEVC），許多電腦無法播放。請另存為 H.264 MP4 後再新增。
+
+interface-AddVideo-videoCodec = 此影片的畫面格式 myCarlos 無法播放。請另存為 H.264 MP4 後再新增。
+
+interface-AddVideo-audioCodec = 此影片的聲音格式 myCarlos 無法播放。請另存為 AAC 聲音後再新增。
+
+interface-AddVideo-noVideo = 此檔案沒有畫面，所以不是影片。請選擇 MP4 或 MOV 影片。
+
+interface-AddVideo-tooManyTracks = 此影片的畫面或聲音多於 myCarlos 可新增的數量。請另存為只有一路畫面和一路聲音的簡單副本後再新增。
+
+interface-AddVideo-external = 此影片的一部分存放在檔案之外，無法新增。請另存為完整副本後再新增。
+
+interface-AddVideo-fragmented = 此影片是串流格式。請另存為一般 MP4 後再新增。
+
+interface-AddVideo-tooBig = 此影片的畫面大於 myCarlos 可新增的尺寸。請另存為較小的副本後再新增。
+
+interface-AddVideo-tooLarge = 此影片大於 myCarlos 在此裝置上可新增的大小（電腦 2 GB，手機 1 GB）。請另存為較小的副本後再新增。
+
+interface-AddVideo-damaged = 此影片已損毀或被截斷，無法新增。請從來源處重新複製後再試。
+
+interface-AddVideo-adding = 正在新增影片…
+
+notification-android-newDocument = myCarlos 中有一份新文件。

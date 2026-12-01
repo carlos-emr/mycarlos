@@ -1255,6 +1255,39 @@ describe("automatic approval status checks (#131)", () => {
     expect(status()).toBeEmptyDOMElement();
   });
 
+  it("keeps checking slowly, past the 15-minute window, while the portal says a long (v2) request is still open, and stops when it ends", async () => {
+    // A staff request open for 3 hours by the portal's clock; every reply says how much is left.
+    const END = 3 * 60 * 60_000;
+    const { poll } = checked(() =>
+      reply(pending, { expiresInMs: Math.max(1, END - performance.now()) }),
+    );
+    await pass(15 * 60_000);
+    const atWindow = poll.mock.calls.length;
+    expect(atWindow).toBeGreaterThan(10);
+    // Past the window: one check every 5 minutes, not every minute, and no "stopped" note.
+    await pass(60 * 60_000);
+    const hour = poll.mock.calls.length - atWindow;
+    expect(hour).toBeGreaterThanOrEqual(11);
+    expect(hour).toBeLessThanOrEqual(13);
+    expect(screen.queryByText(STOPPED)).not.toBeInTheDocument();
+    expect(screen.getByText(AUTO)).toBeVisible();
+    // Hidden: nothing is asked while the page is not on screen.
+    const visibility = vi
+      .spyOn(document, "visibilityState", "get")
+      .mockReturnValue("hidden");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    const hidden = poll.mock.calls.length;
+    await pass(30 * 60_000);
+    expect(poll.mock.calls.length).toBe(hidden);
+    visibility.mockReturnValue("visible");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    // The request ends by the portal's clock: the checks end with it, they do not go on for ever.
+    await pass(END);
+    const ended = poll.mock.calls.length;
+    await pass(60 * 60_000);
+    expect(poll.mock.calls.length).toBeLessThanOrEqual(ended + 1);
+  });
+
   it("says each change once and politely, and approved only from the verified saved state", async () => {
     // A control the patient left focus on, which the checks leave alone.
     const code = () =>
@@ -1984,6 +2017,27 @@ describe("automatic approval status checks (#131)", () => {
     }
     act(() => setLocaleOverride(null));
   });
+
+  it("says how long a request that staff may answer later stays open, not a minute countdown (#144)", async () => {
+    checked(() => reply(pending, { expiresInMs: 24 * 3_600_000 }));
+    await pass(10_000);
+    // A day left (a few seconds gone): said in hours, rounded, with where the answer is looked for.
+    expect(
+      screen.getByText(
+        translate("en", "portal.approvalStaffOpen", { count: 24 }),
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/Time left for this request/)).toBeNull();
+    for (const locale of LOCALES) {
+      act(() => setLocaleOverride(locale));
+      expect(
+        screen.getByText(
+          translate(locale, "portal.approvalStaffOpen", { count: 24 }),
+        ),
+      ).toBeVisible();
+    }
+    act(() => setLocaleOverride(null));
+  });
 });
 
 describe("the code a clinic emails (#141)", () => {
@@ -2416,6 +2470,86 @@ describe("clinic documents that failed their checks (#143)", () => {
       expect(pl(count)).toBe(
         `Nie udało się zweryfikować ${count} dokumentów z tej przychodni. Proszę zwrócić się do przychodni o ponowne wysłanie.`,
       );
+  });
+});
+
+// Gap tests (24 Nov), placed here, not at the end, so that the stacked #448 can add its own cases
+// below without a clash.
+describe("the identifiers and the emailed code, where they had no test", () => {
+  const asked: PortalLinkSummary = {
+    ...link,
+    approvalStatus: "challenge_ready",
+    approvalByCode: true,
+  };
+  const withCode = { ...snapshot, portalLinks: [asked] };
+  const codeBox = () =>
+    screen.getByRole("textbox", { name: "Code from your clinic's email" });
+
+  it("selects the whole device code and fingerprint when they are reached by keyboard or by a click", async () => {
+    fixture();
+    const user = userEvent.setup();
+    const code = screen.getByLabelText("Device code") as HTMLInputElement;
+    const print = screen.getByLabelText(
+      "Full device fingerprint",
+    ) as HTMLTextAreaElement;
+    // By keyboard: Tab onto the fields selects everything, to copy it whole.
+    fireEvent.focus(code);
+    expect(code.selectionEnd! - code.selectionStart!).toBe(code.value.length);
+    fireEvent.focus(print);
+    expect(print.selectionEnd! - print.selectionStart!).toBe(
+      print.value.length,
+    );
+    // By a click that lands inside the text: still the whole of it.
+    code.setSelectionRange(2, 2);
+    await user.click(code);
+    expect(code.selectionEnd! - code.selectionStart!).toBe(code.value.length);
+    print.setSelectionRange(3, 3);
+    await user.click(print);
+    expect(print.selectionEnd! - print.selectionStart!).toBe(
+      print.value.length,
+    );
+  });
+
+  it("keeps the portal's wait when a code is refused as sent too often", async () => {
+    const waits = new PortalWaits();
+    const { bridge, failures } = fixture({ snapshot: withCode, waits });
+    vi.mocked(bridge.submitApprovalCode!).mockRejectedValue({
+      code: "portal_rate_limited",
+      retryAfterMs: 120_000,
+    });
+    const user = userEvent.setup();
+    await user.type(codeBox(), "482193644");
+    const before = performance.now();
+    await user.click(screen.getByRole("button", { name: "Confirm code" }));
+    await waitFor(() =>
+      expect(bridge.submitApprovalCode).toHaveBeenCalledOnce(),
+    );
+    await waitFor(() =>
+      expect(waits.notBefore(asked.portalBase)).toBeGreaterThanOrEqual(
+        before + 120_000,
+      ),
+    );
+    // The code stays to be sent again once the wait is over.
+    expect(codeBox()).toHaveValue("482193644");
+    // The refusal also goes on to the app's own handling of a clinic failure.
+    expect(failures).toEqual([
+      { code: "portal_rate_limited", retryAfterMs: 120_000 },
+    ]);
+  });
+
+  it("shows the compact check as working, and off, while clinic work runs, and as ready again after", () => {
+    const { props, rerender } = fixture({ compact: true, working: true });
+    const button = screen.getByRole("button", {
+      name: "Clinic operation in progress…",
+    });
+    expect(button).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Check for new documents" }),
+    ).toBeNull();
+    rerender(<PortalDocuments {...props} working={false} />);
+    expect(
+      screen.getByRole("button", { name: "Check for new documents" }),
+    ).toBeEnabled();
   });
 });
 

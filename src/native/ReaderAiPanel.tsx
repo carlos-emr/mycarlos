@@ -24,7 +24,7 @@ import { explainTerm, summarizeDocument } from "../ai/localModel";
 import { hasVaultErrorCode } from "../vault";
 import { gigabytes, memoryShortfall } from "../ai/memoryWords";
 import { useSummaryProgress } from "./useSummaryProgress";
-import { keptSources, keptSummary, type KeptAnswers } from "../ai/kept";
+import { keptSources, keptSummaryInfo, type KeptAnswers } from "../ai/kept";
 import { SMALL_WINDOW, useMediaMatch } from "./smallWindow";
 import { estimateFit, type FitEstimate } from "../ai/capacity";
 import {
@@ -164,6 +164,8 @@ export function ReaderAiPanel({
   // Whether the summary shown is one the vault kept, and whether keeping
   // the latest answer failed (it is still shown).
   const [fromKept, setFromKept] = useState(false);
+  // The kept answer came in a handover file, not from this computer's model (#360).
+  const [fromImported, setFromImported] = useState(false);
   // Why the answer on screen was not kept, if it was not.
   const [keepFailed, setKeepFailed] = useState<
     "ai.keepFailed" | "ai.keepFull" | "ai.summaryTooLarge" | null
@@ -300,6 +302,7 @@ export function ReaderAiPanel({
     );
     if (!live.current) return;
     setFromKept(false);
+    setFromImported(false);
     setSummary(result);
     // A new summary: no sentence of it is shown yet.
     setShownIndex(null);
@@ -329,14 +332,15 @@ export function ReaderAiPanel({
     const fresh = again > 0;
     Promise.resolve(
       !fresh && aiRef.current.kept
-        ? keptSummary(aiRef.current.kept, SUMMARY_LANGUAGE)
+        ? keptSummaryInfo(aiRef.current.kept, SUMMARY_LANGUAGE)
         : null,
     )
       .then(async (found) => {
         if (found) {
           if (!live.current) return;
           setFromKept(true);
-          setSummary(found);
+          setFromImported(found.imported);
+          setSummary(found.summary);
           // A new summary: no sentence of it is shown yet.
           setShownIndex(null);
           setUnfolded(false);
@@ -722,11 +726,19 @@ export function ReaderAiPanel({
         {summary && (
           <div className="native-reader-ai-result">
             <AiResultLabel tool={summary.tool} model={summary.model} />
-            <ol lang={summary.lang}>
-              {summary.sentences.map(({ text, source }, index) => (
+            {(() => {
+              // Keep the model's order within each list. The labelled group also covers a
+              // summary where every point lacks a source line (#581, threat model AI-05).
+              const items = summary.sentences.map((sentence, index) => ({
+                ...sentence,
+                index,
+              }));
+              const sourced = items.filter((item) => item.source);
+              const general = items.filter((item) => !item.source);
+              const row = ({ text, source, index }: (typeof items)[number]) => (
                 <li key={index}>
                   <span id={`reader-ai-sentence-${index}`}>{text}</span>{" "}
-                  {source ? (
+                  {source && (
                     <button
                       id={`reader-ai-show-${index}`}
                       className="button"
@@ -740,16 +752,32 @@ export function ReaderAiPanel({
                     >
                       {t("ai.summary.showInDocument")}
                     </button>
-                  ) : (
-                    // Never a guessed place: a sentence whose words were not
-                    // found in the document says so (threat model AI-05).
-                    <span className="ai-no-source">
-                      {t("ai.summary.noSource")}
-                    </span>
                   )}
                 </li>
-              ))}
-            </ol>
+              );
+              return (
+                <>
+                  {sourced.length > 0 && (
+                    <ol lang={summary.lang}>{sourced.map(row)}</ol>
+                  )}
+                  {general.length > 0 && (
+                    <div
+                      className="ai-general"
+                      role="group"
+                      aria-labelledby="reader-ai-general-heading"
+                    >
+                      <p
+                        id="reader-ai-general-heading"
+                        className="ai-general-heading"
+                      >
+                        {t("ai.summary.generalPoints")}
+                      </p>
+                      <ul lang={summary.lang}>{general.map(row)}</ul>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
             {/* Pages with no text, cut short or not read at all are never
               left out silently, for a kept summary as for a new one. */}
             {summary.pagesMissing && <p>{t("ai.summary.pagesMissing")}</p>}
@@ -760,6 +788,9 @@ export function ReaderAiPanel({
               at={summary.createdAt}
             />
             {keepFailed && <p role="alert">{t(keepFailed)}</p>}
+            {fromKept && fromImported && (
+              <p className="field-hint">{t("handover.importedAnswer")}</p>
+            )}
             {fromKept && (
               <button
                 ref={againRef}

@@ -55,6 +55,7 @@ export const MESSAGE_KEYS = [
   "frame.state.opening",
   "frame.state.settingUp",
   "frame.window.label",
+  "interface.CameraDialog.cameraFellBack",
   "interface.CameraDialog.cameraReady",
   "interface.CameraDialog.cameraView",
   "interface.CameraDialog.myCarlosUsesTheCameraToSavePhotos",
@@ -120,6 +121,7 @@ export const MESSAGE_KEYS = [
   "interface.UnlockPdfDialog.thisDocumentIsLockedWithAPassword",
   "interface.UnlockPdfDialog.unlocking",
   "interface.VaultApp.chooseFilesToImport",
+  "interface.VaultLibrary.picturesNote",
   "interface.VaultApp.finishingTheTransfer",
   "interface.VaultApp.lockNowAndCancelTheTransfer",
   "interface.VaultApp.myCarlosCouldNotLockTheVaultIts",
@@ -222,6 +224,7 @@ export const MESSAGE_KEYS = [
   "interface.notice.movedMany",
   "interface.notice.movedNamed",
   "interface.notice.notPdf",
+  "interface.notice.receivedNotOpened",
   "interface.notice.pdfUnlocked",
   "interface.notice.personAdded",
   "interface.notice.photoSaved",
@@ -302,6 +305,8 @@ export const MESSAGE_KEYS = [
   "library.noMatch.help",
   "library.noMatch.title",
   "library.rename",
+  "library.filter.allClinics",
+  "library.filter.clinicLabel",
   "library.search.cleared",
   "library.search.results",
   "library.select",
@@ -363,6 +368,10 @@ export const MESSAGE_KEYS = [
   "native.error.speedTest",
   "native.filter.backups",
   "native.filter.pdf",
+  "native.filter.video",
+  "native.filter.pictures",
+  "native.filter.pdfAndPictures",
+  "native.filter.pdfPicturesAndVideos",
   "native.kit.text",
   "native.recovery.keep",
   "native.recovery.replace",
@@ -453,6 +462,7 @@ export const MESSAGE_KEYS = [
   "recoveryKey.hiddenWhileSaving",
   "recoveryKey.instructions",
   "recoveryKey.keyboardHint",
+  "recoveryKey.kitCloudWarning",
   "recoveryKey.kitSaved",
   "recoveryKey.label",
   "recoveryKey.leave.offered",
@@ -523,6 +533,7 @@ export const MESSAGE_KEYS = [
   "security.autoLock.shorter",
   "security.autoLock.title",
   "security.backup.body",
+  "security.backup.cloudWarning",
   "security.backup.save",
   "security.backup.title",
   "security.copies.body",
@@ -531,10 +542,6 @@ export const MESSAGE_KEYS = [
   "security.encryption.body",
   "security.encryption.state",
   "security.encryption.title",
-  "security.erase.body",
-  "security.erase.show",
-  "security.erase.submit",
-  "security.erase.title",
   "security.lockNow",
   "security.oldBackups.deleteOlder",
   "security.oldBackups.done",
@@ -789,6 +796,7 @@ export const MESSAGE_KEYS = [
   "portal.approvalPickedUp",
   "portal.approvalReplyInvalid",
   "portal.approvalStillOpen",
+  "portal.approvalStaffOpen",
   "portal.approvalTimeLeft",
   "portal.approvalTimeOver",
   "portal.approvalTimeOverRestart",
@@ -810,6 +818,7 @@ export const MESSAGE_KEYS = [
   "portal.unlockRefused",
   "library.source.clinic",
   "library.source.manualImport",
+  "library.status.keyRevoked",
   "library.status.unverified",
   "library.status.verified",
   "portal.approvedByCode",
@@ -859,7 +868,7 @@ export const MESSAGE_KEYS = [
   "ai.label.settingsTitle",
   "ai.label.settingsBody",
   "ai.label.settingsShowFull",
-  "ai.label.settingsFullShown",
+  "ai.label.settingsFullBack",
   "ai.label.settingsShortShown",
   "ai.result.meta",
   "ai.summary.showInDocument",
@@ -904,6 +913,7 @@ export const MESSAGE_KEYS = [
   "ai.error.storage",
   "ai.summary.pagesMissing",
   "ai.summary.noSource",
+  "ai.summary.generalPoints",
   "ai.summary.englishOnly",
   "ai.summary.progress.before",
   "ai.summary.progress.reading",
@@ -1035,12 +1045,16 @@ export const MESSAGE_KEYS = [
   "notifications.allow",
   "notifications.blocked",
   "notifications.error",
-  "notifications.help",
   "notifications.title",
+  "notifications.blockedMac",
+  "notifications.notYetAsked",
+  "notifications.notYetAskedMac",
   "notifications.unknown",
   "notifications.unavailable",
   "notifications.helpAutomatic",
   "notifications.autoAllow",
+  "notifications.autoConsent",
+  "notifications.noticesHelp",
   "notifications.autoHelp",
   "notifications.autoPaused",
   "notifications.checkBusy",
@@ -1087,9 +1101,9 @@ export const MESSAGE_KEYS = [
   "noticesStep.title",
   "noticesStep.intro",
   "noticesStep.later",
+  "noticesStep.laterBackground",
   "noticesStep.done",
   "noticesStep.notNow",
-  "notifications.autoNeedsNotices",
   "ai.settings.subtitle",
   "ai.model.progressName",
   "ai.model.progressValue",
@@ -1149,6 +1163,8 @@ export const MESSAGE_KEYS = [
   "reader.android.zoomOut",
   "interface.video.name",
   "interface.RecordDialog.recordAVideo",
+  "interface.RecordDialog.recordAVideoFor",
+  "interface.RecordDialog.recordingSettings",
   "interface.RecordDialog.unavailable",
   "interface.RecordDialog.why",
   "interface.RecordDialog.startingTheCameraAndMicrophone",
@@ -1157,6 +1173,24 @@ export const MESSAGE_KEYS = [
   "interface.RecordDialog.theCameraAndMicrophoneAreOn",
   "interface.RecordDialog.theCameraAndMicrophoneAreOnNow",
   "interface.RecordDialog.pictureQuality",
+  "interface.RecordDialog.cameraAndMicrophone",
+  "interface.RecordDialog.camera",
+  "interface.RecordDialog.microphone",
+  "interface.RecordDialog.unnamedCamera",
+  "interface.RecordDialog.unnamedMicrophone",
+  "interface.RecordDialog.systemDefaultDevice",
+  "interface.RecordDialog.deviceFellBack",
+  "interface.RecordDialog.deviceNotSwitched",
+  "interface.RecordDialog.saySomething",
+  "interface.RecordDialog.settingsNote",
+  "interface.RecordDialog.testMicrophone",
+  "interface.RecordDialog.stopTestingMicrophone",
+  "interface.RecordDialog.microphoneLevel",
+  "interface.RecordDialog.microphoneTestRecording",
+  "interface.RecordDialog.microphoneTestPlaying",
+  "interface.RecordDialog.microphoneTestFailed",
+  "interface.RecordDialog.microphoneTestLowRate",
+  "interface.RecordDialog.microphoneTestHeadphones",
   "interface.RecordDialog.standard",
   "interface.RecordDialog.high",
   "interface.RecordDialog.aboutStandardPerHour",
@@ -1186,7 +1220,17 @@ export const MESSAGE_KEYS = [
   "interface.VideoViewer.video",
   "interface.VideoViewer.player",
   "interface.VideoViewer.thisVideoCouldNotBePlayed",
-  "interface.VideoViewer.keys",
+  "interface.VideoViewer.controls",
+  "interface.VideoViewer.playPause",
+  "interface.VideoViewer.arrowKeys",
+  "interface.VideoViewer.backBig",
+  "interface.VideoViewer.forwardBig",
+  "interface.VideoViewer.volumeUp",
+  "interface.VideoViewer.volumeDown",
+  "interface.VideoViewer.mute",
+  "interface.VideoViewer.unmute",
+  "interface.VideoViewer.start",
+  "interface.VideoViewer.end",
   "interface.VideoViewer.playVideo",
   "interface.VideoHelp.title",
   "interface.VideoHelp.engine",
@@ -1226,6 +1270,196 @@ export const MESSAGE_KEYS = [
   "interface.received.confirmTitleMany",
   "interface.received.confirmBody",
   "interface.received.import",
+  "backupReminder.label",
+  "backupReminder.never",
+  "backupReminder.old",
+  "backupReminder.many",
+  "backupReminder.partial",
+  "backupReminder.ios",
+  "backupReminder.android",
+  "backupReminder.computer",
+  "backupReminder.make",
+  "backupReminder.notNow",
+  "backupReminder.postponed",
+  "interface.history.event.profileExported",
+  "interface.history.event.profileHidden",
+  "interface.history.event.profileRestored",
+  "interface.history.event.profileImported",
+  "handover.section.title",
+  "handover.section.body",
+  "handover.export.button",
+  "handover.import.button",
+  "handover.close",
+  "handover.export.title",
+  "handover.export.about",
+  "handover.export.caution",
+  "handover.export.person",
+  "handover.export.history",
+  "handover.export.keyKind.legend",
+  "handover.export.keyKind.generated",
+  "handover.export.keyKind.passphrase",
+  "handover.export.passphrase",
+  "handover.export.passphraseHint",
+  "handover.export.continue",
+  "handover.export.preparing",
+  "handover.export.keyTitle",
+  "handover.export.keyBody",
+  "handover.export.keyLabel",
+  "handover.export.keyGroup",
+  "handover.export.copy",
+  "handover.export.copied",
+  "handover.export.copyFailed",
+  "handover.export.keySaved",
+  "handover.export.saveTitle",
+  "handover.export.summary",
+  "handover.export.apart",
+  "handover.export.provider",
+  "handover.export.chooseWhere",
+  "handover.export.saving",
+  "handover.export.noLocation",
+  "handover.export.doneTitle",
+  "handover.export.done",
+  "handover.export.doneApart",
+  "handover.export.hideOffer",
+  "handover.export.leftOut",
+  "handover.export.evidenceLeftOut",
+  "handover.count.documents",
+  "handover.count.hidden",
+  "handover.count.folders",
+  "handover.count.answers",
+  "handover.count.evidence",
+  "handover.count.size",
+  "handover.import.title",
+  "handover.import.about",
+  "handover.import.choose",
+  "handover.import.noFile",
+  "handover.import.keyTitle",
+  "handover.import.key",
+  "handover.import.passphrase",
+  "handover.import.keyHint",
+  "handover.import.passphraseHint",
+  "handover.import.open",
+  "handover.import.opening",
+  "handover.import.error.typo",
+  "handover.import.error.recovery",
+  "handover.import.error.wrong",
+  "handover.import.error.newer",
+  "handover.import.error.damaged",
+  "handover.import.previewTitle",
+  "handover.import.says",
+  "handover.import.birth",
+  "handover.import.madeOn",
+  "handover.import.evidenceNote",
+  "handover.import.duplicate.legend",
+  "handover.import.duplicate.package",
+  "handover.import.duplicate.content",
+  "handover.import.duplicate.anyway",
+  "handover.import.nameLabel",
+  "handover.import.add",
+  "handover.import.adding",
+  "handover.import.doneTitle",
+  "handover.import.done",
+  "handover.import.doneAnswers",
+  "handover.import.doneEvidence",
+  "handover.import.doneDropped",
+  "handover.import.receipt",
+  "handover.import.receiptNote",
+  "handover.import.nothingNew",
+  "handover.importedAnswer",
+  "handover.export.leavingWarning",
+  "handover.export.leave.title",
+  "handover.export.leave.body",
+  "handover.export.leave.confirm",
+  "handover.export.error.weak",
+  "handover.unfinished",
+  "native.error.49",
+  "native.error.50",
+  "native.error.51",
+  "native.error.52",
+  "native.error.53",
+  "hiddenPeople.title",
+  "hiddenPeople.body",
+  "hiddenPeople.list",
+  "hiddenPeople.since",
+  "hiddenPeople.documents",
+  "hiddenPeople.restore",
+  "hiddenPeople.restoreFor",
+  "hiddenPeople.handOver",
+  "hiddenPeople.handOverFor",
+  "hiddenPeople.hide",
+  "hiddenPeople.hideFor",
+  "hiddenPeople.lastPerson",
+  "hiddenPeople.confirm.title",
+  "hiddenPeople.confirm.body",
+  "hiddenPeople.confirm.hide",
+  "hiddenPeople.hidden",
+  "hiddenPeople.restored",
+  "hiddenPeople.arrived.title",
+  "hiddenPeople.arrived.body",
+  "hiddenPeople.arrived.move",
+  "hiddenPeople.arrived.leave",
+  "hiddenPeople.arrived.list",
+  "portal.arrivedForHidden",
+  "hiddenPeople.damagedToo",
+  "interface.history.aboutHiddenPeople",
+  "interface.history.how.personHidden",
+  "portal.arrivedForHiddenNoClinic",
+  "fileUnder.button",
+  "fileUnder.title",
+  "fileUnder.fromClinic",
+  "fileUnder.words",
+  "fileUnder.clinicWords",
+  "fileUnder.rule",
+  "fileUnder.person",
+  "fileUnder.what.both",
+  "fileUnder.what.name",
+  "fileUnder.what.date",
+  "fileUnder.saveDetails",
+  "fileUnder.confirm",
+  "fileUnder.choose",
+  "fileUnder.differs",
+  "fileUnder.saveDetailsOnly",
+  "fileUnder.notOnItsOwn",
+  "handover.import.previousNames",
+  "library.fileSaysChecked",
+  "handover.nowVerified",
+  "notifications.autoSummary",
+  "background.keepRunningSummary",
+  "background.startAtLoginSummary",
+  "native.notice.test",
+  "notifications.testButton",
+  "notifications.testSent",
+  "notifications.testSentMac",
+  "notifications.testWait",
+  "notifications.testFailed",
+  "notifications.testOff",
+  "preferences.moreAutomatic",
+  "preferences.moreBackground",
+  "native.backupExclusionFailed",
+  "interface.AddVideo.add",
+  "interface.AddVideo.hint",
+  "interface.AddVideo.checking",
+  "interface.AddVideo.storing",
+  "interface.AddVideo.progressLabel",
+  "interface.AddVideo.cancel",
+  "interface.AddVideo.cancelling",
+  "interface.AddVideo.added",
+  "interface.AddVideo.duplicate",
+  "interface.AddVideo.cancelled",
+  "interface.AddVideo.notVideo",
+  "interface.AddVideo.videoAlone",
+  "interface.AddVideo.hevc",
+  "interface.AddVideo.videoCodec",
+  "interface.AddVideo.audioCodec",
+  "interface.AddVideo.noVideo",
+  "interface.AddVideo.tooManyTracks",
+  "interface.AddVideo.external",
+  "interface.AddVideo.fragmented",
+  "interface.AddVideo.tooBig",
+  "interface.AddVideo.tooLarge",
+  "interface.AddVideo.damaged",
+  "interface.AddVideo.adding",
+  "notification.android.newDocument",
 ] as const;
 
 export type MessageKey = (typeof MESSAGE_KEYS)[number];
@@ -1286,6 +1520,8 @@ const FLUENT_IDS_BY_KEY = {
   "frame.state.opening": "frame-state-opening",
   "frame.state.settingUp": "frame-state-settingUp",
   "frame.window.label": "frame-window-label",
+  "interface.CameraDialog.cameraFellBack":
+    "interface-CameraDialog-cameraFellBack",
   "interface.CameraDialog.cameraReady": "interface-CameraDialog-cameraReady",
   "interface.CameraDialog.cameraView": "interface-CameraDialog-cameraView",
   "interface.CameraDialog.myCarlosUsesTheCameraToSavePhotos":
@@ -1387,6 +1623,7 @@ const FLUENT_IDS_BY_KEY = {
   "interface.UnlockPdfDialog.unlocking": "interface-UnlockPdfDialog-unlocking",
   "interface.VaultApp.chooseFilesToImport":
     "interface-VaultApp-chooseFilesToImport",
+  "interface.VaultLibrary.picturesNote": "interface-VaultLibrary-picturesNote",
   "interface.VaultApp.finishingTheTransfer":
     "interface-VaultApp-finishingTheTransfer",
   "interface.VaultApp.lockNowAndCancelTheTransfer":
@@ -1538,6 +1775,7 @@ const FLUENT_IDS_BY_KEY = {
   "interface.notice.movedMany": "interface-notice-movedMany",
   "interface.notice.movedNamed": "interface-notice-movedNamed",
   "interface.notice.notPdf": "interface-notice-notPdf",
+  "interface.notice.receivedNotOpened": "interface-notice-receivedNotOpened",
   "interface.notice.pdfUnlocked": "interface-notice-pdfUnlocked",
   "interface.notice.personAdded": "interface-notice-personAdded",
   "interface.notice.photoSaved": "interface-notice-photoSaved",
@@ -1637,6 +1875,8 @@ const FLUENT_IDS_BY_KEY = {
   "library.noMatch.help": "library-noMatch-help",
   "library.noMatch.title": "library-noMatch-title",
   "library.rename": "library-rename",
+  "library.filter.allClinics": "library-filter-allClinics",
+  "library.filter.clinicLabel": "library-filter-clinicLabel",
   "library.search.cleared": "library-search-cleared",
   "library.search.results": "library-search-results",
   "library.select": "library-select",
@@ -1698,6 +1938,10 @@ const FLUENT_IDS_BY_KEY = {
   "native.error.speedTest": "native-error-speedTest",
   "native.filter.backups": "native-filter-backups",
   "native.filter.pdf": "native-filter-pdf",
+  "native.filter.video": "native-filter-video",
+  "native.filter.pictures": "native-filter-pictures",
+  "native.filter.pdfAndPictures": "native-filter-pdfAndPictures",
+  "native.filter.pdfPicturesAndVideos": "native-filter-pdfPicturesAndVideos",
   "native.kit.text": "native-kit-text",
   "native.recovery.keep": "native-recovery-keep",
   "native.recovery.replace": "native-recovery-replace",
@@ -1788,6 +2032,7 @@ const FLUENT_IDS_BY_KEY = {
   "recoveryKey.hiddenWhileSaving": "recoveryKey-hiddenWhileSaving",
   "recoveryKey.instructions": "recoveryKey-instructions",
   "recoveryKey.keyboardHint": "recoveryKey-keyboardHint",
+  "recoveryKey.kitCloudWarning": "recoveryKey-kitCloudWarning",
   "recoveryKey.kitSaved": "recoveryKey-kitSaved",
   "recoveryKey.label": "recoveryKey-label",
   "recoveryKey.leave.offered": "recoveryKey-leave-offered",
@@ -1858,6 +2103,7 @@ const FLUENT_IDS_BY_KEY = {
   "security.autoLock.shorter": "security-autoLock-shorter",
   "security.autoLock.title": "security-autoLock-title",
   "security.backup.body": "security-backup-body",
+  "security.backup.cloudWarning": "security-backup-cloudWarning",
   "security.backup.save": "security-backup-save",
   "security.backup.title": "security-backup-title",
   "security.copies.body": "security-copies-body",
@@ -1866,10 +2112,6 @@ const FLUENT_IDS_BY_KEY = {
   "security.encryption.body": "security-encryption-body",
   "security.encryption.state": "security-encryption-state",
   "security.encryption.title": "security-encryption-title",
-  "security.erase.body": "security-erase-body",
-  "security.erase.show": "security-erase-show",
-  "security.erase.submit": "security-erase-submit",
-  "security.erase.title": "security-erase-title",
   "security.lockNow": "security-lockNow",
   "security.oldBackups.deleteOlder": "security-oldBackups-deleteOlder",
   "security.oldBackups.done": "security-oldBackups-done",
@@ -2157,6 +2399,7 @@ const FLUENT_IDS_BY_KEY = {
   "portal.approvalPickedUp": "portal-approvalPickedUp",
   "portal.approvalReplyInvalid": "portal-approvalReplyInvalid",
   "portal.approvalStillOpen": "portal-approvalStillOpen",
+  "portal.approvalStaffOpen": "portal-approvalStaffOpen",
   "portal.approvalTimeLeft": "portal-approvalTimeLeft",
   "portal.approvalTimeOver": "portal-approvalTimeOver",
   "portal.approvalTimeOverRestart": "portal-approvalTimeOverRestart",
@@ -2178,6 +2421,7 @@ const FLUENT_IDS_BY_KEY = {
   "portal.unlockRefused": "portal-unlockRefused",
   "library.source.clinic": "library-source-clinic",
   "library.source.manualImport": "library-source-manualImport",
+  "library.status.keyRevoked": "library-status-keyRevoked",
   "library.status.unverified": "library-status-unverified",
   "library.status.verified": "library-status-verified",
   "portal.approvedByCode": "portal-approvedByCode",
@@ -2228,7 +2472,7 @@ const FLUENT_IDS_BY_KEY = {
   "ai.label.settingsTitle": "ai-label-settingsTitle",
   "ai.label.settingsBody": "ai-label-settingsBody",
   "ai.label.settingsShowFull": "ai-label-settingsShowFull",
-  "ai.label.settingsFullShown": "ai-label-settingsFullShown",
+  "ai.label.settingsFullBack": "ai-label-settingsFullBack",
   "ai.label.settingsShortShown": "ai-label-settingsShortShown",
   "ai.result.meta": "ai-result-meta",
   "ai.summary.showInDocument": "ai-summary-showInDocument",
@@ -2273,6 +2517,7 @@ const FLUENT_IDS_BY_KEY = {
   "ai.error.storage": "ai-error-storage",
   "ai.summary.pagesMissing": "ai-summary-pagesMissing",
   "ai.summary.noSource": "ai-summary-noSource",
+  "ai.summary.generalPoints": "ai-summary-generalPoints",
   "ai.summary.englishOnly": "ai-summary-englishOnly",
   "ai.summary.progress.before": "ai-summary-progress-before",
   "ai.summary.progress.reading": "ai-summary-progress-reading",
@@ -2491,12 +2736,16 @@ const FLUENT_IDS_BY_KEY = {
   "notifications.allow": "notifications-allow",
   "notifications.blocked": "notifications-blocked",
   "notifications.error": "notifications-error",
-  "notifications.help": "notifications-help",
   "notifications.title": "notifications-title",
+  "notifications.blockedMac": "notifications-blockedMac",
+  "notifications.notYetAsked": "notifications-notYetAsked",
+  "notifications.notYetAskedMac": "notifications-notYetAskedMac",
   "notifications.unknown": "notifications-unknown",
   "notifications.unavailable": "notifications-unavailable",
   "notifications.helpAutomatic": "notifications-helpAutomatic",
   "notifications.autoAllow": "notifications-autoAllow",
+  "notifications.autoConsent": "notifications-autoConsent",
+  "notifications.noticesHelp": "notifications-noticesHelp",
   "notifications.autoHelp": "notifications-autoHelp",
   "notifications.autoPaused": "notifications-autoPaused",
   "notifications.checkBusy": "notifications-checkBusy",
@@ -2544,9 +2793,9 @@ const FLUENT_IDS_BY_KEY = {
   "noticesStep.title": "noticesStep-title",
   "noticesStep.intro": "noticesStep-intro",
   "noticesStep.later": "noticesStep-later",
+  "noticesStep.laterBackground": "noticesStep-laterBackground",
   "noticesStep.done": "noticesStep-done",
   "noticesStep.notNow": "noticesStep-notNow",
-  "notifications.autoNeedsNotices": "notifications-autoNeedsNotices",
   "ai.settings.subtitle": "ai-settings-subtitle",
   "ai.model.progressName": "ai-model-progressName",
   "ai.model.progressValue": "ai-model-progressValue",
@@ -2606,6 +2855,10 @@ const FLUENT_IDS_BY_KEY = {
   "reader.android.zoomOut": "reader-android-zoomOut",
   "interface.video.name": "interface-video-name",
   "interface.RecordDialog.recordAVideo": "interface-RecordDialog-recordAVideo",
+  "interface.RecordDialog.recordAVideoFor":
+    "interface-RecordDialog-recordAVideoFor",
+  "interface.RecordDialog.recordingSettings":
+    "interface-RecordDialog-recordingSettings",
   "interface.RecordDialog.unavailable": "interface-RecordDialog-unavailable",
   "interface.RecordDialog.why": "interface-RecordDialog-why",
   "interface.RecordDialog.startingTheCameraAndMicrophone":
@@ -2620,6 +2873,38 @@ const FLUENT_IDS_BY_KEY = {
     "interface-RecordDialog-theCameraAndMicrophoneAreOnNow",
   "interface.RecordDialog.pictureQuality":
     "interface-RecordDialog-pictureQuality",
+  "interface.RecordDialog.cameraAndMicrophone":
+    "interface-RecordDialog-cameraAndMicrophone",
+  "interface.RecordDialog.camera": "interface-RecordDialog-camera",
+  "interface.RecordDialog.microphone": "interface-RecordDialog-microphone",
+  "interface.RecordDialog.unnamedCamera":
+    "interface-RecordDialog-unnamedCamera",
+  "interface.RecordDialog.unnamedMicrophone":
+    "interface-RecordDialog-unnamedMicrophone",
+  "interface.RecordDialog.systemDefaultDevice":
+    "interface-RecordDialog-systemDefaultDevice",
+  "interface.RecordDialog.deviceFellBack":
+    "interface-RecordDialog-deviceFellBack",
+  "interface.RecordDialog.deviceNotSwitched":
+    "interface-RecordDialog-deviceNotSwitched",
+  "interface.RecordDialog.saySomething": "interface-RecordDialog-saySomething",
+  "interface.RecordDialog.settingsNote": "interface-RecordDialog-settingsNote",
+  "interface.RecordDialog.testMicrophone":
+    "interface-RecordDialog-testMicrophone",
+  "interface.RecordDialog.stopTestingMicrophone":
+    "interface-RecordDialog-stopTestingMicrophone",
+  "interface.RecordDialog.microphoneLevel":
+    "interface-RecordDialog-microphoneLevel",
+  "interface.RecordDialog.microphoneTestRecording":
+    "interface-RecordDialog-microphoneTestRecording",
+  "interface.RecordDialog.microphoneTestPlaying":
+    "interface-RecordDialog-microphoneTestPlaying",
+  "interface.RecordDialog.microphoneTestFailed":
+    "interface-RecordDialog-microphoneTestFailed",
+  "interface.RecordDialog.microphoneTestLowRate":
+    "interface-RecordDialog-microphoneTestLowRate",
+  "interface.RecordDialog.microphoneTestHeadphones":
+    "interface-RecordDialog-microphoneTestHeadphones",
   "interface.RecordDialog.standard": "interface-RecordDialog-standard",
   "interface.RecordDialog.high": "interface-RecordDialog-high",
   "interface.RecordDialog.aboutStandardPerHour":
@@ -2668,7 +2953,17 @@ const FLUENT_IDS_BY_KEY = {
   "interface.VideoViewer.player": "interface-VideoViewer-player",
   "interface.VideoViewer.thisVideoCouldNotBePlayed":
     "interface-VideoViewer-thisVideoCouldNotBePlayed",
-  "interface.VideoViewer.keys": "interface-VideoViewer-keys",
+  "interface.VideoViewer.controls": "interface-VideoViewer-controls",
+  "interface.VideoViewer.playPause": "interface-VideoViewer-playPause",
+  "interface.VideoViewer.arrowKeys": "interface-VideoViewer-arrowKeys",
+  "interface.VideoViewer.backBig": "interface-VideoViewer-backBig",
+  "interface.VideoViewer.forwardBig": "interface-VideoViewer-forwardBig",
+  "interface.VideoViewer.volumeUp": "interface-VideoViewer-volumeUp",
+  "interface.VideoViewer.volumeDown": "interface-VideoViewer-volumeDown",
+  "interface.VideoViewer.mute": "interface-VideoViewer-mute",
+  "interface.VideoViewer.unmute": "interface-VideoViewer-unmute",
+  "interface.VideoViewer.start": "interface-VideoViewer-start",
+  "interface.VideoViewer.end": "interface-VideoViewer-end",
   "interface.VideoViewer.playVideo": "interface-VideoViewer-playVideo",
   "interface.VideoHelp.title": "interface-VideoHelp-title",
   "interface.VideoHelp.engine": "interface-VideoHelp-engine",
@@ -2721,6 +3016,200 @@ const FLUENT_IDS_BY_KEY = {
   "interface.received.confirmTitleMany": "interface-received-confirmTitleMany",
   "interface.received.confirmBody": "interface-received-confirmBody",
   "interface.received.import": "interface-received-import",
+  "backupReminder.label": "backupReminder-label",
+  "backupReminder.never": "backupReminder-never",
+  "backupReminder.old": "backupReminder-old",
+  "backupReminder.many": "backupReminder-many",
+  "backupReminder.partial": "backupReminder-partial",
+  "backupReminder.ios": "backupReminder-ios",
+  "backupReminder.android": "backupReminder-android",
+  "backupReminder.computer": "backupReminder-computer",
+  "backupReminder.make": "backupReminder-make",
+  "backupReminder.notNow": "backupReminder-notNow",
+  "backupReminder.postponed": "backupReminder-postponed",
+  "interface.history.event.profileExported":
+    "interface-history-event-profileExported",
+  "interface.history.event.profileHidden":
+    "interface-history-event-profileHidden",
+  "interface.history.event.profileRestored":
+    "interface-history-event-profileRestored",
+  "interface.history.event.profileImported":
+    "interface-history-event-profileImported",
+  "handover.section.title": "handover-section-title",
+  "handover.section.body": "handover-section-body",
+  "handover.export.button": "handover-export-button",
+  "handover.import.button": "handover-import-button",
+  "handover.close": "handover-close",
+  "handover.export.title": "handover-export-title",
+  "handover.export.about": "handover-export-about",
+  "handover.export.caution": "handover-export-caution",
+  "handover.export.person": "handover-export-person",
+  "handover.export.history": "handover-export-history",
+  "handover.export.keyKind.legend": "handover-export-keyKind-legend",
+  "handover.export.keyKind.generated": "handover-export-keyKind-generated",
+  "handover.export.keyKind.passphrase": "handover-export-keyKind-passphrase",
+  "handover.export.passphrase": "handover-export-passphrase",
+  "handover.export.passphraseHint": "handover-export-passphraseHint",
+  "handover.export.continue": "handover-export-continue",
+  "handover.export.preparing": "handover-export-preparing",
+  "handover.export.keyTitle": "handover-export-keyTitle",
+  "handover.export.keyBody": "handover-export-keyBody",
+  "handover.export.keyLabel": "handover-export-keyLabel",
+  "handover.export.keyGroup": "handover-export-keyGroup",
+  "handover.export.copy": "handover-export-copy",
+  "handover.export.copied": "handover-export-copied",
+  "handover.export.copyFailed": "handover-export-copyFailed",
+  "handover.export.keySaved": "handover-export-keySaved",
+  "handover.export.saveTitle": "handover-export-saveTitle",
+  "handover.export.summary": "handover-export-summary",
+  "handover.export.apart": "handover-export-apart",
+  "handover.export.provider": "handover-export-provider",
+  "handover.export.chooseWhere": "handover-export-chooseWhere",
+  "handover.export.saving": "handover-export-saving",
+  "handover.export.noLocation": "handover-export-noLocation",
+  "handover.export.doneTitle": "handover-export-doneTitle",
+  "handover.export.done": "handover-export-done",
+  "handover.export.doneApart": "handover-export-doneApart",
+  "handover.export.hideOffer": "handover-export-hideOffer",
+  "handover.export.leftOut": "handover-export-leftOut",
+  "handover.export.evidenceLeftOut": "handover-export-evidenceLeftOut",
+  "handover.count.documents": "handover-count-documents",
+  "handover.count.hidden": "handover-count-hidden",
+  "handover.count.folders": "handover-count-folders",
+  "handover.count.answers": "handover-count-answers",
+  "handover.count.evidence": "handover-count-evidence",
+  "handover.count.size": "handover-count-size",
+  "handover.import.title": "handover-import-title",
+  "handover.import.about": "handover-import-about",
+  "handover.import.choose": "handover-import-choose",
+  "handover.import.noFile": "handover-import-noFile",
+  "handover.import.keyTitle": "handover-import-keyTitle",
+  "handover.import.key": "handover-import-key",
+  "handover.import.passphrase": "handover-import-passphrase",
+  "handover.import.keyHint": "handover-import-keyHint",
+  "handover.import.passphraseHint": "handover-import-passphraseHint",
+  "handover.import.open": "handover-import-open",
+  "handover.import.opening": "handover-import-opening",
+  "handover.import.error.typo": "handover-import-error-typo",
+  "handover.import.error.recovery": "handover-import-error-recovery",
+  "handover.import.error.wrong": "handover-import-error-wrong",
+  "handover.import.error.newer": "handover-import-error-newer",
+  "handover.import.error.damaged": "handover-import-error-damaged",
+  "handover.import.previewTitle": "handover-import-previewTitle",
+  "handover.import.says": "handover-import-says",
+  "handover.import.birth": "handover-import-birth",
+  "handover.import.madeOn": "handover-import-madeOn",
+  "handover.import.evidenceNote": "handover-import-evidenceNote",
+  "handover.import.duplicate.legend": "handover-import-duplicate-legend",
+  "handover.import.duplicate.package": "handover-import-duplicate-package",
+  "handover.import.duplicate.content": "handover-import-duplicate-content",
+  "handover.import.duplicate.anyway": "handover-import-duplicate-anyway",
+  "handover.import.nameLabel": "handover-import-nameLabel",
+  "handover.import.add": "handover-import-add",
+  "handover.import.adding": "handover-import-adding",
+  "handover.import.doneTitle": "handover-import-doneTitle",
+  "handover.import.done": "handover-import-done",
+  "handover.import.doneAnswers": "handover-import-doneAnswers",
+  "handover.import.doneEvidence": "handover-import-doneEvidence",
+  "handover.import.doneDropped": "handover-import-doneDropped",
+  "handover.import.receipt": "handover-import-receipt",
+  "handover.import.receiptNote": "handover-import-receiptNote",
+  "handover.import.nothingNew": "handover-import-nothingNew",
+  "handover.importedAnswer": "handover-importedAnswer",
+  "handover.export.leavingWarning": "handover-export-leavingWarning",
+  "handover.export.leave.title": "handover-export-leave-title",
+  "handover.export.leave.body": "handover-export-leave-body",
+  "handover.export.leave.confirm": "handover-export-leave-confirm",
+  "handover.export.error.weak": "handover-export-error-weak",
+  "handover.unfinished": "handover-unfinished",
+  "native.error.49": "native-error-49",
+  "native.error.50": "native-error-50",
+  "native.error.51": "native-error-51",
+  "native.error.52": "native-error-52",
+  "native.error.53": "native-error-53",
+  "hiddenPeople.title": "hiddenPeople-title",
+  "hiddenPeople.body": "hiddenPeople-body",
+  "hiddenPeople.list": "hiddenPeople-list",
+  "hiddenPeople.since": "hiddenPeople-since",
+  "hiddenPeople.documents": "hiddenPeople-documents",
+  "hiddenPeople.restore": "hiddenPeople-restore",
+  "hiddenPeople.restoreFor": "hiddenPeople-restoreFor",
+  "hiddenPeople.handOver": "hiddenPeople-handOver",
+  "hiddenPeople.handOverFor": "hiddenPeople-handOverFor",
+  "hiddenPeople.hide": "hiddenPeople-hide",
+  "hiddenPeople.hideFor": "hiddenPeople-hideFor",
+  "hiddenPeople.lastPerson": "hiddenPeople-lastPerson",
+  "hiddenPeople.confirm.title": "hiddenPeople-confirm-title",
+  "hiddenPeople.confirm.body": "hiddenPeople-confirm-body",
+  "hiddenPeople.confirm.hide": "hiddenPeople-confirm-hide",
+  "hiddenPeople.hidden": "hiddenPeople-hidden",
+  "hiddenPeople.restored": "hiddenPeople-restored",
+  "hiddenPeople.arrived.title": "hiddenPeople-arrived-title",
+  "hiddenPeople.arrived.body": "hiddenPeople-arrived-body",
+  "hiddenPeople.arrived.move": "hiddenPeople-arrived-move",
+  "hiddenPeople.arrived.leave": "hiddenPeople-arrived-leave",
+  "hiddenPeople.arrived.list": "hiddenPeople-arrived-list",
+  "portal.arrivedForHidden": "portal-arrivedForHidden",
+  "hiddenPeople.damagedToo": "hiddenPeople-damagedToo",
+  "interface.history.aboutHiddenPeople": "interface-history-aboutHiddenPeople",
+  "interface.history.how.personHidden": "interface-history-how-personHidden",
+  "portal.arrivedForHiddenNoClinic": "portal-arrivedForHiddenNoClinic",
+  "fileUnder.button": "fileUnder-button",
+  "fileUnder.title": "fileUnder-title",
+  "fileUnder.fromClinic": "fileUnder-fromClinic",
+  "fileUnder.words": "fileUnder-words",
+  "fileUnder.clinicWords": "fileUnder-clinicWords",
+  "fileUnder.rule": "fileUnder-rule",
+  "fileUnder.person": "fileUnder-person",
+  "fileUnder.what.both": "fileUnder-what-both",
+  "fileUnder.what.name": "fileUnder-what-name",
+  "fileUnder.what.date": "fileUnder-what-date",
+  "fileUnder.saveDetails": "fileUnder-saveDetails",
+  "fileUnder.confirm": "fileUnder-confirm",
+  "fileUnder.choose": "fileUnder-choose",
+  "fileUnder.differs": "fileUnder-differs",
+  "fileUnder.saveDetailsOnly": "fileUnder-saveDetailsOnly",
+  "fileUnder.notOnItsOwn": "fileUnder-notOnItsOwn",
+  "handover.import.previousNames": "handover-import-previousNames",
+  "library.fileSaysChecked": "library-fileSaysChecked",
+  "handover.nowVerified": "handover-nowVerified",
+  "notifications.autoSummary": "notifications-autoSummary",
+  "background.keepRunningSummary": "background-keepRunningSummary",
+  "background.startAtLoginSummary": "background-startAtLoginSummary",
+  "native.notice.test": "native-notice-test",
+  "notifications.testButton": "notifications-testButton",
+  "notifications.testSent": "notifications-testSent",
+  "notifications.testSentMac": "notifications-testSentMac",
+  "notifications.testWait": "notifications-testWait",
+  "notifications.testFailed": "notifications-testFailed",
+  "notifications.testOff": "notifications-testOff",
+  "preferences.moreAutomatic": "preferences-moreAutomatic",
+  "preferences.moreBackground": "preferences-moreBackground",
+  "native.backupExclusionFailed": "native-backupExclusionFailed",
+  "interface.AddVideo.add": "interface-AddVideo-add",
+  "interface.AddVideo.hint": "interface-AddVideo-hint",
+  "interface.AddVideo.checking": "interface-AddVideo-checking",
+  "interface.AddVideo.storing": "interface-AddVideo-storing",
+  "interface.AddVideo.progressLabel": "interface-AddVideo-progressLabel",
+  "interface.AddVideo.cancel": "interface-AddVideo-cancel",
+  "interface.AddVideo.cancelling": "interface-AddVideo-cancelling",
+  "interface.AddVideo.added": "interface-AddVideo-added",
+  "interface.AddVideo.duplicate": "interface-AddVideo-duplicate",
+  "interface.AddVideo.cancelled": "interface-AddVideo-cancelled",
+  "interface.AddVideo.notVideo": "interface-AddVideo-notVideo",
+  "interface.AddVideo.videoAlone": "interface-AddVideo-videoAlone",
+  "interface.AddVideo.hevc": "interface-AddVideo-hevc",
+  "interface.AddVideo.videoCodec": "interface-AddVideo-videoCodec",
+  "interface.AddVideo.audioCodec": "interface-AddVideo-audioCodec",
+  "interface.AddVideo.noVideo": "interface-AddVideo-noVideo",
+  "interface.AddVideo.tooManyTracks": "interface-AddVideo-tooManyTracks",
+  "interface.AddVideo.external": "interface-AddVideo-external",
+  "interface.AddVideo.fragmented": "interface-AddVideo-fragmented",
+  "interface.AddVideo.tooBig": "interface-AddVideo-tooBig",
+  "interface.AddVideo.tooLarge": "interface-AddVideo-tooLarge",
+  "interface.AddVideo.damaged": "interface-AddVideo-damaged",
+  "interface.AddVideo.adding": "interface-AddVideo-adding",
+  "notification.android.newDocument": "notification-android-newDocument",
 } as const satisfies Record<MessageKey, string>;
 export const fluentId = (key: MessageKey) => FLUENT_IDS_BY_KEY[key];
 
@@ -2795,6 +3284,7 @@ export interface MessageArgsByKey {
   "frame.state.opening": undefined;
   "frame.state.settingUp": undefined;
   "frame.window.label": undefined;
+  "interface.CameraDialog.cameraFellBack": undefined;
   "interface.CameraDialog.cameraReady": undefined;
   "interface.CameraDialog.cameraView": undefined;
   "interface.CameraDialog.myCarlosUsesTheCameraToSavePhotos": undefined;
@@ -2860,6 +3350,7 @@ export interface MessageArgsByKey {
   "interface.UnlockPdfDialog.thisDocumentIsLockedWithAPassword": undefined;
   "interface.UnlockPdfDialog.unlocking": undefined;
   "interface.VaultApp.chooseFilesToImport": undefined;
+  "interface.VaultLibrary.picturesNote": undefined;
   "interface.VaultApp.finishingTheTransfer": undefined;
   "interface.VaultApp.lockNowAndCancelTheTransfer": undefined;
   "interface.VaultApp.myCarlosCouldNotLockTheVaultIts": undefined;
@@ -2978,6 +3469,7 @@ export interface MessageArgsByKey {
     where: FluentArgument;
   };
   "interface.notice.notPdf": { name: FluentArgument };
+  "interface.notice.receivedNotOpened": { name: FluentArgument };
   "interface.notice.pdfUnlocked": { name: FluentArgument };
   "interface.notice.personAdded": { name: FluentArgument };
   "interface.notice.photoSaved": { name: FluentArgument };
@@ -3082,6 +3574,8 @@ export interface MessageArgsByKey {
   "library.noMatch.help": undefined;
   "library.noMatch.title": undefined;
   "library.rename": undefined;
+  "library.filter.allClinics": undefined;
+  "library.filter.clinicLabel": undefined;
   "library.search.cleared": {
     documents: FluentArgument;
     folders: FluentArgument;
@@ -3149,6 +3643,10 @@ export interface MessageArgsByKey {
   "native.error.speedTest": undefined;
   "native.filter.backups": undefined;
   "native.filter.pdf": undefined;
+  "native.filter.video": undefined;
+  "native.filter.pictures": undefined;
+  "native.filter.pdfAndPictures": undefined;
+  "native.filter.pdfPicturesAndVideos": undefined;
   "native.kit.text": {
     date: FluentArgument;
     key: FluentArgument;
@@ -3246,6 +3744,7 @@ export interface MessageArgsByKey {
   "recoveryKey.hiddenWhileSaving": undefined;
   "recoveryKey.instructions": undefined;
   "recoveryKey.keyboardHint": undefined;
+  "recoveryKey.kitCloudWarning": undefined;
   "recoveryKey.kitSaved": undefined;
   "recoveryKey.label": { label: FluentArgument };
   "recoveryKey.leave.offered": undefined;
@@ -3316,6 +3815,7 @@ export interface MessageArgsByKey {
   "security.autoLock.shorter": undefined;
   "security.autoLock.title": undefined;
   "security.backup.body": undefined;
+  "security.backup.cloudWarning": undefined;
   "security.backup.save": undefined;
   "security.backup.title": undefined;
   "security.copies.body": undefined;
@@ -3324,10 +3824,6 @@ export interface MessageArgsByKey {
   "security.encryption.body": undefined;
   "security.encryption.state": undefined;
   "security.encryption.title": undefined;
-  "security.erase.body": undefined;
-  "security.erase.show": undefined;
-  "security.erase.submit": undefined;
-  "security.erase.title": undefined;
   "security.lockNow": undefined;
   "security.oldBackups.deleteOlder": undefined;
   "security.oldBackups.done": undefined;
@@ -3605,6 +4101,7 @@ export interface MessageArgsByKey {
   "portal.approvalPickedUp": undefined;
   "portal.approvalReplyInvalid": undefined;
   "portal.approvalStillOpen": undefined;
+  "portal.approvalStaffOpen": { count: FluentArgument };
   "portal.approvalTimeLeft": { count: FluentArgument };
   "portal.approvalTimeOver": undefined;
   "portal.approvalTimeOverRestart": { button: FluentArgument };
@@ -3626,6 +4123,7 @@ export interface MessageArgsByKey {
   "portal.unlockRefused": { count: FluentArgument };
   "library.source.clinic": { clinic: FluentArgument };
   "library.source.manualImport": undefined;
+  "library.status.keyRevoked": undefined;
   "library.status.unverified": undefined;
   "library.status.verified": undefined;
   "portal.approvedByCode": undefined;
@@ -3675,7 +4173,7 @@ export interface MessageArgsByKey {
   "ai.label.settingsTitle": undefined;
   "ai.label.settingsBody": undefined;
   "ai.label.settingsShowFull": undefined;
-  "ai.label.settingsFullShown": undefined;
+  "ai.label.settingsFullBack": undefined;
   "ai.label.settingsShortShown": undefined;
   "ai.result.meta": {
     date: FluentArgument;
@@ -3728,6 +4226,7 @@ export interface MessageArgsByKey {
   "ai.error.storage": undefined;
   "ai.summary.pagesMissing": undefined;
   "ai.summary.noSource": undefined;
+  "ai.summary.generalPoints": undefined;
   "ai.summary.englishOnly": undefined;
   "ai.summary.progress.before": undefined;
   "ai.summary.progress.reading": undefined;
@@ -3873,12 +4372,16 @@ export interface MessageArgsByKey {
   "notifications.allow": undefined;
   "notifications.blocked": undefined;
   "notifications.error": undefined;
-  "notifications.help": undefined;
   "notifications.title": undefined;
+  "notifications.blockedMac": undefined;
+  "notifications.notYetAsked": undefined;
+  "notifications.notYetAskedMac": undefined;
   "notifications.unknown": undefined;
   "notifications.unavailable": undefined;
   "notifications.helpAutomatic": undefined;
   "notifications.autoAllow": undefined;
+  "notifications.autoConsent": undefined;
+  "notifications.noticesHelp": undefined;
   "notifications.autoHelp": undefined;
   "notifications.autoPaused": undefined;
   "notifications.checkBusy": undefined;
@@ -3933,9 +4436,13 @@ export interface MessageArgsByKey {
     preferences: FluentArgument;
     settings: FluentArgument;
   };
+  "noticesStep.laterBackground": {
+    background: FluentArgument;
+    preferences: FluentArgument;
+    settings: FluentArgument;
+  };
   "noticesStep.done": undefined;
   "noticesStep.notNow": undefined;
-  "notifications.autoNeedsNotices": undefined;
   "ai.settings.subtitle": undefined;
   "ai.model.progressName": undefined;
   "ai.model.progressValue": {
@@ -3999,6 +4506,8 @@ export interface MessageArgsByKey {
   "reader.android.zoomOut": undefined;
   "interface.video.name": { date: FluentArgument; time: FluentArgument };
   "interface.RecordDialog.recordAVideo": undefined;
+  "interface.RecordDialog.recordAVideoFor": { name: FluentArgument };
+  "interface.RecordDialog.recordingSettings": undefined;
   "interface.RecordDialog.unavailable": undefined;
   "interface.RecordDialog.why": undefined;
   "interface.RecordDialog.startingTheCameraAndMicrophone": undefined;
@@ -4007,6 +4516,24 @@ export interface MessageArgsByKey {
   "interface.RecordDialog.theCameraAndMicrophoneAreOn": undefined;
   "interface.RecordDialog.theCameraAndMicrophoneAreOnNow": undefined;
   "interface.RecordDialog.pictureQuality": undefined;
+  "interface.RecordDialog.cameraAndMicrophone": undefined;
+  "interface.RecordDialog.camera": undefined;
+  "interface.RecordDialog.microphone": undefined;
+  "interface.RecordDialog.unnamedCamera": { number: FluentArgument };
+  "interface.RecordDialog.unnamedMicrophone": { number: FluentArgument };
+  "interface.RecordDialog.systemDefaultDevice": undefined;
+  "interface.RecordDialog.deviceFellBack": undefined;
+  "interface.RecordDialog.deviceNotSwitched": undefined;
+  "interface.RecordDialog.saySomething": undefined;
+  "interface.RecordDialog.settingsNote": undefined;
+  "interface.RecordDialog.testMicrophone": undefined;
+  "interface.RecordDialog.stopTestingMicrophone": undefined;
+  "interface.RecordDialog.microphoneLevel": undefined;
+  "interface.RecordDialog.microphoneTestRecording": undefined;
+  "interface.RecordDialog.microphoneTestPlaying": undefined;
+  "interface.RecordDialog.microphoneTestFailed": undefined;
+  "interface.RecordDialog.microphoneTestLowRate": { khz: FluentArgument };
+  "interface.RecordDialog.microphoneTestHeadphones": undefined;
   "interface.RecordDialog.standard": undefined;
   "interface.RecordDialog.high": undefined;
   "interface.RecordDialog.aboutStandardPerHour": undefined;
@@ -4036,7 +4563,17 @@ export interface MessageArgsByKey {
   "interface.VideoViewer.video": undefined;
   "interface.VideoViewer.player": { name: FluentArgument };
   "interface.VideoViewer.thisVideoCouldNotBePlayed": undefined;
-  "interface.VideoViewer.keys": { seconds: FluentArgument };
+  "interface.VideoViewer.controls": undefined;
+  "interface.VideoViewer.playPause": undefined;
+  "interface.VideoViewer.arrowKeys": { seconds: FluentArgument };
+  "interface.VideoViewer.backBig": { seconds: FluentArgument };
+  "interface.VideoViewer.forwardBig": { seconds: FluentArgument };
+  "interface.VideoViewer.volumeUp": undefined;
+  "interface.VideoViewer.volumeDown": undefined;
+  "interface.VideoViewer.mute": undefined;
+  "interface.VideoViewer.unmute": undefined;
+  "interface.VideoViewer.start": undefined;
+  "interface.VideoViewer.end": undefined;
   "interface.VideoViewer.playVideo": undefined;
   "interface.VideoHelp.title": undefined;
   "interface.VideoHelp.engine": undefined;
@@ -4079,6 +4616,199 @@ export interface MessageArgsByKey {
   "interface.received.confirmTitleMany": { count: FluentArgument };
   "interface.received.confirmBody": undefined;
   "interface.received.import": undefined;
+  "backupReminder.label": undefined;
+  "backupReminder.never": undefined;
+  "backupReminder.old": { date: FluentArgument };
+  "backupReminder.many": { count: FluentArgument };
+  "backupReminder.partial": undefined;
+  "backupReminder.ios": undefined;
+  "backupReminder.android": undefined;
+  "backupReminder.computer": undefined;
+  "backupReminder.make": undefined;
+  "backupReminder.notNow": undefined;
+  "backupReminder.postponed": { days: FluentArgument };
+  "interface.history.event.profileExported": undefined;
+  "interface.history.event.profileHidden": undefined;
+  "interface.history.event.profileRestored": undefined;
+  "interface.history.event.profileImported": undefined;
+  "handover.section.title": undefined;
+  "handover.section.body": undefined;
+  "handover.export.button": undefined;
+  "handover.import.button": undefined;
+  "handover.close": undefined;
+  "handover.export.title": undefined;
+  "handover.export.about": undefined;
+  "handover.export.caution": undefined;
+  "handover.export.person": undefined;
+  "handover.export.history": undefined;
+  "handover.export.keyKind.legend": undefined;
+  "handover.export.keyKind.generated": undefined;
+  "handover.export.keyKind.passphrase": undefined;
+  "handover.export.passphrase": undefined;
+  "handover.export.passphraseHint": undefined;
+  "handover.export.continue": undefined;
+  "handover.export.preparing": undefined;
+  "handover.export.keyTitle": undefined;
+  "handover.export.keyBody": undefined;
+  "handover.export.keyLabel": undefined;
+  "handover.export.keyGroup": {
+    characters: FluentArgument;
+    number: FluentArgument;
+  };
+  "handover.export.copy": undefined;
+  "handover.export.copied": undefined;
+  "handover.export.copyFailed": undefined;
+  "handover.export.keySaved": undefined;
+  "handover.export.saveTitle": undefined;
+  "handover.export.summary": { name: FluentArgument };
+  "handover.export.apart": undefined;
+  "handover.export.provider": undefined;
+  "handover.export.chooseWhere": undefined;
+  "handover.export.saving": undefined;
+  "handover.export.noLocation": undefined;
+  "handover.export.doneTitle": undefined;
+  "handover.export.done": { count: FluentArgument; name: FluentArgument };
+  "handover.export.doneApart": undefined;
+  "handover.export.hideOffer": { name: FluentArgument };
+  "handover.export.leftOut": { count: FluentArgument };
+  "handover.export.evidenceLeftOut": { count: FluentArgument };
+  "handover.count.documents": { count: FluentArgument };
+  "handover.count.hidden": { count: FluentArgument };
+  "handover.count.folders": { count: FluentArgument };
+  "handover.count.answers": { count: FluentArgument };
+  "handover.count.evidence": { count: FluentArgument };
+  "handover.count.size": { size: FluentArgument };
+  "handover.import.title": undefined;
+  "handover.import.about": undefined;
+  "handover.import.choose": undefined;
+  "handover.import.noFile": undefined;
+  "handover.import.keyTitle": undefined;
+  "handover.import.key": undefined;
+  "handover.import.passphrase": undefined;
+  "handover.import.keyHint": undefined;
+  "handover.import.passphraseHint": undefined;
+  "handover.import.open": undefined;
+  "handover.import.opening": undefined;
+  "handover.import.error.typo": undefined;
+  "handover.import.error.recovery": undefined;
+  "handover.import.error.wrong": undefined;
+  "handover.import.error.newer": undefined;
+  "handover.import.error.damaged": undefined;
+  "handover.import.previewTitle": undefined;
+  "handover.import.says": { name: FluentArgument };
+  "handover.import.birth": { date: FluentArgument };
+  "handover.import.madeOn": { date: FluentArgument };
+  "handover.import.evidenceNote": undefined;
+  "handover.import.duplicate.legend": undefined;
+  "handover.import.duplicate.package": undefined;
+  "handover.import.duplicate.content": { count: FluentArgument };
+  "handover.import.duplicate.anyway": undefined;
+  "handover.import.nameLabel": undefined;
+  "handover.import.add": undefined;
+  "handover.import.adding": undefined;
+  "handover.import.doneTitle": undefined;
+  "handover.import.done": { count: FluentArgument; name: FluentArgument };
+  "handover.import.doneAnswers": { count: FluentArgument };
+  "handover.import.doneEvidence": undefined;
+  "handover.import.doneDropped": { count: FluentArgument };
+  "handover.import.receipt": undefined;
+  "handover.import.receiptNote": undefined;
+  "handover.import.nothingNew": undefined;
+  "handover.importedAnswer": undefined;
+  "handover.export.leavingWarning": undefined;
+  "handover.export.leave.title": undefined;
+  "handover.export.leave.body": undefined;
+  "handover.export.leave.confirm": undefined;
+  "handover.export.error.weak": undefined;
+  "handover.unfinished": undefined;
+  "native.error.49": undefined;
+  "native.error.50": undefined;
+  "native.error.51": undefined;
+  "native.error.52": undefined;
+  "native.error.53": undefined;
+  "hiddenPeople.title": undefined;
+  "hiddenPeople.body": undefined;
+  "hiddenPeople.list": undefined;
+  "hiddenPeople.since": { date: FluentArgument };
+  "hiddenPeople.documents": { count: FluentArgument };
+  "hiddenPeople.restore": undefined;
+  "hiddenPeople.restoreFor": { name: FluentArgument };
+  "hiddenPeople.handOver": undefined;
+  "hiddenPeople.handOverFor": { name: FluentArgument };
+  "hiddenPeople.hide": undefined;
+  "hiddenPeople.hideFor": { name: FluentArgument };
+  "hiddenPeople.lastPerson": undefined;
+  "hiddenPeople.confirm.title": { name: FluentArgument };
+  "hiddenPeople.confirm.body": { name: FluentArgument };
+  "hiddenPeople.confirm.hide": { name: FluentArgument };
+  "hiddenPeople.hidden": { name: FluentArgument };
+  "hiddenPeople.restored": { name: FluentArgument };
+  "hiddenPeople.arrived.title": { name: FluentArgument };
+  "hiddenPeople.arrived.body": { count: FluentArgument; name: FluentArgument };
+  "hiddenPeople.arrived.move": { name: FluentArgument };
+  "hiddenPeople.arrived.leave": undefined;
+  "hiddenPeople.arrived.list": undefined;
+  "portal.arrivedForHidden": { clinic: FluentArgument; count: FluentArgument };
+  "hiddenPeople.damagedToo": { count: FluentArgument };
+  "interface.history.aboutHiddenPeople": { count: FluentArgument };
+  "interface.history.how.personHidden": undefined;
+  "portal.arrivedForHiddenNoClinic": { count: FluentArgument };
+  "fileUnder.button": undefined;
+  "fileUnder.title": { document: FluentArgument };
+  "fileUnder.fromClinic": undefined;
+  "fileUnder.words": { date: FluentArgument; name: FluentArgument };
+  "fileUnder.clinicWords": { date: FluentArgument; name: FluentArgument };
+  "fileUnder.rule": undefined;
+  "fileUnder.person": undefined;
+  "fileUnder.what.both": { date: FluentArgument; name: FluentArgument };
+  "fileUnder.what.name": { name: FluentArgument };
+  "fileUnder.what.date": { date: FluentArgument };
+  "fileUnder.saveDetails": { person: FluentArgument; what: FluentArgument };
+  "fileUnder.confirm": { person: FluentArgument };
+  "fileUnder.choose": undefined;
+  "fileUnder.differs": undefined;
+  "fileUnder.saveDetailsOnly": { person: FluentArgument; what: FluentArgument };
+  "fileUnder.notOnItsOwn": undefined;
+  "handover.import.previousNames": { names: FluentArgument };
+  "library.fileSaysChecked": { date: FluentArgument };
+  "handover.nowVerified": { clinic: FluentArgument; count: FluentArgument };
+  "notifications.autoSummary": undefined;
+  "background.keepRunningSummary": undefined;
+  "background.startAtLoginSummary": undefined;
+  "native.notice.test": undefined;
+  "notifications.testButton": undefined;
+  "notifications.testSent": undefined;
+  "notifications.testSentMac": undefined;
+  "notifications.testWait": undefined;
+  "notifications.testFailed": undefined;
+  "notifications.testOff": undefined;
+  "preferences.moreAutomatic": undefined;
+  "preferences.moreBackground": undefined;
+  "native.backupExclusionFailed": undefined;
+  "interface.AddVideo.add": undefined;
+  "interface.AddVideo.hint": undefined;
+  "interface.AddVideo.checking": undefined;
+  "interface.AddVideo.storing": { percent: FluentArgument };
+  "interface.AddVideo.progressLabel": undefined;
+  "interface.AddVideo.cancel": undefined;
+  "interface.AddVideo.cancelling": undefined;
+  "interface.AddVideo.added": undefined;
+  "interface.AddVideo.duplicate": undefined;
+  "interface.AddVideo.cancelled": undefined;
+  "interface.AddVideo.notVideo": undefined;
+  "interface.AddVideo.videoAlone": undefined;
+  "interface.AddVideo.hevc": undefined;
+  "interface.AddVideo.videoCodec": undefined;
+  "interface.AddVideo.audioCodec": undefined;
+  "interface.AddVideo.noVideo": undefined;
+  "interface.AddVideo.tooManyTracks": undefined;
+  "interface.AddVideo.external": undefined;
+  "interface.AddVideo.fragmented": undefined;
+  "interface.AddVideo.tooBig": undefined;
+  "interface.AddVideo.tooLarge": undefined;
+  "interface.AddVideo.damaged": undefined;
+  "interface.AddVideo.adding": undefined;
+  "notification.android.newDocument": undefined;
 }
 
 export type MessageArgs<K extends MessageKey> = MessageArgsByKey[K];

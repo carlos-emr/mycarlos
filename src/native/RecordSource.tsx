@@ -19,24 +19,63 @@ export function RecordSource({
   record,
   className = "",
 }: {
-  record: Pick<VaultRecord, "verifiedClinicName" | "sourceLabel">;
+  record: Pick<
+    VaultRecord,
+    | "verifiedClinicName"
+    | "sourceLabel"
+    | "fileSaysCheckedAtMs"
+    | "signatureKeyRevoked"
+    | "clinicName"
+  >;
   className?: string;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  // What a handover file says of its own evidence (#360): plain words, no check mark and no
+  // "Verified", since anyone who holds the file's key can write it.
+  const claim =
+    !record.verifiedClinicName &&
+    // Not beside "Signature key revoked by the clinic": one status line, not two (#88).
+    record.signatureKeyRevoked !== true &&
+    record.fileSaysCheckedAtMs !== undefined &&
+    Number.isFinite(new Date(record.fileSaysCheckedAtMs).getTime())
+      ? t("library.fileSaysChecked", {
+          date: new Date(record.fileSaysCheckedAtMs).toLocaleDateString(
+            locale,
+            { year: "numeric", month: "long", day: "numeric" },
+          ),
+        })
+      : "";
   const clinic = record.verifiedClinicName;
+  // The clinic revoked the key that signed it (#88): not Verified, and it says why. The source
+  // line stays as an unverified document's, and the words do not call the document false.
+  const keyRevoked = !clinic && record.signatureKeyRevoked === true;
   const source = clinic
     ? t("library.source.clinic", { clinic })
-    : record.sourceLabel === MANUAL_IMPORT_LABEL
-      ? t("library.source.manualImport")
-      : record.sourceLabel;
+    : keyRevoked && record.clinicName
+      ? t("library.source.clinic", { clinic: record.clinicName })
+      : record.sourceLabel === MANUAL_IMPORT_LABEL
+        ? t("library.source.manualImport")
+        : record.sourceLabel;
   return (
     <span
       className={`record-source ${clinic ? "verified" : "unverified"} ${className}`.trim()}
     >
       <span className="record-status">
-        {t(clinic ? "library.status.verified" : "library.status.unverified")}
+        {t(
+          clinic
+            ? "library.status.verified"
+            : keyRevoked
+              ? "library.status.keyRevoked"
+              : "library.status.unverified",
+        )}
       </span>{" "}
       <span className="record-source-name">{source}</span>
+      {claim && (
+        <>
+          {" "}
+          <span className="record-file-claim">{claim}</span>
+        </>
+      )}
     </span>
   );
 }

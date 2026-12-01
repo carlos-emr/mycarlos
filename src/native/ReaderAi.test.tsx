@@ -4,7 +4,14 @@ import {
   showFullAiLabelAgain,
 } from "../aiLabelPreference";
 import { humanText, visibleText } from "../test/humanText";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { page as browser } from "vitest/browser";
@@ -235,15 +242,62 @@ describe("the reader's AI helper", () => {
     expect(links[1]).toHaveAccessibleDescription(
       "FAKE: repeat the test in two weeks.",
     );
-    const unsourced = within(panel).getAllByRole("listitem")[2];
-    expect(within(unsourced).getByText("No source found")).toBeVisible();
+    // A point with no source is never dropped (it may be a real finding the model misquoted) and
+    // never shown as if it had one: it follows the sourced points, under a heading that says it
+    // is not tied to one line (#581). Its own words are all there, with no link.
+    const group = within(panel).getByRole("group", {
+      name: "General points (not tied to one line)",
+    });
+    expect(group).toBeVisible();
+    const unsourced = within(group).getByRole("listitem");
+    expect(
+      within(unsourced).getByText(/something the document never says/),
+    ).toBeVisible();
     expect(within(unsourced).queryByRole("button")).toBeNull();
+    expect(within(panel).queryByText("No source found")).toBeNull();
+    // The sourced points stay first, in the model's order.
+    const items = within(panel).getAllByRole("listitem");
+    expect(items[2]).toBe(unsourced);
     expect(
       within(panel).getByText(
         humanText(/^Summary in plain words · FAKE test model · /),
       ),
     ).toBeVisible();
     expect(model.calls).toHaveLength(1);
+  });
+
+  it("labels every point as general when none has a source", async () => {
+    const model = fakeLocalModel({
+      sentences: () => [
+        {
+          text: "FAKE: the letter is about a recent visit.",
+          quote: "No evidence of malignancy",
+        },
+        {
+          text: "FAKE: the doctor was thorough.",
+          quote: "Something else the document never says",
+        },
+      ],
+    });
+    renderReader(model);
+    await firstPage();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Summary" }));
+    const panel = screen.getByRole("region", {
+      name: "Summary in plain words",
+    });
+    const group = await within(panel).findByRole("group", {
+      name: "General points (not tied to one line)",
+    });
+    expect(within(group).getAllByRole("listitem")).toHaveLength(2);
+    expect(
+      within(group).getByText(/the letter is about a recent visit/),
+    ).toBeVisible();
+    expect(within(group).getByText(/the doctor was thorough/)).toBeVisible();
+    expect(
+      within(panel).queryByRole("button", { name: "Show me in the document" }),
+    ).toBeNull();
   });
 
   it("shortens the warning to an AI draft tag after Don't show this again, never removes the tag, and brings the sentence back from the info button", async () => {
@@ -1903,6 +1957,20 @@ describe("sentenceAround", () => {
     expect(sentenceAround(text, "malignancy")).toBe("");
     expect(sentenceAround(text, "")).toBe("");
   });
+
+  it("keeps the term in a long sentence's first 400 characters, or the 400 that end it", () => {
+    const early = `Start ${"a".repeat(100)} mass ${"b ".repeat(400)}end.`;
+    const near = sentenceAround(early, "mass");
+    expect(near.length).toBeLessThanOrEqual(400);
+    expect(near.startsWith("Start ")).toBe(true);
+    expect(near).toContain("mass");
+    // A term past the cut is not lost: the sentence's 400 characters that reach it.
+    const late = `${"a ".repeat(300)}mass ${"b ".repeat(300)}end.`;
+    const far = sentenceAround(late, "mass");
+    expect(far.length).toBeLessThanOrEqual(400);
+    expect(far).toContain("mass");
+    expect(late).toContain(far);
+  });
 });
 
 describe("Settings > AI helper", () => {
@@ -2087,11 +2155,101 @@ describe("Show me in the document also marks the page picture (#292)", () => {
     expect(look.pointerEvents).toBe("none");
     const mark = document.querySelector(".native-reader-text mark");
     await waitFor(() => expect(mark).toHaveFocus());
-    expect(getComputedStyle(mark!).outlineStyle).toBe("solid");
+    // The picture shows the quote, so the text's mark is not drawn a second time (no fill, no
+    // outline) but stays in the reading order, focused and not hidden from assistive technology.
+    const quiet = getComputedStyle(mark!);
+    expect(quiet.backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    // Only a keyboard user's focus ring may show (`:focus-visible`), never the highlight outline.
+    if (!mark!.matches(":focus-visible"))
+      expect(quiet.outlineStyle).toBe("none");
+    expect(quiet.visibility).toBe("visible");
+    expect(quiet.display).not.toBe("none");
+    expect(mark!.closest("[aria-hidden='true'], [hidden], [inert]")).toBeNull();
+    expect(document.querySelector(".native-reader-text")).toHaveClass(
+      "native-reader-text-mark-quiet",
+    );
     await waitFor(() =>
       expect(status()).toContain(
         "Page 2: the quoted words are marked on the page picture and in Text on this page.",
       ),
+    );
+  });
+
+  it("draws the text's mark again when the page picture fails to load, so the quote is never unmarked", async () => {
+    const pageBoxes = vi.fn(async () => ({
+      rects: [[0.1, 0.2, 0.5, 0.25]] as [number, number, number, number][],
+    }));
+    await show({ pageBoxes });
+    await waitFor(() => expect(overlay()).not.toBeNull());
+    const text = document.querySelector(".native-reader-text")!;
+    await waitFor(() =>
+      expect(text).toHaveClass("native-reader-text-mark-quiet"),
+    );
+    // The image breaks (a damaged data URL, or a webview that dropped it).
+    fireEvent.error(
+      screen.getByRole("img", { name: humanText(/^Page 2 of 2/) }),
+    );
+    await waitFor(() =>
+      expect(text).not.toHaveClass("native-reader-text-mark-quiet"),
+    );
+    const mark = document.querySelector(".native-reader-text mark")!;
+    expect(getComputedStyle(mark).outlineStyle).toBe("solid");
+  });
+
+  it("keeps the quiet state while another quote's boxes are on their way, and draws the mark when none can be placed", async () => {
+    type Answer = {
+      rects: [number, number, number, number][];
+      absent?: string;
+    };
+    let answer: (value: Answer) => void = () => undefined;
+    let call = 0;
+    const pageBoxes = vi.fn(
+      () =>
+        new Promise<Answer>((resolve) => {
+          call += 1;
+          if (call === 1) resolve({ rects: [[0.1, 0.2, 0.5, 0.25]] });
+          else answer = resolve;
+        }),
+    );
+    renderReader(
+      fakeLocalModel({
+        sentences: () => [
+          {
+            text: "FAKE: repeat the test in two weeks.",
+            quote: "Repeat in 2 weeks.",
+          },
+          { text: "FAKE: this is page two.", quote: "FAKE text on page 2." },
+        ],
+      }),
+      { pageBoxes },
+    );
+    await firstPage();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Summary" }));
+    const shows = await screen.findAllByRole("button", {
+      name: "Show me in the document",
+    });
+    await user.click(shows[0]);
+    await screen.findByRole("img", { name: humanText(/^Page 2 of 2/) });
+    await waitFor(() => expect(overlay()).not.toBeNull());
+    const text = document.querySelector(".native-reader-text")!;
+    await waitFor(() =>
+      expect(text).toHaveClass("native-reader-text-mark-quiet"),
+    );
+    // Another quote: its boxes are still on their way, and the text mark does not flash.
+    await user.click(
+      (
+        await screen.findAllByRole("button", {
+          name: "Show me in the document",
+        })
+      )[1],
+    );
+    await waitFor(() => expect(pageBoxes).toHaveBeenCalledTimes(2));
+    expect(text).toHaveClass("native-reader-text-mark-quiet");
+    // Nothing could be placed: the text's mark is the highlight again.
+    answer({ rects: [], absent: "unaligned" });
+    await waitFor(() =>
+      expect(text).not.toHaveClass("native-reader-text-mark-quiet"),
     );
   });
 
@@ -2138,6 +2296,13 @@ describe("Show me in the document also marks the page picture (#292)", () => {
     const mark = document.querySelector(".native-reader-text mark");
     expect(mark).toHaveTextContent(/^Repeat in 2 weeks$/);
     await waitFor(() => expect(mark).toHaveFocus());
+    // Nothing is drawn on the picture, so the text's mark is the highlight and is drawn.
+    const drawn = getComputedStyle(mark!);
+    expect(drawn.outlineStyle).toBe("solid");
+    expect(drawn.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(document.querySelector(".native-reader-text")).not.toHaveClass(
+      "native-reader-text-mark-quiet",
+    );
   });
 
   it("draws nothing when an answer is not a box on the picture, or the request fails", async () => {

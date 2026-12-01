@@ -14,6 +14,12 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 import { setLocaleOverride } from "./i18n";
+import contractText from "../src-tauri/tests/fixtures/command-args.json?raw";
+import {
+  problemsInCall,
+  shapeOfValue,
+  type Contract,
+} from "./test/commandContract";
 import { setDeviceLocale } from "./test/deviceLocale";
 import {
   NATIVE_READER_ACTIVITY_EVENT,
@@ -31,6 +37,17 @@ import {
 } from "./vault";
 
 const PDF_PASSWORD = "  FAKE cafe\u0301 password  ";
+
+// Whatever a test here made the bridge send is held to the native side's argument list (the
+// Rust guard test writes it): a key with no Rust field would be refused there at run time.
+const COMMAND_ARGUMENTS = JSON.parse(contractText) as Contract;
+afterEach(() => {
+  const problems = (invoke.mock.calls as [string, unknown?][]).flatMap(
+    ([command, args]) =>
+      problemsInCall(COMMAND_ARGUMENTS, command, shapeOfValue(args)),
+  );
+  expect(problems).toEqual([]);
+});
 
 describe("native idle deadline bridge", () => {
   beforeEach(() => {
@@ -61,6 +78,33 @@ describe("native idle deadline bridge", () => {
     invoke.mockResolvedValue({ platform: "ios", architecture: "arm64" });
     await expect(bridge.platform()).resolves.toBe("ios");
     expect(invoke).toHaveBeenLastCalledWith("runtime_info");
+  });
+
+  it("sends the patient's own calendar day with a backup and with Not now, never a UTC one", async () => {
+    // 8 pm on 4 October in Toronto is already 5 October in UTC.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 9, 4, 20, 0, 0));
+    try {
+      const bridge = createVaultBridge();
+      invoke.mockResolvedValue(undefined);
+      await bridge.saveBackupToPicked("00000000-0000-4000-8000-000000000001");
+      await bridge.snoozeBackupReminder?.();
+      expect(invoke.mock.calls).toEqual([
+        [
+          "vault_backup_picked",
+          {
+            request: {
+              pickId: "00000000-0000-4000-8000-000000000001",
+              leaveVideosOut: false,
+              localDate: "2026-10-04",
+            },
+          },
+        ],
+        ["vault_backup_reminder_snooze", { localDate: "2026-10-04" }],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("asks the native side whether an AI model is installed", async () => {
@@ -975,7 +1019,12 @@ describe("localized native presentation contracts", () => {
         "vault_restore",
         {
           locale: "fr",
-          request: { pickId: "pick", passphrase: "FAKE", replace: true },
+          request: {
+            pickId: "pick",
+            passphrase: "FAKE",
+            replace: true,
+            localDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+          },
         },
       ],
       [

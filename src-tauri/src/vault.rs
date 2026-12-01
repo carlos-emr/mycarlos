@@ -24,7 +24,7 @@ use std::{
     io::{self, BufReader, BufWriter, Read, Write},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
         Arc, Mutex, MutexGuard, PoisonError,
     },
     time::{Duration, Instant},
@@ -36,6 +36,7 @@ use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 use zxcvbn::{zxcvbn, Score};
 
 mod ai_results;
+mod carried;
 mod delivery;
 // Notice keys (#230): enrolled and wiped by the commands and the tray (tray_notices.rs).
 mod notice_keys;
@@ -44,17 +45,42 @@ mod notice_keys;
 mod remote_notices;
 pub use backup_video::{BackupPlan, BackupSize};
 pub(crate) use delivery::AidFiling;
+pub use picked_video::{
+    PickedVideoOutcome, PickedVideoRequest, VideoImportJob, VideoImportProgress, VideoImportStage,
+};
 #[allow(unused_imports)]
 pub use playback::PlaybackOpened;
 #[cfg(test)]
 pub(crate) use playback::MAX_RANGE_RESPONSE;
 pub(crate) use playback::{looks_like_token, PlaybackRefusal};
+pub(crate) use profile_export::{ExportOptions, ExportReport};
+pub(crate) use profile_import::{AlreadyHere, DuplicateBy, ImportOptions, ImportResult};
+pub(crate) use profile_package::{
+    generate_package_key, package_key_kind, parse_package_key, KeyKind as PackageKeyKind,
+    PackageError, PackageSecret,
+};
 pub(crate) use recording::{
     PendingRecordings, RecordingProgress, RecordingSpace, MAX_RECORDING_PIECE,
 };
 #[cfg(test)]
 mod native_portal_flow;
 mod original_pdf;
+// The profile handover package (#360 PR 1): its writer and reader are used by
+// the export and import commands of the later PRs.
+#[cfg(test)]
+mod hidden_profiles_tests;
+#[cfg_attr(not(test), allow(dead_code))]
+mod profile_export;
+#[cfg_attr(not(test), allow(dead_code))]
+mod profile_import;
+#[cfg_attr(not(test), allow(dead_code))]
+mod profile_package;
+#[cfg(test)]
+mod reach_tests;
+#[cfg(test)]
+mod refusal_tests;
+#[cfg(test)]
+mod save_stage_tests;
 // Backups that carry the videos or leave them out (#359 PR 6).
 mod backup_video;
 // Playback of a stored video (#359): the `mycarlos-video` scheme handler and the
@@ -62,6 +88,8 @@ mod backup_video;
 mod playback;
 // Recording into the vault (#359): the video commands call it.
 mod recording;
+// A video the patient picks from their own files: checked, cleaned and sealed.
+mod picked_video;
 
 use ai_results::StoredAiResult;
 pub use ai_results::{check_answer as check_ai_answer, AiResultInfo, AiResultInput, AiTool};
@@ -79,15 +107,49 @@ pub use ai_results::{check_answer as check_ai_answer, AiResultInfo, AiResultInpu
 /// anything only the newer format can hold is written. An older build refuses
 /// a newer manifest.
 /// Format 13 (previous full names) follows 12 (remembered refusals, #143). Its number was
-/// taken at merge (VAULT_FORMAT.md, "Format numbers are taken at merge"); the parked
-/// model-file draft (#298) takes the next number when it merges. A renumber changes this
+/// taken at merge (VAULT_FORMAT.md, "Format numbers are taken at merge"); the numbers
+/// after it are the profile handover's 14 and hiding a person's 15 (#360), link removal's 16
+/// (#160), device approval contract v2's 17 (#418) and the cloud AI key draft's 18 (#389),
+/// each taken at merge: whichever of #418 and #389 merges second renumbers. A renumber changes this
 /// line, the section in VAULT_FORMAT.md and the tests that name 12 and 13.
 const MANIFEST_FORMAT_PREVIOUS_FULL_NAMES: u32 = 13;
-/// Format 14 (removing a clinic link, #160) adds the `portalLinkRemoved` history event. No
+/// Format 14 (provisional, #360) is the profile handover: a profile can be hidden, can say
+/// the handover file it came from and carry the excerpt of its old history, and a record can
+/// carry the clinic evidence of a delivery whose link did not come along. Its number is taken
+/// at merge, with no gap (VAULT_FORMAT.md, "Format numbers are taken at merge"); the cloud
+/// AI key draft (#389) once held 14 provisionally too and now holds 18, so it renumbers. A
+/// renumber changes this line, the section in VAULT_FORMAT.md and the gates that name it.
+const MANIFEST_FORMAT_PROFILE_HANDOVER: u32 = 14;
+/// Format 15 (provisional, #360 PR 7) lets a whole person be hidden: `hidden` on a profile.
+/// It has a number of its own, after the handover's 14, because a build that does not honour
+/// `hidden` would list a hidden person in its library, search and AI helper; an older build
+/// refuses a vault at 15 as newer instead. Its number is taken at merge, with no gap
+/// (VAULT_FORMAT.md, "Format numbers are taken at merge"): a renumber changes this line, the
+/// section in VAULT_FORMAT.md and the tests that name 14 and 15.
+const MANIFEST_FORMAT_HIDDEN_PROFILES: u32 = 15;
+/// The first format that can hold a hidden profile. The library, the lists, search, the AI
+/// helper, the notices and delivery filing all honour `hidden` on a profile from here.
+const HIDDEN_PROFILES_FORMAT: Option<u32> = Some(MANIFEST_FORMAT_HIDDEN_PROFILES);
+/// Format 16 (removing a clinic link, #160) adds the `portalLinkRemoved` history event. No
 /// manifest field changed; an older build refuses the vault because it cannot read the event.
-/// The number is provisional until merge (it follows merge order, as for every format).
-const MANIFEST_FORMAT_LINK_REMOVAL: u32 = 14;
-const VAULT_FORMAT: u32 = MANIFEST_FORMAT_LINK_REMOVAL;
+/// The number is taken at merge, after the profile handover's 14 and hiding a person's 15.
+// Named so the upgrade ladder test starts from it; nothing outside tests reads it since
+// `VAULT_FORMAT` moved on to 17 (#418).
+#[cfg(test)]
+const MANIFEST_FORMAT_LINK_REMOVAL: u32 = 16;
+/// Format 17 (device approval contract v2, mycarlos#144, PR #418): a saved approval request may
+/// be a v2 one, whose intent lasts up to a day. It held 14 while it was drafted; main took 14 to
+/// 16 first (the profile handover, hiding a person, link removal), so it is the next number at
+/// the time of the merge of main into #418 (30 November 2026) and is taken at merge
+/// (VAULT_FORMAT.md, "Format numbers are taken at merge"): a renumber changes this line, the
+/// section in VAULT_FORMAT.md and the tests that name 16 and 17.
+const MANIFEST_FORMAT_APPROVAL_V2: u32 = 17;
+const VAULT_FORMAT: u32 = MANIFEST_FORMAT_APPROVAL_V2;
+/// At most this many entries of a person's old history are kept on an imported profile.
+const MAX_IMPORTED_HISTORY: usize = 2_000;
+/// And at most this many across every imported profile of a vault, so that handing over many
+/// people cannot grow the manifest (which a vault holds at most `MAX_MANIFEST_BYTES` of) without end.
+const MAX_IMPORTED_HISTORY_TOTAL: usize = 20_000;
 const MAX_PREVIOUS_FULL_NAMES: usize = 16;
 const MANIFEST_FORMAT_V1: u32 = 1;
 /// Format 12 (#143) remembers clinic deliveries that failed their checks. It
@@ -130,6 +192,9 @@ pub(crate) const MAX_IMPORT_FILES: usize = 100;
 /// Where every document so far comes from: the patient added it, and nothing has checked it.
 pub(crate) const MANUAL_IMPORT_LABEL: &str = "Manual import — unverified";
 pub(crate) const MAX_FOLDER_ASSIGNMENTS: usize = 1_000;
+/// Folders nest at most this deep (create, move and the manifest's structure check all say 32).
+/// `Manifest::folder_in_reach` bounds its walk by it.
+const MAX_FOLDER_DEPTH: usize = 32;
 const MIN_PASSPHRASE_CHARS: usize = 15;
 const MAX_PASSPHRASE_BYTES: usize = 1024;
 const CREATE_STAGE_PREFIX: &str = ".create-";
@@ -200,6 +265,9 @@ const ARGON_ITERATIONS: u32 = 3;
 const ARGON_LANES: u32 = 4;
 #[cfg(windows)]
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+/// Windows Search leaves a file with this attribute out of its content index.
+#[cfg(any(windows, test))]
+const FILE_ATTRIBUTE_NOT_CONTENT_INDEXED: u32 = 0x0000_2000;
 #[cfg(windows)]
 const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
 
@@ -256,6 +324,25 @@ thread_local! {
     /// beside this one are not failed too.
     static FAIL_AT_TEST_BOUNDARY: std::cell::Cell<&'static [&'static str]> =
         const { std::cell::Cell::new(&[]) };
+}
+
+/// Makes the named boundaries fail on this thread until dropped (for tests in other modules).
+#[cfg(test)]
+pub(crate) struct FailAtForTest;
+
+#[cfg(test)]
+impl FailAtForTest {
+    pub(crate) fn boundary(names: &'static [&'static str]) -> FailAtForTest {
+        FAIL_AT_TEST_BOUNDARY.set(names);
+        FailAtForTest
+    }
+}
+
+#[cfg(test)]
+impl Drop for FailAtForTest {
+    fn drop(&mut self) {
+        FAIL_AT_TEST_BOUNDARY.set(&[]);
+    }
 }
 
 #[cfg(test)]
@@ -326,6 +413,10 @@ pub enum VaultError {
     AlreadyExists,
     #[error("the vault has not been created")]
     Missing,
+    /// iOS: the app's data folder could not be kept out of iCloud and computer backups
+    /// (`backup_exclusion.rs`), so no vault is created or opened until it can.
+    #[error("this phone could not keep the vault out of device backups")]
+    BackupExclusionFailed,
     #[error("the vault is locked")]
     Locked,
     #[error("the vault is open in another app instance")]
@@ -342,6 +433,18 @@ pub enum VaultError {
     NotFound,
     #[error("the requested change is not valid")]
     Invalid,
+    /// A save destination in the folder that holds the vault (or with no folder): the file would
+    /// not be one the patient can take away. The patient is told to choose another folder.
+    #[error("the file cannot be saved in the myCarlos folder")]
+    SaveLocationInsideVault,
+    /// A file that was written could not be read back and checked: nothing was kept as the
+    /// result. Not a typing mistake, so it is not `Invalid`.
+    #[error("the file could not be checked after it was written")]
+    PackageNotVerified,
+    /// A typed passphrase holds a control character (a line break or a tab a paste added, which
+    /// the field hides): said as that, not as a generic refusal.
+    #[error("the passphrase holds a line break or another control character")]
+    PassphraseControlCharacter,
     /// A document keeps at most 32 AI answers, hidden ones included, and
     /// none is ever deleted (D3): a new one is refused, said as such.
     #[error("the document keeps the most AI answers it can")]
@@ -350,6 +453,15 @@ pub enum VaultError {
     AiSummaryTooLarge,
     #[error("the passphrase is too easy to guess")]
     WeakPassphrase,
+    /// Typed package passphrases are checked against the vault's own (so a file never opens
+    /// with the key to all the records), which makes the check a way to test guesses of the
+    /// vault's passphrase without the unlock screen's throttle. Only
+    /// `PACKAGE_PASSPHRASE_TRIES` are checked in one unlocked session (#360).
+    #[error("too many package passphrases were tried in this unlocked session")]
+    PackagePassphraseTriesUsed,
+    /// Hiding the last visible person: the library needs someone to show (#360).
+    #[error("the last visible person cannot be hidden")]
+    LastVisibleProfile,
     #[error("too many files were selected for one import")]
     ImportBatchLimit,
     #[error("a file to import is not a PDF")]
@@ -508,6 +620,84 @@ pub struct PatientProfile {
         deserialize_with = "present_previous_names"
     )]
     pub previous_full_names: Option<Vec<String>>,
+    /// Set while the whole person is hidden (#360): every document of this person is out of
+    /// the library, the lists and the AI helper's reach, and nothing is deleted or
+    /// re-encrypted. Each document's own `hidden` is left as it was, so restoring the person
+    /// brings back exactly what was visible. Format 14 only; never on Shared with me, and
+    /// never `damaged`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<Hidden>,
+    /// Set when this person was made by importing a handover file (#360): which file, so
+    /// that the same file is recognised again. Format 14 only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported_from: Option<ImportedFrom>,
+    /// The excerpt of this person's history in the vault they came from, read-only and not
+    /// a verified chain (#360, section 5.3). Format 14 only; nonempty when present, and only
+    /// on a profile with `imported_from`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported_history: Option<Vec<ImportedHistoryEntry>>,
+}
+
+/// Which handover file a profile was made from, and when (#360).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ImportedFrom {
+    pub package_id: Uuid,
+    pub at_ms: u64,
+}
+
+/// One entry of the old history kept on an imported profile (#360). It is a record-level
+/// event of the source vault with everything about the source stripped (the app version,
+/// places, sessions, link ids). `hash` and `prev` are the source chain's, kept so the
+/// handover file's own list of hashes can be compared; this vault does not rebuild that
+/// chain from them.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ImportedHistoryEntry {
+    pub at_ms: u64,
+    pub event: HistoryEvent,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub how: Option<String>,
+    pub hash: String,
+    pub prev: String,
+}
+
+impl ImportedHistoryEntry {
+    /// The events a handover excerpt may hold: the ones that describe a person's documents.
+    fn event_allowed(event: HistoryEvent) -> bool {
+        matches!(
+            event,
+            HistoryEvent::Imported
+                | HistoryEvent::Renamed
+                | HistoryEvent::Moved
+                | HistoryEvent::Hidden
+                | HistoryEvent::Restored
+                | HistoryEvent::DeliveryFiled
+                | HistoryEvent::ReadingAidFiled
+                | HistoryEvent::AiResultSaved
+        )
+    }
+
+    fn valid(&self) -> bool {
+        let name_ok = |name: &Option<String>| {
+            name.as_ref()
+                .is_none_or(|n| n == n.trim() && valid_record_name(n))
+        };
+        Self::event_allowed(self.event)
+            && name_ok(&self.name)
+            && name_ok(&self.old_name)
+            && self.how.as_ref().is_none_or(|how| {
+                !how.is_empty() && how.len() <= 32 && how.bytes().all(|b| b.is_ascii_alphanumeric())
+            })
+            && crate::portal_delivery::hash(&self.hash)
+            && crate::portal_delivery::hash(&self.prev)
+    }
 }
 
 // A present identity field must be a string, never null. Together with the
@@ -588,6 +778,11 @@ struct StoredRecord {
     /// What the AI helper wrote about this document (#72). Format 10 only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     ai_results: Vec<StoredAiResult>,
+    /// The clinic evidence of a delivery whose link is not in this vault (#360): the record
+    /// arrived in a profile handover. Instead of `delivery` and `reading_aid`, never beside
+    /// them. Format 14 only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    carried: Option<crate::portal_delivery::Carried>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -695,6 +890,92 @@ struct Manifest {
     refused_deliveries: Vec<RefusedDelivery>,
 }
 
+impl Manifest {
+    /// Whether `profile_id` is a person in reach: not hidden (#360). A hidden person's
+    /// documents, folders and lists are out of the library, search and the AI helper's reach.
+    /// A profile that is not in the manifest is in reach here (the caller's own lookup says it
+    /// is missing).
+    ///
+    /// **The person's flag, as far as documents and folders are concerned, is read here.** Their
+    /// lookups ask one of the three reach helpers, so that a later reason a document or folder
+    /// can be out of reach (hiding a folder, #574) is added in exactly these bodies, never at
+    /// call sites where one could be missed. (Operations on the person's own record, renaming,
+    /// hiding and restoring them, listing people, still read `profile.hidden` directly: they
+    /// are about the person, not about reach.)
+    pub(crate) fn person_in_reach(&self, profile_id: Uuid) -> bool {
+        !self
+            .profiles
+            .iter()
+            .any(|profile| profile.id == profile_id && profile.hidden.is_some())
+    }
+
+    /// Whether a document is in reach: it is listed, opened, searched, exported, renamed, given
+    /// AI answers and so on only while this is true. Today: its person is in reach. (A document
+    /// hidden on its own, or as damaged, is a separate flag that its own callers check.)
+    pub(crate) fn record_in_reach(&self, record: &StoredRecord) -> bool {
+        self.person_in_reach(record.profile_id)
+    }
+
+    /// Whether a folder is in reach: it exists, its person is in reach, and every folder above
+    /// it is. Written to be **bounded and to fail closed**: it follows at most
+    /// `MAX_FOLDER_DEPTH + 1` parents, and a cycle, a parent that is not in the manifest, or a
+    /// chain deeper than the limit all answer `false` (never `true`, never a loop, never a
+    /// panic). It also runs on a manifest inside a mutation closure, which no validation has
+    /// seen yet.
+    pub(crate) fn folder_in_reach(&self, folder_id: Uuid) -> bool {
+        self.walk_in_reach(folder_id, |id| {
+            self.folders
+                .iter()
+                .find(|folder| folder.id == id)
+                .map(|folder| (folder.profile_id, folder.parent_id))
+        })
+    }
+
+    /// The ids of every folder in reach, found once (the snapshot and the history view filter
+    /// every folder and document). The same answer, by the same walk, as asking
+    /// `folder_in_reach` of each folder, but through an id map built once: O(folders x depth),
+    /// not a scan of every folder at every step.
+    pub(crate) fn folders_in_reach(&self) -> HashSet<Uuid> {
+        let by_id: HashMap<Uuid, (Uuid, Option<Uuid>)> = self
+            .folders
+            .iter()
+            .map(|folder| (folder.id, (folder.profile_id, folder.parent_id)))
+            .collect();
+        self.folders
+            .iter()
+            .filter(|folder| self.walk_in_reach(folder.id, |id| by_id.get(&id).copied()))
+            .map(|folder| folder.id)
+            .collect()
+    }
+
+    /// The one walk behind both: from `folder_id` up through `parent_id`, asking `lookup` for a
+    /// folder's (person, parent). Bounded and fail closed (see `folder_in_reach`).
+    fn walk_in_reach(
+        &self,
+        folder_id: Uuid,
+        lookup: impl Fn(Uuid) -> Option<(Uuid, Option<Uuid>)>,
+    ) -> bool {
+        let mut current = folder_id;
+        let mut seen = HashSet::new();
+        for _ in 0..=MAX_FOLDER_DEPTH {
+            if !seen.insert(current) {
+                return false;
+            }
+            let Some((profile_id, parent_id)) = lookup(current) else {
+                return false;
+            };
+            if !self.person_in_reach(profile_id) {
+                return false;
+            }
+            match parent_id {
+                None => return true,
+                Some(parent) => current = parent,
+            }
+        }
+        false
+    }
+}
+
 /// A clinic delivery that failed its checks (#143): what the portal's
 /// listing says of it, never the document or anything inside it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -764,7 +1045,8 @@ struct HistorySegment {
     entry_count: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultRecord {
     pub id: Uuid,
@@ -783,6 +1065,33 @@ pub struct VaultRecord {
     pub original_pdf_available: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verified_clinic_name: Option<String>,
+    /// The clinic this document came from, as the library searches and filters by it: the id and
+    /// the name of the LINK of this vault that checked it (the name set at linking, not the
+    /// delivery's own), whether or not the document is Verified now. Absent for a document with no
+    /// such link here (a manual import, or a handover file's claim no link of this vault backs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clinic_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clinic_name: Option<String>,
+    /// `Some(true)` when the key that signed this document is marked Revoked in that link's key
+    /// list: the screens then say so in place of "Verified". Derived at read time, never stored.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signature_key_revoked: Option<bool>,
+    /// The patient name and birth date the clinic wrote on a clinic document waiting in Shared
+    /// with me (#340), so that the patient sees why it did not file itself. Absent for any other
+    /// document, and absent when they are a hidden person's: Shared with me must not show who
+    /// is hidden.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clinic_patient: Option<ClinicPatient>,
+    /// When a handover file SAYS the delivery of this document was checked, on the device it
+    /// came from (#360, section 7, level 1). It is the file's claim and nothing more: whoever
+    /// holds the file's key can write evidence that stands up by itself (`valid_carried`
+    /// accepts it by design), so this vault has not checked it and the screens never state it
+    /// as fact. Present only while no link of this vault to the same clinic holds the clinic's
+    /// signing key as an active key; once one does, `verified_clinic_name` takes over and this
+    /// is absent. The time is the carried receipt's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_says_checked_at_ms: Option<u64>,
     /// Exact service date from a clinic delivery; an empty string means the
     /// clinic did not record one. This is independent of the date added here.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -792,6 +1101,7 @@ pub struct VaultRecord {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reading_aid: Option<crate::portal_delivery::ReadingAidView>,
 }
+redact_debug!(VaultRecord);
 
 // JSON numbers must remain exact when the renderer compares capture order.
 const MAX_SNAPSHOT_SEQUENCE: u64 = (1_u64 << 53) - 1;
@@ -808,7 +1118,15 @@ pub struct SnapshotCapture {
 pub struct VaultSnapshot {
     /// Runtime capture order, never part of the encrypted vault format.
     pub capture: SnapshotCapture,
+    /// The people the library shows: a hidden person is not among them (#360).
     pub profiles: Vec<PatientProfile>,
+    /// The hidden people, for Security's Hidden people list and nothing else: a name, when,
+    /// and how many documents. Their documents and folders are in no list.
+    pub hidden_profiles: Vec<HiddenProfile>,
+    /// How many documents of hidden people have a missing file (an anonymous count, #360): they
+    /// are in no list, yet the vault is read-only until they are dealt with, so the
+    /// confirmation to hide the damaged documents says "and N of a hidden person".
+    pub hidden_people_damaged: usize,
     pub folders: Vec<VaultFolder>,
     pub records: Vec<VaultRecord>,
     pub portal_linking_enabled: bool,
@@ -820,17 +1138,70 @@ pub struct VaultSnapshot {
     pub recovery_key_set_at_ms: Option<u64>,
     /// Its short label, which its kit shows (not secret), if it has one.
     pub recovery_key_label: Option<String>,
+    /// What the backup reminder needs: days only, kept beside the vault, never in its format.
+    pub backup_reminder: BackupReminderState,
     /// The reserved profile that files shared to myCarlos wait in (#61), shown
     /// as the "Shared with me" folder, never as a person. Listed in `profiles`
     /// once the first file has arrived.
     pub shared_profile_id: Uuid,
 }
 
+/// The `how` a delivery's history entry carries when its person was hidden and it was filed
+/// in Shared with me (#360, section 8.6): the entry's `profile_id` is the person it was for.
+pub(crate) const HOW_PERSON_HIDDEN: &str = "personHidden";
+
+/// A document that arrived for a person while they were hidden and now waits in Shared with
+/// me (#360): offered back to them when they are restored.
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArrivedWhileHidden {
+    pub record_id: Uuid,
+    pub display_name: String,
+}
+redact_debug!(ArrivedWhileHidden);
+
+/// The clinic's own words for the patient of a document (#340): as the signed delivery says them.
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClinicPatient {
+    pub name: String,
+    pub birth_date: String,
+    /// The visible person the delivery's clinic link is tied to, if it is tied to one (it then
+    /// files only under that person). Opaque. Never a hidden person's id: the renderer is not
+    /// told who is hidden (#360); see `linked_to_hidden`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link_person: Option<Uuid>,
+    /// The link is tied to a hidden person: it files only under them, so no visible person is
+    /// the one the next documents file under.
+    pub linked_to_hidden: bool,
+    /// Everyone (by opaque id) who matches these words today. Never a hidden person: words a
+    /// hidden person matches are not shown at all. More than one leaves the document in Shared
+    /// with me, so filing under one of them does not make the next documents file themselves.
+    pub matching_people: Vec<Uuid>,
+}
+redact_debug!(ClinicPatient);
+
+/// A hidden person as Security's Hidden people list shows them (#360).
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HiddenProfile {
+    pub id: Uuid,
+    pub display_name: String,
+    pub hidden_at_ms: u64,
+    /// All the person's documents, those hidden one by one included.
+    pub documents: usize,
+}
+redact_debug!(HiddenProfile);
+
 /// Why an unlocked session refuses changes. Each reason has its own way out.
 /// What the vault knows about a document's patient (#72 part B). Names and
 /// birth dates feed the native re-check; the provider and the clinic feed
 /// the remover in page code.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KnownIdentifiers {
     pub names: Vec<String>,
@@ -839,6 +1210,7 @@ pub struct KnownIdentifiers {
     pub doctor_names: Vec<String>,
     pub clinic_names: Vec<String>,
 }
+redact_debug!(KnownIdentifiers);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -855,6 +1227,27 @@ pub enum RecoveryReason {
     /// A redundant write or a repair failed. Storage is not reliable enough
     /// to commit; a later unlock retries the repair.
     WriteFailed,
+}
+
+/// What a store's folder says about the vault its notice keys belong to (#357).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NoticeKeyVault {
+    /// The vault's id, from the open vault or a locked one's header.
+    Id(Uuid),
+    /// No vault is made here (the folder is not there): it holds no keys.
+    None,
+    /// A vault is here but its id cannot be read: the caller must not guess.
+    Unknown,
+}
+
+impl NoticeKeyVault {
+    /// The id, when there is one.
+    pub(crate) fn id(self) -> Option<Uuid> {
+        match self {
+            Self::Id(id) => Some(id),
+            Self::None | Self::Unknown => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
@@ -1026,6 +1419,9 @@ type FreeSpaceProbe = Box<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
 
 pub struct VaultStore {
     root: PathBuf,
+    // The backup reminder's file, read once per session (cleared at each unlock) and kept
+    // current by the writes, so a snapshot does not read the disk.
+    backup_reminder: Mutex<Option<BackupReminderState>>,
     collection: crate::document_collection::Controller,
     collection_resume: Mutex<Option<crate::document_collection_pickup::ResumeCache>>,
     approval_poll_progress: Mutex<HashMap<Uuid, delivery::ApprovalPollProgress>>,
@@ -1050,6 +1446,13 @@ pub struct VaultStore {
     gone_links: Mutex<std::collections::HashSet<Uuid>>,
     cancel_io: Arc<AtomicBool>,
     idle: Arc<IdleDeadline>,
+    /// Documents that a clinic delivered in this session for a person who was hidden and that
+    /// were filed in Shared with me instead (#360, section 8.6). In memory, for the check that
+    /// filed them to say so (`take_arrived_for_hidden`); never saved.
+    arrived_for_hidden: Mutex<HashSet<Uuid>>,
+    /// Typed package passphrases checked in this unlocked session (#360): in memory, back to
+    /// nothing at every unlock and lock. See `profile_export::PACKAGE_PASSPHRASE_TRIES`.
+    package_passphrase_tries: AtomicU32,
     /// How the last session of this run of the app ended, for the next
     /// unlock's history entry (#71). Kept in memory only: nothing is written
     /// when the vault locks, so a lock never waits on, or fails over, a write.
@@ -1079,6 +1482,7 @@ impl VaultStore {
     pub fn new(root: PathBuf) -> Self {
         Self {
             root,
+            backup_reminder: Mutex::new(None),
             collection: crate::document_collection::Controller::new(Instant::now()),
             collection_resume: Mutex::new(None),
             approval_poll_progress: Mutex::new(HashMap::new()),
@@ -1093,6 +1497,8 @@ impl VaultStore {
             gone_links: Mutex::new(std::collections::HashSet::new()),
             cancel_io: Arc::new(AtomicBool::new(false)),
             idle: Arc::new(IdleDeadline::new(Instant::now())),
+            arrived_for_hidden: Mutex::new(HashSet::new()),
+            package_passphrase_tries: AtomicU32::new(0),
             last_session: Mutex::new(None),
             last_set_aside: Mutex::new(None),
             recordings: Mutex::new(HashMap::new()),
@@ -1201,17 +1607,25 @@ impl VaultStore {
         status
     }
 
+    /// "Show a test notice" (Windows): a generic fixed notice with no document or clinic data.
+    pub(crate) fn send_test_notice(&self) -> crate::document_notification_runtime::TestNotice {
+        self.notifications.get().map_or(
+            crate::document_notification_runtime::TestNotice::NotAllowed,
+            |runtime| runtime.send_test_notice(),
+        )
+    }
+
     pub(crate) fn set_notifications(
         &self,
         enabled: bool,
     ) -> Result<crate::document_notification_runtime::Status, VaultError> {
         if !enabled {
-            // Revoke final OS acceptance before even an in-memory cache lock.
+            // Revoke final OS acceptance before even an in-memory cache lock. Only the notices
+            // stop: the automatic document checks are their own choice (a check that is running
+            // goes on, and its documents are filed as before).
             if let Some(runtime) = self.notifications.get() {
                 runtime.suspend_notices();
             }
-            self.collection.suspend();
-            self.drop_idle_collection_cache();
         }
         self.notifications
             .get()
@@ -1229,7 +1643,7 @@ impl VaultStore {
         let stamp = self.collection.suspend();
         self.drop_idle_collection_cache();
         run_at_test_boundary("notifications.after-automatic-suspend");
-        if !cfg!(any(test, windows)) {
+        if !cfg!(any(test, desktop)) {
             return Err(VaultError::Invalid);
         }
         let status = self
@@ -1253,13 +1667,14 @@ impl VaultStore {
     /// (`VaultSlots::start_document_collection`, #357) on the vault the screen is on. Returns
     /// `false` once the collection has been stopped for good (`stop_document_collection`, at exit),
     /// which ends the worker; a lock or a switch only cancels, so it returns `true` then. Checks only
-    /// while this vault is unlocked and its owner turned automatic checks on (Windows; elsewhere
-    /// there is nothing to run).
+    /// while this vault is unlocked and its owner turned automatic checks on (desktop; a phone has
+    /// no worker). The notice at the end of a check goes through the runtime, which on a system
+    /// with no notices records nothing.
     pub(crate) fn document_tick(&self) -> bool {
         if self.collection.is_shutdown() {
             return false;
         }
-        #[cfg(windows)]
+        #[cfg(desktop)]
         self.automatic_document_tick();
         true
     }
@@ -1280,7 +1695,7 @@ impl VaultStore {
         }
     }
 
-    #[cfg(windows)]
+    #[cfg(desktop)]
     fn automatic_document_tick(&self) {
         if !self.automatic_collection_allowed() {
             return;
@@ -1466,6 +1881,15 @@ impl VaultStore {
             .map_err(|_| VaultError::Busy)
     }
 
+    /// For tests: marks a key derivation as running until the value is dropped, as one does.
+    #[cfg(test)]
+    pub(crate) fn hold_kdf_work_for_test(&self) -> impl Drop + '_ {
+        self.start_kdf_work().expect("no derivation is running")
+    }
+
+    // The passphrase speed test: only the debug-assertions `kdf_benchmark` command uses it (#579), so a
+    // release build, which does not have that command, would report it unused.
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     pub fn benchmark_kdf(&self) -> Result<KdfBenchmark, VaultError> {
         self.benchmark_kdf_with(benchmark_kdf)
     }
@@ -1473,6 +1897,7 @@ impl VaultStore {
     /// `measure` is given a check that says whether the vault is still open.
     /// It asks before each derivation, so a lock during the test ends it there
     /// instead of holding off the next unlock (busy) for the derivations left.
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     fn benchmark_kdf_with<T>(
         &self,
         measure: impl FnOnce(&dyn Fn() -> bool) -> Result<T, VaultError>,
@@ -1573,6 +1998,9 @@ impl VaultStore {
                     full_name: None,
                     birth_date: None,
                     previous_full_names: None,
+                    hidden: None,
+                    imported_from: None,
+                    imported_history: None,
                 }],
                 folders: Vec::new(),
                 records: Vec::new(),
@@ -1644,6 +2072,105 @@ impl VaultStore {
         self.cancel_io.store(false, Ordering::Release);
         let (header, master_key, wrapping_key, header_unreadable) =
             read_header_for_passphrase(&self.root, passphrase)?;
+        self.open_with_header(
+            &mut guard,
+            storage_lock,
+            header,
+            master_key,
+            wrapping_key,
+            header_unreadable,
+        )?;
+        self.record_unlock(&mut guard, "passphrase");
+        Ok(())
+    }
+
+    /// Everything on disk an unlock by NAME reads from this vault, read in one place and BEFORE any
+    /// derivation (#357, PR 4b): the storage lock is taken and a half-done reset finished, as
+    /// `unlock` does, and the header files are read. An unlock by name does this for EVERY slot of
+    /// the device, whatever the name matched, so the disk reads (and their atime and inotify trace)
+    /// do not grow with the number of matches; the real derivation then works on what was read and
+    /// touches no file. A vault that is open or busy is not touched: `Busy`.
+    ///
+    /// **A half-done reset is finished here for every vault the device has, not only the ones the
+    /// name matched.** That is acceptable, and deliberate: it is the same crash recovery an unlock
+    /// of that vault does first (`finish_pending_resets` completes an erase or a start-again the
+    /// patient already confirmed and that was cut off; it creates and reveals nothing), it happens
+    /// for EVERY vault whatever was typed, so it tells no name from another, and doing it only for
+    /// matches would make the disk traffic depend on the name, which is what the pre-read exists to
+    /// prevent. A failure there (`Err`) is treated by the caller as "not there", like any other
+    /// vault that cannot be read now.
+    pub(crate) fn pre_read_headers(&self) -> Result<PreReadHeaders, VaultError> {
+        if !self.is_at_rest() {
+            return Err(VaultError::Busy);
+        }
+        let _storage_lock = acquire_storage_lock(&self.root)?;
+        finish_pending_resets(&self.root)?;
+        Ok(PreReadHeaders {
+            files: read_header_files(&self.root),
+        })
+    }
+
+    /// The first half of an unlock, for an unlock by NAME (#357, PR 4b): derives this vault's key
+    /// from the passphrase and the headers [`pre_read_headers`](Self::pre_read_headers) read, and
+    /// opens nothing, reads no file and takes no session lock, so it can be done for several vaults,
+    /// one after another, before one of them is installed
+    /// ([`install_unlock`](Self::install_unlock)). It marks a key derivation as running
+    /// (`kdf_running`), as `unlock` does, so a switch is refused meanwhile. The key it holds is
+    /// zeroized when the value is dropped, on every path, including one that never installs it.
+    ///
+    /// `unlock` itself is NOT built from these two: it holds the session lock across the derivation
+    /// and its behaviour (locking, error mapping, crash boundaries) is unchanged; the tests pin that
+    /// the pair opens a vault to the same state.
+    pub(crate) fn derive_for_unlock(
+        &self,
+        passphrase: &str,
+        pre: PreReadHeaders,
+    ) -> Result<DerivedUnlock, DeriveFailure> {
+        let _work = self.start_kdf_work().map_err(|error| DeriveFailure {
+            error,
+            derived: false,
+        })?;
+        if passphrase.len() > MAX_PASSPHRASE_BYTES {
+            return Err(DeriveFailure {
+                error: VaultError::Invalid,
+                derived: false,
+            });
+        }
+        // With no header there is nothing to derive against, and no derivation is made.
+        let nothing_to_derive = pre.files.candidates.is_empty();
+        match header_for_passphrase(&self.root, pre.files, passphrase) {
+            Ok((header, master_key, wrapping_key, header_unreadable)) => Ok(DerivedUnlock {
+                cost: DeriveCost::of(&header.kdf),
+                header,
+                master_key,
+                wrapping_key,
+                header_unreadable,
+            }),
+            Err(error) => Err(DeriveFailure {
+                error,
+                derived: !nothing_to_derive,
+            }),
+        }
+    }
+
+    /// The second half: opens the session from a key [`derive_for_unlock`](Self::derive_for_unlock)
+    /// made, the steps `unlock` takes once it has its key. The key is zeroized on every path out,
+    /// including an error (the fields drop with the value).
+    pub(crate) fn install_unlock(&self, derived: DerivedUnlock) -> Result<(), VaultError> {
+        let DerivedUnlock {
+            header,
+            master_key,
+            wrapping_key,
+            header_unreadable,
+            cost: _,
+        } = derived;
+        let mut guard = self.session();
+        let storage_lock = match guard.as_ref() {
+            Some(unlocked) => Arc::clone(&unlocked.storage_lock),
+            None => acquire_storage_lock(&self.root)?,
+        };
+        finish_pending_resets(&self.root)?;
+        self.cancel_io.store(false, Ordering::Release);
         self.open_with_header(
             &mut guard,
             storage_lock,
@@ -1820,6 +2347,17 @@ impl VaultStore {
     fn open_session(&self, guard: &mut Option<UnlockedVault>, vault: UnlockedVault) {
         self.invalidate_collection_cache();
         self.portal_session.fetch_add(1, Ordering::AcqRel);
+        // The reminder's file is read again for this session.
+        *self
+            .backup_reminder
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        // A new session starts with its tries unspent.
+        self.package_passphrase_tries.store(0, Ordering::Release);
+        self.arrived_for_hidden
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
         *guard = Some(vault);
         self.idle.arm(Instant::now());
     }
@@ -1857,6 +2395,7 @@ impl VaultStore {
                 self.end_playback();
                 self.note_session_end(&guard, by);
                 *guard = None;
+                self.package_passphrase_tries.store(0, Ordering::Release);
                 self.idle.disarm();
             }
             due
@@ -1930,10 +2469,59 @@ impl VaultStore {
     /// count and head), as `verify` checks; a damaged padding piece makes it false too.
     /// `every_event_shown` is true when `entries` then `later` are still that whole chain, so
     /// only pieces without events are damaged (#120 C1).
+    #[cfg(test)]
     pub fn history_view(&self) -> Result<HistoryView, VaultError> {
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
         self.history_view_in_session(unlocked)
+    }
+
+    /// `history_view` for Security's screen (#360): the entries about a hidden person (their
+    /// own, their documents' and their folders') are left out and counted in
+    /// `about_hidden_people`, so a glance at the history does not name who is hidden. They are
+    /// still in the vault, and shown again once the person is restored.
+    pub fn history_view_for_display(&self) -> Result<HistoryView, VaultError> {
+        let guard = self.session();
+        let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
+        let mut view = self.history_view_in_session(unlocked)?;
+        let manifest = &unlocked.manifest;
+        let people: HashSet<Uuid> = manifest
+            .profiles
+            .iter()
+            .filter(|profile| !manifest.person_in_reach(profile.id))
+            .map(|profile| profile.id)
+            .collect();
+        // What is out of reach, by the same helpers the library's lists use (a document or a
+        // folder is left out of the history exactly when it is left out of the library).
+        let in_reach = manifest.folders_in_reach();
+        let records: HashSet<Uuid> = manifest
+            .records
+            .iter()
+            .filter(|record| !manifest.record_in_reach(record))
+            .map(|record| record.id)
+            .collect();
+        let folders: HashSet<Uuid> = manifest
+            .folders
+            .iter()
+            .filter(|folder| !in_reach.contains(&folder.id))
+            .map(|folder| folder.id)
+            .collect();
+        // Nothing hidden of ANY kind: the view is as it was read. The return is on all three
+        // sets, not on the people alone, so that a vault with something hidden that is not a
+        // person (a folder, #574) is still filtered.
+        if people.is_empty() && records.is_empty() && folders.is_empty() {
+            return Ok(view);
+        }
+        let about = |entry: &HistoryEntry| {
+            entry.profile_id.is_some_and(|id| people.contains(&id))
+                || entry.record_id.is_some_and(|id| records.contains(&id))
+                || entry.folder_id.is_some_and(|id| folders.contains(&id))
+        };
+        let before = view.entries.len() + view.later.len();
+        view.entries.retain(|entry| !about(entry));
+        view.later.retain(|entry| !about(entry));
+        view.about_hidden_people = before - view.entries.len() - view.later.len();
+        Ok(view)
     }
 
     fn history_view_in_session(&self, unlocked: &UnlockedVault) -> Result<HistoryView, VaultError> {
@@ -1950,6 +2538,7 @@ impl VaultStore {
                 later: Vec::new(),
                 complete,
                 every_event_shown: complete,
+                about_hidden_people: 0,
             });
         }
         let keys = derive_keys(manifest.vault_id, &unlocked.master_key)?;
@@ -2032,6 +2621,7 @@ impl VaultStore {
             later,
             complete,
             every_event_shown,
+            about_hidden_people: 0,
         })
     }
 
@@ -2078,49 +2668,191 @@ impl VaultStore {
                     summary
                 })
                 .collect(),
-            profiles: unlocked.manifest.profiles.clone(),
-            folders: unlocked.manifest.folders.clone(),
+            // A hidden person is not in any list the library shows: only in `hidden_profiles`.
+            profiles: unlocked
+                .manifest
+                .profiles
+                .iter()
+                .filter(|profile| profile.hidden.is_none())
+                .cloned()
+                .collect(),
+            hidden_people_damaged: unlocked
+                .manifest
+                .records
+                .iter()
+                .filter(|record| {
+                    unlocked.unavailable.contains(&record.id)
+                        // The people's own count: documents of a hidden person, not of a hidden
+                        // folder (a folder's count is a separate figure, #574).
+                        && !unlocked.manifest.person_in_reach(record.profile_id)
+                })
+                .count(),
+            hidden_profiles: unlocked
+                .manifest
+                .profiles
+                .iter()
+                .filter_map(|profile| {
+                    let hidden = profile.hidden?;
+                    Some(HiddenProfile {
+                        id: profile.id,
+                        display_name: profile.display_name.clone(),
+                        hidden_at_ms: hidden.at_ms,
+                        documents: unlocked
+                            .manifest
+                            .records
+                            .iter()
+                            .filter(|record| record.profile_id == profile.id)
+                            .count(),
+                    })
+                })
+                .collect(),
+            folders: {
+                // The folders in reach, found once for the whole list.
+                let in_reach = unlocked.manifest.folders_in_reach();
+                unlocked
+                    .manifest
+                    .folders
+                    .iter()
+                    .filter(|folder| in_reach.contains(&folder.id))
+                    .cloned()
+                    .collect()
+            },
             records: unlocked
                 .manifest
                 .records
                 .iter()
-                .map(|record| VaultRecord {
-                    id: record.id,
-                    profile_id: record.profile_id,
-                    folder_ids: record.folder_ids.clone(),
-                    display_name: record.display_name.clone(),
-                    source_label: record.source_label.clone(),
-                    media_type: record.media_type.clone(),
-                    plaintext_size: record.plaintext_size,
-                    imported_at_ms: record.imported_at_ms,
-                    // A document hidden as damaged is not looked for at unlock:
-                    // its file may have come back since.
-                    available: if object_required(record) {
-                        !unlocked.unavailable.contains(&record.id)
-                    } else {
-                        object_is_present(root, record)
-                    },
-                    hidden: record.hidden,
-                    verified_clinic_name: delivery::verified_clinic(
-                        record,
-                        &unlocked.manifest.portal_links,
-                    ),
-                    reading_aid: record
-                        .reading_aid
-                        .as_ref()
-                        .and_then(crate::portal_delivery::AidCustody::view),
-                    clinic_service_date: record
-                        .delivery
-                        .as_ref()
-                        .map(|delivery| delivery.manifest.document.service_date.clone()),
-                    original_pdf_available: record.original_pdf.as_ref().map(|original| {
-                        object_presence_name(root, &original.object_name) == ObjectPresence::Present
-                    }),
+                .filter(|record| unlocked.manifest.record_in_reach(record))
+                .map(|record| {
+                    let verified =
+                        delivery::verified_clinic(record, &unlocked.manifest.portal_links);
+                    let carried_verified = record.carried.is_some() && verified.is_some();
+                    let clinic = delivery::clinic_view(record, &unlocked.manifest.portal_links);
+                    VaultRecord {
+                        id: record.id,
+                        profile_id: record.profile_id,
+                        folder_ids: record.folder_ids.clone(),
+                        display_name: record.display_name.clone(),
+                        source_label: record.source_label.clone(),
+                        media_type: record.media_type.clone(),
+                        plaintext_size: record.plaintext_size,
+                        imported_at_ms: record.imported_at_ms,
+                        // A document hidden as damaged is not looked for at unlock:
+                        // its file may have come back since.
+                        available: if object_required(record) {
+                            !unlocked.unavailable.contains(&record.id)
+                        } else {
+                            object_is_present(root, record)
+                        },
+                        hidden: record.hidden,
+                        clinic_patient: record
+                            .delivery
+                            .as_ref()
+                            .filter(|_| {
+                                record.profile_id == shared_profile_id(unlocked.manifest.vault_id)
+                            })
+                            .map(|custody| &custody.manifest.patient)
+                            .filter(|patient| {
+                                // Not a hidden person's words: Shared with me must not show who
+                                // is hidden (#360).
+                                !unlocked.manifest.profiles.iter().any(|profile| {
+                                    profile.hidden.is_some()
+                                        && delivery::matches_patient(
+                                            profile,
+                                            &patient.name,
+                                            &patient.birth_date,
+                                        )
+                                })
+                            })
+                            .map(|patient| {
+                                let linked_profile = record.delivery.as_ref().and_then(|custody| {
+                                    unlocked
+                                        .manifest
+                                        .portal_links
+                                        .iter()
+                                        .find(|link| link.id == custody.link_id)
+                                        .and_then(|link| link.profile_id)
+                                });
+                                let hidden_link =
+                                    linked_profile.is_some_and(|id| {
+                                        unlocked.manifest.profiles.iter().any(|profile| {
+                                            profile.id == id && profile.hidden.is_some()
+                                        })
+                                    });
+                                ClinicPatient {
+                                    name: patient.name.clone(),
+                                    birth_date: patient.birth_date.clone(),
+                                    link_person: linked_profile.filter(|_| !hidden_link),
+                                    linked_to_hidden: hidden_link,
+                                    matching_people: unlocked
+                                        .manifest
+                                        .profiles
+                                        .iter()
+                                        .filter(|profile| {
+                                            profile.id
+                                                != shared_profile_id(unlocked.manifest.vault_id)
+                                                && delivery::matches_patient(
+                                                    profile,
+                                                    &patient.name,
+                                                    &patient.birth_date,
+                                                )
+                                        })
+                                        .map(|profile| profile.id)
+                                        .collect(),
+                                }
+                            }),
+                        file_says_checked_at_ms: record
+                            .carried
+                            .as_ref()
+                            .filter(|_| verified.is_none())
+                            .map(|carried| carried.delivery.checked_at_ms)
+                            // Never a date later than now: the time is the file's to claim.
+                            .filter(|at| *at <= crate::now_ms()),
+                        verified_clinic_name: verified,
+                        clinic_id: clinic.as_ref().map(|view| view.id.clone()),
+                        clinic_name: clinic.as_ref().map(|view| view.name.clone()),
+                        signature_key_revoked: clinic
+                            .as_ref()
+                            .and_then(|view| view.key_revoked.then_some(true)),
+                        // A carried aid and service date are shown only once a link of this vault
+                        // to the same clinic holds the signing key (design section 7, level 2):
+                        // whoever wrote a handover file could have made a consistent aid, and
+                        // "reviewed by a clinician" must not rest on the file alone.
+                        reading_aid: record
+                            .reading_aid
+                            .as_ref()
+                            .and_then(crate::portal_delivery::AidCustody::view)
+                            .or_else(|| {
+                                carried_verified
+                                    .then(|| {
+                                        record
+                                            .carried
+                                            .as_ref()
+                                            .and_then(|c| c.reading_aid.as_ref())
+                                            .and_then(crate::portal_delivery::CarriedAid::view)
+                                    })
+                                    .flatten()
+                            }),
+                        clinic_service_date: record
+                            .delivery
+                            .as_ref()
+                            .map(|delivery| &delivery.manifest)
+                            .or_else(|| {
+                                carried_verified
+                                    .then(|| record.carried.as_ref().map(|c| &c.delivery.manifest))
+                                    .flatten()
+                            })
+                            .map(|manifest| manifest.document.service_date.clone()),
+                        original_pdf_available: record.original_pdf.as_ref().map(|original| {
+                            object_presence_name(root, &original.object_name)
+                                == ObjectPresence::Present
+                        }),
+                    }
                 })
                 .collect(),
             recovery: unlocked.recovery,
             recovery_key_set_at_ms: unlocked.recovery_key_set_at_ms,
             recovery_key_label: unlocked.recovery_key_id.map(recovery_key_label),
+            backup_reminder: self.backup_reminder_state(),
             shared_profile_id: shared_profile_id(unlocked.manifest.vault_id),
         }
     }
@@ -2610,6 +3342,9 @@ impl VaultStore {
                 full_name,
                 birth_date,
                 previous_full_names: previous_full_names.filter(|names| !names.is_empty()),
+                hidden: None,
+                imported_from: None,
+                imported_history: None,
             });
             Ok(id)
         })
@@ -2631,7 +3366,7 @@ impl VaultStore {
             let profile = manifest
                 .profiles
                 .iter_mut()
-                .find(|p| p.id == id)
+                .find(|p| p.id == id && p.hidden.is_none())
                 .ok_or(VaultError::NotFound)?;
             let previous_full_names = previous_full_names
                 .map(|names| if names.is_empty() { None } else { Some(names) })
@@ -2666,7 +3401,7 @@ impl VaultStore {
             let profile = manifest
                 .profiles
                 .iter_mut()
-                .find(|profile| profile.id == profile_id)
+                .find(|profile| profile.id == profile_id && profile.hidden.is_none())
                 .ok_or(VaultError::NotFound)?;
             let name = display_name.trim();
             if profile.display_name != name {
@@ -2707,6 +3442,10 @@ impl VaultStore {
                 if folder.profile_id != profile_id {
                     return Err(VaultError::Invalid);
                 }
+                // A folder is never created inside a place out of reach (#574).
+                if !manifest.folder_in_reach(parent) {
+                    return Err(VaultError::NotFound);
+                }
                 ensure_depth(manifest, Some(parent), 1)?;
             }
             let id = Uuid::new_v4();
@@ -2741,6 +3480,9 @@ impl VaultStore {
                 .find(|folder| folder.id == folder_id)
                 .cloned()
                 .ok_or(VaultError::NotFound)?;
+            if !manifest.folder_in_reach(folder_id) {
+                return Err(VaultError::NotFound);
+            }
             if parent_id == Some(folder_id) {
                 return Err(VaultError::Invalid);
             }
@@ -2754,6 +3496,10 @@ impl VaultStore {
                     || is_descendant(manifest, parent, folder_id)
                 {
                     return Err(VaultError::Invalid);
+                }
+                // A folder is never moved into a place out of reach (#574).
+                if !manifest.folder_in_reach(parent) {
+                    return Err(VaultError::NotFound);
                 }
                 ensure_depth(manifest, Some(parent), subtree_depth(manifest, folder_id)?)?;
             }
@@ -2798,6 +3544,14 @@ impl VaultStore {
             return Err(VaultError::Invalid);
         }
         self.mutate_recorded(|manifest, entries| {
+            let out_of_reach = manifest
+                .records
+                .iter()
+                .find(|record| record.id == record_id)
+                .is_some_and(|record| !manifest.record_in_reach(record));
+            if out_of_reach {
+                return Err(VaultError::NotFound);
+            }
             let record = manifest
                 .records
                 .iter_mut()
@@ -2846,15 +3600,19 @@ impl VaultStore {
             // Folder validity depends only on the owning profile, so check each
             // profile once rather than once per record. Record ids are unique
             // within a manifest, so one pass both finds and counts the targets.
+            // Reach is judged for EACH record, not once per person: a document can be out
+            // of reach (in a hidden folder, #574) although its person is in reach.
             let mut profile_ids = HashSet::new();
             let mut found = 0_usize;
+            let mut out_of_reach = false;
             for record in &manifest.records {
                 if unique_record_ids.contains(&record.id) {
                     found += 1;
+                    out_of_reach |= !manifest.record_in_reach(record);
                     profile_ids.insert(record.profile_id);
                 }
             }
-            if found != unique_record_ids.len() {
+            if found != unique_record_ids.len() || out_of_reach {
                 return Err(VaultError::NotFound);
             }
             let assignments = unique(folder_ids);
@@ -3003,6 +3761,7 @@ impl VaultStore {
                     delivery: None,
                     reading_aid: None,
                     ai_results: Vec::new(),
+                    carried: None,
                 };
                 // Preserve raw bytes before helper parsing/rendering, including
                 // unsigned or too-large PDFs whose signatures cannot be ruled
@@ -3075,6 +3834,9 @@ impl VaultStore {
                     full_name: None,
                     birth_date: None,
                     previous_full_names: None,
+                    hidden: None,
+                    imported_from: None,
+                    imported_history: None,
                 });
             }
             next.records
@@ -3217,7 +3979,7 @@ impl VaultStore {
                 .manifest
                 .records
                 .iter()
-                .find(|record| record.id == *record_id)
+                .find(|record| record.id == *record_id && unlocked.manifest.record_in_reach(record))
                 .ok_or(VaultError::NotFound)?;
             // Folder changes within the same person use assign_folders;
             // this operation changes the person and their keyed fingerprint.
@@ -3342,7 +4104,7 @@ impl VaultStore {
             .manifest
             .records
             .iter()
-            .find(|record| record.id == record_id)
+            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
             .ok_or(VaultError::NotFound)?;
         let original = prefer_original
             .then_some(record.original_pdf.as_ref())
@@ -3388,7 +4150,7 @@ impl VaultStore {
             .manifest
             .records
             .iter()
-            .find(|record| record.id == record_id)
+            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
             .ok_or(VaultError::NotFound)?;
         // The name is asked for just before a save picker opens. Refuse here, as
         // `export` will, so nobody chooses a destination for a lost object.
@@ -3403,11 +4165,7 @@ impl VaultStore {
         // lock, a pending reset, a create stage, the export journal. No export
         // may land anywhere in it, whatever it is called, so the check needs no
         // list of names.
-        let home = fs::canonicalize(vault_home(&self.root)?)?;
-        let destination_parent = destination.parent().ok_or(VaultError::Invalid)?;
-        if fs::canonicalize(destination_parent)?.starts_with(&home) {
-            return Err(VaultError::Invalid);
-        }
+        let destination_parent = refuse_destination_inside_home(&self.root, destination)?;
 
         // Refused before anything is journaled or staged.
         if self.session().is_none() {
@@ -3475,7 +4233,7 @@ impl VaultStore {
             .manifest
             .records
             .iter()
-            .find(|record| record.id == record_id)
+            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
         else {
             return;
         };
@@ -3496,11 +4254,7 @@ impl VaultStore {
         destination: &Path,
         content: &[u8],
     ) -> Result<(), VaultError> {
-        let home = fs::canonicalize(vault_home(&self.root)?)?;
-        let destination_parent = destination.parent().ok_or(VaultError::Invalid)?;
-        if fs::canonicalize(destination_parent)?.starts_with(&home) {
-            return Err(VaultError::Invalid);
-        }
+        let destination_parent = refuse_destination_inside_home(&self.root, destination)?;
         {
             let guard = self.session();
             let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
@@ -3508,7 +4262,7 @@ impl VaultStore {
                 .manifest
                 .records
                 .iter()
-                .find(|record| record.id == record_id)
+                .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
                 .ok_or(VaultError::NotFound)?;
             if record.hidden.is_some() {
                 return Err(VaultError::NotFound);
@@ -3612,10 +4366,14 @@ impl VaultStore {
         let record = manifest
             .records
             .iter()
-            .find(|record| record.id == record_id)
+            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
             .ok_or(VaultError::NotFound)?;
-        if let Some(custody) = &record.delivery {
-            let delivery = &custody.manifest;
+        if let Some(delivery) = record
+            .delivery
+            .as_ref()
+            .map(|custody| &custody.manifest)
+            .or(record.carried.as_ref().map(|c| &c.delivery.manifest))
+        {
             known.names.push(delivery.patient.name.clone());
             if !delivery.patient.birth_date.is_empty() {
                 known.birth_dates.push(delivery.patient.birth_date.clone());
@@ -3638,7 +4396,10 @@ impl VaultStore {
 
     /// Records a backup saved, and where (#71). For a backup saved through a
     /// document provider, which `backup_atomic` does not see.
-    pub fn record_backup_saved(&self, place: &str) {
+    pub fn record_backup_saved(&self, place: &str, leave_videos_out: bool, local_day: Option<u32>) {
+        // The reminder remembers a day (the patient's own calendar day when the renderer sent
+        // it, else UTC), and whether the backup was whole.
+        self.note_backup_made(leave_videos_out, local_day);
         let mut guard = self.session();
         if let Some(unlocked) = guard.as_mut() {
             let entry =
@@ -3670,6 +4431,182 @@ impl VaultStore {
         self.set_hidden(record_id, None)
     }
 
+    /// The documents of a person, hidden or not: what the AI helper forgets when they are
+    /// hidden. Ids only.
+    pub(crate) fn profile_record_ids(&self, profile_id: Uuid) -> Vec<Uuid> {
+        let guard = self.session();
+        guard
+            .as_ref()
+            .map(|unlocked| {
+                unlocked
+                    .manifest
+                    .records
+                    .iter()
+                    .filter(|record| record.profile_id == profile_id)
+                    .map(|record| record.id)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Hides a whole person (#360, section 8): one flag on the profile, one manifest commit,
+    /// one history entry. Every document, folder and AI answer of that person leaves the
+    /// library, the lists, search and the AI helper's reach at once; nothing is deleted or
+    /// re-encrypted, no document's own `hidden` changes, and no link, passphrase or key does.
+    /// A person already hidden stays so. Refused for Shared with me (a holding folder) and for
+    /// the last visible person (the library needs a home): `LastVisibleProfile`.
+    ///
+    /// Hiding is tidiness, not secrecy: anyone with the passphrase can restore the person.
+    pub fn hide_profile(&self, profile_id: Uuid, now_ms: u64) -> Result<(), VaultError> {
+        let mut guard = self.session();
+        let unlocked = guard.as_mut().ok_or(VaultError::Locked)?;
+        if unlocked.recovery.is_some() {
+            return Err(VaultError::RecoveryMode);
+        }
+        let manifest = &unlocked.manifest;
+        let shared = shared_profile_id(manifest.vault_id);
+        if profile_id == shared {
+            return Err(VaultError::Invalid);
+        }
+        let profile = manifest
+            .profiles
+            .iter()
+            .find(|profile| profile.id == profile_id)
+            .ok_or(VaultError::NotFound)?;
+        if profile.hidden.is_some() {
+            return Ok(());
+        }
+        let visible_people = manifest
+            .profiles
+            .iter()
+            .filter(|profile| profile.id != shared && profile.hidden.is_none())
+            .count();
+        if visible_people <= 1 {
+            return Err(VaultError::LastVisibleProfile);
+        }
+        let mut entry = HistoryEntry::new(HistoryEvent::ProfileHidden, now_ms);
+        entry.profile_id = Some(profile_id);
+        entry.name = Some(profile.display_name.clone());
+        // The person's documents, to stop any video playing from them once the hide is committed.
+        let their_records: Vec<Uuid> = manifest
+            .records
+            .iter()
+            .filter(|record| record.profile_id == profile_id)
+            .map(|record| record.id)
+            .collect();
+        let mut next = unlocked.manifest.clone();
+        for profile in &mut next.profiles {
+            if profile.id == profile_id {
+                profile.hidden = Some(Hidden {
+                    at_ms: now_ms,
+                    reason: HiddenReason::Patient,
+                });
+            }
+        }
+        let redundant = commit_with_history(
+            &self.root,
+            &unlocked.master_key,
+            &mut unlocked.manifest,
+            next,
+            vec![entry],
+        )?;
+        unlocked.recovery = (!redundant).then_some(RecoveryReason::WriteFailed);
+        // A video already playing from one of them stops being served, as when a single document is
+        // hidden (the session is held, then the tokens: the order the lock takes).
+        self.end_playback_for_records(&their_records);
+        Ok(())
+    }
+
+    /// Brings a hidden person back (#360): exactly the documents that were visible before are
+    /// visible again, since no document's own `hidden` was touched. Returns the documents that
+    /// arrived for them from a linked clinic while they were hidden and now wait in Shared with
+    /// me, so the screen can offer to move them back (`arrived_while_hidden`).
+    ///
+    /// Refused while the vault is read-only for any reason, lost files included: a commit needs
+    /// every file the manifest names, so the way out of lost files is the ordinary confirmation
+    /// to hide the damaged documents, which also covers those of hidden people
+    /// (`hide_unavailable_records_covering`); the person can be restored right after.
+    pub fn restore_profile(&self, profile_id: Uuid) -> Result<Vec<ArrivedWhileHidden>, VaultError> {
+        let mut guard = self.session();
+        let unlocked = guard.as_mut().ok_or(VaultError::Locked)?;
+        if unlocked.recovery.is_some() {
+            return Err(VaultError::RecoveryMode);
+        }
+        let profile = unlocked
+            .manifest
+            .profiles
+            .iter()
+            .find(|profile| profile.id == profile_id)
+            .ok_or(VaultError::NotFound)?;
+        let Some(hidden) = profile.hidden else {
+            return Ok(Vec::new());
+        };
+        // Read before the commit, while the manifest still says who was hidden and since when.
+        let arrived = self.arrived_while_hidden(unlocked, profile_id, hidden.at_ms);
+        let mut entry = HistoryEntry::new(HistoryEvent::ProfileRestored, crate::now_ms());
+        entry.profile_id = Some(profile_id);
+        entry.name = Some(profile.display_name.clone());
+        let mut next = unlocked.manifest.clone();
+        for profile in &mut next.profiles {
+            if profile.id == profile_id {
+                profile.hidden = None;
+            }
+        }
+        let redundant = commit_with_history(
+            &self.root,
+            &unlocked.master_key,
+            &mut unlocked.manifest,
+            next,
+            vec![entry],
+        )?;
+        unlocked.recovery = (!redundant).then_some(RecoveryReason::WriteFailed);
+        Ok(arrived)
+    }
+
+    /// The documents a clinic delivered for `profile_id` after they were hidden at `since_ms`,
+    /// found from the history (a delivery for a hidden person is filed in Shared with me with
+    /// the intended person on its entry, `how` "personHidden") and still where they were
+    /// filed: one the patient has since moved, hidden or renamed into another place is not
+    /// offered. It reads the entries that check out, from the start of the chain and from its
+    /// pinned end (`history_view`): a history with a damaged part offers what it can prove, and
+    /// one that cannot be read at all offers nothing. Restoring never waits on it.
+    fn arrived_while_hidden(
+        &self,
+        unlocked: &UnlockedVault,
+        profile_id: Uuid,
+        since_ms: u64,
+    ) -> Vec<ArrivedWhileHidden> {
+        let Ok(view) = self.history_view_in_session(unlocked) else {
+            return Vec::new();
+        };
+        let shared = shared_profile_id(unlocked.manifest.vault_id);
+        let mut found: Vec<ArrivedWhileHidden> = Vec::new();
+        for entry in view.entries.iter().chain(view.later.iter()) {
+            if entry.event != HistoryEvent::DeliveryFiled
+                || entry.profile_id != Some(profile_id)
+                || entry.how.as_deref() != Some(HOW_PERSON_HIDDEN)
+                || entry.at_ms < since_ms
+            {
+                continue;
+            }
+            let Some(record_id) = entry.record_id else {
+                continue;
+            };
+            if found.iter().any(|arrived| arrived.record_id == record_id) {
+                continue;
+            }
+            if let Some(record) = unlocked.manifest.records.iter().find(|record| {
+                record.id == record_id && record.profile_id == shared && record.hidden.is_none()
+            }) {
+                found.push(ArrivedWhileHidden {
+                    record_id,
+                    display_name: record.display_name.clone(),
+                });
+            }
+        }
+        found
+    }
+
     fn set_hidden(&self, record_id: Uuid, hidden: Option<Hidden>) -> Result<(), VaultError> {
         let mut guard = self.session();
         let unlocked = guard.as_mut().ok_or(VaultError::Locked)?;
@@ -3680,7 +4617,7 @@ impl VaultStore {
             .manifest
             .records
             .iter()
-            .find(|record| record.id == record_id)
+            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
             .ok_or(VaultError::NotFound)?;
         if record.hidden.is_some() == hidden.is_some() {
             return Ok(());
@@ -3724,9 +4661,23 @@ impl VaultStore {
     ///
     /// `confirmed` is the set of documents the patient was shown as damaged
     /// when they agreed. If the session's set differs, nothing is removed.
+    #[cfg(test)]
     pub fn hide_unavailable_records(
         &self,
         confirmed: &[Uuid],
+        now_ms: u64,
+    ) -> Result<Vec<Uuid>, VaultError> {
+        self.hide_unavailable_records_covering(confirmed, 0, now_ms)
+    }
+
+    /// `hide_unavailable_records`, where the patient's confirmation also covered
+    /// `hidden_people_documents` damaged documents of hidden people, who are in no list and so
+    /// are counted, never named (#360). If that count differs from the session's, nothing is
+    /// removed. The ids confirmed are those of people who are shown.
+    pub fn hide_unavailable_records_covering(
+        &self,
+        confirmed: &[Uuid],
+        hidden_people_documents: usize,
         now_ms: u64,
     ) -> Result<Vec<Uuid>, VaultError> {
         let mut guard = self.session();
@@ -3773,7 +4724,20 @@ impl VaultStore {
         }
         // The screen may not have caught up with an earlier refusal.
         let confirmed: HashSet<Uuid> = confirmed.iter().copied().collect();
-        if confirmed != unlocked.unavailable {
+        let (of_hidden_people, shown_to_patient): (Vec<Uuid>, Vec<Uuid>) =
+            unlocked.unavailable.iter().copied().partition(|id| {
+                unlocked
+                    .manifest
+                    .records
+                    .iter()
+                    .find(|record| record.id == *id)
+                    // The people's own partition (the screen's confirmation counts hidden
+                    // people's damaged documents separately from a folder's, #574).
+                    .is_some_and(|record| !unlocked.manifest.person_in_reach(record.profile_id))
+            });
+        if confirmed != shown_to_patient.into_iter().collect::<HashSet<Uuid>>()
+            || hidden_people_documents != of_hidden_people.len()
+        {
             return Err(VaultError::RemovalChanged);
         }
         // Hidden documents are format 2 only, and their entries format 3: a
@@ -4013,19 +4977,33 @@ impl VaultStore {
         now_ms: u64,
         locale: crate::ui_text::UiLocale,
     ) -> Result<(), VaultError> {
-        let home = fs::canonicalize(vault_home(&self.root)?)?;
-        let destination_parent = destination.parent().ok_or(VaultError::Invalid)?;
-        if fs::canonicalize(destination_parent)?.starts_with(&home) {
-            return Err(VaultError::Invalid);
-        }
+        refuse_destination_inside_home(&self.root, destination)?;
         let kit = self.recovery_kit_in(now_ms, locale)?;
         let mut options = OpenOptions::new();
         options.write(true).create(true).truncate(true);
         #[cfg(unix)]
         options.mode(0o600);
-        AtomicFile::new(destination, AllowOverwrite)
-            .write_with_options(|file| file.write_all(kit.as_bytes()), options)
+        // The key is in this file in the clear: ask Windows Search not to read it into its index
+        // (best effort). Asked twice: at creation, and again on the saved file. `CreateFile` does
+        // not apply this attribute to a new file (the GitHub Windows runner read it back as
+        // unset on a file created with it, #533), so the saved file is given it explicitly.
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            options.attributes(FILE_ATTRIBUTE_NOT_CONTENT_INDEXED);
+        }
+        let stage = SaveStage::begin_journaled(&self.root, destination)?;
+        AtomicFile::new_with_tmpdir(destination, AllowOverwrite, stage.dir())
+            .write_with_options(
+                |file| {
+                    run_at_test_boundary("save.kit.during");
+                    file.write_all(kit.as_bytes())
+                },
+                options,
+            )
             .map_err(io::Error::from)?;
+        #[cfg(windows)]
+        keep_out_of_windows_search(destination);
         Ok(())
     }
 
@@ -4544,7 +5522,7 @@ impl VaultStore {
     /// the whole backup is written.
     #[cfg(test)]
     pub fn backup_atomic(&self, destination: &Path, now_ms: u64) -> Result<(), VaultError> {
-        self.backup_atomic_with(destination, now_ms, false)
+        self.backup_atomic_with(destination, now_ms, false, None)
     }
 
     /// `backup_atomic`, optionally leaving the videos out (#359). The room at the
@@ -4556,12 +5534,9 @@ impl VaultStore {
         destination: &Path,
         now_ms: u64,
         leave_videos_out: bool,
+        local_day: Option<u32>,
     ) -> Result<(), VaultError> {
-        let home = fs::canonicalize(vault_home(&self.root)?)?;
-        let destination_parent = destination.parent().ok_or(VaultError::Invalid)?;
-        if fs::canonicalize(destination_parent)?.starts_with(&home) {
-            return Err(VaultError::Invalid);
-        }
+        let destination_parent = refuse_destination_inside_home(&self.root, destination)?;
         // The videos are found once: the size, the check and the write all use them.
         let plan = self.plan_backup(leave_videos_out)?;
         let size = self.backup_size_planned(&plan)?;
@@ -4578,19 +5553,24 @@ impl VaultStore {
         #[cfg(unix)]
         options.mode(0o600);
         let mut outcome = Ok(());
-        let written = AtomicFile::new(destination, AllowOverwrite).write_with_options(
-            |file| {
-                outcome = self.backup_planned(BufWriter::new(&mut *file), now_ms, &plan);
-                match &outcome {
-                    Ok(()) => file.sync_all(),
-                    Err(_) => Err(io::Error::other("backup failed")),
-                }
-            },
-            options,
-        );
+        let stage = SaveStage::begin(&self.root, destination)?;
+        let written = AtomicFile::new_with_tmpdir(destination, AllowOverwrite, stage.dir())
+            .write_with_options(
+                |file| {
+                    run_at_test_boundary("save.backup.during");
+                    outcome = self.backup_planned(BufWriter::new(&mut *file), now_ms, &plan);
+                    match &outcome {
+                        Ok(()) => file.sync_all(),
+                        Err(_) => Err(io::Error::other("backup failed")),
+                    }
+                },
+                options,
+            );
+        // The stage goes before anything is noted, as an export's does.
+        drop(stage);
         outcome?;
         written.map_err(io::Error::from)?;
-        self.record_backup_saved(&destination.to_string_lossy());
+        self.record_backup_saved(&destination.to_string_lossy(), leave_videos_out, local_day);
         Ok(())
     }
 
@@ -4975,8 +5955,75 @@ impl VaultStore {
         // The restore is in place, and the vault it replaced set aside. How
         // that vault's last session ended is nothing to the restored one.
         self.forget_last_session();
+        // A restored vault is, by definition, one that was backed up: the reminder starts from
+        // today and any snooze of the vault it replaced is gone with that vault. This is true even
+        // when the backup it came from left the videos out: the patient just chose to restore
+        // that backup, so it counts as a whole one on purpose (the videos were left out by choice).
+        self.note_backup_made(false, None);
         drop(session);
         Ok(())
+    }
+
+    /// A restore just counted as a whole backup from the UTC day; this is the same on the patient's
+    /// own calendar day (`YYYY-MM-DD`, as the renderer sends it), so that west of UTC a restore in
+    /// the evening is not dated tomorrow. A text that is not a day leaves the UTC day.
+    pub(crate) fn restart_backup_reminder(&self, local_date: Option<&str>) {
+        self.note_backup_made(false, local_date.and_then(day_of_date_text));
+    }
+
+    /// "Not now" on the backup reminder: it stays away for [`BACKUP_SNOOZE_DAYS`] days from
+    /// `today` (the patient's calendar day, `YYYY-MM-DD`). An error when the pause could not be
+    /// kept, so the page does not promise it.
+    pub fn snooze_backup_reminder(&self, today: &str) -> Result<(), VaultError> {
+        if self.session().is_none() {
+            return Err(VaultError::Locked);
+        }
+        self.snooze_backup_reminder_on(reminder_day(day_of_date_text(today), crate::now_ms()))
+    }
+
+    /// The snooze from a day number already checked by [`reminder_day`].
+    fn snooze_backup_reminder_on(&self, today: u32) -> Result<(), VaultError> {
+        let mut state = self.backup_reminder_state();
+        state.snoozed_until_day = Some(today.saturating_add(BACKUP_SNOOZE_DAYS));
+        if !self.put_backup_reminder(state) {
+            return Err(VaultError::Storage);
+        }
+        Ok(())
+    }
+
+    /// The reminder's state: read once per session, then kept current by every write.
+    fn backup_reminder_state(&self) -> BackupReminderState {
+        let mut cache = self
+            .backup_reminder
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *cache.get_or_insert_with(|| read_backup_reminder(&self.root))
+    }
+
+    /// Writes the state and keeps it as the session's; whether the write succeeded.
+    fn put_backup_reminder(&self, state: BackupReminderState) -> bool {
+        let written = write_backup_reminder(&self.root, &state);
+        *self
+            .backup_reminder
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(state);
+        written
+    }
+
+    /// A backup was saved: a whole one satisfies the reminder and ends a snooze; one that left the
+    /// videos out is remembered apart and satisfies nothing. Best effort: a failure to write only
+    /// means the reminder may show again.
+    fn note_backup_made(&self, leave_videos_out: bool, local_day: Option<u32>) {
+        let mut state = self.backup_reminder_state();
+        let today = reminder_day(local_day, crate::now_ms());
+        if leave_videos_out {
+            state.partial_day = Some(today);
+        } else {
+            state.saved_day = Some(today);
+            state.partial_day = None;
+            state.snoozed_until_day = None;
+        }
+        self.put_backup_reminder(state);
     }
 
     #[cfg(test)]
@@ -5068,6 +6115,16 @@ pub struct PassphraseRules {
     pub hard_to_guess: bool,
 }
 
+/// What `create` refuses before it writes anything, asked ahead of time so that a vault whose
+/// passphrase or first person's name would be refused is never registered (#357 4c).
+pub(crate) fn check_new_vault_inputs(
+    passphrase: &str,
+    initial_profile: &str,
+) -> Result<(), VaultError> {
+    validate_person_name(initial_profile)?;
+    validate_new_passphrase(passphrase, &[initial_profile])
+}
+
 fn validate_new_passphrase(passphrase: &str, context: &[&str]) -> Result<(), VaultError> {
     let rules = judge_new_passphrase(passphrase, context, true)?;
     if !rules.long_enough {
@@ -5095,8 +6152,13 @@ fn judge_new_passphrase(
     // Every rule applies to the form the KDF will see. The same visible text
     // must pass or fail alike whichever composition form a keyboard produced.
     let passphrase = normalize_passphrase(passphrase);
-    if passphrase.len() > MAX_PASSPHRASE_BYTES || passphrase.chars().any(char::is_control) {
+    if passphrase.len() > MAX_PASSPHRASE_BYTES {
         return Err(VaultError::Invalid);
+    }
+    // A line break or tab (a paste can add one the field does not show) is said as that, so the
+    // patient knows what to remove; it is no weakness of the passphrase and no generic refusal.
+    if passphrase.chars().any(char::is_control) {
+        return Err(VaultError::PassphraseControlCharacter);
     }
     let long_enough = passphrase.chars().count() >= MIN_PASSPHRASE_CHARS;
     // Names are normalized before they are split: a combining mark is not
@@ -5167,20 +6229,36 @@ fn file_extension(name: &str) -> &str {
     }
 }
 
+/// The characters a file name never keeps: the control characters (`char::is_control`, which
+/// leaves out the Unicode line and paragraph separators and the format characters) and the
+/// invisible ones that show nothing or change how the text around them reads: the Arabic letter
+/// mark, the zero-width characters and direction marks (U+200B to U+200F), the line and paragraph
+/// separators (U+2028, U+2029), the embeddings and overrides (U+202A to U+202E), the word joiner
+/// (U+2060), the isolates (U+2066 to U+2069) and the byte order mark (U+FEFF). **The one predicate**
+/// of `sanitize_basename` (what is stored) and of the routing of a provider's own file name
+/// (`routing_name` in `lib.rs`), so that a character the routing lets through is never one the store then drops.
+pub(crate) fn is_hidden_name_char(character: char) -> bool {
+    character.is_control()
+        || matches!(
+            character,
+            '\u{061c}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2060}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{feff}'
+        )
+}
+
 pub(crate) fn sanitize_basename(value: &str) -> String {
     let raw = value.rsplit(['/', '\\']).next().unwrap_or("Imported file");
     let mut cleaned = String::new();
-    for character in raw.chars().filter(|character| {
-        !character.is_control()
-            && !matches!(
-                *character,
-                '\u{061c}'
-                    | '\u{200b}'..='\u{200f}'
-                    | '\u{202a}'..='\u{202e}'
-                    | '\u{2066}'..='\u{2069}'
-                    | '\u{feff}'
-            )
-    }) {
+    for character in raw
+        .chars()
+        .filter(|character| !is_hidden_name_char(*character))
+    {
         let character = if matches!(character, '<' | '>' | ':' | '"' | '|' | '?' | '*') {
             '_'
         } else {
@@ -5358,6 +6436,44 @@ fn object_presence_name(root: &Path, object_name: &str) -> ObjectPresence {
     }
 }
 
+/// The profile fields format 14 adds (#360): each forbidden below it, so that an older build
+/// that accepted a newer number could never drop one it does not know.
+fn valid_handover_fields(profile: &PatientProfile, format_version: u32, vault_id: Uuid) -> bool {
+    valid_handover_fields_from(profile, format_version, vault_id, HIDDEN_PROFILES_FORMAT)
+}
+
+/// `valid_handover_fields` for a given first format of hidden profiles, so that the rule is
+/// tested for the format that will hold it.
+fn valid_handover_fields_from(
+    profile: &PatientProfile,
+    format_version: u32,
+    vault_id: Uuid,
+    hidden_from: Option<u32>,
+) -> bool {
+    if profile.hidden.is_none()
+        && profile.imported_from.is_none()
+        && profile.imported_history.is_none()
+    {
+        return true;
+    }
+    // A hidden person has a format of its own (`HIDDEN_PROFILES_FORMAT`), later than this one's.
+    (profile.hidden.is_none() || hidden_from.is_some_and(|first| format_version >= first))
+        && format_version >= MANIFEST_FORMAT_PROFILE_HANDOVER
+        // A person is hidden by the patient, never as a damaged file; Shared with me is where
+        // a hidden person's new documents go and is never hidden itself, nor a handover.
+        && profile.hidden.is_none_or(|hidden| hidden.reason == HiddenReason::Patient)
+        && (profile.id != shared_profile_id(vault_id)
+            || (profile.hidden.is_none()
+                && profile.imported_from.is_none()
+                && profile.imported_history.is_none()))
+        && profile.imported_history.as_ref().is_none_or(|history| {
+            profile.imported_from.is_some()
+                && !history.is_empty()
+                && history.len() <= MAX_IMPORTED_HISTORY
+                && history.iter().all(ImportedHistoryEntry::valid)
+        })
+}
+
 /// Checks everything about a decrypted manifest except whether its objects
 /// are on disk, so a vault with a lost object can still be opened read-only.
 fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<(), VaultError> {
@@ -5391,9 +6507,42 @@ fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<()
                 && (profile.full_name.is_some() || profile.birth_date.is_some()))
             || (profile.id == shared_profile_id(vault_id)
                 && (profile.full_name.is_some() || profile.birth_date.is_some()))
+            || !valid_handover_fields(profile, manifest.format_version, vault_id)
         {
             return Err(VaultError::Corrupt);
         }
+    }
+    // Someone has to stay visible: the last visible person of a vault is never hidden, and
+    // Shared with me (a holding folder, not a person) never is (#360, section 8.5).
+    if HIDDEN_PROFILES_FORMAT.is_some_and(|first| manifest.format_version >= first)
+        && manifest
+            .profiles
+            .iter()
+            .filter(|profile| profile.id != shared_profile_id(vault_id))
+            .all(|profile| profile.hidden.is_some())
+    {
+        return Err(VaultError::Corrupt);
+    }
+    if manifest
+        .profiles
+        .iter()
+        .filter_map(|profile| profile.imported_history.as_ref())
+        .map(Vec::len)
+        .sum::<usize>()
+        > MAX_IMPORTED_HISTORY_TOTAL
+    {
+        return Err(VaultError::Corrupt);
+    }
+    // One handover file makes one profile (#360): a second profile from the same file is a
+    // manifest no build writes.
+    let mut packages = HashSet::new();
+    if !manifest
+        .profiles
+        .iter()
+        .filter_map(|profile| profile.imported_from.as_ref())
+        .all(|from| packages.insert(from.package_id))
+    {
+        return Err(VaultError::Corrupt);
     }
 
     let mut folders_by_id = HashMap::new();
@@ -5457,6 +6606,18 @@ fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<()
             return Err(VaultError::Corrupt);
         }
     }
+    // Device approval contract v2 (#144): format 17. A build that does not know v2 reads its
+    // intent as invalid, so a manifest declaring an older format holds none.
+    if manifest.format_version < MANIFEST_FORMAT_APPROVAL_V2
+        && manifest.portal_links.iter().any(|link| {
+            link.approval
+                .iter()
+                .chain(link.approval_history.iter())
+                .any(crate::portal_approval::uses_contract_v2)
+        })
+    {
+        return Err(VaultError::Corrupt);
+    }
     // Remembered refusals (#143): format 12, for a saved link, one per
     // delivery, and a bounded number per link.
     if manifest.format_version < MANIFEST_FORMAT_REFUSED && !manifest.refused_deliveries.is_empty()
@@ -5517,11 +6678,21 @@ fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<()
             &mut object_ids,
             &mut object_names,
         )?;
-        if (manifest.format_version < 6 && record.delivery.is_some())
+        if (manifest.format_version < MANIFEST_FORMAT_PROFILE_HANDOVER && record.carried.is_some())
+            || !carried::valid_carried(record)
+            || (manifest.format_version < 6 && record.delivery.is_some())
             || record
                 .delivery
                 .as_ref()
                 .is_some_and(|c| !delivery_ids.insert((c.link_id, c.outer.delivery_id.as_str())))
+            || record.carried.as_ref().is_some_and(|c| {
+                // A delivery is one record's: carried evidence is keyed apart from filed
+                // (no link), by the delivery and, for a reading aid, its own id.
+                !delivery_ids.insert((Uuid::nil(), c.delivery.outer.delivery_id.as_str()))
+                    || c.reading_aid.as_ref().is_some_and(|a| {
+                        !delivery_ids.insert((Uuid::nil(), a.outer.delivery_id.as_str()))
+                    })
+            })
             || !delivery::valid_custody(record, &manifest.portal_links)
             // Format 8 is the first that can hold a reading aid; an older
             // build would drop the unknown field and with it the receipt.
@@ -5812,10 +6983,12 @@ fn lowercase(text: &str) -> Zeroizing<String> {
 }
 
 /// How many times the speed test derives a key.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 pub const KDF_BENCHMARK_SAMPLES: usize = 5;
 
 /// How long this device takes to derive a key from a passphrase, with the
 /// settings every vault uses. See ARGON2_BENCHMARK.md.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KdfBenchmark {
@@ -5826,9 +6999,11 @@ pub struct KdfBenchmark {
     pub samples_ms: Vec<u64>,
     pub median_ms: u64,
     pub max_ms: u64,
-    /// Whether this is a release build. The evaluation builds are not,
-    /// though the key derivation in them is optimized (see the dev profile
-    /// in Cargo.toml).
+    /// Whether this is a release build. Since #579 the speed test is only in
+    /// development and evaluation builds, so this is always false where a report
+    /// is made (the key derivation in them is optimized, see the dev profile in
+    /// Cargo.toml); the field stays so the report's shape, and its line for
+    /// testers, do not change.
     pub release: bool,
     /// Whether this is an iOS Simulator build, whose timings are not a
     /// device's.
@@ -5839,6 +7014,7 @@ pub struct KdfBenchmark {
 /// made-up passphrase and salt, reads no vault and keeps nothing. Before each
 /// derivation it asks `still_open`, and stops with `Locked` once the vault has
 /// been locked.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 fn benchmark_kdf(still_open: &dyn Fn() -> bool) -> Result<KdfBenchmark, VaultError> {
     let config = kdf_config_with_salt([0x5a_u8; 16]);
     let mut samples_ms = Vec::with_capacity(KDF_BENCHMARK_SAMPLES);
@@ -5869,7 +7045,203 @@ fn benchmark_kdf(still_open: &dyn Fn() -> bool) -> Result<KdfBenchmark, VaultErr
     })
 }
 
+/// A vault's header files, read ahead of any derivation (see `VaultStore::pre_read_headers`).
+pub(crate) struct PreReadHeaders {
+    files: HeaderFiles,
+}
+
+/// The key material of one vault, derived from a typed passphrase and not yet installed (see
+/// `VaultStore::derive_for_unlock`). Every secret in it is `Zeroizing`, so dropping it wipes it:
+/// the install path, a refused switch and an error all end the same way.
+pub(crate) struct DerivedUnlock {
+    header: VaultHeader,
+    master_key: SecretKey,
+    wrapping_key: SecretKey,
+    header_unreadable: bool,
+    cost: DeriveCost,
+}
+
+impl DerivedUnlock {
+    /// What the derivation that made this cost.
+    pub(crate) fn cost(&self) -> DeriveCost {
+        self.cost
+    }
+}
+
+/// Why `derive_for_unlock` made no key, and whether a derivation was made all the same (the
+/// passphrase did not open the vault) or none could be (no vault, a busy key derivation, a reset
+/// that could not be finished): the unlock by name replaces a missing derivation with a decoy.
+pub(crate) struct DeriveFailure {
+    /// Why, for the tests that pin each reason. The unlock by name does not read it: every refusal
+    /// is one answer (`WrongPassphrase`), whatever the reason, so no reason can tell a name apart.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) error: VaultError,
+    pub(crate) derived: bool,
+}
+
+/// What one passphrase derivation costs: the Argon2 settings of a vault header. An unlock by name
+/// runs decoy derivations at the dearest cost any real vault in the attempt has, never a cheaper
+/// one, so a decoy cannot be told from a real derivation by its time (#357, PR 4a). "Dearest" is
+/// the per-field maximum (more memory, more passes, more lanes each only add work), not a
+/// lexicographic order: with costs (64 MiB, 3, 4) and (32 MiB, 9, 4) the decoy runs (64 MiB, 9, 4),
+/// at least as dear as either.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct DeriveCost {
+    memory_kib: u32,
+    iterations: u32,
+    lanes: u32,
+}
+
+impl DeriveCost {
+    /// What every vault is written with today (`kdf_config_with_salt`): the least a decoy costs.
+    /// `valid_kdf_config` refuses any other settings in a header, so today this is also the most.
+    pub(crate) const DECOY: DeriveCost = DeriveCost {
+        memory_kib: ARGON_MEMORY_KIB,
+        iterations: ARGON_ITERATIONS,
+        lanes: ARGON_LANES,
+    };
+
+    /// The cost of a header's settings (used by the unlock command, PR 4b).
+    fn of(config: &KdfConfig) -> DeriveCost {
+        DeriveCost {
+            memory_kib: config.memory_kib,
+            iterations: config.iterations,
+            lanes: config.lanes,
+        }
+    }
+
+    /// The cost at least as dear as both: each setting's maximum.
+    pub(crate) fn dearer(self, other: DeriveCost) -> DeriveCost {
+        DeriveCost {
+            memory_kib: self.memory_kib.max(other.memory_kib),
+            iterations: self.iterations.max(other.iterations),
+            lanes: self.lanes.max(other.lanes),
+        }
+    }
+}
+
+/// One derivation that opens nothing, at `cost`, from the typed passphrase and a fixed salt: the
+/// work of a real derivation for an attempt whose name matched no vault (or fewer than the cap).
+/// The key is dropped (zeroized) at once. Takes the cost directly, not through
+/// `derive_passphrase_key`, which refuses any settings but today's.
+pub(crate) fn derive_decoy(passphrase: &str, cost: DeriveCost) -> Result<(), VaultError> {
+    #[cfg(test)]
+    DERIVATIONS.with(|count| count.set(count.get() + 1));
+    let passphrase = normalize_passphrase(passphrase);
+    let params = Params::new(cost.memory_kib, cost.iterations, cost.lanes, Some(32))
+        .map_err(|_| VaultError::Corrupt)?;
+    let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
+    let mut output = Zeroizing::new([0_u8; 32]);
+    argon
+        .hash_password_into(passphrase.as_bytes(), &DECOY_SALT, output.as_mut())
+        .map_err(|_| VaultError::Storage)?;
+    std::hint::black_box(&output);
+    Ok(())
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Times the header files of a vault were read on this thread, for the test that checks an
+    /// unlock by name reads the same files whatever the name matched.
+    pub(crate) static HEADER_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Passphrase derivations (real and decoy) made on this thread, for the tests that count the
+    /// work of an unlock by name.
+    pub(crate) static DERIVATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The salt decoys derive with: fixed, and not any vault's.
+const DECOY_SALT: [u8; 16] = *b"mycarlos-decoy-1";
+
+/// What the unlock-plan tests need from this file's private items.
+#[cfg(test)]
+pub(crate) mod test_costs {
+    use super::*;
+
+    /// A cost with more memory than today's, which no header may carry yet.
+    pub(crate) fn dearer() -> DeriveCost {
+        DeriveCost {
+            memory_kib: ARGON_MEMORY_KIB * 2,
+            iterations: ARGON_ITERATIONS,
+            lanes: ARGON_LANES,
+        }
+    }
+
+    /// The cost a new vault's header is written with.
+    pub(crate) fn written_with() -> DeriveCost {
+        DeriveCost::of(&kdf_config_with_salt([0; 16]))
+    }
+
+    /// The tripwire's other half: `valid_kdf_config` refuses every setting but today's, so a header
+    /// can never carry a cost that differs from `DeriveCost::DECOY`, which is what lets the decoy
+    /// cost be one constant. It also means `read_header_for_passphrase` makes exactly ONE derivation
+    /// per distinct header config, i.e. one for a vault: the plan counts one derivation per slot.
+    /// If this test must change, the decoy rule in `unlock_plan.rs` has to be revisited with it.
+    #[test]
+    fn valid_kdf_config_refuses_anything_but_the_decoy_cost() {
+        let good = kdf_config_with_salt([1; 16]);
+        assert!(valid_kdf_config(&good));
+        assert_eq!(DeriveCost::of(&good), DeriveCost::DECOY);
+        for change in [
+            |c: &mut KdfConfig| c.memory_kib += 1,
+            |c: &mut KdfConfig| c.memory_kib = 8,
+            |c: &mut KdfConfig| c.iterations += 1,
+            |c: &mut KdfConfig| c.iterations = 1,
+            |c: &mut KdfConfig| c.lanes += 1,
+            |c: &mut KdfConfig| c.lanes = 1,
+            |c: &mut KdfConfig| c.algorithm = "argon2i".to_owned(),
+            |c: &mut KdfConfig| c.version = 16,
+        ] {
+            let mut config = good.clone();
+            change(&mut config);
+            assert!(!valid_kdf_config(&config));
+        }
+    }
+
+    #[test]
+    fn dearest_is_the_per_field_maximum_not_a_lexicographic_order() {
+        let a = DeriveCost {
+            memory_kib: 64 * 1024,
+            iterations: 3,
+            lanes: 4,
+        };
+        let b = DeriveCost {
+            memory_kib: 32 * 1024,
+            iterations: 9,
+            lanes: 2,
+        };
+        let both = a.dearer(b);
+        assert_eq!(
+            both,
+            DeriveCost {
+                memory_kib: 64 * 1024,
+                iterations: 9,
+                lanes: 4,
+            }
+        );
+        assert_eq!(b.dearer(a), both);
+        assert_eq!(both.dearer(a), both);
+    }
+
+    /// One decoy derivation at the smallest cost Argon2 accepts.
+    pub(crate) fn derive_cheap_decoy() -> Result<(), VaultError> {
+        derive_decoy(
+            "a FAKE passphrase",
+            DeriveCost {
+                memory_kib: 8,
+                iterations: 1,
+                lanes: 1,
+            },
+        )
+    }
+}
+
 fn derive_passphrase_key(passphrase: &str, config: &KdfConfig) -> Result<SecretKey, VaultError> {
+    #[cfg(test)]
+    DERIVATIONS.with(|count| count.set(count.get() + 1));
     if !valid_kdf_config(config) {
         return Err(VaultError::Corrupt);
     }
@@ -5954,6 +7326,17 @@ fn unwrap_secret(
 
 /// The recovery key as the patient sees it: 7 groups of 4 characters.
 fn encode_recovery_key(key: &[u8; RECOVERY_KEY_BYTES]) -> Zeroizing<String> {
+    encode_key_text(key, RECOVERY_KEY_CHECK_LABEL)
+}
+
+/// The label that keeps the recovery key's check characters apart from any other
+/// key shown the same way (a profile package's key has its own), so that a key typed
+/// where the other kind belongs is caught as the wrong kind, not accepted.
+const RECOVERY_KEY_CHECK_LABEL: &[u8] = b"mycarlos-recovery-key-check-v1:";
+
+/// A 128-bit key as 7 groups of 4 characters, its last two characters a check
+/// computed with `label`.
+fn encode_key_text(key: &[u8; RECOVERY_KEY_BYTES], label: &[u8]) -> Zeroizing<String> {
     let mut symbols = Zeroizing::new(Vec::with_capacity(RECOVERY_KEY_GROUPS * 4));
     // 128 bits, then 2 zero bits, make 26 five-bit symbols.
     let mut bits: u32 = 0;
@@ -5968,7 +7351,7 @@ fn encode_recovery_key(key: &[u8; RECOVERY_KEY_BYTES]) -> Zeroizing<String> {
         bits &= (1 << count) - 1;
     }
     symbols.push(CROCKFORD_ALPHABET[((bits << (5 - count)) & 31) as usize]);
-    let check = recovery_key_check(key);
+    let check = key_check(key, label);
     symbols.push(CROCKFORD_ALPHABET[usize::from(check >> 5)]);
     symbols.push(CROCKFORD_ALPHABET[usize::from(check & 31)]);
     let mut text = Zeroizing::new(String::with_capacity(RECOVERY_KEY_GROUPS * 5));
@@ -5983,11 +7366,9 @@ fn encode_recovery_key(key: &[u8; RECOVERY_KEY_BYTES]) -> Zeroizing<String> {
 
 /// Ten check bits from a hash of the key, so a mistyped key is caught as a
 /// typo before any unwrapping is tried.
-fn recovery_key_check(key: &[u8; RECOVERY_KEY_BYTES]) -> u16 {
+fn key_check(key: &[u8; RECOVERY_KEY_BYTES], label: &[u8]) -> u16 {
     use sha2::Digest;
-    let digest = Sha256::new_with_prefix(b"mycarlos-recovery-key-check-v1:")
-        .chain_update(key)
-        .finalize();
+    let digest = Sha256::new_with_prefix(label).chain_update(key).finalize();
     (u16::from(digest[0]) << 2) | u16::from(digest[1] >> 6)
 }
 
@@ -5995,6 +7376,14 @@ fn recovery_key_check(key: &[u8; RECOVERY_KEY_BYTES]) -> u16 {
 /// (spaces, dashes, other punctuation), do not matter, and I, L and O are
 /// read as 1, 1 and 0, as Crockford base32 allows.
 fn decode_recovery_key(text: &str) -> Result<Zeroizing<[u8; RECOVERY_KEY_BYTES]>, VaultError> {
+    decode_key_text(text, RECOVERY_KEY_CHECK_LABEL)
+}
+
+/// `decode_recovery_key` for a key whose check characters use `label`.
+fn decode_key_text(
+    text: &str,
+    label: &[u8],
+) -> Result<Zeroizing<[u8; RECOVERY_KEY_BYTES]>, VaultError> {
     if text.len() > 256 {
         return Err(VaultError::RecoveryKeyTypo);
     }
@@ -6043,7 +7432,7 @@ fn decode_recovery_key(text: &str) -> Result<Zeroizing<[u8; RECOVERY_KEY_BYTES]>
         return Err(VaultError::RecoveryKeyTypo);
     }
     let check = ((values[26] << 5) | values[27]) as u16;
-    if check != recovery_key_check(&key) {
+    if check != key_check(&key, label) {
         return Err(VaultError::RecoveryKeyTypo);
     }
     Ok(key)
@@ -6250,6 +7639,8 @@ struct HeaderFiles {
 }
 
 fn read_header_files(root: &Path) -> HeaderFiles {
+    #[cfg(test)]
+    HEADER_READS.with(|count| count.set(count.get() + 1));
     let mut files = HeaderFiles {
         candidates: Vec::new(),
         slot_unreadable: false,
@@ -6453,11 +7844,23 @@ fn read_header_for_passphrase(
     root: &Path,
     passphrase: &str,
 ) -> Result<(VaultHeader, SecretKey, SecretKey, bool), VaultError> {
+    header_for_passphrase(root, read_header_files(root), passphrase)
+}
+
+/// The second half of [`read_header_for_passphrase`], on header files already read: tries the
+/// passphrase against each readable header copy. Split so an unlock by name can read every slot's
+/// files first and derive afterwards (see `VaultStore::pre_read_headers`); `unlock` reads and then
+/// calls this at once, as it always did.
+fn header_for_passphrase(
+    root: &Path,
+    files: HeaderFiles,
+    passphrase: &str,
+) -> Result<(VaultHeader, SecretKey, SecretKey, bool), VaultError> {
     let HeaderFiles {
         mut candidates,
         slot_unreadable,
         file_unreadable,
-    } = read_header_files(root);
+    } = files;
     if candidates.is_empty() {
         return Err(if !root.exists() {
             VaultError::Missing
@@ -6866,6 +8269,8 @@ pub struct HistoryView {
     /// start of the chain to its pinned count and head. True when complete; when not, the
     /// damaged pieces held none of the events (padding, say), so nothing is missing between.
     pub every_event_shown: bool,
+    /// How many entries `history_view_for_display` left out for being about a hidden person.
+    pub about_hidden_people: usize,
 }
 
 /// The entries in one segment. `Corrupt` when its object is gone or does not
@@ -7497,6 +8902,18 @@ fn encrypt_object(
     object_key: &[u8; 32],
     fingerprint_key: &[u8; 32],
 ) -> Result<EncryptedObject, VaultError> {
+    encrypt_object_from(&mut *reader, path, context, object_key, fingerprint_key)
+}
+
+/// `encrypt_object` from a reader the caller keeps: a profile import pulls each document out
+/// of a handover package as a stream that borrows the package's reader.
+fn encrypt_object_from(
+    reader: &mut dyn Read,
+    path: &Path,
+    context: ObjectContext,
+    object_key: &[u8; 32],
+    fingerprint_key: &[u8; 32],
+) -> Result<EncryptedObject, VaultError> {
     let file = open_private_new(path)?;
     let mut writer = BufWriter::new(file);
     let mut nonce_prefix = [0_u8; 16];
@@ -7511,14 +8928,14 @@ fn encrypt_object(
     mac.update(context.profile_id.as_bytes());
     let mut current = Zeroizing::new(vec![0_u8; CHUNK_SIZE]);
     let mut next = Zeroizing::new(vec![0_u8; CHUNK_SIZE]);
-    let mut current_len = read_chunk(&mut reader, &mut current)?;
+    let mut current_len = read_chunk(&mut *reader, &mut current)?;
     let mut total = 0_u64;
     let mut index = 0_u64;
     loop {
         let next_len = if current_len == 0 && index == 0 {
             0
         } else {
-            read_chunk(&mut reader, &mut next)?
+            read_chunk(&mut *reader, &mut next)?
         };
         let final_chunk = next_len == 0;
         mac.update(&current[..current_len]);
@@ -7780,6 +9197,145 @@ mod collection_object_tests {
         store.set_automatic_checks(true).ok().unwrap();
         store
     }
+    /// A store whose runtime has a backend that can show notices, with nothing turned on.
+    fn unconsented_store(path: &Path) -> Arc<VaultStore> {
+        use crate::document_notification_runtime::{active::Backend, Error, Permission, Runtime};
+        struct BackendMock;
+        impl Backend for BackendMock {
+            fn permission(&self) -> Permission {
+                Permission::Allowed
+            }
+            fn accept(&self, _body: &str, _current: &dyn Fn() -> bool) -> Result<(), Error> {
+                Ok(())
+            }
+        }
+        let store = Arc::new(VaultStore::new(path.join("vault")));
+        let runtime = Runtime::load_for_test(path.join("state.json"), Box::new(BackendMock));
+        assert!(store.notifications.set(Arc::new(runtime)).is_ok());
+        store
+    }
+
+    #[test]
+    fn the_automatic_check_runs_with_the_notices_off_and_the_notices_do_not_stop_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = unconsented_store(temp.path());
+        assert!(!store.automatic_collection_allowed());
+        // Its own consent, no notices: the check is allowed to run.
+        let status = store.set_automatic_checks(true).ok().unwrap();
+        assert!(status.automatic_checks_enabled && !status.enabled);
+        assert!(store.automatic_collection_allowed());
+        // Turning the notices on and off again does not stop or pause it.
+        store.set_notifications(true).ok().unwrap();
+        assert!(store.automatic_collection_allowed());
+        store.set_notifications(false).ok().unwrap();
+        assert!(store.automatic_collection_allowed());
+        assert!(!store.collection.paused());
+        // Only its own switch turns it off.
+        store.set_automatic_checks(false).ok().unwrap();
+        assert!(!store.automatic_collection_allowed());
+    }
+
+    #[test]
+    fn a_saved_choice_to_check_automatically_is_still_on_when_the_vault_is_opened_again() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = unconsented_store(temp.path());
+        store.set_automatic_checks(true).ok().unwrap();
+        drop(store);
+        // A new store over the same ledger (the next start of the app): on without any notice.
+        let again = unconsented_store(temp.path());
+        assert!(again.notifications.get().unwrap().automatic_eligible());
+        assert!(!again.notifications.get().unwrap().status().enabled);
+    }
+
+    const PASSWORD: &str = "river-azimuth-cobalt-sparrow-934";
+
+    /// `unlock` is untouched by the derive/install split (the older unlock tests above and below
+    /// run unchanged against it). These pin that the PAIR opens a vault to the same state and
+    /// reports the same errors, so an unlock by name and a plain unlock cannot drift apart.
+    #[test]
+    fn the_derive_and_install_pair_opens_a_vault_as_unlock_does() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = VaultStore::new(temp.path().join("vault"));
+        store.create(PASSWORD, "FAKE Person", 1).unwrap();
+        let history_len = |store: &VaultStore| store.history_entries().unwrap().len();
+        store.lock();
+        store.unlock(PASSWORD).unwrap();
+        let by_unlock = store.snapshot().unwrap();
+        let after_unlock = history_len(&store);
+        store.lock();
+        let pre = store.pre_read_headers().unwrap();
+        let derived = store.derive_for_unlock(PASSWORD, pre).ok().unwrap();
+        assert_eq!(derived.cost(), DeriveCost::DECOY);
+        // Derived, not installed: still locked.
+        assert!(matches!(store.status(), Ok(VaultStatus::Locked)));
+        store.install_unlock(derived).unwrap();
+        let by_pair = store.snapshot().unwrap();
+        assert!(matches!(store.status(), Ok(VaultStatus::Unlocked)));
+        assert_eq!(by_unlock.profiles.len(), by_pair.profiles.len());
+        assert_eq!(by_unlock.profiles[0].id, by_pair.profiles[0].id);
+        // The same unlock is recorded, once, either way.
+        assert_eq!(history_len(&store), after_unlock + 1);
+    }
+
+    #[test]
+    fn the_derive_and_install_pair_reports_the_errors_unlock_reports() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = VaultStore::new(temp.path().join("vault"));
+        // No vault: `Missing` from both, and no derivation was made.
+        assert!(matches!(store.unlock(PASSWORD), Err(VaultError::Missing)));
+        let failure = store
+            .derive_for_unlock(PASSWORD, store.pre_read_headers().unwrap())
+            .err()
+            .unwrap();
+        assert!(matches!(failure.error, VaultError::Missing));
+        assert!(!failure.derived);
+
+        store.create(PASSWORD, "FAKE Person", 1).unwrap();
+        store.lock();
+        // A wrong passphrase: `WrongPassphrase` from both, and a derivation WAS made.
+        assert!(matches!(
+            store.unlock("the wrong passphrase 4411"),
+            Err(VaultError::WrongPassphrase)
+        ));
+        DERIVATIONS.with(|count| count.set(0));
+        let failure = store
+            .derive_for_unlock(
+                "the wrong passphrase 4411",
+                store.pre_read_headers().unwrap(),
+            )
+            .err()
+            .unwrap();
+        assert!(matches!(failure.error, VaultError::WrongPassphrase));
+        assert!(failure.derived);
+        assert_eq!(DERIVATIONS.with(std::cell::Cell::get), 1);
+        // A key derivation under way: `Busy`, nothing derived, in both.
+        store.test_hold_kdf(|| {
+            assert!(matches!(store.unlock(PASSWORD), Err(VaultError::Busy)));
+            assert!(!store.is_at_rest());
+            assert!(matches!(
+                store.pre_read_headers().err(),
+                Some(VaultError::Busy)
+            ));
+        });
+        // An over-long passphrase: `Invalid` from both.
+        let long = "x".repeat(MAX_PASSPHRASE_BYTES + 1);
+        assert!(matches!(store.unlock(&long), Err(VaultError::Invalid)));
+        let failure = store
+            .derive_for_unlock(&long, store.pre_read_headers().unwrap())
+            .err()
+            .unwrap();
+        assert!(matches!(failure.error, VaultError::Invalid));
+        assert!(!failure.derived);
+        // Nothing opened by any of it, and a key that was never installed opened nothing.
+        assert!(matches!(store.status(), Ok(VaultStatus::Locked)));
+        let spare = store
+            .derive_for_unlock(PASSWORD, store.pre_read_headers().unwrap())
+            .ok()
+            .unwrap();
+        drop(spare);
+        assert!(matches!(store.status(), Ok(VaultStatus::Locked)));
+    }
+
     #[test]
     fn native_opt_out_suspends_new_cycle_before_persistence_and_drops_idle_resume() {
         let temp = tempfile::tempdir().unwrap();
@@ -7891,12 +9447,150 @@ fn read_chunk(reader: &mut dyn Read, buffer: &mut [u8]) -> Result<usize, VaultEr
     Ok(used)
 }
 
+/// The backup reminder asks again after this many days (the "Not now" snooze).
+const BACKUP_SNOOZE_DAYS: u32 = 14;
+const BACKUP_REMINDER_FILE: &str = "backup-reminder.json";
+/// A day number above this is not a date (it is about the year 2243): a damaged file.
+const MAX_REMINDER_DAY: u32 = 100_000;
+
+/// What the backup reminder remembers (days since 1970-01-01, UTC; no times, names or counts).
+/// It is kept in a small file inside the vault's own folder, so it is set aside with the vault
+/// on a reset, replaced with it on a restore, and not part of any backup or manifest format.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BackupReminderState {
+    /// The day of the last backup that held everything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_day: Option<u32>,
+    /// The day of a backup that left the videos out: it does not satisfy the reminder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partial_day: Option<u32>,
+    /// The reminder stays away until this day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snoozed_until_day: Option<u32>,
+}
+
+/// The day the reminder keeps: the patient's own calendar day when the renderer sent one, but only
+/// when it is within one day of the UTC day (time zones run from UTC-12 to UTC+14, so a real local
+/// day is never further). Anything else, a garbled or missing value, is the UTC day, so a bad value
+/// cannot push the reminder or the snooze far into the future.
+fn reminder_day(local: Option<u32>, now_ms: u64) -> u32 {
+    let utc = day_of(now_ms);
+    match local {
+        Some(day) if day.abs_diff(utc) <= 1 => day,
+        _ => utc,
+    }
+}
+
+fn day_of(now_ms: u64) -> u32 {
+    u32::try_from(now_ms / 86_400_000).unwrap_or(u32::MAX)
+}
+
+fn read_backup_reminder(root: &Path) -> BackupReminderState {
+    let path = root.join(BACKUP_REMINDER_FILE);
+    let Ok(bytes) = fs::read(path) else {
+        return BackupReminderState::default();
+    };
+    // A few dozen bytes: anything larger is not ours.
+    if bytes.len() > 512 {
+        return BackupReminderState::default();
+    }
+    let Ok(state) = serde_json::from_slice::<BackupReminderState>(&bytes) else {
+        return BackupReminderState::default();
+    };
+    let sane = |day: Option<u32>| day.filter(|day| *day <= MAX_REMINDER_DAY);
+    BackupReminderState {
+        saved_day: sane(state.saved_day),
+        partial_day: sane(state.partial_day),
+        snoozed_until_day: sane(state.snoozed_until_day),
+    }
+}
+
+/// Whether the state was written. A backup's note is best effort (a failure only means the reminder
+/// may show again); "Not now" reports a failure so it does not promise a pause that was not kept.
+fn write_backup_reminder(root: &Path, state: &BackupReminderState) -> bool {
+    let Ok(bytes) = serde_json::to_vec(state) else {
+        return false;
+    };
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    AtomicFile::new(root.join(BACKUP_REMINDER_FILE), AllowOverwrite)
+        .write_with_options(
+            |file| {
+                file.write_all(&bytes)?;
+                file.sync_all()
+            },
+            options,
+        )
+        .is_ok()
+}
+
+/// The day number (days since 1970-01-01) of a `YYYY-MM-DD` text: the patient's own calendar day, as
+/// the renderer sends it (like the birth-date checks' `today`). None for anything else.
+pub(crate) fn day_of_date_text(text: &str) -> Option<u32> {
+    let bytes = text.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return None;
+    }
+    let number = |range: std::ops::Range<usize>| -> Option<i64> {
+        let part = text.get(range)?;
+        part.bytes()
+            .all(|b| b.is_ascii_digit())
+            .then(|| part.parse().ok())
+            .flatten()
+    };
+    let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
+    if !(1970..=2200).contains(&year) || !(1..=12).contains(&month) || day < 1 {
+        return None;
+    }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let longest = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if day > longest {
+        return None;
+    }
+    // Days from civil (Howard Hinnant).
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    u32::try_from(era * 146_097 + doe - 719_468).ok()
+}
+
 /// The directory that holds the vault and everything the vault manages beside
 /// it: its lock file, a pending reset, a create stage, the export journal.
 /// Nothing else is ever written there, which is what lets an export refuse the
 /// whole directory.
 fn vault_home(root: &Path) -> Result<&Path, VaultError> {
     root.parent().ok_or(VaultError::Storage)
+}
+
+/// Refuses a save destination that has no folder, or whose folder lies anywhere inside the vault
+/// home (the folder that holds the vault and its working files: whatever is saved there is not a
+/// file the patient can take away). Said as its own error, never as "something you typed" (a
+/// save dialog that opened in that folder made every export look like a typing mistake).
+///
+/// Returns the destination's folder (as given, not canonicalised) for the callers that go on to
+/// stage a file beside the destination or check its free space.
+fn refuse_destination_inside_home<'a>(
+    root: &Path,
+    destination: &'a Path,
+) -> Result<&'a Path, VaultError> {
+    let home = fs::canonicalize(vault_home(root)?)?;
+    let parent = destination
+        .parent()
+        .ok_or(VaultError::SaveLocationInsideVault)?;
+    if fs::canonicalize(parent)?.starts_with(&home) {
+        return Err(VaultError::SaveLocationInsideVault);
+    }
+    Ok(parent)
 }
 
 fn sibling_path(root: &Path, suffix: &str) -> Result<PathBuf, VaultError> {
@@ -8052,6 +9746,79 @@ fn finish_export(stage: &Path, entry: Option<&Path>) {
     }
 }
 
+/// A journaled staging folder for a save to a place the patient chose: a recovery kit, a backup
+/// or a hand-over package. The temporary file `AtomicFile` writes before it renames goes inside
+/// it, not into a `.atomicwrite…` folder of its own beside the destination, so that a save the
+/// process died in leaves a folder the next start knows by name and removes
+/// (`remove_abandoned_exports`), instead of a partly written file (for a kit, the key) in a
+/// folder nothing will ever clean. The sweep touches only folders this journal names, never a
+/// folder it merely finds, and skips one an export of this process is still using.
+///
+/// No age check is needed before the sweep removes one: the sweep runs with the storage lock,
+/// which keeps another instance out while a session is open, and skips what is in flight here, so
+/// it cannot remove the live save of another instance (see `remove_abandoned_exports`).
+///
+/// The folder is made beside the destination, so the rename stays on one volume as it was.
+/// `begin` goes on without a journal entry if the vault's own disk cannot take it, as an export
+/// does: what such a save leaves after a crash is encrypted (a backup, a package). `begin_journaled`
+/// refuses instead, for the recovery kit, whose temporary file holds the key in the clear: an
+/// unjournaled stage is the very leftover nothing would clean.
+///
+/// Dropping it removes the folder and then the entry. A release build aborts on a panic and does
+/// not run `Drop` (a debug build's panic does); the next start's sweep removes the folder then.
+pub(crate) struct SaveStage {
+    dir: PathBuf,
+    entry: Option<PathBuf>,
+    _in_flight: ExportInFlight,
+}
+
+impl SaveStage {
+    /// A stage for a save whose temporary file is encrypted; see the type's documentation.
+    pub(crate) fn begin(root: &Path, destination: &Path) -> Result<Self, VaultError> {
+        Self::make(root, destination, false)
+    }
+
+    /// A stage for a save whose temporary file is readable: refused (and nothing made) when the
+    /// journal cannot take its entry.
+    pub(crate) fn begin_journaled(root: &Path, destination: &Path) -> Result<Self, VaultError> {
+        Self::make(root, destination, true)
+    }
+
+    fn make(root: &Path, destination: &Path, journal_required: bool) -> Result<Self, VaultError> {
+        let parent = destination.parent().ok_or(VaultError::Invalid)?;
+        let id = Uuid::new_v4();
+        let in_flight = ExportInFlight::new(id);
+        let dir = parent.join(format!("{EXPORT_STAGE_PREFIX}{id}"));
+        let entry = if journal_required {
+            Some(journal_export(root, id, &dir)?)
+        } else {
+            journal_export(root, id, &dir).ok()
+        };
+        if let Err(error) = create_stage_dir(&dir) {
+            if let Some(entry) = &entry {
+                let _ = remove_owned_file(entry, Removable::ExportStage);
+            }
+            return Err(error);
+        }
+        Ok(Self {
+            dir,
+            entry,
+            _in_flight: in_flight,
+        })
+    }
+
+    /// Where the temporary file goes.
+    pub(crate) fn dir(&self) -> &Path {
+        &self.dir
+    }
+}
+
+impl Drop for SaveStage {
+    fn drop(&mut self) {
+        finish_export(&self.dir, self.entry.as_deref());
+    }
+}
+
 /// Removes the staging folders of exports that a process which died left
 /// behind, each holding a readable copy of a document, and their journal
 /// entries. Best effort. The caller holds the storage lock, which keeps out
@@ -8136,6 +9903,26 @@ fn encode_path(path: &Path) -> Vec<u8> {
 fn decode_path(bytes: &[u8]) -> Option<PathBuf> {
     use std::os::unix::ffi::OsStrExt;
     Some(PathBuf::from(std::ffi::OsStr::from_bytes(bytes)))
+}
+
+/// Sets "not content indexed" on a saved file, keeping the attributes it has. Best effort: a
+/// volume or folder that refuses it only loses that, and nothing about the save depends on it.
+#[cfg(windows)]
+fn keep_out_of_windows_search(path: &Path) {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::{SetFileAttributesW, FILE_FLAGS_AND_ATTRIBUTES};
+    let Ok(metadata) = fs::metadata(path) else {
+        return;
+    };
+    // NORMAL (0x80) is valid only alone, so it goes when another attribute is added.
+    const FILE_ATTRIBUTE_NORMAL: u32 = 0x0000_0080;
+    let attributes =
+        (metadata.file_attributes() & !FILE_ATTRIBUTE_NORMAL) | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: `wide` is NUL-terminated and outlives the call.
+    let _ =
+        unsafe { SetFileAttributesW(PCWSTR(wide.as_ptr()), FILE_FLAGS_AND_ATTRIBUTES(attributes)) };
 }
 
 #[cfg(windows)]
@@ -8625,6 +10412,27 @@ impl VaultStore {
         self.session().as_ref().map(|open| open.manifest.vault_id)
     }
 
+    /// Which vault, if any, the notice keys of this store belong to, open or locked: the open
+    /// vault's own id, else the one its header names (in the clear). It looks at the folder only
+    /// (no storage lock, no repair), so it is safe on the notice path (#357).
+    pub(crate) fn notice_key_vault(&self) -> NoticeKeyVault {
+        if let Some(id) = self.open_vault_id() {
+            return NoticeKeyVault::Id(id);
+        }
+        if !self.root.exists() {
+            return NoticeKeyVault::None;
+        }
+        let files = read_header_files(&self.root);
+        match files.candidates.first().map(|header| header.vault_id) {
+            // The header slots of one vault name one id; two ids are a folder that cannot be read
+            // as one vault.
+            Some(id) if files.candidates.iter().all(|header| header.vault_id == id) => {
+                NoticeKeyVault::Id(id)
+            }
+            _ => NoticeKeyVault::Unknown,
+        }
+    }
+
     /// Wipes the notice keys of the open vault whose link is no longer in it (#160), reading the
     /// vault id and its links under ONE session guard and doing the wipe inside it, so a lock in
     /// between cannot turn into a sweep with an empty link set that wipes every live key. Returns
@@ -8730,8 +10538,19 @@ fn checked_profile_details(
     {
         return Err(VaultError::Invalid);
     }
+    // A name typed with an accent as one character and the same name with it as two is one
+    // name (the filing rule compares NFC forms, #340), so the second is not kept as another
+    // alias. Done only on this save path: `checked_previous_names` also validates what is
+    // already stored, and a vault saved before this must still open.
     let previous_full_names = details
         .previous_full_names
+        .map(|names| {
+            let mut seen = HashSet::new();
+            names
+                .into_iter()
+                .filter(|name| seen.insert(name.trim().nfc().collect::<String>()))
+                .collect::<Vec<_>>()
+        })
         .map(checked_previous_names)
         .transpose()?;
     Ok((full_name, birth_date, previous_full_names))
@@ -8760,11 +10579,14 @@ impl Write for MacWriter<'_> {
     }
 }
 
+/// A person a change may be made to: here, and not hidden (a hidden person is restored
+/// first; their documents are out of reach until then, #360).
 fn require_profile(manifest: &Manifest, profile_id: Uuid) -> Result<(), VaultError> {
     if manifest
         .profiles
         .iter()
         .any(|profile| profile.id == profile_id)
+        && manifest.person_in_reach(profile_id)
     {
         Ok(())
     } else {
@@ -8777,18 +10599,23 @@ fn validate_folder_ids(
     profile_id: Uuid,
     folder_ids: &[Uuid],
 ) -> Result<(), VaultError> {
-    if folder_ids.len() <= MAX_FOLDER_ASSIGNMENTS
-        && folder_ids.iter().all(|id| {
+    if folder_ids.len() > MAX_FOLDER_ASSIGNMENTS
+        || !folder_ids.iter().all(|id| {
             manifest
                 .folders
                 .iter()
                 .any(|folder| folder.id == *id && folder.profile_id == profile_id)
         })
     {
-        Ok(())
-    } else {
-        Err(VaultError::Invalid)
+        return Err(VaultError::Invalid);
     }
+    // A folder of the right person that is out of reach is not named to the caller (as a hidden
+    // person's records are not): a document is never filed into a place the patient cannot see,
+    // by an import, a photo, a recording, a move or a re-save (#574).
+    if !folder_ids.iter().all(|id| manifest.folder_in_reach(*id)) {
+        return Err(VaultError::NotFound);
+    }
+    Ok(())
 }
 
 fn unique(values: Vec<Uuid>) -> Vec<Uuid> {
@@ -10406,6 +12233,9 @@ mod tests {
                     full_name: None,
                     birth_date: None,
                     previous_full_names: None,
+                    hidden: None,
+                    imported_from: None,
+                    imported_history: None,
                 },
                 PatientProfile {
                     id: second_profile,
@@ -10414,6 +12244,9 @@ mod tests {
                     full_name: None,
                     birth_date: None,
                     previous_full_names: None,
+                    hidden: None,
+                    imported_from: None,
+                    imported_history: None,
                 },
             ],
             folders: vec![
@@ -10450,6 +12283,7 @@ mod tests {
                     delivery: None,
                     reading_aid: None,
                     ai_results: Vec::new(),
+                    carried: None,
                 },
                 StoredRecord {
                     id: second_record,
@@ -10468,6 +12302,7 @@ mod tests {
                     delivery: None,
                     reading_aid: None,
                     ai_results: Vec::new(),
+                    carried: None,
                 },
             ],
             history: HistoryState::default(),
@@ -10773,19 +12608,19 @@ mod tests {
             .imported[0];
         assert!(matches!(
             store.export_atomic(record, &sibling_path(&root, ".lock").unwrap()),
-            Err(VaultError::Invalid)
+            Err(VaultError::SaveLocationInsideVault)
         ));
         // Windows and macOS resolve a differently cased name to the same file.
         assert!(matches!(
             store.export_atomic(record, &root.with_file_name("VAULT.LOCK")),
-            Err(VaultError::Invalid)
+            Err(VaultError::SaveLocationInsideVault)
         ));
         // A regular file under a pending-reset name would make every later
         // status, unlock, create and reset fail closed.
         for name in ["vault.reset-pending", "Vault.Reset-Pending"] {
             assert!(matches!(
                 store.export_atomic(record, &root.with_file_name(name)),
-                Err(VaultError::Invalid)
+                Err(VaultError::SaveLocationInsideVault)
             ));
             assert!(!root.with_file_name(name).exists());
         }
@@ -11048,7 +12883,7 @@ mod tests {
             assert!(
                 matches!(
                     store.export_atomic(record, &home.join(name)),
-                    Err(VaultError::Invalid)
+                    Err(VaultError::SaveLocationInsideVault)
                 ),
                 "{name}"
             );
@@ -13681,7 +15516,7 @@ mod tests {
         let inside = vault_home(&root).unwrap().join("kit.txt");
         assert!(matches!(
             store.save_recovery_kit(&inside, 1),
-            Err(VaultError::Invalid)
+            Err(VaultError::SaveLocationInsideVault)
         ));
         assert!(!inside.exists());
 
@@ -16169,6 +18004,9 @@ mod tests {
                 full_name: None,
                 birth_date: None,
                 previous_full_names: None,
+                hidden: None,
+                imported_from: None,
+                imported_history: None,
             }],
             folders: vec![],
             records: records
@@ -16196,6 +18034,7 @@ mod tests {
                     delivery: None,
                     reading_aid: None,
                     ai_results: Vec::new(),
+                    carried: None,
                 })
                 .collect(),
             history: HistoryState::default(),
@@ -17207,6 +19046,236 @@ mod tests {
         ));
     }
 
+    /// The backup reminder's state (days only, beside the vault): a whole backup satisfies it and
+    /// ends a snooze; one that left the videos out is remembered apart and satisfies nothing; the
+    /// snooze lasts 14 days from the patient's own calendar day; a damaged or foreign file reads as
+    /// nothing; the snapshot carries it and is not re-read from disk within a session.
+    #[test]
+    fn the_backup_reminder_remembers_days_and_only_a_whole_backup_satisfies_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("home").join("vault");
+        let out = temp.path().join("backups");
+        fs::create_dir(&out).unwrap();
+        let (store, _, _) = vault_with_records(&root, &["first.pdf"]);
+        store.unlock(PASSWORD).unwrap();
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder,
+            BackupReminderState::default()
+        );
+        // Late evening in Toronto is already the next day in UTC: the patient's own day (the one
+        // before the UTC day) is the one that is kept.
+        let utc = day_of(crate::now_ms());
+        let local = utc - 1;
+        let late_evening_utc = crate::now_ms();
+        // A backup that leaves the videos out is not a backup of everything.
+        store
+            .backup_atomic_with(
+                &out.join("partial.mcbak"),
+                late_evening_utc,
+                true,
+                Some(local),
+            )
+            .unwrap();
+        let state = store.snapshot().unwrap().backup_reminder;
+        assert_eq!((state.saved_day, state.partial_day), (None, Some(local)));
+        // "Not now": 14 days from the day it was said, and a whole backup ends it.
+        store.snooze_backup_reminder_on(local).unwrap();
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder.snoozed_until_day,
+            Some(local + 14)
+        );
+        store
+            .backup_atomic_with(&out.join("whole.mcbak"), late_evening_utc, false, Some(utc))
+            .unwrap();
+        let state = store.snapshot().unwrap().backup_reminder;
+        assert_eq!(state.saved_day, Some(utc));
+        assert_eq!((state.partial_day, state.snoozed_until_day), (None, None));
+        // Nothing but days is kept: no time, name, place or count.
+        let file = fs::read_to_string(root.join(BACKUP_REMINDER_FILE)).unwrap();
+        assert!(!file.contains("mcbak") && !file.contains("whole"), "{file}");
+        // Read once per session: a change on disk shows at the next unlock, not in a snapshot.
+        fs::write(root.join(BACKUP_REMINDER_FILE), "{\"savedDay\": 5}").unwrap();
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder.saved_day,
+            Some(utc)
+        );
+        store.lock();
+        store.unlock(PASSWORD).unwrap();
+        assert_eq!(store.snapshot().unwrap().backup_reminder.saved_day, Some(5));
+        // A damaged, oversized or foreign file reads as nothing.
+        for damaged in [
+            "not json".to_owned(),
+            "{\"savedDay\": \"soon\"}".to_owned(),
+            "{\"savedDay\": 4000000000}".to_owned(),
+            "{\"unknown\": 1}".to_owned(),
+            " ".repeat(600),
+        ] {
+            fs::write(root.join(BACKUP_REMINDER_FILE), damaged).unwrap();
+            store.lock();
+            store.unlock(PASSWORD).unwrap();
+            assert_eq!(
+                store.snapshot().unwrap().backup_reminder,
+                BackupReminderState::default()
+            );
+        }
+        // A garbled or far-off date is the UTC day, so nothing can push the reminder far ahead.
+        store.snooze_backup_reminder("not-a-date").unwrap();
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder.snoozed_until_day,
+            Some(utc + 14)
+        );
+        store.snooze_backup_reminder("2099-01-01").unwrap();
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder.snoozed_until_day,
+            Some(utc + 14)
+        );
+        store.record_backup_saved("somewhere", false, Some(utc + 400));
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder.saved_day,
+            Some(utc)
+        );
+        // Locked: no snooze.
+        store.lock();
+        assert!(matches!(
+            store.snooze_backup_reminder("2024-10-04"),
+            Err(VaultError::Locked)
+        ));
+    }
+
+    /// A pause that could not be written is an error, so "Not now" does not promise 14 days.
+    #[test]
+    fn a_snooze_that_cannot_be_written_is_an_error() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("home").join("vault");
+        let (store, _, _) = vault_with_records(&root, &["first.pdf"]);
+        store.unlock(PASSWORD).unwrap();
+        // A directory in the file's place makes every write fail.
+        fs::create_dir(root.join(BACKUP_REMINDER_FILE)).unwrap();
+        assert!(matches!(
+            store.snooze_backup_reminder_on(day_of(crate::now_ms())),
+            Err(VaultError::Storage)
+        ));
+        // A backup's note is best effort: it neither fails nor panics.
+        store.record_backup_saved("somewhere", false, None);
+    }
+
+    /// The provider path (a document picker's file, `record_backup_saved`) records the reminder too,
+    /// and two vaults on one device keep separate files.
+    #[test]
+    fn every_backup_path_records_the_reminder_and_two_vaults_keep_their_own() {
+        let temp = tempfile::tempdir().unwrap();
+        let first_root = temp.path().join("one").join("vault");
+        let second_root = temp.path().join("two").join("vault");
+        let (first, _, _) = vault_with_records(&first_root, &["a.pdf"]);
+        let (second, _, _) = vault_with_records(&second_root, &["b.pdf"]);
+        first.unlock(PASSWORD).unwrap();
+        second.unlock(PASSWORD).unwrap();
+        first.record_backup_saved(
+            "content://provider/file",
+            false,
+            Some(day_of(crate::now_ms())),
+        );
+        assert_eq!(
+            first.snapshot().unwrap().backup_reminder.saved_day,
+            Some(day_of(crate::now_ms()))
+        );
+        assert_eq!(
+            second.snapshot().unwrap().backup_reminder,
+            BackupReminderState::default()
+        );
+        assert!(first_root.join(BACKUP_REMINDER_FILE).exists());
+        assert!(!second_root.join(BACKUP_REMINDER_FILE).exists());
+        // Without the renderer's day, the UTC day is kept.
+        second.record_backup_saved("content://provider/other", true, None);
+        let utc = u32::try_from(crate::now_ms() / 86_400_000).unwrap();
+        assert_eq!(
+            second.snapshot().unwrap().backup_reminder.partial_day,
+            Some(utc)
+        );
+    }
+
+    #[test]
+    fn a_calendar_day_text_becomes_the_day_number_and_nothing_else_does() {
+        assert_eq!(day_of_date_text("1970-01-01"), Some(0));
+        assert_eq!(day_of_date_text("2024-02-29"), Some(19_782));
+        assert_eq!(day_of_date_text("2024-10-04"), Some(20_000));
+        for bad in [
+            "",
+            "2024-2-29",
+            "2023-02-29",
+            "2024-13-01",
+            "2024-00-10",
+            "1969-12-31",
+            "2024/10/04",
+            "2024-10-04 ",
+            "20xx-10-04",
+            "2024-10-32",
+        ] {
+            assert_eq!(day_of_date_text(bad), None, "{bad}");
+        }
+    }
+
+    /// A restored vault starts the reminder from today, and the snooze of the vault it replaced is gone.
+    #[test]
+    fn a_restore_starts_the_backup_reminder_from_today() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("home").join("vault");
+        let out = temp.path().join("backups");
+        fs::create_dir(&out).unwrap();
+        let (store, _, _) = vault_with_records(&root, &["first.pdf"]);
+        store.unlock(PASSWORD).unwrap();
+        let backup = out.join("kept.mcbak");
+        store.backup_atomic(&backup, 3).unwrap();
+        store
+            .snooze_backup_reminder_on(day_of(crate::now_ms()))
+            .unwrap();
+        store.lock();
+        let restored = VaultStore::new(temp.path().join("restored-home").join("vault"));
+        restored
+            .restore(
+                fs::File::open(&backup).unwrap(),
+                RestoreCredential::Passphrase(PASSWORD),
+                false,
+            )
+            .unwrap();
+        restored.unlock(PASSWORD).unwrap();
+        let state = restored.snapshot().unwrap().backup_reminder;
+        assert_eq!(
+            state.saved_day,
+            Some(u32::try_from(crate::now_ms() / 86_400_000).unwrap())
+        );
+        assert_eq!(state.snoozed_until_day, None);
+    }
+
+    /// The restore starts the reminder from the UTC day; the patient's own day replaces it, as for a
+    /// backup saved, but only within a day of UTC (a garbled or far-off day leaves the UTC one).
+    #[test]
+    fn a_restore_restarts_the_reminder_on_the_patients_own_day() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, _, _) = vault_with_records(&temp.path().join("vault"), &["first.pdf"]);
+        store.unlock(PASSWORD).unwrap();
+        let now = crate::now_ms();
+        let utc = day_of(now);
+        let saved = |store: &VaultStore| store.snapshot().unwrap().backup_reminder.saved_day;
+        store.restart_backup_reminder(Some(&utc_date_text(now - 86_400_000)));
+        assert_eq!(saved(&store), Some(utc - 1), "west of UTC, still yesterday");
+        store.restart_backup_reminder(Some(&utc_date_text(now + 86_400_000)));
+        assert_eq!(
+            saved(&store),
+            Some(utc + 1),
+            "east of UTC, already tomorrow"
+        );
+        for bad in [
+            None,
+            Some("not a date"),
+            Some("2001-01-01"),
+            Some("2999-01-01"),
+        ] {
+            store.restart_backup_reminder(bad);
+            assert_eq!(saved(&store), Some(utc), "{bad:?}");
+        }
+    }
+
     #[test]
     fn atomic_backup_preserves_a_restorable_destination_after_source_corruption() {
         let temp = tempfile::tempdir().unwrap();
@@ -17281,7 +19350,7 @@ mod tests {
         let header_before = fs::read(&header_path).unwrap();
         assert!(matches!(
             store.export_atomic(record, &header_path),
-            Err(VaultError::Invalid)
+            Err(VaultError::SaveLocationInsideVault)
         ));
         assert_eq!(fs::read(header_path).unwrap(), header_before);
 
@@ -18012,6 +20081,7 @@ mod tests {
                 later: Vec::new(),
                 complete: true,
                 every_event_shown: true,
+                about_hidden_people: 0,
             }
         );
     }
@@ -18096,8 +20166,15 @@ mod tests {
             MANIFEST_FORMAT_AI_HIDDEN_CAP,
             // Remembered refusals (#143), format 12.
             MANIFEST_FORMAT_REFUSED,
-            // Previous full names, format 13: the last before link removal (14).
+            // Previous full names, format 13: the last before the profile
+            // handover (14, #360).
             MANIFEST_FORMAT_PREVIOUS_FULL_NAMES,
+            // The profile handover, format 14: the last before hiding a person (15).
+            MANIFEST_FORMAT_PROFILE_HANDOVER,
+            // Hiding a person, format 15: the last before link removal (16, #160).
+            MANIFEST_FORMAT_HIDDEN_PROFILES,
+            // Link removal, format 16: the last before device approval contract v2 (17, #418).
+            MANIFEST_FORMAT_LINK_REMOVAL,
         ] {
             let root = temp.path().join(format!("format-{from}"));
             let (store, imported, master_key, vault_id) =
@@ -18850,9 +20927,27 @@ mod tests {
             validate_new_passphrase("short phrase!!", &[]),
             Err(VaultError::Invalid)
         ));
+        // A line break, a tab or another control character (a paste can add one the field does
+        // not show) is said as that, not as the generic refusal.
+        for hidden in [
+            "fifteen chars\nmore",
+            "fifteen chars\tmore",
+            "fifteen chars more\r",
+            "fifteen chars\u{7f}more",
+            "fifteen chars\u{85}more",
+        ] {
+            assert!(
+                matches!(
+                    validate_new_passphrase(hidden, &[]),
+                    Err(VaultError::PassphraseControlCharacter)
+                ),
+                "{hidden:?}"
+            );
+        }
+        // A control character is the same fault in a typed package passphrase.
         assert!(matches!(
-            validate_new_passphrase("fifteen chars\nmore", &[]),
-            Err(VaultError::Invalid)
+            validate_new_passphrase("a perfectly strong passphrase 8841\n", &[]),
+            Err(VaultError::PassphraseControlCharacter)
         ));
         assert!(matches!(
             validate_new_passphrase(&"a".repeat(MAX_PASSPHRASE_BYTES + 1), &[]),
@@ -18900,12 +20995,15 @@ mod tests {
         }
         // Refused outright, as the vault refuses them: no answers at all.
         let too_long = "a".repeat(MAX_PASSPHRASE_BYTES + 1);
-        for passphrase in ["fifteen chars\nmore", too_long.as_str()] {
-            assert!(matches!(
-                judge_new_passphrase(passphrase, &name, false),
-                Err(VaultError::Invalid)
-            ));
-        }
+        assert!(matches!(
+            judge_new_passphrase(too_long.as_str(), &name, false),
+            Err(VaultError::Invalid)
+        ));
+        // A control character is refused as that, so the patient knows what to remove.
+        assert!(matches!(
+            judge_new_passphrase("fifteen chars\nmore", &name, false),
+            Err(VaultError::PassphraseControlCharacter)
+        ));
         // Three answers, named, and nothing else crosses to the renderer.
         let answers = serde_json::to_value(
             judge_new_passphrase("river azimuth cobalt sparrow 934", &name, false).unwrap(),
@@ -19169,6 +21267,16 @@ mod tests {
         assert_eq!(sanitize_basename("report\u{202e}fdp.exe"), "reportfdp.exe");
         assert_eq!(sanitize_basename("bad:name?.pdf. "), "bad_name_.pdf");
         assert_eq!(sanitize_basename("\u{200b}\u{feff}"), "Imported file");
+        // The line and paragraph separators and the word joiner are dropped too (one predicate with
+        // the routing of a provider's name), and a name that is only those is the stand-in.
+        assert_eq!(
+            sanitize_basename("a\u{2028}b\u{2029}c\u{2060}d.pdf"),
+            "abcd.pdf"
+        );
+        assert_eq!(
+            sanitize_basename("\u{2028}\u{2029}\u{2060}"),
+            "Imported file"
+        );
         assert!(sanitize_basename(&"🩺".repeat(100)).len() <= 240);
     }
 
@@ -20792,6 +22900,47 @@ mod tests {
     }
 
     #[test]
+    fn previous_full_names_keep_one_of_two_spellings_of_the_same_accented_name() {
+        let (_temp, store, _record, _) = original_pdf_fixture();
+        let id = store.snapshot().unwrap().profiles[0].id;
+        let now = 1_792_713_600_000;
+        let today = utc_date_text(now);
+        store
+            .update_profile_details(
+                id,
+                ProfileDetails {
+                    previous_full_names: Some(vec![
+                        "FAKE Zo\u{e9} Neralis".into(),
+                        " FAKE Zoe\u{301} Neralis ".into(),
+                        "FAKE Zoe Neralis".into(),
+                    ]),
+                    ..Default::default()
+                },
+                &today,
+                now,
+            )
+            .unwrap();
+        // The first spelling is kept as typed; the unaccented name is another name.
+        assert_eq!(
+            store.snapshot().unwrap().profiles[0].previous_full_names,
+            Some(vec![
+                "FAKE Zo\u{e9} Neralis".into(),
+                "FAKE Zoe Neralis".into()
+            ])
+        );
+        // Reopening accepts what was saved.
+        store.lock();
+        store.unlock(PASSWORD).unwrap();
+        assert_eq!(
+            store.snapshot().unwrap().profiles[0]
+                .previous_full_names
+                .as_ref()
+                .map(Vec::len),
+            Some(2)
+        );
+    }
+
+    #[test]
     fn previous_full_names_mutations_keep_existing_shared_and_locked_guards() {
         let (_temp, store, _, _) = original_pdf_fixture();
         let now = 1_792_713_600_000;
@@ -20943,7 +23092,13 @@ mod tests {
         assert_eq!(entry.profile_id, Some(id));
         assert_eq!(entry.name, None);
         assert_eq!(entry.old_name, None);
-        let json = serde_json::to_string(&entry).unwrap();
+        // The entry's details, not its random identifiers: `prev` is the 64 hex characters of the
+        // previous entry's hash and `profile_id` is a random UUID (asserted equal to `id` above), and
+        // either can hold any four digits, so a substring check over them failed now and then.
+        let mut readable = entry.clone();
+        readable.prev.clear();
+        readable.profile_id = None;
+        let json = serde_json::to_string(&readable).unwrap();
         assert!(!json.contains("Mary") && !json.contains("1958"));
         let count = history_events(&store).len();
         store
@@ -21188,3 +23343,28 @@ mod tests {
 
 #[cfg(test)]
 mod automatic_collection_tests;
+
+#[cfg(test)]
+mod reminder_day_tests {
+    use super::*;
+
+    #[test]
+    fn the_reminder_keeps_a_local_day_only_within_one_day_of_the_utc_day() {
+        let now = 20_000 * 86_400_000 + 5_000;
+        assert_eq!(reminder_day(Some(20_000), now), 20_000);
+        assert_eq!(reminder_day(Some(19_999), now), 19_999);
+        assert_eq!(reminder_day(Some(20_001), now), 20_001);
+        // Anything further, or nothing, is the UTC day.
+        assert_eq!(reminder_day(Some(20_002), now), 20_000);
+        assert_eq!(reminder_day(Some(19_998), now), 20_000);
+        assert_eq!(reminder_day(Some(u32::MAX), now), 20_000);
+        assert_eq!(reminder_day(Some(0), now), 20_000);
+        assert_eq!(reminder_day(None, now), 20_000);
+    }
+}
+
+#[cfg(test)]
+mod collection_cycle_tests;
+
+#[cfg(test)]
+mod restore_verify_tests;

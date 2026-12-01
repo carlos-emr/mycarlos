@@ -122,6 +122,9 @@ export interface FakeAiSetup {
   };
   /** What the model says it explains a term as. */
   explanation?: string;
+  /** A general point a summary adds after the page sentences, with a quote the document never
+   * says: it has no source (#581). Default: none. */
+  generalPoint?: string;
   /** The last page a summary reads, by its index, as the helper's own fit
    * would (#301). Default: every page. */
   readUpTo?: number;
@@ -633,6 +636,11 @@ export async function fakeAiWith(page: Page, setup: FakeAiSetup = {}) {
                   quote: line,
                 };
               });
+            if (setup.generalPoint)
+              sentences.push({
+                text: setup.generalPoint,
+                quote: "FAKE words the document never says",
+              });
             const last = pages.at(-1)?.index ?? 0;
             return {
               sentences,
@@ -663,6 +671,10 @@ export async function fakeAiWith(page: Page, setup: FakeAiSetup = {}) {
             hidden: entry.hidden,
             content: entry.content,
           })),
+        // As if the answers had come in a handover file (#360): the vault marks them.
+        markKeptImported: () => {
+          for (const entry of kept) entry.info.imported = true;
+        },
         cancelled: () => structuredClone(cancelled),
         held: () => held.map((entry) => entry.command),
         hold: (command: string) => holds.add(command),
@@ -871,6 +883,7 @@ export async function fakeAiWith(page: Page, setup: FakeAiSetup = {}) {
       ),
       knownDetails: setup.knownDetails ?? {},
       explanation: setup.explanation ?? null,
+      generalPoint: setup.generalPoint ?? null,
       readUpTo: setup.readUpTo ?? null,
       limitsConfirmed: setup.limitsConfirmed ?? false,
       loadCheck: setup.loadCheck ?? "ready",
@@ -941,6 +954,15 @@ export async function aiKept(page: Page): Promise<
         }[];
       }
     ).kept(),
+  );
+}
+
+/** Marks every answer the fake vault keeps as one that came in a handover file (#360). */
+export async function markAiKeptImported(page: Page) {
+  await page.evaluate(() =>
+    (
+      Reflect.get(window, "__fakeAi") as { markKeptImported: () => void }
+    ).markKeptImported(),
   );
 }
 

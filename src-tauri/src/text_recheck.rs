@@ -85,6 +85,8 @@ fn direct_fold(character: char) -> Option<&'static str> {
     Some(match character {
         // Hyphen look-alikes PDFs write in dates and ranges, as in page code.
         '\u{2010}' | '\u{2011}' | '\u{2012}' | '\u{2013}' | '\u{2212}' => "-",
+        // The typographic apostrophes a word processor writes for "'" (as in page code).
+        '\u{2019}' | '\u{2018}' | '\u{02bc}' => "'",
         'ł' | 'Ł' => "l",
         'ø' | 'Ø' => "o",
         'đ' | 'Đ' => "d",
@@ -402,6 +404,22 @@ fn date_forms(iso: &str) -> Vec<Vec<char>> {
         forms.push(format!("{d}-{month_word}-{y}"));
         if d == 1 {
             forms.push(format!("1er {month_word} {y}"));
+        }
+    }
+    // Spanish, Portuguese and Polish month words, as the remover reads them (`MONTHS_OTHER`), with
+    // the "de" and "del" it skips between the day, the month and the year: "17 de abril de 1961",
+    // "17 abril 1961", "17 kwietnia 1961". The patient's own birth date must be refused in every
+    // language the app is shown in.
+    for months in MONTHS_OTHER.iter() {
+        let word = months[m - 1];
+        if word.is_empty() {
+            continue;
+        }
+        forms.push(format!("{d}-{word}-{y}"));
+        for before_month in ["", "de "] {
+            for before_year in ["", "de ", "del "] {
+                forms.push(format!("{d} {before_month}{word} {before_year}{y}"));
+            }
         }
     }
     forms.sort();
@@ -1161,11 +1179,71 @@ pub(crate) fn without_kept_terms(text: &str, hits: Vec<Hit>, kept: &[Hit]) -> Ve
 }
 
 #[cfg(test)]
+mod refusal_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     fn ranges(hits: &[Hit]) -> Vec<(u32, u32)> {
         hits.iter().map(|hit| (hit.start, hit.end)).collect()
+    }
+
+    // The look-alikes page code folds to Latin letters (`matchingCopy`): each one, as a vault name
+    // written with them must be found as the name written with Latin letters. This table is a copy
+    // of the Rust arms, so it pins them and does not by itself catch the page's list drifting from
+    // them (that would take a shared fixture read by both sides, as `date-forms.json` is).
+    #[test]
+    fn every_look_alike_folds_to_the_latin_letters_page_code_folds_it_to() {
+        let table: &[(&str, &str)] = &[
+            ("\u{2010}\u{2011}\u{2012}\u{2013}\u{2212}", "-"),
+            ("łŁ", "l"),
+            ("øØ", "o"),
+            ("đĐ", "d"),
+            ("ßẞ", "ss"),
+            ("æÆ", "ae"),
+            ("œŒ", "oe"),
+            ("ı", "i"),
+            ("ħĦ", "h"),
+            ("ŧŦ", "t"),
+            ("\u{2019}\u{2018}\u{02bc}", "'"),
+            ("аАαΑ", "a"),
+            ("еЕҽΕ", "e"),
+            ("оОοΟ", "o"),
+            ("рРρΡ", "p"),
+            ("сС", "c"),
+            ("хХΧ", "x"),
+            ("уΥ", "y"),
+            ("іІιΙ", "i"),
+            ("ѕЅ", "s"),
+            ("јЈ", "j"),
+            ("һНΗ", "h"),
+            ("ԁ", "d"),
+            ("ԛ", "q"),
+            ("ѡ", "w"),
+            ("ВΒ", "b"),
+            ("КκΚ", "k"),
+            ("МΜ", "m"),
+            ("ТτΤ", "t"),
+            ("ν", "v"),
+            ("υ", "u"),
+            ("Ζ", "z"),
+            ("Ν", "n"),
+        ];
+        for (look_alikes, latin) in table {
+            for character in look_alikes.chars() {
+                assert_eq!(
+                    direct_fold(character),
+                    Some(*latin),
+                    "U+{:04X}",
+                    character as u32
+                );
+            }
+        }
+        // A plain letter, a digit and a letter this fold has no rule for are left to the caller.
+        for character in ['a', 'Z', '7', 'é', 'д'] {
+            assert_eq!(direct_fold(character), None, "{character}");
+        }
     }
 
     #[test]
@@ -1194,6 +1272,25 @@ mod tests {
         assert_eq!(
             found,
             vec!["COTE, Renee", "cоté", "Example Avery", "avery", "example"]
+        );
+    }
+
+    #[test]
+    fn a_name_with_an_apostrophe_is_found_whatever_apostrophe_the_text_or_the_vault_has() {
+        // Straight in the vault, curly (or the modifier letter) in the text, and the reverse.
+        for (vault, text) in [
+            ("Jean O'Brien", "Seen: O\u{2019}Brien."),
+            ("Jean O'Brien", "Seen: O\u{2018}Brien."),
+            ("Jean O'Brien", "Seen: O\u{02bc}Brien."),
+            ("Jean O\u{2019}Brien", "Seen: O'Brien."),
+            ("Jean O\u{2019}Brien", "Seen: O\u{2019}Brien, Jean."),
+        ] {
+            let hits = identifier_hits(text, &[vault.to_owned()], &[]);
+            assert!(!hits.is_empty(), "{vault} in {text}");
+        }
+        // Another surname is no hit.
+        assert!(
+            identifier_hits("Seen: O\u{2019}Neil.", &["Jean O'Brien".to_owned()], &[]).is_empty()
         );
     }
 
@@ -1254,6 +1351,71 @@ mod tests {
             let expected = case["date"].as_bool().unwrap();
             assert_eq!(!date_hits(text).is_empty(), expected, "{text}");
         }
+    }
+
+    #[test]
+    fn a_chinese_or_japanese_date_is_read_whole_and_one_that_cannot_be_is_not() {
+        // Year, month and day; a space after a unit character is allowed; a month alone; a day
+        // with no year (read as in a leap year, so 29 February stands).
+        assert_eq!(ranges(&date_hits("2026年10月8日")), vec![(0, 10)]);
+        assert_eq!(ranges(&date_hits("2026年 10月 8日")), vec![(0, 12)]);
+        assert_eq!(ranges(&date_hits("2026年10月")), vec![(0, 8)]);
+        assert_eq!(ranges(&date_hits("10月8日")), vec![(0, 5)]);
+        assert_eq!(ranges(&date_hits("2月29日")), vec![(0, 5)]);
+        // No such month, or no such day.
+        assert!(date_hits("2026年13月8日").is_empty());
+        assert!(date_hits("2026年2月30日").is_empty());
+        assert!(date_hits("2月30日").is_empty());
+    }
+
+    #[test]
+    fn a_birth_date_is_looked_for_in_each_written_form_the_remover_reads() {
+        let forms = |iso: &str| -> Vec<String> {
+            date_forms(iso)
+                .into_iter()
+                .map(|form| form.into_iter().collect())
+                .collect()
+        };
+        let april = forms("1961-04-17");
+        for expected in [
+            "1961-04-17",
+            "17/4/1961",
+            "04/17/61",
+            "17 april 1961",
+            "17 apr 1961",
+            "17 avril 1961",
+            "17-avr.-1961",
+            "april 17, 1961",
+        ] {
+            assert!(april.iter().any(|form| form == expected), "{expected}");
+        }
+        // Only the first of the month has "1er"; only September has "sept".
+        assert!(forms("1961-04-01").iter().any(|f| f == "1er avril 1961"));
+        assert!(forms("1961-04-01").iter().any(|f| f == "1er avr. 1961"));
+        assert!(!april.iter().any(|form| form.starts_with("1er")));
+        assert!(forms("1961-09-03").iter().any(|f| f == "3 sept 1961"));
+        assert!(!april.iter().any(|form| form.contains("sept")));
+        // Not a birth date: another shape, a month or a day that does not exist.
+        for iso in [
+            "1961-04",
+            "1961-04-17-1",
+            "x-04-17",
+            "1961-13-01",
+            "1961-00-01",
+            "1961-04-32",
+            "1961-04-00",
+        ] {
+            assert!(forms(iso).is_empty(), "{iso}");
+        }
+    }
+
+    #[test]
+    fn a_birth_date_written_in_french_is_found_whole() {
+        let birth = vec!["1961-04-01".to_owned()];
+        let hits = identifier_hits("né le 1er avril 1961.", &[], &birth);
+        assert_eq!(ranges(&hits), vec![(6, 20)]);
+        assert!(identifier_hits("né le 2 avril 1961.", &[], &birth).is_empty());
+        assert_eq!(date_hits("Vu le 17 avril 2026.").len(), 1);
     }
 
     #[test]

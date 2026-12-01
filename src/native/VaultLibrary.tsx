@@ -10,7 +10,13 @@ import {
   type UiText,
   type MessageKey,
 } from "../i18n";
-import type { BackupSize, PendingRecording, PersonDetails } from "../vault";
+import type {
+  ArrivedWhileHidden,
+  BackupSize,
+  PatientProfile,
+  PendingRecording,
+  PersonDetails,
+} from "../vault";
 import { PersonSuggestion } from "./PersonSuggestion";
 import { usePersonSuggestions } from "./usePersonSuggestions";
 import { LibrarySidebar, personFolderName } from "./LibrarySidebar";
@@ -47,12 +53,15 @@ import {
   RecoveryKeySetup,
   type OpeningRecoverySetup,
 } from "./RecoveryKeySetup";
+import { ProfileExportDialog, ProfileImportDialog } from "./ProfileHandover";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PreferencesSettings } from "./PreferencesSettings";
 import { AiSettings } from "./AiSettings";
 import { PortalDocuments } from "./PortalDocuments";
 import type { PollApproval, PortalWaits } from "./useApprovalPolling";
-import { SecuritySettings } from "./SecuritySettings";
+import { SecuritySettings, speedTestShownByBuild } from "./SecuritySettings";
+import { ArrivedWhileHiddenDialog } from "./HiddenPeople";
+import { FileUnderDialog, fileUnderPlan } from "./FileUnder";
 import { RecordDetails } from "./RecordDetails";
 import { AndroidDocumentReader } from "./AndroidDocumentReader";
 import { DocumentReader } from "./DocumentReader";
@@ -64,14 +73,18 @@ import { MoveTargetSelect, parseMoveTarget } from "./MoveTargetSelect";
 import { CameraDialog } from "./CameraDialog";
 import { PhotoViewer } from "./PhotoViewer";
 import { RecordDialog, type RecordEnd } from "./RecordDialog";
+import { AddVideoButton, AddVideoStatus, type AddVideoApi } from "./AddVideo";
 import { VideoViewer } from "./VideoViewer";
 import { VideoHelp } from "./VideoHelp";
 import { RecordingRecovery } from "./RecordingRecovery";
 import { isNoSpace, videoRecordingAvailable } from "./video";
 import { namedAsPdf, photoName } from "./photo";
+import { BackupReminderNote, type BackupDevice } from "./BackupReminderNote";
+import { dueBackupReminder, SNOOZE_DAYS } from "./backupReminder";
 import { LibraryItems } from "./LibraryItems";
 import {
   NAME_INPUT_MAX_LENGTH,
+  clinicsOf,
   nameTooLong,
   searchKey,
 } from "./recordPresentation";
@@ -151,12 +164,14 @@ export function VaultLibrary({
   onOpeningRecoverySetupShown,
   onOfferClosed,
   onUnfinishedRecoveryKey,
+  onUnfinishedHandover,
   canPrint = false,
   keyboardHints = true,
   computer = true,
   sizesIn1024s = false,
   covered = false,
   cameraPlatform = null,
+  addVideo,
   androidPdfReader = false,
   cameraAsking,
   holdMedia,
@@ -198,6 +213,8 @@ export function VaultLibrary({
   /** Whether a recovery key setup has shown a key and not ended: a lock then
    * ends it, and the patient is told after the next unlock. */
   onUnfinishedRecoveryKey?: (unfinished: UnfinishedRecoveryKey | null) => void;
+  /** A handover's key is shown and unused (true), or the handover ended (false). */
+  onUnfinishedHandover?: (unfinished: boolean) => void;
   /** Whether this platform can print the recovery kit. */
   canPrint?: boolean;
   /** Whether to show keyboard-only instructions (Tab, Escape): false on
@@ -214,6 +231,9 @@ export function VaultLibrary({
   /** The platform the camera dialog runs on (a computer, or since D97 a
    * phone), or null where photos cannot be taken. */
   cameraPlatform?: string | null;
+  /** Adding a video: its state lives above the library (VaultApp), so leaving the library mid-import
+   * keeps the progress, the Cancel and the answer. */
+  addVideo?: AddVideoApi;
   /** Android alone has a native PdfRenderer reader for stored PDFs (#358). */
   androidPdfReader?: boolean;
   /** On a phone: holds the lock on a hidden app while the system asks
@@ -236,6 +256,27 @@ export function VaultLibrary({
     () => peopleOf(snapshot)[0]?.id ?? "",
   );
   const [section, setSection] = useState<NativeSection>("records");
+  // Whether the app's build has the passphrase speed test (#579): its answer when it can be asked
+  // (the Security row stays hidden until it says yes, and for a release build always), the build
+  // flags of a browser run when there is no app to ask.
+  const [speedTestInBuild, setSpeedTestInBuild] = useState<boolean>(() =>
+    bridge.speedTestInBuild ? false : speedTestShownByBuild(),
+  );
+  useEffect(() => {
+    if (!bridge.speedTestInBuild) return;
+    let live = true;
+    bridge
+      .speedTestInBuild()
+      .then((answer) => {
+        if (live) setSpeedTestInBuild(answer ?? speedTestShownByBuild());
+      })
+      .catch(() => {
+        // Not told: the row stays hidden.
+      });
+    return () => {
+      live = false;
+    };
+  }, [bridge]);
   useEffect(() => {
     if (section === "security") void onSecurityEntry?.();
   }, [section, onSecurityEntry]);
@@ -273,6 +314,8 @@ export function VaultLibrary({
   const announcedSearchRef = useRef(searchRequest);
   const [view, setView] = useState<NativeView>("list");
   const [sort, setSort] = useState<NativeSort>("newest");
+  // The clinic filter (#88): the id of one clinic ("" for all) and the place it was chosen in.
+  const [clinicFilter, setClinicFilter] = useState({ place: "", id: "" });
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [moveFolderId, setMoveFolderId] = useState("");
   // Where the selected documents in Shared with me go: "<person>|<folder>".
@@ -463,6 +506,51 @@ export function VaultLibrary({
   // Shared with me is a reserved profile, shown as a folder (#61): with one
   // person, inside their records; with several, outside everyone's.
   const people = useMemo(() => peopleOf(snapshot), [snapshot]);
+  // Handing a person's records over, or adding one from a file (#360).
+  const [handover, setHandover] = useState<"export" | "import" | null>(null);
+  // A clinic document being filed under a person the patient chooses (#340).
+  const [fileUnderId, setFileUnderId] = useState<string | null>(null);
+  // Documents that came in a handover file stand on what the file says until a link of this
+  // vault to the same clinic holds its signing key (#360): say when that happens.
+  const claimedIds = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const claimed = new Set(
+      snapshot.records
+        .filter((record) => record.fileSaysCheckedAtMs !== undefined)
+        .map((record) => record.id),
+    );
+    const before = claimedIds.current;
+    claimedIds.current = claimed;
+    if (!before) return;
+    const perClinic = new Map<string, number>();
+    for (const record of snapshot.records)
+      if (before.has(record.id) && record.verifiedClinicName)
+        perClinic.set(
+          record.verifiedClinicName,
+          (perClinic.get(record.verifiedClinicName) ?? 0) + 1,
+        );
+    if (perClinic.size === 0) return;
+    setNoticeRef.current(
+      deferredText(() =>
+        [...perClinic]
+          .map(([clinic, count]) =>
+            translateNow("handover.nowVerified", { clinic, count }),
+          )
+          .join(" "),
+      ),
+    );
+  }, [snapshot.records]);
+  // A hidden person whose records are being handed over: the dialog offers only them.
+  const [handoverHidden, setHandoverHidden] = useState<PatientProfile | null>(
+    null,
+  );
+  // Documents that arrived for a person while they were hidden, offered back once they are
+  // restored (#360, section 8.6).
+  const [arrivedFor, setArrivedFor] = useState<{
+    profileId: string;
+    name: string;
+    arrived: ArrivedWhileHidden[];
+  } | null>(null);
   const [detailsFor, setDetailsFor] = useState<{ profileId: string } | null>(
     null,
   );
@@ -474,6 +562,12 @@ export function VaultLibrary({
   }, [section]);
   // People whose reminder was put off until the vault next opens.
   const [detailsNotNow, setDetailsNotNow] = useState<string[]>([]);
+  // "Make an encrypted backup" on the backup reminder opens Security with the Save backup
+  // button focused, once; leaving Security forgets the request.
+  const [focusBackup, setFocusBackup] = useState(false);
+  useEffect(() => {
+    if (section !== "security") setFocusBackup(false);
+  }, [section]);
   const sharedProfileId = snapshot.sharedProfileId;
   // Everything the people hold, for the sidebar's tree: not Shared with me's.
   const peopleFolders = useMemo(
@@ -579,19 +673,38 @@ export function VaultLibrary({
     [folders],
   );
   const normalizedQuery = searchKey(query.trim());
-  // A search covers the open folder and every folder beneath it; from the top
-  // level (null), the whole profile. Without one, only what is directly in
+  // The clinics the documents in view came from, one entry per clinic id (#88). Two clinics with
+  // the same name are told apart by a number, in id order.
+  const clinicChoices = useMemo(() => clinicsOf(records), [records]);
+  // The chosen clinic counts only where it was chosen (this person or Shared with me), and only
+  // while it still has a document there: otherwise the list is shown whole, and coming back to
+  // the place does not bring the choice back by itself.
+  const clinicPlace = `${inShared ? "shared" : "person"}:${locationProfileId ?? ""}`;
+  const activeClinicId =
+    clinicFilter.place === clinicPlace &&
+    clinicChoices.some((choice) => choice.id === clinicFilter.id)
+      ? clinicFilter.id
+      : "";
+  useEffect(() => {
+    setClinicFilter((current) =>
+      current.place === clinicPlace ? current : { place: clinicPlace, id: "" },
+    );
+  }, [clinicPlace]);
+  // A search, or a clinic chosen in the filter, covers the open folder and every folder beneath
+  // it; from the top level (null), the whole profile. Without either, only what is directly in
   // the open folder is shown.
   const searchScope = useMemo(
     () =>
-      !inShared && normalizedQuery && currentFolderId
+      !inShared && (normalizedQuery || activeClinicId) && currentFolderId
         ? folderSubtree(folders, currentFolderId)
         : null,
-    [currentFolderId, folders, inShared, normalizedQuery],
+    [activeClinicId, currentFolderId, folders, inShared, normalizedQuery],
   );
   const visibleFolders = useMemo(
     () =>
-      (inShared ? [] : folders)
+      // No folder rows while a clinic is chosen without a search: the list is that clinic's
+      // documents wherever they are filed.
+      (inShared || (activeClinicId && !normalizedQuery) ? [] : folders)
         .filter((folder) =>
           normalizedQuery
             ? folder.id !== currentFolderId &&
@@ -607,6 +720,7 @@ export function VaultLibrary({
             ),
         ),
     [
+      activeClinicId,
       currentFolderId,
       folderById,
       folders,
@@ -618,12 +732,19 @@ export function VaultLibrary({
   // One entry per document, however many folders it is filed in.
   const visibleRecords = useMemo(() => {
     const matching = records.filter((record) => {
+      if (activeClinicId && record.clinicId !== activeClinicId) return false;
+      const inScope =
+        !searchScope || record.folderIds.some((id) => searchScope.has(id));
       if (normalizedQuery)
         return (
-          (!searchScope ||
-            record.folderIds.some((id) => searchScope.has(id))) &&
-          searchKey(record.displayName).includes(normalizedQuery)
+          inScope &&
+          (searchKey(record.displayName).includes(normalizedQuery) ||
+            (record.clinicName !== undefined &&
+              searchKey(record.clinicName).includes(normalizedQuery)))
         );
+      // A clinic chosen without a search shows all of that clinic's documents in this place,
+      // whichever folder holds them.
+      if (activeClinicId) return inScope;
       return currentFolderId
         ? record.folderIds.includes(currentFolderId)
         : record.folderIds.length === 0;
@@ -633,7 +754,14 @@ export function VaultLibrary({
         ? left.displayName.localeCompare(right.displayName)
         : right.importedAtMs - left.importedAtMs,
     );
-  }, [currentFolderId, normalizedQuery, records, searchScope, sort]);
+  }, [
+    activeClinicId,
+    currentFolderId,
+    normalizedQuery,
+    records,
+    searchScope,
+    sort,
+  ]);
   const selectedRecords = records.filter((record) =>
     selectedIds.includes(record.id),
   );
@@ -663,6 +791,21 @@ export function VaultLibrary({
           (person) =>
             missingDetails(person) && !detailsNotNow.includes(person.id),
         ));
+  // What the backup reminder remembers comes with the snapshot, from the native side (days only),
+  // so another vault or slot, a restore or a backup made anywhere changes it at once.
+  const backupReminder = readOnly
+    ? null
+    : dueBackupReminder(
+        snapshot.records.map((record) => record.importedAtMs),
+        snapshot.backupReminder ?? {},
+        Date.now(),
+      );
+  const backupDevice: BackupDevice =
+    cameraPlatform === "ios"
+      ? "ios"
+      : cameraPlatform === "android"
+        ? "android"
+        : "computer";
   const sharedRecords = useMemo(
     () =>
       snapshot.records.filter(
@@ -958,6 +1101,7 @@ export function VaultLibrary({
   // inert for every dialog, and the banner as well (#121).
   const renaming = Boolean(renameTarget);
   const sortLabelId = useId();
+  const clinicLabelId = useId();
   const libraryRef = useRef<HTMLDivElement | null>(null);
   // Library actions put focus back only after keyboard use. The recovery key
   // setup asks for it however it was closed, as its opener may be gone.
@@ -1146,7 +1290,31 @@ export function VaultLibrary({
   const importFiles = () =>
     run(async () => {
       const folderIds = currentFolderId ? [currentFolderId] : [];
-      const pickId = await bridge.pickImportFiles(profileId, folderIds);
+      // Where a video can be added, one picker takes documents, pictures and videos; a video that
+      // is the whole pick goes to the video import (its progress and Cancel show by the Add a
+      // video button), anything else keeps the document path.
+      let pickId: string | null;
+      if (
+        cameraPlatform !== "ios" &&
+        addVideo?.canAdd &&
+        // A video is being added: a second video could not be taken (one at a time), so the picker
+        // that may hand one over is not opened. Documents and pictures can still be added.
+        !addVideo.working &&
+        bridge.pickImportAny
+      ) {
+        const picked = await bridge.pickImportAny(profileId, folderIds);
+        if (picked?.kind === "videoAlone") {
+          setNotice(message("interface.AddVideo.videoAlone"));
+          return;
+        }
+        if (picked?.kind === "video") {
+          void addVideo.addPicked(picked.pickId, profileId, folderIds);
+          return;
+        }
+        pickId = picked?.pickId ?? null;
+      } else {
+        pickId = await bridge.pickImportFiles(profileId, folderIds);
+      }
       if (!pickId) {
         setNotice(
           deferredText(() =>
@@ -1557,6 +1725,9 @@ export function VaultLibrary({
           setOldBackupsGuide({ step: "save" });
         throw namedDamage(error, snapshot);
       }
+      // The backup reminder is kept natively and comes with the snapshot: read it again, so the
+      // note goes (or says what is left out) now. The backup itself is saved either way.
+      await refresh().catch(() => undefined);
       // After a key replacement, the file written last is the one to keep,
       // named, or when the platform gives no name, by when it was saved.
       // Its size tells it from an empty or partial file.
@@ -1608,7 +1779,9 @@ export function VaultLibrary({
     (record) => !record.available && record.hidden?.reason !== "damaged",
   );
   const damagedIds = damaged.map((record) => record.id);
-  const damagedCount = damagedIds.length;
+  // Damaged documents of hidden people are in no list: counted, never named (#360).
+  const hiddenPeopleDamaged = snapshot.hiddenPeopleDamaged ?? 0;
+  const damagedCount = damagedIds.length + hiddenPeopleDamaged;
   const profileName = (id: string) =>
     id === sharedProfileId
       ? translateNow("interface.LibrarySidebar.sharedWithMe")
@@ -1620,7 +1793,10 @@ export function VaultLibrary({
       let removed: string[];
       try {
         // The vault removes only what this screen showed as damaged.
-        removed = await bridge.hideUnavailableRecords(damagedIds);
+        removed = await bridge.hideUnavailableRecords(
+          damagedIds,
+          hiddenPeopleDamaged,
+        );
       } catch (error) {
         // A refusal can change what the vault reports (more documents
         // damaged, or files that cannot be read): show that, then the reason.
@@ -1666,6 +1842,39 @@ export function VaultLibrary({
           translateNow("interface.notice.hidden", { name: record.displayName }),
         ),
       );
+    });
+  };
+  // A whole person is hidden or restored in one step (#360): nothing is deleted, and the
+  // person's documents, folders and AI answers leave or rejoin the library together.
+  // Moved on when a hide that came from the handover dialog has finished: Security's Hand records
+  // over button takes the focus then (it is disabled while the hide runs).
+  const [handoverFocus, setHandoverFocus] = useState(0);
+  const hidePerson = (id: string, afterHide?: () => void) => {
+    const name = profileName(id);
+    void run(async () => {
+      await bridge.hideProfile!(id);
+      setSelectedIds([]);
+      setActiveRecordId(null);
+      await refresh();
+      afterHide?.();
+      // Said to a screen reader (the polite line the library keeps for news), with no line on the
+      // screen: the person leaving the lists is what shows.
+      setSharedAnnouncement(
+        deferredText(() => translateNow("hiddenPeople.hidden", { name })),
+      );
+    });
+  };
+  const restorePerson = (id: string) => {
+    const name =
+      snapshot.hiddenProfiles?.find((person) => person.id === id)
+        ?.displayName ?? "";
+    void run(async () => {
+      const arrived = await bridge.restoreProfile!(id);
+      await refresh();
+      setSharedAnnouncement(
+        deferredText(() => translateNow("hiddenPeople.restored", { name })),
+      );
+      if (arrived.length > 0) setArrivedFor({ profileId: id, name, arrived });
     });
   };
   const unhideRecord = (record: VaultRecord) => {
@@ -1755,6 +1964,8 @@ export function VaultLibrary({
     ids: string[],
     toProfileId: string,
     folderId: string | null,
+    /** Run once the move has happened, before the library is read again. */
+    afterMove?: () => Promise<void>,
   ) =>
     void run(async () => {
       const names = new Map(
@@ -1772,6 +1983,7 @@ export function VaultLibrary({
       setSelectedIds((current) =>
         current.filter((id) => !outcome.moved.includes(id)),
       );
+      if (afterMove && outcome.moved.length > 0) await afterMove();
       await refresh();
       const said = () => {
         const theirs =
@@ -2152,6 +2364,32 @@ export function VaultLibrary({
                     </button>
                   </div>
                 )}
+                {backupReminder && (
+                  <BackupReminderNote
+                    reminder={backupReminder}
+                    device={backupDevice}
+                    busy={busy}
+                    onMake={() => {
+                      setFocusBackup(true);
+                      openSecurity();
+                    }}
+                    onNotNow={() =>
+                      void run(async () => {
+                        await bridge.snoozeBackupReminder?.();
+                        await refresh();
+                        // The note is gone: say so, and keep the place.
+                        setNotice(
+                          deferredText(() =>
+                            translateNow("backupReminder.postponed", {
+                              days: SNOOZE_DAYS,
+                            }),
+                          ),
+                        );
+                        pageHeadingRef.current?.focus();
+                      })
+                    }
+                  />
+                )}
                 <div className="native-profile-row">
                   {/* Shared with me is no one's: no person's path above it. */}
                   {inShared ? (
@@ -2372,6 +2610,14 @@ export function VaultLibrary({
                             </button>
                           </span>
                         )}
+                      {cameraPlatform !== "ios" && addVideo?.canAdd && (
+                        <AddVideoButton
+                          add={addVideo}
+                          profileId={profileId}
+                          folderIds={currentFolderId ? [currentFolderId] : []}
+                          disabled={busy || readOnly || !profileId}
+                        />
+                      )}
                       <button
                         className="button primary"
                         type="button"
@@ -2395,6 +2641,18 @@ export function VaultLibrary({
                     </div>
                   )}
                 </div>
+                {cameraPlatform !== "ios" && addVideo?.canAdd && (
+                  <AddVideoStatus add={addVideo} />
+                )}
+
+                {!readOnly && profileId && (
+                  <p className="purpose-note native-pictures-note">
+                    <Icon name="info" />
+                    <span>
+                      {translateNow("interface.VaultLibrary.picturesNote")}
+                    </span>
+                  </p>
+                )}
 
                 {inShared && (
                   <p className="purpose-note native-shared-intro">
@@ -2668,6 +2926,32 @@ export function VaultLibrary({
                         ))}
                       </span>
                     </div>
+                    {clinicChoices.length > 0 && (
+                      <div className="native-clinic-filter">
+                        <span className="native-sort-label" id={clinicLabelId}>
+                          {translateNow("library.filter.clinicLabel")}
+                        </span>
+                        <select
+                          aria-labelledby={clinicLabelId}
+                          value={activeClinicId}
+                          onChange={(event) =>
+                            setClinicFilter({
+                              place: clinicPlace,
+                              id: event.target.value,
+                            })
+                          }
+                        >
+                          <option value="">
+                            {translateNow("library.filter.allClinics")}
+                          </option>
+                          {clinicChoices.map((choice) => (
+                            <option value={choice.id} key={choice.id}>
+                              {choice.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     <span
                       className="segment native-view-segment"
                       aria-label={translateNow(
@@ -2890,14 +3174,32 @@ export function VaultLibrary({
                   bridge.updateProfileDetails ? updateProfileDetails : undefined
                 }
                 detailsFor={detailsFor}
+                focusBackup={focusBackup}
                 recoveryKeySetAtMs={snapshot.recoveryKeySetAtMs ?? null}
                 recoveryKeyLabel={snapshot.recoveryKeyLabel ?? null}
                 oldBackupsGuide={oldBackupsGuide}
                 sizesIn1024s={sizesIn1024s}
                 onOldBackupsGuideDone={() => setOldBackupsGuide(null)}
                 onSaveBackup={saveBackup}
+                onHandOver={() => setHandover("export")}
+                focusHandover={handoverFocus}
+                onAddFromFile={() => setHandover("import")}
+                hiddenPeople={snapshot.hiddenProfiles}
+                onHidePerson={bridge.hideProfile ? hidePerson : undefined}
+                onRestorePerson={
+                  bridge.restoreProfile ? restorePerson : undefined
+                }
+                onHandOverHidden={(person) => {
+                  setHandoverHidden({
+                    id: person.id,
+                    displayName: person.displayName,
+                    createdAtMs: 0,
+                  });
+                  setHandover("export");
+                }}
                 onBackupSize={backupSize}
                 onSpeedTest={() => bridge.benchmarkKdf()}
+                showSpeedTest={speedTestInBuild}
                 onSetUpRecoveryKey={() => setRecoverySetup({ required: false })}
               />
             )}
@@ -2994,6 +3296,103 @@ export function VaultLibrary({
               onLockAndLeave={onRequestLock ?? (() => void onLock())}
             />
           )}
+          {fileUnderId &&
+            (() => {
+              const record = snapshot.records.find(
+                (candidate) => candidate.id === fileUnderId,
+              );
+              const clinic = record?.clinicPatient;
+              if (!record || !clinic) return null;
+              return (
+                <FileUnderDialog
+                  documentName={record.displayName}
+                  clinic={clinic}
+                  people={people}
+                  busy={busy}
+                  onCancel={() => setFileUnderId(null)}
+                  onConfirm={(to, saveDetails) => {
+                    setFileUnderId(null);
+                    const person = people.find((p) => p.id === to);
+                    const fill =
+                      saveDetails && person
+                        ? fileUnderPlan(person, clinic).fill
+                        : {};
+                    moveToPerson(
+                      [record.id],
+                      to,
+                      null,
+                      Object.keys(fill).length > 0 && person
+                        ? async () => {
+                            // Only what the person had none of, and the rest as it was.
+                            await bridge.updateProfileDetails!(to, {
+                              fullName: fill.fullName ?? person.fullName,
+                              birthDate: fill.birthDate ?? person.birthDate,
+                              previousFullNames: person.previousFullNames,
+                            });
+                          }
+                        : undefined,
+                    );
+                  }}
+                />
+              );
+            })()}
+          {arrivedFor && (
+            <ArrivedWhileHiddenDialog
+              name={arrivedFor.name}
+              arrived={arrivedFor.arrived}
+              onLeave={() => setArrivedFor(null)}
+              onMove={() => {
+                const { profileId: to, arrived } = arrivedFor;
+                setArrivedFor(null);
+                moveToPerson(
+                  arrived.map((document) => document.recordId),
+                  to,
+                  null,
+                );
+              }}
+            />
+          )}
+          {handover === "export" && (
+            <ProfileExportDialog
+              bridge={bridge}
+              people={handoverHidden ? [handoverHidden] : people}
+              sizesIn1024s={sizesIn1024s}
+              // On a phone, leaving myCarlos to paste the key elsewhere locks the
+              // vault and ends the key: no Copy there.
+              canCopy={keyboardHints}
+              onUnfinished={onUnfinishedHandover}
+              // A person already hidden cannot be hidden again; otherwise the saved file offers it.
+              onHidePerson={
+                handoverHidden || !bridge.hideProfile
+                  ? undefined
+                  : (id) =>
+                      hidePerson(id, () =>
+                        setHandoverFocus((count) => count + 1),
+                      )
+              }
+              onClose={() => {
+                setHandover(null);
+                setHandoverHidden(null);
+              }}
+              onLocked={() => {
+                setHandover(null);
+                setHandoverHidden(null);
+                void lockAndConceal();
+              }}
+            />
+          )}
+          {handover === "import" && (
+            <ProfileImportDialog
+              bridge={bridge}
+              sizesIn1024s={sizesIn1024s}
+              onClose={() => setHandover(null)}
+              onLocked={() => {
+                setHandover(null);
+                void lockAndConceal();
+              }}
+              onImported={() => void refresh()}
+            />
+          )}
           {renameTarget && (
             <RenameDialog
               target={renameTarget}
@@ -3025,6 +3424,7 @@ export function VaultLibrary({
                 platform={cameraPlatform}
                 bridge={bridge}
                 profileId={profileId}
+                profileName={profile?.displayName}
                 folderIds={currentFolderId ? [currentFolderId] : []}
                 whileAsking={cameraAsking}
                 holdLock={holdMedia}
@@ -3075,8 +3475,13 @@ export function VaultLibrary({
           )}
           {activeRecord &&
             !renameTarget &&
+            !fileUnderId &&
             !pendingAction &&
             !shownPhoto &&
+            // The details dialog is later in the page than the player, so left up it would sit
+            // over it: like a photo, a playing video replaces the details, which come back when
+            // the player closes.
+            shownVideo?.recordId !== activeRecord.id &&
             unlocking?.recordId !== activeRecord.id && (
               <RecordDetails
                 record={activeRecord}
@@ -3084,6 +3489,14 @@ export function VaultLibrary({
                 folders={folders}
                 moveTargets={
                   inShared || people.length > 1 ? moveTargets : undefined
+                }
+                onFileUnder={
+                  inShared &&
+                  activeRecord.clinicPatient &&
+                  people.length > 0 &&
+                  bridge.updateProfileDetails
+                    ? () => setFileUnderId(activeRecord.id)
+                    : undefined
                 }
                 onMoveTo={(to, folderId) =>
                   to === activeRecord.profileId
@@ -3334,6 +3747,13 @@ export function VaultLibrary({
                 </ul>
               }
             >
+              {hiddenPeopleDamaged > 0 && (
+                <p>
+                  {translateNow("hiddenPeople.damagedToo", {
+                    count: hiddenPeopleDamaged,
+                  })}
+                </p>
+              )}
               <p>
                 {translateNow(
                   "interface.VaultLibrary.theirEncryptedFilesAreMissingFromThis",

@@ -1,8 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setLocaleOverride } from "../i18n";
+import { page } from "vitest/browser";
+import { Icon } from "../Icon";
+import { LOCALES, setLocaleOverride } from "../i18n";
 import { humanText, visibleText } from "../test/humanText";
 import { BIG_SKIP_SECONDS, SKIP_SECONDS, VideoViewer } from "./VideoViewer";
 
@@ -237,16 +239,248 @@ describe("VideoViewer", () => {
     expect(onPlaying).toHaveBeenLastCalledWith(false);
   });
 
-  it("explains its keys and has no accessibility violations", async () => {
+  it("names every key on a button, and has no accessibility violations", async () => {
     open();
+    const group = screen.getByRole("group", { name: "Player controls" });
+    const labels = within(group)
+      .getAllByRole("button")
+      .map((button) => visibleText(button.textContent ?? ""));
+    // No button for the arrows' 5 s skip (the keys still do it, below): only the 10 s buttons.
+    expect(labels).toEqual([
+      "Play/Pause (k)",
+      "Back 10 s (j)",
+      "Forward 10 s (l)",
+      "Volume up (↑)",
+      "Volume down (↓)",
+      "Mute (m)",
+      "To the start (Home)",
+      "To the end (End)",
+    ]);
+    // Each button announces its key too, as its own shortcut.
     expect(
-      screen.getByText(
-        humanText(
-          /Space plays or pauses\. Left and right arrows skip 5 seconds/,
-        ),
-      ),
+      within(group)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-keyshortcuts")),
+    ).toEqual([
+      "k Space",
+      "j",
+      "l",
+      "ArrowUp",
+      "ArrowDown",
+      "m",
+      "Home",
+      "End",
+    ]);
+    // The arrows' skip has no button, so a line says it (and the keys themselves work: see the
+    // keyboard test). Nothing else claims a key the buttons do not have.
+    expect(
+      screen.getByText(humanText("The ← and → keys skip 5 s")),
     ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: /5 s/ }),
+      "no 5 second button",
+    ).toBeNull();
     expect(await axe.run(document.body, AXE)).toHaveProperty("violations", []);
+  });
+
+  it("puts an icon on every button, drawing only, and keeps the visible label as the name", () => {
+    open();
+    const group = screen.getByRole("group", { name: "Player controls" });
+    for (const button of within(group).getAllByRole("button")) {
+      const icons = button.querySelectorAll("svg.icon");
+      expect(icons, button.textContent ?? "").toHaveLength(1);
+      expect(icons[0].getAttribute("aria-hidden")).toBe("true");
+      // The label is the visible text, which is also the accessible name: the icon adds none.
+      expect(visibleText(button.textContent ?? "")).not.toBe("");
+    }
+    // Four groups: playback, skip, volume, jump.
+    expect(
+      Array.from(group.querySelectorAll(".video-control-group")).map(
+        (part) => part.querySelectorAll("button").length,
+      ),
+    ).toEqual([1, 2, 3, 2]);
+  });
+
+  it("shows Pause while playing and Play while not, and Unmute while muted, from the video's own events", () => {
+    const { video } = open();
+    const drawn = (name: "play" | "pause" | "volume" | "volume-off") =>
+      render(<Icon name={name} />).container.innerHTML;
+    const iconOf = (label: string) =>
+      screen
+        .getByRole("button", { name: humanText(label) })
+        .querySelector("svg.icon")!.outerHTML;
+    expect(iconOf("Play/Pause (k)")).toBe(drawn("play"));
+    fireEvent.play(video);
+    expect(iconOf("Play/Pause (k)")).toBe(drawn("pause"));
+    fireEvent.pause(video);
+    expect(iconOf("Play/Pause (k)")).toBe(drawn("play"));
+    fireEvent.play(video);
+    fireEvent.ended(video);
+    expect(iconOf("Play/Pause (k)")).toBe(drawn("play"));
+    // The mute button's icon is what pressing it does, as its label says.
+    expect(iconOf("Mute (m)")).toBe(drawn("volume-off"));
+    video.muted = true;
+    fireEvent(video, new Event("volumechange"));
+    expect(iconOf("Unmute (m)")).toBe(drawn("volume"));
+  });
+
+  it("works with the focus on any control of the player, not only on the video", () => {
+    const { video, time } = open();
+    const playButton = screen.getByRole("button", { name: "Play/Pause (k)" });
+    playButton.focus();
+    for (const [name, expected] of [
+      ["ArrowRight", 30 + SKIP_SECONDS],
+      ["ArrowLeft", 30],
+      ["l", 30 + BIG_SKIP_SECONDS],
+      ["j", 30],
+    ] as const) {
+      fireEvent.keyDown(playButton, { key: name });
+      expect(time()).toBe(expected);
+    }
+    fireEvent.keyDown(playButton, { key: "k" });
+    expect(play).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Close" }), {
+      key: "m",
+    });
+    expect(video.muted).toBe(true);
+    // A key handled here is not also handled by the button it came from.
+    const clicked = vi.fn();
+    playButton.addEventListener("click", clicked);
+    fireEvent.keyDown(playButton, { key: "k" });
+    expect(clicked).not.toHaveBeenCalled();
+  });
+
+  it("leaves Space and Enter on a focused button to that button alone: one press, one action", () => {
+    const { video } = open();
+    const playButton = screen.getByRole("button", { name: "Play/Pause (k)" });
+    for (const key of [" ", "Enter"]) {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      });
+      playButton.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(play).not.toHaveBeenCalled();
+    // The button's own action, once.
+    fireEvent.click(playButton);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(video.paused).toBe(true);
+  });
+
+  it("never acts on a key typed in a text field, or outside the player", () => {
+    const { video, time } = open();
+    const field = document.createElement("input");
+    screen.getByRole("dialog").appendChild(field);
+    field.focus();
+    for (const key of [" ", "k", "m", "ArrowRight", "j", "Home"]) {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      });
+      field.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(play).not.toHaveBeenCalled();
+    expect(video.muted).toBe(false);
+    expect(time()).toBe(30);
+    // Single-key shortcuts belong to the focused player and nothing wider (WCAG 2.1.4).
+    fireEvent.keyDown(document.body, { key: "k" });
+    fireEvent.keyDown(document.body, { key: "m" });
+    expect(play).not.toHaveBeenCalled();
+    expect(video.muted).toBe(false);
+  });
+
+  it("has a button for each key that does what the key does", () => {
+    const { video, time } = open();
+    const press = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name: humanText(name) }));
+    press("Play/Pause (k)");
+    expect(play).toHaveBeenCalledTimes(1);
+    Object.defineProperty(video, "paused", {
+      configurable: true,
+      value: false,
+    });
+    press("Play/Pause (k)");
+    expect(pause).toHaveBeenCalledTimes(1);
+    press("Forward 10 s (l)");
+    expect(time()).toBe(30 + BIG_SKIP_SECONDS);
+    press("Back 10 s (j)");
+    expect(time()).toBe(30);
+    press("To the end (End)");
+    expect(time()).toBe(100);
+    press("To the start (Home)");
+    expect(time()).toBe(0);
+    video.volume = 0.5;
+    press("Volume up (↑)");
+    expect(video.volume).toBeCloseTo(0.6);
+    press("Volume down (↓)");
+    press("Volume down (↓)");
+    expect(video.volume).toBeCloseTo(0.4);
+    press("Mute (m)");
+    expect(video.muted).toBe(true);
+    // The button says what it will do next.
+    fireEvent(video, new Event("volumechange"));
+    press("Unmute (m)");
+    expect(video.muted).toBe(false);
+  });
+
+  it("says Unmute or Mute from the video's real state, not from counting its own presses", () => {
+    const { video } = open();
+    const mute = () =>
+      screen.getByRole("button", { name: humanText("Mute (m)") });
+    expect(mute()).toBeVisible();
+    // Muted by something other than the button (the browser's own control, say).
+    video.muted = true;
+    fireEvent(video, new Event("volumechange"));
+    expect(
+      screen.getByRole("button", { name: humanText("Unmute (m)") }),
+    ).toBeVisible();
+    // A volume change that leaves it muted does not flip the label back.
+    fireEvent(video, new Event("volumechange"));
+    expect(
+      screen.getByRole("button", { name: humanText("Unmute (m)") }),
+    ).toBeVisible();
+    video.muted = false;
+    fireEvent(video, new Event("volumechange"));
+    expect(mute()).toBeVisible();
+  });
+
+  it("stops the page from also acting on a key the player handled (a phone's dialog scrolls)", () => {
+    const { video } = open();
+    for (const key of [" ", "k", "ArrowLeft", "m"]) {
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      });
+      video.dispatchEvent(event);
+      expect(event.defaultPrevented, key).toBe(true);
+    }
+    // A key it does not handle is left alone.
+    const other = new KeyboardEvent("keydown", {
+      key: "x",
+      bubbles: true,
+      cancelable: true,
+    });
+    video.dispatchEvent(other);
+    expect(other.defaultPrevented).toBe(false);
+  });
+
+  it("keeps the focus in the player after Play, even where the click took it away", () => {
+    const { video } = open();
+    const playButton = screen.getByRole("button", { name: "Play/Pause (k)" });
+    // The focus is on the play button: it stays there.
+    playButton.focus();
+    fireEvent.play(video);
+    expect(playButton).toHaveFocus();
+    // The focus went to the page behind it: it comes back into the player.
+    (document.activeElement as HTMLElement).blur();
+    expect(document.body).toHaveFocus();
+    fireEvent.play(video);
+    expect(video).toHaveFocus();
   });
 
   it("is in the patient's language", () => {
@@ -254,5 +488,81 @@ describe("VideoViewer", () => {
     open();
     expect(screen.getByRole("button", { name: "Cerrar" })).toBeVisible();
     expect(screen.getByText("Video")).toBeVisible();
+    // The buttons say their keys in the patient's language too.
+    expect(screen.getByRole("button", { name: "Silenciar (m)" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: humanText("Retroceder 10 s (j)") }),
+    ).toBeVisible();
+    // The arrows' skip is said in the patient's language too (it has no button).
+    expect(
+      screen.getByText(humanText("Las teclas ← y → saltan 5 s")),
+    ).toBeVisible();
   });
+
+  // The row under the video, in every language, on the narrowest phone (WCAG 1.4.10) and on a
+  // desktop: nothing past the edge or its own box, a target that is at least 44 px tall, the same
+  // gap between buttons of a group, and one wider gap, the same everywhere, between groups.
+  for (const locale of LOCALES) {
+    for (const [width, height] of [
+      [320, 640],
+      [1100, 760],
+    ] as const) {
+      it(`lays the control row out evenly, in groups, at ${width} px in ${locale}`, async () => {
+        await page.viewport(width, height);
+        try {
+          setLocaleOverride(locale);
+          open();
+          const row = document.querySelector<HTMLElement>(".video-controls")!;
+          const groups = Array.from(
+            row.querySelectorAll<HTMLElement>(".video-control-group"),
+          );
+          expect(groups).toHaveLength(4);
+          expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth + 1);
+          const near = (a: number, b: number, why: string) =>
+            expect(Math.abs(a - b), why).toBeLessThanOrEqual(1);
+          const buttonsOf = (group: HTMLElement) =>
+            Array.from(group.querySelectorAll<HTMLElement>("button"));
+          for (const button of groups.flatMap(buttonsOf)) {
+            const box = button.getBoundingClientRect();
+            const name = button.textContent ?? "";
+            expect(box.left, name).toBeGreaterThanOrEqual(-1);
+            expect(box.right, name).toBeLessThanOrEqual(width + 1);
+            expect(box.height, name).toBeGreaterThanOrEqual(43.5);
+            expect(button.scrollWidth, name).toBeLessThanOrEqual(
+              button.clientWidth + 1,
+            );
+          }
+          // Inside a group: 8 px between neighbours, along a row and down a wrapped one.
+          for (const group of groups) {
+            const boxes = buttonsOf(group).map((b) =>
+              b.getBoundingClientRect(),
+            );
+            for (let at = 1; at < boxes.length; at++) {
+              const [before, after] = [boxes[at - 1], boxes[at]];
+              if (Math.abs(after.top - before.top) < 2)
+                near(after.left - before.right, 8, "gap in a group row");
+              else
+                near(after.top - before.bottom, 8, "gap between wrapped rows");
+            }
+          }
+          // Between groups: 24 px along a row, 12 px between wrapped rows.
+          const parts = groups.map((g) => g.getBoundingClientRect());
+          for (let at = 1; at < parts.length; at++) {
+            const [before, after] = [parts[at - 1], parts[at]];
+            if (Math.abs(after.top - before.top) < 2)
+              near(after.left - before.right, 24, "gap between groups");
+            else near(after.top - before.bottom, 12, "gap between group rows");
+          }
+          const hint =
+            row.parentElement!.querySelector<HTMLElement>(".video-key-hint")!;
+          expect(hint.getBoundingClientRect().right).toBeLessThanOrEqual(
+            width + 1,
+          );
+          expect(hint.scrollWidth).toBeLessThanOrEqual(hint.clientWidth + 1);
+        } finally {
+          await page.viewport(1100, 760);
+        }
+      });
+    }
+  }
 });
