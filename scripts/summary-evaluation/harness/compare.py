@@ -263,6 +263,8 @@ def read_run(path):
     for name, item in [("run", meta), *entries.items()]:
         if item.get("helperMemory") is not None and not isinstance(item["helperMemory"], dict):
             raise ValueError(f"{name}: helperMemory must be an object")
+        if item.get("reused") is not None and not isinstance(item["reused"], dict):
+            raise ValueError(f"{name}: reused must be an object")
         for key in ("peakKiB", "availableKiB"):
             value = (item.get("helperMemory") or {}).get(key)
             if value is not None and (type(value) not in (int, float) or not math.isfinite(value) or value < 0):
@@ -394,7 +396,19 @@ def score_document(doc, entry, run_lang, reviewed=None):
     wall = entry.get("wallMs")
     if type(wall) not in (int, float) or not math.isfinite(wall) or wall < 0:
         error, answer = "MalformedWallTime", None
-    result.update(wall_ms=entry.get("wallMs"), error=error,
+    # A document that reused a recorded answer (`reused`, harness change of 1 Dec): `wallMs` is the time of
+    # the app's steps alone, so it must not stand for the speed rule. The generation's own time is
+    # the recorded prompt + answer time (the earlier run's stats, kept in the answer); without them
+    # there is no time at all (the rule then reads as not met). `helperMemory` is likewise not scored
+    # (see memory()): the helper was idle beside the model.
+    reused = isinstance(entry.get("reused"), dict)
+    wall_ms = entry.get("wallMs")
+    if reused:
+        recorded = ((answer or {}).get("stats") or {})
+        parts = [recorded.get("promptMs"), recorded.get("answerMs")]
+        valid = all(type(p) in (int, float) and math.isfinite(p) and p >= 0 for p in parts)
+        wall_ms = sum(parts) if valid else None
+    result.update(wall_ms=wall_ms, reused=reused, error=error,
                   timed_out=bool(error and re.search(r"time", error, re.IGNORECASE)))
     sentences = answer["sentences"] if answer else []
     facts = []
@@ -563,6 +577,7 @@ def summarize_run(scores, wrong):
         sentences=sentences, flags=sum(s["flag_count"] for s in present),
         capped=sum(1 for s in present if s.get("capped")), cut=sum(1 for s in present if s.get("cut")),
         gap=sum(1 for s in present if s.get("gap")),
+        reused=sum(1 for s in present if s.get("reused")),
         median_wall_ms=statistics.median(walls) if walls else None,
         reviewed_wrong=wrong,
     )
@@ -578,7 +593,9 @@ def memory(meta, entries):
     mib = lambda kib: round(kib / 1024)
     model_mib = (meta.get("model") or {}).get("bytes", 0) / 1048576
     load = meta.get("helperMemory") or {}
-    peaks = {doc_id: e["helperMemory"] for doc_id, e in entries.items() if (e.get("helperMemory") or {}).get("peakKiB")}
+    # A reused document ran no model: its helper memory is the idle helper's, never a measurement.
+    peaks = {doc_id: e["helperMemory"] for doc_id, e in entries.items()
+             if (e.get("helperMemory") or {}).get("peakKiB") and not isinstance(e.get("reused"), dict)}
     if not peaks and not load:
         return None
     own = [m["peakKiB"] for m in peaks.values() if m.get("peakSince") == "document"]
@@ -665,7 +682,7 @@ def table(labels, docs, all_scores, summaries, decisions, memories=()):
             else:
                 action = f" · act {s['action_found']}/{s['action_total']}" if s["action_total"] else ""
                 marks = ((" · capped" if s.get("capped") else "") + (" · cut" if s.get("cut") else "")
-                         + (" · gap" if s.get("gap") else ""))
+                         + (" · gap" if s.get("gap") else "") + (" · reused" if s.get("reused") else ""))
                 cells.append(f"{s['required_found']}/{s['required_total']}{action} · {s['sentences']} s · "
                              f"{s['located']} q · {s['flag_count']} fl · {(s['wall_ms'] or 0) / 1000:.0f} s{marks}")
         lines.append(f"| {doc_id} | " + " | ".join(cells) + " |")
@@ -732,6 +749,9 @@ def score(run_paths, out, docs, review=None):
     base_model = metas[0].get("model", {}).get("sha256")
     notes = [f"{label}: another model file" for label, meta in zip(labels, metas)
              if meta.get("model", {}).get("sha256") != base_model]
+    notes += [f"{label}: {summary['reused']} document(s) reused a recorded answer: their seconds are the generation's own "
+              "(prompt + answer time from the earlier run's stats), so the time rule cannot show a speed change, and their "
+              "helper memory is not scored" for label, summary in zip(labels, summaries) if summary.get("reused")]
     decisions = [None] + [decide(all_scores[0], summaries[0], s, m) for s, m in zip(all_scores[1:], summaries[1:])]
     out.mkdir(parents=True, exist_ok=True)
     sheet = export_review(out, sheets)

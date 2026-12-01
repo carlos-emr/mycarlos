@@ -16,6 +16,9 @@
     "android:secure": "node scripts/configure-android-security.mjs",
     "dev:data": "node scripts/generate-fake-dev-data.mjs",
     "preview": "vite preview",
+    "notices:generate": "node scripts/generate-third-party-notices.mjs",
+    "notices:check": "node scripts/generate-third-party-notices.mjs --check",
+    "test:notices": "node --test scripts/third-party-notices.test.mjs scripts/third-party-notices-current.test.mjs",
     "sbom:frontend": "cyclonedx-npm --package-lock-only --output-reproducible --output-format JSON --output-file sbom-frontend.cdx.json",
     "test": "vitest run",
     "test:coverage:frontend": "vitest run --config vitest.coverage.config.ts",
@@ -45,7 +48,9 @@
     "test:windows-navigation": "playwright test --config playwright.windows.config.ts",
     "test:windows-playtests": "playwright test --config playwright.windows.config.ts playtests",
     "i18n:generate": "node scripts/generate-fluent-bindings.mjs",
-    "i18n:check": "node scripts/generate-fluent-bindings.mjs --check && node --test scripts/generate-fluent-bindings.test.mjs"
+    "i18n:check": "node scripts/generate-fluent-bindings.mjs --check && node --test scripts/generate-fluent-bindings.test.mjs && npm run ios-push:strings:check",
+    "ios-push:strings": "node scripts/generate-ios-push-strings.mjs",
+    "ios-push:strings:check": "node scripts/generate-ios-push-strings.mjs --check && node --test scripts/generate-ios-push-strings.test.mjs scripts/wire-ios-push-strings.test.mjs"
   },
   "dependencies": {
     "@fluent/bundle": "0.19.1",

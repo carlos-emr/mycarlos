@@ -666,6 +666,7 @@ export const MESSAGE_KEYS = [
   "portal.defaultDeviceName",
   "portal.deviceCode",
   "portal.deviceName",
+  "portal.deviceNameHelp",
   "portal.deviceDetailsShow",
   "portal.deviceDetailsHide",
   "portal.earlierShow",
@@ -1165,6 +1166,8 @@ export const MESSAGE_KEYS = [
   "interface.RecordDialog.microphone",
   "interface.RecordDialog.unnamedCamera",
   "interface.RecordDialog.unnamedMicrophone",
+  "interface.RecordDialog.speaker",
+  "interface.RecordDialog.unnamedSpeaker",
   "interface.RecordDialog.systemDefaultDevice",
   "interface.RecordDialog.deviceFellBack",
   "interface.RecordDialog.deviceNotSwitched",
@@ -1176,6 +1179,7 @@ export const MESSAGE_KEYS = [
   "interface.RecordDialog.microphoneTestRecording",
   "interface.RecordDialog.microphoneTestPlaying",
   "interface.RecordDialog.microphoneTestFailed",
+  "interface.RecordDialog.microphoneTestSpeakerChanged",
   "interface.RecordDialog.microphoneTestLowRate",
   "interface.RecordDialog.microphoneTestHeadphones",
   "interface.RecordDialog.standard",
@@ -1257,6 +1261,33 @@ export const MESSAGE_KEYS = [
   "interface.received.confirmTitleMany",
   "interface.received.confirmBody",
   "interface.received.import",
+  "notices.about.title",
+  "notices.about.body",
+  "notices.open",
+  "notices.title",
+  "notices.back",
+  "notices.intro",
+  "notices.own.title",
+  "notices.own.body",
+  "notices.own.show",
+  "notices.source.title",
+  "notices.source.body",
+  "notices.list.title",
+  "notices.loading",
+  "notices.failed",
+  "notices.search",
+  "notices.count.all",
+  "notices.count.filtered",
+  "notices.none",
+  "notices.noText",
+  "notices.kind.javascript",
+  "notices.kind.rust",
+  "notices.kind.bundled",
+  "notices.copy",
+  "notices.copied",
+  "notices.copyFailed",
+  "notices.usedUnder",
+  "notices.repository",
   "backupReminder.label",
   "backupReminder.never",
   "backupReminder.old",
@@ -1272,6 +1303,8 @@ export const MESSAGE_KEYS = [
   "interface.history.event.profileHidden",
   "interface.history.event.profileRestored",
   "interface.history.event.profileImported",
+  "interface.history.event.folderHidden",
+  "interface.history.event.folderRestored",
   "handover.section.title",
   "handover.section.body",
   "handover.export.button",
@@ -1446,6 +1479,15 @@ export const MESSAGE_KEYS = [
   "interface.AddVideo.tooLarge",
   "interface.AddVideo.damaged",
   "interface.AddVideo.adding",
+  "iphonePush.title",
+  "iphonePush.allow",
+  "iphonePush.help",
+  "iphonePush.refused",
+  "iphonePush.iosOff",
+  "iphonePush.unavailable",
+  "iphonePush.timedOut",
+  "iphonePush.needsAttention",
+  "iphonePush.error",
   "notification.android.newDocument",
 ] as const;
 
@@ -2225,6 +2267,7 @@ const FLUENT_IDS_BY_KEY = {
   "portal.defaultDeviceName": "portal-defaultDeviceName",
   "portal.deviceCode": "portal-deviceCode",
   "portal.deviceName": "portal-deviceName",
+  "portal.deviceNameHelp": "portal-deviceNameHelp",
   "portal.deviceDetailsShow": "portal-deviceDetailsShow",
   "portal.deviceDetailsHide": "portal-deviceDetailsHide",
   "portal.earlierShow": "portal-earlierShow",
@@ -2853,6 +2896,9 @@ const FLUENT_IDS_BY_KEY = {
     "interface-RecordDialog-unnamedCamera",
   "interface.RecordDialog.unnamedMicrophone":
     "interface-RecordDialog-unnamedMicrophone",
+  "interface.RecordDialog.speaker": "interface-RecordDialog-speaker",
+  "interface.RecordDialog.unnamedSpeaker":
+    "interface-RecordDialog-unnamedSpeaker",
   "interface.RecordDialog.systemDefaultDevice":
     "interface-RecordDialog-systemDefaultDevice",
   "interface.RecordDialog.deviceFellBack":
@@ -2873,6 +2919,8 @@ const FLUENT_IDS_BY_KEY = {
     "interface-RecordDialog-microphoneTestPlaying",
   "interface.RecordDialog.microphoneTestFailed":
     "interface-RecordDialog-microphoneTestFailed",
+  "interface.RecordDialog.microphoneTestSpeakerChanged":
+    "interface-RecordDialog-microphoneTestSpeakerChanged",
   "interface.RecordDialog.microphoneTestLowRate":
     "interface-RecordDialog-microphoneTestLowRate",
   "interface.RecordDialog.microphoneTestHeadphones":
@@ -2988,6 +3036,33 @@ const FLUENT_IDS_BY_KEY = {
   "interface.received.confirmTitleMany": "interface-received-confirmTitleMany",
   "interface.received.confirmBody": "interface-received-confirmBody",
   "interface.received.import": "interface-received-import",
+  "notices.about.title": "notices-about-title",
+  "notices.about.body": "notices-about-body",
+  "notices.open": "notices-open",
+  "notices.title": "notices-title",
+  "notices.back": "notices-back",
+  "notices.intro": "notices-intro",
+  "notices.own.title": "notices-own-title",
+  "notices.own.body": "notices-own-body",
+  "notices.own.show": "notices-own-show",
+  "notices.source.title": "notices-source-title",
+  "notices.source.body": "notices-source-body",
+  "notices.list.title": "notices-list-title",
+  "notices.loading": "notices-loading",
+  "notices.failed": "notices-failed",
+  "notices.search": "notices-search",
+  "notices.count.all": "notices-count-all",
+  "notices.count.filtered": "notices-count-filtered",
+  "notices.none": "notices-none",
+  "notices.noText": "notices-noText",
+  "notices.kind.javascript": "notices-kind-javascript",
+  "notices.kind.rust": "notices-kind-rust",
+  "notices.kind.bundled": "notices-kind-bundled",
+  "notices.copy": "notices-copy",
+  "notices.copied": "notices-copied",
+  "notices.copyFailed": "notices-copyFailed",
+  "notices.usedUnder": "notices-usedUnder",
+  "notices.repository": "notices-repository",
   "backupReminder.label": "backupReminder-label",
   "backupReminder.never": "backupReminder-never",
   "backupReminder.old": "backupReminder-old",
@@ -3007,6 +3082,10 @@ const FLUENT_IDS_BY_KEY = {
     "interface-history-event-profileRestored",
   "interface.history.event.profileImported":
     "interface-history-event-profileImported",
+  "interface.history.event.folderHidden":
+    "interface-history-event-folderHidden",
+  "interface.history.event.folderRestored":
+    "interface-history-event-folderRestored",
   "handover.section.title": "handover-section-title",
   "handover.section.body": "handover-section-body",
   "handover.export.button": "handover-export-button",
@@ -3181,6 +3260,15 @@ const FLUENT_IDS_BY_KEY = {
   "interface.AddVideo.tooLarge": "interface-AddVideo-tooLarge",
   "interface.AddVideo.damaged": "interface-AddVideo-damaged",
   "interface.AddVideo.adding": "interface-AddVideo-adding",
+  "iphonePush.title": "iphonePush-title",
+  "iphonePush.allow": "iphonePush-allow",
+  "iphonePush.help": "iphonePush-help",
+  "iphonePush.refused": "iphonePush-refused",
+  "iphonePush.iosOff": "iphonePush-iosOff",
+  "iphonePush.unavailable": "iphonePush-unavailable",
+  "iphonePush.timedOut": "iphonePush-timedOut",
+  "iphonePush.needsAttention": "iphonePush-needsAttention",
+  "iphonePush.error": "iphonePush-error",
   "notification.android.newDocument": "notification-android-newDocument",
 } as const satisfies Record<MessageKey, string>;
 export const fluentId = (key: MessageKey) => FLUENT_IDS_BY_KEY[key];
@@ -3940,6 +4028,7 @@ export interface MessageArgsByKey {
   "portal.defaultDeviceName": { platform: FluentArgument };
   "portal.deviceCode": undefined;
   "portal.deviceName": undefined;
+  "portal.deviceNameHelp": undefined;
   "portal.deviceDetailsShow": undefined;
   "portal.deviceDetailsHide": undefined;
   "portal.earlierShow": { count: FluentArgument };
@@ -4480,6 +4569,8 @@ export interface MessageArgsByKey {
   "interface.RecordDialog.microphone": undefined;
   "interface.RecordDialog.unnamedCamera": { number: FluentArgument };
   "interface.RecordDialog.unnamedMicrophone": { number: FluentArgument };
+  "interface.RecordDialog.speaker": undefined;
+  "interface.RecordDialog.unnamedSpeaker": { number: FluentArgument };
   "interface.RecordDialog.systemDefaultDevice": undefined;
   "interface.RecordDialog.deviceFellBack": undefined;
   "interface.RecordDialog.deviceNotSwitched": undefined;
@@ -4491,6 +4582,7 @@ export interface MessageArgsByKey {
   "interface.RecordDialog.microphoneTestRecording": undefined;
   "interface.RecordDialog.microphoneTestPlaying": undefined;
   "interface.RecordDialog.microphoneTestFailed": undefined;
+  "interface.RecordDialog.microphoneTestSpeakerChanged": undefined;
   "interface.RecordDialog.microphoneTestLowRate": { khz: FluentArgument };
   "interface.RecordDialog.microphoneTestHeadphones": undefined;
   "interface.RecordDialog.standard": undefined;
@@ -4575,6 +4667,33 @@ export interface MessageArgsByKey {
   "interface.received.confirmTitleMany": { count: FluentArgument };
   "interface.received.confirmBody": undefined;
   "interface.received.import": undefined;
+  "notices.about.title": undefined;
+  "notices.about.body": undefined;
+  "notices.open": undefined;
+  "notices.title": undefined;
+  "notices.back": undefined;
+  "notices.intro": undefined;
+  "notices.own.title": undefined;
+  "notices.own.body": undefined;
+  "notices.own.show": undefined;
+  "notices.source.title": undefined;
+  "notices.source.body": { version: FluentArgument };
+  "notices.list.title": undefined;
+  "notices.loading": undefined;
+  "notices.failed": undefined;
+  "notices.search": undefined;
+  "notices.count.all": { total: FluentArgument };
+  "notices.count.filtered": { count: FluentArgument; total: FluentArgument };
+  "notices.none": undefined;
+  "notices.noText": undefined;
+  "notices.kind.javascript": undefined;
+  "notices.kind.rust": undefined;
+  "notices.kind.bundled": undefined;
+  "notices.copy": undefined;
+  "notices.copied": undefined;
+  "notices.copyFailed": undefined;
+  "notices.usedUnder": { license: FluentArgument };
+  "notices.repository": { address: FluentArgument };
   "backupReminder.label": undefined;
   "backupReminder.never": undefined;
   "backupReminder.old": { date: FluentArgument };
@@ -4590,6 +4709,8 @@ export interface MessageArgsByKey {
   "interface.history.event.profileHidden": undefined;
   "interface.history.event.profileRestored": undefined;
   "interface.history.event.profileImported": undefined;
+  "interface.history.event.folderHidden": undefined;
+  "interface.history.event.folderRestored": undefined;
   "handover.section.title": undefined;
   "handover.section.body": undefined;
   "handover.export.button": undefined;
@@ -4767,6 +4888,15 @@ export interface MessageArgsByKey {
   "interface.AddVideo.tooLarge": undefined;
   "interface.AddVideo.damaged": undefined;
   "interface.AddVideo.adding": undefined;
+  "iphonePush.title": undefined;
+  "iphonePush.allow": undefined;
+  "iphonePush.help": undefined;
+  "iphonePush.refused": undefined;
+  "iphonePush.iosOff": undefined;
+  "iphonePush.unavailable": undefined;
+  "iphonePush.timedOut": undefined;
+  "iphonePush.needsAttention": undefined;
+  "iphonePush.error": undefined;
   "notification.android.newDocument": undefined;
 }
 

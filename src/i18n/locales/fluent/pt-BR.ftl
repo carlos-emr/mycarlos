@@ -1511,6 +1511,8 @@ portal-deviceCode = Código do dispositivo
 
 portal-deviceName = Nome deste dispositivo
 
+portal-deviceNameHelp = A clínica vê este nome. Use algo como “Notebook da cozinha”, não o nome de uma pessoa.
+
 portal-deviceLine = Dispositivo: { $device }
 
 portal-deviceLineLinked = Dispositivo: { $device }, vinculado em { $date }
@@ -1739,6 +1741,10 @@ interface-history-event-profileHidden = Perfil de paciente oculto
 interface-history-event-profileRestored = Perfil de paciente restaurado
 
 interface-history-event-profileImported = Perfil de paciente adicionado de um arquivo de transferência
+
+interface-history-event-folderHidden = Pasta oculta
+
+interface-history-event-folderRestored = Pasta restaurada
 
 interface-history-event-readingAidFiled = Auxílio de leitura salvo
 
@@ -2564,6 +2570,8 @@ interface-RecordDialog-camera = Câmera
 interface-RecordDialog-microphone = Microfone
 interface-RecordDialog-unnamedCamera = Câmera { $number }
 interface-RecordDialog-unnamedMicrophone = Microfone { $number }
+interface-RecordDialog-speaker = Alto-falante
+interface-RecordDialog-unnamedSpeaker = Alto-falante { $number }
 interface-RecordDialog-systemDefaultDevice = Padrão do sistema
 interface-RecordDialog-deviceFellBack = A câmera ou o microfone usado por último não está conectado, então o padrão do sistema está em uso.
 interface-RecordDialog-deviceNotSwitched = Não foi possível abrir a câmera ou o microfone escolhido, então o que estava em uso continua ligado.
@@ -2575,6 +2583,7 @@ interface-RecordDialog-microphoneLevel = Nível do microfone
 interface-RecordDialog-microphoneTestRecording = Gravando…
 interface-RecordDialog-microphoneTestPlaying = Reproduzindo…
 interface-RecordDialog-microphoneTestFailed = O teste do microfone não funcionou neste dispositivo.
+interface-RecordDialog-microphoneTestSpeakerChanged = O som passou para outro alto-falante durante o teste.
 interface-RecordDialog-microphoneTestLowRate = Este microfone grava a { $khz } kHz, o que soa abafado (um fone no modo de chamada faz isso). Uma gravação soará igual.
 interface-RecordDialog-microphoneTestHeadphones = Teste com fones de ouvido ou abaixe o volume: o alto-falante pode voltar para o microfone. O teste fica só na memória e é descartado ao terminar.
 interface-RecordDialog-standard = Padrão (720p)
@@ -2650,6 +2659,60 @@ security-backup-leaveVideosOutHelp = O backup não conterá seus vídeos. Se voc
 restore-leftOut = Este backup foi feito sem vídeos. Restaurá-lo traz de volta todo o resto, e seus vídeos não estarão lá. Eles aparecem entre os documentos ocultos, como arquivos ausentes.
 security-backup-sizeCalculating = Calculando o tamanho do backup…
 interface-hidden-videoLeftOut = Vídeo deixado de fora do backup
+
+notices-about-title = Sobre o myCarlos
+
+notices-about-body = As bibliotecas com que o myCarlos é construído, a licença sob a qual é compartilhado e onde obter o código-fonte.
+
+notices-open = Avisos de código aberto
+
+notices-title = Avisos de código aberto
+
+notices-back = Voltar para Preferências
+
+notices-intro = O myCarlos é software livre, construído com bibliotecas de código aberto. Cada biblioteca é compartilhada sob a própria licença. Os avisos e os textos das licenças estão listados aqui.
+
+notices-own-title = Licença do myCarlos
+
+notices-own-body = O myCarlos é software livre sob a Licença Pública Geral Affero do GNU, versão 3 ou (à sua escolha) qualquer versão posterior. Você pode usá-lo, estudá-lo, compartilhá-lo e modificá-lo nesses termos.
+
+notices-own-show = Mostrar o texto completo da licença
+
+notices-source-title = Obter o código-fonte
+
+notices-source-body = Este é o Código-Fonte Correspondente desta versão do myCarlos ({ $version }): o código-fonte completo, com as instruções para compilá-lo, está disponível no endereço abaixo. Digite-o em um navegador. Se não conseguir acessá-lo, peça o código-fonte a quem lhe entregou o myCarlos.
+
+notices-list-title = Bibliotecas e ferramentas
+
+notices-loading = Carregando os avisos…
+
+notices-failed = Não foi possível carregar os avisos. Feche e abra esta página novamente para tentar de novo.
+
+notices-search = Pesquisar bibliotecas por nome ou licença
+
+notices-count-all = { $total } bibliotecas e ferramentas
+
+notices-count-filtered = { $count } de { $total } bibliotecas e ferramentas
+
+notices-none = Nenhuma biblioteca corresponde à sua pesquisa.
+
+notices-noText = A licença desta biblioteca não exige que um texto seja incluído.
+
+notices-kind-javascript = Biblioteca JavaScript
+
+notices-kind-rust = Biblioteca Rust
+
+notices-kind-bundled = Incluída no myCarlos
+
+notices-copy = Copiar o endereço
+
+notices-copied = Endereço copiado.
+
+notices-copyFailed = Selecione o endereço inteiro e copie-o.
+
+notices-usedUnder = Usado sob { $license }
+
+notices-repository = Código-fonte: { $address }
 
 backupReminder-label = Lembrete de backup
 
@@ -2954,8 +3017,8 @@ hiddenPeople-damagedToo =
 
 interface-history-aboutHiddenPeople =
     { $count ->
-        [one] { $count } entrada sobre uma pessoa oculta não é mostrada. Ela é mantida e aparece de novo quando a pessoa é restaurada.
-       *[other] { $count } entradas sobre pessoas ocultas não são mostradas. Elas são mantidas e aparecem de novo quando as pessoas são restauradas.
+        [one] { $count } entrada sobre algo oculto (uma pessoa ou uma pasta) não é mostrada. Ela é mantida e aparece de novo quando é restaurada.
+       *[other] { $count } entradas sobre pessoas ou pastas ocultas não são mostradas. Elas são mantidas e aparecem de novo quando são restauradas.
     }
 
 interface-history-how-personHidden = Arquivado em Compartilhados comigo enquanto a pessoa estava oculta
@@ -3030,6 +3093,24 @@ notifications-testWait = Aguarde alguns segundos e tente novamente.
 
 notifications-testFailed = Não foi possível mostrar o aviso de teste.
 notifications-testOff = Os avisos estão desativados no myCarlos. Ative-os e tente novamente.
+
+iphonePush-title = Avisos quando o myCarlos está fechado
+
+iphonePush-allow = Mostrar avisos quando o myCarlos está fechado (iPhone)
+
+iphonePush-help = Quando uma clínica tem um documento para você, o serviço de notificações push da Apple mostra um aviso neste iPhone mesmo com o myCarlos fechado. O aviso diz apenas que há um documento esperando. A Apple vê quando uma notificação é enviada, nunca o que há nela. Isto fica desativado até você ativá-lo, e então o iPhone pede a sua permissão.
+
+iphonePush-refused = Você não permitiu avisos quando o iPhone perguntou. Para permiti-los, abra Ajustes no iPhone, escolha Notificações, depois myCarlos, e ative Permitir Notificações. Depois ative isto novamente.
+
+iphonePush-iosOff = Os avisos do myCarlos estão desativados nos Ajustes do seu iPhone. Para permiti-los, abra Ajustes, escolha Notificações, depois myCarlos, e ative Permitir Notificações.
+
+iphonePush-unavailable = Não foi possível acessar o serviço de avisos da Apple a partir deste iPhone. Tente novamente mais tarde.
+
+iphonePush-timedOut = A Apple não respondeu a tempo. Desative e ative isto novamente para tentar de novo.
+
+iphonePush-needsAttention = Não foi possível configurar os avisos com a sua clínica. Desative e ative esta opção novamente. Se ainda não funcionar, avise a sua clínica.
+
+iphonePush-error = Não foi possível salvar o ajuste. Tente novamente.
 
 native-backupExclusionFailed = Este telefone não conseguiu manter o cofre fora dos backups do dispositivo. Tente novamente.
 
