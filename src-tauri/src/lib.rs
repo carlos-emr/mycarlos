@@ -134,6 +134,7 @@ mod vault_registry;
 mod vault_slots;
 mod vault_source;
 mod video_import;
+mod waiting_check;
 #[cfg(windows)]
 mod windows_navigation;
 
