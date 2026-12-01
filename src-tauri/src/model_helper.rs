@@ -524,8 +524,9 @@ const SUMMARY_ORDER: &str =
      where the document tells the patient to do it: a doctor's name or signature, a printed, \
      collected or reported date, or a medicine already given is not an instruction. Keep the \
      document's own strength: write \"must\" only where the document says must or gives an \
-     order (\"stop\", \"do not\"), write \"should\" where it says should, and where it only lists \
-     a medicine or a planned visit, say that it is listed or planned.";
+     order (\"stop\", \"do not\", \"repeat\"), write \"should\" where it says should, say that \
+     the patient takes or is prescribed a medicine the document only lists, and say that the \
+     patient has or is referred to a visit the document only books.";
 
 /// Part (b) of the 11 Nov variant design: a rule or a medicine is stated whole, with every
 /// condition, medicine or group, number and limit, or not at all.
@@ -1389,8 +1390,9 @@ the patient to use it, such as the clinic's number to call.";
              the patient to do it: a doctor's name or signature, a printed, collected or \
              reported date, or a medicine already given is not an instruction. Keep the \
              document's own strength: write \"must\" only where the document says must or gives \
-             an order (\"stop\", \"do not\"), write \"should\" where it says should, and where it \
-             only lists a medicine or a planned visit, say that it is listed or planned. Put one \
+             an order (\"stop\", \"do not\", \"repeat\"), write \"should\" where it says should, \
+             say that the patient takes or is prescribed a medicine the document only lists, and \
+             say that the patient has or is referred to a visit the document only books. Put one \
              fact in each sentence. When \
              a sentence gives a rule with a condition (if, when, unless) or names a medicine or \
              a group of medicines, keep every condition, every medicine or group, and every \
