@@ -694,7 +694,7 @@ fn a_summary_build_names_its_prompt_grammar_and_caps_by_one_fingerprint() {
 #[test]
 #[ignore = "needs a real model file; run by hand with --ignored --nocapture"]
 fn a_real_model_evaluation_run() {
-    use mycarlos_tauri_poc_lib::model_engine_testing::summary_build;
+    use mycarlos_tauri_poc_lib::model_engine_testing::{engine_info, summary_build};
     use serde_json::{json, Value};
     use std::io::Write;
     use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -776,6 +776,10 @@ fn a_real_model_evaluation_run() {
         "harnessSha256": harness_sha256,
         "documents": manifest,
         "build": build,
+        // The llama.cpp binding's version and its system information (CPU features, backends):
+        // what the generation ran on, which the build fingerprint does not say. A recorded answer
+        // is reused only when this is equal (`prior_answers`).
+        "engine": engine_info(),
         "model": {
             "file": model.file_name().map(|name| name.to_string_lossy().into_owned()),
             "sha256": model_sha256,
@@ -945,6 +949,80 @@ fn a_real_model_evaluation_run() {
     runner.stop();
 }
 
+/// A recorded answer is reused only when the earlier run's header says the same model file, chat
+/// format, build fingerprint, language and engine (the llama.cpp binding and the CPU features), the
+/// document's pages hash is the same and its record has a raw answer and no error. No model is
+/// needed: this reads two small FAKE run files.
+#[test]
+fn a_recorded_answer_is_reused_only_for_the_same_engine_pages_and_header() {
+    use serde_json::{json, Value};
+    let header = |engine: Value, variant: &str| {
+        json!({
+            "kind": "run", "variant": variant, "commit": "c0ffee", "runnerSha256": "r1", "threads": 3,
+            "model": {"sha256": "m1", "chatFormat": "builtin"},
+            "build": {"fingerprint": "f1"}, "lang": "en", "engine": engine,
+            "documents": {"fake-one": {"pagesSha256": "p1"}, "fake-two": {"pagesSha256": "p2"}},
+        })
+    };
+    let engine = json!({"llamaCpp2": "0.1.160", "system": "CPU : AVX2 = 1 |"});
+    let record = |id: &str, pages: &str, with_raw: bool, error: bool| {
+        let mut entry = json!({"kind": "document", "id": id, "pagesSha256": pages, "result": {"sentences": []}});
+        if with_raw {
+            entry["result"]["rawAnswer"] = json!({"id": 1});
+        }
+        if error {
+            entry["error"] = json!("TimedOut");
+        }
+        entry
+    };
+    let earlier = |engine: Value| {
+        let lines = [
+            header(engine, "B0"),
+            record("fake-one", "p1", true, false),
+            record("fake-two", "p-other", true, false),
+        ];
+        let path = std::env::temp_dir().join(format!(
+            "mycarlos-reuse-{}-{}.jsonl",
+            std::process::id(),
+            lines[0]["engine"]["system"].to_string().len()
+        ));
+        std::fs::write(
+            &path,
+            lines
+                .iter()
+                .map(|line| format!("{line}\n"))
+                .collect::<String>(),
+        )
+        .unwrap();
+        path
+    };
+
+    // The same header: the document with the same pages hash is reused (with where it came from),
+    // the one whose pages changed is not.
+    let path = earlier(engine.clone());
+    let found = prior_answers(&path, &header(engine.clone(), "E1"), false);
+    assert_eq!(found.len(), 1);
+    assert!(found.contains_key("fake-one"));
+    assert_eq!(found["fake-one"].1["variant"], "B0");
+    assert_eq!(found["fake-one"].1["threads"], 3);
+    // The helper executable is not in the default key, but is when asked for.
+    let mut other_helper = header(engine.clone(), "E1");
+    other_helper["runnerSha256"] = json!("r2");
+    assert_eq!(prior_answers(&path, &other_helper, false).len(), 1);
+    assert!(prior_answers(&path, &other_helper, true).is_empty());
+    // Another CPU feature set (or llama.cpp binding) is another engine: nothing is reused.
+    let other_cpu = json!({"llamaCpp2": "0.1.160", "system": "CPU : AVX512 = 1 |"});
+    assert!(prior_answers(&path, &header(other_cpu, "E1"), false).is_empty());
+    let other_binding = json!({"llamaCpp2": "0.1.161", "system": "CPU : AVX2 = 1 |"});
+    assert!(prior_answers(&path, &header(other_binding, "E1"), false).is_empty());
+    std::fs::remove_file(&path).unwrap();
+
+    // An earlier run that did not record its engine (an older file) is never reused.
+    let path = earlier(Value::Null);
+    assert!(prior_answers(&path, &header(engine, "E1"), false).is_empty());
+    std::fs::remove_file(&path).unwrap();
+}
+
 /// What an earlier run's record allows this run to reuse (`MYCARLOS_EVAL_REUSE`): for each document
 /// the earlier run answered without error and recorded the helper's raw answer for (`rawAnswer`),
 /// the answer and where it came from, when the earlier run's header says the same model file, chat
@@ -992,6 +1070,8 @@ fn prior_answers(
             &first["build"]["fingerprint"],
             &run["build"]["fingerprint"],
         ),
+        // A run that did not record its engine (an older run file) is not reusable.
+        ("engine", &first["engine"], &run["engine"]),
         ("language", &first["lang"], &run["lang"]),
     ];
     for (name, earlier, now) in checks {

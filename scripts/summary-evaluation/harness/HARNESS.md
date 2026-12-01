@@ -145,8 +145,10 @@ can reuse it:
 MYCARLOS_EVAL_REUSE=/path/to/B0.jsonl   # an earlier run with rawAnswer records
 MYCARLOS_EVAL_FRESH=1                   # optional: ignore the reuse and ask the model for every document
 ```
-A document is reused only when the earlier run's header has the same model SHA-256, chat format, build fingerprint and language
-**and** the document's `pagesSha256` is equal and its record has no error; anything else goes to the model (the reason is printed).
+A document is reused only when the earlier run's header has the same model SHA-256, chat format, build fingerprint, language **and engine**
+(`engine`: the llama-cpp-2 binding's version from `Cargo.lock` and llama.cpp's own system information, CPU features and backends:
+a different CPU feature set can change greedy tokens; a run file that did not record it is not reusable), **and** the document's
+`pagesSha256` is equal and its record has no error; anything else goes to the model (the reason is printed).
 A reused line has `reused: {variant, commit, threads, runnerSha256, file}` and `wallMs` is the time of the app's steps alone; its
 `stats` are the generation's own, from the answer's record. **`compare.py` knows this:** a reused document's seconds are the
 recorded prompt + answer time (so the speed rule cannot be passed by a quick reuse, and with no recorded stats there is no time and the

@@ -2220,6 +2220,31 @@ pub mod engine_testing {
         }))
     }
 
+    /// What the generation runs on, for telling measurements apart where the build fingerprint
+    /// (prompt, grammar, caps) says nothing: the llama.cpp binding's version as Cargo.lock pins it,
+    /// and llama.cpp's own system information (CPU features and backends) as this machine reports it.
+    /// A different CPU feature set can change greedy tokens, so a recorded answer is reused only when
+    /// this is equal (`tests/model_engine.rs`). Not part of the fingerprint: that would change it
+    /// for every machine and every old record.
+    #[cfg(any(target_os = "linux", windows))]
+    pub fn engine_info() -> serde_json::Value {
+        let version = include_str!("../Cargo.lock")
+            .split("[[package]]")
+            .find(|block| block.trim_start().starts_with("name = \"llama-cpp-2\""))
+            .and_then(|block| {
+                block
+                    .lines()
+                    .find_map(|line| line.strip_prefix("version = \"")?.strip_suffix('"'))
+            })
+            .map(str::to_owned);
+        // SAFETY: llama.cpp returns a NUL-terminated string it owns for the life of the process.
+        let system =
+            unsafe { std::ffi::CStr::from_ptr(llama_cpp_sys_2::llama_print_system_info()) }
+                .to_string_lossy()
+                .into_owned();
+        serde_json::json!({ "llamaCpp2": version, "system": system })
+    }
+
     impl ModelRunner {
         /// Starts the helper at `executable` on the model at `path`: on Linux copied into a
         /// sealed memfd as it is hashed, on Windows held open with writers denied (the file must
