@@ -542,10 +542,6 @@ export const MESSAGE_KEYS = [
   "security.encryption.body",
   "security.encryption.state",
   "security.encryption.title",
-  "security.erase.body",
-  "security.erase.show",
-  "security.erase.submit",
-  "security.erase.title",
   "security.lockNow",
   "security.oldBackups.deleteOlder",
   "security.oldBackups.done",
@@ -670,6 +666,7 @@ export const MESSAGE_KEYS = [
   "portal.defaultDeviceName",
   "portal.deviceCode",
   "portal.deviceName",
+  "portal.deviceNameHelp",
   "portal.deviceDetailsShow",
   "portal.deviceDetailsHide",
   "portal.earlierShow",
@@ -798,6 +795,7 @@ export const MESSAGE_KEYS = [
   "portal.approvalPickedUp",
   "portal.approvalReplyInvalid",
   "portal.approvalStillOpen",
+  "portal.approvalStaffOpen",
   "portal.approvalTimeLeft",
   "portal.approvalTimeOver",
   "portal.approvalTimeOverRestart",
@@ -1261,10 +1259,23 @@ export const MESSAGE_KEYS = [
   "interface.received.confirmTitleMany",
   "interface.received.confirmBody",
   "interface.received.import",
+  "backupReminder.label",
+  "backupReminder.never",
+  "backupReminder.old",
+  "backupReminder.many",
+  "backupReminder.partial",
+  "backupReminder.ios",
+  "backupReminder.android",
+  "backupReminder.computer",
+  "backupReminder.make",
+  "backupReminder.notNow",
+  "backupReminder.postponed",
   "interface.history.event.profileExported",
   "interface.history.event.profileHidden",
   "interface.history.event.profileRestored",
   "interface.history.event.profileImported",
+  "interface.history.event.folderHidden",
+  "interface.history.event.folderRestored",
   "handover.section.title",
   "handover.section.body",
   "handover.export.button",
@@ -2101,10 +2112,6 @@ const FLUENT_IDS_BY_KEY = {
   "security.encryption.body": "security-encryption-body",
   "security.encryption.state": "security-encryption-state",
   "security.encryption.title": "security-encryption-title",
-  "security.erase.body": "security-erase-body",
-  "security.erase.show": "security-erase-show",
-  "security.erase.submit": "security-erase-submit",
-  "security.erase.title": "security-erase-title",
   "security.lockNow": "security-lockNow",
   "security.oldBackups.deleteOlder": "security-oldBackups-deleteOlder",
   "security.oldBackups.done": "security-oldBackups-done",
@@ -2231,6 +2238,7 @@ const FLUENT_IDS_BY_KEY = {
   "portal.defaultDeviceName": "portal-defaultDeviceName",
   "portal.deviceCode": "portal-deviceCode",
   "portal.deviceName": "portal-deviceName",
+  "portal.deviceNameHelp": "portal-deviceNameHelp",
   "portal.deviceDetailsShow": "portal-deviceDetailsShow",
   "portal.deviceDetailsHide": "portal-deviceDetailsHide",
   "portal.earlierShow": "portal-earlierShow",
@@ -2388,6 +2396,7 @@ const FLUENT_IDS_BY_KEY = {
   "portal.approvalPickedUp": "portal-approvalPickedUp",
   "portal.approvalReplyInvalid": "portal-approvalReplyInvalid",
   "portal.approvalStillOpen": "portal-approvalStillOpen",
+  "portal.approvalStaffOpen": "portal-approvalStaffOpen",
   "portal.approvalTimeLeft": "portal-approvalTimeLeft",
   "portal.approvalTimeOver": "portal-approvalTimeOver",
   "portal.approvalTimeOverRestart": "portal-approvalTimeOverRestart",
@@ -2995,6 +3004,17 @@ const FLUENT_IDS_BY_KEY = {
   "interface.received.confirmTitleMany": "interface-received-confirmTitleMany",
   "interface.received.confirmBody": "interface-received-confirmBody",
   "interface.received.import": "interface-received-import",
+  "backupReminder.label": "backupReminder-label",
+  "backupReminder.never": "backupReminder-never",
+  "backupReminder.old": "backupReminder-old",
+  "backupReminder.many": "backupReminder-many",
+  "backupReminder.partial": "backupReminder-partial",
+  "backupReminder.ios": "backupReminder-ios",
+  "backupReminder.android": "backupReminder-android",
+  "backupReminder.computer": "backupReminder-computer",
+  "backupReminder.make": "backupReminder-make",
+  "backupReminder.notNow": "backupReminder-notNow",
+  "backupReminder.postponed": "backupReminder-postponed",
   "interface.history.event.profileExported":
     "interface-history-event-profileExported",
   "interface.history.event.profileHidden":
@@ -3003,6 +3023,10 @@ const FLUENT_IDS_BY_KEY = {
     "interface-history-event-profileRestored",
   "interface.history.event.profileImported":
     "interface-history-event-profileImported",
+  "interface.history.event.folderHidden":
+    "interface-history-event-folderHidden",
+  "interface.history.event.folderRestored":
+    "interface-history-event-folderRestored",
   "handover.section.title": "handover-section-title",
   "handover.section.body": "handover-section-body",
   "handover.export.button": "handover-export-button",
@@ -3801,10 +3825,6 @@ export interface MessageArgsByKey {
   "security.encryption.body": undefined;
   "security.encryption.state": undefined;
   "security.encryption.title": undefined;
-  "security.erase.body": undefined;
-  "security.erase.show": undefined;
-  "security.erase.submit": undefined;
-  "security.erase.title": undefined;
   "security.lockNow": undefined;
   "security.oldBackups.deleteOlder": undefined;
   "security.oldBackups.done": undefined;
@@ -3949,6 +3969,7 @@ export interface MessageArgsByKey {
   "portal.defaultDeviceName": { platform: FluentArgument };
   "portal.deviceCode": undefined;
   "portal.deviceName": undefined;
+  "portal.deviceNameHelp": undefined;
   "portal.deviceDetailsShow": undefined;
   "portal.deviceDetailsHide": undefined;
   "portal.earlierShow": { count: FluentArgument };
@@ -4080,6 +4101,7 @@ export interface MessageArgsByKey {
   "portal.approvalPickedUp": undefined;
   "portal.approvalReplyInvalid": undefined;
   "portal.approvalStillOpen": undefined;
+  "portal.approvalStaffOpen": { count: FluentArgument };
   "portal.approvalTimeLeft": { count: FluentArgument };
   "portal.approvalTimeOver": undefined;
   "portal.approvalTimeOverRestart": { button: FluentArgument };
@@ -4584,10 +4606,23 @@ export interface MessageArgsByKey {
   "interface.received.confirmTitleMany": { count: FluentArgument };
   "interface.received.confirmBody": undefined;
   "interface.received.import": undefined;
+  "backupReminder.label": undefined;
+  "backupReminder.never": undefined;
+  "backupReminder.old": { date: FluentArgument };
+  "backupReminder.many": { count: FluentArgument };
+  "backupReminder.partial": undefined;
+  "backupReminder.ios": undefined;
+  "backupReminder.android": undefined;
+  "backupReminder.computer": undefined;
+  "backupReminder.make": undefined;
+  "backupReminder.notNow": undefined;
+  "backupReminder.postponed": { days: FluentArgument };
   "interface.history.event.profileExported": undefined;
   "interface.history.event.profileHidden": undefined;
   "interface.history.event.profileRestored": undefined;
   "interface.history.event.profileImported": undefined;
+  "interface.history.event.folderHidden": undefined;
+  "interface.history.event.folderRestored": undefined;
   "handover.section.title": undefined;
   "handover.section.body": undefined;
   "handover.export.button": undefined;

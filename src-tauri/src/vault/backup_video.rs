@@ -535,6 +535,76 @@ mod tests {
         );
     }
 
+    /// A hidden folder's videos are kept by a smaller backup, as a hidden person's are: the folder
+    /// comes back with them when it is restored (#574; THREAT_MODEL PKG-07, VAULT_FORMAT). The
+    /// visible video is still left out, so the backup is smaller.
+    #[test]
+    fn a_hidden_folders_video_stays_in_the_backup_even_when_videos_are_left_out() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, _, visible_video) = vault_with_a_video(temp.path());
+        let person = store.snapshot().unwrap().profiles[0].id;
+        let folder = store.create_folder(person, None, "FAKE Clips", 5).unwrap();
+        let id = store
+            .recording_start(person, vec![folder], "FAKE folder clip.mp4", 6)
+            .unwrap();
+        let mut movie = [ftyp(), moov()].concat();
+        for n in 0..3_u64 {
+            movie.extend(fragment(n as u32 + 1, n * 30000, n * 48128, 900_000));
+        }
+        for part in movie.chunks(300_000) {
+            store.recording_append(id, part).unwrap();
+        }
+        let folder_video = store.recording_stop(id, 7).unwrap().unwrap();
+        // Both videos are found before the folder is hidden.
+        let plan = store.plan_backup(true).unwrap();
+        let mut found = plan.videos().to_vec();
+        found.sort();
+        let mut both = vec![visible_video, folder_video];
+        both.sort();
+        assert_eq!(found, both);
+        // Hidden between the plan and the save: the folder's video is not left out.
+        store.hide_folder(folder, 8).unwrap();
+        {
+            let guard = store.session();
+            let omitted = plan.omitted_in(&guard.as_ref().unwrap().manifest);
+            assert_eq!(omitted, vec![visible_video]);
+        }
+        // Hidden before the plan: it is not even listed.
+        let plan = store.plan_backup(true).unwrap();
+        assert_eq!(plan.videos(), [visible_video]);
+        let mut bytes = Vec::new();
+        store.backup_planned(&mut bytes, 9, &plan).unwrap();
+        let other = restored(bytes, temp.path()).unwrap();
+        // The folder comes back with its video, in the vault and in the restored copy.
+        store.restore_folder(folder).unwrap();
+        other.restore_folder(folder).unwrap();
+        assert_eq!(
+            read_all(&other, folder_video),
+            read_all(&store, folder_video)
+        );
+        assert!(
+            other
+                .snapshot()
+                .unwrap()
+                .records
+                .iter()
+                .find(|r| r.id == folder_video)
+                .unwrap()
+                .available
+        );
+        // The visible video was left out, as asked.
+        assert!(
+            !other
+                .snapshot()
+                .unwrap()
+                .records
+                .iter()
+                .find(|r| r.id == visible_video)
+                .unwrap()
+                .available
+        );
+    }
+
     #[test]
     fn a_video_the_patient_hid_stays_in_the_backup_with_its_reason() {
         let temp = tempfile::tempdir().unwrap();

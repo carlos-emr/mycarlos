@@ -199,6 +199,10 @@ export interface FakeVaultSetup {
   /** With the clinic approved: how many of its documents failed their
    * checks and are remembered as refused (#143); Try again forgets them. */
   refusedDeliveries?: number;
+  /** With the clinic approved: why its link cannot be removed (#160): documents from this clinic
+   * are saved in the vault, or document notices are on for it. Natively the vault refuses the
+   * removal with the code "invalid" in either case. Default: neither. */
+  linkKeeps?: "documents" | "notices";
   /** With a clinic linked ("linked" only; anything else is refused by
    * fakeVaultWith) but not approved: the current approval request's state,
    * and whether a new request may be started (natively: an expired or
@@ -255,6 +259,10 @@ export interface FakeVaultSetup {
   /** What runtime_info reports: "windows" (default), "macos", "linux",
    * "android" or "ios". A computer has the app's own zoom; a phone has not. */
   platform?: string;
+  /** What `runtime_info` says about the passphrase speed test (#579): true in a development or
+   * evaluation build, false in a release build. Left out: the answer is not given, and the
+   * browser's build flags decide, as they do for a browser run. */
+  speedTest?: boolean;
   /** Pages drawn as a FAKE letter (#292), one entry per page: a letterhead
    * drawn as shapes, then `lines` from `top` (a fraction of the page's
    * height) down. A line ending in a space runs on into the next one in the
@@ -364,6 +372,8 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         approvalReason?: string | null;
         approvalCanRestart?: boolean;
         refusedDeliveries?: number;
+        hasDocuments?: boolean;
+        noticesEnrolled?: boolean;
       };
       type Snapshot = {
         profiles: {
@@ -390,6 +400,12 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         portalLinkingEnabled?: boolean;
         portalLinks?: Link[];
         sharedProfileId?: string;
+        // Days only, as the native side keeps them (the patient's own calendar days).
+        backupReminder?: {
+          savedDay?: number;
+          partialDay?: number;
+          snoozedUntilDay?: number;
+        };
       };
       type Outcome = { resolve?: unknown; reject?: unknown; pending?: true };
       type HistoryEntry = {
@@ -689,6 +705,12 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
                         ...link(1, "https://fake-clinic.example.com", true),
                         ...(setup.refusedDeliveries
                           ? { refusedDeliveries: setup.refusedDeliveries }
+                          : {}),
+                        ...(setup.linkKeeps === "documents"
+                          ? { hasDocuments: true }
+                          : {}),
+                        ...(setup.linkKeeps === "notices"
+                          ? { noticesEnrolled: true }
                           : {}),
                       },
                 ]
@@ -1159,7 +1181,11 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         const snapshot = state.snapshot;
         switch (command) {
           case "runtime_info":
-            return { platform: setup.platform };
+            // `speedTest` is what a real app says (#579): true in a development or evaluation build,
+            // false in a release build. Left out, the build flags of the browser decide.
+            return typeof setup.speedTest === "boolean"
+              ? { platform: setup.platform, speedTest: setup.speedTest }
+              : { platform: setup.platform };
           // Preferences on a computer asks whether an AI model is installed (#72).
           case "ai_model_status":
             return { state: "notInstalled" };
@@ -1747,6 +1773,25 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               recovery: false,
             };
           }
+          // #160: removes a link that delivered nothing. As natively, a link whose clinic has
+          // documents saved here, or that has document notices on, is refused with "invalid"
+          // and nothing changes; a removal writes its history entry; a link that is not there is
+          // not an error (native `remove_portal_link` answers Ok and writes nothing).
+          case "vault_portal_remove_link": {
+            const links = snapshot.portalLinks ?? [];
+            const at = links.findIndex(
+              (candidate) => candidate.id === args.linkId,
+            );
+            if (at < 0) return;
+            // Not reachable from the screen while the card hides its Remove button for these two
+            // states (remove-clinic-link.spec.ts checks the hiding); kept so that the fake
+            // answers as native does if a spec calls the command another way.
+            if (links[at].hasDocuments || links[at].noticesEnrolled)
+              throw refuse("invalid", "native.error.19");
+            links.splice(at, 1);
+            wrote("portalLinkRemoved");
+            return;
+          }
           case "vault_forget_refused_deliveries": {
             const found = snapshot.portalLinks?.find(
               (candidate) => candidate.id === args.linkId,
@@ -1792,6 +1837,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           // --- Security: encrypted backup ---
           // The size the backup would have, with and without videos (#359):
           // the fake holds no video.
+          case "vault_backup_reminder_snooze":
+            refuseLocked();
+            return null;
           case "vault_backup_size": {
             refuseLocked();
             const bytes = snapshot.records.reduce(
@@ -1816,6 +1864,21 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             pick(request.pickId, "backup", true);
             refusePaused();
             state.backupsSaved += 1;
+            {
+              // Natively the reminder keeps the patient's day (the page sends it); a whole backup
+              // satisfies it and ends a snooze, one that left videos out is kept apart.
+              const [y, m, d] = String(request.localDate)
+                .split("-")
+                .map(Number);
+              const day = Date.UTC(y, m - 1, d) / 86_400_000;
+              const kept = (state.snapshot.backupReminder ??= {});
+              if (request.leaveVideosOut) kept.partialDay = day;
+              else {
+                kept.savedDay = day;
+                delete kept.partialDay;
+                delete kept.snoozedUntilDay;
+              }
+            }
             wrote("backupSaved", {
               place: "FAKE Backups/myCarlos backup.mycarlosbackup",
             });
@@ -2338,6 +2401,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       portal: setup.portal ?? null,
       clinicServiceDate: setup.clinicServiceDate ?? null,
       refusedDeliveries: setup.refusedDeliveries ?? 0,
+      linkKeeps: setup.linkKeeps ?? null,
       approval: setup.approval ?? null,
       backup: setup.backup ?? null,
       iphonePush: setup.iphonePush ?? null,
@@ -2351,6 +2415,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       photos: setup.photos ?? [],
       videos: setup.videos ?? [],
       platform: setup.platform ?? "windows",
+      speedTest: setup.speedTest ?? null,
       drawnPages: setup.drawnPages ?? null,
       boxesAbsent: setup.boxesAbsent ?? null,
       clinic: FAKE_CLINIC,

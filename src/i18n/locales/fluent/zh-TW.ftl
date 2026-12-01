@@ -1093,14 +1093,6 @@ security-encryption-state = 已啟用 — 一律加密
 
 security-encryption-title = 加密
 
-security-erase-body = 永久刪除所有加密文件、檔案和資料夾。此操作無法復原。
-
-security-erase-show = 顯示重設控制項
-
-security-erase-submit = 清除整個保險庫
-
-security-erase-title = 清除整個保險庫
-
 security-lockNow = 立即鎖定
 
 security-oldBackups-deleteOlder = 請刪除較舊的備份：名稱開頭為「myCarlos backup」的檔案，以及您重新命名過的備份，但請保留新備份及其副本。這些檔案可能存放在您選擇的位置，例如資料夾、USB 隨身碟，或手機上的檔案 App 或雲端硬碟。
@@ -1359,6 +1351,8 @@ portal-deviceCode = 裝置代碼
 
 portal-deviceName = 此裝置的名稱
 
+portal-deviceNameHelp = 診所會看到這個名稱。請使用類似「廚房電腦」的名稱，不要使用人名。
+
 portal-deviceLine = 裝置：{ $device }
 
 portal-deviceLineLinked = 裝置：{ $device }，連結於 { $date }
@@ -1456,6 +1450,8 @@ portal-approvalPickedUp = 診所的病歷系統已接收此請求。正在等待
 portal-approvalReplyInvalid = 無法驗證診所入口網站對此請求的回覆，因此未採用。請聯絡診所。
 
 portal-approvalStillOpen = 此核准請求在診所入口網站上仍未結束。請等它結束後再提出新的請求。
+
+portal-approvalStaffOpen = 此請求還會保持開放約 { $count } 小時。診所人員可在此之前核准此裝置，myCarlos 每次解鎖時都會再次檢查。
 
 portal-approvalTimeLeft = 此請求剩餘時間：約 { $count } 分鐘。
 
@@ -1571,6 +1567,10 @@ interface-history-event-profileHidden = 病患檔案已隱藏
 interface-history-event-profileRestored = 病患檔案已還原
 
 interface-history-event-profileImported = 已從交接檔案新增病患檔案
+
+interface-history-event-folderHidden = 資料夾已隱藏
+
+interface-history-event-folderRestored = 資料夾已還原
 
 interface-history-event-readingAidFiled = 已儲存閱讀輔助
 
@@ -2400,6 +2400,27 @@ restore-leftOut = 此備份是在不含影片的情況下製作的。還原它�
 security-backup-sizeCalculating = 正在計算備份大小…
 interface-hidden-videoLeftOut = 備份中未包含的影片
 
+backupReminder-label = 備份提醒
+
+backupReminder-never = 您尚未為這個保險庫製作過 myCarlos 備份。
+
+backupReminder-old = 您上一次 myCarlos 備份是在 { $date }。
+
+backupReminder-many = 自上次 myCarlos 備份以來，已新增 { $count } 份文件。
+
+backupReminder-partial = 您上一次 myCarlos 備份未包含影片，所以並不完整。
+
+backupReminder-ios = 在 iPhone 或 iPad 上，您的保險庫不屬於 iCloud 或裝置本身的備份。若遺失或更換這部裝置而沒有 myCarlos 備份，您將失去保險庫。
+
+backupReminder-android = 在 Android 手機或平板上，您的保險庫不屬於裝置本身的備份。若遺失或更換這部裝置而沒有 myCarlos 備份，您將失去保險庫。
+
+backupReminder-computer = 您的保險庫只保存在這部電腦上。若這部電腦遺失、被更換或被重設，而沒有 myCarlos 備份，且您自己的電腦備份不包含 myCarlos 的資料夾，您將失去保險庫。
+
+backupReminder-make = 製作加密備份
+
+backupReminder-notNow = 暫不
+
+backupReminder-postponed = 我們將在 { $days } 天後再次提醒您。
 handover-section-title = 移交某人的記錄
 
 handover-section-body = 將某人的文件複製到一個檔案中供另一台裝置使用，例如把孩子自己的記錄交給孩子。該檔案有自己的金鑰，不會改變您的保險庫。您也可以從別人交給您的檔案中新增一個人。
@@ -2633,7 +2654,7 @@ portal-arrivedForHidden = 來自 { $clinic } 的 { $count } 份文件已送達�
 
 hiddenPeople-damagedToo = 這還會隱藏已隱藏的人的 { $count } 份受損文件。為了不顯示誰被隱藏，這裡不列出它們。
 
-interface-history-aboutHiddenPeople = 有 { $count } 筆與已隱藏的人有關的記錄未顯示。它們已保留，還原這些人後會再次顯示。
+interface-history-aboutHiddenPeople = 有 { $count } 筆與已隱藏的人或資料夾有關的記錄未顯示。它們已保留，還原後會再次顯示。
 
 interface-history-how-personHidden = 該人被隱藏期間歸檔到「與我分享」
 

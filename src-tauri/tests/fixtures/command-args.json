@@ -321,6 +321,15 @@
       },
       "raw": false
     },
+    "vault_backup_reminder_snooze": {
+      "arguments": {
+        "localDate": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "raw": false
+    },
     "vault_backup_size": {
       "arguments": {},
       "raw": false
@@ -454,6 +463,15 @@
         "linkId": {
           "optional": false,
           "struct": null
+        }
+      },
+      "raw": false
+    },
+    "vault_hide_folder": {
+      "arguments": {
+        "request": {
+          "optional": false,
+          "struct": "FolderIdRequest"
         }
       },
       "raw": false
@@ -861,6 +879,15 @@
         "request": {
           "optional": false,
           "struct": "RestoreRequest"
+        }
+      },
+      "raw": false
+    },
+    "vault_restore_folder": {
+      "arguments": {
+        "request": {
+          "optional": false,
+          "struct": "FolderIdRequest"
         }
       },
       "raw": false
@@ -1276,6 +1303,10 @@
           "optional": true,
           "struct": null
         },
+        "localDate": {
+          "optional": true,
+          "struct": null
+        },
         "pickId": {
           "optional": false,
           "struct": null
@@ -1392,6 +1423,17 @@
       },
       "open": false
     },
+    "FolderIdRequest": {
+      "ambiguous": false,
+      "denyUnknown": true,
+      "fields": {
+        "folderId": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "open": false
+    },
     "FolderRequest": {
       "ambiguous": false,
       "denyUnknown": true,
@@ -1417,6 +1459,10 @@
       "fields": {
         "confirmed": {
           "optional": false,
+          "struct": null
+        },
+        "hiddenFolderDocuments": {
+          "optional": true,
           "struct": null
         },
         "hiddenPeopleDocuments": {
@@ -1936,6 +1982,10 @@
       "ambiguous": false,
       "denyUnknown": true,
       "fields": {
+        "localDate": {
+          "optional": true,
+          "struct": null
+        },
         "passphrase": {
           "optional": true,
           "struct": null

@@ -1233,14 +1233,6 @@ security-encryption-state = Activado — siempre
 
 security-encryption-title = Cifrado
 
-security-erase-body = Elimina de forma permanente todos los documentos, perfiles y carpetas cifrados. No se puede deshacer.
-
-security-erase-show = Mostrar los controles de borrado
-
-security-erase-submit = Borrar toda la bóveda
-
-security-erase-title = Borrar toda la bóveda
-
 security-lockNow = Bloquear ahora
 
 security-oldBackups-deleteOlder = Elimine las copias de seguridad anteriores: los archivos cuyo nombre empieza por “myCarlos backup” y las que haya cambiado de nombre, salvo la nueva y sus copias. Están donde las guardó: una carpeta, una memoria USB o, en un teléfono, la aplicación Archivos o un almacenamiento en la nube.
@@ -1519,6 +1511,8 @@ portal-deviceCode = Código del dispositivo
 
 portal-deviceName = Nombre de este dispositivo
 
+portal-deviceNameHelp = La clínica ve este nombre. Use algo como “Portátil de la cocina”, no el nombre de una persona.
+
 portal-deviceLine = Dispositivo: { $device }
 
 portal-deviceLineLinked = Dispositivo: { $device }, vinculado el { $date }
@@ -1620,6 +1614,13 @@ portal-approvalPickedUp = El sistema de expedientes de su clínica recibió esta
 portal-approvalReplyInvalid = No se pudo verificar la respuesta del portal de la clínica sobre esta solicitud, así que no se usó. Comuníquese con su clínica.
 
 portal-approvalStillOpen = Esta solicitud de aprobación sigue abierta en el portal de la clínica. Espere a que termine antes de iniciar otra.
+
+portal-approvalStaffOpen =
+    { $count ->
+    [one] Esta solicitud sigue abierta unas { $count } hora más. El personal de la clínica puede aprobar este dispositivo hasta entonces, y myCarlos lo comprueba de nuevo cada vez que usted desbloquea.
+    [many] Esta solicitud sigue abierta unas { $count } de horas más. El personal de la clínica puede aprobar este dispositivo hasta entonces, y myCarlos lo comprueba de nuevo cada vez que usted desbloquea.
+    *[other] Esta solicitud sigue abierta unas { $count } horas más. El personal de la clínica puede aprobar este dispositivo hasta entonces, y myCarlos lo comprueba de nuevo cada vez que usted desbloquea.
+    }
 
 portal-approvalTimeLeft =
     { $count ->
@@ -1740,6 +1741,10 @@ interface-history-event-profileHidden = Perfil de paciente oculto
 interface-history-event-profileRestored = Perfil de paciente restaurado
 
 interface-history-event-profileImported = Perfil de paciente añadido desde un archivo de traspaso
+
+interface-history-event-folderHidden = Carpeta oculta
+
+interface-history-event-folderRestored = Carpeta restaurada
 
 interface-history-event-readingAidFiled = Ayuda de lectura guardada
 
@@ -2653,6 +2658,30 @@ restore-leftOut = Esta copia de seguridad se hizo sin videos. Al restaurarla se 
 security-backup-sizeCalculating = Calculando el tamaño de la copia de seguridad…
 interface-hidden-videoLeftOut = Video que se dejó fuera de la copia de seguridad
 
+backupReminder-label = Recordatorio de copia de seguridad
+
+backupReminder-never = Todavía no ha hecho una copia de seguridad de myCarlos de esta bóveda.
+
+backupReminder-old = Su última copia de seguridad de myCarlos fue el { $date }.
+
+backupReminder-many = { $count ->
+        [one] Se ha añadido { $count } documento desde su última copia de seguridad de myCarlos.
+       *[other] Se han añadido { $count } documentos desde su última copia de seguridad de myCarlos.
+    }
+
+backupReminder-partial = Su última copia de seguridad de myCarlos dejó fuera sus vídeos, así que no contiene todo.
+
+backupReminder-ios = En un iPhone o iPad, su bóveda no forma parte de iCloud ni de las copias de seguridad del propio dispositivo. Si pierde o cambia este dispositivo sin una copia de seguridad de myCarlos, pierde su bóveda.
+
+backupReminder-android = En un teléfono o tableta Android, su bóveda no forma parte de las copias de seguridad del propio dispositivo. Si pierde o cambia este dispositivo sin una copia de seguridad de myCarlos, pierde su bóveda.
+
+backupReminder-computer = Su bóveda se guarda solo en este ordenador. Si este ordenador se pierde, se cambia o se restablece sin una copia de seguridad de myCarlos, y las copias de seguridad de su propio ordenador no incluyen la carpeta de myCarlos, pierde su bóveda.
+
+backupReminder-make = Hacer una copia de seguridad cifrada
+
+backupReminder-notNow = Ahora no
+
+backupReminder-postponed = Se lo recordaremos de nuevo dentro de { $days } días.
 handover-section-title = Entregar los registros de una persona
 
 handover-section-body = Copie los documentos de una persona en un archivo para otro dispositivo, por ejemplo para dar a un niño sus propios registros. El archivo tiene su propia clave y no cambia su bóveda. También puede añadir una persona desde un archivo que alguien le haya dado.
@@ -2932,8 +2961,8 @@ hiddenPeople-damagedToo =
 
 interface-history-aboutHiddenPeople =
     { $count ->
-        [one] No se muestra { $count } entrada sobre una persona oculta. Se conserva y se muestra de nuevo cuando se restaura a la persona.
-       *[other] No se muestran { $count } entradas sobre personas ocultas. Se conservan y se muestran de nuevo cuando se restaura a las personas.
+        [one] No se muestra { $count } entrada sobre algo oculto (una persona o una carpeta). Se conserva y se muestra de nuevo cuando se restaura.
+       *[other] No se muestran { $count } entradas sobre personas o carpetas ocultas. Se conservan y se muestran de nuevo cuando se restauran.
     }
 
 interface-history-how-personHidden = Archivado en Compartido conmigo mientras la persona estaba oculta

@@ -1205,14 +1205,6 @@ security-encryption-state = On — always
 
 security-encryption-title = Encryption
 
-security-erase-body = Permanently deletes every encrypted document, profile, and folder. This cannot be undone.
-
-security-erase-show = Show reset controls
-
-security-erase-submit = Erase entire vault
-
-security-erase-title = Erase entire vault
-
 security-lockNow = Lock now
 
 security-oldBackups-deleteOlder = Delete the older backups: files whose names start with “myCarlos backup”, and any you renamed, other than the new one and its copies. They are wherever you saved them: a folder, a USB stick, or on a phone the Files app or a cloud drive.
@@ -1487,6 +1479,8 @@ portal-deviceCode = Device code
 
 portal-deviceName = Name for this device
 
+portal-deviceNameHelp = The clinic sees this name. Use something like “Kitchen laptop”, not a person’s name.
+
 portal-deviceLine = Device: { $device }
 
 portal-deviceLineLinked = Device: { $device }, linked { $date }
@@ -1588,6 +1582,12 @@ portal-approvalPickedUp = Your clinic's records system has picked up this reques
 portal-approvalReplyInvalid = The clinic portal's answer about this request could not be verified, so it was not used. Contact your clinic.
 
 portal-approvalStillOpen = This approval request is still open on the clinic portal. Wait until it ends before starting a new one.
+
+portal-approvalStaffOpen =
+    { $count ->
+    [one] This request stays open for about { $count } more hour. Clinic staff can approve this device until then, and myCarlos checks again each time you unlock.
+    *[other] This request stays open for about { $count } more hours. Clinic staff can approve this device until then, and myCarlos checks again each time you unlock.
+    }
 
 portal-approvalTimeLeft =
     { $count ->
@@ -1707,6 +1707,10 @@ interface-history-event-profileHidden = Patient profile hidden
 interface-history-event-profileRestored = Patient profile restored
 
 interface-history-event-profileImported = Patient profile added from a handover file
+
+interface-history-event-folderHidden = Folder hidden
+
+interface-history-event-folderRestored = Folder restored
 
 interface-history-event-readingAidFiled = Reading aid saved
 
@@ -2618,6 +2622,30 @@ restore-leftOut = This backup was made without videos. Restoring it brings back 
 security-backup-sizeCalculating = Working out how big the backup will be…
 interface-hidden-videoLeftOut = Video left out of the backup
 
+backupReminder-label = Backup reminder
+
+backupReminder-never = You have not made a myCarlos backup of this vault yet.
+
+backupReminder-old = Your last myCarlos backup was on { $date }.
+
+backupReminder-many = { $count ->
+        [one] { $count } document has been added since your last myCarlos backup.
+       *[other] { $count } documents have been added since your last myCarlos backup.
+    }
+
+backupReminder-partial = Your last myCarlos backup left your videos out, so it does not hold everything.
+
+backupReminder-ios = On an iPhone or iPad, your vault is not part of iCloud or the device’s own backups. If you lose or replace this device without a myCarlos backup, you lose your vault.
+
+backupReminder-android = On an Android phone or tablet, your vault is not part of the device’s own backups. If you lose or replace this device without a myCarlos backup, you lose your vault.
+
+backupReminder-computer = Your vault is kept only on this computer. If this computer is lost, replaced or reset without a myCarlos backup, and your own computer backups do not include myCarlos’s folder, you lose your vault.
+
+backupReminder-make = Make an encrypted backup
+
+backupReminder-notNow = Not now
+
+backupReminder-postponed = We will remind you again in { $days } days.
 handover-section-title = Hand a person's records over
 
 handover-section-body = Copy one person's documents into a file for another device, for example to give a child their own records. The file has its own key and does not change your vault. You can also add a person from a file someone gave you.
@@ -2897,8 +2925,8 @@ hiddenPeople-damagedToo =
 
 interface-history-aboutHiddenPeople =
     { $count ->
-        [one] { $count } entry about a hidden person is not shown. It is kept, and shown again when the person is restored.
-       *[other] { $count } entries about hidden people are not shown. They are kept, and shown again when the people are restored.
+        [one] { $count } entry about something hidden (a person or a folder) is not shown. It is kept, and shown again when it is restored.
+       *[other] { $count } entries about hidden people or folders are not shown. They are kept, and shown again when they are restored.
     }
 
 interface-history-how-personHidden = Filed in Shared with me while the person was hidden
