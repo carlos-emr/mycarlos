@@ -749,7 +749,15 @@ lockWarning-title =
     *[other] myCarlos zablokuje się za { $count } sekundy, aby chronić prywatność dokumentów.
     }
 
-native-backup-noteEmptied = Plik w wybranym miejscu zapisu może być pusty lub niekompletny; jeśli zapis miał zastąpić starszą kopię zapasową, została ona opróżniona. Proszę usunąć ten plik, a zachować pozostałe kopie zapasowe.
+native-addVault-confirm = Utwórz nowy sejf
+
+native-addVault-decline = Nie twórz
+
+native-addVault-message = Poproszono myCarlos o utworzenie nowego, pustego sejfu na tym urządzeniu. Żaden istniejący sejf nie jest otwierany ani zmieniany; otwarty sejf zostanie najpierw zablokowany. Jeśli nie prosisz o to, wybierz „Nie twórz”.
+
+native-addVault-title = Utworzyć nowy sejf na tym urządzeniu?
+
+native-backup-noteEmptied = Plik w wybranym miejscu zapisu może być pustylub niekompletny; jeśli zapis miał zastąpić starszą kopię zapasową, została ona opróżniona. Proszę usunąć ten plik, a zachować pozostałe kopie zapasowe.
 
 native-backup-noteUntouched = W wybranym miejscu zapisu może pozostać pusty plik (0 bajtów): można go usunąć. Proszę zachować każdą niepustą kopię zapasową.
 
@@ -938,6 +946,8 @@ notice-eraseCancelled = Nic się nie zmieniło: sejf nie został odłożony na b
 notice-iosKeepOpen = Proszę nie zamykać myCarlos: przełączenie aplikacji wstrzymuje to przesyłanie.
 
 notice-locked = Sejf zablokowany.
+
+notice-signedOut = Wylogowano.
 
 notice-lockedHidden = Zablokowano, ponieważ myCarlos został zminimalizowany lub przeniesiony do tła.
 
@@ -1263,6 +1273,8 @@ security-encryption-title = Szyfrowanie
 
 security-lockNow = Zablokuj teraz
 
+security-signOut = Wyloguj się
+
 security-oldBackups-deleteOlder = Proszę usunąć starsze kopie zapasowe: pliki, których nazwy zaczynają się od „myCarlos backup”, oraz te, których nazwy zostały zmienione, z wyjątkiem nowej kopii i jej kopii. Znajdują się tam, gdzie zostały zapisane: w folderze, na pendrivie, a na telefonie w aplikacji Pliki lub na dysku w chmurze.
 
 security-oldBackups-done = Starsze kopie zapasowe są załatwione
@@ -1414,6 +1426,40 @@ unlock-noKey-heading = Nie masz klucza odzyskiwania?
 unlock-submit = Odblokuj
 
 unlock-title = Odblokuj sejf
+
+unlock-vaultName = Nazwa sejfu
+
+unlock-vaultName-hint = Nazwa, którą nadano Twojemu sejfowi. Pierwszy sejf na tym urządzeniu nazywa się Main. Nazwa nie jest hasłem. myCarlos nie przechowuje listy sejfów, więc nie może pokazać ich nazw.
+
+newVault-title = Utwórz nowy sejf
+
+newVault-intro = Nowy sejf na tym urządzeniu ma własne hasło główne, klucz odzyskiwania i własne osoby. Ten sejf zostanie najpierw zablokowany.
+
+newVault-others = Twoje inne sejfy nie są zmieniane: każdy zachowuje własne hasło główne i klucz odzyskiwania.
+
+newVault-name-label = Nazwa tego sejfu
+
+newVault-name-hint = Wpisujesz tę nazwę na ekranie odblokowania, aby otworzyć ten sejf. To nie jest hasło: każdy, kto ma to urządzenie i kopię jego plików, mógłby próbować zgadywać, więc nie zastępuje ona hasła głównego.
+
+newVault-name-invalid = Wybierz nazwę o długości od 1 do 64 znaków.
+
+newVault-lockNote = Wybranie opcji Utwórz sejf blokuje ten sejf, a potem otwiera nowy.
+
+newVault-introLocked = Nowy sejf na tym urządzeniu ma własne hasło główne, klucz odzyskiwania i własne osoby.
+
+newVault-confirmNote = Wybranie opcji Utwórz sejf najpierw prosi to urządzenie o potwierdzenie w osobnym oknie, którego ta aplikacja nie może kliknąć. Nic nie zostanie utworzone, jeśli tam się nie zgodzisz.
+
+newVault-submit = Utwórz sejf
+
+newVault-cancel = Anuluj
+
+security-newVault-title = Inny sejf na tym urządzeniu
+
+security-newVault-body = Utwórz osobny sejf z własną nazwą, hasłem głównym i osobami. Ten sejf zostanie najpierw zablokowany.
+
+security-newVault-button = Utwórz nowy sejf…
+
+notice-newVaultReady = Nowy sejf jest gotowy. Zablokuj go po skończeniu, a potem odblokuj ponownie jego nazwą i hasłem głównym.
 
 unlock-waiting =
     { $count ->

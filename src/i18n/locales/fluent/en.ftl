@@ -707,6 +707,14 @@ lockWarning-title =
     *[other] myCarlos will lock in { $count } seconds to keep your records private.
     }
 
+native-addVault-confirm = Set up a new vault
+
+native-addVault-decline = Do not set up
+
+native-addVault-message = myCarlos was asked to set up a new, empty vault on this device. No existing vault is opened or changed; a vault that is open is locked first. If you did not ask for this, choose "Do not set up".
+
+native-addVault-title = Set up a new vault on this device?
+
 native-backup-noteEmptied = The file where you chose to save may be empty or incomplete; if you chose to save over an older backup, it was emptied. Delete that one, not your other backups.
 
 native-backup-noteUntouched = An empty file (0 bytes) may be left where you chose to save: you can delete it. Keep any backup that is not empty.
@@ -894,6 +902,8 @@ notice-eraseCancelled = Nothing changed: the vault was not set aside.
 notice-iosKeepOpen = Keep myCarlos open: switching apps pauses this transfer.
 
 notice-locked = Vault locked.
+
+notice-signedOut = Signed out.
 
 notice-lockedHidden = Locked because myCarlos was minimized or sent to the background.
 
@@ -1207,6 +1217,8 @@ security-encryption-title = Encryption
 
 security-lockNow = Lock now
 
+security-signOut = Sign out
+
 security-oldBackups-deleteOlder = Delete the older backups: files whose names start with “myCarlos backup”, and any you renamed, other than the new one and its copies. They are wherever you saved them: a folder, a USB stick, or on a phone the Files app or a cloud drive.
 
 security-oldBackups-done = Done with older backups
@@ -1352,6 +1364,40 @@ unlock-noKey-heading = No recovery key?
 unlock-submit = Unlock
 
 unlock-title = Unlock your vault
+
+unlock-vaultName = Vault name
+
+unlock-vaultName-hint = The name you gave your vault. The first vault on this device is called Main. A name is not a password. myCarlos keeps no list of vaults, so it cannot show you their names.
+
+newVault-title = Set up a new vault
+
+newVault-intro = A new vault on this device has its own passphrase, recovery key and people. This vault is locked first.
+
+newVault-others = Your other vaults are not touched: each keeps its own passphrase and recovery key.
+
+newVault-name-label = Name for this vault
+
+newVault-name-hint = You type this name on the unlock screen to open this vault. It is not a password: anyone who holds this device and a copy of its files could try guesses at it, so it does not replace the passphrase.
+
+newVault-name-invalid = Choose a name of 1 to 64 characters.
+
+newVault-lockNote = Choosing Set up vault locks this vault, then opens the new one.
+
+newVault-introLocked = A new vault on this device has its own passphrase, recovery key and people.
+
+newVault-confirmNote = Choosing Set up vault first asks this device to confirm, in a window of its own that this app cannot click. Nothing is created unless you agree there.
+
+newVault-submit = Set up vault
+
+newVault-cancel = Cancel
+
+security-newVault-title = Another vault on this device
+
+security-newVault-body = Set up a separate vault with its own name, passphrase and people. This vault is locked first.
+
+security-newVault-button = Set up a new vault…
+
+notice-newVaultReady = The new vault is ready. Lock it when you are done, and unlock it again with its name and passphrase.
 
 unlock-waiting =
     { $count ->

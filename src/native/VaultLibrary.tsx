@@ -158,6 +158,7 @@ export function VaultLibrary({
   refresh,
   onLock,
   onRequestLock,
+  onSignOut,
   autoLockMinutes,
   onAutoLockMinutes,
   openingRecoverySetup = null,
@@ -178,6 +179,7 @@ export function VaultLibrary({
   sharedNew = 0,
   onSharedSeen,
   onSecurityEntry,
+  onSetUpNewVault,
 }: {
   bridge: VaultBridge;
   snapshot: VaultSnapshot;
@@ -202,6 +204,7 @@ export function VaultLibrary({
   refresh: (known?: VaultSnapshot) => Promise<VaultSnapshot>;
   onLock: () => Promise<void>;
   onRequestLock?: () => void;
+  onSignOut?: () => void;
   autoLockMinutes: number;
   onAutoLockMinutes: (value: unknown) => void;
   /** What the library opens on, when it opens on the recovery key setup: a
@@ -250,6 +253,8 @@ export function VaultLibrary({
   onSharedSeen?: () => void;
   /** Security opened (Connected clinics lives there): a chance to show arrivals. */
   onSecurityEntry?: () => Promise<void>;
+  /** Several vaults (#357): opens the screen that sets up another vault, from Security. */
+  onSetUpNewVault?: () => void;
 }) {
   const { t } = useI18n();
   const [profileId, setProfileId] = useState(
@@ -2198,6 +2203,11 @@ export function VaultLibrary({
                 {translateNow("security.lockNow")}
               </button>
             </span>
+            {onSignOut && (
+              <button className="button" type="button" onClick={onSignOut}>
+                {translateNow("security.signOut")}
+              </button>
+            )}
           </header>
 
           {/* On narrow windows, where the sidebar is hidden: a row of
@@ -3156,6 +3166,7 @@ export function VaultLibrary({
                 autoLockMinutes={autoLockMinutes}
                 onAutoLockMinutes={onAutoLockMinutes}
                 onLock={lockAndConceal}
+                onSignOut={onSignOut}
                 onChangePassphrase={changePassphrase}
                 onCreateProfile={createProfile}
                 dialogHost={profileDialogHost}
@@ -3184,6 +3195,7 @@ export function VaultLibrary({
                 onHandOver={() => setHandover("export")}
                 focusHandover={handoverFocus}
                 onAddFromFile={() => setHandover("import")}
+                onSetUpNewVault={onSetUpNewVault}
                 hiddenPeople={snapshot.hiddenProfiles}
                 onHidePerson={bridge.hideProfile ? hidePerson : undefined}
                 onRestorePerson={

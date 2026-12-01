@@ -314,6 +314,10 @@ export const MESSAGE_KEYS = [
   "lockWarning.keepOpen",
   "lockWarning.left",
   "lockWarning.title",
+  "native.addVault.confirm",
+  "native.addVault.decline",
+  "native.addVault.message",
+  "native.addVault.title",
   "native.backup.noteEmptied",
   "native.backup.noteUntouched",
   "native.cancel",
@@ -404,6 +408,7 @@ export const MESSAGE_KEYS = [
   "notice.recovered",
   "notice.recoveredReadOnly",
   "notice.restored",
+  "notice.signedOut",
   "notice.transferUnfinished",
   "notice.unlocked",
   "notice.unlockedRecovery",
@@ -577,6 +582,7 @@ export const MESSAGE_KEYS = [
   "security.recoveryKey.setUp",
   "security.recoveryKey.setUpOn",
   "security.recoveryKey.title",
+  "security.signOut",
   "security.speed.body",
   "security.speed.measuring",
   "security.speed.run",
@@ -610,6 +616,23 @@ export const MESSAGE_KEYS = [
   "unlock.noKey.heading",
   "unlock.submit",
   "unlock.title",
+  "unlock.vaultName",
+  "unlock.vaultName.hint",
+  "newVault.title",
+  "newVault.intro",
+  "newVault.others",
+  "newVault.name.label",
+  "newVault.name.hint",
+  "newVault.name.invalid",
+  "newVault.lockNote",
+  "newVault.introLocked",
+  "newVault.confirmNote",
+  "newVault.submit",
+  "newVault.cancel",
+  "security.newVault.title",
+  "security.newVault.body",
+  "security.newVault.button",
+  "notice.newVaultReady",
   "unlock.waiting",
   "unlock.waiting.one",
   "language.error.formatting",
@@ -1883,6 +1906,10 @@ const FLUENT_IDS_BY_KEY = {
   "lockWarning.keepOpen": "lockWarning-keepOpen",
   "lockWarning.left": "lockWarning-left",
   "lockWarning.title": "lockWarning-title",
+  "native.addVault.confirm": "native-addVault-confirm",
+  "native.addVault.decline": "native-addVault-decline",
+  "native.addVault.message": "native-addVault-message",
+  "native.addVault.title": "native-addVault-title",
   "native.backup.noteEmptied": "native-backup-noteEmptied",
   "native.backup.noteUntouched": "native-backup-noteUntouched",
   "native.cancel": "native-cancel",
@@ -1973,6 +2000,7 @@ const FLUENT_IDS_BY_KEY = {
   "notice.recovered": "notice-recovered",
   "notice.recoveredReadOnly": "notice-recoveredReadOnly",
   "notice.restored": "notice-restored",
+  "notice.signedOut": "notice-signedOut",
   "notice.transferUnfinished": "notice-transferUnfinished",
   "notice.unlocked": "notice-unlocked",
   "notice.unlockedRecovery": "notice-unlockedRecovery",
@@ -2148,6 +2176,7 @@ const FLUENT_IDS_BY_KEY = {
   "security.recoveryKey.setUp": "security-recoveryKey-setUp",
   "security.recoveryKey.setUpOn": "security-recoveryKey-setUpOn",
   "security.recoveryKey.title": "security-recoveryKey-title",
+  "security.signOut": "security-signOut",
   "security.speed.body": "security-speed-body",
   "security.speed.measuring": "security-speed-measuring",
   "security.speed.run": "security-speed-run",
@@ -2181,6 +2210,23 @@ const FLUENT_IDS_BY_KEY = {
   "unlock.noKey.heading": "unlock-noKey-heading",
   "unlock.submit": "unlock-submit",
   "unlock.title": "unlock-title",
+  "unlock.vaultName": "unlock-vaultName",
+  "unlock.vaultName.hint": "unlock-vaultName-hint",
+  "newVault.title": "newVault-title",
+  "newVault.intro": "newVault-intro",
+  "newVault.others": "newVault-others",
+  "newVault.name.label": "newVault-name-label",
+  "newVault.name.hint": "newVault-name-hint",
+  "newVault.name.invalid": "newVault-name-invalid",
+  "newVault.lockNote": "newVault-lockNote",
+  "newVault.introLocked": "newVault-introLocked",
+  "newVault.confirmNote": "newVault-confirmNote",
+  "newVault.submit": "newVault-submit",
+  "newVault.cancel": "newVault-cancel",
+  "security.newVault.title": "security-newVault-title",
+  "security.newVault.body": "security-newVault-body",
+  "security.newVault.button": "security-newVault-button",
+  "notice.newVaultReady": "notice-newVaultReady",
   "unlock.waiting": "unlock-waiting",
   "unlock.waiting.one": "unlock-waiting-one",
   "language.error.formatting": "language-error-formatting",
@@ -3587,6 +3633,10 @@ export interface MessageArgsByKey {
   "lockWarning.keepOpen": undefined;
   "lockWarning.left": { count: FluentArgument };
   "lockWarning.title": { count: FluentArgument };
+  "native.addVault.confirm": undefined;
+  "native.addVault.decline": undefined;
+  "native.addVault.message": undefined;
+  "native.addVault.title": undefined;
   "native.backup.noteEmptied": undefined;
   "native.backup.noteUntouched": undefined;
   "native.cancel": undefined;
@@ -3684,6 +3734,7 @@ export interface MessageArgsByKey {
   "notice.recovered": undefined;
   "notice.recoveredReadOnly": undefined;
   "notice.restored": undefined;
+  "notice.signedOut": undefined;
   "notice.transferUnfinished": undefined;
   "notice.unlocked": undefined;
   "notice.unlockedRecovery": undefined;
@@ -3870,6 +3921,7 @@ export interface MessageArgsByKey {
   "security.recoveryKey.setUp": undefined;
   "security.recoveryKey.setUpOn": { date: FluentArgument };
   "security.recoveryKey.title": undefined;
+  "security.signOut": undefined;
   "security.speed.body": undefined;
   "security.speed.measuring": undefined;
   "security.speed.run": undefined;
@@ -3907,6 +3959,23 @@ export interface MessageArgsByKey {
   "unlock.noKey.heading": undefined;
   "unlock.submit": undefined;
   "unlock.title": undefined;
+  "unlock.vaultName": undefined;
+  "unlock.vaultName.hint": undefined;
+  "newVault.title": undefined;
+  "newVault.intro": undefined;
+  "newVault.others": undefined;
+  "newVault.name.label": undefined;
+  "newVault.name.hint": undefined;
+  "newVault.name.invalid": undefined;
+  "newVault.lockNote": undefined;
+  "newVault.introLocked": undefined;
+  "newVault.confirmNote": undefined;
+  "newVault.submit": undefined;
+  "newVault.cancel": undefined;
+  "security.newVault.title": undefined;
+  "security.newVault.body": undefined;
+  "security.newVault.button": undefined;
+  "notice.newVaultReady": undefined;
   "unlock.waiting": { count: FluentArgument; folder: FluentArgument };
   "unlock.waiting.one": { folder: FluentArgument };
   "language.error.formatting": undefined;
