@@ -37,6 +37,10 @@ use zxcvbn::{zxcvbn, Score};
 
 mod ai_results;
 mod carried;
+// The storage is in every build (the manifest field is part of the format); what reads and writes
+// it is compiled for tests and the `cloud-ai` feature only, so the rest is unused otherwise.
+#[allow(dead_code)]
+mod cloud_keys;
 mod delivery;
 // Notice keys (#230): enrolled and wiped by the commands and the tray (tray_notices.rs).
 mod notice_keys;
@@ -95,6 +99,11 @@ mod picked_video;
 
 use ai_results::StoredAiResult;
 pub use ai_results::{check_answer as check_ai_answer, AiResultInfo, AiResultInput, AiTool};
+use cloud_keys::StoredCloudKey;
+// The API the commands of a later change use; unused until then.
+#[cfg(any(feature = "cloud-ai", test))]
+#[allow(unused_imports)]
+pub use cloud_keys::{CloudKeyError, CloudKeyInfo};
 
 /// Manifest format 2 (#71) adds hidden documents and pads the manifest to a
 /// size class; format 3 adds the history; format 4 adds profile identity details;
@@ -119,8 +128,8 @@ const MANIFEST_FORMAT_PREVIOUS_FULL_NAMES: u32 = 13;
 /// the handover file it came from and carry the excerpt of its old history, and a record can
 /// carry the clinic evidence of a delivery whose link did not come along. Its number is taken
 /// at merge, with no gap (VAULT_FORMAT.md, "Format numbers are taken at merge"); the cloud
-/// AI key draft (#389) once held 14 provisionally too and must take 19 or later at its own merge. A
-/// renumber changes this line, the section in VAULT_FORMAT.md and the gates that name it.
+/// AI key (#389) took 19, after hiding a folder's 18 (#574). A renumber changes this line, the
+/// section in VAULT_FORMAT.md and the gates that name it.
 const MANIFEST_FORMAT_PROFILE_HANDOVER: u32 = 14;
 /// Format 15 (provisional, #360 PR 7) lets a whole person be hidden: `hidden` on a profile.
 /// It has a number of its own, after the handover's 14, because a build that does not honour
@@ -157,11 +166,16 @@ const MANIFEST_FORMAT_HIDDEN_FOLDERS: u32 = 18;
 /// The first format that can hold a hidden folder. The library, the lists, search, the AI helper,
 /// the history, the exports and delivery filing all honour `hidden` on a folder from here.
 const HIDDEN_FOLDERS_FORMAT: Option<u32> = Some(MANIFEST_FORMAT_HIDDEN_FOLDERS);
+/// Format 19 (#72, the patient's own cloud AI key) adds `cloudAiKeys`. Its number is taken at merge,
+/// with no gap (VAULT_FORMAT.md, "Format numbers are taken at merge"): after device approval v2's 17
+/// (#418) and hiding a folder's 18 (#574), which merged first; it was 17 and then 18 while drafted. A
+/// renumber changes this line, the format's section in VAULT_FORMAT.md and the tests that name it.
+const MANIFEST_FORMAT_CLOUD_KEYS: u32 = 19;
 /// Format 20 (provisional, #160 stage 3): a link may carry `stoppedAtMs` (the patient stopped checking
 /// this clinic) and `clinicRemovedAtMs` (a check got a real 403 `portal_device_removed`), and the
 /// history has the events `portalLinkStopped` and `portalLinkClinicRemoved`. **Its number is taken at
 /// merge, with no gap** (VAULT_FORMAT.md, "Format numbers are taken at merge"): 19 is the cloud AI key's
-/// (#389), which is expected to merge first; if this merges first it takes 19 and #389 takes 20. An
+/// (#389, merged), so this is the next free number; it becomes a later one if another bump merges first. An
 /// older build refuses the vault as newer, so none reads the fields as damage (a link refuses unknown
 /// fields) or the events as a corrupt history. A renumber changes this line, the section in
 /// VAULT_FORMAT.md and the tests that name it (they use the constant).
@@ -918,6 +932,10 @@ struct Manifest {
     /// the link, so that the link a check is working from stays as saved.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     refused_deliveries: Vec<RefusedDelivery>,
+    /// The patient's own API keys for a cloud AI provider (#72), encrypted with the rest of the
+    /// manifest and so in every backup. Format 19. Never given to the page (cloud_keys.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    cloud_ai_keys: Vec<StoredCloudKey>,
 }
 
 impl Manifest {
@@ -2182,6 +2200,7 @@ impl VaultStore {
                 waiting_aids: Vec::new(),
                 remote_notices: Default::default(),
                 refused_deliveries: Vec::new(),
+                cloud_ai_keys: Vec::new(),
             };
             // The history's first entry (#71), in the stage like the rest. A
             // vault made after this run set one aside names where it went.
@@ -7010,6 +7029,21 @@ fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<()
     // Remembered refusals (#143): format 12, for a saved link, one per
     // delivery, and a bounded number per link.
     if manifest.format_version < MANIFEST_FORMAT_REFUSED && !manifest.refused_deliveries.is_empty()
+    {
+        return Err(VaultError::Corrupt);
+    }
+    // The patient's own cloud AI keys (#72): format 19, a bounded number, each well formed, no
+    // key twice.
+    if manifest.format_version < MANIFEST_FORMAT_CLOUD_KEYS && !manifest.cloud_ai_keys.is_empty() {
+        return Err(VaultError::Corrupt);
+    }
+    if manifest.cloud_ai_keys.len() > cloud_keys::MAX_CLOUD_KEYS
+        || manifest.cloud_ai_keys.iter().any(|key| !key.valid())
+        || manifest.cloud_ai_keys.iter().enumerate().any(|(at, key)| {
+            manifest.cloud_ai_keys[..at]
+                .iter()
+                .any(|before| before.same_as(key))
+        })
     {
         return Err(VaultError::Corrupt);
     }
@@ -12728,6 +12762,7 @@ mod tests {
             waiting_aids: Vec::new(),
             remote_notices: Default::default(),
             refused_deliveries: Vec::new(),
+            cloud_ai_keys: Vec::new(),
         };
         (vault_id, manifest)
     }
@@ -18460,6 +18495,7 @@ mod tests {
             waiting_aids: Vec::new(),
             remote_notices: Default::default(),
             refused_deliveries: Vec::new(),
+            cloud_ai_keys: Vec::new(),
         }
     }
 

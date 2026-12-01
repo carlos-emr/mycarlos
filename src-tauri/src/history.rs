@@ -111,6 +111,11 @@ pub enum HistoryEvent {
     /// A person was made from a handover file (#360). The file's id is on the
     /// profile, not here.
     ProfileImported,
+    /// The patient's own cloud AI key was added (#72): `how` is the provider. Never the key.
+    CloudKeyAdded,
+    /// A cloud AI key was removed from the vault; `how` is the provider. Older backups still
+    /// hold it.
+    CloudKeyRemoved,
     /// A whole folder was hidden (#574): one entry, whatever it holds. It carries the folder's id,
     /// its person and the name the history keeps for folders (inside the encrypted vault; the
     /// Security screen leaves the entry out while the folder is hidden and says only how many it

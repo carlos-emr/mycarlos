@@ -207,6 +207,14 @@
       },
       "raw": false
     },
+    "iphone_route_picker_probe": {
+      "arguments": {},
+      "raw": false
+    },
+    "iphone_route_picker_show": {
+      "arguments": {},
+      "raw": false
+    },
     "kdf_benchmark": {
       "arguments": {},
       "raw": false

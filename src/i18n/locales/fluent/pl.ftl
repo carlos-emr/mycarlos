@@ -1717,6 +1717,8 @@ interface-history-empty = Brak zdarzeń w historii.
 interface-history-error-unverified = Nie udało się odczytać ani zweryfikować historii. Nie wyświetlono żadnych zdarzeń.
 
 interface-history-event-aiResultSaved = Zachowano odpowiedź AI
+interface-history-event-cloudKeyAdded = Dodano klucz AI w chmurze
+interface-history-event-cloudKeyRemoved = Usunięto klucz AI w chmurze
 
 interface-history-event-backupRestored = Przywrócono kopię zapasową
 
@@ -2693,6 +2695,7 @@ interface-RecordDialog-microphoneTestFailed = Sprawdzanie mikrofonu nie powiodł
 interface-RecordDialog-microphoneTestSpeakerChanged = Podczas sprawdzania dźwięk przeszedł na inny głośnik.
 interface-RecordDialog-microphoneTestLowRate = Ten mikrofon nagrywa z częstotliwością { $khz } kHz, co brzmi słabo (tak robi zestaw słuchawkowy w trybie rozmowy). Nagranie zabrzmi tak samo.
 interface-RecordDialog-microphoneTestHeadphones = Sprawdzaj w słuchawkach lub zmniejsz głośność: głośnik może sprzęgać się z mikrofonem. Nagranie testowe jest tylko w pamięci i znika po zakończeniu.
+interface-RecordDialog-chooseSoundRoute = Wybierz, gdzie odtwarzać dźwięk
 interface-RecordDialog-standard = Standardowa (720p)
 interface-RecordDialog-high = Wysoka (1080p)
 interface-RecordDialog-aboutStandardPerHour = Około 1,1 GB na godzinę
@@ -2733,6 +2736,10 @@ interface-VideoViewer-mute = Wycisz (m)
 interface-VideoViewer-unmute = Włącz dźwięk (m)
 interface-VideoViewer-start = Na początek (Home)
 interface-VideoViewer-end = Na koniec (End)
+interface-VideoViewer-position = Pozycja
+interface-VideoViewer-positionText = { $now } z { $total }
+interface-VideoViewer-fullscreen = Pełny ekran (f)
+interface-VideoViewer-moreControls = Przewijanie, początek, koniec i głośność
 interface-VideoViewer-playVideo = Odtwórz film
 interface-VideoHelp-title = Dlaczego nie mogę tu nagrać filmu?
 interface-VideoHelp-engine = Nagrywanie filmu wymaga, aby wbudowany silnik internetowy urządzenia potrafił nagrywać wideo MP4 z dźwiękiem. Silnik tego urządzenia tego nie umożliwia.

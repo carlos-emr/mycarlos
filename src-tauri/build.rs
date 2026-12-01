@@ -198,6 +198,8 @@ fn main() {
             "vault_set_automatic_document_checks",
             "vault_iphone_push_status",
             "vault_iphone_push_set",
+            "iphone_route_picker_probe",
+            "iphone_route_picker_show",
             "vault_request_device_approval",
             "vault_restart_device_approval",
             "vault_refresh_device_approval",

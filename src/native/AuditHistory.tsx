@@ -61,6 +61,8 @@ export const eventLabels: Record<AuditHistoryEntry["event"], MessageKey> = {
   profileHidden: "interface.history.event.profileHidden",
   profileRestored: "interface.history.event.profileRestored",
   profileImported: "interface.history.event.profileImported",
+  cloudKeyAdded: "interface.history.event.cloudKeyAdded",
+  cloudKeyRemoved: "interface.history.event.cloudKeyRemoved",
   // #574: a folder hidden and restored.
   folderHidden: "interface.history.event.folderHidden",
   folderRestored: "interface.history.event.folderRestored",

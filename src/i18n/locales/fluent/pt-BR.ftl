@@ -1681,6 +1681,8 @@ interface-history-empty = Não há eventos no histórico.
 interface-history-error-unverified = Não foi possível ler e verificar o histórico. Nenhum evento foi exibido.
 
 interface-history-event-aiResultSaved = Resposta da IA guardada
+interface-history-event-cloudKeyAdded = Chave de IA na nuvem adicionada
+interface-history-event-cloudKeyRemoved = Chave de IA na nuvem removida
 
 interface-history-event-backupRestored = Backup restaurado
 
@@ -2612,6 +2614,7 @@ interface-RecordDialog-microphoneTestFailed = O teste do microfone não funciono
 interface-RecordDialog-microphoneTestSpeakerChanged = O som passou para outro alto-falante durante o teste.
 interface-RecordDialog-microphoneTestLowRate = Este microfone grava a { $khz } kHz, o que soa abafado (um fone no modo de chamada faz isso). Uma gravação soará igual.
 interface-RecordDialog-microphoneTestHeadphones = Teste com fones de ouvido ou abaixe o volume: o alto-falante pode voltar para o microfone. O teste fica só na memória e é descartado ao terminar.
+interface-RecordDialog-chooseSoundRoute = Escolher onde o som toca
 interface-RecordDialog-standard = Padrão (720p)
 interface-RecordDialog-high = Alta (1080p)
 interface-RecordDialog-aboutStandardPerHour = Cerca de 1,1 GB por hora
@@ -2652,6 +2655,10 @@ interface-VideoViewer-mute = Silenciar (m)
 interface-VideoViewer-unmute = Ativar o som (m)
 interface-VideoViewer-start = Ir ao início (Home)
 interface-VideoViewer-end = Ir ao fim (End)
+interface-VideoViewer-position = Posição
+interface-VideoViewer-positionText = { $now } de { $total }
+interface-VideoViewer-fullscreen = Tela cheia (f)
+interface-VideoViewer-moreControls = Avançar, pular e volume
 interface-VideoViewer-playVideo = Reproduzir vídeo
 interface-VideoHelp-title = Por que não consigo gravar vídeo aqui?
 interface-VideoHelp-engine = Gravar vídeo exige que o mecanismo web integrado deste dispositivo grave vídeo MP4 com som. O mecanismo deste dispositivo não oferece isso.
