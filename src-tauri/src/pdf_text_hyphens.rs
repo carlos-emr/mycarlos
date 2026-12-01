@@ -195,12 +195,19 @@ fn break_at(lines: &[&str], lengths: &[usize], at: usize, words: &HashSet<String
         return Some(true);
     }
     // The hyphen goes only when the page itself writes the word without it.
-    Some(!attested(words, &format!("{stem}{rest}")))
+    Some(!attested(
+        words,
+        &format!("{stem}{rest}"),
+        stem.chars().count(),
+    ))
 }
 
 /// Whether the page writes `joined` (lower case) as a word of its own, or as the same word with an
-/// ending of up to three letters either way ("pneumonia", "pneumonias").
-fn attested(words: &HashSet<String>, joined: &str) -> bool {
+/// ending of up to three letters either way ("pneumonia", "pneumonias"). `stem_letters` is the
+/// length of the word before the break's hyphen: the page's words include that very stem ("blood"
+/// of "blood-" / "gas"), which must not attest a word made of itself and the rest, so a shorter
+/// word counts for the "joined starts with it" case only when it is longer than the stem.
+fn attested(words: &HashSet<String>, joined: &str, stem_letters: usize) -> bool {
     let n = joined.chars().count();
     if n < MIN_ATTESTED_LETTERS {
         return false;
@@ -210,6 +217,7 @@ fn attested(words: &HashSet<String>, joined: &str) -> bool {
         word == joined
             || (m > n && m - n <= 3 && word.starts_with(joined))
             || (m >= MIN_ATTESTED_LETTERS
+                && m > stem_letters
                 && n > m
                 && n - m <= 3
                 && joined.starts_with(word.as_str()))
@@ -345,6 +353,57 @@ mod tests {
                 !joined.contains(&want.replace('-', "")),
                 "{want} was glued: {joined}"
             );
+        }
+    }
+
+    #[test]
+    fn the_stem_of_the_break_never_attests_a_word_made_of_itself_and_the_rest() {
+        let cases = [
+            (
+                "The sample was sent for the usual arterial blood-",
+                "gas test and the result was back within the hour.",
+                "blood-gas",
+            ),
+            (
+                "The baby brought in today is a healthy six-month-",
+                "old boy who was seen by the nurse this morning.",
+                "six-month-old",
+            ),
+            (
+                "The medicine is to be taken in the morning, twice-",
+                "a-day dosing was explained to the patient well.",
+                "twice-a-day",
+            ),
+            (
+                "The biopsy of the tumour showed it to be a grade-",
+                "ii lesion with no spread to the lymph nodes seen.",
+                "grade-ii",
+            ),
+            (
+                "The infarct was staged in the clinic note as stage-",
+                "iv disease and the family was told the plan.",
+                "stage-iv",
+            ),
+        ];
+        // The first line either has none of the stem elsewhere or writes the stem as a word of its own.
+        for first in [
+            "The patient was seen in the clinic today for a full review.",
+            "The blood month stage grade twice sample was kept for the review.",
+        ] {
+            for (head, tail, want) in cases {
+                let text = page(&[
+                    first,
+                    head,
+                    tail,
+                    "The next visit is booked for the usual time in a month.",
+                ]);
+                let joined = join_line_end_hyphens(&text);
+                assert!(joined.contains(want), "{want}: {joined}");
+                assert!(
+                    !joined.contains(&want.replace('-', "")),
+                    "{want} was glued: {joined}"
+                );
+            }
         }
     }
 
