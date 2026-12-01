@@ -232,12 +232,12 @@ pub struct StoredLink {
     pub approval: Option<crate::portal_approval::Attempt>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub approval_history: Vec<crate::portal_approval::Attempt>,
-    /// When the patient stopped checking this clinic (#160, format 16). The link and its keys
+    /// When the patient stopped checking this clinic (#160, format 20). The link and its keys
     /// stay for the custody of saved documents; nothing is asked of the portal for it again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stopped_at_ms: Option<u64>,
     /// When a check first got a real 403 `portal_device_removed` for this device (#160,
-    /// format 16). A 404 never sets it: that stays in memory for the run.
+    /// format 20). A 404 never sets it: that stays in memory for the run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clinic_removed_at_ms: Option<u64>,
 }

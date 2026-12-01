@@ -135,8 +135,8 @@ const HIDDEN_PROFILES_FORMAT: Option<u32> = Some(MANIFEST_FORMAT_HIDDEN_PROFILES
 /// Format 16 (removing a clinic link, #160) adds the `portalLinkRemoved` history event. No
 /// manifest field changed; an older build refuses the vault because it cannot read the event.
 /// The number is taken at merge, after the profile handover's 14 and hiding a person's 15.
-// The upgrade ladder test starts from it, and the stage 3 link fields (`stoppedAtMs`,
-// `clinicRemovedAtMs`, #160) are refused below it, so it is read outside tests too.
+// Only the upgrade tests name 16 now that the current format is 20.
+#[cfg(test)]
 const MANIFEST_FORMAT_LINK_REMOVAL: u32 = 16;
 /// Format 17 (device approval contract v2, mycarlos#144, PR #418): a saved approval request may
 /// be a v2 one, whose intent lasts up to a day. It held 14 while it was drafted; main took 14 to
@@ -157,7 +157,16 @@ const MANIFEST_FORMAT_HIDDEN_FOLDERS: u32 = 18;
 /// The first format that can hold a hidden folder. The library, the lists, search, the AI helper,
 /// the history, the exports and delivery filing all honour `hidden` on a folder from here.
 const HIDDEN_FOLDERS_FORMAT: Option<u32> = Some(MANIFEST_FORMAT_HIDDEN_FOLDERS);
-const VAULT_FORMAT: u32 = MANIFEST_FORMAT_HIDDEN_FOLDERS;
+/// Format 20 (provisional, #160 stage 3): a link may carry `stoppedAtMs` (the patient stopped checking
+/// this clinic) and `clinicRemovedAtMs` (a check got a real 403 `portal_device_removed`), and the
+/// history has the events `portalLinkStopped` and `portalLinkClinicRemoved`. **Its number is taken at
+/// merge, with no gap** (VAULT_FORMAT.md, "Format numbers are taken at merge"): 19 is the cloud AI key's
+/// (#389), which is expected to merge first; if this merges first it takes 19 and #389 takes 20. An
+/// older build refuses the vault as newer, so none reads the fields as damage (a link refuses unknown
+/// fields) or the events as a corrupt history. A renumber changes this line, the section in
+/// VAULT_FORMAT.md and the tests that name it (they use the constant).
+const MANIFEST_FORMAT_LINK_STATE: u32 = 20;
+const VAULT_FORMAT: u32 = MANIFEST_FORMAT_LINK_STATE;
 /// At most this many entries of a person's old history are kept on an imported profile.
 const MAX_IMPORTED_HISTORY: usize = 2_000;
 /// And at most this many across every imported profile of a vault, so that handing over many
@@ -6975,8 +6984,7 @@ fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<()
                         .as_ref()
                         .is_some_and(|a| a.status.is_some() || a.reason.is_some())))
             || ((link.stopped_at_ms.is_some() || link.clinic_removed_at_ms.is_some())
-                && (manifest.format_version < MANIFEST_FORMAT_LINK_REMOVAL
-                    || link.clinic.is_none()))
+                && (manifest.format_version < MANIFEST_FORMAT_LINK_STATE || link.clinic.is_none()))
             || !link_ids.insert(link.id)
             || !device_ids.insert(link.keys.device_key_id())
             || link.validate().is_err()

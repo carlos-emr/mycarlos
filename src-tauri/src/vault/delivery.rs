@@ -8385,6 +8385,41 @@ mod approval_recovery_tests {
         let summary = shown.portal_links.iter().find(|l| l.id == link.id).unwrap();
         assert!(summary.stopped_at_ms.is_some() && summary.has_documents);
         assert_eq!(shown.records.len(), 1);
+        // The saved stop is a format 20 field: a manifest that declares an older format (one a build
+        // without this change would write and read) and carries it is damaged, and at the new
+        // format it is accepted. (Format numbers are taken at merge: this uses the constant.)
+        let manifest = store.session().as_ref().unwrap().manifest.clone();
+        assert_eq!(manifest.format_version, VAULT_FORMAT);
+        assert!(validate_manifest_structure(&manifest, manifest.vault_id).is_ok());
+        for older in [
+            MANIFEST_FORMAT_LINK_STATE - 1,
+            MANIFEST_FORMAT_HIDDEN_FOLDERS,
+            MANIFEST_FORMAT_LINK_REMOVAL,
+        ] {
+            let mut changed = manifest.clone();
+            changed.format_version = older;
+            assert!(
+                matches!(
+                    validate_manifest_structure(&changed, changed.vault_id),
+                    Err(VaultError::Corrupt)
+                ),
+                "a stopped link at format {older}"
+            );
+        }
+        // The same for a saved clinic removal.
+        let mut removed = manifest.clone();
+        for link in removed.portal_links.iter_mut() {
+            link.stopped_at_ms = None;
+            if link.clinic.is_some() {
+                link.clinic_removed_at_ms = Some(1);
+            }
+        }
+        assert!(validate_manifest_structure(&removed, removed.vault_id).is_ok());
+        removed.format_version = MANIFEST_FORMAT_LINK_STATE - 1;
+        assert!(matches!(
+            validate_manifest_structure(&removed, removed.vault_id),
+            Err(VaultError::Corrupt)
+        ));
         // Still not asked, and its documents' custody still verifies at unlock.
         let session = store.portal_link_ticket();
         assert!(matches!(
