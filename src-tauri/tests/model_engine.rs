@@ -764,7 +764,10 @@ fn a_real_model_evaluation_run() {
     let harness_sha256 = evaluation_evidence::executable_sha256(&std::env::current_exe().unwrap())
         .expect("hash the actual harness executable");
     if let Some(expected) = optional("MYCARLOS_EVAL_EXPECT_RUNNER_SHA256") {
-        assert_eq!(runner_sha256, expected, "not the expected helper executable");
+        assert_eq!(
+            runner_sha256, expected,
+            "not the expected helper executable"
+        );
     }
     if let Some(expected) = optional("MYCARLOS_EVAL_EXPECT_HARNESS_SHA256") {
         assert_eq!(harness_sha256, expected, "not the expected test executable");
