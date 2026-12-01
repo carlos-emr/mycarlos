@@ -164,7 +164,10 @@ pub(crate) fn find_source<'a>(
     let sentence = if mode == crate::quote_locate::Break::Plain {
         std::borrow::Cow::Borrowed(sentence)
     } else {
-        std::borrow::Cow::Owned(crate::quote_locate::resolve_splits(sentence, mode))
+        // The quote's own place in the sentence: only the splits it was found through are resolved.
+        let from = sentence.as_ptr() as usize - pages.as_ptr() as usize;
+        let within = (start.saturating_sub(from), end.saturating_sub(from));
+        std::borrow::Cow::Owned(crate::quote_locate::resolve_splits(sentence, mode, within))
     };
     Some(((start, end), sentence))
 }

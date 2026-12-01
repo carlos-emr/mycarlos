@@ -71,7 +71,8 @@ type Break = "plain" | "drop" | "keep";
 /** A letter, a hyphen, optional spaces, ONE line break, optional spaces and a lowercase letter: a
  * word split over two lines. A blank line or a capital after the break is no split word, nor is a
  * digit before the hyphen (a range). No look-behind: older WebViews have none. */
-const LINE_END_HYPHEN = /\p{L}([-‐])[ \t]*\r?\n[ \t]*(?=\p{Ll})/gu;
+const LINE_END_HYPHEN =
+  /\p{Alphabetic}([-‐])[ \t]*\r?\n[ \t]*(?=\p{Lowercase})/gu;
 
 /** Where each such hyphen is and where the next word starts, as UTF-16 offsets `[hyphen, resume)`. */
 function lineEndHyphens(text: string): Array<[number, number]> {

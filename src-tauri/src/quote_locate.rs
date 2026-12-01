@@ -293,12 +293,18 @@ fn locate(text: &str, parts: &[String]) -> Option<((usize, usize), Break)> {
 /// `text` with its line-end splits read the way `mode` says, for a text taken from the page that a
 /// quote was found in with that `mode` (`find_with_break`): the hyphen and the break left out, or
 /// only the break, so the sentence reads as the quote does ("Placeholder", "amoxicillin-clavulanate").
-/// `Break::Plain` returns the text as it is.
-pub(crate) fn resolve_splits(text: &str, mode: Break) -> String {
+/// `Break::Plain` returns the text as it is. Only the splits whose hyphen lies in `within` (the byte
+/// range of the quote in `text`) are resolved: the quote was found by reading THOSE that way, and a
+/// split elsewhere in the sentence (another word, maybe a compound) is left as the page has it, so
+/// the winning way is never applied to a word it did not match through.
+pub(crate) fn resolve_splits(text: &str, mode: Break, within: (usize, usize)) -> String {
     if mode == Break::Plain {
         return text.to_owned();
     }
-    let breaks = line_end_hyphens(text);
+    let breaks: Vec<(usize, usize)> = line_end_hyphens(text)
+        .into_iter()
+        .filter(|&(hyphen, _)| hyphen >= within.0 && hyphen < within.1)
+        .collect();
     let mut out = String::with_capacity(text.len());
     let mut next = 0;
     for (start, c) in text.char_indices() {
@@ -724,23 +730,40 @@ mod tests {
     #[test]
     fn a_split_word_is_read_whole_in_the_sentence_a_quote_is_found_in() {
         let pages = "Follow-up: Family doctor, Dr. Casey Placehold-\ner, within 1 week; Clinic.\n";
-        let ((start, _), mode) =
+        let ((start, end), mode) =
             find_with_break(pages, "Dr. Casey Placeholder, within 1 week").unwrap();
         assert_eq!(mode, Break::Drop);
         assert_eq!(&pages[start..start + 3], "Dr.");
         assert_eq!(
-            resolve_splits(pages, mode),
+            resolve_splits(pages, mode, (start, end)),
             "Follow-up: Family doctor, Dr. Casey Placeholder, within 1 week; Clinic.\n"
         );
         let compound = "She takes amoxicillin-\nclavulanate daily.\n";
-        let (_, mode) =
+        let ((start, end), mode) =
             find_with_break(compound, "She takes amoxicillin-clavulanate daily").unwrap();
         assert_eq!(mode, Break::Keep);
         assert_eq!(
-            resolve_splits(compound, mode),
+            resolve_splits(compound, mode, (start, end)),
             "She takes amoxicillin-clavulanate daily.\n"
         );
-        assert_eq!(resolve_splits(compound, Break::Plain), compound);
+        assert_eq!(
+            resolve_splits(compound, Break::Plain, (start, end)),
+            compound
+        );
+    }
+
+    #[test]
+    fn only_the_splits_a_quote_was_found_through_are_resolved() {
+        // The sentence has two splits: the quote goes through the first only, so the compound after
+        // it is left as the page has it and never read as "amoxicillinclavulanate".
+        let pages = "Dr. Casey Placehold-\ner, within 1 week, prescribed amoxicillin-\nclavulanate daily.\n";
+        let ((start, end), mode) =
+            find_with_break(pages, "Dr. Casey Placeholder, within 1 week").unwrap();
+        assert_eq!(mode, Break::Drop);
+        let resolved = resolve_splits(pages, mode, (start, end));
+        assert!(resolved.contains("Dr. Casey Placeholder, within 1 week"));
+        assert!(resolved.contains("amoxicillin-\nclavulanate"));
+        assert!(!resolved.contains("amoxicillinclavulanate"));
     }
 
     #[test]

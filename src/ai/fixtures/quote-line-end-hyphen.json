@@ -104,6 +104,24 @@
       "placed": "pneu-\nmonie communautaire traitée à domicile"
     },
     {
+      "text": "Dose in the morning of Maria-\nªlpha mixture daily.",
+      "quote": "morning of Mariaalpha mixture daily",
+      "found": true,
+      "placed": "morning of Maria-\nªlpha mixture daily"
+    },
+    {
+      "text": "Take omeprazoleि-\nmeprazole daily at night.",
+      "quote": "Take omeprazolemeprazole daily at night",
+      "found": true,
+      "placed": "Take omeprazoleि-\nmeprazole daily at night"
+    },
+    {
+      "text": "औषधि-\nधि दो बार दिन में लें।",
+      "quote": "औषधिधि दो बार दिन में",
+      "found": false,
+      "placed": null
+    },
+    {
       "text": "患者因肺炎入院治疗。",
       "quote": "患者因肺炎入院治疗",
       "found": true,
