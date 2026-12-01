@@ -28,12 +28,16 @@ class RoutePickerPlugin: Plugin {
       picker.isUserInteractionEnabled = false
       picker.accessibilityElementsHidden = true
       picker.prioritizesVideoDevices = false
-      webview.superview?.addSubview(picker)
+      // No host view, no picker: it is only kept once it was really added.
+      guard let host = webview.superview else { return }
+      host.addSubview(picker)
       self.picker = picker
     }
   }
 
-  /// The button Apple's view holds, if this iOS has one we can find.
+  /// The button Apple's view holds, if this iOS has one we can find AND the view is in a window
+  /// (a picker that was never added, or was removed, cannot present a sheet: the page must be told
+  /// `unavailable`, not shown a button that does nothing).
   private func button() -> UIButton? {
     func find(in view: UIView) -> UIButton? {
       if let button = view as? UIButton { return button }
@@ -42,7 +46,8 @@ class RoutePickerPlugin: Plugin {
       }
       return nil
     }
-    return picker.flatMap { find(in: $0) }
+    guard let picker = picker, picker.window != nil else { return nil }
+    return find(in: picker)
   }
 
   /// Whether the sheet can be shown, without showing it.

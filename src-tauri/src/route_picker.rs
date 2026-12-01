@@ -69,4 +69,29 @@ mod tests {
         }
         assert_eq!(from_plugin(Err(())), RoutePickerState::Unavailable);
     }
+
+    /// The Swift half cannot be built here, so what keeps the page from a dead button is read from
+    /// its source: `button()` finds nothing unless the picker was really added and is in a window,
+    /// and both `probe` and `show` answer through it.
+    #[test]
+    fn the_swift_half_never_offers_a_picker_that_is_not_in_a_window() {
+        let swift = include_str!("../ios-audio-route/ios/Sources/RoutePickerPlugin.swift");
+        let button = swift
+            .split("private func button()")
+            .nth(1)
+            .and_then(|rest| rest.split("/// Whether the sheet can be shown").next())
+            .expect("the button() helper");
+        assert!(
+            button.contains("picker.window != nil") && button.contains("else { return nil }"),
+            "button() must return nil unless the picker is in a window"
+        );
+        // A picker is kept only once it was added to a host view.
+        assert!(swift.contains("guard let host = webview.superview else { return }"));
+        assert!(swift.contains("host.addSubview(picker)"));
+        assert!(!swift.contains("webview.superview?.addSubview"));
+        // Both answers go through button(): probe says ready only when it found one, and show
+        // presses nothing and says unavailable when it did not.
+        assert!(swift.contains(r#"self.button() == nil ? "unavailable" : "ready""#));
+        assert!(swift.contains("guard let button = self.button() else {"));
+    }
 }
