@@ -194,6 +194,12 @@ impl<S: WrapKeyStore> NoticeKeys<S> {
         }
     }
 
+    /// The wrap key store these keys are sealed with (for the files kept beside them that use the
+    /// same key, `waiting_check`).
+    pub(crate) fn store(&self) -> &S {
+        &self.store
+    }
+
     /// The keys kept, in slot order. No file, or no wrap key: none.
     pub(crate) fn entries(&self) -> Result<Vec<NoticeKeyEntry>, NoticeKeyError> {
         let _guard = self.lock.lock().map_err(|_| NoticeKeyError::Io)?;

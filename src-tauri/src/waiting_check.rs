@@ -6,7 +6,9 @@
 //! The desktop tray runs the same logic (`tray_poller::Poller`) in a thread that never ends; here the
 //! poller's small memory (`PollerState`: when each Portal is next due, its run of failures, "already
 //! told since the last unlock") is kept in a file between runs, so a run that starts cold does what
-//! the one before it left off.
+//! the one before it left off. The file is **sealed with the notice keys' own wrap key and padded to
+//! one fixed size**, like `notice-keys.v1`: it holds link ids, which the key file deliberately hides,
+//! so on disk it shows neither how many Portals are linked nor which.
 //!
 //! # The seam: anything that decides "now" calls this, and nothing else
 //!
@@ -24,17 +26,21 @@
 //!   names a trigger, so adding a push changes no line of it. No Firebase dependency is added here.
 #![cfg_attr(not(test), allow(dead_code))]
 
-use crate::notice_key::{NoticeKeys, WrapKeyStore};
+use crate::notice_key::{NoticeKeyError, NoticeKeys, WrapKeyStore};
 use crate::tray_poller::{Conditions, Poller, PollerState, Tick, WaitingPortal};
 use atomicwrites::{AllowOverwrite, AtomicFile};
+use chacha20poly1305::{
+    aead::{Aead, KeyInit, Payload},
+    XChaCha20Poly1305, XNonce,
+};
+use rand::{rngs::OsRng, RngCore};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use zeroize::Zeroizing;
 
 /// The state's file, beside `notice-keys.v1`.
-pub(crate) const FILE_NAME: &str = "waiting-check.v1.json";
-/// A state file larger than this is not ours (16 slots of a link id and two numbers are under 2 KB).
-const MAX_FILE_BYTES: u64 = 16 * 1024;
+pub(crate) const FILE_NAME: &str = "waiting-check.v1";
 
 /// What one run came to.
 #[derive(Debug, PartialEq, Eq)]
@@ -86,27 +92,127 @@ fn path_in(dir: &Path) -> PathBuf {
     dir.join(FILE_NAME)
 }
 
-/// The state kept in `dir`. No file, a file that is not ours, or one that does not read is a state
-/// of nothing known: the next run asks every Portal, which is the safe direction.
-pub(crate) fn load(dir: &Path) -> PollerState {
-    let path = path_in(dir);
-    let Ok(meta) = std::fs::metadata(&path) else {
-        return PollerState::default();
-    };
-    if !meta.is_file() || meta.len() > MAX_FILE_BYTES {
-        return PollerState::default();
-    }
-    std::fs::read(&path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+/// A wrap key held in memory: the store a cold worker has, which has read the 32 bytes from the
+/// Android Keystore itself and hands them in (the worker never goes through the plugin bridge).
+/// It makes and keeps nothing: `put` is refused, and `delete` only notes that the last notice key
+/// was wiped, so the caller can remove the Keystore item (`wrap_key_gone`).
+pub(crate) struct FixedWrapKey {
+    key: Zeroizing<[u8; 32]>,
+    gone: std::sync::atomic::AtomicBool,
 }
 
-/// Keeps `state` in `dir`, whole and atomically: a run cut off never leaves half a file.
-pub(crate) fn save(dir: &Path, state: &PollerState) -> std::io::Result<()> {
-    let bytes = serde_json::to_vec(state).map_err(|_| std::io::ErrorKind::InvalidData)?;
+impl FixedWrapKey {
+    pub(crate) fn new(key: [u8; 32]) -> Self {
+        Self {
+            key: Zeroizing::new(key),
+            gone: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
+
+    /// Whether the notice keys were all wiped while this store was in use: the Keystore item the
+    /// 32 bytes came from is then to be removed by the caller.
+    pub(crate) fn wrap_key_gone(&self) -> bool {
+        self.gone.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl WrapKeyStore for FixedWrapKey {
+    fn get(&self) -> Result<Option<Zeroizing<[u8; 32]>>, NoticeKeyError> {
+        Ok(Some(Zeroizing::new(*self.key)))
+    }
+    fn put(&self, _: &[u8; 32]) -> Result<(), NoticeKeyError> {
+        Err(NoticeKeyError::NoKeyring)
+    }
+    fn delete(&self) -> Result<(), NoticeKeyError> {
+        self.gone.store(true, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+/// The state's file is sealed with the notice keys' own wrap key (XChaCha20-Poly1305, its own magic
+/// and authenticated label) and padded to ONE fixed size, as `notice-keys.v1` is, so what is on disk
+/// tells neither how many Portals are linked nor which: the link ids and due times are only inside.
+/// It is read only while the wrap key exists; when the last notice key is wiped (the wrap key goes
+/// with it) it simply no longer opens, which is "nothing known".
+const MAGIC: &[u8; 8] = b"MCWCHK01";
+const AAD: &[u8] = b"mycarlos-waiting-check-v1";
+/// The padded plaintext: a length, the JSON, then zeros. 16 slots of a link id, a time and a count
+/// are about 1.7 KB of JSON; this leaves room to spare and the same size for any number of links.
+const PLAIN_BYTES: usize = 4 + 4096;
+/// The file's whole size: magic, nonce, the padded plaintext and the tag.
+pub(crate) const FILE_BYTES: usize = 8 + 24 + PLAIN_BYTES + 16;
+
+/// The state kept in `dir`, opened with the wrap key from `store`. No file, no wrap key, a file that
+/// is not ours or does not open is a state of nothing known: the next run asks every Portal, the safe
+/// direction.
+pub(crate) fn load<S: WrapKeyStore>(dir: &Path, store: &S) -> PollerState {
+    read_sealed(dir, store).unwrap_or_default()
+}
+
+fn read_sealed<S: WrapKeyStore>(dir: &Path, store: &S) -> Option<PollerState> {
+    let key = store.get().ok()??;
+    let path = path_in(dir);
+    let meta = std::fs::symlink_metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() != FILE_BYTES as u64 {
+        return None;
+    }
+    let bytes = std::fs::read(&path).ok()?;
+    if bytes.len() != FILE_BYTES || &bytes[..8] != MAGIC {
+        return None;
+    }
+    let plain = Zeroizing::new(
+        XChaCha20Poly1305::new(key.as_ref().into())
+            .decrypt(
+                XNonce::from_slice(&bytes[8..32]),
+                Payload {
+                    msg: &bytes[32..],
+                    aad: AAD,
+                },
+            )
+            .ok()?,
+    );
+    let length = u32::from_be_bytes(plain.get(..4)?.try_into().ok()?) as usize;
+    serde_json::from_slice(plain.get(4..4 + length)?).ok()
+}
+
+/// Keeps `state` in `dir`, sealed and padded, whole and atomically: a run cut off never leaves half a
+/// file. Without a wrap key nothing is kept (and nothing in the clear instead).
+pub(crate) fn save<S: WrapKeyStore>(
+    dir: &Path,
+    store: &S,
+    state: &PollerState,
+) -> std::io::Result<()> {
+    let other = |_| std::io::Error::from(std::io::ErrorKind::Other);
+    let key = store
+        .get()
+        .map_err(other)?
+        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))?;
+    let json =
+        Zeroizing::new(serde_json::to_vec(state).map_err(|_| std::io::ErrorKind::InvalidData)?);
+    if json.len() > PLAIN_BYTES - 4 {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    let mut padded = Zeroizing::new(Vec::with_capacity(PLAIN_BYTES));
+    padded.extend_from_slice(&(json.len() as u32).to_be_bytes());
+    padded.extend_from_slice(&json);
+    padded.resize(PLAIN_BYTES, 0);
+    let mut nonce = [0_u8; 24];
+    OsRng.fill_bytes(&mut nonce);
+    let sealed = XChaCha20Poly1305::new(key.as_ref().into())
+        .encrypt(
+            XNonce::from_slice(&nonce),
+            Payload {
+                msg: &padded,
+                aad: AAD,
+            },
+        )
+        .map_err(|_| std::io::Error::from(std::io::ErrorKind::InvalidData))?;
+    let mut out = Vec::with_capacity(FILE_BYTES);
+    out.extend_from_slice(MAGIC);
+    out.extend_from_slice(&nonce);
+    out.extend_from_slice(&sealed);
     AtomicFile::new(path_in(dir), AllowOverwrite)
-        .write(|file| file.write_all(&bytes))
+        .write(|file| file.write_all(&out))
         .map_err(|error| match error {
             atomicwrites::Error::Internal(error) | atomicwrites::Error::User(error) => error,
         })
@@ -115,7 +221,7 @@ pub(crate) fn save(dir: &Path, state: &PollerState) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::notice_key::{FakeWrapKeyStore, NoticeKeyEntry};
+    use crate::notice_key::NoticeKeyEntry;
     use crate::tray_poller::{backoff, Reply, CEILING, FLOOR, INTERVAL};
     use std::cell::RefCell;
     use uuid::Uuid;
@@ -134,9 +240,16 @@ mod tests {
         Uuid::from_u128(0xFAC0_0000_0000_4000_8000_0000_0000_0000 + n)
     }
 
-    fn keys(count: u128) -> (tempfile::TempDir, NoticeKeys<FakeWrapKeyStore>) {
+    /// The wrap key of these tests (the worker's is read from the Keystore and handed in).
+    const WRAP: [u8; 32] = [5; 32];
+
+    fn store() -> FixedWrapKey {
+        FixedWrapKey::new(WRAP)
+    }
+
+    fn keys(count: u128) -> (tempfile::TempDir, NoticeKeys<FixedWrapKey>) {
         let temp = tempfile::tempdir().unwrap();
-        let keys = NoticeKeys::new(temp.path(), FakeWrapKeyStore::default());
+        let keys = NoticeKeys::new(temp.path(), store());
         for n in 0..count {
             keys.make_for(uuid(1), uuid(10 + n), ORIGIN).unwrap();
         }
@@ -168,15 +281,10 @@ mod tests {
     }
 
     /// One whole run as a fresh process would do it: read the state, check, keep the state.
-    fn run(
-        dir: &Path,
-        now: Duration,
-        keys: &NoticeKeys<FakeWrapKeyStore>,
-        portal: &Script,
-    ) -> Checked {
-        let mut state = load(dir);
+    fn run(dir: &Path, now: Duration, keys: &NoticeKeys<FixedWrapKey>, portal: &Script) -> Checked {
+        let mut state = load(dir, &store());
         let checked = check_now(now, &mut state, IN_TRAY, keys, portal, &mut no_jitter);
-        save(dir, &state).unwrap();
+        save(dir, &store(), &state).unwrap();
         checked
     }
 
@@ -197,9 +305,9 @@ mod tests {
         let (temp, keys) = keys(1);
         let portal = Script::new(&[Reply::Waiting, Reply::Waiting]);
         run(temp.path(), T0, &keys, &portal);
-        let mut state = load(temp.path());
+        let mut state = load(temp.path(), &store());
         unlocked(&mut state);
-        save(temp.path(), &state).unwrap();
+        save(temp.path(), &store(), &state).unwrap();
         let again = run(temp.path(), T0 + INTERVAL, &keys, &portal);
         assert!(again.tick.announce);
     }
@@ -245,7 +353,7 @@ mod tests {
         assert_eq!(later.tick.asked, 1);
         assert_eq!(portal.asked.borrow().last(), Some(&kept));
         // The wiped link is not in the kept state either.
-        assert!(!format!("{:?}", load(temp.path())).contains(&uuid(10).to_string()));
+        assert!(!format!("{:?}", load(temp.path(), &store())).contains(&uuid(10).to_string()));
     }
 
     #[test]
@@ -269,7 +377,7 @@ mod tests {
         let (temp, keys) = keys(1);
         let portal = Script::new(&[Reply::Waiting]);
         run(temp.path(), T0, &keys, &portal);
-        let before = load(temp.path());
+        let before = load(temp.path(), &store());
         for conditions in [
             Conditions {
                 in_tray: false,
@@ -331,44 +439,126 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_missing_changed_or_oversized_state_file_is_a_state_of_nothing_known() {
-        let temp = tempfile::tempdir().unwrap();
-        assert_eq!(load(temp.path()), PollerState::default());
-        std::fs::write(path_in(temp.path()), b"{not json").unwrap();
-        assert_eq!(load(temp.path()), PollerState::default());
-        std::fs::write(path_in(temp.path()), br#"{"announced":true,"extra":1}"#).unwrap();
-        assert_eq!(
-            load(temp.path()),
-            PollerState::default(),
-            "unknown fields are refused"
-        );
-        std::fs::write(
-            path_in(temp.path()),
-            vec![b' '; (MAX_FILE_BYTES + 1) as usize],
-        )
-        .unwrap();
-        assert_eq!(load(temp.path()), PollerState::default());
+    /// A state with `links` Portals known, as a run would have left it.
+    fn state_of(links: u128) -> PollerState {
+        let slots: serde_json::Map<String, serde_json::Value> = (0..links)
+            .map(|n| {
+                (
+                    uuid(10 + n).to_string(),
+                    serde_json::json!({ "nextAtSecs": T0.as_secs() + 300, "failures": 2 }),
+                )
+            })
+            .collect();
+        serde_json::from_value(serde_json::json!({
+            "announced": true, "waiting": true, "slots": slots,
+        }))
+        .unwrap()
     }
 
     #[test]
-    fn the_kept_state_holds_link_ids_and_numbers_and_nothing_else() {
-        let (temp, keys) = keys(1);
-        let portal = Script::new(&[Reply::Waiting]);
-        run(temp.path(), T0, &keys, &portal);
-        let text = std::fs::read_to_string(path_in(temp.path())).unwrap();
-        let entry = &keys.entries().unwrap()[0];
-        for secret in [ORIGIN, entry.key_id.as_str(), "portal", "seed"] {
-            assert!(!text.contains(secret), "{secret} must not be kept: {text}");
+    fn the_file_is_one_fixed_size_whatever_the_number_of_linked_portals() {
+        let mut sizes = Vec::new();
+        for links in [0, 1, 2, 7, 16] {
+            let temp = tempfile::tempdir().unwrap();
+            save(temp.path(), &store(), &state_of(links)).unwrap();
+            sizes.push(std::fs::metadata(path_in(temp.path())).unwrap().len());
+            // And it reads back as it was left.
+            assert_eq!(
+                load(temp.path(), &store()),
+                state_of(links),
+                "{links} links"
+            );
         }
-        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-        let mut names: Vec<&str> = value
-            .as_object()
-            .unwrap()
-            .keys()
-            .map(String::as_str)
-            .collect();
-        names.sort_unstable();
-        assert_eq!(names, ["announced", "slots", "waiting"]);
+        assert!(
+            sizes.iter().all(|size| *size == FILE_BYTES as u64),
+            "{sizes:?}"
+        );
+    }
+
+    #[test]
+    fn the_file_shows_no_link_id_no_time_and_no_field_name() {
+        let temp = tempfile::tempdir().unwrap();
+        save(temp.path(), &store(), &state_of(3)).unwrap();
+        let bytes = std::fs::read(path_in(temp.path())).unwrap();
+        assert_eq!(&bytes[..8], MAGIC);
+        let text = String::from_utf8_lossy(&bytes);
+        for plain in [
+            uuid(10).to_string(),
+            "nextAtSecs".to_owned(),
+            "announced".to_owned(),
+            "slots".to_owned(),
+            "failures".to_owned(),
+            T0.as_secs().to_string(),
+        ] {
+            assert!(!text.contains(&plain), "{plain} is in the clear");
+        }
+    }
+
+    #[test]
+    fn a_state_only_opens_with_the_wrap_key_it_was_sealed_with() {
+        let temp = tempfile::tempdir().unwrap();
+        save(temp.path(), &store(), &state_of(2)).unwrap();
+        // Another key, or the wrap key gone (the last notice key was wiped): nothing known.
+        assert_eq!(
+            load(temp.path(), &FixedWrapKey::new([6; 32])),
+            PollerState::default()
+        );
+        struct NoKey;
+        impl WrapKeyStore for NoKey {
+            fn get(&self) -> Result<Option<Zeroizing<[u8; 32]>>, NoticeKeyError> {
+                Ok(None)
+            }
+            fn put(&self, _: &[u8; 32]) -> Result<(), NoticeKeyError> {
+                Err(NoticeKeyError::NoKeyring)
+            }
+            fn delete(&self) -> Result<(), NoticeKeyError> {
+                Ok(())
+            }
+        }
+        assert_eq!(load(temp.path(), &NoKey), PollerState::default());
+        // And with no wrap key nothing is written, in the clear or otherwise.
+        let other = tempfile::tempdir().unwrap();
+        assert!(save(other.path(), &NoKey, &state_of(1)).is_err());
+        assert!(!path_in(other.path()).exists());
+    }
+
+    #[test]
+    fn a_missing_changed_cut_or_foreign_state_file_is_a_state_of_nothing_known() {
+        let temp = tempfile::tempdir().unwrap();
+        assert_eq!(load(temp.path(), &store()), PollerState::default());
+        save(temp.path(), &store(), &state_of(2)).unwrap();
+        let path = path_in(temp.path());
+        let good = std::fs::read(&path).unwrap();
+        // One changed byte in the sealed part: the tag does not verify.
+        let mut changed = good.clone();
+        changed[100] ^= 1;
+        std::fs::write(&path, &changed).unwrap();
+        assert_eq!(load(temp.path(), &store()), PollerState::default());
+        // A wrong magic, a cut file, a longer file, JSON in the clear.
+        let mut foreign = good.clone();
+        foreign[0] ^= 1;
+        std::fs::write(&path, &foreign).unwrap();
+        assert_eq!(load(temp.path(), &store()), PollerState::default());
+        std::fs::write(&path, &good[..good.len() - 1]).unwrap();
+        assert_eq!(load(temp.path(), &store()), PollerState::default());
+        std::fs::write(&path, [good.clone(), vec![0]].concat()).unwrap();
+        assert_eq!(load(temp.path(), &store()), PollerState::default());
+        std::fs::write(&path, br#"{"announced":true,"slots":{},"waiting":false}"#).unwrap();
+        assert_eq!(load(temp.path(), &store()), PollerState::default());
+        // The good file still reads (the checks above changed copies).
+        std::fs::write(&path, &good).unwrap();
+        assert_eq!(load(temp.path(), &store()), state_of(2));
+    }
+
+    #[test]
+    fn a_fixed_wrap_key_makes_nothing_and_notes_when_the_last_notice_key_went() {
+        let (_temp, keys) = keys(1);
+        // The worker's store: it has the 32 bytes, makes no new key, and wiping the last entry
+        // asks for the Keystore item to be removed.
+        assert!(!keys.store().wrap_key_gone());
+        let link = keys.entries().unwrap()[0].link_id;
+        keys.wipe(|entry| entry.link_id == link).unwrap();
+        assert!(keys.store().wrap_key_gone());
+        assert_eq!(store().put(&[1; 32]), Err(NoticeKeyError::NoKeyring));
     }
 }
