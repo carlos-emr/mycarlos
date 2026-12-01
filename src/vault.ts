@@ -168,6 +168,13 @@ export interface VaultRecord {
   /** The separate exact incoming PDF, retained independently of display bytes. */
   originalPdfAvailable?: boolean;
   verifiedClinicName?: string;
+  /** The clinic this document came from, by the id and name of the link of this vault that checked
+   * it (#88). Present whether or not the document is Verified now; absent for a manual import. */
+  clinicId?: string;
+  clinicName?: string;
+  /** True when the clinic has revoked the key that signed this document. It then is not shown as
+   * Verified. A revoked key is not proof that the document is false. */
+  signatureKeyRevoked?: boolean;
   /** What the clinic wrote as the patient, on a clinic document waiting in Shared with me, so
    * that the patient sees why it did not file itself (#340). Never a hidden person's. */
   clinicPatient?: ClinicPatient;
@@ -221,6 +228,20 @@ export interface HiddenProfile {
   documents: number;
 }
 
+/** A hidden folder as Security's Hidden folders list shows it (#574): the topmost hidden folder of
+ * a person who is shown, with how much it holds. */
+export interface HiddenFolder {
+  id: string;
+  /** The person the folder belongs to. */
+  profileId: string;
+  name: string;
+  hiddenAtMs: number;
+  /** Every document filed in it or in any folder below it, those hidden one by one included. */
+  documents: number;
+  /** The folders below it, those hidden on their own included. */
+  subfolders: number;
+}
+
 /** A document that arrived for a person while they were hidden and waits in Shared with
  * me (#360). */
 export interface ArrivedWhileHidden {
@@ -238,6 +259,11 @@ export interface VaultSnapshot {
    * is read-only until they are dealt with, so the confirmation to hide the damaged
    * documents says so. */
   hiddenPeopleDamaged?: number;
+  /** The hidden folders of the people shown (#574); absent in a fake that has none. */
+  hiddenFolders?: HiddenFolder[];
+  /** Documents inside a hidden folder whose file is missing (#574): counted, never named, and a
+   * separate figure from the hidden people's. */
+  hiddenFoldersDamaged?: number;
   folders: VaultFolder[];
   records: VaultRecord[];
   /** Native compile capability; absent/false keeps the linking flow hidden. */
@@ -249,6 +275,12 @@ export interface VaultSnapshot {
   recoveryKeySetAtMs?: number | null;
   /** Its short label, which its kit shows (not secret), if it has one. */
   recoveryKeyLabel?: string | null;
+  /** What the backup reminder remembers: days only, kept natively beside the vault. */
+  backupReminder?: {
+    savedDay?: number;
+    partialDay?: number;
+    snoozedUntilDay?: number;
+  };
   /** The reserved profile that files shared to myCarlos wait in (#61): shown
    * as the "Shared with me" folder, never as a person. In `profiles` once the
    * first file has arrived. */
@@ -366,6 +398,9 @@ export interface ProfileExportSummary {
   withClinicEvidence: number;
   /** Hidden as damaged: their file cannot be read, so they are not in it. */
   leftOutDamaged: number;
+  /** Of the folders, those the patient hid: they arrive hidden, with their documents (#574).
+   * Absent in a fake that has none. */
+  hiddenFolders?: number;
   /** Clinic evidence that would not stand up alone: the document goes without it. */
   evidenceLeftOut: number;
   historyEntries: number;
@@ -550,7 +585,8 @@ export interface SpeedTestReport {
   medianMs: number;
   maxMs: number;
   /** False for an evaluation build, in which the key derivation is
-   * optimized and the rest is not. */
+   * optimized and the rest is not. Always false since #579: a release build has no speed test;
+   * the field stays so the report keeps its shape. */
   release: boolean;
   /** An iOS Simulator build: its timings are not a device's. */
   simulator: boolean;
@@ -622,7 +658,9 @@ export interface AuditHistoryEntry {
     | "profileExported"
     | "profileHidden"
     | "profileRestored"
-    | "profileImported";
+    | "profileImported"
+    | "folderHidden"
+    | "folderRestored";
   name: string | null;
   oldName: string | null;
   from: string[] | null;
@@ -670,15 +708,6 @@ export interface AndroidReaderLabels {
   pageFailed: string;
 }
 
-/** What "Find my other vaults" found: opaque folder ids of the vaults the
- * passphrase opened, and how many folders did not open or were empty.
- * Nothing about names or contents. */
-export interface FoundVaults {
-  found: string[];
-  notOpened: number;
-  empty: number;
-}
-
 export interface VaultBridge {
   readonly native: boolean;
   status(): Promise<VaultStatus>;
@@ -706,11 +735,6 @@ export interface VaultBridge {
     passphrase: string,
     initialProfileName: string,
   ): Promise<VaultSnapshot>;
-  /** Tries one passphrase on each folder the device does not list; each try
-   * counts as a passphrase try. */
-  findOtherVaults?(passphrase: string): Promise<FoundVaults>;
-  /** Gives each vault the search found the name its owner chose, all or none. */
-  nameFoundVaults?(vaults: { id: string; name: string }[]): Promise<void>;
   lock(): Promise<void>;
   /** Reports user input to the native idle deadline, which cannot see it. */
   touch(): Promise<void>;
@@ -718,6 +742,10 @@ export interface VaultBridge {
   setAutoLock(minutes: number): Promise<void>;
   /** The operating system, such as "windows", "macos", "android" or "ios". */
   platform(): Promise<string>;
+  /** Whether this build of the app has the passphrase speed test (#579): only a development or
+   * evaluation build does, a release build has no such command. `null`: the app did not say. A
+   * bridge without this method is a browser run, which decides by its build flags instead. */
+  speedTestInBuild?(): Promise<boolean | null>;
   snapshot(): Promise<VaultSnapshot>;
   /** Reads the audit history as far as its encrypted chain checks out. */
   history(): Promise<AuditHistoryView>;
@@ -785,6 +813,8 @@ export interface VaultBridge {
   ): Promise<SavedBackup>;
   /** How big a backup would be, with or without the videos (#359). */
   backupSize(): Promise<BackupSize>;
+  /** "Not now" on the backup reminder: it stays away for 14 days. */
+  snoozeBackupReminder?(): Promise<void>;
   /** The records a backup was made without the file of (ids). */
   leftOutRecords(): Promise<string[]>;
   /** Prepares one person's export (#360): says what it holds and makes the key. Nothing is
@@ -1430,12 +1460,6 @@ export function createVaultBridge(): VaultBridge {
         // The words of the device's own confirmation dialog (#562).
         locale: getLocale(),
       }),
-    findOtherVaults: (passphrase) =>
-      invoke<FoundVaults>("vault_find_other_vaults", {
-        request: { passphrase },
-      }),
-    nameFoundVaults: (vaults) =>
-      invoke<void>("vault_name_found_vaults", { request: { vaults } }),
     lock: () => {
       viewGeneration += 1;
       return invoke<void>("vault_lock");
@@ -1446,6 +1470,10 @@ export function createVaultBridge(): VaultBridge {
     platform: () =>
       invoke<{ platform: string }>("runtime_info").then(
         (info) => info.platform,
+      ),
+    speedTestInBuild: () =>
+      invoke<{ speedTest?: unknown }>("runtime_info").then((info) =>
+        typeof info.speedTest === "boolean" ? info.speedTest : null,
       ),
     snapshot: () => invoke<VaultSnapshot>("vault_snapshot"),
     history: () => invoke<AuditHistoryView>("vault_history"),
@@ -1489,9 +1517,19 @@ export function createVaultBridge(): VaultBridge {
       invoke<string | null>("vault_backup_pick", { request: { localDate } }),
     saveBackupToPicked: (pickId, leaveVideosOut = false) =>
       invoke<SavedBackup>("vault_backup_picked", {
-        request: { pickId, leaveVideosOut },
+        // The patient's own calendar day, for the backup reminder (a UTC day
+        // would call an 8 pm backup tomorrow's).
+        request: {
+          pickId,
+          leaveVideosOut,
+          localDate: localDateText(new Date()),
+        },
       }),
     backupSize: () => invoke<BackupSize>("vault_backup_size"),
+    snoozeBackupReminder: () =>
+      invoke<void>("vault_backup_reminder_snooze", {
+        localDate: localDateText(new Date()),
+      }),
     leftOutRecords: () => invoke<string[]>("vault_left_out_records"),
     prepareProfileExport: (request) =>
       invoke<ProfileExportPrepared>("vault_profile_export_prepare", {
@@ -1524,7 +1562,12 @@ export function createVaultBridge(): VaultBridge {
     restore: (pickId, credential, replace) =>
       invoke<boolean>("vault_restore", {
         locale: getLocale(),
-        request: { pickId, ...credential, replace },
+        request: {
+          pickId,
+          ...credential,
+          replace,
+          localDate: localDateText(new Date()),
+        },
       }),
     createProfile: (displayName, details = {}) =>
       invoke<string>("vault_create_profile", {

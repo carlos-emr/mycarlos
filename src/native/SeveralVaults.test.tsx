@@ -2,12 +2,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { humanText } from "../test/humanText";
-import type { FoundVaults } from "../vault";
 import { CreateVault, UnlockVault } from "./VaultAuth";
 
-// Several vaults on one device (#357), the screens: "Use a different vault" on the unlock screen
-// (a name field, never a list), "Find my other vaults" and the names it asks for, and the screen
-// that sets up another vault. FAKE values only.
+// Several vaults on one device (#357), the screens: the unlock screen asks for a Vault name (pre-filled
+// "Main") and a passphrase, like a username and a password, and the screen that sets up another vault.
+// There is no list, no count and no "use a different vault" link (Ben, 30 Nov). FAKE values only.
 
 const PASS = "river-azimuth-cobalt-sparrow-934";
 const restoreBridge = {
@@ -17,21 +16,10 @@ const restoreBridge = {
 };
 
 function unlockScreen(
-  options: {
-    found?: FoundVaults | null;
-    named?: boolean;
-    severalVaults?: boolean;
-  } = {},
+  options: { severalVaults?: boolean; setUp?: boolean } = {},
 ) {
   const onUnlock = vi.fn().mockResolvedValue(undefined);
-  const onFind = vi
-    .fn()
-    .mockResolvedValue(
-      options.found === undefined
-        ? { found: [], notOpened: 0, empty: 0 }
-        : options.found,
-    );
-  const onNameFound = vi.fn().mockResolvedValue(options.named ?? true);
+  const onSetUp = vi.fn();
   render(
     <UnlockVault
       busy={false}
@@ -43,156 +31,93 @@ function unlockScreen(
       restoreBridge={restoreBridge}
       onRestored={vi.fn()}
       severalVaults={
-        options.severalVaults === false ? undefined : { onFind, onNameFound }
+        options.severalVaults === false
+          ? undefined
+          : { onSetUp: options.setUp === false ? undefined : onSetUp }
       }
     />,
   );
-  return { onUnlock, onFind, onNameFound };
+  return { onUnlock, onSetUp };
 }
 
 const passphrase = () => screen.getByLabelText(humanText("Passphrase"));
-const disclosure = () =>
-  screen.getByText(humanText("Use a different vault")).closest("details")!;
 const nameBox = () => screen.getByLabelText(humanText("Vault name"));
+const unlock = () => screen.getByRole("button", { name: humanText("Unlock") });
 
 describe("the unlock screen with several vaults", () => {
   afterEach(cleanup);
 
-  it("offers 'Use a different vault', closed, with a name field and no list", () => {
+  it("asks for a vault name, pre-filled Main, and a passphrase, with no list, count or link to another vault", () => {
     unlockScreen();
-    expect(disclosure().open).toBe(false);
-    expect(nameBox()).not.toBeVisible();
-    // Nothing says how many vaults there are, or what any is called.
+    expect(nameBox()).toBeVisible();
+    expect(nameBox()).toHaveValue("Main");
+    expect(passphrase()).toBeVisible();
+    expect(
+      screen.getByText(humanText(/A name is not a password/)),
+    ).toBeVisible();
+    // Nothing says how many vaults there are or what any is called, and nothing offers a search.
     expect(document.body.textContent).not.toMatch(/\d+ vaults?\b/);
     expect(screen.queryByRole("list")).toBeNull();
+    expect(screen.queryByText(humanText("Use a different vault"))).toBeNull();
+    expect(screen.queryByText(humanText(/Find my other vaults/))).toBeNull();
+    expect(document.querySelector("details.other-vaults")).toBeNull();
   });
 
   it("is as it always was where the native side cannot open a vault by name", () => {
     unlockScreen({ severalVaults: false });
-    expect(screen.queryByText(humanText("Use a different vault"))).toBeNull();
+    expect(screen.queryByLabelText(humanText("Vault name"))).toBeNull();
+    expect(
+      screen.queryByText(humanText(/A name is not a password/)),
+    ).toBeNull();
   });
 
-  it("unlocks the device's own vault, exactly as before, when no name is typed", async () => {
+  it("unlocks the vault called Main with the pre-filled name, and starts the next screen as Main again", async () => {
     const user = userEvent.setup();
     const { onUnlock } = unlockScreen();
     await user.type(passphrase(), PASS);
-    await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
-    expect(onUnlock).toHaveBeenCalledTimes(1);
-    // Exactly one argument: no name, not even an empty one.
-    expect(onUnlock.mock.calls[0]).toEqual([PASS]);
+    await user.click(unlock());
+    expect(onUnlock).toHaveBeenCalledExactlyOnceWith(PASS, "Main");
+    expect(passphrase()).toHaveValue("");
+    expect(nameBox()).toHaveValue("Main");
   });
 
   it("unlocks the vault of the name typed, without its spaces, and clears both boxes", async () => {
     const user = userEvent.setup();
     const { onUnlock } = unlockScreen();
-    await user.click(screen.getByText(humanText("Use a different vault")));
+    await user.clear(nameBox());
     await user.type(nameBox(), "  FAKE Garden  ");
     await user.type(passphrase(), PASS);
-    await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
+    await user.click(unlock());
     expect(onUnlock).toHaveBeenCalledExactlyOnceWith(PASS, "FAKE Garden");
     expect(passphrase()).toHaveValue("");
-    expect(nameBox()).toHaveValue("");
+    // Nothing remembers a name typed here: the field starts as Main again.
+    expect(nameBox()).toHaveValue("Main");
   });
 
-  it("finds other vaults with the typed passphrase and says only counts", async () => {
+  it("opens the device's own vault, with no name at all, when the name box is emptied", async () => {
     const user = userEvent.setup();
-    const { onFind } = unlockScreen({
-      found: { found: ["slot-a", "slot-b"], notOpened: 1, empty: 2 },
-    });
-    await user.click(screen.getByText(humanText("Use a different vault")));
-    const find = screen.getByRole("button", { name: humanText("Find vaults") });
-    // Needs a passphrase to try.
-    expect(find).toBeDisabled();
+    const { onUnlock } = unlockScreen();
+    await user.clear(nameBox());
     await user.type(passphrase(), PASS);
-    await user.click(find);
-    expect(onFind).toHaveBeenCalledExactlyOnceWith(PASS);
-    expect(await screen.findByText(humanText("Found 2 vaults."))).toBeVisible();
-    expect(
-      screen.getByText(
-        humanText("1 folder did not open with that passphrase."),
-      ),
-    ).toBeVisible();
-    expect(screen.getByText(humanText("2 folders were empty."))).toBeVisible();
-    // The opaque folder ids are never shown.
-    expect(document.body.textContent).not.toContain("slot-a");
-    expect(document.body.textContent).not.toContain("slot-b");
+    await user.click(unlock());
+    // Exactly one argument: no name, not even an empty one.
+    expect(onUnlock.mock.calls[0]).toEqual([PASS]);
   });
 
-  it("says plainly when nothing opened", async () => {
+  it("offers 'Set up a new vault' on the lock screen, and nothing to find or name other vaults", async () => {
     const user = userEvent.setup();
-    unlockScreen({ found: { found: [], notOpened: 0, empty: 0 } });
-    await user.click(screen.getByText(humanText("Use a different vault")));
-    await user.type(passphrase(), PASS);
+    const { onSetUp } = unlockScreen();
     await user.click(
-      screen.getByRole("button", { name: humanText("Find vaults") }),
+      screen.getByRole("button", { name: humanText("Set up a new vault…") }),
     );
-    expect(
-      await screen.findByText(
-        humanText("No other vault opened with that passphrase."),
-      ),
-    ).toBeVisible();
-    expect(screen.queryByText(humanText("Save names"))).toBeNull();
+    expect(onSetUp).toHaveBeenCalledTimes(1);
   });
 
-  it("asks for a name for each vault found, by number, and saves them all together", async () => {
-    const user = userEvent.setup();
-    const { onNameFound } = unlockScreen({
-      found: { found: ["slot-a", "slot-b"], notOpened: 0, empty: 0 },
-    });
-    await user.click(screen.getByText(humanText("Use a different vault")));
-    await user.type(passphrase(), PASS);
-    await user.click(
-      screen.getByRole("button", { name: humanText("Find vaults") }),
-    );
-    const first = await screen.findByLabelText(humanText("Vault 1 of 2"));
-    const second = screen.getByLabelText(humanText("Vault 2 of 2"));
-    const save = screen.getByRole("button", { name: humanText("Save names") });
-    // All or none: one name missing holds Save back.
-    expect(save).toBeDisabled();
-    await user.type(first, " FAKE Garden ");
-    expect(save).toBeDisabled();
-    await user.type(second, "FAKE Orchard");
-    expect(save).toBeEnabled();
-    await user.click(save);
-    expect(onNameFound).toHaveBeenCalledExactlyOnceWith([
-      { id: "slot-a", name: "FAKE Garden" },
-      { id: "slot-b", name: "FAKE Orchard" },
-    ]);
+  it("offers no set-up button where the native side cannot add a vault", () => {
+    unlockScreen({ setUp: false });
     expect(
-      await screen.findByText(
-        humanText("The names were saved. Nothing was unlocked."),
-      ),
-    ).toBeVisible();
-    // Nothing was unlocked, and the names are not kept on screen.
-    expect(screen.queryByLabelText(humanText("Vault 1 of 2"))).toBeNull();
-  });
-
-  it("keeps what was typed and says so when the names were not saved", async () => {
-    const user = userEvent.setup();
-    unlockScreen({
-      found: { found: ["slot-a"], notOpened: 0, empty: 0 },
-      named: false,
-    });
-    await user.click(screen.getByText(humanText("Use a different vault")));
-    await user.type(passphrase(), PASS);
-    await user.click(
-      screen.getByRole("button", { name: humanText("Find vaults") }),
-    );
-    await user.type(
-      await screen.findByLabelText(humanText("Vault 1 of 1")),
-      "FAKE Garden",
-    );
-    await user.click(
-      screen.getByRole("button", { name: humanText("Save names") }),
-    );
-    expect(
-      await screen.findByText(
-        humanText("The names were not saved. Nothing was changed."),
-      ),
-    ).toBeVisible();
-    expect(screen.getByLabelText(humanText("Vault 1 of 1"))).toHaveValue(
-      "FAKE Garden",
-    );
+      screen.queryByRole("button", { name: humanText("Set up a new vault…") }),
+    ).toBeNull();
   });
 });
 

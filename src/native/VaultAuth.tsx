@@ -29,14 +29,16 @@ import {
   useNewPassphraseRules,
   type CheckPassphraseRules,
 } from "./PassphraseChecklist";
-import type { FoundVaults, PersonDetails, VaultBridge } from "../vault";
-import { OtherVaults } from "./OtherVaults";
+import type { PersonDetails, VaultBridge } from "../vault";
 
 export { MIN_PASSPHRASE_CHARS, tooShortPassphrase };
 
 /** The longest name a vault can be given (the registry's own rule, `name_is_valid`): the
  * screen says so early instead of sending a name the native side would refuse. */
 export const MAX_VAULT_NAME_CHARS = 64;
+/** What the first vault is called, and what the lock screen's Vault name field starts as: the same
+ * "Main" the registry names the first vault (#627). */
+export const DEFAULT_VAULT_NAME = "Main";
 
 /** What restoring a backup needs from the bridge. */
 export type RestoreBridge = Pick<
@@ -444,12 +446,10 @@ export function UnlockVault({
   busy: boolean;
   notice: string;
   /** Several vaults on one device (#357). Given wherever the native side can open a vault by
-   * name, and then shown on every device alike: "Use a different vault", with its Vault name
-   * field and "Find my other vaults". Without it the screen is as it always was. */
+   * name: the screen then asks for a Vault name (pre-filled "Main", the first vault's name) and
+   * the passphrase, like a username and a password, on every device alike. There is no list and
+   * no "other vault" link (Ben, 30 Nov). Without it the screen is as it always was. */
   severalVaults?: {
-    highlightChoice?: boolean;
-    onFind: (passphrase: string) => Promise<FoundVaults | null>;
-    onNameFound: (vaults: { id: string; name: string }[]) => Promise<boolean>;
     /** "Set up a new vault…" (#562): a new person can set a vault up from the lock screen. The
      * device asks for a confirmation of its own, which this page cannot click, before anything
      * is created. Given wherever the native side can add a vault. */
@@ -461,8 +461,9 @@ export function UnlockVault({
    * nothing about the document, the clinic or the person. */
   trayWaiting?: boolean;
   autoLockMinutes: number;
-  /** `vaultName` is given only when a name was typed under "Use a different vault"; with none,
-   * this is the device's own vault, exactly as before. */
+  /** `vaultName` is given whenever the screen asks for one (several vaults): the typed name,
+   * "Main" unless the person changed it. Without it, this is the device's own vault, exactly as
+   * before. */
   onUnlock: (passphrase: string, vaultName?: string) => Promise<void>;
   onRecover: (recoveryKey: string, newPassphrase: string) => Promise<void>;
   onReset: (confirmation: string) => Promise<void>;
@@ -471,9 +472,9 @@ export function UnlockVault({
 }) {
   const { t } = useI18n();
   const [passphrase, setPassphrase] = useState("");
-  // The vault name typed under "Use a different vault". Cleared as soon as it is sent, and with
-  // the screen: nothing keeps it.
-  const [vaultName, setVaultName] = useState("");
+  // The vault name, "Main" at first (the first vault's name). Back to "Main" as soon as it is
+  // sent, and with the screen: nothing remembers a name typed here.
+  const [vaultName, setVaultName] = useState(DEFAULT_VAULT_NAME);
   // Messages go next to the part of the screen they answer: the Unlock form,
   // or the recovery key and erase controls under "Forgot your passphrase?".
   const [source, setSource] = useState<"unlock" | "forgot">("unlock");
@@ -488,8 +489,9 @@ export function UnlockVault({
     const secret = passphrase;
     const named = severalVaults ? vaultName.trim() : "";
     setPassphrase("");
-    setVaultName("");
+    setVaultName(DEFAULT_VAULT_NAME);
     setSource("unlock");
+    // An emptied name field is the device's own vault, as it always was.
     if (named) void onUnlock(secret, named);
     else void onUnlock(secret);
   };
@@ -520,12 +522,29 @@ export function UnlockVault({
           </p>
         )}
         <form onSubmit={submit}>
+          {/* Several vaults: a name and a passphrase, like a username and a password. Never a
+              list of the names a device holds, and no link to "another" vault. */}
+          {severalVaults && (
+            <>
+              <label>
+                {t("unlock.vaultName")}
+                <input
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-describedby="vault-name-hint"
+                  value={vaultName}
+                  onChange={(event) => setVaultName(event.target.value)}
+                />
+              </label>
+              <p id="vault-name-hint">{t("unlock.vaultName.hint")}</p>
+            </>
+          )}
           <label>
             {t("passphrase.label")}
             <SecretInput
               aria-label={t("passphrase.label")}
               ref={passphraseRef}
-              autoFocus={!severalVaults?.highlightChoice}
+              autoFocus
               required
               type="password"
               autoComplete="current-password"
@@ -539,17 +558,6 @@ export function UnlockVault({
           <button className="button primary" disabled={busy || tooLong}>
             {t("unlock.submit")}
           </button>
-          {severalVaults && (
-            <OtherVaults
-              highlightChoice={severalVaults.highlightChoice}
-              name={vaultName}
-              onName={setVaultName}
-              passphrase={passphrase}
-              busy={busy}
-              onFind={severalVaults.onFind}
-              onNameFound={severalVaults.onNameFound}
-            />
-          )}
           {severalVaults?.onSetUp && (
             <button
               className="button"

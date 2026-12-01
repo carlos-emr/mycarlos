@@ -115,6 +115,7 @@ frame-window-label = Coffre-fort privé myCarlos
 
 interface-camera-denied = myCarlos ne peut pas utiliser l’appareil photo. { $help } Choisissez ensuite Réessayer.
 
+interface-CameraDialog-cameraFellBack = L’appareil photo utilisé la dernière fois n’est pas branché ; celui par défaut du système est utilisé.
 interface-CameraDialog-cameraReady = Appareil photo prêt.
 
 interface-CameraDialog-cameraView = Vue de l’appareil photo
@@ -699,6 +700,10 @@ library-noMatch-title = Aucun document correspondant
 
 library-rename = Renommer
 
+library-filter-allClinics = Toutes les cliniques
+
+library-filter-clinicLabel = Clinique
+
 library-search-cleared = Recherche effacée. Dossiers à cet emplacement : { $folders }. Documents : { $documents }.
 
 library-search-results = Résultats de la recherche. Dossiers : { $folders }. Documents : { $documents }.
@@ -1238,14 +1243,6 @@ security-encryption-state = Activé — toujours
 
 security-encryption-title = Chiffrement
 
-security-erase-body = Supprime définitivement tous les documents, profils et dossiers chiffrés. Cette action est irréversible.
-
-security-erase-show = Afficher les commandes d’effacement
-
-security-erase-submit = Effacer tout le coffre-fort
-
-security-erase-title = Effacer tout le coffre-fort
-
 security-lockNow = Verrouiller maintenant
 
 security-signOut = Se déconnecter
@@ -1399,47 +1396,9 @@ unlock-submit = Déverrouiller
 
 unlock-title = Déverrouiller votre coffre-fort
 
-unlock-otherVault-summary = Utiliser un autre coffre-fort
+unlock-vaultName = Nom du coffre-fort
 
-unlock-otherVault-name = Nom du coffre-fort
-
-unlock-otherVault-hint = Le nom que vous avez donné à ce coffre-fort. Laissez-le vide pour ouvrir votre coffre-fort principal. myCarlos ne garde aucune liste de coffres-forts : il ne peut donc pas vous en montrer les noms.
-
-unlock-otherVault-find = Retrouver mes autres coffres-forts
-
-unlock-otherVault-findHelp = Essaie la phrase secrète que vous saisissez sur chaque dossier que myCarlos ne connaît pas. Chaque essai compte comme un essai de phrase secrète.
-
-unlock-otherVault-findButton = Retrouver les coffres-forts
-
-unlock-otherVault-found =
-    { $count ->
-    [one] { $count } coffre-fort trouvé.
-    *[other] { $count } coffres-forts trouvés.
-    }
-
-unlock-otherVault-notOpened =
-    { $count ->
-    [one] { $count } dossier ne s’est pas ouvert avec cette phrase secrète.
-    *[other] { $count } dossiers ne se sont pas ouverts avec cette phrase secrète.
-    }
-
-unlock-otherVault-empty =
-    { $count ->
-    [one] { $count } dossier était vide.
-    *[other] { $count } dossiers étaient vides.
-    }
-
-unlock-otherVault-none = Aucun autre coffre-fort ne s’est ouvert avec cette phrase secrète.
-
-unlock-otherVault-nameTitle = Donnez à chaque coffre-fort le nom que vous saisirez pour l’ouvrir
-
-unlock-otherVault-nameLabel = Coffre-fort { $number } sur { $count }
-
-unlock-otherVault-save = Enregistrer les noms
-
-unlock-otherVault-named = Les noms ont été enregistrés. Rien n’a été déverrouillé.
-
-unlock-otherVault-nameFailed = Les noms n’ont pas été enregistrés. Rien n’a été modifié.
+unlock-vaultName-hint = Le nom que vous avez donné à votre coffre-fort. Le premier coffre-fort de cet appareil s’appelle Main. Un nom n’est pas un mot de passe. myCarlos ne garde aucune liste de coffres-forts : il ne peut donc pas vous en montrer les noms.
 
 newVault-title = Configurer un nouveau coffre-fort
 
@@ -1598,6 +1557,8 @@ portal-deviceCode = Code de l’appareil
 
 portal-deviceName = Nom de cet appareil
 
+portal-deviceNameHelp = La clinique voit ce nom. Utilisez par exemple « Ordinateur de la cuisine », pas le nom d’une personne.
+
 portal-deviceLine = Appareil : { $device }
 
 portal-deviceLineLinked = Appareil : { $device }, associé le { $date }
@@ -1699,6 +1660,13 @@ portal-approvalPickedUp = Le système de dossiers de votre clinique a pris en ch
 portal-approvalReplyInvalid = La réponse du portail de la clinique au sujet de cette demande n’a pas pu être vérifiée. Elle n’a donc pas été utilisée. Communiquez avec votre clinique.
 
 portal-approvalStillOpen = Cette demande d’approbation est toujours ouverte sur le portail de la clinique. Attendez qu’elle prenne fin avant d’en créer une nouvelle.
+
+portal-approvalStaffOpen =
+    { $count ->
+    [one] Cette demande reste ouverte encore environ { $count } heure. Le personnel de la clinique peut approuver cet appareil d’ici là, et myCarlos vérifie de nouveau à chaque déverrouillage.
+    [many] Cette demande reste ouverte encore environ { $count } d’heures. Le personnel de la clinique peut approuver cet appareil d’ici là, et myCarlos vérifie de nouveau à chaque déverrouillage.
+    *[other] Cette demande reste ouverte encore environ { $count } heures. Le personnel de la clinique peut approuver cet appareil d’ici là, et myCarlos vérifie de nouveau à chaque déverrouillage.
+    }
 
 portal-approvalTimeLeft =
     { $count ->
@@ -1820,6 +1788,10 @@ interface-history-event-profileRestored = Profil patient restauré
 
 interface-history-event-profileImported = Profil patient ajouté depuis un fichier de transfert
 
+interface-history-event-folderHidden = Dossier masqué
+
+interface-history-event-folderRestored = Dossier rétabli
+
 interface-history-event-readingAidFiled = Aide à la lecture enregistrée
 
 interface-history-event-recoveryKeySet = Clé de récupération configurée
@@ -1934,6 +1906,8 @@ portal-unlockRefused =
 library-source-clinic = De { $clinic }
 
 library-source-manualImport = Importation manuelle
+
+library-status-keyRevoked = Clé de signature révoquée par la clinique
 
 library-status-unverified = Non vérifié
 
@@ -2187,6 +2161,8 @@ ai-error-storage = Le modèle de l’assistant IA n’a pas pu être lu sur cet 
 ai-summary-pagesMissing = Certaines pages n’ont pas pu être lues en entier ; ce résumé peut donc en omettre des parties.
 
 ai-summary-noSource = Source introuvable
+
+ai-summary-generalPoints = Points généraux (non rattachés à une ligne précise)
 
 ai-summary-englishOnly = Pour l’instant, les résumés sont rédigés en anglais. myCarlos ne vérifie les chiffres et les consignes « quand demander de l’aide » qu’en anglais : vérifiez-les dans le document lui-même.
 
@@ -2648,6 +2624,11 @@ interface-RecordDialog-settingsNote = La vidéo est enregistrée chiffrée. myCa
 interface-RecordDialog-testMicrophone = Tester le microphone
 interface-RecordDialog-stopTestingMicrophone = Arrêter le test
 interface-RecordDialog-microphoneLevel = Niveau du microphone
+interface-RecordDialog-microphoneTestRecording = Enregistrement…
+interface-RecordDialog-microphoneTestPlaying = Lecture…
+interface-RecordDialog-microphoneTestFailed = Le test du microphone n’a pas fonctionné sur cet appareil.
+interface-RecordDialog-microphoneTestLowRate = Ce microphone enregistre à { $khz } kHz, ce qui sonne mince (un casque en mode appel le fait). Un enregistrement sonnera pareil.
+interface-RecordDialog-microphoneTestHeadphones = Faites le test avec un casque ou baissez le volume : le haut-parleur peut se reprendre dans le microphone. Le test reste en mémoire seulement et est effacé à la fin.
 interface-RecordDialog-standard = Standard (720p)
 interface-RecordDialog-high = Élevée (1080p)
 interface-RecordDialog-aboutStandardPerHour = Environ 1,1 Go par heure
@@ -2679,8 +2660,7 @@ interface-VideoViewer-player = Lecteur vidéo : { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = Cette vidéo n’a pas pu être lue.
 interface-VideoViewer-controls = Commandes du lecteur
 interface-VideoViewer-playPause = Lecture/Pause (k)
-interface-VideoViewer-back = Reculer de { $seconds } s (←)
-interface-VideoViewer-forward = Avancer de { $seconds } s (→)
+interface-VideoViewer-arrowKeys = Les touches ← et → se déplacent de { $seconds } s
 interface-VideoViewer-backBig = Reculer de { $seconds } s (j)
 interface-VideoViewer-forwardBig = Avancer de { $seconds } s (l)
 interface-VideoViewer-volumeUp = Augmenter le volume (↑)
@@ -2723,6 +2703,30 @@ restore-leftOut = Cette sauvegarde a été faite sans les vidéos. La restaurer 
 security-backup-sizeCalculating = Calcul de la taille de la sauvegarde…
 interface-hidden-videoLeftOut = Vidéo laissée de côté dans la sauvegarde
 
+backupReminder-label = Rappel de sauvegarde
+
+backupReminder-never = Vous n’avez pas encore fait de sauvegarde myCarlos de ce coffre.
+
+backupReminder-old = Votre dernière sauvegarde myCarlos date du { $date }.
+
+backupReminder-many = { $count ->
+        [one] { $count } document a été ajouté depuis votre dernière sauvegarde myCarlos.
+       *[other] { $count } documents ont été ajoutés depuis votre dernière sauvegarde myCarlos.
+    }
+
+backupReminder-partial = Votre dernière sauvegarde myCarlos a laissé de côté vos vidéos : elle ne contient donc pas tout.
+
+backupReminder-ios = Sur un iPhone ou un iPad, votre coffre ne fait partie ni d’iCloud ni des sauvegardes de l’appareil lui-même. Si vous perdez ou remplacez cet appareil sans sauvegarde myCarlos, vous perdez votre coffre.
+
+backupReminder-android = Sur un téléphone ou une tablette Android, votre coffre ne fait pas partie des sauvegardes de l’appareil lui-même. Si vous perdez ou remplacez cet appareil sans sauvegarde myCarlos, vous perdez votre coffre.
+
+backupReminder-computer = Votre coffre n’est conservé que sur cet ordinateur. Si cet ordinateur est perdu, remplacé ou réinitialisé sans sauvegarde myCarlos, et que vos propres sauvegardes d’ordinateur n’incluent pas le dossier de myCarlos, vous perdez votre coffre.
+
+backupReminder-make = Faire une sauvegarde chiffrée
+
+backupReminder-notNow = Pas maintenant
+
+backupReminder-postponed = Nous vous le rappellerons dans { $days } jours.
 handover-section-title = Transmettre les dossiers d'une personne
 
 handover-section-body = Copiez les documents d'une personne dans un fichier pour un autre appareil, par exemple pour donner à un enfant ses propres dossiers. Le fichier a sa propre clé et ne modifie pas votre coffre. Vous pouvez aussi ajouter une personne à partir d'un fichier que quelqu'un vous a remis.
@@ -2930,6 +2934,12 @@ native-error-49 = Cette session déverrouillée a déjà essayé le maximum de p
 
 native-error-50 = Au moins une personne doit rester dans la bibliothèque : la dernière ne peut pas être masquée. Ajoutez d'abord une autre personne.
 
+native-error-51 = Ce dossier appartient à myCarlos : rien ne peut y être enregistré. Choisissez un dossier en dehors du dossier de myCarlos, par exemple Documents ou le Bureau.
+
+native-error-52 = Le fichier a été écrit, mais il n'a pas pu être vérifié ensuite ; il n'a donc pas été conservé. Rien n'a été modifié. Réessayez et, si le problème persiste, choisissez un autre dossier.
+
+native-error-53 = La phrase secrète contient un saut de ligne ou une tabulation. Supprimez-le (un copier-coller en ajoute souvent un à la fin) et réessayez.
+
 hiddenPeople-title = Personnes masquées
 
 hiddenPeople-body = Les personnes que vous avez masquées sont absentes de la bibliothèque, de la recherche et de l'assistant IA. Rien n'est supprimé : elles restent dans ce coffre et dans vos sauvegardes. Toute personne qui connaît votre phrase secrète peut les rétablir.
@@ -2996,8 +3006,8 @@ hiddenPeople-damagedToo =
 
 interface-history-aboutHiddenPeople =
     { $count ->
-        [one] { $count } entrée concernant une personne masquée n'est pas affichée. Elle est conservée et réaffichée quand la personne est rétablie.
-       *[other] { $count } entrées concernant des personnes masquées ne sont pas affichées. Elles sont conservées et réaffichées quand les personnes sont rétablies.
+        [one] { $count } entrée concernant un élément masqué (une personne ou un dossier) n'est pas affichée. Elle est conservée et réaffichée quand il est rétabli.
+       *[other] { $count } entrées concernant des personnes ou des dossiers masqués ne sont pas affichées. Elles sont conservées et réaffichées quand ils sont rétablis.
     }
 
 interface-history-how-personHidden = Classé dans Partagés avec moi pendant que la personne était masquée
@@ -3073,6 +3083,24 @@ notifications-testWait = Patientez quelques secondes, puis réessayez.
 notifications-testFailed = L’avis de test n’a pas pu être affiché.
 notifications-testOff = Les avis sont désactivés dans myCarlos. Activez-les, puis réessayez.
 
+iphonePush-title = Avis lorsque myCarlos est fermé
+
+iphonePush-allow = Afficher des avis lorsque myCarlos est fermé (iPhone)
+
+iphonePush-help = Lorsqu’une clinique a un document pour vous, le service de notifications push d’Apple affiche un avis sur cet iPhone même si myCarlos est fermé. L’avis indique seulement qu’un document vous attend. Apple voit quand une notification est envoyée, jamais ce qu’elle contient. Cette option est désactivée tant que vous ne l’activez pas, et l’iPhone vous demande alors votre autorisation.
+
+iphonePush-refused = Vous n’avez pas autorisé les avis lorsque l’iPhone vous l’a demandé. Pour les autoriser, ouvrez Réglages sur votre iPhone, choisissez Notifications, puis myCarlos, et activez Autoriser les notifications. Activez ensuite cette option de nouveau.
+
+iphonePush-iosOff = Les avis de myCarlos sont désactivés dans les Réglages de votre iPhone. Pour les autoriser, ouvrez Réglages, choisissez Notifications, puis myCarlos, et activez Autoriser les notifications.
+
+iphonePush-unavailable = Le service d’avis d’Apple n’a pas pu être joint depuis cet iPhone. Réessayez plus tard.
+
+iphonePush-timedOut = Apple n’a pas répondu à temps. Désactivez puis réactivez cette option pour réessayer.
+
+iphonePush-needsAttention = Les avis n’ont pas pu être mis en place auprès de votre clinique. Désactivez puis réactivez cette option. Si cela ne fonctionne toujours pas, prévenez votre clinique.
+
+iphonePush-error = Le paramètre n’a pas pu être enregistré. Réessayez.
+
 native-backupExclusionFailed = Ce téléphone n’a pas pu garder le coffre-fort hors des sauvegardes de l’appareil. Veuillez réessayer.
 
 interface-AddVideo-add = Ajouter une vidéo
@@ -3120,3 +3148,5 @@ interface-AddVideo-tooLarge = Cette vidéo est plus volumineuse que ce que myCar
 interface-AddVideo-damaged = Cette vidéo est endommagée ou tronquée : elle ne peut pas être ajoutée. Copiez-la de nouveau depuis son origine et réessayez.
 
 interface-AddVideo-adding = Ajout de la vidéo…
+
+notification-android-newDocument = Un nouveau document est disponible dans myCarlos.

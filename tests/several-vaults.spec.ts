@@ -6,46 +6,39 @@ import {
   fakeCalls,
   fakeCommands,
   fakeOtherVault,
-  fakeUnlisted,
   fakeVaultWith,
   myRecords,
   refusal,
   scriptFake,
 } from "./support/vaultFake";
 
-// Several vaults on one device (#357): "Use a different vault" on the unlock screen (by keyboard
-// alone), "Find my other vaults" and the names it asks for, and the setup screen, which the native
-// add reaches only from an open vault and which it locks first. The native side is faked
-// (support/vaultFake.ts); the real rules are Rust tests.
+// Several vaults on one device (#357): the unlock screen asks for a Vault name (pre-filled "Main")
+// and a passphrase, like a username and a password, with no list and no link to another vault, and
+// the setup screen, which the native add reaches from an open vault (it locks it first) or from the
+// lock screen. The native side is faked (support/vaultFake.ts); the real rules are Rust tests.
 
 const en = (
   key: Parameters<typeof translate>[1],
   params?: Parameters<typeof translate>[2],
 ) => translate("en", key, params);
 
-const disclosure = (page: import("@playwright/test").Page) =>
-  page.getByText(en("unlock.otherVault.summary"), { exact: true });
+const nameBox = (page: import("@playwright/test").Page) =>
+  page.getByLabel(en("unlock.vaultName"), { exact: true });
 const passphraseBox = (page: import("@playwright/test").Page) =>
   page.getByLabel(en("passphrase.label"), { exact: true });
 
-test("a vault is opened by its name, by keyboard alone, and an empty name still opens the main one", async ({
+test("the lock screen asks for a name, starting as Main, and a vault is opened by typing its name, by keyboard alone", async ({
   page,
 }) => {
   await fakeVaultWith(page, { start: "locked" });
   await page.goto("/");
   await fakeOtherVault(page, "FAKE Garden", "FAKE garden passphrase");
-  // The disclosure is closed, and its name field is not on the page until it is opened.
-  await expect(disclosure(page)).toBeVisible();
-  await expect(
-    page.getByLabel(en("unlock.otherVault.name"), { exact: true }),
-  ).toBeHidden();
-  await disclosure(page).focus();
-  await page.keyboard.press("Enter");
-  await expectNoAxeViolations(
-    page,
-    "the unlock screen with the name field open",
-  );
-  await page.getByLabel(en("unlock.otherVault.name"), { exact: true }).focus();
+  // The name is on the screen, pre-filled; there is no list and no link to another vault.
+  await expect(nameBox(page)).toBeVisible();
+  await expect(nameBox(page)).toHaveValue("Main");
+  await expectNoAxeViolations(page, "the unlock screen with the name field");
+  await nameBox(page).focus();
+  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("  fake garden ");
   await passphraseBox(page).focus();
   await page.keyboard.type("FAKE garden passphrase");
@@ -58,28 +51,38 @@ test("a vault is opened by its name, by keyboard alone, and an empty name still 
   });
 });
 
+test("the pre-filled name opens the main vault, as the first vault is called Main", async ({
+  page,
+}) => {
+  await fakeVaultWith(page, { start: "locked" });
+  await page.goto("/");
+  await expect(nameBox(page)).toHaveValue("Main");
+  await passphraseBox(page).fill(FAKE_PASSPHRASE);
+  await page.keyboard.press("Enter");
+  await expect(myRecords(page)).toBeVisible();
+  expect(await fakeCalls(page, "vault_unlock_named")).toEqual([
+    { request: { name: "Main", passphrase: FAKE_PASSPHRASE } },
+  ]);
+});
+
 test("a wrong name and a wrong passphrase are one and the same refusal", async ({
   page,
 }) => {
   await fakeVaultWith(page, { start: "locked" });
   await page.goto("/");
   await fakeOtherVault(page, "FAKE Garden", "FAKE garden passphrase");
-  await disclosure(page).click();
-  const nameBox = page.getByLabel(en("unlock.otherVault.name"), {
-    exact: true,
-  });
   const submit = page.getByRole("button", {
     name: en("unlock.submit"),
     exact: true,
   });
-  await nameBox.fill("No such vault");
+  await nameBox(page).fill("No such vault");
   await passphraseBox(page).fill("FAKE garden passphrase");
   await submit.click();
   // The unlock screen's one message line.
   const message = page.locator("#auth-notice");
   await expect(message).not.toBeEmpty();
   const wrongName = await message.innerText();
-  await nameBox.fill("FAKE Garden");
+  await nameBox(page).fill("FAKE Garden");
   await passphraseBox(page).fill("wrong passphrase");
   await submit.click();
   await expect(message).toHaveText(wrongName);
@@ -87,7 +90,7 @@ test("a wrong name and a wrong passphrase are one and the same refusal", async (
 });
 
 for (const entry of ["library", "security"] as const) {
-  test(`sign out from ${entry} returns to the plain lock screen`, async ({
+  test(`sign out from ${entry} returns to the same name-and-passphrase lock screen`, async ({
     page,
   }) => {
     await fakeVaultWith(page, { start: "unlocked" });
@@ -120,10 +123,10 @@ for (const entry of ["library", "security"] as const) {
     await expect(
       page.getByText(en("notice.signedOut"), { exact: true }),
     ).toBeVisible();
-    await expect(disclosure(page)).toHaveAttribute("data-highlighted", "true");
-    const name = page.getByLabel(en("unlock.otherVault.name"), { exact: true });
-    await expect(name).toBeHidden();
-    await expect(passphraseBox(page)).not.toBeFocused();
+    // The same screen as any other lock: the name (Main) and the passphrase, nothing highlighted.
+    await expect(nameBox(page)).toHaveValue("Main");
+    await expect(passphraseBox(page)).toBeFocused();
+    await expect(page.locator("[data-highlighted]")).toHaveCount(0);
     await expect(
       page.getByText("FAKE Letter.pdf", { exact: true }),
     ).toHaveCount(0);
@@ -136,8 +139,7 @@ for (const entry of ["library", "security"] as const) {
     expect(await fakeCalls(page, "vault_lock")).toHaveLength(1);
 
     if (entry === "security") {
-      await disclosure(page).click();
-      await name.fill("FAKE Garden");
+      await nameBox(page).fill("FAKE Garden");
       await passphraseBox(page).fill("FAKE garden passphrase");
       await submit.click();
       expect(await fakeCalls(page, "vault_unlock_named")).toEqual([
@@ -162,10 +164,9 @@ for (const entry of ["library", "security"] as const) {
       .getByRole("button", { name: en("security.lockNow"), exact: true })
       .click();
     await expect(submit).toBeVisible();
-    await expect(disclosure(page)).not.toHaveAttribute(
-      "data-highlighted",
-      "true",
-    );
+    await expect(
+      page.getByText(en("notice.signedOut"), { exact: true }),
+    ).toHaveCount(0);
   });
 }
 
@@ -196,70 +197,9 @@ test("a successful retry keeps the sign-out landing after a refused lock", async
   await expect(
     page.getByText(en("notice.signedOut"), { exact: true }),
   ).toBeVisible();
-  await expect(disclosure(page)).toHaveAttribute("data-highlighted", "true");
-  await expect(
-    page.getByLabel(en("unlock.otherVault.name"), { exact: true }),
-  ).toBeHidden();
+  await expect(nameBox(page)).toHaveValue("Main");
+  await expect(page.locator("[data-highlighted]")).toHaveCount(0);
   expect(await fakeCalls(page, "vault_lock")).toHaveLength(2);
-});
-
-test("Find my other vaults says counts only, asks a number for each, and saves the names together", async ({
-  page,
-}) => {
-  await fakeVaultWith(page, { start: "locked" });
-  await page.goto("/");
-  await fakeUnlisted(page, ["slot-a", "slot-b"], 1, 2);
-  await disclosure(page).click();
-  await passphraseBox(page).fill(FAKE_PASSPHRASE);
-  await page
-    .getByRole("button", {
-      name: en("unlock.otherVault.findButton"),
-      exact: true,
-    })
-    .click();
-  await expect(
-    page.getByText(en("unlock.otherVault.found", { count: 2 }), {
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    page.getByText(en("unlock.otherVault.notOpened", { count: 1 }), {
-      exact: true,
-    }),
-  ).toBeVisible();
-  // The opaque ids are never on the page.
-  expect(await page.locator("body").innerText()).not.toContain("slot-a");
-  await page
-    .getByLabel(en("unlock.otherVault.nameLabel", { number: 1, count: 2 }), {
-      exact: true,
-    })
-    .fill("FAKE Garden");
-  const save = page.getByRole("button", {
-    name: en("unlock.otherVault.save"),
-    exact: true,
-  });
-  await expect(save).toBeDisabled();
-  await page
-    .getByLabel(en("unlock.otherVault.nameLabel", { number: 2, count: 2 }), {
-      exact: true,
-    })
-    .fill("FAKE Orchard");
-  await expectNoAxeViolations(page, "the names asked for the vaults found");
-  await save.click();
-  await expect(
-    page.getByText(en("unlock.otherVault.named"), { exact: true }),
-  ).toBeVisible();
-  const named = await fakeCalls(page, "vault_name_found_vaults");
-  expect(named).toEqual([
-    {
-      request: {
-        vaults: [
-          { id: "slot-a", name: "FAKE Garden" },
-          { id: "slot-b", name: "FAKE Orchard" },
-        ],
-      },
-    },
-  ]);
 });
 
 test("another vault is set up from Security, asked of the open vault, and the page never locks first", async ({

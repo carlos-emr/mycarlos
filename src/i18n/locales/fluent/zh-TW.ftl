@@ -108,6 +108,7 @@ frame-state-settingUp = 正在設定
 
 frame-window-label = myCarlos 個人保險庫
 
+interface-CameraDialog-cameraFellBack = 上次使用的相機未連接，因此正在使用系統預設相機。
 interface-CameraDialog-cameraReady = 相機已就緒。
 
 interface-CameraDialog-cameraView = 相機畫面
@@ -604,6 +605,10 @@ library-noMatch-title = 找不到符合的紀錄
 
 library-rename = 重新命名
 
+library-filter-allClinics = 所有診所
+
+library-filter-clinicLabel = 診所
+
 library-search-cleared = 已清除搜尋。此位置的資料夾：{ $folders }。文件：{ $documents }。
 
 library-search-results = 搜尋結果。資料夾：{ $folders }。文件：{ $documents }。
@@ -1098,14 +1103,6 @@ security-encryption-state = 已啟用 — 一律加密
 
 security-encryption-title = 加密
 
-security-erase-body = 永久刪除所有加密文件、檔案和資料夾。此操作無法復原。
-
-security-erase-show = 顯示重設控制項
-
-security-erase-submit = 清除整個保險庫
-
-security-erase-title = 清除整個保險庫
-
 security-lockNow = 立即鎖定
 
 security-signOut = 登出
@@ -1244,35 +1241,9 @@ unlock-submit = 解鎖
 
 unlock-title = 解鎖保險庫
 
-unlock-otherVault-summary = 使用其他保險庫
+unlock-vaultName = 保險庫名稱
 
-unlock-otherVault-name = 保險庫名稱
-
-unlock-otherVault-hint = 您為該保險庫取的名稱。留空則開啟您的主保險庫。myCarlos 不保存保險庫清單，因此無法向您顯示它們的名稱。
-
-unlock-otherVault-find = 尋找我的其他保險庫
-
-unlock-otherVault-findHelp = 用您輸入的密語嘗試 myCarlos 不認識的每個資料夾。每次嘗試都計為一次密語嘗試。
-
-unlock-otherVault-findButton = 尋找保險庫
-
-unlock-otherVault-found = 找到 { $count } 個保險庫。
-
-unlock-otherVault-notOpened = 有 { $count } 個資料夾無法用該密語開啟。
-
-unlock-otherVault-empty = 有 { $count } 個資料夾是空的。
-
-unlock-otherVault-none = 沒有其他保險庫能用該密語開啟。
-
-unlock-otherVault-nameTitle = 為每個保險庫取一個您開啟它時要輸入的名稱
-
-unlock-otherVault-nameLabel = 第 { $number } 個保險庫，共 { $count } 個
-
-unlock-otherVault-save = 儲存名稱
-
-unlock-otherVault-named = 名稱已儲存。沒有解鎖任何保險庫。
-
-unlock-otherVault-nameFailed = 名稱未儲存。沒有變更任何內容。
+unlock-vaultName-hint = 您為保險庫取的名稱。此裝置上的第一個保險庫名為 Main。名稱不是密碼。myCarlos 不保存保險庫清單，因此無法向您顯示它們的名稱。
 
 newVault-title = 設定新保險庫
 
@@ -1426,6 +1397,8 @@ portal-deviceCode = 裝置代碼
 
 portal-deviceName = 此裝置的名稱
 
+portal-deviceNameHelp = 診所會看到這個名稱。請使用類似「廚房電腦」的名稱，不要使用人名。
+
 portal-deviceLine = 裝置：{ $device }
 
 portal-deviceLineLinked = 裝置：{ $device }，連結於 { $date }
@@ -1523,6 +1496,8 @@ portal-approvalPickedUp = 診所的病歷系統已接收此請求。正在等待
 portal-approvalReplyInvalid = 無法驗證診所入口網站對此請求的回覆，因此未採用。請聯絡診所。
 
 portal-approvalStillOpen = 此核准請求在診所入口網站上仍未結束。請等它結束後再提出新的請求。
+
+portal-approvalStaffOpen = 此請求還會保持開放約 { $count } 小時。診所人員可在此之前核准此裝置，myCarlos 每次解鎖時都會再次檢查。
 
 portal-approvalTimeLeft = 此請求剩餘時間：約 { $count } 分鐘。
 
@@ -1639,6 +1614,10 @@ interface-history-event-profileRestored = 病患檔案已還原
 
 interface-history-event-profileImported = 已從交接檔案新增病患檔案
 
+interface-history-event-folderHidden = 資料夾已隱藏
+
+interface-history-event-folderRestored = 資料夾已還原
+
 interface-history-event-readingAidFiled = 已儲存閱讀輔助
 
 interface-history-event-recoveryKeySet = 復原金鑰已設定
@@ -1738,6 +1717,8 @@ portal-unlockRefused = { $count } 份診所文件無法驗證，因此未新增�
 library-source-clinic = 來自 { $clinic }
 
 library-source-manualImport = 手動匯入
+
+library-status-keyRevoked = 診所已撤銷 簽署金鑰
 
 library-status-unverified = 未驗證
 
@@ -1977,6 +1958,8 @@ ai-error-storage = 無法從此裝置讀取 AI 助理的模型。請重試。如
 ai-summary-pagesMissing = 部分頁面未能完整讀取，因此此摘要可能遺漏部分內容。
 
 ai-summary-noSource = 未找到來源
+
+ai-summary-generalPoints = 一般要點（未對應到特定某一行）
 
 ai-summary-englishOnly = 目前摘要以英文撰寫。myCarlos 只對英文摘要核對數字與「何時就醫」的提示，請在文件本身中核對這些內容。
 
@@ -2383,6 +2366,11 @@ interface-RecordDialog-settingsNote = 影片會加密儲存。myCarlos 會在這
 interface-RecordDialog-testMicrophone = 測試麥克風
 interface-RecordDialog-stopTestingMicrophone = 停止測試
 interface-RecordDialog-microphoneLevel = 麥克風音量
+interface-RecordDialog-microphoneTestRecording = 錄音中…
+interface-RecordDialog-microphoneTestPlaying = 播放中…
+interface-RecordDialog-microphoneTestFailed = 此裝置上的麥克風測試未能完成。
+interface-RecordDialog-microphoneTestLowRate = 此麥克風以 { $khz } kHz 錄音，聲音會偏單薄（通話模式的耳機就是這樣）。錄製的影片聲音也會如此。
+interface-RecordDialog-microphoneTestHeadphones = 請戴耳機測試，或調低音量：喇叭的聲音可能會被麥克風再次收錄。測試內容僅保存在記憶體中，結束後即捨棄。
 interface-RecordDialog-standard = 標準（720p）
 interface-RecordDialog-high = 高（1080p）
 interface-RecordDialog-aboutStandardPerHour = 每小時約 1.1 GB
@@ -2414,8 +2402,7 @@ interface-VideoViewer-player = 影片播放器：{ $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = 無法播放此影片。
 interface-VideoViewer-controls = 播放器控制項
 interface-VideoViewer-playPause = 播放/暫停 (k)
-interface-VideoViewer-back = 倒退 { $seconds } 秒 (←)
-interface-VideoViewer-forward = 快轉 { $seconds } 秒 (→)
+interface-VideoViewer-arrowKeys = ← 和 → 鍵每次跳轉 { $seconds } 秒
 interface-VideoViewer-backBig = 倒退 { $seconds } 秒 (j)
 interface-VideoViewer-forwardBig = 快轉 { $seconds } 秒 (l)
 interface-VideoViewer-volumeUp = 調高音量 (↑)
@@ -2458,6 +2445,27 @@ restore-leftOut = 此備份是在不含影片的情況下製作的。還原它�
 security-backup-sizeCalculating = 正在計算備份大小…
 interface-hidden-videoLeftOut = 備份中未包含的影片
 
+backupReminder-label = 備份提醒
+
+backupReminder-never = 您尚未為這個保險庫製作過 myCarlos 備份。
+
+backupReminder-old = 您上一次 myCarlos 備份是在 { $date }。
+
+backupReminder-many = 自上次 myCarlos 備份以來，已新增 { $count } 份文件。
+
+backupReminder-partial = 您上一次 myCarlos 備份未包含影片，所以並不完整。
+
+backupReminder-ios = 在 iPhone 或 iPad 上，您的保險庫不屬於 iCloud 或裝置本身的備份。若遺失或更換這部裝置而沒有 myCarlos 備份，您將失去保險庫。
+
+backupReminder-android = 在 Android 手機或平板上，您的保險庫不屬於裝置本身的備份。若遺失或更換這部裝置而沒有 myCarlos 備份，您將失去保險庫。
+
+backupReminder-computer = 您的保險庫只保存在這部電腦上。若這部電腦遺失、被更換或被重設，而沒有 myCarlos 備份，且您自己的電腦備份不包含 myCarlos 的資料夾，您將失去保險庫。
+
+backupReminder-make = 製作加密備份
+
+backupReminder-notNow = 暫不
+
+backupReminder-postponed = 我們將在 { $days } 天後再次提醒您。
 handover-section-title = 移交某人的記錄
 
 handover-section-body = 將某人的文件複製到一個檔案中供另一台裝置使用，例如把孩子自己的記錄交給孩子。該檔案有自己的金鑰，不會改變您的保險庫。您也可以從別人交給您的檔案中新增一個人。
@@ -2637,6 +2645,12 @@ native-error-49 = 此次解鎖期間已嘗試了檔案口令的最多次數。�
 
 native-error-50 = 資料庫中至少要留下一個人，因此無法隱藏最後一個人。請先新增另一個人。
 
+native-error-51 = 該資料夾屬於 myCarlos，無法在其中儲存任何內容。請選擇 myCarlos 資料夾之外的資料夾，例如「文件」或「桌面」。
+
+native-error-52 = 檔案已寫入，但之後無法通過檢查，因此沒有保留。未做任何變更。請重試；如果仍然發生，請選擇其他資料夾。
+
+native-error-53 = 密碼短語中含有換行字元或定位字元。請刪除它（貼上時常會在結尾多出一個），然後重試。
+
 hiddenPeople-title = 已隱藏的人
 
 hiddenPeople-body = 您隱藏的人不會出現在資料庫、搜尋和 AI 助手中。不會刪除任何內容：他們仍保存在此保險庫和您的備份中。任何知道您口令的人都可以將他們還原。
@@ -2685,7 +2699,7 @@ portal-arrivedForHidden = 來自 { $clinic } 的 { $count } 份文件已送達�
 
 hiddenPeople-damagedToo = 這還會隱藏已隱藏的人的 { $count } 份受損文件。為了不顯示誰被隱藏，這裡不列出它們。
 
-interface-history-aboutHiddenPeople = 有 { $count } 筆與已隱藏的人有關的記錄未顯示。它們已保留，還原這些人後會再次顯示。
+interface-history-aboutHiddenPeople = 有 { $count } 筆與已隱藏的人或資料夾有關的記錄未顯示。它們已保留，還原後會再次顯示。
 
 interface-history-how-personHidden = 該人被隱藏期間歸檔到「與我分享」
 
@@ -2752,6 +2766,24 @@ notifications-testWait = 請等候幾秒鐘後再試一次。
 notifications-testFailed = 無法顯示測試通知。
 notifications-testOff = myCarlos 中的通知已關閉。請先開啟，然後再試一次。
 
+iphonePush-title = myCarlos 關閉時的通知
+
+iphonePush-allow = 在 myCarlos 關閉時顯示通知（iPhone）
+
+iphonePush-help = 當診所有文件要給您時，即使 myCarlos 已關閉，Apple 的推播服務也會在這部 iPhone 上顯示一則通知。通知只說明有一份文件在等待。Apple 能看到何時送出推播，但看不到其中的內容。此選項在您開啟之前保持關閉，開啟時 iPhone 會請求您的許可。
+
+iphonePush-refused = iPhone 詢問時，您沒有允許通知。若要允許，請在 iPhone 上開啟「設定」，選擇「通知」，再選擇 myCarlos，並開啟「允許通知」。然後再次開啟此選項。
+
+iphonePush-iosOff = myCarlos 的通知在 iPhone 的「設定」中已關閉。若要允許，請開啟「設定」，選擇「通知」，再選擇 myCarlos，並開啟「允許通知」。
+
+iphonePush-unavailable = 這部 iPhone 無法連線到 Apple 的通知服務。請稍後再試。
+
+iphonePush-timedOut = Apple 沒有及時回應。請先關閉再重新開啟此選項以重試。
+
+iphonePush-needsAttention = 無法與您的診所設定通知。請關閉後再開啟此選項。如果仍然無法使用，請告知您的診所。
+
+iphonePush-error = 無法儲存此設定。請重試。
+
 native-backupExclusionFailed = 這支手機無法讓保險庫不被裝置備份。請再試一次。
 
 interface-AddVideo-add = 新增影片
@@ -2799,3 +2831,5 @@ interface-AddVideo-tooLarge = 此影片大於 myCarlos 在此裝置上可新增�
 interface-AddVideo-damaged = 此影片已損毀或被截斷，無法新增。請從來源處重新複製後再試。
 
 interface-AddVideo-adding = 正在新增影片…
+
+notification-android-newDocument = myCarlos 中有一份新文件。

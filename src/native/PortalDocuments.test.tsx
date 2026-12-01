@@ -657,6 +657,46 @@ describe("native clinic document controls", () => {
       await page.viewport(1100, 760);
     }
   });
+  it("tells the person that the clinic sees the device name, in every language", async () => {
+    // The portal stores this free text (audit of what myCarlos sends, F1): the help sits
+    // under the field, is read with it, and asks for a device name, not a person's name.
+    const bridge = {
+      platform: vi.fn().mockResolvedValue("windows"),
+      linkPortal: vi.fn(),
+      connectPortal: vi.fn(),
+      checkDocuments: vi.fn(),
+    } as unknown as VaultBridge;
+    const { unmount } = fixture({ bridge, snapshot: unlinkedSnapshot });
+    const input = screen.getByLabelText("Name for this device");
+    const help = screen.getByText(
+      "The clinic sees this name. Use something like “Kitchen laptop”, not a person’s name.",
+    );
+    expect(input).toHaveAccessibleDescription(help.textContent ?? "");
+    // The help is not part of the field's name.
+    expect(input).toHaveAccessibleName("Name for this device");
+    unmount();
+    // One plain sentence in every language, read from the catalogue itself: a missing
+    // variable would otherwise be quietly filled in by the translator.
+    const catalogues = import.meta.glob("/src/i18n/locales/fluent/*.ftl", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }) as Record<string, string>;
+    for (const locale of LOCALES) {
+      const source = catalogues[`/src/i18n/locales/fluent/${locale}.ftl`];
+      const lines = source.split("\n");
+      const at = lines.findIndex((line) =>
+        line.startsWith("portal-deviceNameHelp ="),
+      );
+      expect(at, `${locale} has the help`).toBeGreaterThan(-1);
+      const sentence = lines[at].slice(lines[at].indexOf("=") + 1).trim();
+      expect(sentence, locale).not.toBe("");
+      expect(sentence, locale).not.toMatch(/[{}$]/);
+      // One sentence on one line: the next line is blank, not a continuation.
+      expect(lines[at + 1], locale).toBe("");
+      expect(translate(locale, "portal.deviceNameHelp"), locale).toBe(sentence);
+    }
+  });
   it("keeps a device name typed before platform detection finishes and submits that name", async () => {
     let detect!: (platform: string) => void;
     const platform = vi.fn(
@@ -1253,6 +1293,39 @@ describe("automatic approval status checks (#131)", () => {
     expect(status()).toBeEmptyDOMElement();
   });
 
+  it("keeps checking slowly, past the 15-minute window, while the portal says a long (v2) request is still open, and stops when it ends", async () => {
+    // A staff request open for 3 hours by the portal's clock; every reply says how much is left.
+    const END = 3 * 60 * 60_000;
+    const { poll } = checked(() =>
+      reply(pending, { expiresInMs: Math.max(1, END - performance.now()) }),
+    );
+    await pass(15 * 60_000);
+    const atWindow = poll.mock.calls.length;
+    expect(atWindow).toBeGreaterThan(10);
+    // Past the window: one check every 5 minutes, not every minute, and no "stopped" note.
+    await pass(60 * 60_000);
+    const hour = poll.mock.calls.length - atWindow;
+    expect(hour).toBeGreaterThanOrEqual(11);
+    expect(hour).toBeLessThanOrEqual(13);
+    expect(screen.queryByText(STOPPED)).not.toBeInTheDocument();
+    expect(screen.getByText(AUTO)).toBeVisible();
+    // Hidden: nothing is asked while the page is not on screen.
+    const visibility = vi
+      .spyOn(document, "visibilityState", "get")
+      .mockReturnValue("hidden");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    const hidden = poll.mock.calls.length;
+    await pass(30 * 60_000);
+    expect(poll.mock.calls.length).toBe(hidden);
+    visibility.mockReturnValue("visible");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    // The request ends by the portal's clock: the checks end with it, they do not go on for ever.
+    await pass(END);
+    const ended = poll.mock.calls.length;
+    await pass(60 * 60_000);
+    expect(poll.mock.calls.length).toBeLessThanOrEqual(ended + 1);
+  });
+
   it("says each change once and politely, and approved only from the verified saved state", async () => {
     // A control the patient left focus on, which the checks leave alone.
     const code = () =>
@@ -1423,6 +1496,20 @@ describe("automatic approval status checks (#131)", () => {
     await pass(1);
     expect(poll).toHaveBeenCalledTimes(5);
     expect(status()).toHaveTextContent(AWAITING);
+  });
+
+  it("says why a check failed for another reason, and does not check that request again by itself", async () => {
+    const { poll } = checked(() => ({
+      error: { code: "zzz_unknown", message: "FAKE the check failed" },
+    }));
+    await pass(10_000);
+    expect(poll).toHaveBeenCalledOnce();
+    expect(status()).toHaveTextContent("FAKE the check failed");
+    expect(screen.queryByText(AUTO)).not.toBeInTheDocument();
+    // Nothing more is asked of the portal, and what was said stays on screen.
+    await pass(30 * 60_000);
+    expect(poll).toHaveBeenCalledOnce();
+    expect(status()).toHaveTextContent("FAKE the check failed");
   });
 
   it("stops for a request the portal does not have until the patient sends it again", async () => {
@@ -1685,6 +1772,58 @@ describe("automatic approval status checks (#131)", () => {
       unmount();
       vi.useRealTimers();
     }
+  });
+
+  describe("a check that puts the vault into read-only recovery", () => {
+    const accepted = {
+      ...link,
+      approvalStatus: "accepted",
+      clinicApproved: true,
+    } as const;
+
+    it("waits for the vault to turn read-only, then moves focus from the control it took away to the device's heading", async () => {
+      const { rerender, props } = checked(
+        () => reply(accepted, { recovery: true }),
+        pending,
+      );
+      screen
+        .getByRole("button", { name: "Retry saved approval request" })
+        .focus();
+      await pass(10_000);
+      // Not before: the control is only taken away once the app reads the vault again.
+      expect(
+        screen.getByRole("heading", { name: "FAKE Clinic", level: 3 }),
+      ).not.toHaveFocus();
+      rerender(
+        <PortalDocuments {...props} snapshot={view(accepted)} readOnly />,
+      );
+      expect(
+        screen.getByRole("heading", { name: "FAKE Clinic", level: 3 }),
+      ).toHaveFocus();
+    });
+
+    it("leaves focus where the patient moved it while the vault was still turning read-only", async () => {
+      const { rerender, props } = checked(
+        () => reply(accepted, { recovery: true }),
+        pending,
+      );
+      screen
+        .getByRole("button", { name: "Retry saved approval request" })
+        .focus();
+      await pass(10_000);
+      // The patient goes on to another control meanwhile.
+      // (A read-only vault disables the buttons: the details disclosure stays usable.)
+      const elsewhere = screen.getByText("Show device details");
+      act(() => elsewhere.focus());
+      expect(elsewhere).toHaveFocus();
+      rerender(
+        <PortalDocuments {...props} snapshot={view(accepted)} readOnly />,
+      );
+      expect(elsewhere).toHaveFocus();
+      expect(
+        screen.getByRole("heading", { name: "FAKE Clinic", level: 3 }),
+      ).not.toHaveFocus();
+    });
   });
 
   it("does not say it is checking once the time runs out after checks stopped", async () => {
@@ -1982,6 +2121,27 @@ describe("automatic approval status checks (#131)", () => {
     }
     act(() => setLocaleOverride(null));
   });
+
+  it("says how long a request that staff may answer later stays open, not a minute countdown (#144)", async () => {
+    checked(() => reply(pending, { expiresInMs: 24 * 3_600_000 }));
+    await pass(10_000);
+    // A day left (a few seconds gone): said in hours, rounded, with where the answer is looked for.
+    expect(
+      screen.getByText(
+        translate("en", "portal.approvalStaffOpen", { count: 24 }),
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/Time left for this request/)).toBeNull();
+    for (const locale of LOCALES) {
+      act(() => setLocaleOverride(locale));
+      expect(
+        screen.getByText(
+          translate(locale, "portal.approvalStaffOpen", { count: 24 }),
+        ),
+      ).toBeVisible();
+    }
+    act(() => setLocaleOverride(null));
+  });
 });
 
 describe("the code a clinic emails (#141)", () => {
@@ -2041,6 +2201,37 @@ describe("the code a clinic emails (#141)", () => {
     }
     rerender(<PortalDocuments {...props} snapshot={showing()} readOnly />);
     expect(codeBox()).not.toBeInTheDocument();
+  });
+
+  it("leaves focus where the patient moved it while the code was being sent", async () => {
+    const { bridge, props, rerender, failures } = fixture({
+      snapshot: showing(),
+    });
+    let refuse!: (error: unknown) => void;
+    vi.mocked(bridge.submitApprovalCode!).mockImplementationOnce(
+      () =>
+        new Promise<void>((_, reject) => {
+          refuse = reject;
+        }),
+    );
+    const user = userEvent.setup();
+    await user.type(codeBox()!, "482193645");
+    const confirm = screen.getByRole("button", { name: "Confirm code" });
+    await user.click(confirm);
+    rerender(<PortalDocuments {...props} busy working />);
+    expect(confirm).toBeDisabled();
+    act(() => confirm.blur());
+    expect(document.activeElement).toBe(document.body);
+    // The patient goes on to another control while it is being sent.
+    const elsewhere = screen.getByText("Show device details");
+    act(() => elsewhere.focus());
+    expect(elsewhere).toHaveFocus();
+    refuse({ code: "approval_code_refused" });
+    await waitFor(() => expect(failures).toHaveLength(1));
+    rerender(<PortalDocuments {...props} />);
+    // Not pulled back to the control that sent the code.
+    expect(elsewhere).toHaveFocus();
+    expect(confirm).not.toHaveFocus();
   });
 
   it("sends the code as typed to the native side only, and says it was sent", async () => {

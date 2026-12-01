@@ -199,6 +199,10 @@ export interface FakeVaultSetup {
   /** With the clinic approved: how many of its documents failed their
    * checks and are remembered as refused (#143); Try again forgets them. */
   refusedDeliveries?: number;
+  /** With the clinic approved: why its link cannot be removed (#160): documents from this clinic
+   * are saved in the vault, or document notices are on for it. Natively the vault refuses the
+   * removal with the code "invalid" in either case. Default: neither. */
+  linkKeeps?: "documents" | "notices";
   /** With a clinic linked ("linked" only; anything else is refused by
    * fakeVaultWith) but not approved: the current approval request's state,
    * and whether a new request may be started (natively: an expired or
@@ -206,6 +210,17 @@ export interface FakeVaultSetup {
   approval?: {
     status: "pending" | "refused" | "expired" | "cancelled";
     canRestart?: boolean;
+  };
+  /** An iPhone with notices for a closed myCarlos available: the setting is shown, off, and `state` says
+   * why notices are not coming once it is on (the iPhone push setting). Default: not an iPhone. */
+  iphonePush?: {
+    state?:
+      | "ok"
+      | "refused"
+      | "iosOff"
+      | "unavailable"
+      | "timedOut"
+      | "needsAttention";
   };
   /** The backup file a restore would choose: what it replaces on this
    * device, whether the vault here differs, the documents it holds (FAKE
@@ -237,9 +252,17 @@ export interface FakeVaultSetup {
   /** Photos taken with the camera, already in the vault, by name (FAKE
    * names ending in .jpg): each has a small JPEG made at run time. */
   photos?: string[];
+  /** Videos already in the vault, by name (FAKE names ending in .mp4): each is a record the
+   * library offers to play. The fake holds no video file: `vault_video_open` answers a made-up
+   * address, so a journey that plays one supplies the media element's clock itself. */
+  videos?: string[];
   /** What runtime_info reports: "windows" (default), "macos", "linux",
    * "android" or "ios". A computer has the app's own zoom; a phone has not. */
   platform?: string;
+  /** What `runtime_info` says about the passphrase speed test (#579): true in a development or
+   * evaluation build, false in a release build. Left out: the answer is not given, and the
+   * browser's build flags decide, as they do for a browser run. */
+  speedTest?: boolean;
   /** Pages drawn as a FAKE letter (#292), one entry per page: a letterhead
    * drawn as shapes, then `lines` from `top` (a fraction of the page's
    * height) down. A line ending in a space runs on into the next one in the
@@ -349,6 +372,8 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         approvalReason?: string | null;
         approvalCanRestart?: boolean;
         refusedDeliveries?: number;
+        hasDocuments?: boolean;
+        noticesEnrolled?: boolean;
       };
       type Snapshot = {
         profiles: {
@@ -375,6 +400,12 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         portalLinkingEnabled?: boolean;
         portalLinks?: Link[];
         sharedProfileId?: string;
+        // Days only, as the native side keeps them (the patient's own calendar days).
+        backupReminder?: {
+          savedDay?: number;
+          partialDay?: number;
+          snoozedUntilDay?: number;
+        };
       };
       type Outcome = { resolve?: unknown; reject?: unknown; pending?: true };
       type HistoryEntry = {
@@ -403,8 +434,6 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
          * (compared without case or outer spaces), and which one is open ("" is the main one). */
         otherVaults: { name: string; passphrase: string }[];
         openVault: string;
-        /** What "Find my other vaults" answers: folders the device does not list. */
-        unlisted: { found: string[]; notOpened: number; empty: number };
         recoveryKey: string | null;
         pendingKey: string | null;
         /** Documents locked with their own password, by record id. */
@@ -441,6 +470,8 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         nextReceivedId: number;
         /** The JPEG each photo record shows, as a data: URL, by record id. */
         photoUrls: Record<string, string>;
+        /** The ids of the records that are videos. */
+        videoIds: Record<string, true>;
         /** What the vault wrote down (#71), as the native side would. */
         history: HistoryEntry[];
         /** Backups saved and the one the restore picker chooses. */
@@ -608,6 +639,23 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           });
           photoUrls[id] = makeJpegUrl();
         }
+        const videoIds: Record<string, true> = {};
+        for (const [index, name] of (setup.videos ?? []).entries()) {
+          const id = makeUuid(900 + index + 1);
+          records.push({
+            id,
+            profileId: setup.ids.profile,
+            folderIds: [],
+            displayName: name,
+            sourceLabel: "Manual import — unverified",
+            // As the vault stores a video: bytes it does not name.
+            mediaType: "application/octet-stream",
+            plaintextSize: 4096,
+            importedAtMs: Date.UTC(2026, 9, 6, 12),
+            available: true,
+          });
+          videoIds[id] = true;
+        }
         for (const record of records) {
           if (setup.missingFiles.includes(record.displayName))
             record.available = false;
@@ -661,6 +709,12 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
                         ...link(1, "https://fake-clinic.example.com", true),
                         ...(setup.refusedDeliveries
                           ? { refusedDeliveries: setup.refusedDeliveries }
+                          : {}),
+                        ...(setup.linkKeeps === "documents"
+                          ? { hasDocuments: true }
+                          : {}),
+                        ...(setup.linkKeeps === "notices"
+                          ? { noticesEnrolled: true }
                           : {}),
                       },
                 ]
@@ -718,12 +772,12 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           })),
           nextReceivedId: 700,
           photoUrls,
+          videoIds,
           history,
           status: setup.start,
           passphrase: setup.passphrase,
           otherVaults: [],
           openVault: "",
-          unlisted: { found: [], notOpened: 0, empty: 0 },
           recoveryKey: hasKey ? setup.recoveryKey : null,
           pendingKey: null,
           documentPasswords,
@@ -747,6 +801,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       state.captureSequence ??= 0;
       state.nextReceivedId ??= 700;
       state.photoUrls ??= {};
+      state.videoIds ??= {};
       const save = () => {
         try {
           window.sessionStorage.setItem(STORE, JSON.stringify(state));
@@ -964,6 +1019,8 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           ...fields,
         });
       };
+      // The iPhone push switch, in memory for the page's life.
+      let iphonePushEnabled = false;
       const sharedProfile = () => {
         const snapshot = state.snapshot;
         if (!snapshot.sharedProfileId) {
@@ -1130,7 +1187,11 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         const snapshot = state.snapshot;
         switch (command) {
           case "runtime_info":
-            return { platform: setup.platform };
+            // `speedTest` is what a real app says (#579): true in a development or evaluation build,
+            // false in a release build. Left out, the build flags of the browser decide.
+            return typeof setup.speedTest === "boolean"
+              ? { platform: setup.platform, speedTest: setup.speedTest }
+              : { platform: setup.platform };
           // Preferences on a computer asks whether an AI model is installed (#72).
           case "ai_model_status":
             return { state: "notInstalled" };
@@ -1182,6 +1243,20 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               automaticChecksSupported: false,
               automaticChecksPaused: false,
               lastOutcome: null,
+            };
+          // The iPhone push setting: not an iPhone unless the setup says so.
+          case "vault_iphone_push_status":
+            return {
+              supported: setup.iphonePush !== null,
+              enabled: iphonePushEnabled,
+              state: setup.iphonePush?.state ?? "ok",
+            };
+          case "vault_iphone_push_set":
+            iphonePushEnabled = Boolean(args.enabled);
+            return {
+              supported: setup.iphonePush !== null,
+              enabled: iphonePushEnabled,
+              state: setup.iphonePush?.state ?? "ok",
             };
           // Files shared to myCarlos wait until the vault is unlocked (#61).
           case "received_list":
@@ -1300,11 +1375,12 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             const other = state.otherVaults.find(
               (vault) => vault.name === typed,
             );
-            const passphrase =
-              typed === "" ? state.passphrase : other?.passphrase;
+            // "Main" is the first vault's own name (#627), the same vault the empty name opens.
+            const own = typed === "" || typed === "main";
+            const passphrase = own ? state.passphrase : other?.passphrase;
             if (passphrase === undefined || request.passphrase !== passphrase)
               throw refuse("wrong_passphrase", "native.error.16");
-            state.openVault = typed;
+            state.openVault = own ? "" : typed;
             state.status = "unlocked";
             wrote("unlocked", { how: "passphrase" });
             return captured();
@@ -1345,30 +1421,6 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             state.status = "unlocked";
             wrote("created", { name: request.initialProfileName });
             return captured();
-          }
-          case "vault_find_other_vaults":
-            if (!request.passphrase) throw refuse("invalid", "native.error.19");
-            return state.unlisted;
-          case "vault_name_found_vaults": {
-            const named = (request.vaults ?? []) as {
-              id: string;
-              name: string;
-            }[];
-            if (
-              named.some(
-                (vault) =>
-                  !state.unlisted.found.includes(vault.id) ||
-                  !vault.name.trim(),
-              )
-            )
-              throw refuse("invalid", "native.error.19");
-            for (const vault of named)
-              state.otherVaults.push({
-                name: vault.name.trim().toLowerCase(),
-                passphrase: state.passphrase,
-              });
-            state.unlisted = { found: [], notOpened: 0, empty: 0 };
-            return;
           }
           case "vault_recover":
             if (
@@ -1643,8 +1695,22 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             return { recordings: [], unreadable: 0 };
           case "vault_is_video":
             refuseLocked();
-            recordById(request.recordId);
-            return false;
+            return Boolean(state.videoIds[recordById(request.recordId).id]);
+          // Playing a stored video (#359): a token for it and its size. The fake holds no file,
+          // so the address the page builds from the token plays nothing; a journey that plays
+          // one stands in for the media element's clock (tests/video-controls.spec.ts).
+          case "vault_video_open": {
+            refuseLocked();
+            const record = recordById(request.recordId);
+            if (!state.videoIds[record.id])
+              throw refuse("not_found", "native.error.18");
+            return {
+              token: `fake-video-${record.id}`,
+              totalBytes: record.plaintextSize,
+            };
+          }
+          case "vault_video_close":
+            return;
           case "vault_view_photo": {
             refuseLocked();
             const record = recordById(request.recordId);
@@ -1769,6 +1835,25 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               recovery: false,
             };
           }
+          // #160: removes a link that delivered nothing. As natively, a link whose clinic has
+          // documents saved here, or that has document notices on, is refused with "invalid"
+          // and nothing changes; a removal writes its history entry; a link that is not there is
+          // not an error (native `remove_portal_link` answers Ok and writes nothing).
+          case "vault_portal_remove_link": {
+            const links = snapshot.portalLinks ?? [];
+            const at = links.findIndex(
+              (candidate) => candidate.id === args.linkId,
+            );
+            if (at < 0) return;
+            // Not reachable from the screen while the card hides its Remove button for these two
+            // states (remove-clinic-link.spec.ts checks the hiding); kept so that the fake
+            // answers as native does if a spec calls the command another way.
+            if (links[at].hasDocuments || links[at].noticesEnrolled)
+              throw refuse("invalid", "native.error.19");
+            links.splice(at, 1);
+            wrote("portalLinkRemoved");
+            return;
+          }
           case "vault_forget_refused_deliveries": {
             const found = snapshot.portalLinks?.find(
               (candidate) => candidate.id === args.linkId,
@@ -1814,6 +1899,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           // --- Security: encrypted backup ---
           // The size the backup would have, with and without videos (#359):
           // the fake holds no video.
+          case "vault_backup_reminder_snooze":
+            refuseLocked();
+            return null;
           case "vault_backup_size": {
             refuseLocked();
             const bytes = snapshot.records.reduce(
@@ -1838,6 +1926,21 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             pick(request.pickId, "backup", true);
             refusePaused();
             state.backupsSaved += 1;
+            {
+              // Natively the reminder keeps the patient's day (the page sends it); a whole backup
+              // satisfies it and ends a snooze, one that left videos out is kept apart.
+              const [y, m, d] = String(request.localDate)
+                .split("-")
+                .map(Number);
+              const day = Date.UTC(y, m - 1, d) / 86_400_000;
+              const kept = (state.snapshot.backupReminder ??= {});
+              if (request.leaveVideosOut) kept.partialDay = day;
+              else {
+                kept.savedDay = day;
+                delete kept.partialDay;
+                delete kept.snoozedUntilDay;
+              }
+            }
             wrote("backupSaved", {
               place: "FAKE Backups/myCarlos backup.mycarlosbackup",
             });
@@ -2222,10 +2325,6 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           });
           save();
         },
-        unlisted: (found: string[], notOpened: number, empty: number) => {
-          state.unlisted = { found, notOpened, empty };
-          save();
-        },
         pickVideo: (
           name: string,
           how: { refusal?: string; slow?: boolean } = {},
@@ -2292,6 +2391,10 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           currentWindow: { label: "main" },
           currentWebview: { label: "main", windowLabel: "main" },
         },
+        // The address the webview shows for a custom scheme (a video's, #359): built as Windows
+        // builds it; nothing is served there in this fake.
+        convertFileSrc: (path: string, protocol: string) =>
+          `http://${protocol}.localhost/${path}`,
         invoke: async (
           command: string,
           body?: Args | Uint8Array,
@@ -2368,8 +2471,10 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       portal: setup.portal ?? null,
       clinicServiceDate: setup.clinicServiceDate ?? null,
       refusedDeliveries: setup.refusedDeliveries ?? 0,
+      linkKeeps: setup.linkKeeps ?? null,
       approval: setup.approval ?? null,
       backup: setup.backup ?? null,
+      iphonePush: setup.iphonePush ?? null,
       missingFiles: setup.missingFiles ?? [],
       people: setup.people ?? [],
       hiddenPeople: setup.hiddenPeople ?? [],
@@ -2378,7 +2483,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       identities: setup.identities ?? {},
       damagedHistory: setup.damagedHistory ?? false,
       photos: setup.photos ?? [],
+      videos: setup.videos ?? [],
       platform: setup.platform ?? "windows",
+      speedTest: setup.speedTest ?? null,
       drawnPages: setup.drawnPages ?? null,
       boxesAbsent: setup.boxesAbsent ?? null,
       clinic: FAKE_CLINIC,
@@ -2434,24 +2541,6 @@ export async function fakeOtherVault(
         }
       ).otherVault(name, passphrase),
     { name, passphrase },
-  );
-}
-
-/** What "Find my other vaults" answers: the opaque ids of the vaults it opened, and the counts. */
-export async function fakeUnlisted(
-  page: Page,
-  found: string[],
-  notOpened = 0,
-  empty = 0,
-) {
-  await page.evaluate(
-    ({ found, notOpened, empty }) =>
-      (
-        Reflect.get(window, "__fakeVault") as {
-          unlisted: (found: string[], notOpened: number, empty: number) => void;
-        }
-      ).unlisted(found, notOpened, empty),
-    { found, notOpened, empty },
   );
 }
 

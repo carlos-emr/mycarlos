@@ -30,7 +30,6 @@ import {
   isRestoreUnfinished,
   vaultErrorMessage,
   vaultErrorNote,
-  type FoundVaults,
   type ReceivedFile,
   type SnapshotCapture,
   type PortalLinkSummary,
@@ -157,7 +156,6 @@ export default function VaultApp({ bridge = defaultBridge }: VaultAppProps) {
 function NativeVault({ bridge }: { bridge: VaultBridge }) {
   useI18n();
   const [status, setStatusState] = useState<VaultStatus | "loading">("loading");
-  const [signedOut, setSignedOut] = useState(false);
   const signOutPending = useRef(false);
   const statusRef = useRef(status);
   const answerEpochRef = useRef(0);
@@ -183,7 +181,6 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
       statusRef.current = value;
       if (value !== "locked") {
         signOutPending.current = false;
-        setSignedOut(false);
       }
       setStatusState(value);
     },
@@ -594,7 +591,6 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
         setAddingVault(false);
         const signedOut = signOutPending.current;
         signOutPending.current = false;
-        setSignedOut(signedOut);
         setStatus("locked");
         if (endsTransfer && transferOutcomeRef.current)
           holdForUnlock(transferOutcomeRef.current);
@@ -1891,7 +1887,6 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
   // A restored vault is locked: it opens with its own passphrase or key.
   const restored = () => {
     forgetReplacedVault();
-    setSignedOut(false);
     setStatus("locked");
     setNotice(deferredText(() => translateCurrent("notice.restored")));
   };
@@ -2132,26 +2127,8 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
         onRestored={restored}
         autoLockMinutes={autoLockMinutes}
         severalVaults={
-          bridge.unlockNamed && bridge.findOtherVaults && bridge.nameFoundVaults
+          bridge.unlockNamed
             ? {
-                highlightChoice: signedOut,
-                onFind: async (passphrase) => {
-                  // Counted as passphrase tries by the native side; a wait or a refusal is shown
-                  // as for any unlock.
-                  const found: { value: FoundVaults | null } = { value: null };
-                  await run(async () => {
-                    found.value = await bridge.findOtherVaults!(passphrase);
-                  }, ["box.passphrase"]);
-                  return found.value;
-                },
-                onNameFound: async (vaults) => {
-                  const saved = { value: false };
-                  await run(async () => {
-                    await bridge.nameFoundVaults!(vaults);
-                    saved.value = true;
-                  });
-                  return saved.value;
-                },
                 onSetUp: bridge.addVault
                   ? () => setAddingVault(true)
                   : undefined,
