@@ -685,6 +685,11 @@ fn a_summary_build_names_its_prompt_grammar_and_caps_by_one_fingerprint() {
 /// never discarded automatically. `MYCARLOS_TEST_CHAT_FORMAT` defaults to builtin.
 /// On Linux each line also carries the helper's memory (`helper_memory`): the run's after the
 /// model loaded, each document's its own peak.
+/// `MYCARLOS_EVAL_REUSE=<an earlier run's .jsonl>` reuses that run's recorded raw answer (`rawAnswer`)
+/// for each document whose earlier record says the same model file, chat format, build fingerprint,
+/// language and pages hash: the model is not asked, the app's steps run on the recorded answer
+/// (`ModelRunner::finish_measured`), and the line says `reused` with where the answer came from.
+/// `MYCARLOS_EVAL_FRESH=1` ignores `MYCARLOS_EVAL_REUSE` and asks the model for every document.
 #[test]
 #[ignore = "needs a real model file; run by hand with --ignored --nocapture"]
 fn a_real_model_evaluation_run() {
@@ -818,6 +823,23 @@ fn a_real_model_evaluation_run() {
         done.len()
     );
 
+    // A recorded answer is reused only when the model file, the build fingerprint (prompt, grammar
+    // and caps), the chat format, the language and the document's pages are all the same as in this
+    // run: the app's decoding is greedy, so the answer would be the same tokens again, and only the
+    // app's steps (which may have changed since) are run on it. MYCARLOS_EVAL_FRESH forces every
+    // document through the model.
+    let reusable = match (
+        optional("MYCARLOS_EVAL_REUSE"),
+        optional("MYCARLOS_EVAL_FRESH"),
+    ) {
+        (Some(path), None) => prior_answers(std::path::Path::new(&path), &run),
+        (Some(_), Some(_)) => {
+            println!("MYCARLOS_EVAL_FRESH is set: every document is run on the model");
+            std::collections::HashMap::new()
+        }
+        _ => std::collections::HashMap::new(),
+    };
+
     let attempts = evaluation_evidence::write_attempts(
         documents.iter().filter(|(id, _)| !done.contains(id)),
         |id, document| {
@@ -841,7 +863,13 @@ fn a_real_model_evaluation_run() {
             let before = helper_memory::helper();
             let reset = before.is_some_and(helper_memory::reset_peak);
             let asked = Instant::now();
-            let answer = runner.summarize_measured(&lang, &borrowed);
+            let prior = reusable.get(id);
+            let answer = match prior {
+                Some((raw, _)) => {
+                    ModelRunner::finish_measured(&lang, &borrowed, raw, &model_sha256)
+                }
+                None => runner.summarize_measured(&lang, &borrowed),
+            };
             let wall_ms = asked.elapsed().as_millis() as u64;
             let after = helper_memory::helper();
             let memory = after.and_then(helper_memory::read).map(|mut memory| {
@@ -862,12 +890,22 @@ fn a_real_model_evaluation_run() {
                 "wallMs": wall_ms,
                 "helperMemory": memory,
             });
+            if let Some((_, from)) = prior {
+                // `wallMs` is then the time of the app's steps alone; the generation's own time and
+                // stats are in the reused answer's record (`from`).
+                entry["reused"] = from.clone();
+            }
             match &answer {
                 Ok(measured) => {
                     entry["result"] = serde_json::to_value(measured).unwrap();
                     println!(
-                        "{id}: {:.1} s, {} sentences, {} located{}",
+                        "{id}: {:.1} s{}, {} sentences, {} located{}",
                         wall_ms as f64 / 1000.0,
+                        if prior.is_some() {
+                            " (reused answer)"
+                        } else {
+                            ""
+                        },
                         measured.sentences.len(),
                         measured
                             .sentences
@@ -900,6 +938,92 @@ fn a_real_model_evaluation_run() {
     };
     append(&json!({"kind": "end", "answered": done.len() + answered, "finishedAt": now()}));
     runner.stop();
+}
+
+/// What an earlier run's record allows this run to reuse (`MYCARLOS_EVAL_REUSE`): for each document
+/// the earlier run answered without error and recorded the helper's raw answer for (`rawAnswer`),
+/// the answer and where it came from, when the earlier run's header says the same model file, chat
+/// format, build fingerprint (prompt, grammar, caps) and language as `run`, and the document's pages
+/// have the same hash. Anything else is not reused (the reason is printed) and goes to the model.
+fn prior_answers(
+    path: &std::path::Path,
+    run: &serde_json::Value,
+) -> std::collections::HashMap<String, (serde_json::Value, serde_json::Value)> {
+    use serde_json::{json, Value};
+    let mut found = std::collections::HashMap::new();
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) => {
+            println!("not reusing {}: {error}", path.display());
+            return found;
+        }
+    };
+    let mut lines = text.lines();
+    let Some(first) = lines
+        .next()
+        .and_then(|line| serde_json::from_str::<Value>(line).ok())
+    else {
+        println!("not reusing {}: no readable header", path.display());
+        return found;
+    };
+    let checks = [
+        (
+            "model file",
+            &first["model"]["sha256"],
+            &run["model"]["sha256"],
+        ),
+        (
+            "chat format",
+            &first["model"]["chatFormat"],
+            &run["model"]["chatFormat"],
+        ),
+        (
+            "build fingerprint",
+            &first["build"]["fingerprint"],
+            &run["build"]["fingerprint"],
+        ),
+        ("language", &first["lang"], &run["lang"]),
+    ];
+    for (name, earlier, now) in checks {
+        if earlier.is_null() || earlier != now {
+            println!("not reusing {}: the {name} differs", path.display());
+            return found;
+        }
+    }
+    for line in lines {
+        let Ok(entry) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        let Some(id) = entry["id"].as_str() else {
+            continue;
+        };
+        let raw = &entry["result"]["rawAnswer"];
+        if entry["kind"] != "document"
+            || !entry["error"].is_null()
+            || raw.is_null()
+            || entry["pagesSha256"].is_null()
+            || entry["pagesSha256"] != run["documents"][id]["pagesSha256"]
+        {
+            continue;
+        }
+        found.insert(
+            id.to_owned(),
+            (
+                raw.clone(),
+                json!({
+                    "variant": first["variant"],
+                    "commit": first["commit"],
+                    "file": path.display().to_string(),
+                }),
+            ),
+        );
+    }
+    println!(
+        "reusing {} recorded answer(s) from {}",
+        found.len(),
+        path.display()
+    );
+    found
 }
 
 /// The model helper's memory for the evaluation run, from the kernel's own counts (Linux only;

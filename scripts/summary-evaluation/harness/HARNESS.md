@@ -134,6 +134,24 @@ cargo test --offline --locked --features ai-helper-stub --test model_engine -- \
 python3 scripts/summary-evaluation/harness/compare.py score \
   --run B0.jsonl --run E1.jsonl --out /path/to/compare-B0-E1 [--review filled.csv]
 ```
+### Reusing an earlier run's answers (no model for what has not changed)
+The app decodes greedily, so for the same model file, the same prompt/grammar/caps (the build fingerprint) and the same pages the
+model's answer is the same tokens every time: a run on 11 documents, repeated a fortnight later under a different thread count,
+gave `answerHash` equal on all 11 (agent 4, 1 Dec 2026). What changes between such runs is the app's own steps after the model
+(addressee, safety, glossary, the absence drop). So a run records the helper's **raw answer** (`result.rawAnswer`), and a later run
+can reuse it:
+
+```sh
+MYCARLOS_EVAL_REUSE=/path/to/B0.jsonl   # an earlier run with rawAnswer records
+MYCARLOS_EVAL_FRESH=1                   # optional: ignore the reuse and ask the model for every document
+```
+A document is reused only when the earlier run's header has the same model SHA-256, chat format, build fingerprint and language
+**and** the document's `pagesSha256` is equal and its record has no error; anything else goes to the model (the reason is printed).
+A reused line has `reused: {variant, commit, file}` and `wallMs` is the time of the app's steps alone; its `stats` are the
+generation's own, from the answer's record. Threads are not part of the match (the model's tokens did not depend on them), but
+the speed figures of a reused document are the earlier run's. A run with every document reused still loads the model once (the
+header names the model file as it was handed over) and takes minutes. Older run files (no `rawAnswer`) cannot be reused.
+
 A stopped run resumes only with the same actual helper and harness executable SHA-256 hashes,
 recorded commit and variant, build, model SHA/chat format, language, explicit positive thread count,
 and complete ID/language/page-hash manifest. `MYCARLOS_EVAL_VARIANT`, `MYCARLOS_EVAL_COMMIT` and

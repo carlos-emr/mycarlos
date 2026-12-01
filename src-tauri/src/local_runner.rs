@@ -775,9 +775,11 @@ struct Hello {
     card: Option<crate::model_limits::ModelCard>,
 }
 
-#[derive(Deserialize)]
+/// The helper's reply to one request. `Clone` and `Serialize` so that the evaluation harness can
+/// keep a summary's raw answer and apply the app's steps to it again (`finish_summary`).
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Answer {
+pub(crate) struct Answer {
     id: u64,
     #[serde(default)]
     sentences: Option<Vec<Sentence>>,
@@ -1176,6 +1178,20 @@ impl Runner {
         request: &SummaryRequest,
         progress: &mut dyn FnMut(Progress),
     ) -> Result<Summary, RunnerError> {
+        let (answer, model) = self.ask_summary(ticket, request, progress)?;
+        Self::finish_summary(answer, model, request)
+    }
+
+    /// The first half of [`Runner::summarize_with_progress`]: the helper's own answer to a summary
+    /// request, exactly as it came back and before any step of the app is applied to it, and the
+    /// model it is attributed to. [`Runner::finish_summary`] is the second half. The evaluation
+    /// harness records the first and can run the second again without a model.
+    pub(crate) fn ask_summary(
+        &self,
+        ticket: Ticket,
+        request: &SummaryRequest,
+        progress: &mut dyn FnMut(Progress),
+    ) -> Result<(Answer, ModelInfo), RunnerError> {
         let request_json = serde_json::to_value(request)
             .map_err(|error| RunnerError::Protocol(error.to_string()))?;
         let text_bytes = request.pages.iter().map(|page| page.text.len()).sum();
@@ -1193,6 +1209,18 @@ impl Runner {
             done: 1,
             total: 1,
         });
+        Ok((answer, model))
+    }
+
+    /// The second half of [`Runner::summarize_with_progress`]: every check and step the app
+    /// applies to the helper's answer (the sentence and page checks, the absence drop, the
+    /// addressee rewrite, the safety fallbacks, the glossary), a pure function of the answer, the
+    /// model's identity and the request: it needs no helper and no model.
+    pub(crate) fn finish_summary(
+        answer: Answer,
+        model: ModelInfo,
+        request: &SummaryRequest,
+    ) -> Result<Summary, RunnerError> {
         let stats = answer.stats;
         let Some(sentences) = answer.sentences else {
             return Err(RunnerError::Protocol("no sentences".to_owned()));
