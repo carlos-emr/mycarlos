@@ -9143,6 +9143,9 @@ describe("durable vault UI", () => {
       microphone: null,
     }),
     "mycarlos.videoQuality.v1": "high",
+    // The speaker the microphone test plays on (#636): the webview's (or the app's) opaque output
+    // id only, about this device and no vault.
+    "mycarlos.testSpeaker.v1": JSON.stringify("spk-b"),
     "mycarlos.zoom.v1": "1.25",
   };
 
