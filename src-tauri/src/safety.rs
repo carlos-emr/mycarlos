@@ -46,7 +46,7 @@
 //!
 //! Pure std (with `addressee` and `quote_locate`), tested on its own: see the tests' note.
 
-use crate::addressee::{ends_sentence, find_folded, source_sentence, wraps, CONTACT_OFFERS};
+use crate::addressee::{ends_sentence, find_folded, find_source, wraps, CONTACT_OFFERS};
 
 /// The checks' name in a measurement.
 #[allow(dead_code)]
@@ -1583,8 +1583,9 @@ pub(crate) fn check_guarded<E>(
         // Every line here is model-written, including one that starts "The document says: “…”": the quote mark
         // does not make its words the letter's, so all three checks apply to it.
         let missing = numbers(&line.text).iter().any(|(_, d)| !have.contains(d));
-        if let Some((start, end)) = find_folded(pages, &line.quote) {
-            let source = source_sentence(pages, start, end);
+        if let Some((_, source)) = find_source(pages, &line.quote) {
+            // The quote's sentence, with a word the PDF split at a line end read as the quote has it.
+            let source: &str = &source;
             // A number the pages lack, or a doctor the quote's own sentence does not name.
             let check = if missing {
                 "numbers"
@@ -2255,6 +2256,50 @@ mod tests {
     #[test]
     fn given_a_sentence_without_a_found_quote_when_checked_then_the_name_check_leaves_it() {
         check_case("a_sentence_without_a_found_quote_is_left_alone");
+    }
+
+    // Words a PDF split at a line end: the source sentence is read as the quote has it (#633).
+    #[test]
+    fn given_a_doctors_name_split_over_two_lines_when_checked_then_the_name_is_found_in_the_source()
+    {
+        let pages = "Follow-up: Family doctor, Dr. Casey Placehold-\ner, within 1 week; Clinic visit at the hospital.\n";
+        let mut lines = vec![Line {
+            text: "The patient must see Dr. Casey Placeholder within 1 week.".to_owned(),
+            quote: "Dr. Casey Placeholder, within 1 week".to_owned(),
+        }];
+        assert!(check(pages, &mut lines).is_empty());
+        assert_eq!(
+            lines[0].text,
+            "The patient must see Dr. Casey Placeholder within 1 week."
+        );
+    }
+
+    #[test]
+    fn given_a_number_the_pages_lack_beside_a_split_word_when_checked_then_the_fallback_reads_the_word_whole(
+    ) {
+        let pages = "Treated with metoprolol (meto-\nprolol 25 mg twice daily) and Furosem-\nide 40 mg once in the morning.\n";
+        for (text, quote, whole) in [
+            (
+                "Metoprolol 99 mg twice daily.",
+                "metoprolol 25 mg twice daily",
+                "(metoprolol 25 mg twice daily)",
+            ),
+            (
+                "Furosemide 41 mg once in the morning.",
+                "Furosemide 40 mg",
+                "Furosemide 40 mg once in the morning.",
+            ),
+        ] {
+            let mut lines = vec![Line {
+                text: text.to_owned(),
+                quote: quote.to_owned(),
+            }];
+            let log = check(pages, &mut lines);
+            assert_eq!(log.len(), 1, "{text}");
+            assert_eq!(log[0].check, "numbers");
+            assert!(lines[0].text.contains(whole), "{}", lines[0].text);
+            assert!(!lines[0].text.contains("meto-"), "{}", lines[0].text);
+        }
     }
 
     #[test]

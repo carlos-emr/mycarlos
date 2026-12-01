@@ -2677,6 +2677,8 @@ interface-RecordDialog-camera = Kamera
 interface-RecordDialog-microphone = Mikrofon
 interface-RecordDialog-unnamedCamera = Kamera { $number }
 interface-RecordDialog-unnamedMicrophone = Mikrofon { $number }
+interface-RecordDialog-speaker = Głośnik
+interface-RecordDialog-unnamedSpeaker = Głośnik { $number }
 interface-RecordDialog-systemDefaultDevice = Domyślne urządzenie systemu
 interface-RecordDialog-deviceFellBack = Kamera lub mikrofon użyty ostatnio nie jest podłączony, więc używane jest urządzenie domyślne systemu.
 interface-RecordDialog-deviceNotSwitched = Nie udało się otworzyć wybranej kamery lub mikrofonu, więc nadal działa to, które było używane.
@@ -2688,6 +2690,7 @@ interface-RecordDialog-microphoneLevel = Poziom mikrofonu
 interface-RecordDialog-microphoneTestRecording = Nagrywanie…
 interface-RecordDialog-microphoneTestPlaying = Odtwarzanie…
 interface-RecordDialog-microphoneTestFailed = Sprawdzanie mikrofonu nie powiodło się na tym urządzeniu.
+interface-RecordDialog-microphoneTestSpeakerChanged = Podczas sprawdzania dźwięk przeszedł na inny głośnik.
 interface-RecordDialog-microphoneTestLowRate = Ten mikrofon nagrywa z częstotliwością { $khz } kHz, co brzmi słabo (tak robi zestaw słuchawkowy w trybie rozmowy). Nagranie zabrzmi tak samo.
 interface-RecordDialog-microphoneTestHeadphones = Sprawdzaj w słuchawkach lub zmniejsz głośność: głośnik może sprzęgać się z mikrofonem. Nagranie testowe jest tylko w pamięci i znika po zakończeniu.
 interface-RecordDialog-standard = Standardowa (720p)
@@ -2763,6 +2766,60 @@ security-backup-leaveVideosOutHelp = Kopia zapasowa nie będzie zawierać Twoich
 restore-leftOut = Ta kopia zapasowa została wykonana bez filmów. Jej przywrócenie przywraca wszystko inne, a filmów nie będzie. Są wymienione wśród ukrytych dokumentów jako brakujące pliki.
 security-backup-sizeCalculating = Obliczanie rozmiaru kopii zapasowej…
 interface-hidden-videoLeftOut = Film pominięty w kopii zapasowej
+
+notices-about-title = O myCarlos
+
+notices-about-body = Biblioteki, z których zbudowano myCarlos, licencja, na jakiej jest udostępniany, i miejsce, gdzie można pobrać jego kod źródłowy.
+
+notices-open = Informacje o oprogramowaniu open source
+
+notices-title = Informacje o oprogramowaniu open source
+
+notices-back = Wróć do preferencji
+
+notices-intro = myCarlos to wolne oprogramowanie zbudowane z bibliotek open source. Każda biblioteka jest udostępniana na własnej licencji. Ich informacje i teksty licencji znajdziesz poniżej.
+
+notices-own-title = Licencja myCarlos
+
+notices-own-body = myCarlos to wolne oprogramowanie na licencji GNU Affero General Public License w wersji 3 lub (według Twojego wyboru) dowolnej późniejszej. Możesz go używać, badać, udostępniać i zmieniać na tych warunkach.
+
+notices-own-show = Pokaż pełny tekst licencji
+
+notices-source-title = Pobierz kod źródłowy
+
+notices-source-body = To jest Odpowiadający Kod Źródłowy tej wersji myCarlos ({ $version }): pełny kod źródłowy wraz z instrukcją budowania jest dostępny pod adresem poniżej. Wpisz go w przeglądarce internetowej. Jeśli nie możesz się z nim połączyć, poproś o kod źródłowy osobę, od której dostałeś myCarlos.
+
+notices-list-title = Biblioteki i narzędzia
+
+notices-loading = Wczytywanie informacji…
+
+notices-failed = Nie udało się wczytać informacji. Zamknij tę stronę i otwórz ją ponownie, aby spróbować jeszcze raz.
+
+notices-search = Szukaj bibliotek według nazwy lub licencji
+
+notices-count-all = Biblioteki i narzędzia: { $total }
+
+notices-count-filtered = { $count } z { $total } bibliotek i narzędzi
+
+notices-none = Żadna biblioteka nie pasuje do wyszukiwania.
+
+notices-noText = Licencja tej biblioteki nie wymaga dołączenia tekstu.
+
+notices-kind-javascript = Biblioteka JavaScript
+
+notices-kind-rust = Biblioteka Rust
+
+notices-kind-bundled = Dołączone do myCarlos
+
+notices-copy = Kopiuj adres
+
+notices-copied = Adres skopiowany.
+
+notices-copyFailed = Zaznacz cały adres i skopiuj go.
+
+notices-usedUnder = Używane na licencji { $license }
+
+notices-repository = Kod źródłowy: { $address }
 
 backupReminder-label = Przypomnienie o kopii zapasowej
 
@@ -3027,6 +3084,13 @@ hiddenPeople-documents =
 hiddenPeople-restore = Przywróć
 
 hiddenPeople-restoreFor = Przywróć: { $name }
+
+hiddenFolders-hide = Ukryj folder
+hiddenFolders-confirm = Ukryć folder { $name }?
+hiddenFolders-confirmBody = Folder i jego podfoldery znikną z biblioteki. Dokumenty znajdujące się także w innym widocznym folderze pozostaną tam dostępne. Każda osoba znająca hasło główne może przywrócić folder w sekcji Bezpieczeństwo, w części Ukryte.
+hiddenFolders-restoreFor = Przywróć folder { $name } w { $location }
+hiddenFolders-damagedToo = W tym dokumenty z ukrytych folderów: { $count }.
+hiddenFolders-handover = Ukryte foldery pozostają ukryte po zaimportowaniu. Liczba dołączonych ukrytych folderów: { $count }.
 
 hiddenPeople-handOver = Przekaż…
 

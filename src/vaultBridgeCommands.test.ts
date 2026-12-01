@@ -99,6 +99,18 @@ describe("each bridge method invokes its native command with its arguments", () 
       { linkId: "link-1" },
     ],
     [
+      "stopCheckingPortalLink",
+      (b) => b.stopCheckingPortalLink!("link-1"),
+      "vault_portal_stop_checking_link",
+      { linkId: "link-1" },
+    ],
+    [
+      "removeIncompletePortalLinks",
+      (b) => b.removeIncompletePortalLinks!(),
+      "vault_portal_remove_incomplete_links",
+      undefined,
+    ],
+    [
       "requestDeviceApproval",
       (b) => b.requestDeviceApproval("link-1"),
       "vault_request_device_approval",
@@ -640,10 +652,34 @@ describe("each bridge method invokes its native command with its arguments", () 
       { request: { recordId: "rec-1" } },
     ],
     [
+      "hideFolder",
+      (b) => b.hideFolder!("folder-1"),
+      "vault_hide_folder",
+      { request: { folderId: "folder-1" } },
+    ],
+    [
+      "restoreFolder",
+      (b) => b.restoreFolder!("folder-1"),
+      "vault_restore_folder",
+      { request: { folderId: "folder-1" } },
+    ],
+    [
       "hideUnavailableRecords",
       (b) => b.hideUnavailableRecords(["rec-1"]),
       "vault_hide_unavailable_records",
       { request: { confirmed: ["rec-1"], hiddenPeopleDocuments: 0 } },
+    ],
+    [
+      "hideUnavailableRecords (with hidden folders)",
+      (b) => b.hideUnavailableRecords(["rec-1"], 2, 3),
+      "vault_hide_unavailable_records",
+      {
+        request: {
+          confirmed: ["rec-1"],
+          hiddenPeopleDocuments: 2,
+          hiddenFolderDocuments: 3,
+        },
+      },
     ],
     [
       "prepareProfileExport",

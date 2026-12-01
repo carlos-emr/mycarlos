@@ -2596,6 +2596,8 @@ interface-RecordDialog-camera = Cámara
 interface-RecordDialog-microphone = Micrófono
 interface-RecordDialog-unnamedCamera = Cámara { $number }
 interface-RecordDialog-unnamedMicrophone = Micrófono { $number }
+interface-RecordDialog-speaker = Altavoz
+interface-RecordDialog-unnamedSpeaker = Altavoz { $number }
 interface-RecordDialog-systemDefaultDevice = Predeterminado del sistema
 interface-RecordDialog-deviceFellBack = La cámara o el micrófono que usó la última vez no está conectado, así que se usa el predeterminado del sistema.
 interface-RecordDialog-deviceNotSwitched = No se pudo abrir la cámara o el micrófono que elegiste, así que sigue activo el que estaba en uso.
@@ -2607,6 +2609,7 @@ interface-RecordDialog-microphoneLevel = Nivel del micrófono
 interface-RecordDialog-microphoneTestRecording = Grabando…
 interface-RecordDialog-microphoneTestPlaying = Reproduciendo…
 interface-RecordDialog-microphoneTestFailed = La prueba del micrófono no funcionó en este dispositivo.
+interface-RecordDialog-microphoneTestSpeakerChanged = El sonido pasó a otro altavoz durante la prueba.
 interface-RecordDialog-microphoneTestLowRate = Este micrófono graba a { $khz } kHz, lo que suena apagado (un auricular de llamadas lo hace). Una grabación sonará igual.
 interface-RecordDialog-microphoneTestHeadphones = Pruebe con auriculares o baje el volumen: el altavoz puede volver a entrar en el micrófono. La prueba solo se guarda en la memoria y se descarta al terminar.
 interface-RecordDialog-standard = Estándar (720p)
@@ -2682,6 +2685,60 @@ security-backup-leaveVideosOutHelp = La copia de seguridad no contendrá tus vid
 restore-leftOut = Esta copia de seguridad se hizo sin videos. Al restaurarla se recupera todo lo demás, y tus videos no estarán. Aparecen entre los documentos ocultos, como archivos que faltan.
 security-backup-sizeCalculating = Calculando el tamaño de la copia de seguridad…
 interface-hidden-videoLeftOut = Video que se dejó fuera de la copia de seguridad
+
+notices-about-title = Acerca de myCarlos
+
+notices-about-body = Las bibliotecas con las que se ha creado myCarlos, la licencia bajo la que se comparte y dónde obtener su código fuente.
+
+notices-open = Avisos de código abierto
+
+notices-title = Avisos de código abierto
+
+notices-back = Volver a Preferencias
+
+notices-intro = myCarlos es software libre, creado con bibliotecas de código abierto. Cada biblioteca se comparte bajo su propia licencia. Aquí figuran sus avisos y los textos de sus licencias.
+
+notices-own-title = Licencia de myCarlos
+
+notices-own-body = myCarlos es software libre bajo la Licencia Pública General Affero de GNU, versión 3 o (a su elección) cualquier versión posterior. Puede usarlo, estudiarlo, compartirlo y modificarlo según esas condiciones.
+
+notices-own-show = Mostrar el texto completo de la licencia
+
+notices-source-title = Obtener el código fuente
+
+notices-source-body = Este es el Código Fuente Correspondiente de esta versión de myCarlos ({ $version }): el código fuente completo, con las instrucciones para compilarlo, está disponible en la dirección de abajo. Escríbala en un navegador web. Si no puede acceder, pida el código fuente a quien le dio myCarlos.
+
+notices-list-title = Bibliotecas y herramientas
+
+notices-loading = Cargando los avisos…
+
+notices-failed = No se pudieron cargar los avisos. Cierre y vuelva a abrir esta página para intentarlo de nuevo.
+
+notices-search = Buscar bibliotecas por nombre o licencia
+
+notices-count-all = { $total } bibliotecas y herramientas
+
+notices-count-filtered = { $count } de { $total } bibliotecas y herramientas
+
+notices-none = Ninguna biblioteca coincide con su búsqueda.
+
+notices-noText = La licencia de esta biblioteca no exige incluir ningún texto.
+
+notices-kind-javascript = Biblioteca de JavaScript
+
+notices-kind-rust = Biblioteca de Rust
+
+notices-kind-bundled = Incluida en myCarlos
+
+notices-copy = Copiar la dirección
+
+notices-copied = Dirección copiada.
+
+notices-copyFailed = Seleccione toda la dirección y cópiela.
+
+notices-usedUnder = Se usa bajo { $license }
+
+notices-repository = Código fuente: { $address }
 
 backupReminder-label = Recordatorio de copia de seguridad
 
@@ -2937,6 +2994,13 @@ hiddenPeople-documents =
 hiddenPeople-restore = Restaurar
 
 hiddenPeople-restoreFor = Restaurar a { $name }
+
+hiddenFolders-hide = Ocultar carpeta
+hiddenFolders-confirm = ¿Ocultar { $name }?
+hiddenFolders-confirmBody = La carpeta y sus subcarpetas dejarán de verse en la biblioteca. Los documentos que estén en otra carpeta visible seguirán allí. Cualquier persona que tenga la frase de contraseña puede restaurar la carpeta en Seguridad, en Ocultos.
+hiddenFolders-restoreFor = Restaurar { $name } en { $location }
+hiddenFolders-damagedToo = Esto incluye { $count } de carpetas ocultas.
+hiddenFolders-handover = Las carpetas ocultas seguirán ocultas al importar ({ $count } incluidas).
 
 hiddenPeople-handOver = Entregar…
 

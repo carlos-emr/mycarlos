@@ -8,7 +8,7 @@ the TLS handshake and the HTTP exchange worked (or were refused), not any portal
   `src-tauri/tests/fixtures/portal-test-pki`, answering `403 {"code":"link_code_invalid"}`. A client
   that trusts the test root reads that as "the portal did not accept that code"; one that does not
   trust it fails the handshake ("the portal request could not be completed").
-- `other`:    the same answer behind a certificate for `other.example` only: a client that trusts the
+- `other`:    the same answer behind a certificate for `other.test` only: a client that trusts the
   root still refuses it (wrong name).
 - `redirect`: `302` to another path on this server; a client that follows it makes a second request,
   which is logged.
