@@ -2667,6 +2667,7 @@ interface-RecordDialog-microphoneTestFailed = Sprawdzanie mikrofonu nie powiodł
 interface-RecordDialog-microphoneTestSpeakerChanged = Podczas sprawdzania dźwięk przeszedł na inny głośnik.
 interface-RecordDialog-microphoneTestLowRate = Ten mikrofon nagrywa z częstotliwością { $khz } kHz, co brzmi słabo (tak robi zestaw słuchawkowy w trybie rozmowy). Nagranie zabrzmi tak samo.
 interface-RecordDialog-microphoneTestHeadphones = Sprawdzaj w słuchawkach lub zmniejsz głośność: głośnik może sprzęgać się z mikrofonem. Nagranie testowe jest tylko w pamięci i znika po zakończeniu.
+interface-RecordDialog-chooseSoundRoute = Wybierz, gdzie odtwarzać dźwięk
 interface-RecordDialog-standard = Standardowa (720p)
 interface-RecordDialog-high = Wysoka (1080p)
 interface-RecordDialog-aboutStandardPerHour = Około 1,1 GB na godzinę

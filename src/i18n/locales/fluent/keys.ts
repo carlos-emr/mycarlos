@@ -1182,6 +1182,7 @@ export const MESSAGE_KEYS = [
   "interface.RecordDialog.microphoneTestSpeakerChanged",
   "interface.RecordDialog.microphoneTestLowRate",
   "interface.RecordDialog.microphoneTestHeadphones",
+  "interface.RecordDialog.chooseSoundRoute",
   "interface.RecordDialog.standard",
   "interface.RecordDialog.high",
   "interface.RecordDialog.aboutStandardPerHour",
@@ -2931,6 +2932,8 @@ const FLUENT_IDS_BY_KEY = {
     "interface-RecordDialog-microphoneTestLowRate",
   "interface.RecordDialog.microphoneTestHeadphones":
     "interface-RecordDialog-microphoneTestHeadphones",
+  "interface.RecordDialog.chooseSoundRoute":
+    "interface-RecordDialog-chooseSoundRoute",
   "interface.RecordDialog.standard": "interface-RecordDialog-standard",
   "interface.RecordDialog.high": "interface-RecordDialog-high",
   "interface.RecordDialog.aboutStandardPerHour":
@@ -4597,6 +4600,7 @@ export interface MessageArgsByKey {
   "interface.RecordDialog.microphoneTestSpeakerChanged": undefined;
   "interface.RecordDialog.microphoneTestLowRate": { khz: FluentArgument };
   "interface.RecordDialog.microphoneTestHeadphones": undefined;
+  "interface.RecordDialog.chooseSoundRoute": undefined;
   "interface.RecordDialog.standard": undefined;
   "interface.RecordDialog.high": undefined;
   "interface.RecordDialog.aboutStandardPerHour": undefined;

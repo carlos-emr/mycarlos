@@ -2586,6 +2586,7 @@ interface-RecordDialog-microphoneTestFailed = La prueba del micrófono no funcio
 interface-RecordDialog-microphoneTestSpeakerChanged = El sonido pasó a otro altavoz durante la prueba.
 interface-RecordDialog-microphoneTestLowRate = Este micrófono graba a { $khz } kHz, lo que suena apagado (un auricular de llamadas lo hace). Una grabación sonará igual.
 interface-RecordDialog-microphoneTestHeadphones = Pruebe con auriculares o baje el volumen: el altavoz puede volver a entrar en el micrófono. La prueba solo se guarda en la memoria y se descarta al terminar.
+interface-RecordDialog-chooseSoundRoute = Elegir dónde suena el sonido
 interface-RecordDialog-standard = Estándar (720p)
 interface-RecordDialog-high = Alta (1080p)
 interface-RecordDialog-aboutStandardPerHour = Unos 1,1 GB por hora

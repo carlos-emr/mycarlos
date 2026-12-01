@@ -2328,6 +2328,7 @@ interface-RecordDialog-microphoneTestFailed = 此设备上的麦克风测试未�
 interface-RecordDialog-microphoneTestSpeakerChanged = 测试期间声音切换到了另一个扬声器。
 interface-RecordDialog-microphoneTestLowRate = 此麦克风以 { $khz } kHz 录音，声音会偏单薄（通话模式的耳机就是这样）。录制的视频声音也会如此。
 interface-RecordDialog-microphoneTestHeadphones = 请戴耳机测试，或调低音量：扬声器的声音可能会被麦克风再次拾取。测试内容仅保存在内存中，结束后即丢弃。
+interface-RecordDialog-chooseSoundRoute = 选择声音的播放位置
 interface-RecordDialog-standard = 标准（720p）
 interface-RecordDialog-high = 高（1080p）
 interface-RecordDialog-aboutStandardPerHour = 每小时约 1.1 GB

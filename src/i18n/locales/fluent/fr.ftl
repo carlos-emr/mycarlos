@@ -2586,6 +2586,7 @@ interface-RecordDialog-microphoneTestFailed = Le test du microphone n’a pas fo
 interface-RecordDialog-microphoneTestSpeakerChanged = Le son est passé à un autre haut-parleur pendant le test.
 interface-RecordDialog-microphoneTestLowRate = Ce microphone enregistre à { $khz } kHz, ce qui sonne mince (un casque en mode appel le fait). Un enregistrement sonnera pareil.
 interface-RecordDialog-microphoneTestHeadphones = Faites le test avec un casque ou baissez le volume : le haut-parleur peut se reprendre dans le microphone. Le test reste en mémoire seulement et est effacé à la fin.
+interface-RecordDialog-chooseSoundRoute = Choisir où le son est diffusé
 interface-RecordDialog-standard = Standard (720p)
 interface-RecordDialog-high = Élevée (1080p)
 interface-RecordDialog-aboutStandardPerHour = Environ 1,1 Go par heure
