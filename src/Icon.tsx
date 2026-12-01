@@ -273,7 +273,7 @@ export function Icon({ name }: { name: IconName }) {
       content = <path d="M18 5v14M5 5v14l9-7Z" />;
       break;
     case "volume":
-      // A speaker and its sound: unmute.
+      // A speaker and its sound: the sound is on.
       content = (
         <>
           <path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4Z" />
@@ -286,7 +286,7 @@ export function Icon({ name }: { name: IconName }) {
       content = <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />;
       break;
     case "volume-off":
-      // A speaker struck through: mute.
+      // A speaker struck through: the sound is muted.
       content = (
         <>
           <path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4Z" />

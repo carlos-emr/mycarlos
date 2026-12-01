@@ -3983,6 +3983,13 @@ p {
   gap: 4px;
   padding: 0 12px 4px;
 }
+/* A very narrow phone (320 px): the length goes, so the scrubber keeps room to drag (the scrubber's
+   spoken value still says "now of total"). */
+@media (max-width: 360px) {
+  .video-time-total {
+    display: none;
+  }
+}
 /* A phone's narrow dialog: the bar's own margins are the dialog's, and the times shrink. */
 @media (max-width: 420px) {
   .video-time {

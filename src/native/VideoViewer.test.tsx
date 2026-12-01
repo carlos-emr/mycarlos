@@ -426,11 +426,113 @@ describe("VideoViewer", () => {
     fireEvent.play(video);
     fireEvent.ended(video);
     expect(iconOf("Play/Pause (k)")).toBe(drawn("play"));
-    // The mute button's icon is what pressing it does, as its label says.
-    expect(iconOf("Mute (m)")).toBe(drawn("volume-off"));
+    // The mute button's name is its action and its icon shows the state: a speaker with sound while
+    // the sound is on, a struck-through one once it is muted.
+    expect(iconOf("Mute (m)")).toBe(drawn("volume"));
     video.muted = true;
     fireEvent(video, new Event("volumechange"));
-    expect(iconOf("Unmute (m)")).toBe(drawn("volume"));
+    expect(iconOf("Unmute (m)")).toBe(drawn("volume-off"));
+  });
+
+  it("tells a screen reader whether the video is playing, with one name for Play/Pause", () => {
+    const { video } = open();
+    const button = () =>
+      screen.getByRole("button", { name: humanText("Play/Pause (k)") });
+    expect(button().getAttribute("aria-pressed")).toBe("false");
+    fireEvent.play(video);
+    expect(button().getAttribute("aria-pressed")).toBe("true");
+    fireEvent.pause(video);
+    expect(button().getAttribute("aria-pressed")).toBe("false");
+    // Mute says its action in its name, so it carries no pressed state as well.
+    expect(
+      screen
+        .getByRole("button", { name: humanText("Mute (m)") })
+        .hasAttribute("aria-pressed"),
+    ).toBe(false);
+  });
+
+  it("keeps Space and the player's letters while the scrubber has the focus, and its arrows, Home and End", () => {
+    const { video } = open();
+    const scrubber = screen.getByRole("slider");
+    scrubber.focus();
+    play.mockClear();
+    // Space and K play or pause, from the scrubber too.
+    expect(fireEvent.keyDown(scrubber, { key: " " })).toBe(false);
+    expect(fireEvent.keyDown(scrubber, { key: "k" })).toBe(false);
+    expect(play).toHaveBeenCalledTimes(2);
+    // M, J, L and F reach the player.
+    video.muted = false;
+    fireEvent.keyDown(scrubber, { key: "m" });
+    expect(video.muted).toBe(true);
+    const before = video.currentTime;
+    fireEvent.keyDown(scrubber, { key: "l" });
+    expect(video.currentTime).toBe(before + BIG_SKIP_SECONDS);
+    // The arrows, Home and End stay the scrubber's own: the player does not also act on them.
+    for (const key of [
+      "ArrowLeft",
+      "ArrowRight",
+      "ArrowUp",
+      "ArrowDown",
+      "Home",
+      "End",
+    ]) {
+      const time = video.currentTime;
+      const volume = video.volume;
+      expect(fireEvent.keyDown(scrubber, { key })).toBe(true);
+      expect(video.currentTime).toBe(time);
+      expect(video.volume).toBe(volume);
+    }
+  });
+
+  it("takes the full-screen button away when the web view cannot do it after all", async () => {
+    const { unmount } = open();
+    const frame = document.querySelector<HTMLElement>(".video-frame")!;
+    // A request the web view refuses (an Android web view without full-screen support).
+    frame.requestFullscreen = vi.fn().mockRejectedValue(new Error("refused"));
+    fireEvent.click(screen.getByRole("button", { name: "Full screen (f)" }));
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Full screen (f)" }),
+      ).toBeNull(),
+    );
+    unmount();
+    // WebKit's video call throws before the metadata is loaded: the same, and no error escapes.
+    open();
+    const video = document.querySelector("video") as HTMLVideoElement & {
+      webkitEnterFullscreen?: () => void;
+    };
+    const second = document.querySelector<HTMLElement>(".video-frame")!;
+    (second as { requestFullscreen?: unknown }).requestFullscreen = undefined;
+    video.webkitEnterFullscreen = () => {
+      throw new Error("InvalidStateError");
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Full screen (f)" }));
+    expect(
+      screen.queryByRole("button", { name: "Full screen (f)" }),
+    ).toBeNull();
+  });
+
+  it("leaves full screen when the viewer goes away (a lock closes it)", () => {
+    const { unmount } = open();
+    const video = document.querySelector("video") as HTMLVideoElement & {
+      webkitExitFullscreen?: () => void;
+    };
+    const leave = vi.fn();
+    video.webkitExitFullscreen = leave;
+    const exit = vi.fn().mockResolvedValue(undefined);
+    document.exitFullscreen = exit;
+    Object.defineProperty(document, "fullscreenElement", {
+      configurable: true,
+      get: () => document.querySelector(".video-frame"),
+    });
+    try {
+      unmount();
+      expect(exit).toHaveBeenCalledTimes(1);
+      expect(leave).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (document as { fullscreenElement?: Element }).fullscreenElement;
+      delete (document as { exitFullscreen?: unknown }).exitFullscreen;
+    }
   });
 
   it("works with the focus on any control of the player, not only on the video", () => {
@@ -627,7 +729,10 @@ describe("VideoViewer", () => {
             document.querySelector<HTMLElement>(".video-slim")!,
           ];
           for (const row of rows) {
-            const kids = Array.from(row.children) as HTMLElement[];
+            // A child that is not drawn (the length, below 360 px) has no box and is not in the row.
+            const kids = (Array.from(row.children) as HTMLElement[]).filter(
+              (kid) => kid.getBoundingClientRect().width > 0,
+            );
             const tops = kids.map((kid) => kid.getBoundingClientRect().top);
             const bottoms = kids.map(
               (kid) => kid.getBoundingClientRect().bottom,

@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { Icon, type IconName } from "../Icon";
 import { useModalFocus } from "../useModalFocus";
 import { useI18n } from "../i18n";
@@ -10,7 +16,10 @@ export const BIG_SKIP_SECONDS = 10;
 const VOLUME_STEP = 0.1;
 
 /** WebKit's video-only full screen call, which an iPhone's web view has instead of the element API. */
-type WebkitVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+type WebkitVideo = HTMLVideoElement & {
+  webkitEnterFullscreen?: () => void;
+  webkitExitFullscreen?: () => void;
+};
 
 type Action =
   | "playPause"
@@ -59,6 +68,22 @@ const ACTION_OF_KEY: Record<string, Action | undefined> = {
   Home: "start",
   End: "end",
 };
+
+/** The keys that work while the scrubber has the focus: the player's own, which a range input has no
+ * use for. Its arrows, Home and End stay the scrubber's. */
+const PLAYER_KEYS_ON_SCRUBBER = new Set([
+  " ",
+  "k",
+  "K",
+  "j",
+  "J",
+  "l",
+  "L",
+  "m",
+  "M",
+  "f",
+  "F",
+]);
 
 /** A stored video, played from the vault's own address (#359). `url` is the
  * `mycarlos-video` address a token makes. It never plays by itself, never
@@ -155,6 +180,23 @@ export function VideoViewer({
     };
   }, []);
 
+  // A lock closes the viewer: nothing of the video stays on the screen. This runs as a layout cleanup,
+  // before React removes the picture from the page, because a video that is no longer in the page can
+  // no longer be asked to leave full screen. The frame leaves element full screen with its removal, but
+  // an iPhone's video-only full screen is the system's own player and is asked to leave explicitly.
+  useLayoutEffect(() => {
+    const video = videoRef.current as WebkitVideo | null;
+    return () => {
+      try {
+        if (document.fullscreenElement)
+          void document.exitFullscreen().catch(() => undefined);
+        video?.webkitExitFullscreen?.();
+      } catch {
+        // Not in full screen, or a web view without the call: nothing to leave.
+      }
+    };
+  }, []);
+
   /** What a key or its button does to the video: the same function for both, so that they cannot
    * drift apart. */
   const act = (action: Action) => {
@@ -201,11 +243,23 @@ export function VideoViewer({
         break;
       case "fullscreen": {
         const frame = frameRef.current;
-        if (document.fullscreenElement)
-          void document.exitFullscreen().catch(() => undefined);
-        else if (frame?.requestFullscreen)
-          void frame.requestFullscreen().catch(() => undefined);
-        else (video as WebkitVideo).webkitEnterFullscreen?.();
+        // A web view that says it can and then cannot (an Android web view without its host's
+        // full-screen support refuses the request; WebKit's video call throws before the video's
+        // metadata is loaded): the button goes away rather than do nothing, and the focus stays in
+        // the player.
+        const cannot = () => {
+          setCanFull(false);
+          video.focus({ preventScroll: true });
+        };
+        try {
+          if (document.fullscreenElement)
+            void document.exitFullscreen().catch(() => undefined);
+          else if (frame?.requestFullscreen)
+            void frame.requestFullscreen().catch(cannot);
+          else (video as WebkitVideo).webkitEnterFullscreen?.();
+        } catch {
+          cannot();
+        }
         break;
       }
     }
@@ -217,7 +271,16 @@ export function VideoViewer({
   const key = (event: KeyboardEvent<HTMLElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     const target = event.target as HTMLElement;
-    if (target.closest("input, textarea, select, [contenteditable]")) return;
+    // A text field keeps every key. The scrubber (a range input) keeps only the keys it uses itself
+    // (the arrows, Home, End, Page Up and Down): Space and the letters are the player's, so they
+    // still work after the scrubber was used.
+    const onScrubber =
+      target instanceof HTMLInputElement && target.type === "range";
+    if (
+      target.closest("input, textarea, select, [contenteditable]") &&
+      !(onScrubber && PLAYER_KEYS_ON_SCRUBBER.has(event.key))
+    )
+      return;
     // A focused button keeps Space and Enter for its own action (one press, one action).
     if (
       (event.key === " " || event.key === "Enter") &&
@@ -245,21 +308,26 @@ export function VideoViewer({
     icon: IconName;
     label: string;
     shortcut: string;
+    /** Set only on a toggle that keeps one name: a screen reader says whether it is on. */
+    pressed?: boolean;
   };
   // The buttons are icons only, in two rows that each stay one row on a phone: the player bar
   // (play or pause, where the video is, mute, full screen) and a slim row under it (skip, jump,
-  // volume). Every icon shows what pressing the button does, as its label says: Pause while
-  // playing, Play while not, Unmute while muted. The icon is drawing only (aria-hidden); the label,
-  // which names the key, is the button's accessible name and its tooltip (`title`).
+  // volume). The icon is drawing only (aria-hidden); the label, which names the key, is the button's
+  // accessible name and its tooltip (`title`). Play/Pause is a toggle with one name and `aria-pressed`
+  // (pressed = playing), its icon the action (Play while paused, Pause while playing). Mute names its
+  // action (Mute, then Unmute) and its icon shows the state, as players do: a speaker with sound
+  // while it is on, a struck-through one while it is muted.
   const playPause: Control = {
     action: "playPause",
     icon: playing ? "pause" : "play",
     label: t("interface.VideoViewer.playPause"),
     shortcut: "k Space",
+    pressed: playing,
   };
   const mute: Control = {
     action: "mute",
-    icon: muted ? "volume" : "volume-off",
+    icon: muted ? "volume-off" : "volume",
     label: t(
       muted ? "interface.VideoViewer.unmute" : "interface.VideoViewer.mute",
     ),
@@ -270,6 +338,7 @@ export function VideoViewer({
     icon: "fullscreen",
     label: t("interface.VideoViewer.fullscreen"),
     shortcut: "f",
+    pressed: full,
   };
   const slim: Control[] = [
     {
@@ -311,7 +380,7 @@ export function VideoViewer({
       shortcut: "ArrowUp",
     },
   ];
-  const iconButton = ({ action, icon, label, shortcut }: Control) => (
+  const iconButton = ({ action, icon, label, shortcut, pressed }: Control) => (
     <button
       key={action}
       className="button video-icon"
@@ -319,7 +388,7 @@ export function VideoViewer({
       title={label}
       aria-label={label}
       aria-keyshortcuts={shortcut}
-      aria-pressed={action === "fullscreen" ? full : undefined}
+      aria-pressed={pressed}
       onClick={() => act(action)}
     >
       <Icon name={icon} />
@@ -428,7 +497,7 @@ export function VideoViewer({
                   setTime(video.currentTime);
                 }}
               />
-              <span className="video-time" aria-hidden="true">
+              <span className="video-time video-time-total" aria-hidden="true">
                 {clock(length)}
               </span>
               {iconButton(mute)}
