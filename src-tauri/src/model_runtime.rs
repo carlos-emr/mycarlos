@@ -2142,6 +2142,11 @@ pub mod engine_testing {
         /// The unsourced absence-shaped sentences dropped before the post-steps (before: the
         /// words; index: where the model wrote it).
         pub dropped: Vec<MeasuredFallback>,
+        /// The helper's answer as it came back, before any step of the app: with it a later run
+        /// applies the steps again without the model (`ModelRunner::finish_measured`). It is the
+        /// model's own words over a FAKE document, kept in the run's record like the sentences.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub raw_answer: Option<serde_json::Value>,
     }
 
     /// K20: one fallback of the safety checks (`safety`).
@@ -2215,6 +2220,31 @@ pub mod engine_testing {
         }))
     }
 
+    /// What the generation runs on, for telling measurements apart where the build fingerprint
+    /// (prompt, grammar, caps) says nothing: the llama.cpp binding's version as Cargo.lock pins it,
+    /// and llama.cpp's own system information (CPU features and backends) as this machine reports it.
+    /// A different CPU feature set can change greedy tokens, so a recorded answer is reused only when
+    /// this is equal (`tests/model_engine.rs`). Not part of the fingerprint: that would change it
+    /// for every machine and every old record.
+    #[cfg(any(target_os = "linux", windows))]
+    pub fn engine_info() -> serde_json::Value {
+        let version = include_str!("../Cargo.lock")
+            .split("[[package]]")
+            .find(|block| block.trim_start().starts_with("name = \"llama-cpp-2\""))
+            .and_then(|block| {
+                block
+                    .lines()
+                    .find_map(|line| line.strip_prefix("version = \"")?.strip_suffix('"'))
+            })
+            .map(str::to_owned);
+        // SAFETY: llama.cpp returns a NUL-terminated string it owns for the life of the process.
+        let system =
+            unsafe { std::ffi::CStr::from_ptr(llama_cpp_sys_2::llama_print_system_info()) }
+                .to_string_lossy()
+                .into_owned();
+        serde_json::json!({ "llamaCpp2": version, "system": system })
+    }
+
     impl ModelRunner {
         /// Starts the helper at `executable` on the model at `path`: on Linux copied into a
         /// sealed memfd as it is hashed, on Windows held open with writers denied (the file must
@@ -2279,7 +2309,65 @@ pub mod engine_testing {
             lang: &str,
             pages: &[(u32, &str)],
         ) -> Result<Measured, String> {
-            let request = SummaryRequest {
+            let request = Self::summary_request(lang, pages);
+            let answer_limit_ms = Self::answer_limit_ms(pages);
+            // The two halves of `Runner::summarize`: the helper's answer, kept as it came back,
+            // then the app's steps on it. The raw answer goes in the record so that a later run
+            // can apply the steps again without the model (`finish_measured`).
+            let (answer, model) = self
+                .runner
+                .ask_summary(self.runner.ticket(), &request, &mut |_| ())
+                .map_err(|error| words(&error))?;
+            let raw_answer = serde_json::to_value(&answer).ok();
+            let summary =
+                Runner::finish_summary(answer, model, &request).map_err(|error| words(&error))?;
+            let stats = self
+                .runner
+                .last_stats()
+                .and_then(|stats| serde_json::to_value(stats).ok());
+            Ok(Self::measured_from(
+                summary,
+                answer_limit_ms,
+                stats,
+                raw_answer,
+            ))
+        }
+
+        /// The app's steps on a raw answer recorded by an earlier run (`Measured::raw_answer`),
+        /// with no helper and no model: what `summarize_measured` would have returned had the
+        /// helper given that same answer. The caller decides that the earlier run is the same
+        /// measurement (same model file, same build fingerprint, same pages, same language: see
+        /// `tests/model_engine.rs`); the stats are the earlier run's own, kept in the answer.
+        pub fn finish_measured(
+            lang: &str,
+            pages: &[(u32, &str)],
+            raw_answer: &serde_json::Value,
+            model_sha256: &str,
+        ) -> Result<Measured, String> {
+            let request = Self::summary_request(lang, pages);
+            let answer_limit_ms = Self::answer_limit_ms(pages);
+            let answer: crate::local_runner::Answer = serde_json::from_value(raw_answer.clone())
+                .map_err(|error| format!("the recorded answer cannot be read: {error}"))?;
+            let model = ModelInfo {
+                name: "FAKE test model".to_owned(),
+                sha256: model_sha256.to_owned(),
+            };
+            let summary =
+                Runner::finish_summary(answer, model, &request).map_err(|error| words(&error))?;
+            let stats = summary
+                .stats
+                .and_then(|stats| serde_json::to_value(stats).ok());
+            Ok(Self::measured_from(
+                summary,
+                answer_limit_ms,
+                stats,
+                Some(raw_answer.clone()),
+            ))
+        }
+
+        /// The request the app builds for a summary of `pages` in `lang`.
+        fn summary_request(lang: &str, pages: &[(u32, &str)]) -> SummaryRequest {
+            SummaryRequest {
                 lang: lang.to_owned(),
                 pages: pages
                     .iter()
@@ -2289,14 +2377,23 @@ pub mod engine_testing {
                     })
                     .collect(),
                 max_sentences: model_helper::MAX_SENTENCES,
-            };
+            }
+        }
+
+        /// The time limit the runner gives a summary of `pages`.
+        fn answer_limit_ms(pages: &[(u32, &str)]) -> u64 {
             let text_bytes = pages.iter().map(|(_, text)| text.len()).sum();
             let (prompt, answer) = crate::local_runner::summary_request_size(text_bytes);
-            let answer_limit_ms = ANSWER_LIMIT.for_request(prompt, answer).as_millis() as u64;
-            let summary = self
-                .runner
-                .summarize(self.runner.ticket(), &request)
-                .map_err(|error| words(&error))?;
+            ANSWER_LIMIT.for_request(prompt, answer).as_millis() as u64
+        }
+
+        /// What a measurement keeps of a finished summary.
+        fn measured_from(
+            summary: crate::local_runner::Summary,
+            answer_limit_ms: u64,
+            stats: Option<serde_json::Value>,
+            raw_answer: Option<serde_json::Value>,
+        ) -> Measured {
             let fallbacks = summary
                 .fallbacks
                 .into_iter()
@@ -2353,15 +2450,12 @@ pub mod engine_testing {
                     }
                 })
                 .collect();
-            Ok(Measured {
+            Measured {
                 sentences,
                 last_page: summary.last_page,
                 last_page_cut: summary.last_page_cut,
                 tail_page: summary.tail_page,
-                stats: self
-                    .runner
-                    .last_stats()
-                    .and_then(|stats| serde_json::to_value(stats).ok()),
+                stats,
                 answer_limit_ms,
                 post_step: crate::addressee::NAME,
                 rewrites,
@@ -2370,7 +2464,8 @@ pub mod engine_testing {
                 safety: crate::safety::NAME,
                 fallbacks,
                 dropped,
-            })
+                raw_answer,
+            }
         }
 
         /// What the helper said it found in the model file (model limits), as JSON, and why
