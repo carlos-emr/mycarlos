@@ -190,4 +190,83 @@ describe("locateQuote", () => {
     const doc = fakeDocumentText(["", "Heart size normal."]);
     expect(locateQuote(doc, "Heart size normal")?.page).toBe(1);
   });
+
+  // A real PDF's text layer: words broken at the end of a line with a hyphen (FAKE text).
+  const split = fakeDocumentText([
+    "Course: Admitted with community-acquired pneu-\nmonia. Treated with ceftriaxone, then metoprolol (meto-\nprolol 25 mg twice daily) and Furosem-\nide 40 mg. Follow-up: Family doctor, Dr. Casey Placehold-\ner, within 1 week; Clinic, Sampl-\netown General Hospital. She takes amoxicillin-\nclavulanate and has no known drug allergies.\n",
+  ]);
+  const splitQuoted = (span: ReturnType<typeof locateQuote>) =>
+    split.pages[0].text.slice(span!.start, span!.end);
+
+  it("finds a quote of a word split at a line end, without the hyphen", () => {
+    for (const quote of [
+      "Admitted with community-acquired pneumonia.",
+      "Dr. Casey Placeholder, within 1 week",
+      "Clinic, Sampletown General Hospital",
+      "then metoprolol (metoprolol 25 mg twice daily)",
+      "Furosemide 40 mg",
+    ]) {
+      expect(locateQuote(split, quote), quote).not.toBeNull();
+    }
+    // The place is the page's own text, hyphen and line break included.
+    expect(splitQuoted(locateQuote(split, "Furosemide 40 mg"))).toBe(
+      "Furosem-\nide 40 mg",
+    );
+  });
+
+  it("finds a compound that a line end fell in, with its hyphen or without", () => {
+    expect(
+      locateQuote(split, "She takes amoxicillin-clavulanate and has no known"),
+    ).not.toBeNull();
+    expect(
+      locateQuote(split, "She takes amoxicillinclavulanate and has no known"),
+    ).not.toBeNull();
+  });
+
+  it("never drops a hyphen that is not at a line end", () => {
+    const same = fakeDocumentText([
+      "She takes amoxicillin-clavulanate and has no known drug allergies.",
+    ]);
+    expect(
+      locateQuote(same, "She takes amoxicillin-clavulanate and has no known"),
+    ).not.toBeNull();
+    expect(
+      locateQuote(same, "She takes amoxicillinclavulanate and has no known"),
+    ).toBeNull();
+    for (const text of [
+      "Dr. Smith-\nJones is the family doctor of the patient.",
+      "The reading was taken at the clinic that was well-\n\nknown to the patient.",
+      "The patient is on a low-",
+    ]) {
+      const doc = fakeDocumentText([text]);
+      expect(
+        locateQuote(doc, "Dr. SmithJones is the family doctor"),
+      ).toBeNull();
+      expect(locateQuote(doc, "well known to the patient")).toBeNull();
+    }
+    // A digit before the hyphen is a range, not a word.
+    const range = fakeDocumentText([
+      "The potassium was 3.5-\n5.0 mmol/L at the clinic today.",
+    ]);
+    expect(
+      locateQuote(range, "The potassium was 3.55.0 mmol/L at the clinic"),
+    ).toBeNull();
+  });
+
+  it("never lets a soft hyphen be part of a word", () => {
+    const doc = fakeDocumentText([
+      "The heart fail­ure plan was reviewed by the family doctor.",
+    ]);
+    expect(
+      locateQuote(doc, "The heart failure plan was reviewed"),
+    ).not.toBeNull();
+    expect(
+      locateQuote(doc, "The heart fail­ure plan was reviewed"),
+    ).not.toBeNull();
+  });
+
+  it("finds a quote with no split word at the same place as before", () => {
+    const span = locateQuote(split, "Treated with ceftriaxone");
+    expect(splitQuoted(span)).toBe("Treated with ceftriaxone");
+  });
 });

@@ -61,10 +61,78 @@ fn straight_quote(c: char) -> Option<char> {
     }
 }
 
+/// How a word broken at a line end ("meto-" at the end of a line, "prolol" at the start of the
+/// next) is folded. Only the PAGE's text is folded in the two joining ways, and a quote is matched
+/// against each in turn (`text_variants`); the text itself is never changed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Break {
+    /// As it stands: the hyphen, then one space for the line break.
+    Plain,
+    /// The hyphen and the line break are left out ("metoprolol"): a quote of the whole word.
+    Drop,
+    /// The line break is left out and the hyphen kept ("amoxicillin-clavulanate"): a quote of a
+    /// compound that a line end happened to fall in.
+    Keep,
+}
+
+/// Where a hyphen at the end of a line is, as byte ranges `(hyphen, next word)` of `text`: a letter,
+/// a hyphen, optional spaces, ONE line break, optional spaces, and a lowercase letter. A blank line
+/// (a new paragraph) or a capital after the break is no word split.
+fn line_end_hyphens(text: &str) -> Vec<(usize, usize)> {
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let blank = |c: char| c == ' ' || c == '\t';
+    let mut found = Vec::new();
+    for (k, &(start, c)) in chars.iter().enumerate() {
+        if (c != '-' && c != '\u{2010}') || k == 0 || !chars[k - 1].1.is_alphabetic() {
+            continue;
+        }
+        let mut j = k + 1;
+        while j < chars.len() && blank(chars[j].1) {
+            j += 1;
+        }
+        if j < chars.len() && chars[j].1 == '\r' && chars.get(j + 1).is_some_and(|n| n.1 == '\n') {
+            j += 2;
+        } else if j < chars.len() && chars[j].1 == '\n' {
+            j += 1;
+        } else {
+            continue;
+        }
+        while j < chars.len() && blank(chars[j].1) {
+            j += 1;
+        }
+        if j < chars.len() && chars[j].1.is_lowercase() {
+            found.push((start, chars[j].0));
+        }
+    }
+    found
+}
+
 fn fold(original: &str) -> Folded {
+    fold_with(original, Break::Plain)
+}
+
+fn fold_with(original: &str, mode: Break) -> Folded {
+    let breaks = if mode == Break::Plain {
+        Vec::new()
+    } else {
+        line_end_hyphens(original)
+    };
+    let mut next = 0;
     let mut text = String::with_capacity(original.len());
     let mut at: Vec<(usize, usize)> = Vec::with_capacity(original.len());
     for (start, c) in original.char_indices() {
+        while next < breaks.len() && breaks[next].1 <= start {
+            next += 1;
+        }
+        if let Some(&(hyphen, resume)) = breaks.get(next) {
+            if start >= hyphen && start < resume && (mode == Break::Drop || start > hyphen) {
+                continue;
+            }
+        }
+        // A soft hyphen only marks where a word may break: it is never part of a word.
+        if c == '\u{ad}' {
+            continue;
+        }
         let end = start + c.len_utf8();
         let mut piece = String::new();
         if is_space(c) {
@@ -174,6 +242,18 @@ fn is_cjk(c: char) -> bool {
     )
 }
 
+/// The page text folded as it stands and, when it has a word broken at a line end, folded the two
+/// ways that a quote of that word may be written. A quote is looked for in each in turn, the
+/// plain one first, so what was found before is found at the same place.
+fn text_variants(text: &str) -> Vec<Folded> {
+    let mut variants = vec![fold_with(text, Break::Plain)];
+    if !line_end_hyphens(text).is_empty() {
+        variants.push(fold_with(text, Break::Drop));
+        variants.push(fold_with(text, Break::Keep));
+    }
+    variants
+}
+
 /// Each part, in order, found after the end of the one before; the range in the original text
 /// from the start of the first part's first character to the end of the last part's last
 /// character.
@@ -200,7 +280,9 @@ pub(crate) fn find(text: &str, quote: &str) -> Option<(usize, usize)> {
     if parts.is_empty() {
         return None;
     }
-    match_parts(&fold(text), &parts)
+    text_variants(text)
+        .iter()
+        .find_map(|folded| match_parts(folded, &parts))
 }
 
 /// Whether `text` contains the quote as the reader's `locateQuote` finds it: all parts found in
@@ -211,7 +293,9 @@ pub(crate) fn is_located(text: &str, quote: &str) -> bool {
     if parts.is_empty() || (parts.len() > 1 && !parts.iter().all(|part| substantial(part))) {
         return false;
     }
-    match_parts(&fold(text), &parts).is_some()
+    text_variants(text)
+        .iter()
+        .any(|folded| match_parts(folded, &parts).is_some())
 }
 
 /// Whether the reader itself would link the quote: every part worth finding, even the only one.
@@ -220,7 +304,9 @@ pub(crate) fn reader_accepts(text: &str, quote: &str) -> bool {
     let parts = quote_parts(quote);
     !parts.is_empty()
         && parts.iter().all(|part| substantial(part))
-        && match_parts(&fold(text), &parts).is_some()
+        && text_variants(text)
+            .iter()
+            .any(|folded| match_parts(folded, &parts).is_some())
 }
 
 #[cfg(test)]
@@ -523,5 +609,95 @@ mod tests {
             assert!(!is_cjk(plain), "{plain:?}");
         }
         assert!(char::from_u32(0xD800).is_none());
+    }
+
+    // A real PDF's text layer: words broken at the end of a line with a hyphen.
+    const SPLIT: &str = "Course: Admitted with community-acquired pneu-\n\
+        monia. Treated with ceftriaxone, then metoprolol (meto-\n\
+        prolol 25 mg twice daily) and Furosem-\n\
+        ide 40 mg. Follow-up: Family doctor, Dr. Casey Placehold-\n\
+        er, within 1 week; Clinic, Sampl-\n\
+        etown General Hospital. She takes amoxicillin-\n\
+        clavulanate and has no known drug allergies.\n";
+
+    #[test]
+    fn a_quote_of_a_word_split_at_a_line_end_is_found_without_the_hyphen() {
+        for quote in [
+            "Admitted with community-acquired pneumonia.",
+            "Dr. Casey Placeholder, within 1 week",
+            "Clinic, Sampletown General Hospital",
+            "then metoprolol (metoprolol 25 mg twice daily)",
+            "Furosemide 40 mg",
+        ] {
+            assert!(is_located(SPLIT, quote), "{quote}");
+            // And the place it gives is the page's own text, hyphens and line breaks included.
+            let found = quoted(SPLIT, quote);
+            assert!(found.contains('-') || !quote.contains('-'), "{found:?}");
+        }
+        // The place starts at the first word and ends at the last letter of the last word.
+        assert_eq!(quoted(SPLIT, "Furosemide 40 mg"), "Furosem-\nide 40 mg");
+    }
+
+    #[test]
+    fn a_quote_of_a_compound_that_a_line_end_fell_in_keeps_its_hyphen() {
+        assert!(is_located(
+            SPLIT,
+            "She takes amoxicillin-clavulanate and has no known"
+        ));
+        // The unhyphenated form of the same words is a quote of the other reading, and is found too.
+        assert!(is_located(
+            SPLIT,
+            "She takes amoxicillinclavulanate and has no known"
+        ));
+    }
+
+    #[test]
+    fn a_real_hyphen_on_one_line_is_never_dropped() {
+        let text = "She takes amoxicillin-clavulanate and has no known drug allergies.";
+        assert!(is_located(
+            text,
+            "She takes amoxicillin-clavulanate and has no known"
+        ));
+        assert!(!is_located(
+            text,
+            "She takes amoxicillinclavulanate and has no known"
+        ));
+        // A hyphen before a capital, a blank line or the end of the text is no split word.
+        for text in [
+            "Dr. Smith-\nJones is the family doctor of the patient.",
+            "The reading was taken at the clinic that was well-\n\nknown to the patient.",
+            "The patient is on a low-",
+        ] {
+            assert!(!is_located(text, "Dr. SmithJones is the family doctor"));
+            assert!(!is_located(text, "well known to the patient"));
+        }
+        // A digit before the hyphen is a range, not a word.
+        assert!(!is_located(
+            "The potassium was 3.5-\n5.0 mmol/L at the clinic today.",
+            "The potassium was 3.55.0 mmol/L at the clinic"
+        ));
+    }
+
+    #[test]
+    fn a_soft_hyphen_inside_a_word_is_never_part_of_it() {
+        let text = "The heart fail\u{ad}ure plan was reviewed by the family doctor.";
+        assert!(is_located(text, "The heart failure plan was reviewed"));
+        assert!(is_located(
+            text,
+            "The heart fail\u{ad}ure plan was reviewed"
+        ));
+    }
+
+    #[test]
+    fn what_was_found_before_is_found_at_the_same_place() {
+        // A quote with no split word in it is found at the same place whether or not the page has a
+        // split word elsewhere: the plain reading is tried first.
+        assert_eq!(
+            quoted(SPLIT, "Treated with ceftriaxone"),
+            "Treated with ceftriaxone"
+        );
+        let plain = "Course: Treated with ceftriaxone, then rest.";
+        let (start, end) = find(plain, "Treated with ceftriaxone").unwrap();
+        assert_eq!(&plain[start..end], "Treated with ceftriaxone");
     }
 }
