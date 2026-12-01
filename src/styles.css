@@ -3964,7 +3964,7 @@ p {
   flex: none;
   min-width: 3.2ch;
   color: var(--ink-soft);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
@@ -3985,16 +3985,15 @@ p {
 }
 /* A very narrow phone (320 px): the length goes, so the scrubber keeps room to drag (the scrubber's
    spoken value still says "now of total"). */
-@media (max-width: 360px) {
+@media (max-width: 22.5em) {
   .video-time-total {
     display: none;
   }
 }
-/* A phone's narrow dialog: the bar's own margins are the dialog's, and the times shrink. */
-@media (max-width: 420px) {
+/* A phone's narrow dialog: the bar's own margins are the dialog's, and the times take less room. */
+@media (max-width: 26.25em) {
   .video-time {
     min-width: 2.6ch;
-    font-size: 0.75rem;
   }
   /* On a 320 px phone the dialog is 280 px wide: the frame gives up its side margin, and the six
      buttons of the slim row may narrow from 44 to 40 px (they stay 44 px tall) to stay one row. */
@@ -4020,7 +4019,7 @@ p {
   flex-direction: column;
   justify-content: center;
   padding: 12px;
-  background: var(--camera-view, #000);
+  background: var(--camera-view);
 }
 .video-frame:fullscreen .video-player {
   max-height: calc(100vh - 80px);
