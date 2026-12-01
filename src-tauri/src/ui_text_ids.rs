@@ -552,6 +552,7 @@ pub enum MessageId {
     InterfaceRecordDialogMicrophoneTestLowRate,
     InterfaceRecordDialogMicrophoneTestPlaying,
     InterfaceRecordDialogMicrophoneTestRecording,
+    InterfaceRecordDialogMicrophoneTestSpeakerChanged,
     InterfaceRecordDialogNotEnoughRoom,
     InterfaceRecordDialogNothingWasRecorded,
     InterfaceRecordDialogPauseRecording,
@@ -570,6 +571,7 @@ pub enum MessageId {
     InterfaceRecordDialogSavingTheVideo,
     InterfaceRecordDialogSaySomething,
     InterfaceRecordDialogSettingsNote,
+    InterfaceRecordDialogSpeaker,
     InterfaceRecordDialogStandard,
     InterfaceRecordDialogStartRecording,
     InterfaceRecordDialogStartingTheCameraAndMicrophone,
@@ -585,6 +587,7 @@ pub enum MessageId {
     InterfaceRecordDialogUnavailable,
     InterfaceRecordDialogUnnamedCamera,
     InterfaceRecordDialogUnnamedMicrophone,
+    InterfaceRecordDialogUnnamedSpeaker,
     InterfaceRecordDialogUseTheCameraAndMicrophone,
     InterfaceRecordDialogVideoKeptUnfinished,
     InterfaceRecordDialogVideoNeedsBoth,
@@ -1052,6 +1055,33 @@ pub enum MessageId {
     NoticeTransferUnfinished,
     NoticeUnlocked,
     NoticeUnlockedRecovery,
+    NoticesAboutBody,
+    NoticesAboutTitle,
+    NoticesBack,
+    NoticesCopied,
+    NoticesCopy,
+    NoticesCopyFailed,
+    NoticesCountAll,
+    NoticesCountFiltered,
+    NoticesFailed,
+    NoticesIntro,
+    NoticesKindBundled,
+    NoticesKindJavascript,
+    NoticesKindRust,
+    NoticesListTitle,
+    NoticesLoading,
+    NoticesNoText,
+    NoticesNone,
+    NoticesOpen,
+    NoticesOwnBody,
+    NoticesOwnShow,
+    NoticesOwnTitle,
+    NoticesRepository,
+    NoticesSearch,
+    NoticesSourceBody,
+    NoticesSourceTitle,
+    NoticesTitle,
+    NoticesUsedUnder,
     NoticesStepDone,
     NoticesStepIntro,
     NoticesStepLater,
@@ -2016,6 +2046,7 @@ impl MessageId {
         Self::InterfaceRecordDialogMicrophoneTestLowRate,
         Self::InterfaceRecordDialogMicrophoneTestPlaying,
         Self::InterfaceRecordDialogMicrophoneTestRecording,
+        Self::InterfaceRecordDialogMicrophoneTestSpeakerChanged,
         Self::InterfaceRecordDialogNotEnoughRoom,
         Self::InterfaceRecordDialogNothingWasRecorded,
         Self::InterfaceRecordDialogPauseRecording,
@@ -2034,6 +2065,7 @@ impl MessageId {
         Self::InterfaceRecordDialogSavingTheVideo,
         Self::InterfaceRecordDialogSaySomething,
         Self::InterfaceRecordDialogSettingsNote,
+        Self::InterfaceRecordDialogSpeaker,
         Self::InterfaceRecordDialogStandard,
         Self::InterfaceRecordDialogStartRecording,
         Self::InterfaceRecordDialogStartingTheCameraAndMicrophone,
@@ -2049,6 +2081,7 @@ impl MessageId {
         Self::InterfaceRecordDialogUnavailable,
         Self::InterfaceRecordDialogUnnamedCamera,
         Self::InterfaceRecordDialogUnnamedMicrophone,
+        Self::InterfaceRecordDialogUnnamedSpeaker,
         Self::InterfaceRecordDialogUseTheCameraAndMicrophone,
         Self::InterfaceRecordDialogVideoKeptUnfinished,
         Self::InterfaceRecordDialogVideoNeedsBoth,
@@ -2516,6 +2549,33 @@ impl MessageId {
         Self::NoticeTransferUnfinished,
         Self::NoticeUnlocked,
         Self::NoticeUnlockedRecovery,
+        Self::NoticesAboutBody,
+        Self::NoticesAboutTitle,
+        Self::NoticesBack,
+        Self::NoticesCopied,
+        Self::NoticesCopy,
+        Self::NoticesCopyFailed,
+        Self::NoticesCountAll,
+        Self::NoticesCountFiltered,
+        Self::NoticesFailed,
+        Self::NoticesIntro,
+        Self::NoticesKindBundled,
+        Self::NoticesKindJavascript,
+        Self::NoticesKindRust,
+        Self::NoticesListTitle,
+        Self::NoticesLoading,
+        Self::NoticesNoText,
+        Self::NoticesNone,
+        Self::NoticesOpen,
+        Self::NoticesOwnBody,
+        Self::NoticesOwnShow,
+        Self::NoticesOwnTitle,
+        Self::NoticesRepository,
+        Self::NoticesSearch,
+        Self::NoticesSourceBody,
+        Self::NoticesSourceTitle,
+        Self::NoticesTitle,
+        Self::NoticesUsedUnder,
         Self::NoticesStepDone,
         Self::NoticesStepIntro,
         Self::NoticesStepLater,
@@ -3660,6 +3720,9 @@ impl MessageId {
             Self::InterfaceRecordDialogMicrophoneTestRecording => {
                 "interface-RecordDialog-microphoneTestRecording"
             }
+            Self::InterfaceRecordDialogMicrophoneTestSpeakerChanged => {
+                "interface-RecordDialog-microphoneTestSpeakerChanged"
+            }
             Self::InterfaceRecordDialogNotEnoughRoom => "interface-RecordDialog-notEnoughRoom",
             Self::InterfaceRecordDialogNothingWasRecorded => {
                 "interface-RecordDialog-nothingWasRecorded"
@@ -3686,6 +3749,7 @@ impl MessageId {
             Self::InterfaceRecordDialogSavingTheVideo => "interface-RecordDialog-savingTheVideo",
             Self::InterfaceRecordDialogSaySomething => "interface-RecordDialog-saySomething",
             Self::InterfaceRecordDialogSettingsNote => "interface-RecordDialog-settingsNote",
+            Self::InterfaceRecordDialogSpeaker => "interface-RecordDialog-speaker",
             Self::InterfaceRecordDialogStandard => "interface-RecordDialog-standard",
             Self::InterfaceRecordDialogStartRecording => "interface-RecordDialog-startRecording",
             Self::InterfaceRecordDialogStartingTheCameraAndMicrophone => {
@@ -3719,6 +3783,7 @@ impl MessageId {
             Self::InterfaceRecordDialogUnnamedMicrophone => {
                 "interface-RecordDialog-unnamedMicrophone"
             }
+            Self::InterfaceRecordDialogUnnamedSpeaker => "interface-RecordDialog-unnamedSpeaker",
             Self::InterfaceRecordDialogUseTheCameraAndMicrophone => {
                 "interface-RecordDialog-useTheCameraAndMicrophone"
             }
@@ -4380,6 +4445,33 @@ impl MessageId {
             Self::NoticeTransferUnfinished => "notice-transferUnfinished",
             Self::NoticeUnlocked => "notice-unlocked",
             Self::NoticeUnlockedRecovery => "notice-unlockedRecovery",
+            Self::NoticesAboutBody => "notices-about-body",
+            Self::NoticesAboutTitle => "notices-about-title",
+            Self::NoticesBack => "notices-back",
+            Self::NoticesCopied => "notices-copied",
+            Self::NoticesCopy => "notices-copy",
+            Self::NoticesCopyFailed => "notices-copyFailed",
+            Self::NoticesCountAll => "notices-count-all",
+            Self::NoticesCountFiltered => "notices-count-filtered",
+            Self::NoticesFailed => "notices-failed",
+            Self::NoticesIntro => "notices-intro",
+            Self::NoticesKindBundled => "notices-kind-bundled",
+            Self::NoticesKindJavascript => "notices-kind-javascript",
+            Self::NoticesKindRust => "notices-kind-rust",
+            Self::NoticesListTitle => "notices-list-title",
+            Self::NoticesLoading => "notices-loading",
+            Self::NoticesNoText => "notices-noText",
+            Self::NoticesNone => "notices-none",
+            Self::NoticesOpen => "notices-open",
+            Self::NoticesOwnBody => "notices-own-body",
+            Self::NoticesOwnShow => "notices-own-show",
+            Self::NoticesOwnTitle => "notices-own-title",
+            Self::NoticesRepository => "notices-repository",
+            Self::NoticesSearch => "notices-search",
+            Self::NoticesSourceBody => "notices-source-body",
+            Self::NoticesSourceTitle => "notices-source-title",
+            Self::NoticesTitle => "notices-title",
+            Self::NoticesUsedUnder => "notices-usedUnder",
             Self::NoticesStepDone => "noticesStep-done",
             Self::NoticesStepIntro => "noticesStep-intro",
             Self::NoticesStepLater => "noticesStep-later",
@@ -6424,6 +6516,10 @@ impl MessageId {
             "interface.RecordDialog.unnamedMicrophone" => {
                 Some(Self::InterfaceRecordDialogUnnamedMicrophone)
             }
+            "interface.RecordDialog.speaker" => Some(Self::InterfaceRecordDialogSpeaker),
+            "interface.RecordDialog.unnamedSpeaker" => {
+                Some(Self::InterfaceRecordDialogUnnamedSpeaker)
+            }
             "interface.RecordDialog.systemDefaultDevice" => {
                 Some(Self::InterfaceRecordDialogSystemDefaultDevice)
             }
@@ -6452,6 +6548,9 @@ impl MessageId {
             }
             "interface.RecordDialog.microphoneTestFailed" => {
                 Some(Self::InterfaceRecordDialogMicrophoneTestFailed)
+            }
+            "interface.RecordDialog.microphoneTestSpeakerChanged" => {
+                Some(Self::InterfaceRecordDialogMicrophoneTestSpeakerChanged)
             }
             "interface.RecordDialog.microphoneTestLowRate" => {
                 Some(Self::InterfaceRecordDialogMicrophoneTestLowRate)
@@ -6605,6 +6704,33 @@ impl MessageId {
             "interface.received.confirmTitleMany" => Some(Self::InterfaceReceivedConfirmTitleMany),
             "interface.received.confirmBody" => Some(Self::InterfaceReceivedConfirmBody),
             "interface.received.import" => Some(Self::InterfaceReceivedImport),
+            "notices.about.title" => Some(Self::NoticesAboutTitle),
+            "notices.about.body" => Some(Self::NoticesAboutBody),
+            "notices.open" => Some(Self::NoticesOpen),
+            "notices.title" => Some(Self::NoticesTitle),
+            "notices.back" => Some(Self::NoticesBack),
+            "notices.intro" => Some(Self::NoticesIntro),
+            "notices.own.title" => Some(Self::NoticesOwnTitle),
+            "notices.own.body" => Some(Self::NoticesOwnBody),
+            "notices.own.show" => Some(Self::NoticesOwnShow),
+            "notices.source.title" => Some(Self::NoticesSourceTitle),
+            "notices.source.body" => Some(Self::NoticesSourceBody),
+            "notices.list.title" => Some(Self::NoticesListTitle),
+            "notices.loading" => Some(Self::NoticesLoading),
+            "notices.failed" => Some(Self::NoticesFailed),
+            "notices.search" => Some(Self::NoticesSearch),
+            "notices.count.all" => Some(Self::NoticesCountAll),
+            "notices.count.filtered" => Some(Self::NoticesCountFiltered),
+            "notices.none" => Some(Self::NoticesNone),
+            "notices.noText" => Some(Self::NoticesNoText),
+            "notices.kind.javascript" => Some(Self::NoticesKindJavascript),
+            "notices.kind.rust" => Some(Self::NoticesKindRust),
+            "notices.kind.bundled" => Some(Self::NoticesKindBundled),
+            "notices.copy" => Some(Self::NoticesCopy),
+            "notices.copied" => Some(Self::NoticesCopied),
+            "notices.copyFailed" => Some(Self::NoticesCopyFailed),
+            "notices.usedUnder" => Some(Self::NoticesUsedUnder),
+            "notices.repository" => Some(Self::NoticesRepository),
             "backupReminder.label" => Some(Self::BackupReminderLabel),
             "backupReminder.never" => Some(Self::BackupReminderNever),
             "backupReminder.old" => Some(Self::BackupReminderOld),
