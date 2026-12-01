@@ -48,15 +48,25 @@ const playback = {
   start: vi.fn(),
   stop: vi.fn(),
 };
-class FakeContext {
+class FakeContext extends EventTarget {
   state = "running";
   destination = {};
   resume = vi.fn(async () => {});
   close = vi.fn(async () => {});
   decodeAudioData = vi.fn(async (_bytes: ArrayBuffer) => decoded);
   createBufferSource = vi.fn(() => playback);
+  // Where the web view can route Web Audio to an output (Chromium); see NoSinkContext.
+  setSinkId = vi.fn(async (_id: string) => {});
   constructor() {
+    super();
     context = this;
+  }
+}
+// A web view that cannot (WebKit): no setSinkId at all.
+class NoSinkContext extends FakeContext {
+  constructor() {
+    super();
+    delete (this as { setSinkId?: unknown }).setSinkId;
   }
 }
 let context: FakeContext;
@@ -390,5 +400,102 @@ describe("the microphone test", () => {
     expect(store).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
     for (const log of logs) expect(log).not.toHaveBeenCalled();
+  });
+});
+
+describe("the microphone test's speaker", () => {
+  let moved: number;
+  function beginOn(speaker: string | null) {
+    const test = startMicrophoneTest(
+      streamOf([track()]),
+      {
+        phase: (phase) => events.phases.push(phase),
+        done: (ok) => events.done.push(ok),
+        speakerChanged: () => {
+          moved += 1;
+        },
+      },
+      speaker,
+    );
+    return { test, recorder: FakeRecorder.made.at(-1)! };
+  }
+  /** Lets the clip play: the recorder hands it over and stops. */
+  async function play(recorder: FakeRecorder) {
+    recorder.give("heard");
+    recorder.stop();
+    await vi.waitFor(() => expect(playback.start).toHaveBeenCalledOnce());
+  }
+  beforeEach(() => {
+    moved = 0;
+  });
+
+  it("names the chosen output before asking for playback, both at the click", async () => {
+    const { recorder } = beginOn("FAKE-speaker-2");
+    expect(context.setSinkId).toHaveBeenCalledWith("FAKE-speaker-2");
+    // Named first, then resumed, in the same call as the click (user activation).
+    expect(context.setSinkId.mock.invocationCallOrder[0]).toBeLessThan(
+      context.resume.mock.invocationCallOrder[0],
+    );
+    await play(recorder);
+    expect(events.phases).toEqual(["recording", "playing"]);
+  });
+
+  it("plays on the system's default when no speaker was chosen, naming nothing", async () => {
+    const { recorder } = beginOn(null);
+    expect(context.setSinkId).not.toHaveBeenCalled();
+    await play(recorder);
+  });
+
+  it("plays on the default, quietly, where the web view cannot route sound", async () => {
+    vi.stubGlobal("AudioContext", NoSinkContext);
+    const { recorder } = beginOn("FAKE-speaker-2");
+    await play(recorder);
+    expect(events.done).toEqual([]);
+    expect(moved).toBe(0);
+  });
+
+  it("plays on the default, quietly, when the chosen output is gone or refused", async () => {
+    vi.stubGlobal(
+      "AudioContext",
+      class extends FakeContext {
+        constructor() {
+          super();
+          this.setSinkId = vi.fn(async () => {
+            throw new Error("NotFoundError");
+          });
+        }
+      },
+    );
+    const { recorder } = beginOn("FAKE-gone");
+    await play(recorder);
+    // It played, the test did not fail, and no note was made of it.
+    expect(events.phases).toEqual(["recording", "playing"]);
+    expect(events.done).toEqual([]);
+    expect(moved).toBe(0);
+    playback.onended!();
+    expect(events.done).toEqual([true]);
+  });
+
+  it("says so once when the browser moves the sound during the test, not for its own routing", async () => {
+    const { recorder } = beginOn("FAKE-speaker-2");
+    // The change that setSinkId itself causes, just after it settles: not reported.
+    await vi.advanceTimersByTimeAsync(10);
+    context.dispatchEvent(new Event("sinkchange"));
+    expect(moved).toBe(0);
+    // A later one (a headset pulled out) is reported.
+    await vi.advanceTimersByTimeAsync(600);
+    context.dispatchEvent(new Event("sinkchange"));
+    expect(moved).toBe(1);
+    // After the test ends, nothing more is said.
+    await play(recorder);
+    playback.onended!();
+    context.dispatchEvent(new Event("sinkchange"));
+    expect(moved).toBe(1);
+  });
+
+  it("reports a move of the system's default output too, when no speaker was chosen", async () => {
+    beginOn(null);
+    context.dispatchEvent(new Event("sinkchange"));
+    expect(moved).toBe(1);
   });
 });
