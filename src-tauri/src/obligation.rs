@@ -3,16 +3,18 @@
 //! A doctor's plan written firmly in the document ("Metformin 500 mg twice daily", "Follow-up:
 //! family doctor within 1 week", "Repeat in 2 weeks") is rightly told to the patient as "must take",
 //! "must see", "must repeat": that is what the doctor is asking for, and a summary that took the word
-//! out would lose the instruction. So nothing here rewrites a sentence. It only reports, by name and
-//! count, two cases where the word says more than the document did:
+//! out would lose the instruction. So a firm line is never touched. Two cases are different, because
+//! the word says more than the document did:
 //! - `obligation-hedged`: the sentence has a must, should, needs to, has to or ought, and its
 //!   located quote is a hedge ("as needed", "PRN", "may", "can", "consider", "optional", "if you
-//!   wish", and the same in French, Spanish, Portuguese and Polish: `hedges.txt`);
+//!   wish", and the same in French, Spanish, Portuguese and Polish: `hedges.txt`). The runner then
+//!   shows the document's own words for that line ("The document says: “…”", Ben, 1 Dec 2026):
+//!   nothing the model wrote reaches the screen, and no instruction is made up from a loose line;
 //! - `obligation-unsourced`: an instruction (a sentence with such a word, or one that starts with a
 //!   verb of instruction) with no located quote, so nothing in the document stands behind it.
+//!   Only reported, by name and count.
 //!
-//! The words of a flagged sentence go in the measured `fallbacks` record (text unchanged), never into
-//! a log. `scripts/summary-evaluation/harness/compare.py` reads the same `hedges.txt` and stops
+//! The words of a flagged sentence go in the measured `fallbacks` record, never into a log. `scripts/summary-evaluation/harness/compare.py` reads the same `hedges.txt` and stops
 //! counting a firm "must"/"should" as advice, so its ADVICE_OR_JUDGEMENT flag and this check name the
 //! same sentences.
 
@@ -353,5 +355,67 @@ mod tests {
             }
         }
         std::fs::write(&output, out).unwrap();
+    }
+
+    /// Evaluation only, no model: the recorded run (`MYCARLOS_OBLIGATION_IN`) as the runner would
+    /// now leave it, a hedged line shown as the document's own words (`MYCARLOS_OBLIGATION_OUT`,
+    /// JSON lines; `MYCARLOS_OBLIGATION_OUT` + ".changes.tsv" lists each change: doc, sentence,
+    /// before, after).
+    #[test]
+    #[ignore = "reads a recorded run; set MYCARLOS_OBLIGATION_IN and MYCARLOS_OBLIGATION_OUT"]
+    fn a_recorded_run_with_the_hedged_lines_quoted() {
+        let input = std::env::var("MYCARLOS_OBLIGATION_IN").expect("MYCARLOS_OBLIGATION_IN");
+        let output = std::env::var("MYCARLOS_OBLIGATION_OUT").expect("MYCARLOS_OBLIGATION_OUT");
+        let mut out = String::new();
+        let mut changes = String::from("doc\tsentence\tbefore\tafter\n");
+        for (n, line) in std::fs::read_to_string(&input).unwrap().lines().enumerate() {
+            let mut value: serde_json::Value = serde_json::from_str(line).unwrap();
+            if n > 0 {
+                let id = value["id"].as_str().unwrap_or("").to_owned();
+                if let Some(sentences) = value["result"]["sentences"].as_array_mut() {
+                    for (index, sentence) in sentences.iter_mut().enumerate() {
+                        let text = sentence["text"].as_str().unwrap_or("").to_owned();
+                        let quote = sentence["quote"].as_str().unwrap_or("").to_owned();
+                        let located = sentence["located"] == true;
+                        if let Some((Kind::Hedged, _)) = flag(&text, &quote, located) {
+                            let after = crate::safety::quoted(&quote);
+                            changes.push_str(&format!("{id}\t{index}\t{text}\t{after}\n"));
+                            sentence["text"] = serde_json::Value::String(after);
+                        }
+                    }
+                }
+            }
+            out.push_str(&serde_json::to_string(&value).unwrap());
+            out.push('\n');
+        }
+        std::fs::write(&output, out).unwrap();
+        std::fs::write(format!("{output}.changes.tsv"), changes).unwrap();
+    }
+
+    #[test]
+    fn a_hedged_line_is_shown_as_the_documents_own_words() {
+        let quote = "Salbutamol wziewnie doraźnie przy duszności — bez zmian.";
+        let sentence = "The patient must use salbutamol by inhalation as needed.";
+        assert!(matches!(
+            flag(sentence, quote, true),
+            Some((Kind::Hedged, _))
+        ));
+        assert_eq!(
+            crate::safety::quoted(quote),
+            "The document says: \u{201C}Salbutamol wziewnie doraźnie przy duszności — bez zmian.\u{201D}"
+        );
+        // A firm plan is not quoted, and an unsourced instruction is only named.
+        assert_eq!(
+            flag(
+                "The patient must take metformin.",
+                "Metformin 500 mg daily",
+                true
+            ),
+            None
+        );
+        assert!(matches!(
+            flag("You must rest.", "", false),
+            Some((Kind::Unsourced, _))
+        ));
     }
 }

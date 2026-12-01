@@ -693,7 +693,7 @@ fn is_english(text: &str) -> bool {
     ENGLISH.iter().filter(|w| words.contains(**w)).count() >= 2
 }
 
-fn quoted(text: &str) -> String {
+pub(crate) fn quoted(text: &str) -> String {
     format!("{QUOTE_MARK}\u{201C}{text}\u{201D}")
 }
 
