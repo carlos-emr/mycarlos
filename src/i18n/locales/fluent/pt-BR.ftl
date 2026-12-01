@@ -1796,6 +1796,9 @@ interface-history-how-personFolder = Pasta de uma pessoa
 interface-history-how-picked = Importado de um arquivo escolhido
 
 interface-history-how-recoveryKey = Chave de recuperação
+interface-history-how-reset = Desativado porque o cofre foi posto de lado
+interface-history-how-switch = Desativado nas Configurações
+interface-history-how-lastKeyRemoved = Desativado porque a última chave foi removida
 
 interface-history-how-replaced = Restaurado substituindo um cofre existente
 

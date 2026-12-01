@@ -1622,6 +1622,9 @@ interface-history-how-personFolder = 某人的資料夾
 interface-history-how-picked = 從所選檔案匯入
 
 interface-history-how-recoveryKey = 復原金鑰
+interface-history-how-reset = 已關閉,因為保險庫被擱置
+interface-history-how-switch = 已在設定中關閉
+interface-history-how-lastKeyRemoved = 已關閉,因為最後一把金鑰已移除
 
 interface-history-how-replaced = 還原並取代了現有保險庫
 

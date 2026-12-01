@@ -1762,6 +1762,9 @@ interface-history-how-personFolder = A person's folder
 interface-history-how-picked = Imported from a chosen file
 
 interface-history-how-recoveryKey = Recovery key
+interface-history-how-reset = Turned off because the vault was set aside
+interface-history-how-switch = Turned off in Settings
+interface-history-how-lastKeyRemoved = Turned off because the last key was removed
 
 interface-history-how-replaced = Restored over an existing vault
 

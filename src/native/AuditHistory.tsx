@@ -114,6 +114,10 @@ export const howLabels: Record<string, MessageKey> = {
   anonymizedText: "interface.history.how.anonymizedText",
   personFolder: "interface.history.how.personFolder",
   personHidden: "interface.history.how.personHidden",
+  // How cloud AI was turned off (#72): a cloud key's own provider name is shown as it is.
+  reset: "interface.history.how.reset",
+  switch: "interface.history.how.switch",
+  lastKeyRemoved: "interface.history.how.lastKeyRemoved",
 };
 
 /** Dates keep the computer's own format, whatever language myCarlos uses (D130), as

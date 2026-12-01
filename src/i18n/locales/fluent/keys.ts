@@ -767,6 +767,9 @@ export const MESSAGE_KEYS = [
   "interface.history.how.patient",
   "interface.history.how.picked",
   "interface.history.how.recoveryKey",
+  "interface.history.how.reset",
+  "interface.history.how.switch",
+  "interface.history.how.lastKeyRemoved",
   "interface.history.how.replaced",
   "interface.history.intro",
   "interface.history.laterSessionNotRecorded",
@@ -2378,6 +2381,10 @@ const FLUENT_IDS_BY_KEY = {
   "interface.history.how.patient": "interface-history-how-patient",
   "interface.history.how.picked": "interface-history-how-picked",
   "interface.history.how.recoveryKey": "interface-history-how-recoveryKey",
+  "interface.history.how.reset": "interface-history-how-reset",
+  "interface.history.how.switch": "interface-history-how-switch",
+  "interface.history.how.lastKeyRemoved":
+    "interface-history-how-lastKeyRemoved",
   "interface.history.how.replaced": "interface-history-how-replaced",
   "interface.history.intro": "interface-history-intro",
   "interface.history.laterSessionNotRecorded":
@@ -4105,6 +4112,9 @@ export interface MessageArgsByKey {
   "interface.history.how.patient": undefined;
   "interface.history.how.picked": undefined;
   "interface.history.how.recoveryKey": undefined;
+  "interface.history.how.reset": undefined;
+  "interface.history.how.switch": undefined;
+  "interface.history.how.lastKeyRemoved": undefined;
   "interface.history.how.replaced": undefined;
   "interface.history.intro": undefined;
   "interface.history.laterSessionNotRecorded": undefined;

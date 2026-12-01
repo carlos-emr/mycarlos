@@ -1796,6 +1796,9 @@ interface-history-how-personFolder = Carpeta de una persona
 interface-history-how-picked = Importado desde un archivo elegido
 
 interface-history-how-recoveryKey = Clave de recuperación
+interface-history-how-reset = Desactivado porque la bóveda se apartó
+interface-history-how-switch = Desactivado en Ajustes
+interface-history-how-lastKeyRemoved = Desactivado porque se quitó la última clave
 
 interface-history-how-replaced = Restaurado reemplazando una bóveda existente
 

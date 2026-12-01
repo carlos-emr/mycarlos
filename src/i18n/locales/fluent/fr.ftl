@@ -1796,6 +1796,9 @@ interface-history-how-personFolder = Dossier d’une personne
 interface-history-how-picked = Importé depuis un fichier choisi
 
 interface-history-how-recoveryKey = Clé de récupération
+interface-history-how-reset = Désactivé parce que le coffre a été mis de côté
+interface-history-how-switch = Désactivé dans les paramètres
+interface-history-how-lastKeyRemoved = Désactivé parce que la dernière clé a été retirée
 
 interface-history-how-replaced = Restauré en remplaçant un coffre existant
 

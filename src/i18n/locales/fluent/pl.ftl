@@ -1832,6 +1832,9 @@ interface-history-how-personFolder = Folder osoby
 interface-history-how-picked = Zaimportowano z wybranego pliku
 
 interface-history-how-recoveryKey = Klucz odzyskiwania
+interface-history-how-reset = Wyłączono, ponieważ sejf został odłożony na bok
+interface-history-how-switch = Wyłączono w Ustawieniach
+interface-history-how-lastKeyRemoved = Wyłączono, ponieważ usunięto ostatni klucz
 
 interface-history-how-replaced = Przywrócono, zastępując istniejący sejf
 
