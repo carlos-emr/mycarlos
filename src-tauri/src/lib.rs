@@ -135,9 +135,9 @@ mod vault_slots;
 mod vault_source;
 mod video_import;
 mod waiting_check;
-mod worker_check;
 #[cfg(windows)]
 mod windows_navigation;
+mod worker_check;
 
 /// For `main`: the first argument that starts this executable as the AI helper's model
 /// process, and that process itself (see `model_helper`).

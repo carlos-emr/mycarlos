@@ -201,7 +201,9 @@ pub(crate) fn finish(
         waiting: checked.waiting,
         asked: checked.tick.asked,
         gone: checked.tick.gone,
-        next_due_secs: checked.next_due.map(|due| now_secs.saturating_add(due.as_secs())),
+        next_due_secs: checked
+            .next_due
+            .map(|due| now_secs.saturating_add(due.as_secs())),
         wrap_key_gone: keys.store().wrap_key_gone(),
         failed: false,
     }
@@ -250,7 +252,14 @@ pub(crate) fn finish_json(
     let finished = match (key_of(wrap_key), u64::try_from(now_secs)) {
         (Some(mut key), Ok(now)) if results_json.len() <= MAX_RESULT_BYTES => {
             let finished = match serde_json::from_str::<Vec<WireResult>>(results_json) {
-                Ok(results) => finish(Path::new(dir), key, now, may_run, &results, &mut random_unit),
+                Ok(results) => finish(
+                    Path::new(dir),
+                    key,
+                    now,
+                    may_run,
+                    &results,
+                    &mut random_unit,
+                ),
                 Err(_) => failed(),
             };
             key.zeroize();
@@ -335,7 +344,15 @@ mod tests {
         names.sort_unstable();
         assert_eq!(
             names,
-            ["assertion", "body", "header", "linkId", "maxReply", "method", "url"]
+            [
+                "assertion",
+                "body",
+                "header",
+                "linkId",
+                "maxReply",
+                "method",
+                "url"
+            ]
         );
     }
 
@@ -350,11 +367,19 @@ mod tests {
     }
 
     #[test]
-    fn a_waiting_answer_announces_once_across_two_cold_workers_and_the_next_run_is_an_interval_away() {
+    fn a_waiting_answer_announces_once_across_two_cold_workers_and_the_next_run_is_an_interval_away(
+    ) {
         let temp = keys(1);
         let prepared = prepare(temp.path(), KEY, T0, true);
         let results = collected(&prepared, &[(200, r#"{"waiting":true}"#)]);
-        let first = finish(temp.path(), KEY, prepared.now, true, &results, &mut unit_zero);
+        let first = finish(
+            temp.path(),
+            KEY,
+            prepared.now,
+            true,
+            &results,
+            &mut unit_zero,
+        );
         assert!(first.announce && first.waiting);
         assert_eq!(first.next_due_secs, Some(T0 + INTERVAL.as_secs()));
         // Not due yet: a worker that wakes early asks nothing.
@@ -364,7 +389,14 @@ mod tests {
         let prepared = prepare(temp.path(), KEY, later, true);
         assert_eq!(prepared.requests.len(), 1);
         let results = collected(&prepared, &[(200, r#"{"waiting":true}"#)]);
-        let second = finish(temp.path(), KEY, prepared.now, true, &results, &mut unit_zero);
+        let second = finish(
+            temp.path(),
+            KEY,
+            prepared.now,
+            true,
+            &results,
+            &mut unit_zero,
+        );
         assert!(second.waiting && !second.announce);
     }
 
@@ -380,7 +412,14 @@ mod tests {
                 (200, r#"{"waiting":"yes"}"#),
             ],
         );
-        let finished = finish(temp.path(), KEY, prepared.now, true, &results, &mut unit_zero);
+        let finished = finish(
+            temp.path(),
+            KEY,
+            prepared.now,
+            true,
+            &results,
+            &mut unit_zero,
+        );
         assert!(!finished.announce && !finished.waiting);
         assert_eq!(finished.asked, 3);
         // The failure backs off the most, the nothing answer the least: the earliest is a floor wait.
@@ -388,18 +427,33 @@ mod tests {
     }
 
     #[test]
-    fn a_portal_that_does_not_know_the_key_wipes_it_and_the_last_one_asks_for_the_keystore_item_to_go() {
+    fn a_portal_that_does_not_know_the_key_wipes_it_and_the_last_one_asks_for_the_keystore_item_to_go(
+    ) {
         let temp = keys(1);
         let prepared = prepare(temp.path(), KEY, T0, true);
         let results = collected(&prepared, &[(404, "")]);
-        let finished = finish(temp.path(), KEY, prepared.now, true, &results, &mut unit_zero);
+        let finished = finish(
+            temp.path(),
+            KEY,
+            prepared.now,
+            true,
+            &results,
+            &mut unit_zero,
+        );
         assert_eq!(finished.gone, 1);
-        assert!(finished.wrap_key_gone, "the last notice key went: remove the Keystore item");
+        assert!(
+            finished.wrap_key_gone,
+            "the last notice key went: remove the Keystore item"
+        );
         assert_eq!(finished.next_due_secs, None);
+        // The key file is sealed empty without the wrap key (the Keystore item the worker now removes):
+        // opened with the old key it holds no usable key, as "damaged" or as nothing, never as a key.
         let keys = NoticeKeys::new(temp.path(), FixedWrapKey::new(KEY));
-        assert!(keys.entries().unwrap().is_empty());
+        assert!(keys.entries().map_or(true, |entries| entries.is_empty()));
         // Nothing is asked after that.
-        assert!(prepare(temp.path(), KEY, T0 + 10_000, true).requests.is_empty());
+        assert!(prepare(temp.path(), KEY, T0 + 10_000, true)
+            .requests
+            .is_empty());
     }
 
     #[test]
@@ -413,7 +467,14 @@ mod tests {
             body: String::new(),
             retry_after: None,
         }];
-        let finished = finish(temp.path(), KEY, prepared.now, true, &results, &mut unit_zero);
+        let finished = finish(
+            temp.path(),
+            KEY,
+            prepared.now,
+            true,
+            &results,
+            &mut unit_zero,
+        );
         assert_eq!(finished.asked, 2);
         assert_eq!(finished.next_due_secs, Some(T0 + backoff(1).as_secs()));
         // A body past the reply cap is a failure, not a "waiting".
@@ -421,7 +482,14 @@ mod tests {
         let prepared = prepare(temp.path(), KEY, T0, true);
         let long = format!(r#"{{"waiting":true,"pad":"{}"}}"#, "x".repeat(600));
         let results = collected(&prepared, &[(200, long.as_str())]);
-        let finished = finish(temp.path(), KEY, prepared.now, true, &results, &mut unit_zero);
+        let finished = finish(
+            temp.path(),
+            KEY,
+            prepared.now,
+            true,
+            &results,
+            &mut unit_zero,
+        );
         assert!(!finished.announce);
         assert_eq!(finished.next_due_secs, Some(T0 + backoff(1).as_secs()));
     }
@@ -447,7 +515,10 @@ mod tests {
         for (key, text) in [
             (&KEY[..], "not json"),
             (&KEY[..], r#"[{"linkId":"x"}]"#),
-            (&KEY[..], r#"[{"linkId":"00000000-0000-4000-8000-000000000000","status":200,"body":"","retryAfter":null,"extra":1}]"#),
+            (
+                &KEY[..],
+                r#"[{"linkId":"00000000-0000-4000-8000-000000000000","status":200,"body":"","retryAfter":null,"extra":1}]"#,
+            ),
             (&KEY[..31], "[]"),
         ] {
             let json: serde_json::Value =
@@ -483,5 +554,86 @@ mod tests {
         assert_eq!(finished["waiting"], true);
         assert_eq!(finished["wrapKeyGone"], false);
         assert_eq!(finished["failed"], false);
+    }
+
+    #[test]
+    fn a_forged_answer_for_a_portal_never_asked_is_ignored_and_an_over_long_one_is_not_a_waiting() {
+        let temp = keys(2);
+        let prepared = prepare(temp.path(), KEY, T0, true);
+        let long = format!(
+            r#"{{"waiting":true,"pad":"{}"}}"#,
+            "x".repeat(MAX_BODY_BYTES)
+        );
+        let results = vec![
+            // A forged answer for a link this device never asked: ignored.
+            WireResult {
+                link_id: uuid(999),
+                status: 200,
+                body: r#"{"waiting":true}"#.to_owned(),
+                retry_after: None,
+            },
+            // A real "waiting" body that is over the reply cap: a failure, never a "waiting".
+            WireResult {
+                link_id: prepared.requests[0].link_id,
+                status: 200,
+                body: long,
+                retry_after: None,
+            },
+            // Nothing for the second one.
+        ];
+        let finished = finish(
+            temp.path(),
+            KEY,
+            prepared.now,
+            true,
+            &results,
+            &mut unit_zero,
+        );
+        assert!(!finished.announce && !finished.waiting, "{finished:?}");
+        assert_eq!(finished.asked, 2);
+        assert_eq!(finished.gone, 0);
+        // Both back off by one doubling: the first retry is not far away.
+        assert_eq!(finished.next_due_secs, Some(T0 + backoff(1).as_secs()));
+    }
+
+    #[test]
+    fn the_kept_state_is_one_fixed_size_and_shows_no_link_the_worker_reply_carries_none() {
+        let temp = keys(1);
+        let prepared = prepare(temp.path(), KEY, T0, true);
+        let link = prepared.requests[0].link_id;
+        let results = collected(&prepared, &[(200, r#"{"waiting":false}"#)]);
+        let finished = finish(
+            temp.path(),
+            KEY,
+            prepared.now,
+            true,
+            &results,
+            &mut unit_zero,
+        );
+        let file = temp.path().join(waiting_check::FILE_NAME);
+        assert_eq!(
+            std::fs::metadata(&file).unwrap().len(),
+            waiting_check::FILE_BYTES as u64
+        );
+        let bytes = std::fs::read(&file).unwrap();
+        assert!(!bytes
+            .windows(16)
+            .any(|window| window == link.as_bytes().as_slice()));
+        assert!(!bytes
+            .windows(8)
+            .any(|window| window == b"link_id\"".as_slice()));
+        // What goes back to Kotlin names no Portal, no key and no link.
+        let reply = serde_json::to_string(&finished).unwrap();
+        assert!(!reply.contains(&link.to_string()), "{reply}");
+        assert!(
+            !reply.contains("key_id") && !reply.contains("https://"),
+            "{reply}"
+        );
+        // And what Kotlin gets to send is only what the transport needs.
+        let request = serde_json::to_string(&prepared).unwrap();
+        assert!(
+            !request.contains("signing") && !request.contains("secret"),
+            "{request}"
+        );
     }
 }

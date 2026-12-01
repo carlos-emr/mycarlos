@@ -29,14 +29,16 @@ pub extern "system" fn Java_ca_carlos_mycarlos_trust_NoticeCheck_prepare<'caller
     wrap_key: JByteArray<'caller>,
     now: jlong,
     may_run: jboolean,
-) -> JString<'caller> {
+) -> JObject<'caller> {
+    // The return type is a `JObject` (which has a null `Default`, what the exception policy returns
+    // after throwing); the value is a `java.lang.String`.
     let outcome = env.with_env(|env| -> Result<_, jni::errors::Error> {
-        let dir = dir.to_string();
+        let dir = dir.try_to_string(env)?;
         let mut key = env.convert_byte_array(&wrap_key)?;
         // `jboolean` is a plain `bool` in the jni-sys this jni uses (0.4).
         let json = crate::worker_check::prepare_json(&dir, &key, now, may_run);
         zeroize::Zeroize::zeroize(&mut key);
-        JString::from_str(env, json)
+        Ok(JObject::from(JString::from_str(env, json)?))
     });
     outcome.resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
@@ -53,14 +55,14 @@ pub extern "system" fn Java_ca_carlos_mycarlos_trust_NoticeCheck_finish<'caller>
     now: jlong,
     may_run: jboolean,
     results: JString<'caller>,
-) -> JString<'caller> {
+) -> JObject<'caller> {
     let outcome = env.with_env(|env| -> Result<_, jni::errors::Error> {
-        let dir = dir.to_string();
-        let results = results.to_string();
+        let dir = dir.try_to_string(env)?;
+        let results = results.try_to_string(env)?;
         let mut key = env.convert_byte_array(&wrap_key)?;
         let json = crate::worker_check::finish_json(&dir, &key, now, may_run, &results);
         zeroize::Zeroize::zeroize(&mut key);
-        JString::from_str(env, json)
+        Ok(JObject::from(JString::from_str(env, json)?))
     });
     outcome.resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }
