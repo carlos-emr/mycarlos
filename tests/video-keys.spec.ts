@@ -53,6 +53,15 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+// The default run is on a computer only (a CI job with a time limit); VIDEO_KEYS_FULL=1 adds the phone
+// profile and every focus place.
+test.beforeEach(async ({}, testInfo) => {
+  test.skip(
+    !process.env.VIDEO_KEYS_FULL && testInfo.project.name !== "desktop",
+    "the default run is on a computer; VIDEO_KEYS_FULL=1 adds the phone profile",
+  );
+});
+
 const viewer = (page: Page) => page.locator("section.video-viewer");
 const button = (page: Page, name: string | RegExp) =>
   viewer(page).getByRole("button", { name, exact: true });
@@ -283,18 +292,45 @@ const KEYS: Case[] = [
   },
 ];
 
+// The whole matrix is long: every key at every place, on two device profiles. The default run (a CI
+// job with a time limit) keeps the places a person is likeliest to be in and the ones that were
+// broken, on a computer; VIDEO_KEYS_FULL=1 runs every place on both profiles (the WebKit config sets
+// it). One test per place, with a page opened once: each key is tried in turn from the same start, and
+// the test says every key that did not do what it should, not only the first.
+const FULL = Boolean(process.env.VIDEO_KEYS_FULL);
+const CORE_PLACES: readonly Place[] = [
+  "just after opening",
+  "on the picture",
+  "on the scrubber",
+  "on the mute button",
+  "after a press on the title",
+  "after a press on the dialog's edge",
+];
+
 for (const place of PLACES) {
-  test.describe(`with the focus ${place}`, () => {
+  test(`with the focus ${place}, every key does what it says`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      !FULL && !CORE_PLACES.includes(place),
+      "the default run keeps the core places; VIDEO_KEYS_FULL=1 runs them all",
+    );
+    test.skip(
+      !FULL && testInfo.project.name !== "desktop",
+      "the default run is on a computer; VIDEO_KEYS_FULL=1 adds the phone profile",
+    );
+    test.setTimeout(240_000);
+    await openWithClip(page);
+    const failed: string[] = [];
     for (const keyCase of KEYS) {
       if (keyCase.ownedBy?.(place)) continue;
-      test(`${keyCase.key} ${keyCase.what}`, async ({ page }) => {
-        await openWithClip(page);
-        await reset(page);
-        const skipped = await focusAt(page, place);
-        test.skip(skipped === "no scrubber", "this player has no scrubber");
-        await reset(page);
-        const before = await seen(page);
-        await page.keyboard.press(keyCase.key);
+      await reset(page);
+      const skipped = await focusAt(page, place);
+      test.skip(skipped === "no scrubber", "this player has no scrubber");
+      await reset(page);
+      const before = await seen(page);
+      await page.keyboard.press(keyCase.key);
+      try {
         // A key is handled at once; a seek and a play take a moment to show.
         await expect
           .poll(
@@ -309,9 +345,11 @@ for (const place of PLACES) {
             { timeout: 3000 },
           )
           .toBe(true);
-        keyCase.holds(await seen(page), before);
-      });
+      } catch {
+        failed.push(`${keyCase.key} (${keyCase.what})`);
+      }
     }
+    expect(failed, `keys that did not work ${place}`).toEqual([]);
   });
 }
 

@@ -9,6 +9,9 @@ import { defineConfig, devices } from "@playwright/test";
 //   npx playwright test -c playwright.webkit.config.ts tests/video-keys.spec.ts
 //
 // The spec is the same file the default config runs in Chromium; nothing in it is specific to an engine.
+// The whole matrix (every focus place); the default run keeps the core ones to fit the CI job's time.
+process.env.VIDEO_KEYS_FULL ??= "1";
+
 export default defineConfig({
   testDir: "./tests",
   testMatch: "**/video-keys.spec.ts",
