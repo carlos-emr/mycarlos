@@ -1255,7 +1255,8 @@ describe("choosing the speaker where the app lists the outputs and plays the cli
   });
   afterEach(() => {
     vi.restoreAllMocks();
-    if (saved) Object.defineProperty(AudioContext.prototype, "setSinkId", saved);
+    if (saved)
+      Object.defineProperty(AudioContext.prototype, "setSinkId", saved);
     window.localStorage.removeItem(SPEAKER_KEY);
   });
 

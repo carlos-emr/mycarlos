@@ -58,7 +58,11 @@ function soundOnlyType(): string | undefined {
  */
 export interface NativePlayback {
   /** Plays the clip once; resolves when it ended or was stopped, rejects when it could not play. */
-  play(clip: { sampleRate: number; channels: number; pcm: string }): Promise<void>;
+  play(clip: {
+    sampleRate: number;
+    channels: number;
+    pcm: string;
+  }): Promise<void>;
   /** Ends it now. */
   stop(): void;
 }

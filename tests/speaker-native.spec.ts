@@ -157,7 +157,9 @@ test("a web view without setSinkId lists the app's outputs, plays the clip throu
   expect(await fakeCalls(page, "vault_video_start")).toHaveLength(0);
 });
 
-test("Stop while the app plays the clip ends it in the app", async ({ page }) => {
+test("Stop while the app plays the clip ends it in the app", async ({
+  page,
+}) => {
   await asWebKit(page);
   const dialog = await openPreview(page, OUTPUTS);
   await dialog
@@ -221,7 +223,9 @@ test("Chromium keeps its own route: no app list, and the clip is not sent to the
   // setSinkId is there: the page routes the sound itself, whatever the app could list.
   const dialog = await openPreview(page, OUTPUTS);
   await expect(
-    dialog.getByRole("combobox", { name: en("interface.RecordDialog.speaker") }),
+    dialog.getByRole("combobox", {
+      name: en("interface.RecordDialog.speaker"),
+    }),
   ).toHaveCount(0);
   await dialog
     .getByRole("button", { name: en("interface.RecordDialog.testMicrophone") })

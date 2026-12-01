@@ -426,7 +426,16 @@ describe("the microphone test played by the app", () => {
     expect(bytesOf(mono.pcm)).toEqual([
       0x00, 0x00, 0x00, 0x40, 0x00, 0xc0, 0xff, 0x7f, 0x00, 0x80, 0xff, 0x7f,
     ]);
-    const stereo = pcmOf(buffer([[0.5, 0.5], [-0.5, -0.5], [1, 1]], 44_100));
+    const stereo = pcmOf(
+      buffer(
+        [
+          [0.5, 0.5],
+          [-0.5, -0.5],
+          [1, 1],
+        ],
+        44_100,
+      ),
+    );
     // A third channel is left out; the others alternate, left then right.
     expect(stereo).toMatchObject({ sampleRate: 44_100, channels: 2 });
     expect(bytesOf(stereo.pcm)).toEqual([
@@ -522,7 +531,10 @@ describe("the microphone test played by the app", () => {
   });
 
   it("stops the app's playback when the test ends for another reason (the dialog closing)", async () => {
-    const native = { play: vi.fn(() => new Promise<void>(() => {})), stop: vi.fn() };
+    const native = {
+      play: vi.fn(() => new Promise<void>(() => {})),
+      stop: vi.fn(),
+    };
     const { test, recorder } = beginNative(native);
     recorder.give("heard");
     recorder.stop();

@@ -144,9 +144,12 @@ pub fn decode_clip(request: &PlayClipRequest) -> Result<Clip, ClipError> {
     if bytes.len() / frame_bytes > MAX_CLIP_FRAMES {
         return Err(ClipError::TooLong);
     }
+    // The length is a whole number of frames, so the pairs leave no remainder.
     let samples = bytes
-        .chunks_exact(2)
-        .map(|pair| f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32768.0)
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| f32::from(i16::from_le_bytes(*pair)) / 32768.0)
         .collect();
     Ok(Clip {
         sample_rate: request.sample_rate,
@@ -194,7 +197,10 @@ pub fn convert_for_device(clip: &Clip, rate: u32, channels: u16) -> Vec<f32> {
 
 /// Plays a request on `backend`: checked and decoded first, one at a time (a new clip ends the one
 /// playing), and returning when the clip ended, was stopped or failed.
-pub fn play_clip(backend: &dyn OutputBackend, request: &PlayClipRequest) -> Result<(), PlayClipError> {
+pub fn play_clip(
+    backend: &dyn OutputBackend,
+    request: &PlayClipRequest,
+) -> Result<(), PlayClipError> {
     let clip = decode_clip(request).map_err(PlayClipError::Refused)?;
     // A clip that is already playing ends: this one replaces it. The switch is cleared for this one.
     STOP.store(true, Ordering::SeqCst);
@@ -411,21 +417,29 @@ mod tests {
         ]);
         let list = list_outputs(&fake);
         assert_eq!(
-            list.iter().map(|o| (o.id.as_str(), o.name.as_str())).collect::<Vec<_>>(),
+            list.iter()
+                .map(|o| (o.id.as_str(), o.name.as_str()))
+                .collect::<Vec<_>>(),
             vec![("a", "FAKE Built-in speakers"), ("b", "FAKE Headphones")]
         );
     }
 
     #[test]
     fn given_many_outputs_when_listed_then_the_list_is_bounded() {
-        let many: Vec<(String, String)> = (0..100).map(|n| (format!("id{n}"), format!("FAKE {n}"))).collect();
+        let many: Vec<(String, String)> = (0..100)
+            .map(|n| (format!("id{n}"), format!("FAKE {n}")))
+            .collect();
         let pairs: Vec<(&str, &str)> = many.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
         assert_eq!(list_outputs(&Fake::new(&pairs)).len(), MAX_OUTPUTS);
     }
 
     #[test]
     fn given_an_output_on_the_wire_when_serialized_then_the_fields_are_camel_case() {
-        let json = serde_json::to_value(AudioOutput { id: "x".into(), name: "FAKE".into() }).unwrap();
+        let json = serde_json::to_value(AudioOutput {
+            id: "x".into(),
+            name: "FAKE".into(),
+        })
+        .unwrap();
         assert_eq!(json, serde_json::json!({"id": "x", "name": "FAKE"}));
     }
 
@@ -433,7 +447,8 @@ mod tests {
     fn given_a_request_with_an_unknown_key_when_parsed_then_it_is_refused() {
         let ok = serde_json::json!({"outputId":"o","sampleRate":48000,"channels":1,"pcm":""});
         assert!(serde_json::from_value::<PlayClipRequest>(ok).is_ok());
-        let extra = serde_json::json!({"outputId":"o","sampleRate":48000,"channels":1,"pcm":"","name":"x"});
+        let extra =
+            serde_json::json!({"outputId":"o","sampleRate":48000,"channels":1,"pcm":"","name":"x"});
         assert!(serde_json::from_value::<PlayClipRequest>(extra).is_err());
         let snake = serde_json::json!({"output_id":"o","sample_rate":48000,"channels":1,"pcm":""});
         assert!(serde_json::from_value::<PlayClipRequest>(snake).is_err());
@@ -455,21 +470,41 @@ mod tests {
     fn given_a_bad_request_when_decoded_then_it_is_refused_with_its_reason() {
         let good = request(&[1, 2, 3, 4]);
         let with = |change: &dyn Fn(&mut PlayClipRequest)| {
-            let mut r = PlayClipRequest { output_id: good.output_id.clone(), sample_rate: good.sample_rate, channels: good.channels, pcm: good.pcm.clone() };
+            let mut r = PlayClipRequest {
+                output_id: good.output_id.clone(),
+                sample_rate: good.sample_rate,
+                channels: good.channels,
+                pcm: good.pcm.clone(),
+            };
             change(&mut r);
             decode_clip(&r).unwrap_err()
         };
         assert_eq!(with(&|r| r.output_id.clear()), ClipError::BadOutput);
-        assert_eq!(with(&|r| r.output_id = "x".repeat(MAX_TEXT + 1)), ClipError::BadOutput);
+        assert_eq!(
+            with(&|r| r.output_id = "x".repeat(MAX_TEXT + 1)),
+            ClipError::BadOutput
+        );
         assert_eq!(with(&|r| r.sample_rate = 100), ClipError::BadRate);
         assert_eq!(with(&|r| r.sample_rate = 1_000_000), ClipError::BadRate);
         assert_eq!(with(&|r| r.channels = 0), ClipError::BadChannels);
         assert_eq!(with(&|r| r.channels = 3), ClipError::BadChannels);
         assert_eq!(with(&|r| r.pcm.clear()), ClipError::Empty);
-        assert_eq!(with(&|r| r.pcm = "!!not base64!!".into()), ClipError::BadPcm);
+        assert_eq!(
+            with(&|r| r.pcm = "!!not base64!!".into()),
+            ClipError::BadPcm
+        );
         // An odd number of bytes for a mono 16-bit clip, and a stereo clip with half a frame.
-        assert_eq!(with(&|r| r.pcm = base64::engine::general_purpose::STANDARD.encode([1u8, 2, 3])), ClipError::BadPcm);
-        assert_eq!(with(&|r| { r.channels = 2; r.pcm = pcm(&[1, 2, 3]); }), ClipError::BadPcm);
+        assert_eq!(
+            with(&|r| r.pcm = base64::engine::general_purpose::STANDARD.encode([1u8, 2, 3])),
+            ClipError::BadPcm
+        );
+        assert_eq!(
+            with(&|r| {
+                r.channels = 2;
+                r.pcm = pcm(&[1, 2, 3]);
+            }),
+            ClipError::BadPcm
+        );
     }
 
     #[test]
@@ -488,54 +523,105 @@ mod tests {
 
     #[test]
     fn given_a_mono_clip_when_converted_to_stereo_at_the_same_rate_then_each_frame_is_copied() {
-        let clip = Clip { sample_rate: 48_000, channels: 1, samples: vec![0.1, 0.2, 0.3] };
-        assert_eq!(convert_for_device(&clip, 48_000, 2), vec![0.1, 0.1, 0.2, 0.2, 0.3, 0.3]);
+        let clip = Clip {
+            sample_rate: 48_000,
+            channels: 1,
+            samples: vec![0.1, 0.2, 0.3],
+        };
+        assert_eq!(
+            convert_for_device(&clip, 48_000, 2),
+            vec![0.1, 0.1, 0.2, 0.2, 0.3, 0.3]
+        );
     }
 
     #[test]
     fn given_a_stereo_clip_when_converted_then_channels_map_by_position() {
-        let clip = Clip { sample_rate: 48_000, channels: 2, samples: vec![0.2, 0.4, 0.6, 0.8] };
+        let clip = Clip {
+            sample_rate: 48_000,
+            channels: 2,
+            samples: vec![0.2, 0.4, 0.6, 0.8],
+        };
         let average = convert_for_device(&clip, 48_000, 1);
         assert_eq!(average.len(), 2);
         assert!((average[0] - 0.3).abs() < 1e-6 && (average[1] - 0.7).abs() < 1e-6);
-        assert_eq!(convert_for_device(&clip, 48_000, 2), vec![0.2, 0.4, 0.6, 0.8]);
+        assert_eq!(
+            convert_for_device(&clip, 48_000, 2),
+            vec![0.2, 0.4, 0.6, 0.8]
+        );
         // A device with more channels: the first two carry the sound, the rest are silent.
-        assert_eq!(convert_for_device(&clip, 48_000, 4), vec![0.2, 0.4, 0.0, 0.0, 0.6, 0.8, 0.0, 0.0]);
+        assert_eq!(
+            convert_for_device(&clip, 48_000, 4),
+            vec![0.2, 0.4, 0.0, 0.0, 0.6, 0.8, 0.0, 0.0]
+        );
     }
 
     #[test]
     fn given_a_different_device_rate_when_converted_then_the_length_scales_and_the_shape_is_kept() {
         let ramp: Vec<f32> = (0..480).map(|n| n as f32 / 480.0).collect();
-        let clip = Clip { sample_rate: 48_000, channels: 1, samples: ramp };
+        let clip = Clip {
+            sample_rate: 48_000,
+            channels: 1,
+            samples: ramp,
+        };
         let down = convert_for_device(&clip, 24_000, 1);
         assert_eq!(down.len(), 240);
         assert!(down.windows(2).all(|pair| pair[1] >= pair[0]));
         let up = convert_for_device(&clip, 96_000, 1);
         assert_eq!(up.len(), 960);
         assert!(up.windows(2).all(|pair| pair[1] >= pair[0]));
-        assert_eq!(convert_for_device(&Clip { sample_rate: 8000, channels: 1, samples: Vec::new() }, 48_000, 2), Vec::<f32>::new());
+        assert_eq!(
+            convert_for_device(
+                &Clip {
+                    sample_rate: 8000,
+                    channels: 1,
+                    samples: Vec::new()
+                },
+                48_000,
+                2
+            ),
+            Vec::<f32>::new()
+        );
     }
 
     #[test]
     fn given_a_chosen_output_when_played_then_the_backend_gets_that_output_and_the_whole_clip() {
-        let fake = Fake::new(&[("FAKE:speakers", "FAKE Speakers"), ("FAKE:headphones", "FAKE Headphones")]);
+        let fake = Fake::new(&[
+            ("FAKE:speakers", "FAKE Speakers"),
+            ("FAKE:headphones", "FAKE Headphones"),
+        ]);
         let mut r = request(&[1, 2, 3, 4]);
         r.output_id = "FAKE:headphones".into();
         play_clip(&fake, &r).unwrap();
-        assert_eq!(fake.played.lock().unwrap().as_slice(), &[("FAKE:headphones".to_owned(), 4)]);
+        assert_eq!(
+            fake.played.lock().unwrap().as_slice(),
+            &[("FAKE:headphones".to_owned(), 4)]
+        );
     }
 
     #[test]
-    fn given_an_output_that_is_gone_or_a_device_that_fails_when_played_then_the_reason_is_reported() {
+    fn given_an_output_that_is_gone_or_a_device_that_fails_when_played_then_the_reason_is_reported()
+    {
         let fake = Fake::new(&[("FAKE:speakers", "FAKE Speakers")]);
         let mut gone = request(&[1, 2]);
         gone.output_id = "FAKE:unplugged".into();
-        assert_eq!(play_clip(&fake, &gone), Err(PlayClipError::Failed(PlayError::NoSuchOutput)));
+        assert_eq!(
+            play_clip(&fake, &gone),
+            Err(PlayClipError::Failed(PlayError::NoSuchOutput))
+        );
         let mut broken = Fake::new(&[("FAKE:speakers", "FAKE Speakers")]);
         broken.fail = Some(PlayError::Device);
-        assert_eq!(play_clip(&broken, &request(&[1, 2])), Err(PlayClipError::Failed(PlayError::Device)));
         assert_eq!(
-            play_clip(&fake, &PlayClipRequest { channels: 5, ..request(&[1]) }),
+            play_clip(&broken, &request(&[1, 2])),
+            Err(PlayClipError::Failed(PlayError::Device))
+        );
+        assert_eq!(
+            play_clip(
+                &fake,
+                &PlayClipRequest {
+                    channels: 5,
+                    ..request(&[1])
+                }
+            ),
             Err(PlayClipError::Refused(ClipError::BadChannels))
         );
     }
