@@ -1377,7 +1377,6 @@ export const MESSAGE_KEYS = [
   "hiddenFolders.hide",
   "hiddenFolders.confirm",
   "hiddenFolders.confirmBody",
-  "hiddenFolders.title",
   "hiddenFolders.restoreFor",
   "hiddenFolders.damagedToo",
   "hiddenFolders.handover",
@@ -3133,7 +3132,6 @@ const FLUENT_IDS_BY_KEY = {
   "hiddenFolders.hide": "hiddenFolders-hide",
   "hiddenFolders.confirm": "hiddenFolders-confirm",
   "hiddenFolders.confirmBody": "hiddenFolders-confirmBody",
-  "hiddenFolders.title": "hiddenFolders-title",
   "hiddenFolders.restoreFor": "hiddenFolders-restoreFor",
   "hiddenFolders.damagedToo": "hiddenFolders-damagedToo",
   "hiddenFolders.handover": "hiddenFolders-handover",
@@ -4738,7 +4736,6 @@ export interface MessageArgsByKey {
   "hiddenFolders.hide": undefined;
   "hiddenFolders.confirm": { name: FluentArgument };
   "hiddenFolders.confirmBody": undefined;
-  "hiddenFolders.title": undefined;
   "hiddenFolders.restoreFor": {
     location: FluentArgument;
     name: FluentArgument;

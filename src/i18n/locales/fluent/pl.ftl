@@ -3005,7 +3005,6 @@ hiddenPeople-restoreFor = Przywróć: { $name }
 hiddenFolders-hide = Ukryj folder
 hiddenFolders-confirm = Ukryć folder { $name }?
 hiddenFolders-confirmBody = Folder i jego podfoldery znikną z biblioteki. Dokumenty znajdujące się także w innym widocznym folderze pozostaną tam dostępne. Każda osoba znająca hasło główne może przywrócić folder w sekcji Bezpieczeństwo, w części Ukryte.
-hiddenFolders-title = Ukryte foldery
 hiddenFolders-restoreFor = Przywróć folder { $name } w { $location }
 hiddenFolders-damagedToo = W tym dokumenty z ukrytych folderów: { $count }.
 hiddenFolders-handover = Ukryte foldery pozostają ukryte po zaimportowaniu. Liczba dołączonych ukrytych folderów: { $count }.
