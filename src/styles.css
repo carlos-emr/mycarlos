@@ -3422,6 +3422,13 @@ p {
   opacity: 0.5;
   cursor: default;
 }
+/* A folder's row has Rename and Hide side by side, wrapping to two lines in a narrow row. */
+.native-folder-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
 /* #135: the Source column's least is the widest one-word status pill in a wide font, so no status
    word is ever split: "Zweryfikowano" in DejaVu Sans Bold at 0.875rem is 134px with the pill's
    padding and border, 8.375rem. The last column, Rename or Details, is never narrower than its

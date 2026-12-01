@@ -1,8 +1,22 @@
 diff --git a/android/rustls-platform-verifier/src/main/java/org/rustls/platformverifier/CertificateVerifier.kt b/android/rustls-platform-verifier/src/main/java/org/rustls/platformverifier/CertificateVerifier.kt
-index 95f0e40..e5640c1 100644
+index 95f0e40..0c57a48 100644
 --- a/android/rustls-platform-verifier/src/main/java/org/rustls/platformverifier/CertificateVerifier.kt
 +++ b/android/rustls-platform-verifier/src/main/java/org/rustls/platformverifier/CertificateVerifier.kt
-@@ -174,9 +174,14 @@ internal object CertificateVerifier {
+@@ -168,15 +168,26 @@ internal object CertificateVerifier {
+     }
+ 
+     @get:Synchronized
++    // myCarlos: loaded here. Upstream loaded it while making the system trust manager from it, which
++    // now takes `null`, so nothing else would: an unloaded key store throws "Uninitialized keystore" at
++    // `getCertificateAlias` below, after the chain was already trusted, and that exception (not a
++    // CertificateException) left the verifier as a failed native call. A key store that cannot be
++    // loaded is `null`, which the check below answers as `Unavailable` (fail closed).
+     private val systemKeystore: KeyStore? = try {
+-        KeyStore.getInstance("AndroidCAStore")
+-    } catch (_: KeyStoreException) {
++        KeyStore.getInstance("AndroidCAStore").also { it.load(null) }
++    } catch (e: Exception) {
++        Log.w(TAG, "could not load the system key store: $e")
          null
      }
  
@@ -18,7 +32,7 @@ index 95f0e40..e5640c1 100644
  
      @JvmStatic
      private fun verifyCertificateChain(
-@@ -263,6 +268,17 @@ internal object CertificateVerifier {
+@@ -263,6 +274,17 @@ internal object CertificateVerifier {
              return VerificationResult(StatusCode.Ok)
          }
  
@@ -36,7 +50,7 @@ index 95f0e40..e5640c1 100644
          // Try to check the revocation status of the cert, if it is supported.
          //
          // This is supported at >= API 24, but we're supporting 22 (Android 5) for the best
-@@ -363,3 +379,10 @@ internal object CertificateVerifier {
+@@ -363,3 +385,10 @@ internal object CertificateVerifier {
          return String(hexChars)
      }
  }
