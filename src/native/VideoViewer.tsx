@@ -3,6 +3,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
 } from "react";
 import { Icon, type IconName } from "../Icon";
@@ -69,6 +70,15 @@ const ACTION_OF_KEY: Record<string, Action | undefined> = {
   End: "end",
 };
 
+/** The key a button shows beside its icon, from its `aria-keyshortcuts` value: the first key named,
+ * a letter in capitals (as it is printed on the key), the arrows as arrows. */
+function keyHint(shortcut: string): string {
+  const key = shortcut.split(" ")[0];
+  if (key === "ArrowUp") return "↑";
+  if (key === "ArrowDown") return "↓";
+  return key.length === 1 ? key.toUpperCase() : key;
+}
+
 /** The keys that work while the scrubber has the focus: the player's own, which a range input has no
  * use for. Its arrows, Home and End stay the scrubber's. */
 const PLAYER_KEYS_ON_SCRUBBER = new Set([
@@ -113,6 +123,10 @@ export function VideoViewer({
   // and the scrubber is then off, with `--:--` for the end.
   const [time, setTime] = useState(0);
   const [length, setLength] = useState(Number.NaN);
+  // The picture's own shape (width over height), known once its metadata has loaded: the frame is
+  // sized by it on a computer (styles.css), so the picture, the controls and Close fit the window.
+  // Before that, or for a file that says none, it is drawn 16:9.
+  const [ratio, setRatio] = useState<number | null>(null);
   // Whether the frame is full screen now, and whether this web view can do it at all (the button is
   // not shown where it cannot).
   const [full, setFull] = useState(false);
@@ -122,6 +136,7 @@ export function VideoViewer({
     setPlaying(false);
     setTime(0);
     setLength(Number.NaN);
+    setRatio(null);
   }, [url]);
   const dialogRef = useRef<HTMLElement | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
@@ -253,23 +268,31 @@ export function VideoViewer({
         break;
       case "fullscreen": {
         const frame = frameRef.current;
+        // WebKit's own video-only full screen, where there is one. It throws until the video's
+        // metadata has loaded: that is not "cannot" (the button stays, and works a moment later).
+        const nativePlayer = (): boolean => {
+          const legacy = video as WebkitVideo;
+          if (typeof legacy.webkitEnterFullscreen !== "function") return false;
+          try {
+            legacy.webkitEnterFullscreen();
+          } catch {
+            // Before the metadata has loaded: pressed again once it has.
+          }
+          return true;
+        };
         // A web view that says it can and then cannot (an Android web view without its host's
-        // full-screen support refuses the request; WebKit's video call throws before the video's
-        // metadata is loaded): the button goes away rather than do nothing, and the focus stays in
-        // the player.
+        // full-screen support refuses the request, and has no video-only call): the button goes away
+        // rather than do nothing, and the focus stays in the player.
         const cannot = () => {
+          if (nativePlayer()) return;
           setCanFull(false);
           video.focus({ preventScroll: true });
         };
-        try {
-          if (document.fullscreenElement)
-            void document.exitFullscreen().catch(() => undefined);
-          else if (frame?.requestFullscreen)
-            void frame.requestFullscreen().catch(cannot);
-          else (video as WebkitVideo).webkitEnterFullscreen?.();
-        } catch {
-          cannot();
-        }
+        if (document.fullscreenElement)
+          void document.exitFullscreen().catch(() => undefined);
+        else if (frame?.requestFullscreen)
+          void frame.requestFullscreen().catch(cannot);
+        else if (!nativePlayer()) cannot();
         break;
       }
     }
@@ -402,6 +425,12 @@ export function VideoViewer({
       onClick={() => act(action)}
     >
       <Icon name={icon} />
+      {/* The key, shown for a sighted keyboard user, who gets no tooltip until they hover. It is
+          drawing only: the accessible name already says the key. Hidden on a phone, which has no
+          keyboard, and in a window too narrow for it (styles.css). */}
+      <span className="video-key" aria-hidden="true">
+        ({keyHint(shortcut)})
+      </span>
     </button>
   );
   const known = Number.isFinite(length);
@@ -414,6 +443,10 @@ export function VideoViewer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="video-viewer-title"
+        // A press on the title, the padding or the hint, which nothing takes the focus on, puts it on
+        // the dialog itself (not a tab stop): without this it drops to the page behind, outside the
+        // dialog, and the player's keys stop working until a control is focused again.
+        tabIndex={-1}
         onMouseDown={(event) => event.stopPropagation()}
         // In the capture phase, so that the player's own controls do not also
         // act on a key this has already handled (a double skip).
@@ -425,7 +458,15 @@ export function VideoViewer({
             <h2 id="video-viewer-title">{name}</h2>
           </div>
         </header>
-        <div className="video-frame" ref={frameRef}>
+        <div
+          className="video-frame"
+          ref={frameRef}
+          style={
+            ratio
+              ? ({ "--video-ratio": String(ratio) } as CSSProperties)
+              : undefined
+          }
+        >
           {/* No autoplay and no loop. The player has no controls of its own: the bar under the
               picture is the player's, and the keys work from the dialog as well. A press on the
               picture plays or pauses, as on every player. */}
@@ -446,8 +487,12 @@ export function VideoViewer({
             onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
             onSeeked={(event) => setTime(event.currentTarget.currentTime)}
             onLoadedMetadata={(event) => {
-              setLength(event.currentTarget.duration);
-              setTime(event.currentTarget.currentTime);
+              const element = event.currentTarget;
+              setLength(element.duration);
+              setTime(element.currentTime);
+              // A file with no picture (or a made-up element) says 0 by 0: it keeps 16:9.
+              if (element.videoWidth > 0 && element.videoHeight > 0)
+                setRatio(element.videoWidth / element.videoHeight);
             }}
             onDurationChange={(event) =>
               setLength(event.currentTarget.duration)

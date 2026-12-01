@@ -3939,6 +3939,11 @@ p {
 .video-viewer {
   width: min(960px, 100%);
 }
+/* The dialog takes the focus when a press lands on text or padding (tabindex -1: never a tab stop);
+   it has no ring of its own, as the controls inside do. */
+.video-viewer:focus {
+  outline: none;
+}
 .video-frame {
   padding: 12px 20px;
 }
@@ -3956,9 +3961,33 @@ p {
 .video-icon {
   flex: none;
   box-sizing: border-box;
-  width: 44px;
-  min-height: 44px;
-  padding: 0;
+  /* The icon with its key under it, in brackets: 44 px wide at least (the longest, "(Home)", is a
+     little wider), and tall enough for both. */
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 44px;
+  min-height: 56px;
+  padding: 4px;
+}
+.video-key {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+/* A phone (touch only, no hover) has no keyboard, so the keys are not drawn and the buttons are the
+   plain 44 px target again. */
+@media (pointer: coarse) and (hover: none) {
+  .video-key {
+    display: none;
+  }
+  .video-icon {
+    min-height: 44px;
+  }
 }
 .video-time {
   flex: none;
@@ -3995,14 +4024,17 @@ p {
     padding: 0 8px 12px;
   }
 }
-/* A very narrow phone (320 px): the dialog is 280 px wide, so the length goes (the scrubber keeps
-   room to drag; its spoken value still says "now of total"), and the six buttons of the slim row
-   may narrow from 44 to 40 px wide (they stay 44 px tall) to stay one row. Only here: from 360 px
-   up the row has room for six full 44 px buttons with their gaps. */
+/* A very narrow window (320 px): the dialog is 280 px wide, so the length goes (the scrubber keeps
+   room to drag; its spoken value still says "now of total"). */
 @media (max-width: 22.5em) {
   .video-time-total {
     display: none;
   }
+}
+/* A touch phone that narrow has no key hints (above), so its six slim buttons may narrow from 44 to
+   40 px wide (they stay 44 px tall) to stay one row. A window that narrow with a mouse shows the
+   hints, which the row cannot hold in one line, so there the slim row simply wraps to two. */
+@media (max-width: 22.5em) and (pointer: coarse) and (hover: none) {
   .video-slim {
     gap: 0;
     padding: 0 0 4px;
@@ -4011,6 +4043,7 @@ p {
     flex: 0 1 44px;
     min-width: 40px;
     width: auto;
+    padding: 0;
   }
 }
 /* Full screen: the frame (picture and bar) fills the screen. */
@@ -4042,6 +4075,39 @@ p {
   max-height: 70vh;
   border-radius: var(--radius-sm);
   background: var(--camera-view);
+}
+/* A computer's window: a wider pop-up, and the picture sized by its own shape so that the picture,
+   both control rows, the hint and Close all fit in the window with no scrolling. The frame is as
+   wide as the picture can be at the height left over (the window less --video-chrome, the room
+   everything else needs), up to the dialog's width; the picture fills it exactly and the bar under
+   it is as wide as the picture. A phone's width (under 48em) is left as it is. */
+@media (min-width: 48em) {
+  .video-viewer {
+    width: min(1200px, 94vw);
+  }
+  .video-frame {
+    --video-chrome: 21.75rem;
+    box-sizing: border-box;
+    width: min(
+      100%,
+      calc((100vh - var(--video-chrome)) * var(--video-ratio, 1.7778) + 40px)
+    );
+    margin: 0 auto;
+  }
+  .video-frame .video-player {
+    aspect-ratio: var(--video-ratio, 16 / 9);
+    max-height: none;
+    object-fit: contain;
+  }
+  /* Full screen: the frame fills the screen again, the picture keeps its shape inside it. */
+  .video-frame:fullscreen {
+    width: auto;
+    margin: 0;
+  }
+  .video-frame:fullscreen .video-player {
+    aspect-ratio: auto;
+    height: calc(100vh - 80px);
+  }
 }
 .video-unavailable {
   display: grid;

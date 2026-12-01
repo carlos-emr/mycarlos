@@ -251,6 +251,21 @@ describe("VideoViewer", () => {
     expect(onPlaying).toHaveBeenLastCalledWith(false);
   });
 
+  it("takes the focus itself when a press lands where nothing else does, so the player's keys keep working there", () => {
+    const { video } = open();
+    const dialog = screen.getByRole("dialog");
+    // Not a tab stop, but a press on the title or the padding focuses it.
+    expect(dialog.getAttribute("tabindex")).toBe("-1");
+    dialog.focus();
+    expect(document.activeElement).toBe(dialog);
+    // The keys reach the player from there (the event's target is the dialog itself).
+    fireEvent.keyDown(dialog, { key: "k" });
+    expect(play).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(dialog, { key: "m" });
+    expect(video.muted).toBe(true);
+    expect(getComputedStyle(dialog).outlineStyle).toBe("none");
+  });
+
   it("moves the focus to Close when a failure takes away the control that had it, and leaves it on the picture", () => {
     const { video } = open();
     // On a control of the bar, which the failure removes: the focus would drop to the page behind.
@@ -338,10 +353,35 @@ describe("VideoViewer", () => {
       const icons = button.querySelectorAll("svg.icon");
       expect(icons, label).toHaveLength(1);
       expect(icons[0].getAttribute("aria-hidden")).toBe("true");
-      // Nothing is drawn but the icon: the name is the label, which an icon never adds to.
-      expect(button.textContent ?? "", label).toBe("");
+      // Drawn: the icon and the key in brackets. The key is drawing only (the name is the label,
+      // which already says it), so a screen reader does not hear it twice.
+      const hint = button.querySelectorAll(".video-key");
+      expect(hint, label).toHaveLength(1);
+      expect(hint[0].getAttribute("aria-hidden")).toBe("true");
+      expect(button.textContent ?? "", label).toBe(hint[0].textContent);
       expect(visibleText(label)).not.toBe("");
     }
+  });
+
+  it("shows each button's key in brackets, as it is printed on the key", () => {
+    open();
+    const hint = (name: string) =>
+      screen
+        .getByRole("button", { name: humanText(name) })
+        .querySelector(".video-key")!.textContent;
+    expect(hint("Play/Pause (k)")).toBe("(K)");
+    expect(hint("Back 10 s (j)")).toBe("(J)");
+    expect(hint("Forward 10 s (l)")).toBe("(L)");
+    expect(hint("To the start (Home)")).toBe("(Home)");
+    expect(hint("To the end (End)")).toBe("(End)");
+    expect(hint("Volume down (↓)")).toBe("(↓)");
+    expect(hint("Volume up (↑)")).toBe("(↑)");
+    expect(hint("Mute (m)")).toBe("(M)");
+    expect(hint("Full screen (f)")).toBe("(F)");
+    // The line about the arrows (no button of their own) is still there.
+    expect(
+      screen.getByText(humanText("The ← and → keys skip 5 s")),
+    ).toBeInTheDocument();
   });
 
   it("has a scrubber that says where the video is and moves it, with the two times beside it", () => {
@@ -516,20 +556,46 @@ describe("VideoViewer", () => {
       ).toBeNull(),
     );
     unmount();
-    // WebKit's video call throws before the metadata is loaded: the same, and no error escapes.
+    // WebKit's video-only call throws before the metadata is loaded: that is not "cannot". No error
+    // escapes, and the button stays, to work a moment later.
     open();
     const video = document.querySelector("video") as HTMLVideoElement & {
       webkitEnterFullscreen?: () => void;
     };
     const second = document.querySelector<HTMLElement>(".video-frame")!;
     (second as { requestFullscreen?: unknown }).requestFullscreen = undefined;
-    video.webkitEnterFullscreen = () => {
+    const enter = vi.fn(() => {
       throw new Error("InvalidStateError");
-    };
-    fireEvent.click(screen.getByRole("button", { name: "Full screen (f)" }));
+    });
+    video.webkitEnterFullscreen = enter;
+    expect(() =>
+      fireEvent.click(screen.getByRole("button", { name: "Full screen (f)" })),
+    ).not.toThrow();
+    expect(enter).toHaveBeenCalledTimes(1);
     expect(
-      screen.queryByRole("button", { name: "Full screen (f)" }),
-    ).toBeNull();
+      screen.getByRole("button", { name: "Full screen (f)" }),
+    ).toBeVisible();
+  });
+
+  it("falls back to the video-only player when the frame's full screen is refused, and keeps the button", async () => {
+    // The viewer the test before left open would hide this one from the accessibility tree.
+    cleanup();
+    open();
+    const video = document.querySelector("video") as HTMLVideoElement & {
+      webkitEnterFullscreen?: () => void;
+    };
+    const frame = document.querySelector<HTMLElement>(".video-frame")!;
+    frame.requestFullscreen = vi.fn().mockRejectedValue(new Error("refused"));
+    const enter = vi.fn();
+    video.webkitEnterFullscreen = enter;
+    fireEvent.click(screen.getByRole("button", { name: "Full screen (f)" }));
+    // The refusal is a rejected promise: a few microtasks, not a wait (the address plays nothing,
+    // and its failed load, a task later, would take the controls away).
+    for (let turn = 0; turn < 5; turn++) await Promise.resolve();
+    expect(enter).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("button", { name: "Full screen (f)" }),
+    ).toBeVisible();
   });
 
   it("leaves full screen when the viewer goes away (a lock closes it)", () => {
@@ -714,6 +780,84 @@ describe("VideoViewer", () => {
     expect(video).toHaveFocus();
   });
 
+  // A computer's window: the pop-up is wider, the picture takes its own shape, and the picture, both
+  // control rows, the hint and Close all fit in the window with no scrolling, at a laptop's height.
+  for (const [label, videoWidth, videoHeight] of [
+    ["a 16:9 video", 1280, 720],
+    ["a tall phone video", 720, 1280],
+    ["a file that says no shape", 0, 0],
+  ] as const) {
+    it(`fits ${label} in a 1280 by 720 window, whole, with its controls and Close`, async () => {
+      await page.viewport(1280, 720);
+      try {
+        const { video } = open();
+        Object.defineProperty(video, "videoWidth", {
+          configurable: true,
+          get: () => videoWidth,
+        });
+        Object.defineProperty(video, "videoHeight", {
+          configurable: true,
+          get: () => videoHeight,
+        });
+        fireEvent.loadedMetadata(video);
+        const frame = document.querySelector<HTMLElement>(".video-frame")!;
+        const dialog = document.querySelector<HTMLElement>(".video-viewer")!;
+        const shape = videoWidth > 0 ? videoWidth / videoHeight : 16 / 9;
+        if (videoWidth > 0)
+          expect(
+            Number(frame.style.getPropertyValue("--video-ratio")),
+          ).toBeCloseTo(shape, 3);
+        else expect(frame.style.getPropertyValue("--video-ratio")).toBe("");
+        // Wide, but not wider than the window.
+        const box = dialog.getBoundingClientRect();
+        expect(box.width).toBeGreaterThan(960);
+        expect(box.width).toBeLessThanOrEqual(1200 + 1);
+        // The picture has its own shape, within a percent.
+        const picture = video.getBoundingClientRect();
+        expect(picture.width / picture.height).toBeCloseTo(shape, 1);
+        // Everything is in the window and the dialog does not scroll.
+        for (const selector of [
+          ".video-player",
+          ".video-bar",
+          ".video-slim",
+          ".video-key-hint",
+          ".dialog-actions .button",
+        ]) {
+          const part = document.querySelector<HTMLElement>(selector);
+          if (!part || getComputedStyle(part).display === "none") continue;
+          const rect = part.getBoundingClientRect();
+          expect(rect.top, selector).toBeGreaterThanOrEqual(0);
+          expect(rect.bottom, selector).toBeLessThanOrEqual(720);
+        }
+        expect(dialog.scrollHeight).toBeLessThanOrEqual(
+          dialog.clientHeight + 1,
+        );
+        // The bar under the picture is as wide as the picture (the controls sit with it).
+        const bar = document.querySelector<HTMLElement>(".video-bar")!;
+        expect(
+          Math.abs(bar.getBoundingClientRect().width - picture.width),
+        ).toBeLessThanOrEqual(2);
+      } finally {
+        await page.viewport(1100, 760);
+      }
+    });
+  }
+
+  it("leaves a phone's width as it was: the dialog is no wider than the screen", async () => {
+    await page.viewport(390, 760);
+    try {
+      const { video } = open();
+      fireEvent.loadedMetadata(video);
+      const box = document
+        .querySelector<HTMLElement>(".video-viewer")!
+        .getBoundingClientRect();
+      expect(box.width).toBeLessThanOrEqual(390);
+      expect(box.left).toBeGreaterThanOrEqual(0);
+    } finally {
+      await page.viewport(1100, 760);
+    }
+  });
+
   it("is in the patient's language", () => {
     setLocaleOverride("es");
     open();
@@ -739,7 +883,7 @@ describe("VideoViewer", () => {
       [390, 760],
       [1100, 760],
     ] as const) {
-      it(`keeps the bar and the slim row to one row each, at ${width} px in ${locale}`, async () => {
+      it(`keeps the bar to one row (the slim row too, but under 360 px with a mouse), at ${width} px in ${locale}`, async () => {
         await page.viewport(width, height);
         try {
           setLocaleOverride(locale);
@@ -763,13 +907,18 @@ describe("VideoViewer", () => {
               const box = kid.getBoundingClientRect();
               return (box.top + box.bottom) / 2;
             });
+            // The bar is always one row. The slim row is one row too, except in a window under 360
+            // px with a mouse (this browser): its six buttons carry their key hints, which do not fit
+            // 264 px in one line, so it wraps to two rows there (a touch phone that narrow has no
+            // hints and keeps one row: tests/video-controls.spec.ts).
+            const twoRows = row.className === "video-slim" && width <= 360;
             expect(
               Math.max(...middles) - Math.min(...middles),
               row.className,
-            ).toBeLessThanOrEqual(2);
+            ).toBeLessThanOrEqual(twoRows ? 70 : 2);
             expect(
               Math.max(...bottoms) - Math.min(...tops),
-            ).toBeLessThanOrEqual(60);
+            ).toBeLessThanOrEqual(twoRows ? 120 : 60);
             expect(row.scrollWidth, row.className).toBeLessThanOrEqual(
               row.clientWidth + 1,
             );
@@ -784,11 +933,19 @@ describe("VideoViewer", () => {
           )) {
             const box = button.getBoundingClientRect();
             const name = button.getAttribute("aria-label") ?? "";
-            // 44 px tall everywhere; the slim row's buttons may narrow to 40 px wide only on the
-            // narrowest phones (360 px and below), and are the full 44 px wide above that.
+            // 44 x 44 at least with a mouse, at any width (the buttons narrow to 40 px only on a
+            // touch phone under 360 px, which this browser is not).
             expect(box.height, name).toBeGreaterThanOrEqual(43.5);
-            expect(box.width, name).toBeGreaterThanOrEqual(
-              width <= 360 ? 39.5 : 43.5,
+            expect(box.width, name).toBeGreaterThanOrEqual(43.5);
+          }
+          // The keys in brackets are drawn at every width with a mouse; each fits inside its button.
+          for (const label of document.querySelectorAll<HTMLElement>(
+            ".video-key",
+          )) {
+            expect(getComputedStyle(label).display).not.toBe("none");
+            const holder = label.parentElement!;
+            expect(label.scrollWidth).toBeLessThanOrEqual(
+              holder.clientWidth + 1,
             );
           }
           // The scrubber is never squeezed to nothing: at least 60 px of track on the narrowest.

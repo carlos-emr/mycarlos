@@ -145,7 +145,11 @@ test("the buttons are icons only, in a bar and a slim row, with a scrubber, and 
       "aria-hidden",
       "true",
     );
-    await expect(one).toHaveText("");
+    // The key in brackets is drawn beside it (hidden on a phone), and is not read out twice.
+    await expect(one.locator(".video-key")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
     await expect(one).toHaveAttribute("title", label);
   }
   // The scrubber says where the video is (30 of 100 s) and the two times are drawn.
@@ -315,3 +319,126 @@ test("the scrubber moves the video, and the picture plays or pauses with a press
   await viewer(page).locator("video").click();
   await expect.poll(() => iconOf(page, playPause)).toBe(PLAY);
 });
+
+test("on a laptop-sized window the picture, both control rows, the hint and Close all fit, with no scrolling", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "a computer's window");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await openViewer(page);
+  const fit = await page.evaluate(() => {
+    const dialog = document.querySelector<HTMLElement>(".video-viewer")!;
+    const parts = [
+      ".video-player",
+      ".video-bar",
+      ".video-slim",
+      ".video-key-hint",
+      ".dialog-actions .button",
+    ].map((selector) => {
+      const element = document.querySelector<HTMLElement>(selector);
+      const box = element?.getBoundingClientRect();
+      return {
+        selector,
+        shown: Boolean(element && box && box.height > 0),
+        top: box?.top ?? 0,
+        bottom: box?.bottom ?? 0,
+      };
+    });
+    const picture = document
+      .querySelector<HTMLElement>(".video-player")!
+      .getBoundingClientRect();
+    return {
+      dialogWidth: dialog.getBoundingClientRect().width,
+      scrolls: dialog.scrollHeight > dialog.clientHeight + 1,
+      shape: picture.width / picture.height,
+      parts,
+    };
+  });
+  // A wider pop-up than before (960 px), the picture 16:9, no scrolling, all of it in the window.
+  expect(fit.dialogWidth).toBeGreaterThan(960);
+  expect(fit.dialogWidth).toBeLessThanOrEqual(1201);
+  expect(fit.shape).toBeCloseTo(16 / 9, 1);
+  expect(fit.scrolls).toBe(false);
+  for (const part of fit.parts) {
+    if (!part.shown) continue;
+    expect(part.top, part.selector).toBeGreaterThanOrEqual(0);
+    expect(part.bottom, part.selector).toBeLessThanOrEqual(720);
+  }
+});
+
+const KEY_HINTS = [
+  "(K)",
+  "(J)",
+  "(L)",
+  "(Home)",
+  "(End)",
+  "(↓)",
+  "(↑)",
+  "(M)",
+  "(F)",
+];
+
+test("a computer with a mouse shows all nine keys in brackets, and the line about the arrows", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "a computer with a mouse");
+  await openViewer(page);
+  const hints = viewer(page).locator(".video-key");
+  await expect(hints).toHaveCount(9);
+  for (const text of KEY_HINTS)
+    await expect(hints.filter({ hasText: text })).toBeVisible();
+  await expect(
+    viewer(page).getByText(
+      en("interface.VideoViewer.arrowKeys", { seconds: 5 }),
+    ),
+  ).toBeVisible();
+  // The accessible names are as before: the key is in the name, and the drawn hint is not read twice.
+  await expect(
+    button(page, en("interface.VideoViewer.playPause")),
+  ).toHaveAccessibleName(en("interface.VideoViewer.playPause"));
+  for (const hint of await hints.all())
+    await expect(hint).toHaveAttribute("aria-hidden", "true");
+});
+
+for (const width of [320, 412, 800]) {
+  test(`a touch phone shows no key hints and no line about the arrows, at ${width} px`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "phone", "a touch phone");
+    // The emulation is a touch device with no hover (it is what the page's media query asks).
+    expect(
+      await page.evaluate(
+        () => matchMedia("(hover: none) and (pointer: coarse)").matches,
+      ),
+    ).toBe(true);
+    await page.setViewportSize({ width, height: 800 });
+    await openViewer(page);
+    await expect(viewer(page).locator(".video-key").first()).toBeHidden();
+    for (const hint of await viewer(page).locator(".video-key").all())
+      await expect(hint).toBeHidden();
+    await expect(
+      viewer(page).getByText(
+        en("interface.VideoViewer.arrowKeys", { seconds: 5 }),
+      ),
+    ).toBeHidden();
+    // The buttons keep their names (and so their keys) for a screen reader.
+    await expect(
+      button(page, en("interface.VideoViewer.mute")),
+    ).toHaveAccessibleName(en("interface.VideoViewer.mute"));
+    // At 320 px the six slim buttons stay one row of 40 px (at least) by 44 px targets.
+    const slim = await page.evaluate(() => {
+      const row = document.querySelector<HTMLElement>(".video-slim")!;
+      const boxes = Array.from(row.querySelectorAll("button")).map((b) =>
+        b.getBoundingClientRect(),
+      );
+      return {
+        rowTops: new Set(boxes.map((b) => Math.round(b.top))).size,
+        minWidth: Math.min(...boxes.map((b) => b.width)),
+        minHeight: Math.min(...boxes.map((b) => b.height)),
+      };
+    });
+    expect(slim.rowTops, `slim row at ${width}`).toBe(1);
+    expect(slim.minWidth).toBeGreaterThanOrEqual(39.5);
+    expect(slim.minHeight).toBeGreaterThanOrEqual(43.5);
+  });
+}
