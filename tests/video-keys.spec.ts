@@ -346,7 +346,21 @@ for (const place of PLACES) {
           )
           .toBe(true);
       } catch {
-        failed.push(`${keyCase.key} (${keyCase.what})`);
+        // What the page looked like when the key did not work (WebKit-only failures cannot be reproduced on
+        // every machine, so the failure says where the focus was and where the video ended up a moment later).
+        const where = await page.evaluate(() => {
+          const el = document.activeElement as HTMLElement | null;
+          const dialog = document.querySelector("[role=dialog]");
+          return `${el?.tagName ?? "none"}${el?.id ? "#" + el.id : ""}${
+            el?.getAttribute?.("aria-label") ? ` "${el.getAttribute("aria-label")}"` : ""
+          }, inside the dialog: ${Boolean(dialog && el && dialog.contains(el))}`;
+        });
+        await page.waitForTimeout(800);
+        failed.push(
+          `${keyCase.key} (${keyCase.what}): before ${JSON.stringify(before)}, later ${JSON.stringify(
+            await seen(page),
+          )}, focus ${where}`,
+        );
       }
     }
     expect(failed, `keys that did not work ${place}`).toEqual([]);
