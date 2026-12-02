@@ -1350,6 +1350,11 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               enabled: iphonePushEnabled,
               state: setup.iphonePush?.state ?? "ok",
             };
+          // The Record dialog's sound-route button (#641): as the platform answers off an iPhone,
+          // so the dialog shows no button. Nothing here pretends to be an iPhone.
+          case "iphone_route_picker_probe":
+          case "iphone_route_picker_show":
+            return "notAnIphone";
           // Files shared to myCarlos wait until the vault is unlocked (#61).
           case "received_list":
             return {

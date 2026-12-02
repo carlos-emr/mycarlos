@@ -1647,6 +1647,8 @@ interface-history-empty = There are no history events.
 interface-history-error-unverified = The history could not be read and verified. No events are shown.
 
 interface-history-event-aiResultSaved = AI answer kept
+interface-history-event-cloudKeyAdded = Cloud AI key added
+interface-history-event-cloudKeyRemoved = Cloud AI key removed
 
 interface-history-event-backupRestored = Backup restored
 
@@ -2550,6 +2552,7 @@ interface-RecordDialog-microphoneTestFailed = The microphone test did not work o
 interface-RecordDialog-microphoneTestSpeakerChanged = The sound moved to another speaker during the test.
 interface-RecordDialog-microphoneTestLowRate = This microphone records at { $khz } kHz, which sounds thin (a headset used for calls does). A recording will sound the same.
 interface-RecordDialog-microphoneTestHeadphones = Test with headphones on, or turn the volume down: the speaker can feed back into the microphone. The test is kept in memory only and dropped when it ends.
+interface-RecordDialog-chooseSoundRoute = Choose where the sound plays
 interface-RecordDialog-standard = Standard (720p)
 interface-RecordDialog-high = High (1080p)
 interface-RecordDialog-aboutStandardPerHour = About 1.1 GB an hour
@@ -2590,6 +2593,10 @@ interface-VideoViewer-mute = Mute (m)
 interface-VideoViewer-unmute = Unmute (m)
 interface-VideoViewer-start = To the start (Home)
 interface-VideoViewer-end = To the end (End)
+interface-VideoViewer-position = Position
+interface-VideoViewer-positionText = { $now } of { $total }
+interface-VideoViewer-fullscreen = Full screen (f)
+interface-VideoViewer-moreControls = Skip, jump and volume
 interface-VideoViewer-playVideo = Play video
 interface-VideoHelp-title = Why can't I record video here?
 interface-VideoHelp-engine = Recording a video needs this device's built-in web engine to record MP4 video with sound. This device's engine does not offer that.

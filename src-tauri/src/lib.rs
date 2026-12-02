@@ -119,6 +119,7 @@ mod portal_pickup;
 mod process_flags;
 mod reading_aid;
 mod received;
+mod route_picker;
 #[allow(dead_code)] // Production authenticated clinic linking remains a later step (#55).
 mod signed_pdf;
 mod signed_pdf_helper;
@@ -4613,6 +4614,38 @@ async fn vault_iphone_push_set(
     }
 }
 
+/// Whether the iPhone's sound-route sheet can be shown, without showing it: the Record dialog
+/// shows its route button only on `ready`. One function for every platform; anything but an
+/// iPhone answers `notAnIphone`. Changes nothing in the app's audio session.
+#[tauri::command]
+async fn iphone_route_picker_probe(app: tauri::AppHandle) -> route_picker::RoutePickerState {
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = &app;
+        route_picker::RoutePickerState::NotAnIphone
+    }
+    #[cfg(target_os = "ios")]
+    {
+        route_picker::from_plugin(tauri_plugin_ios_audio_route::probe(&app).await)
+    }
+}
+
+/// Shows the sound-route sheet; the patient's tap on the Record dialog's button asked for it.
+/// Answers as `iphone_route_picker_probe` does (`unavailable` if the system view cannot be
+/// opened, and the page then removes its button).
+#[tauri::command]
+async fn iphone_route_picker_show(app: tauri::AppHandle) -> route_picker::RoutePickerState {
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = &app;
+        route_picker::RoutePickerState::NotAnIphone
+    }
+    #[cfg(target_os = "ios")]
+    {
+        route_picker::from_plugin(tauri_plugin_ios_audio_route::show(&app).await)
+    }
+}
+
 #[tauri::command]
 async fn vault_set_automatic_document_checks(
     enabled: bool,
@@ -8853,6 +8886,8 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_android_trust::init());
     #[cfg(target_os = "ios")]
     let builder = builder.plugin(tauri_plugin_ios_push::init());
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(tauri_plugin_ios_audio_route::init());
     #[cfg(all(target_os = "android", feature = "android-push"))]
     let builder = builder.plugin(android_push::init());
     builder
@@ -9109,6 +9144,8 @@ pub fn run() {
             vault_set_notifications,
             vault_iphone_push_status,
             vault_iphone_push_set,
+            iphone_route_picker_probe,
+            iphone_route_picker_show,
             vault_send_test_notice,
             vault_set_automatic_document_checks,
             vault_request_device_approval,
