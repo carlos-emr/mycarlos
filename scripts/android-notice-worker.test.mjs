@@ -143,3 +143,50 @@ test("the setting is off unless the file says on and names a folder", () => {
   assert.match(setting, /if \(dir\.isEmpty\(\)\) off else State\(true, dir\)/);
   assert.match(setting, /noBackupFilesDir/);
 });
+
+// The Rust host (`android_notices.rs`, `PluginHost`) talks to the Kotlin plugin by command name; a
+// rename on one side only would fail closed at run time ("not connected"), so pin both sides here.
+test("the Rust host and the Kotlin plugin agree on the four commands", async () => {
+  const rust = await readFile("src-tauri/src/android_notices.rs", "utf8");
+  const plugin = strip(
+    await readFile(KOTLIN + "PortalTrustPlugin.kt", "utf8"),
+  );
+  for (const [constant, command] of [
+    ["STATE", "noticeState"],
+    ["REQUEST_PERMISSION", "noticeRequestPermission"],
+    ["SCHEDULE", "noticeSchedule"],
+    ["RUN_NOW", "noticeRunNow"],
+  ]) {
+    assert.match(rust, new RegExp(`const ${constant}: &str = "${command}";`));
+    assert.match(plugin, new RegExp(`@Command\\s+fun ${command}\\(invoke: Invoke\\)`));
+  }
+});
+
+test("the notification permission is requested in one place only, and only on turning the switch on", async () => {
+  const plugin = strip(await readFile(KOTLIN + "PortalTrustPlugin.kt", "utf8"));
+  assert.equal(plugin.match(/requestPermissionForAlias\(/g).length, 1);
+  const request = plugin.match(/fun noticeRequestPermission\([\s\S]*?\n    \}\n/)[0];
+  assert.match(request, /requestPermissionForAlias\("notices", invoke, "noticePermissionResult"\)/);
+  // Earlier phones and phones that already allow notices are not asked.
+  assert.match(request, /Build\.VERSION\.SDK_INT < 33 \|\| NoticeNotifier\.allowed\(/);
+  assert.match(plugin, /Permission\(strings = \[Manifest\.permission\.POST_NOTIFICATIONS\], alias = "notices"\)/);
+  assert.match(plugin, /@PermissionCallback\s+fun noticePermissionResult/);
+  // Only an allowed phone is a "granted".
+  assert.match(plugin, /if \(NoticeNotifier\.allowed\(activity\.applicationContext\)\) "granted" else "refused"/);
+  // Reading the state asks nothing.
+  const state = plugin.match(/fun noticeState\([\s\S]*?\n    \}\n/)[0];
+  assert.doesNotMatch(state, /requestPermission/);
+});
+
+test("turning the check on keeps the choice first and puts the earlier choice back if it cannot be scheduled", async () => {
+  const plugin = strip(await readFile(KOTLIN + "PortalTrustPlugin.kt", "utf8"));
+  const schedule = plugin.match(/fun noticeSchedule\([\s\S]*?\n    \}\n/)[0];
+  const write = schedule.indexOf("NoticeSetting.write(context, true, args.dir)");
+  const enable = schedule.indexOf("NoticeScheduler.enable(context)");
+  const revert = schedule.indexOf("NoticeSetting.write(context, before.on, before.dir)");
+  assert.ok(write >= 0 && enable > write && revert > enable, "write, then enable, then revert on failure");
+  // Off: the choice is kept as off before the job is cancelled.
+  assert.match(schedule, /val kept = NoticeSetting\.write\(context, false, ""\)\s+if \(kept\) NoticeScheduler\.cancel\(context\)/);
+  // A malformed call is a failure, never an "on".
+  assert.match(schedule, /catch \(_: Exception\) \{\s*answer\(invoke, "failed"\)/);
+});

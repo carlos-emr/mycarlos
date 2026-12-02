@@ -9,4 +9,5 @@
 -keep class ca.carlos.mycarlos.trust.NoticeWorker { *; }
 # The plugin's command argument class is filled in by reflection (Tauri's `parseArgs`).
 -keep class ca.carlos.mycarlos.trust.NoticeWrapKeyArgs { *; }
+-keep class ca.carlos.mycarlos.trust.NoticeScheduleArgs { *; }
 -keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }

@@ -3687,21 +3687,22 @@ fn background_state(
         .ok_or_else(|| PublicError::from(VaultError::Storage))
 }
 
-/// The Android notices setting's phone (#643). Until the periodic worker is connected (piece 4) this
-/// is `NotConnected`: every platform answers "not supported", so the screen shows nothing and no
-/// permission is asked.
-fn android_notices() -> &'static android_notices::Notices<android_notices::NotConnected> {
-    static NOTICES: std::sync::OnceLock<android_notices::Notices<android_notices::NotConnected>> =
-        std::sync::OnceLock::new();
-    NOTICES.get_or_init(|| android_notices::Notices::new(android_notices::NotConnected))
+/// The Android notices setting's phone (#643): the Kotlin plugin's host on an Android phone once
+/// `android_notices::connect` has run at startup, `NotConnected` everywhere else (every platform
+/// answers "not supported", so the screen shows nothing and no permission is asked).
+fn android_notices() -> &'static android_notices::Notices<Box<dyn android_notices::Host>> {
+    android_notices::notices()
 }
 
 /// The Android notices switch, as it stands (supported on an Android phone with the check connected,
-/// the patient's choice, why notices are not coming). Asks the phone nothing. One function for every
-/// platform; anything else answers "not supported".
+/// the patient's choice, why notices are not coming). Asks the phone nothing (the permission is read,
+/// never requested). One function for every platform; anything else answers "not supported". It
+/// reads the phone through the plugin, so it runs off the async runtime like the others.
 #[tauri::command]
 async fn android_notices_status() -> CommandResult<android_notices::Status> {
-    Ok(android_notices().status())
+    tauri::async_runtime::spawn_blocking(|| android_notices().status())
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))
 }
 
 /// Turns the Android notices check on or off. The phone's notification permission is asked for only
@@ -9055,6 +9056,10 @@ pub fn run() {
             // Notice keys (#230) live beside `vault-home` too, so no vault
             // backup holds them.
             notice_key::install(&data_dir);
+            // The Android notices setting (#643): the phone's side of "tell me when a document is
+            // waiting", given the same folder the periodic worker opens `notice-keys.v1` in.
+            #[cfg(target_os = "android")]
+            android_notices::connect(&data_dir);
             // Models live in `models/` beside `vault-home`, never inside it,
             // so a backup of the vault folder never holds one. A half-copied
             // file from an earlier run is removed now.

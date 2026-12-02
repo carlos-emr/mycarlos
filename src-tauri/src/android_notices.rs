@@ -15,9 +15,11 @@
 //!   command that does it is compiled out of a release build, pinned in `lib.rs`).
 //!
 //! The phone itself is behind [`Host`]: the permission question, the saved choice, the job's schedule,
-//! and one immediate run. Piece 4 supplies the Android implementation (Kotlin through JNI); until then
-//! [`NotConnected`] reports the setting as unsupported, so the screen shows nothing on any build today
-//! and nothing here can ask a permission or schedule a job.
+//! and one immediate run. On Android [`PluginHost`] is that phone, through the Kotlin plugin
+//! (`PortalTrustPlugin`: `NoticeSetting`, `NoticeNotifier`, `NoticeScheduler`), connected at startup by
+//! [`connect`]; everywhere else, and on Android before it is connected, [`NotConnected`] reports the
+//! setting as unsupported, so the screen shows nothing and nothing here can ask a permission or
+//! schedule a job.
 #![cfg_attr(not(any(test, target_os = "android")), allow(dead_code))]
 
 use serde::Serialize;
@@ -108,6 +110,121 @@ impl Host for NotConnected {
     }
     fn run_check_now(&self) -> Result<(), HostError> {
         Err(HostError)
+    }
+}
+
+impl Host for Box<dyn Host> {
+    fn connected(&self) -> bool {
+        (**self).connected()
+    }
+    fn enabled(&self) -> bool {
+        (**self).enabled()
+    }
+    fn permission_granted(&self) -> bool {
+        (**self).permission_granted()
+    }
+    fn request_permission(&self) -> Permission {
+        (**self).request_permission()
+    }
+    fn schedule(&self, on: bool) -> Result<(), HostError> {
+        (**self).schedule(on)
+    }
+    fn run_check_now(&self) -> Result<(), HostError> {
+        (**self).run_check_now()
+    }
+}
+
+/// The commands of the Kotlin plugin (`PortalTrustPlugin`) this setting uses; native-only, the page
+/// cannot call them. Each answers a JSON object, read strictly below: anything else is "not connected",
+/// "refused" or "failed", never a guess.
+const STATE: &str = "noticeState";
+const REQUEST_PERMISSION: &str = "noticeRequestPermission";
+const SCHEDULE: &str = "noticeSchedule";
+const RUN_NOW: &str = "noticeRunNow";
+
+/// The phone, through the Kotlin plugin: the Android half of [`Host`]. `dir` is the app's data folder
+/// (where `notice-keys.v1` lives), which the worker needs and only the running app knows; it is saved
+/// with the choice when the switch is turned on.
+pub(crate) struct PluginHost<B: crate::notice_store_android::KeystoreBridge> {
+    bridge: B,
+    dir: String,
+}
+
+impl<B: crate::notice_store_android::KeystoreBridge> PluginHost<B> {
+    /// `None` when `dir` is not text (a folder name the worker could not be given): not connected.
+    pub(crate) fn new(bridge: B, dir: &std::path::Path) -> Option<Self> {
+        Some(Self {
+            bridge,
+            dir: dir.to_str()?.to_owned(),
+        })
+    }
+
+    /// `(enabled, allowed)` as the plugin says, or `None` when the call did not complete or the reply
+    /// is not exactly two booleans.
+    fn state(&self) -> Option<(bool, bool)> {
+        let reply = self.bridge.call(STATE, serde_json::json!({})).ok()?;
+        Some((
+            reply.get("enabled")?.as_bool()?,
+            reply.get("allowed")?.as_bool()?,
+        ))
+    }
+
+    fn done(&self, command: &str, payload: serde_json::Value) -> Result<(), HostError> {
+        let reply = self.bridge.call(command, payload).map_err(|()| HostError)?;
+        match reply.get("state").and_then(serde_json::Value::as_str) {
+            Some("ok") => Ok(()),
+            _ => Err(HostError),
+        }
+    }
+}
+
+impl<B: crate::notice_store_android::KeystoreBridge> Host for PluginHost<B> {
+    fn connected(&self) -> bool {
+        self.state().is_some()
+    }
+    fn enabled(&self) -> bool {
+        self.state().is_some_and(|(enabled, _)| enabled)
+    }
+    fn permission_granted(&self) -> bool {
+        self.state().is_some_and(|(_, allowed)| allowed)
+    }
+    fn request_permission(&self) -> Permission {
+        // Only an explicit "granted" is a yes; a failed call, an unknown word or a cancelled question
+        // is a refusal, and a refusal schedules nothing.
+        match self
+            .bridge
+            .call(REQUEST_PERMISSION, serde_json::json!({}))
+            .ok()
+            .as_ref()
+            .and_then(|reply| reply.get("state"))
+            .and_then(serde_json::Value::as_str)
+        {
+            Some("granted") => Permission::Granted,
+            _ => Permission::Refused,
+        }
+    }
+    fn schedule(&self, on: bool) -> Result<(), HostError> {
+        self.done(SCHEDULE, serde_json::json!({ "on": on, "dir": self.dir }))
+    }
+    fn run_check_now(&self) -> Result<(), HostError> {
+        self.done(RUN_NOW, serde_json::json!({}))
+    }
+}
+
+static NOTICES: std::sync::OnceLock<Notices<Box<dyn Host>>> = std::sync::OnceLock::new();
+
+/// The setting the commands use: `NotConnected` (every platform answers "not supported") until
+/// [`connect`] has run, which only an Android build does, at startup.
+pub(crate) fn notices() -> &'static Notices<Box<dyn Host>> {
+    NOTICES.get_or_init(|| Notices::new(Box::new(NotConnected)))
+}
+
+/// Android, at startup, right after the notice keys are given their folder: connects the plugin host.
+/// Must run before any command asks for [`notices`]; a later call does nothing.
+#[cfg(target_os = "android")]
+pub(crate) fn connect(dir: &std::path::Path) {
+    if let Some(host) = PluginHost::new(crate::notice_store_android::PluginBridge, dir) {
+        let _ = NOTICES.set(Notices::new(Box::new(host)));
     }
 }
 
@@ -407,5 +524,202 @@ mod tests {
         ] {
             assert_eq!(serde_json::to_value(state).unwrap(), name);
         }
+    }
+
+    // --- the phone through the Kotlin plugin (PluginHost), against a scripted plugin ---------------
+
+    use crate::notice_store_android::KeystoreBridge;
+    use serde_json::{json, Value};
+
+    /// The Kotlin plugin as a script: what it answers to each command, and every call it received.
+    struct Plugin {
+        replies: Mutex<std::collections::HashMap<&'static str, Result<Value, ()>>>,
+        calls: Mutex<Vec<(String, Value)>>,
+    }
+
+    impl Plugin {
+        fn new(replies: Vec<(&'static str, Result<Value, ()>)>) -> Self {
+            Self {
+                replies: Mutex::new(replies.into_iter().collect()),
+                calls: Mutex::new(Vec::new()),
+            }
+        }
+        fn names(&self) -> Vec<String> {
+            self.calls
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|(name, _)| name.clone())
+                .collect()
+        }
+    }
+
+    impl KeystoreBridge for &Plugin {
+        fn call(&self, command: &str, payload: Value) -> Result<Value, ()> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push((command.to_owned(), payload));
+            self.replies
+                .lock()
+                .unwrap()
+                .get(command)
+                .cloned()
+                .unwrap_or(Err(()))
+        }
+    }
+
+    fn host(plugin: &Plugin) -> PluginHost<&Plugin> {
+        PluginHost::new(plugin, std::path::Path::new("/data/user/0/app/files")).unwrap()
+    }
+
+    fn state(enabled: Value, allowed: Value) -> (&'static str, Result<Value, ()>) {
+        (
+            "noticeState",
+            Ok(json!({ "enabled": enabled, "allowed": allowed })),
+        )
+    }
+
+    #[test]
+    fn the_plugin_host_reads_its_state_strictly() {
+        let on = Plugin::new(vec![state(json!(true), json!(true))]);
+        assert!(host(&on).connected() && host(&on).enabled() && host(&on).permission_granted());
+        let off = Plugin::new(vec![state(json!(false), json!(false))]);
+        assert!(
+            host(&off).connected() && !host(&off).enabled() && !host(&off).permission_granted()
+        );
+        // A call that did not complete, or a reply that is not exactly two booleans, is not connected,
+        // not enabled and not allowed: never a guess.
+        for reply in [
+            Err(()),
+            Ok(json!({})),
+            Ok(json!({ "enabled": true })),
+            Ok(json!({ "enabled": "true", "allowed": true })),
+            Ok(json!({ "enabled": 1, "allowed": 1 })),
+            Ok(json!([true, true])),
+            Ok(Value::Null),
+        ] {
+            let plugin = Plugin::new(vec![("noticeState", reply)]);
+            let phone = host(&plugin);
+            assert!(!phone.connected() && !phone.enabled() && !phone.permission_granted());
+        }
+        // No such command at all (an older shell): not connected.
+        assert!(!host(&Plugin::new(vec![])).connected());
+    }
+
+    #[test]
+    fn only_an_explicit_granted_is_a_yes_to_the_permission_question() {
+        for (reply, expected) in [
+            (Ok(json!({ "state": "granted" })), Permission::Granted),
+            (Ok(json!({ "state": "refused" })), Permission::Refused),
+            (Ok(json!({ "state": "GRANTED" })), Permission::Refused),
+            (Ok(json!({ "state": true })), Permission::Refused),
+            (Ok(json!({})), Permission::Refused),
+            (Err(()), Permission::Refused),
+        ] {
+            let plugin = Plugin::new(vec![("noticeRequestPermission", reply)]);
+            assert_eq!(host(&plugin).request_permission(), expected);
+        }
+    }
+
+    #[test]
+    fn scheduling_sends_the_choice_and_the_data_folder_together_and_wants_an_explicit_ok() {
+        let plugin = Plugin::new(vec![("noticeSchedule", Ok(json!({ "state": "ok" })))]);
+        assert_eq!(host(&plugin).schedule(true), Ok(()));
+        assert_eq!(host(&plugin).schedule(false), Ok(()));
+        let calls = plugin.calls.lock().unwrap().clone();
+        assert_eq!(
+            calls,
+            vec![
+                (
+                    "noticeSchedule".to_owned(),
+                    json!({ "on": true, "dir": "/data/user/0/app/files" })
+                ),
+                (
+                    "noticeSchedule".to_owned(),
+                    json!({ "on": false, "dir": "/data/user/0/app/files" })
+                ),
+            ]
+        );
+        for reply in [
+            Ok(json!({ "state": "failed" })),
+            Ok(json!({})),
+            Ok(json!({ "state": 1 })),
+            Err(()),
+        ] {
+            let plugin = Plugin::new(vec![("noticeSchedule", reply), ("noticeRunNow", Err(()))]);
+            assert_eq!(host(&plugin).schedule(true), Err(HostError));
+            assert_eq!(host(&plugin).run_check_now(), Err(HostError));
+        }
+    }
+
+    #[test]
+    fn a_folder_that_is_not_text_cannot_be_given_to_the_worker() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let bad = std::path::Path::new(std::ffi::OsStr::from_bytes(b"/data/\xff/files"));
+            assert!(PluginHost::new(&Plugin::new(vec![]), bad).is_none());
+        }
+    }
+
+    #[test]
+    fn turning_it_on_through_the_plugin_asks_the_permission_once_then_schedules() {
+        let plugin = Plugin::new(vec![
+            state(json!(false), json!(false)),
+            ("noticeRequestPermission", Ok(json!({ "state": "granted" }))),
+            ("noticeSchedule", Ok(json!({ "state": "ok" }))),
+        ]);
+        let notices = Notices::new(host(&plugin));
+        notices.set(true).unwrap();
+        let names = plugin.names();
+        // The permission is asked after the state was read as not allowed, and before anything is scheduled.
+        let asked = names
+            .iter()
+            .position(|n| n == "noticeRequestPermission")
+            .unwrap();
+        let scheduled = names.iter().position(|n| n == "noticeSchedule").unwrap();
+        assert!(asked < scheduled);
+        assert_eq!(
+            names
+                .iter()
+                .filter(|n| *n == "noticeRequestPermission")
+                .count(),
+            1
+        );
+        // A refusal schedules nothing but the switch-off that leaves no job behind.
+        let refused = Plugin::new(vec![
+            state(json!(false), json!(false)),
+            ("noticeRequestPermission", Ok(json!({ "state": "refused" }))),
+            ("noticeSchedule", Ok(json!({ "state": "ok" }))),
+        ]);
+        let status = Notices::new(host(&refused)).set(true).unwrap();
+        assert_eq!(status.state, State::Refused);
+        let schedules: Vec<Value> = refused
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(name, _)| name == "noticeSchedule")
+            .map(|(_, payload)| payload["on"].clone())
+            .collect();
+        assert_eq!(schedules, vec![json!(false)]);
+    }
+
+    #[test]
+    fn the_notices_before_connect_are_not_supported_everywhere() {
+        // Nothing connects the plugin on a computer: the setting the commands use reports "not supported".
+        let status = notices().status();
+        assert!(!status.supported && !status.enabled);
+        assert!(notices().set(true).is_err());
+    }
+
+    #[test]
+    fn a_boxed_host_is_the_host_inside() {
+        let boxed: Box<dyn Host> = Box::new(Phone::new());
+        assert!(boxed.connected() && !boxed.enabled());
+        assert_eq!(boxed.request_permission(), Permission::Granted);
+        assert_eq!(boxed.schedule(true), Ok(()));
+        assert!(boxed.enabled());
     }
 }
