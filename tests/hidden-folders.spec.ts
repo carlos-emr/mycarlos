@@ -153,7 +153,8 @@ test("hides a folder from its row in the library, with its contents, and restore
   // in Security.
   await security(page).click();
   await expect(
-    page.getByRole("list", { name: en("hiddenFolders.title"), exact: true }),
+    // The string was removed as unused (#591): the name is typed here, and no list carries it.
+    page.getByRole("list", { name: "Hidden folders", exact: true }),
   ).toHaveCount(0);
   await hiddenEntry(page).click();
   await expect(

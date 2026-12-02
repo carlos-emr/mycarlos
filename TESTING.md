@@ -542,6 +542,36 @@ work there).
 If any of 1 to 3 fails, the patch is wrong for that system: the delegate method is the only place to look
 (`src-tauri/vendor/wry/src/wkwebview/class/wry_web_view_ui_delegate.rs`).
 
+### Where the microphone test is heard on an iPhone (the "Choose where the sound plays" button)
+
+On an iPhone the Record dialog shows one extra button, **Choose where the sound plays**, beside the microphone test.
+It opens Apple's own sheet (the iPhone, its speaker, AirPods and other Bluetooth, AirPlay). Nothing is shown on a
+Mac, on Android, on Windows or on Linux, and none of the app's sound settings change: the app never sets an audio
+category, WebKit does. **Only a real iPhone can check this**: the iOS Simulator has no AirPods, and WebKit does not
+even use the recording category there, so CI proves only that the code builds. Use an iPhone build, with AirPods
+(or another Bluetooth speaker) paired, and note the iOS version in your report.
+
+1. **Check this first: it should already follow the iPhone's own choice.** Do not use the button yet. Open
+   **Record a video**, play something with the AirPods in, then in **Control Center** pick the AirPods as the
+   sound output, and tap **Test microphone**. The test's playback should be heard in the AirPods. Then pick the
+   iPhone in Control Center and run it again: it should be heard from the iPhone. Say in your report whether it
+   followed. If it did not, the button is not enough and the audio session needs a change scoped to this dialog:
+   report that first.
+2. **The button is there.** The button appears under the microphone list, greyed out until the camera and
+   microphone are on. It must not appear in the photo dialog.
+3. **Pick AirPods with the button.** Tap **Choose where the sound plays**. Apple's sheet opens. Choose the AirPods,
+   close the sheet, tap **Test microphone**, and say something: the playback is heard in the AirPods.
+4. **Pick the iPhone.** Open the sheet again, choose the iPhone (or its speaker), test again: it is heard there.
+   If the playback is very quiet, it is coming from the earpiece: choose the speaker in the sheet and say so.
+5. **While a test runs** the button is greyed out. After the dialog closes and opens again, the button is still
+   there and works.
+6. **Never a dead button.** If the sheet does not open when you tap the button, the button must disappear on its
+   own (this is the plugin finding that Apple's view has no button it can press). Report the iOS version.
+
+The button presses a button inside Apple's picker view, which Apple does not document. If a later iOS stops
+this working, the page's button disappears (step 6); the documented alternative is to lay Apple's view over the
+page at the button's place.
+
 ## Accessibility checks
 
 The automated tests catch missing labels and low contrast, but not whether the app makes sense to

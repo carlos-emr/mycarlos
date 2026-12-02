@@ -661,6 +661,8 @@ export interface AuditHistoryEntry {
     | "profileHidden"
     | "profileRestored"
     | "profileImported"
+    | "cloudKeyAdded"
+    | "cloudKeyRemoved"
     | "folderHidden"
     | "folderRestored";
   name: string | null;

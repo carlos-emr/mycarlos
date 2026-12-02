@@ -168,9 +168,15 @@ internal object CertificateVerifier {
     }
 
     @get:Synchronized
+    // myCarlos: loaded here. Upstream loaded it while making the system trust manager from it, which
+    // now takes `null`, so nothing else would: an unloaded key store throws "Uninitialized keystore" at
+    // `getCertificateAlias` below, after the chain was already trusted, and that exception (not a
+    // CertificateException) left the verifier as a failed native call. A key store that cannot be
+    // loaded is `null`, which the check below answers as `Unavailable` (fail closed).
     private val systemKeystore: KeyStore? = try {
-        KeyStore.getInstance("AndroidCAStore")
-    } catch (_: KeyStoreException) {
+        KeyStore.getInstance("AndroidCAStore").also { it.load(null) }
+    } catch (e: Exception) {
+        Log.w(TAG, "could not load the system key store: $e")
         null
     }
 
