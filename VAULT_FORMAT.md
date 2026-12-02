@@ -1501,3 +1501,15 @@ This build understands manifest formats 1–19. The manifest may contain `cloudA
 
 **The number.** Format numbers are taken at merge, with no gap: this one is 19 because it merges after device approval contract v2's 17 (#418) and hiding a whole folder's 18 (#574). It was drafted as 14, then 17, then 18, and renumbers again, with no gap, if another bump merges first. A renumber changes `MANIFEST_FORMAT_CLOUD_KEYS` in `vault.rs`, this heading and the tests that name 18 and 19. The code that adds, lists and removes keys is compiled only for tests and the `cloud-ai` Cargo feature (off by default; refused in release builds, #72); the field and its checks are in every build. The history events `cloudKeyAdded` and `cloudKeyRemoved` follow the handover's profile events.
 
+## Format 20 (provisional): stopping checks on a clinic and the saved "clinic removed" marker (#160 stage 3)
+
+This build understands manifest formats 1–20. **The number is provisional** and is taken at merge, with no gap (see "Format numbers are taken at merge"): 19 is the cloud AI key's (#389, merged), so this is the next free number; it becomes a later one if another bump merges first. A renumber changes `MANIFEST_FORMAT_LINK_STATE` in `vault.rs` (`VAULT_FORMAT` uses it), this heading and the tests that name it (they use the constant). A vault at a lower format upgrades at its next writable unlock, in a commit of its own, like any older one. An older build refuses format 20 as newer, so it never reads these fields as damage (a link refuses fields it does not know) or the events below as a corrupt history. Header, object and backup container formats do not change.
+
+Stage 3 of #160 adds two optional fields to a link in `portalLinks[]` and two history events:
+
+- `stoppedAtMs`: when the patient stopped checking this clinic (the link, its keys and the custody proof of its documents stay);
+- `clinicRemovedAtMs`: when a check first got a real 403 `portal_device_removed` for this device (a 404 never sets it);
+- the events `portalLinkStopped` and `portalLinkClinicRemoved`, each with the link's id, the profile id and the clinic name, never keys, device ids or documents. ("Remove all incomplete attempts" writes one `portalLinkRemoved` per link, the event of format 16.)
+
+Both fields are left out when not set. A manifest that declares a format below 20, or a link that has no clinic yet, that carries either is damaged (`Corrupt`). A link with either field set is never asked in a check, a notice or a poll, and no notice key is enrolled for it (one already held is given up and wiped); stopping is refused with `Invalid` while a notice destination is enrolled, as for a removal. A manual check still asks a clinic-removed link once per run (the clinic may have taken the device back), and an answer clears `clinicRemovedAtMs`. "Remove all incomplete attempts" removes every link that never finished linking in one commit and returns the count; linked clinics and saved documents are untouched.
+
