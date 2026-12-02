@@ -1681,6 +1681,8 @@ interface-history-empty = Aucun événement dans l’historique.
 interface-history-error-unverified = L’historique n’a pas pu être lu et vérifié. Aucun événement ne s’affiche.
 
 interface-history-event-aiResultSaved = Réponse de l’IA conservée
+interface-history-event-cloudKeyAdded = Clé d'IA infonuagique ajoutée
+interface-history-event-cloudKeyRemoved = Clé d'IA infonuagique retirée
 
 interface-history-event-backupRestored = Sauvegarde restaurée
 
@@ -2627,6 +2629,10 @@ interface-VideoViewer-mute = Couper le son (m)
 interface-VideoViewer-unmute = Rétablir le son (m)
 interface-VideoViewer-start = Au début (Origine)
 interface-VideoViewer-end = À la fin (Fin)
+interface-VideoViewer-position = Position
+interface-VideoViewer-positionText = { $now } sur { $total }
+interface-VideoViewer-fullscreen = Plein écran (f)
+interface-VideoViewer-moreControls = Sauts, début, fin et volume
 interface-VideoViewer-playVideo = Lire la vidéo
 interface-VideoHelp-title = Pourquoi ne puis-je pas enregistrer de vidéo ici ?
 interface-VideoHelp-engine = Pour enregistrer une vidéo, le moteur web intégré à cet appareil doit pouvoir enregistrer de la vidéo MP4 avec le son. Le moteur de cet appareil ne le permet pas.

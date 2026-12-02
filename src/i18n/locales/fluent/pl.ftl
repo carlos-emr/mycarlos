@@ -1717,6 +1717,8 @@ interface-history-empty = Brak zdarzeń w historii.
 interface-history-error-unverified = Nie udało się odczytać ani zweryfikować historii. Nie wyświetlono żadnych zdarzeń.
 
 interface-history-event-aiResultSaved = Zachowano odpowiedź AI
+interface-history-event-cloudKeyAdded = Dodano klucz AI w chmurze
+interface-history-event-cloudKeyRemoved = Usunięto klucz AI w chmurze
 
 interface-history-event-backupRestored = Przywrócono kopię zapasową
 
@@ -2708,6 +2710,10 @@ interface-VideoViewer-mute = Wycisz (m)
 interface-VideoViewer-unmute = Włącz dźwięk (m)
 interface-VideoViewer-start = Na początek (Home)
 interface-VideoViewer-end = Na koniec (End)
+interface-VideoViewer-position = Pozycja
+interface-VideoViewer-positionText = { $now } z { $total }
+interface-VideoViewer-fullscreen = Pełny ekran (f)
+interface-VideoViewer-moreControls = Przewijanie, początek, koniec i głośność
 interface-VideoViewer-playVideo = Odtwórz film
 interface-VideoHelp-title = Dlaczego nie mogę tu nagrać filmu?
 interface-VideoHelp-engine = Nagrywanie filmu wymaga, aby wbudowany silnik internetowy urządzenia potrafił nagrywać wideo MP4 z dźwiękiem. Silnik tego urządzenia tego nie umożliwia.

@@ -1507,6 +1507,8 @@ interface-history-empty = 没有任何记录事件。
 interface-history-error-unverified = 无法读取并验证记录，因此不显示任何事件。
 
 interface-history-event-aiResultSaved = AI 回答已保存
+interface-history-event-cloudKeyAdded = 已添加云端 AI 密钥
+interface-history-event-cloudKeyRemoved = 已移除云端 AI 密钥
 
 interface-history-event-backupRestored = 备份已还原
 
@@ -2369,6 +2371,10 @@ interface-VideoViewer-mute = 静音 (m)
 interface-VideoViewer-unmute = 取消静音 (m)
 interface-VideoViewer-start = 回到开头 (Home)
 interface-VideoViewer-end = 跳到结尾 (End)
+interface-VideoViewer-position = 位置
+interface-VideoViewer-positionText = { $now } / { $total }
+interface-VideoViewer-fullscreen = 全屏 (f)
+interface-VideoViewer-moreControls = 快进、跳转和音量
 interface-VideoViewer-playVideo = 播放视频
 interface-VideoHelp-title = 为什么我无法在此录制视频？
 interface-VideoHelp-engine = 录制视频需要此设备内置的网页引擎能够录制带声音的 MP4 视频，而此设备的引擎不支持。

@@ -1081,6 +1081,8 @@ export const MESSAGE_KEYS = [
   "ai.model.refusedUnavailable",
   "native.filter.models",
   "interface.history.event.aiResultSaved",
+  "interface.history.event.cloudKeyAdded",
+  "interface.history.event.cloudKeyRemoved",
   "interface.history.how.summary",
   "interface.history.how.explain",
   "ai.summary.again",
@@ -1223,6 +1225,10 @@ export const MESSAGE_KEYS = [
   "interface.VideoViewer.unmute",
   "interface.VideoViewer.start",
   "interface.VideoViewer.end",
+  "interface.VideoViewer.position",
+  "interface.VideoViewer.positionText",
+  "interface.VideoViewer.fullscreen",
+  "interface.VideoViewer.moreControls",
   "interface.VideoViewer.playVideo",
   "interface.VideoHelp.title",
   "interface.VideoHelp.engine",
@@ -2807,6 +2813,10 @@ const FLUENT_IDS_BY_KEY = {
   "native.filter.models": "native-filter-models",
   "interface.history.event.aiResultSaved":
     "interface-history-event-aiResultSaved",
+  "interface.history.event.cloudKeyAdded":
+    "interface-history-event-cloudKeyAdded",
+  "interface.history.event.cloudKeyRemoved":
+    "interface-history-event-cloudKeyRemoved",
   "interface.history.how.summary": "interface-history-how-summary",
   "interface.history.how.explain": "interface-history-how-explain",
   "ai.summary.again": "ai-summary-again",
@@ -2993,6 +3003,10 @@ const FLUENT_IDS_BY_KEY = {
   "interface.VideoViewer.unmute": "interface-VideoViewer-unmute",
   "interface.VideoViewer.start": "interface-VideoViewer-start",
   "interface.VideoViewer.end": "interface-VideoViewer-end",
+  "interface.VideoViewer.position": "interface-VideoViewer-position",
+  "interface.VideoViewer.positionText": "interface-VideoViewer-positionText",
+  "interface.VideoViewer.fullscreen": "interface-VideoViewer-fullscreen",
+  "interface.VideoViewer.moreControls": "interface-VideoViewer-moreControls",
   "interface.VideoViewer.playVideo": "interface-VideoViewer-playVideo",
   "interface.VideoHelp.title": "interface-VideoHelp-title",
   "interface.VideoHelp.engine": "interface-VideoHelp-engine",
@@ -4487,6 +4501,8 @@ export interface MessageArgsByKey {
   "ai.model.refusedUnavailable": undefined;
   "native.filter.models": undefined;
   "interface.history.event.aiResultSaved": undefined;
+  "interface.history.event.cloudKeyAdded": undefined;
+  "interface.history.event.cloudKeyRemoved": undefined;
   "interface.history.how.summary": undefined;
   "interface.history.how.explain": undefined;
   "ai.summary.again": undefined;
@@ -4641,6 +4657,13 @@ export interface MessageArgsByKey {
   "interface.VideoViewer.unmute": undefined;
   "interface.VideoViewer.start": undefined;
   "interface.VideoViewer.end": undefined;
+  "interface.VideoViewer.position": undefined;
+  "interface.VideoViewer.positionText": {
+    now: FluentArgument;
+    total: FluentArgument;
+  };
+  "interface.VideoViewer.fullscreen": undefined;
+  "interface.VideoViewer.moreControls": undefined;
   "interface.VideoViewer.playVideo": undefined;
   "interface.VideoHelp.title": undefined;
   "interface.VideoHelp.engine": undefined;
