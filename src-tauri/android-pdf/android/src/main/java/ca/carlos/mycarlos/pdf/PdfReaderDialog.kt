@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -61,7 +62,8 @@ class PdfReaderDialog(
     /** Bumped for every draw request: a late result of an older one is thrown away. */
     @Volatile private var drawId = 0
     private var page = 0
-    private var zoomIndex = 0
+    /** The zoom the page is being drawn at (or is drawn at), as a multiple of the view's width. */
+    private var zoom = ZoomMath.MIN
     @Volatile private var closed = false
     private var firstShown = false
     private var lastActivity = 0L
@@ -93,6 +95,19 @@ class PdfReaderDialog(
 
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 reportActivity()
+                // A keyboard on the phone: "+" and "-" zoom, as the buttons do (issue #48).
+                if (event.action == KeyEvent.ACTION_DOWN && !event.isCtrlPressed && !event.isAltPressed) {
+                    when (event.keyCode) {
+                        KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_EQUALS, KeyEvent.KEYCODE_NUMPAD_ADD -> {
+                            zoomBy(1)
+                            return true
+                        }
+                        KeyEvent.KEYCODE_MINUS, KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> {
+                            zoomBy(-1)
+                            return true
+                        }
+                    }
+                }
                 return super.dispatchKeyEvent(event)
             }
         }
@@ -104,6 +119,16 @@ class PdfReaderDialog(
         val root = LinearLayout(activity)
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(Color.rgb(32, 33, 36))
+        // Issue #48: from Android 15 an app draws edge to edge, a dialog too, so the header sat
+        // under the status bar (the time and battery) and the footer under the navigation bar.
+        // The root takes the system bars' and the display cutout's insets as padding, and its
+        // background shows behind them. On an older phone the window is already inside the bars,
+        // the insets arrive as zero and nothing changes.
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            val bars = systemBarInsets(insets)
+            view.setPadding(bars[0], bars[1], bars[2], bars[3])
+            insets
+        }
 
         val header = LinearLayout(activity)
         header.orientation = LinearLayout.HORIZONTAL
@@ -116,6 +141,13 @@ class PdfReaderDialog(
         heading.maxLines = 2
         if (Build.VERSION.SDK_INT >= 28) heading.isAccessibilityHeading = true
         header.addView(heading, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // Issue #48: the page is zoomed by pinching it, so the size buttons are small ones in the
+        // header (a minus and a plus, 48 dp targets, named for TalkBack) instead of a row of their
+        // own that took a button's height from the page.
+        zoomOut = button("−", labels.zoomOut) { zoomBy(-1) }
+        zoomIn = button("+", labels.zoomIn) { zoomBy(1) }
+        header.addView(zoomOut)
+        header.addView(zoomIn)
         val close = button(labels.close) { dismissFor("closed") }
         header.addView(close)
         root.addView(header)
@@ -129,8 +161,6 @@ class PdfReaderDialog(
         footer.setPadding(dp(8), dp(4), dp(8), dp(8))
         previous = button(labels.previous) { goTo(page - 1) }
         next = button(labels.next) { goTo(page + 1) }
-        zoomOut = button(labels.zoomOut) { zoomBy(-1) }
-        zoomIn = button(labels.zoomIn) { zoomBy(1) }
         status = TextView(activity)
         status.setTextColor(Color.WHITE)
         status.gravity = Gravity.CENTER
@@ -139,18 +169,27 @@ class PdfReaderDialog(
         footer.addView(status, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         footer.addView(next)
         root.addView(footer)
-        val zoomRow = LinearLayout(activity)
-        zoomRow.orientation = LinearLayout.HORIZONTAL
-        zoomRow.gravity = Gravity.CENTER
-        zoomRow.setPadding(dp(8), 0, dp(8), dp(8))
-        zoomRow.addView(zoomOut)
-        zoomRow.addView(zoomIn)
-        root.addView(zoomRow)
 
         dialog.setContentView(root)
-        imageView.onPinch = { factor -> pinch(factor) }
-        imageView.onDoubleTap = { if (zoomIndex == 0) zoomTo(2) else zoomTo(0) }
+        root.requestApplyInsets()
+        imageView.onPinchEnd = { shownZoom, anchor -> zoomTo(ZoomMath.settle(shownZoom), anchor) }
+        imageView.onDoubleTap = { x, y ->
+            if (ZoomMath.same(zoom, ZoomMath.MIN)) zoomTo(DOUBLE_TAP_ZOOM, imageView.anchorAt(x, y)) else zoomTo(ZoomMath.MIN)
+        }
         imageView.onSwipe = { forward -> goTo(if (forward) page + 1 else page - 1) }
+    }
+
+    /** The left, top, right and bottom insets of the system bars and the display cutout. */
+    @Suppress("DEPRECATION")
+    private fun systemBarInsets(insets: WindowInsets): IntArray {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            return intArrayOf(bars.left, bars.top, bars.right, bars.bottom)
+        }
+        return intArrayOf(
+            insets.systemWindowInsetLeft, insets.systemWindowInsetTop,
+            insets.systemWindowInsetRight, insets.systemWindowInsetBottom,
+        )
     }
 
     fun show() {
@@ -196,26 +235,28 @@ class PdfReaderDialog(
     private fun goTo(target: Int) {
         if (closed || target < 0 || target >= pageCount) return
         page = target
-        zoomIndex = 0
+        zoom = ZoomMath.MIN
         draw(page)
     }
 
-    private fun zoomBy(step: Int) = zoomTo((zoomIndex + step).coerceIn(0, ZOOMS.size - 1))
+    /** The buttons and the "+" and "-" keys: the next step of [ZOOMS] up or down from the zoom now. */
+    private fun zoomBy(step: Int) =
+        zoomTo(if (step > 0) ZoomMath.stepUp(zoom, ZOOMS) else ZoomMath.stepDown(zoom, ZOOMS), imageView.anchorAtCentre())
 
-    private fun zoomTo(index: Int) {
-        if (closed || index == zoomIndex) return
-        zoomIndex = index
-        draw(page)
-    }
-
-    private fun pinch(factor: Float) {
-        // The nearest zoom step to the pinched factor, drawn again at that scale.
-        val target = ZOOMS[zoomIndex] * factor
-        var best = 0
-        for (index in ZOOMS.indices) {
-            if (Math.abs(ZOOMS[index] - target) < Math.abs(ZOOMS[best] - target)) best = index
+    /**
+     * Draws the page again at `target` (a pinch, a button, a double tap): sharp at the new size,
+     * with the point of `anchor` kept where it was in the view. Until the new picture is ready the
+     * old one stays, scaled by the pinch as the fingers moved it.
+     */
+    private fun zoomTo(target: Float, anchor: Anchor? = null) {
+        val next = ZoomMath.clamp(target)
+        if (closed || ZoomMath.same(next, zoom)) {
+            // A pinch that ended where it began: the picture goes back to its own size.
+            if (!closed) imageView.restore()
+            return
         }
-        zoomTo(best)
+        zoom = next
+        draw(page, anchor)
     }
 
     private fun updateControls() {
@@ -223,34 +264,35 @@ class PdfReaderDialog(
         status.text = label
         previous.isEnabled = page > 0
         next.isEnabled = page < pageCount - 1
-        zoomOut.isEnabled = zoomIndex > 0
-        zoomIn.isEnabled = zoomIndex < ZOOMS.size - 1
+        zoomOut.isEnabled = zoom > ZoomMath.MIN + ZoomMath.SAME
+        zoomIn.isEnabled = zoom < ZoomMath.MAX - ZoomMath.SAME
         imageView.contentDescription = labels.page.fill(page + 1, pageCount)
     }
 
     /** Draws `index` at the current zoom, then its neighbours at the base scale. */
-    private fun draw(index: Int) {
+    private fun draw(index: Int, anchor: Anchor? = null) {
         if (closed) return
         val viewWidth = imageView.width
         val viewHeight = imageView.height
         if (viewWidth <= 0 || viewHeight <= 0) {
-            imageView.post { draw(index) }
+            imageView.post { draw(index, anchor) }
             return
         }
         updateControls()
         val id = ++drawId
-        val zoom = ZOOMS[zoomIndex]
+        // The base scale is exactly 1f: a pinch that settles on the fitted size is taken as it.
+        val drawZoom = if (ZoomMath.same(zoom, ZoomMath.MIN)) ZoomMath.MIN else zoom
         worker.execute {
             if (isStale(id)) return@execute
             // Throwable, not Exception: a bitmap that does not fit is an OutOfMemoryError, and on
             // an older phone even an ordinary tall page can be one. It is the recoverable error.
             val bitmap = try {
-                render(index, viewWidth, zoom)
+                render(index, viewWidth, drawZoom)
             } catch (error: OutOfMemoryError) {
                 // Free the neighbours kept for speed (not the one on screen) and try once more.
                 freeNeighbours()
                 try {
-                    render(index, viewWidth, zoom)
+                    render(index, viewWidth, drawZoom)
                 } catch (again: Throwable) {
                     null
                 }
@@ -259,7 +301,7 @@ class PdfReaderDialog(
             }
             main.post {
                 if (closed || id != drawId) {
-                    if (zoom != 1f) bitmap?.recycle()
+                    if (drawZoom != 1f) bitmap?.recycle()
                     return@post
                 }
                 if (bitmap == null) {
@@ -276,11 +318,11 @@ class PdfReaderDialog(
                     return@post
                 }
                 firstShown = true
-                if (zoom == 1f) keep(index, bitmap)
-                imageView.show(bitmap, zoom != 1f)
+                if (drawZoom == 1f) keep(index, bitmap)
+                imageView.show(bitmap, drawZoom, anchor)
             }
-            if (zoom == 1f) prefetch(id, index - 1, viewWidth)
-            if (zoom == 1f) prefetch(id, index + 1, viewWidth)
+            if (drawZoom == 1f) prefetch(id, index - 1, viewWidth)
+            if (drawZoom == 1f) prefetch(id, index + 1, viewWidth)
         }
     }
 
@@ -350,9 +392,11 @@ class PdfReaderDialog(
         }
     }
 
-    private fun button(text: String, action: () -> Unit): Button {
+    /** A button showing `text`; `description`, when given, is what TalkBack says (a "+" is not a word). */
+    private fun button(text: String, description: String? = null, action: () -> Unit): Button {
         val button = Button(activity)
         button.text = text
+        if (description != null) button.contentDescription = description
         button.minimumHeight = dp(48)
         button.minimumWidth = dp(48)
         button.setOnClickListener { action() }
@@ -368,11 +412,18 @@ class PdfReaderDialog(
 
     /** A page picture that is panned when it is bigger than the view, and pinched or tapped. */
     class ZoomImageView(activity: Activity) : ImageView(activity) {
-        var onPinch: (Float) -> Unit = {}
-        var onDoubleTap: () -> Unit = {}
+        /** A pinch ended: the zoom the shown picture now stands for, and the page point between the fingers. */
+        var onPinchEnd: (Float, Anchor) -> Unit = { _, _ -> }
+        var onDoubleTap: (Float, Float) -> Unit = { _, _ -> }
         var onSwipe: (Boolean) -> Unit = {}
         private var shown: Bitmap? = null
         private var scale = 1f
+
+        /** `scale` right after [show]: the picture at the size it was drawn for. */
+        private var baseScale = 1f
+
+        /** The zoom the shown picture was drawn for. */
+        private var shownZoom = 1f
         private var tx = 0f
         private var ty = 0f
         private val matrix = Matrix()
@@ -382,19 +433,56 @@ class PdfReaderDialog(
         private var lastY = 0f
         private var lastTap = 0L
         private var pinching = false
+
+        /** After a pinch the fingers that are left must not pan, swipe or tap until all are lifted. */
+        private var pinchedSinceDown = false
+        private var pinchStartScale = 1f
+        private var pinchFactor = 1f
+        private var pinchShareX = 0.5f
+        private var pinchShareY = 0.5f
+        private var pinchFocusX = 0f
+        private var pinchFocusY = 0f
+
+        // Issue #48: a pinch scales the picture on the screen as the fingers move (about the point
+        // between them, which follows them); when the fingers lift the page is drawn again, sharp,
+        // at the zoom reached, with that point kept where it was.
         private val scaleDetector = ScaleGestureDetector(
             activity,
             object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                    val bitmap = shown ?: return false
                     pinching = true
+                    pinchedSinceDown = true
+                    pinchStartScale = scale
+                    pinchFactor = 1f
+                    pinchFocusX = detector.focusX
+                    pinchFocusY = detector.focusY
+                    val shownWidth = bitmap.width * scale
+                    val shownHeight = bitmap.height * scale
+                    pinchShareX = if (shownWidth > 0f) ((detector.focusX - tx) / shownWidth).coerceIn(0f, 1f) else 0.5f
+                    pinchShareY = if (shownHeight > 0f) ((detector.focusY - ty) / shownHeight).coerceIn(0f, 1f) else 0.5f
                     return true
                 }
 
-                override fun onScale(detector: ScaleGestureDetector): Boolean = true
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    val bitmap = shown ?: return false
+                    val startZoom = shownZoom * pinchStartScale / baseScale
+                    val allowed = ZoomMath.allowedFactor(startZoom)
+                    pinchFactor = (pinchFactor * detector.scaleFactor).coerceIn(allowed.start, allowed.endInclusive)
+                    scale = pinchStartScale * pinchFactor
+                    pinchFocusX = detector.focusX
+                    pinchFocusY = detector.focusY
+                    tx = ZoomMath.origin(pinchShareX, pinchFocusX, bitmap.width * scale)
+                    ty = ZoomMath.origin(pinchShareY, pinchFocusY, bitmap.height * scale)
+                    apply()
+                    return true
+                }
 
                 override fun onScaleEnd(detector: ScaleGestureDetector) {
-                    onPinch(detector.scaleFactor)
                     pinching = false
+                    if (shown == null) return
+                    val zoom = ZoomMath.clamp(shownZoom * scale / baseScale)
+                    onPinchEnd(zoom, Anchor(pinchShareX, pinchShareY, pinchFocusX, pinchFocusY))
                 }
             },
         )
@@ -413,21 +501,55 @@ class PdfReaderDialog(
             setImageDrawable(null)
         }
 
-        /** Shows `bitmap`: a base-scale page is fitted to the width, a zoomed one is shown as drawn. */
-        fun show(bitmap: Bitmap, zoomed: Boolean) {
+        /**
+         * Shows `bitmap`, drawn for `zoom`: a base-scale page (zoom 1) is fitted to the width, a
+         * zoomed one is shown as drawn. With an `anchor` (a pinch, a double tap) the page is put so
+         * that the point of it the fingers were on is where they were; without one it starts at
+         * its top.
+         */
+        fun show(bitmap: Bitmap, zoom: Float, anchor: Anchor?) {
             shown = bitmap
             setImageBitmap(bitmap)
-            scale = if (zoomed) 1f else width.toFloat() / bitmap.width
-            tx = 0f
-            ty = 0f
+            shownZoom = zoom
+            scale = if (zoom != 1f) 1f else width.toFloat() / bitmap.width
+            baseScale = scale
+            if (anchor != null && zoom != 1f) {
+                tx = ZoomMath.origin(anchor.fx, anchor.x, bitmap.width * scale)
+                ty = ZoomMath.origin(anchor.fy, anchor.y, bitmap.height * scale)
+            } else {
+                tx = 0f
+                ty = 0f
+            }
             apply()
         }
+
+        /** A pinch that ended at the zoom it began at: the picture goes back to its drawn size. */
+        fun restore() {
+            val bitmap = shown ?: return
+            if (scale == baseScale) return
+            scale = baseScale
+            tx = ZoomMath.origin(pinchShareX, pinchFocusX, bitmap.width * scale)
+            ty = ZoomMath.origin(pinchShareY, pinchFocusY, bitmap.height * scale)
+            apply()
+        }
+
+        /** The point of the shown picture that is at view position `x`, `y`; null with no picture. */
+        fun anchorAt(x: Float, y: Float): Anchor? {
+            val bitmap = shown ?: return null
+            val shownWidth = bitmap.width * scale
+            val shownHeight = bitmap.height * scale
+            if (shownWidth <= 0f || shownHeight <= 0f) return null
+            return Anchor(((x - tx) / shownWidth).coerceIn(0f, 1f), ((y - ty) / shownHeight).coerceIn(0f, 1f), x, y)
+        }
+
+        /** The point of the shown picture that is in the middle of the view (the buttons zoom about it). */
+        fun anchorAtCentre(): Anchor? = anchorAt(width / 2f, height / 2f)
 
         private fun apply() {
             val bitmap = shown ?: return
             val shownWidth = bitmap.width * scale
             val shownHeight = bitmap.height * scale
-            tx = if (shownWidth <= width) (width - shownWidth) / 2f else tx.coerceIn(width - shownWidth, 0f)
+            tx = ZoomMath.keepInside(tx, width.toFloat(), shownWidth)
             ty = if (shownHeight <= height) 0f else ty.coerceIn(height - shownHeight, 0f)
             matrix.setScale(scale, scale)
             matrix.postTranslate(tx, ty)
@@ -444,6 +566,13 @@ class PdfReaderDialog(
                     downY = event.y
                     lastX = event.x
                     lastY = event.y
+                    pinchedSinceDown = false
+                }
+                // One finger stays after a pinch: it moves the page from where it is now.
+                MotionEvent.ACTION_POINTER_UP -> if (event.pointerCount == 2) {
+                    val remaining = if (event.actionIndex == 0) 1 else 0
+                    lastX = event.getX(remaining)
+                    lastY = event.getY(remaining)
                 }
                 MotionEvent.ACTION_MOVE -> if (!pinching && event.pointerCount == 1) {
                     tx += event.x - lastX
@@ -456,15 +585,15 @@ class PdfReaderDialog(
                     val movedX = event.x - downX
                     val movedY = event.y - downY
                     val now = SystemClock.elapsedRealtime()
-                    if (!pinching && !widerThanView() && Math.abs(movedX) > SWIPE_PIXELS &&
+                    if (!pinchedSinceDown && !widerThanView() && Math.abs(movedX) > SWIPE_PIXELS &&
                         Math.abs(movedX) > 2 * Math.abs(movedY)
                     ) {
                         onSwipe(movedX < 0)
-                    } else if (!pinching && Math.abs(movedX) < TAP_SLOP_PIXELS &&
+                    } else if (!pinchedSinceDown && Math.abs(movedX) < TAP_SLOP_PIXELS &&
                         Math.abs(movedY) < TAP_SLOP_PIXELS
                     ) {
                         if (now - lastTap < DOUBLE_TAP_MS) {
-                            onDoubleTap()
+                            onDoubleTap(event.x, event.y)
                             lastTap = 0
                         } else {
                             lastTap = now
@@ -483,6 +612,8 @@ class PdfReaderDialog(
         const val MAX_PIXELS = 12_000_000L
         /** Zoom steps as a multiple of the width of the view. */
         val ZOOMS = floatArrayOf(1f, 1.5f, 2f, 3f, 4f)
+        /** A double tap on the fitted page zooms to this (a second one goes back). */
+        const val DOUBLE_TAP_ZOOM = 2f
         const val ACTIVITY_INTERVAL_MS = 5_000L
         const val SWIPE_PIXELS = 160f
         const val TAP_SLOP_PIXELS = 20f

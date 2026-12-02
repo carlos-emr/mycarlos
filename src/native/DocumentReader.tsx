@@ -29,6 +29,14 @@ import {
   type ViewedPage,
 } from "../vault";
 import { boxesToDraw, boxStyle, centreIn, type Box } from "./pageHighlight";
+import {
+  anchorShare,
+  midpoint,
+  pinchedZoom,
+  scrollKeeping,
+  settledZoom,
+  spread,
+} from "./pinchZoom";
 
 /** Zoom steps, as a share of the reader's width: 1 fits the page to it. */
 const ZOOM_MIN = 0.5;
@@ -209,6 +217,22 @@ function ReadingDocument({
   useModalFocus(true, dialogRef, onClose, closeRef);
   const [page, setPage] = useState(0);
   const [zoom, setZoom] = useState(1);
+  // A pinch on the page (issue #48): the zoom when it began, the spread of the fingers, and the
+  // share of the page that was between them, so that point stays between them as the page grows.
+  const zoomNow = useRef(zoom);
+  zoomNow.current = zoom;
+  const pinch = useRef<{
+    zoom: number;
+    spread: number;
+    shareX: number;
+    shareY: number;
+  } | null>(null);
+  const pinchAt = useRef<{
+    shareX: number;
+    shareY: number;
+    offsetX: number;
+    offsetY: number;
+  } | null>(null);
   const [fitWidth, setFitWidth] = useState(0);
   const [shown, setShown] = useState<(ViewedPage & { page: number }) | null>(
     null,
@@ -331,6 +355,85 @@ function ReadingDocument({
       reader.style.scrollPaddingBottom = "";
     };
   }, [hasBar]);
+
+  // Two fingers on the page zoom it, one finger moves it (the page scrolls). The browser's own
+  // pinch is off on the page (touch-action in styles.css), and a two-finger move is taken here
+  // before it can scroll, so the picture and the fingers stay together. The zoom buttons stay for
+  // the keyboard, and for a mouse.
+  useEffect(() => {
+    const box = pageRef.current;
+    if (!box || showingAid) return;
+    const touchPoints = (event: TouchEvent) =>
+      [event.touches[0], event.touches[1]].map((touch) => ({
+        x: touch.clientX,
+        y: touch.clientY,
+      }));
+    const begin = (event: TouchEvent) => {
+      if (event.touches.length !== 2) {
+        pinch.current = null;
+        return;
+      }
+      const [a, b] = touchPoints(event);
+      const middle = midpoint(a, b);
+      const rect = box.getBoundingClientRect();
+      pinch.current = {
+        zoom: zoomNow.current,
+        spread: spread(a, b),
+        shareX: anchorShare(
+          box.scrollLeft,
+          middle.x - rect.left,
+          box.scrollWidth,
+        ),
+        shareY: anchorShare(
+          box.scrollTop,
+          middle.y - rect.top,
+          box.scrollHeight,
+        ),
+      };
+    };
+    const move = (event: TouchEvent) => {
+      const start = pinch.current;
+      if (!start || event.touches.length !== 2) return;
+      if (event.cancelable) event.preventDefault();
+      const [a, b] = touchPoints(event);
+      const middle = midpoint(a, b);
+      const rect = box.getBoundingClientRect();
+      pinchAt.current = {
+        shareX: start.shareX,
+        shareY: start.shareY,
+        offsetX: middle.x - rect.left,
+        offsetY: middle.y - rect.top,
+      };
+      setZoom(
+        pinchedZoom(start.zoom, start.spread, spread(a, b), ZOOM_MIN, ZOOM_MAX),
+      );
+    };
+    const end = (event: TouchEvent) => {
+      if (event.touches.length >= 2) return;
+      if (pinch.current) setZoom((current) => settledZoom(current));
+      pinch.current = null;
+    };
+    box.addEventListener("touchstart", begin, { passive: true });
+    box.addEventListener("touchmove", move, { passive: false });
+    box.addEventListener("touchend", end, { passive: true });
+    box.addEventListener("touchcancel", end, { passive: true });
+    return () => {
+      box.removeEventListener("touchstart", begin);
+      box.removeEventListener("touchmove", move);
+      box.removeEventListener("touchend", end);
+      box.removeEventListener("touchcancel", end);
+    };
+  }, [showingAid]);
+  // The page is laid out at the new zoom before it is painted: scroll so that the point that was
+  // between the fingers is between them again.
+  useLayoutEffect(() => {
+    const at = pinchAt.current;
+    const box = pageRef.current;
+    if (!at || !box) return;
+    pinchAt.current = null;
+    box.scrollLeft = scrollKeeping(at.shareX, at.offsetX, box.scrollWidth);
+    box.scrollTop = scrollKeeping(at.shareY, at.offsetY, box.scrollHeight);
+  }, [zoom]);
 
   const remember = (key: string, result: ViewedPage) =>
     cacheDrawnPage(drawn.current, key, result);
