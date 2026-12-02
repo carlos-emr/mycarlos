@@ -4227,6 +4227,9 @@ impl ScanLabelsRequest {
 
 /// What a camera scan gave back to the page (#639): the text of a QR code (not yet checked: the page
 /// hands it to `vault_portal_parse_link_qr`), a refused permission, or nothing.
+// Only the Android build constructs these (an iPhone scans from the page, a computer has no camera
+// window), so every other target would warn that they are never built.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
 #[derive(Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
 enum LinkQrScan {
