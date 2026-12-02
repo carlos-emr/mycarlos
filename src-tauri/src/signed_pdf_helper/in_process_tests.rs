@@ -55,7 +55,11 @@ fn should_give_the_helpers_verdict_for_every_fixture_when_checked_in_process() {
         let code = match run(&pdf, &password, &links) {
             Ok(Verdict::Verified { .. }) => "verified".to_owned(),
             Ok(Verdict::SignedNotMatched { .. }) => "signed_not_matched".to_owned(),
-            Err(Failure::Refused(refusal)) => serde_json::to_value(refusal).unwrap().as_str().unwrap().to_owned(),
+            Err(Failure::Refused(refusal)) => serde_json::to_value(refusal)
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_owned(),
             Err(other) => panic!("{}: unexpected failure {other:?}", item["name"]),
         };
         assert_eq!(code, expect, "{}", item["name"]);
@@ -69,7 +73,10 @@ fn should_verify_the_carlos_signed_pdf_for_the_linked_recipient() {
         panic!("the good document must verify in process");
     };
     assert_eq!(kid, fixture()["link"]["signer_kid"].as_str().unwrap());
-    assert_eq!(manifest.recipient_id.as_deref(), fixture()["link"]["recipient_id"].as_str());
+    assert_eq!(
+        manifest.recipient_id.as_deref(),
+        fixture()["link"]["recipient_id"].as_str()
+    );
 }
 
 #[test]
@@ -83,7 +90,10 @@ fn should_refuse_a_tampered_pdf_as_a_bad_signature() {
     let (good, password, _) = document("signed-send-to-mycarlos.pdf");
     let mut changed = good.clone();
     changed[40] ^= 1;
-    assert!(matches!(run(&changed, &password, &right_pins()), Err(Failure::Refused(_))));
+    assert!(matches!(
+        run(&changed, &password, &right_pins()),
+        Err(Failure::Refused(_))
+    ));
 }
 
 #[test]
@@ -97,17 +107,35 @@ fn should_refuse_a_wrong_key_as_an_unknown_signer_before_the_manifest_is_read() 
     // The stage that parses PDF objects is never reached for a key that is not pinned.
     let reached = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let flag = reached.clone();
-    let result = run_bounded(&pdf, &password, &other, &|| false, Duration::from_secs(30), move |pdf, stage, password| {
-        if stage == 1 {
-            flag.store(true, std::sync::atomic::Ordering::SeqCst);
-        }
-        match stage {
-            0 => preflight(pdf).map(|layout| Report { layout, manifest: None }).map_err(Failure::Refused),
-            _ => extract(pdf, password).map_err(Failure::Refused),
-        }
-    });
-    assert!(matches!(result, Err(Failure::Refused(Refusal::UnknownSigner))));
-    assert!(!reached.load(std::sync::atomic::Ordering::SeqCst), "extract must not run for an unpinned signer");
+    let result = run_bounded(
+        &pdf,
+        &password,
+        &other,
+        &|| false,
+        Duration::from_secs(30),
+        move |pdf, stage, password| {
+            if stage == 1 {
+                flag.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            match stage {
+                0 => preflight(pdf)
+                    .map(|layout| Report {
+                        layout,
+                        manifest: None,
+                    })
+                    .map_err(Failure::Refused),
+                _ => extract(pdf, password).map_err(Failure::Refused),
+            }
+        },
+    );
+    assert!(matches!(
+        result,
+        Err(Failure::Refused(Refusal::UnknownSigner))
+    ));
+    assert!(
+        !reached.load(std::sync::atomic::Ordering::SeqCst),
+        "extract must not run for an unpinned signer"
+    );
 }
 
 #[test]
@@ -122,49 +150,82 @@ fn should_not_match_a_person_when_the_signed_pdf_has_no_manifest() {
 #[test]
 fn should_refuse_an_encrypted_pdf_when_no_password_is_given() {
     let (pdf, _password, _) = document("signed-email-encrypted.pdf");
-    assert!(matches!(run(&pdf, "", &right_pins()), Err(Failure::Refused(_))));
+    assert!(matches!(
+        run(&pdf, "", &right_pins()),
+        Err(Failure::Refused(_))
+    ));
 }
 
 #[test]
 fn should_refuse_a_file_that_is_too_large_before_anything_is_parsed() {
     let big = vec![0_u8; IN_PROCESS_MAX_PDF_BYTES + 1];
-    assert!(matches!(run(&big, "", &right_pins()), Err(Failure::TooLarge)));
+    assert!(matches!(
+        run(&big, "", &right_pins()),
+        Err(Failure::TooLarge)
+    ));
 }
 
 #[test]
 fn should_give_up_when_a_stage_runs_past_the_time_limit() {
     let (pdf, password, _) = document("signed-send-to-mycarlos.pdf");
     let started = std::time::Instant::now();
-    let result = run_bounded(&pdf, &password, &right_pins(), &|| false, Duration::from_millis(150), |_pdf, _stage, _password| {
-        std::thread::sleep(Duration::from_secs(5));
-        Err(Failure::HelperFailed)
-    });
+    let result = run_bounded(
+        &pdf,
+        &password,
+        &right_pins(),
+        &|| false,
+        Duration::from_millis(150),
+        |_pdf, _stage, _password| {
+            std::thread::sleep(Duration::from_secs(5));
+            Err(Failure::HelperFailed)
+        },
+    );
     assert!(matches!(result, Err(Failure::HelperFailed)));
-    assert!(started.elapsed() < Duration::from_secs(3), "must return at the limit, not when the stage ends");
+    assert!(
+        started.elapsed() < Duration::from_secs(3),
+        "must return at the limit, not when the stage ends"
+    );
 }
 
 #[test]
 fn should_turn_a_panic_into_a_failed_check_not_a_verdict() {
     let (pdf, password, _) = document("signed-send-to-mycarlos.pdf");
-    let result = run_bounded(&pdf, &password, &right_pins(), &|| false, Duration::from_secs(30), |_pdf, _stage, _password| {
-        panic!("a reader bug on a hostile file")
-    });
+    let result = run_bounded(
+        &pdf,
+        &password,
+        &right_pins(),
+        &|| false,
+        Duration::from_secs(30),
+        |_pdf, _stage, _password| panic!("a reader bug on a hostile file"),
+    );
     assert!(matches!(result, Err(Failure::HelperFailed)));
 }
 
 #[test]
 fn should_stop_when_the_caller_cancels() {
     let (pdf, password, _) = document("signed-send-to-mycarlos.pdf");
-    let result = run_bounded(&pdf, &password, &right_pins(), &|| true, Duration::from_secs(30), |_pdf, _stage, _password| {
-        Err(Failure::HelperFailed)
-    });
+    let result = run_bounded(
+        &pdf,
+        &password,
+        &right_pins(),
+        &|| true,
+        Duration::from_secs(30),
+        |_pdf, _stage, _password| Err(Failure::HelperFailed),
+    );
     assert!(matches!(result, Err(Failure::Cancelled)));
-    let slow = run_bounded(&pdf, &password, &right_pins(), &{
-        let started = std::time::Instant::now();
-        move || started.elapsed() > Duration::from_millis(100)
-    }, Duration::from_secs(30), |_pdf, _stage, _password| {
-        std::thread::sleep(Duration::from_secs(3));
-        Err(Failure::HelperFailed)
-    });
+    let slow = run_bounded(
+        &pdf,
+        &password,
+        &right_pins(),
+        &{
+            let started = std::time::Instant::now();
+            move || started.elapsed() > Duration::from_millis(100)
+        },
+        Duration::from_secs(30),
+        |_pdf, _stage, _password| {
+            std::thread::sleep(Duration::from_secs(3));
+            Err(Failure::HelperFailed)
+        },
+    );
     assert!(matches!(slow, Err(Failure::Cancelled)));
 }

@@ -563,16 +563,23 @@ pub(crate) fn verify_in_process(
     cancelled: &dyn Fn() -> bool,
     limit: std::time::Duration,
 ) -> Result<Verdict, Failure> {
-    run_bounded(pdf, password, links, cancelled, limit, |pdf, stage, password| match stage {
-        0 => preflight(pdf)
-            .map(|layout| Report {
-                layout,
-                manifest: None,
-            })
-            .map_err(Failure::Refused),
-        1 => extract(pdf, password).map_err(Failure::Refused),
-        _ => Err(Failure::HelperFailed),
-    })
+    run_bounded(
+        pdf,
+        password,
+        links,
+        cancelled,
+        limit,
+        |pdf, stage, password| match stage {
+            0 => preflight(pdf)
+                .map(|layout| Report {
+                    layout,
+                    manifest: None,
+                })
+                .map_err(Failure::Refused),
+            1 => extract(pdf, password).map_err(Failure::Refused),
+            _ => Err(Failure::HelperFailed),
+        },
+    )
 }
 
 /// The bounded runner behind `verify_in_process`, with the two stages as a parameter so the tests can make them slow
@@ -594,7 +601,9 @@ where
     use std::time::Instant;
     use zeroize::Zeroizing;
 
-    if pdf.len() > IN_PROCESS_MAX_PDF_BYTES || password.len() > crate::pdf_unlock::MAX_PASSWORD_BYTES {
+    if pdf.len() > IN_PROCESS_MAX_PDF_BYTES
+        || password.len() > crate::pdf_unlock::MAX_PASSWORD_BYTES
+    {
         return Err(Failure::TooLarge);
     }
     if cancelled() {
