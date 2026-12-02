@@ -199,6 +199,8 @@ fn main() {
             "android_notices_status",
             "android_notices_set",
             "android_notices_check_now",
+            "iphone_route_picker_probe",
+            "iphone_route_picker_show",
             "vault_request_device_approval",
             "vault_restart_device_approval",
             "vault_refresh_device_approval",

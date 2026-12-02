@@ -49,6 +49,8 @@
     "allow-android-notices-status",
     "allow-android-notices-set",
     "allow-android-notices-check-now",
+    "allow-iphone-route-picker-probe",
+    "allow-iphone-route-picker-show",
     "allow-vault-request-device-approval",
     "allow-vault-restart-device-approval",
     "allow-vault-refresh-device-approval",

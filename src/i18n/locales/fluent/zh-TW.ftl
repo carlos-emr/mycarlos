@@ -1507,6 +1507,8 @@ interface-history-empty = 沒有任何紀錄事件。
 interface-history-error-unverified = 無法讀取並驗證紀錄，因此不顯示任何事件。
 
 interface-history-event-aiResultSaved = AI 回答已保存
+interface-history-event-cloudKeyAdded = 已新增雲端 AI 金鑰
+interface-history-event-cloudKeyRemoved = 已移除雲端 AI 金鑰
 
 interface-history-event-backupRestored = 備份已還原
 
@@ -2328,6 +2330,7 @@ interface-RecordDialog-microphoneTestFailed = 此裝置上的麥克風測試未�
 interface-RecordDialog-microphoneTestSpeakerChanged = 測試期間聲音切換到另一個喇叭。
 interface-RecordDialog-microphoneTestLowRate = 此麥克風以 { $khz } kHz 錄音，聲音會偏單薄（通話模式的耳機就是這樣）。錄製的影片聲音也會如此。
 interface-RecordDialog-microphoneTestHeadphones = 請戴耳機測試，或調低音量：喇叭的聲音可能會被麥克風再次收錄。測試內容僅保存在記憶體中，結束後即捨棄。
+interface-RecordDialog-chooseSoundRoute = 選擇聲音的播放位置
 interface-RecordDialog-standard = 標準（720p）
 interface-RecordDialog-high = 高（1080p）
 interface-RecordDialog-aboutStandardPerHour = 每小時約 1.1 GB
@@ -2368,6 +2371,10 @@ interface-VideoViewer-mute = 靜音 (m)
 interface-VideoViewer-unmute = 取消靜音 (m)
 interface-VideoViewer-start = 回到開頭 (Home)
 interface-VideoViewer-end = 跳到結尾 (End)
+interface-VideoViewer-position = 位置
+interface-VideoViewer-positionText = { $now } / { $total }
+interface-VideoViewer-fullscreen = 全螢幕 (f)
+interface-VideoViewer-moreControls = 快轉、跳轉與音量
 interface-VideoViewer-playVideo = 播放影片
 interface-VideoHelp-title = 為什麼我無法在此錄製影片？
 interface-VideoHelp-engine = 錄製影片需要此裝置內建的網頁引擎能夠錄製含聲音的 MP4 影片，而此裝置的引擎不支援。
