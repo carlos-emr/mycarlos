@@ -352,7 +352,9 @@ for (const place of PLACES) {
           const el = document.activeElement as HTMLElement | null;
           const dialog = document.querySelector("[role=dialog]");
           return `${el?.tagName ?? "none"}${el?.id ? "#" + el.id : ""}${
-            el?.getAttribute?.("aria-label") ? ` "${el.getAttribute("aria-label")}"` : ""
+            el?.getAttribute?.("aria-label")
+              ? ` "${el.getAttribute("aria-label")}"`
+              : ""
           }, inside the dialog: ${Boolean(dialog && el && dialog.contains(el))}`;
         });
         await page.waitForTimeout(800);
