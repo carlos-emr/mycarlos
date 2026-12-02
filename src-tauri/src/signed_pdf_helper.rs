@@ -395,11 +395,11 @@ fn read_response(input: &mut io::PipeReader) -> Option<Result<Report, Refusal>> 
 #[serde(rename_all = "snake_case")]
 pub enum Failure {
     Refused(Refusal),
-    #[cfg_attr(desktop, allow(dead_code))]
+    /// Kept for the wire shape; no build returns it since phones verify in process (#654).
+    #[allow(dead_code)]
     Unavailable,
-    #[cfg_attr(mobile, allow(dead_code))] // Computers only: phones cannot start the helper.
+    /// The helper child failed (computers), or the in-process check on a phone ran out of time or panicked.
     HelperFailed,
-    #[cfg_attr(mobile, allow(dead_code))]
     Cancelled,
     TooLarge,
 }
@@ -532,14 +532,120 @@ pub(crate) fn verify(
     }
     #[cfg(not(desktop))]
     {
-        let _ = (pdf, password, links, cancelled);
-        Err(Failure::Unavailable)
+        verify_in_process(pdf, password, links, cancelled, IN_PROCESS_TIME_LIMIT)
+    }
+}
+
+/// How long the in-process check may take on a phone before it is given up (the helper's own limit on a computer).
+#[cfg(not(desktop))]
+pub(crate) const IN_PROCESS_TIME_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The largest document the in-process check reads: a delivery's sealed copy is at most this large, so a clinic's
+/// document is never refused for size here; anything larger is refused before a byte of it is parsed.
+#[cfg(any(not(desktop), test))]
+pub(crate) const IN_PROCESS_MAX_PDF_BYTES: usize = crate::portal_delivery::MAX_SEALED;
+
+/// Phones cannot start the confined helper child (no second process of the app), so the same two stages run in
+/// this process (#654): `preflight` (a conservative byte scan; no PDF object is parsed), then the CMS signature and the
+/// pinned clinic key (`authenticate`), and only for a file that already carries a valid signature by a pinned
+/// clinic key the `lopdf` reading of its manifest attachment (`extract`). The verdicts and refusal reasons are
+/// those of the helper, because the same `verify_with` gate decides them. What is lost against the child process is
+/// confinement, so the check is bounded instead: a size cap, a time limit on its own thread (a result that comes
+/// after the limit is dropped and the stage stops at its next boundary), no password (an encrypted PDF is refused
+/// as on a computer without one), and a panic is a failed check, not a verdict. In a release build `panic = "abort"`
+/// ends the app on a panic inside the PDF reader instead: the vault stays locked and nothing is lost, but this is
+/// the risk the isolated-process option avoids.
+#[cfg(any(not(desktop), test))]
+pub(crate) fn verify_in_process(
+    pdf: &[u8],
+    password: &str,
+    links: &[PinnedLink],
+    cancelled: &dyn Fn() -> bool,
+    limit: std::time::Duration,
+) -> Result<Verdict, Failure> {
+    run_bounded(pdf, password, links, cancelled, limit, |pdf, stage, password| match stage {
+        0 => preflight(pdf)
+            .map(|layout| Report {
+                layout,
+                manifest: None,
+            })
+            .map_err(Failure::Refused),
+        1 => extract(pdf, password).map_err(Failure::Refused),
+        _ => Err(Failure::HelperFailed),
+    })
+}
+
+/// The bounded runner behind `verify_in_process`, with the two stages as a parameter so the tests can make them slow
+/// or panic.
+#[cfg(any(not(desktop), test))]
+fn run_bounded<F>(
+    pdf: &[u8],
+    password: &str,
+    links: &[PinnedLink],
+    cancelled: &dyn Fn() -> bool,
+    limit: std::time::Duration,
+    work: F,
+) -> Result<Verdict, Failure>
+where
+    F: Fn(&[u8], u8, &str) -> Result<Report, Failure> + Send + 'static,
+{
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{mpsc, Arc};
+    use std::time::Instant;
+    use zeroize::Zeroizing;
+
+    if pdf.len() > IN_PROCESS_MAX_PDF_BYTES || password.len() > crate::pdf_unlock::MAX_PASSWORD_BYTES {
+        return Err(Failure::TooLarge);
+    }
+    if cancelled() {
+        return Err(Failure::Cancelled);
+    }
+    let bytes = Zeroizing::new(pdf.to_vec());
+    let secret = Zeroizing::new(password.to_owned());
+    let pins = links.to_vec();
+    let stop = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&stop);
+    let (send, receive) = mpsc::channel();
+    let spawned = std::thread::Builder::new()
+        .name("signed-pdf-check".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                verify_with(
+                    &bytes,
+                    &secret,
+                    &pins,
+                    &|| seen.load(Ordering::SeqCst),
+                    |stage, password| work(&bytes, stage, password),
+                )
+            }))
+            .unwrap_or(Err(Failure::HelperFailed));
+            let _ = send.send(outcome);
+        });
+    if spawned.is_err() {
+        return Err(Failure::HelperFailed);
+    }
+    let deadline = Instant::now() + limit;
+    loop {
+        match receive.recv_timeout(std::time::Duration::from_millis(25)) {
+            Ok(outcome) => return outcome,
+            Err(mpsc::RecvTimeoutError::Disconnected) => return Err(Failure::HelperFailed),
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if cancelled() {
+                    stop.store(true, Ordering::SeqCst);
+                    return Err(Failure::Cancelled);
+                }
+                if Instant::now() >= deadline {
+                    stop.store(true, Ordering::SeqCst);
+                    return Err(Failure::HelperFailed);
+                }
+            }
+        }
     }
 }
 
 /// The production parent gate, shared with tests that count actual stage and
 /// password dispatch. A helper transport cannot bypass these checks.
-#[cfg(any(desktop, test))]
 fn verify_with(
     pdf: &[u8],
     password: &str,
@@ -576,6 +682,9 @@ fn verify_with(
 
 #[cfg(test)]
 mod refusal_tests;
+
+#[cfg(test)]
+mod in_process_tests;
 
 #[cfg(test)]
 mod tests {
