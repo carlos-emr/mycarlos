@@ -544,6 +544,7 @@ pub enum MessageId {
     InterfaceRecordDialogAboutStandardPerHour,
     InterfaceRecordDialogCamera,
     InterfaceRecordDialogCameraAndMicrophone,
+    InterfaceRecordDialogChooseSoundRoute,
     InterfaceRecordDialogDeviceFellBack,
     InterfaceRecordDialogDeviceNotSwitched,
     InterfaceRecordDialogHigh,
@@ -708,10 +709,14 @@ pub enum MessageId {
     InterfaceVideoViewerControls,
     InterfaceVideoViewerEnd,
     InterfaceVideoViewerForwardBig,
+    InterfaceVideoViewerFullscreen,
+    InterfaceVideoViewerMoreControls,
     InterfaceVideoViewerMute,
     InterfaceVideoViewerPlayPause,
     InterfaceVideoViewerPlayVideo,
     InterfaceVideoViewerPlayer,
+    InterfaceVideoViewerPosition,
+    InterfaceVideoViewerPositionText,
     InterfaceVideoViewerStart,
     InterfaceVideoViewerThisVideoCouldNotBePlayed,
     InterfaceVideoViewerUnmute,
@@ -751,6 +756,8 @@ pub enum MessageId {
     InterfaceHistoryEventAiResultSaved,
     InterfaceHistoryEventBackupRestored,
     InterfaceHistoryEventBackupSaved,
+    InterfaceHistoryEventCloudKeyAdded,
+    InterfaceHistoryEventCloudKeyRemoved,
     InterfaceHistoryEventCopySaved,
     InterfaceHistoryEventCreated,
     InterfaceHistoryEventDeliveryFiled,
@@ -772,8 +779,10 @@ pub enum MessageId {
     InterfaceHistoryEventMoved,
     InterfaceHistoryEventOther,
     InterfaceHistoryEventPassphraseChanged,
+    InterfaceHistoryEventPortalLinkClinicRemoved,
     InterfaceHistoryEventPortalLinkRemoved,
     InterfaceHistoryEventPortalLinkStarted,
+    InterfaceHistoryEventPortalLinkStopped,
     InterfaceHistoryEventPortalLinked,
     InterfaceHistoryEventProfileCreated,
     InterfaceHistoryEventProfileDetailsChanged,
@@ -1264,6 +1273,10 @@ pub enum MessageId {
     PortalPartialResult,
     PortalPerson,
     PortalRefusedDocuments,
+    PortalRemoveAll,
+    PortalRemoveAllBody,
+    PortalRemoveAllConfirm,
+    PortalRemoveAllTitle,
     PortalRemoveBody,
     PortalRemoveConfirm,
     PortalRemoveKept,
@@ -1271,6 +1284,7 @@ pub enum MessageId {
     PortalRemoveNotices,
     PortalRemoveTitle,
     PortalRemoved,
+    PortalRemovedAll,
     PortalRequestApproval,
     PortalRestartApproval,
     PortalResult,
@@ -1283,6 +1297,12 @@ pub enum MessageId {
     PortalScanWindowHint,
     PortalServiceDate,
     PortalServiceDateLabel,
+    PortalStopBody,
+    PortalStopConfirm,
+    PortalStopLink,
+    PortalStopTitle,
+    PortalStopped,
+    PortalStoppedDone,
     PortalTitle,
     PortalTryAgain,
     PortalTryAgainFor,
@@ -2050,6 +2070,7 @@ impl MessageId {
         Self::InterfaceRecordDialogAboutStandardPerHour,
         Self::InterfaceRecordDialogCamera,
         Self::InterfaceRecordDialogCameraAndMicrophone,
+        Self::InterfaceRecordDialogChooseSoundRoute,
         Self::InterfaceRecordDialogDeviceFellBack,
         Self::InterfaceRecordDialogDeviceNotSwitched,
         Self::InterfaceRecordDialogHigh,
@@ -2214,10 +2235,14 @@ impl MessageId {
         Self::InterfaceVideoViewerControls,
         Self::InterfaceVideoViewerEnd,
         Self::InterfaceVideoViewerForwardBig,
+        Self::InterfaceVideoViewerFullscreen,
+        Self::InterfaceVideoViewerMoreControls,
         Self::InterfaceVideoViewerMute,
         Self::InterfaceVideoViewerPlayPause,
         Self::InterfaceVideoViewerPlayVideo,
         Self::InterfaceVideoViewerPlayer,
+        Self::InterfaceVideoViewerPosition,
+        Self::InterfaceVideoViewerPositionText,
         Self::InterfaceVideoViewerStart,
         Self::InterfaceVideoViewerThisVideoCouldNotBePlayed,
         Self::InterfaceVideoViewerUnmute,
@@ -2257,6 +2282,8 @@ impl MessageId {
         Self::InterfaceHistoryEventAiResultSaved,
         Self::InterfaceHistoryEventBackupRestored,
         Self::InterfaceHistoryEventBackupSaved,
+        Self::InterfaceHistoryEventCloudKeyAdded,
+        Self::InterfaceHistoryEventCloudKeyRemoved,
         Self::InterfaceHistoryEventCopySaved,
         Self::InterfaceHistoryEventCreated,
         Self::InterfaceHistoryEventDeliveryFiled,
@@ -2278,8 +2305,10 @@ impl MessageId {
         Self::InterfaceHistoryEventMoved,
         Self::InterfaceHistoryEventOther,
         Self::InterfaceHistoryEventPassphraseChanged,
+        Self::InterfaceHistoryEventPortalLinkClinicRemoved,
         Self::InterfaceHistoryEventPortalLinkRemoved,
         Self::InterfaceHistoryEventPortalLinkStarted,
+        Self::InterfaceHistoryEventPortalLinkStopped,
         Self::InterfaceHistoryEventPortalLinked,
         Self::InterfaceHistoryEventProfileCreated,
         Self::InterfaceHistoryEventProfileDetailsChanged,
@@ -2770,6 +2799,10 @@ impl MessageId {
         Self::PortalPartialResult,
         Self::PortalPerson,
         Self::PortalRefusedDocuments,
+        Self::PortalRemoveAll,
+        Self::PortalRemoveAllBody,
+        Self::PortalRemoveAllConfirm,
+        Self::PortalRemoveAllTitle,
         Self::PortalRemoveBody,
         Self::PortalRemoveConfirm,
         Self::PortalRemoveKept,
@@ -2777,6 +2810,7 @@ impl MessageId {
         Self::PortalRemoveNotices,
         Self::PortalRemoveTitle,
         Self::PortalRemoved,
+        Self::PortalRemovedAll,
         Self::PortalRequestApproval,
         Self::PortalRestartApproval,
         Self::PortalResult,
@@ -2789,6 +2823,12 @@ impl MessageId {
         Self::PortalScanWindowHint,
         Self::PortalServiceDate,
         Self::PortalServiceDateLabel,
+        Self::PortalStopBody,
+        Self::PortalStopConfirm,
+        Self::PortalStopLink,
+        Self::PortalStopTitle,
+        Self::PortalStopped,
+        Self::PortalStoppedDone,
         Self::PortalTitle,
         Self::PortalTryAgain,
         Self::PortalTryAgainFor,
@@ -3720,6 +3760,9 @@ impl MessageId {
             Self::InterfaceRecordDialogCameraAndMicrophone => {
                 "interface-RecordDialog-cameraAndMicrophone"
             }
+            Self::InterfaceRecordDialogChooseSoundRoute => {
+                "interface-RecordDialog-chooseSoundRoute"
+            }
             Self::InterfaceRecordDialogDeviceFellBack => "interface-RecordDialog-deviceFellBack",
             Self::InterfaceRecordDialogDeviceNotSwitched => {
                 "interface-RecordDialog-deviceNotSwitched"
@@ -4054,10 +4097,14 @@ impl MessageId {
             Self::InterfaceVideoViewerControls => "interface-VideoViewer-controls",
             Self::InterfaceVideoViewerEnd => "interface-VideoViewer-end",
             Self::InterfaceVideoViewerForwardBig => "interface-VideoViewer-forwardBig",
+            Self::InterfaceVideoViewerFullscreen => "interface-VideoViewer-fullscreen",
+            Self::InterfaceVideoViewerMoreControls => "interface-VideoViewer-moreControls",
             Self::InterfaceVideoViewerMute => "interface-VideoViewer-mute",
             Self::InterfaceVideoViewerPlayPause => "interface-VideoViewer-playPause",
             Self::InterfaceVideoViewerPlayVideo => "interface-VideoViewer-playVideo",
             Self::InterfaceVideoViewerPlayer => "interface-VideoViewer-player",
+            Self::InterfaceVideoViewerPosition => "interface-VideoViewer-position",
+            Self::InterfaceVideoViewerPositionText => "interface-VideoViewer-positionText",
             Self::InterfaceVideoViewerStart => "interface-VideoViewer-start",
             Self::InterfaceVideoViewerThisVideoCouldNotBePlayed => {
                 "interface-VideoViewer-thisVideoCouldNotBePlayed"
@@ -4101,6 +4148,8 @@ impl MessageId {
             Self::InterfaceHistoryEventAiResultSaved => "interface-history-event-aiResultSaved",
             Self::InterfaceHistoryEventBackupRestored => "interface-history-event-backupRestored",
             Self::InterfaceHistoryEventBackupSaved => "interface-history-event-backupSaved",
+            Self::InterfaceHistoryEventCloudKeyAdded => "interface-history-event-cloudKeyAdded",
+            Self::InterfaceHistoryEventCloudKeyRemoved => "interface-history-event-cloudKeyRemoved",
             Self::InterfaceHistoryEventCopySaved => "interface-history-event-copySaved",
             Self::InterfaceHistoryEventCreated => "interface-history-event-created",
             Self::InterfaceHistoryEventDeliveryFiled => "interface-history-event-deliveryFiled",
@@ -4136,11 +4185,17 @@ impl MessageId {
             Self::InterfaceHistoryEventPassphraseChanged => {
                 "interface-history-event-passphraseChanged"
             }
+            Self::InterfaceHistoryEventPortalLinkClinicRemoved => {
+                "interface-history-event-portalLinkClinicRemoved"
+            }
             Self::InterfaceHistoryEventPortalLinkRemoved => {
                 "interface-history-event-portalLinkRemoved"
             }
             Self::InterfaceHistoryEventPortalLinkStarted => {
                 "interface-history-event-portalLinkStarted"
+            }
+            Self::InterfaceHistoryEventPortalLinkStopped => {
+                "interface-history-event-portalLinkStopped"
             }
             Self::InterfaceHistoryEventPortalLinked => "interface-history-event-portalLinked",
             Self::InterfaceHistoryEventProfileCreated => "interface-history-event-profileCreated",
@@ -4676,6 +4731,10 @@ impl MessageId {
             Self::PortalPartialResult => "portal-partialResult",
             Self::PortalPerson => "portal-person",
             Self::PortalRefusedDocuments => "portal-refusedDocuments",
+            Self::PortalRemoveAll => "portal-removeAll",
+            Self::PortalRemoveAllBody => "portal-removeAllBody",
+            Self::PortalRemoveAllConfirm => "portal-removeAllConfirm",
+            Self::PortalRemoveAllTitle => "portal-removeAllTitle",
             Self::PortalRemoveBody => "portal-removeBody",
             Self::PortalRemoveConfirm => "portal-removeConfirm",
             Self::PortalRemoveKept => "portal-removeKept",
@@ -4683,6 +4742,7 @@ impl MessageId {
             Self::PortalRemoveNotices => "portal-removeNotices",
             Self::PortalRemoveTitle => "portal-removeTitle",
             Self::PortalRemoved => "portal-removed",
+            Self::PortalRemovedAll => "portal-removedAll",
             Self::PortalRequestApproval => "portal-requestApproval",
             Self::PortalRestartApproval => "portal-restartApproval",
             Self::PortalResult => "portal-result",
@@ -4695,6 +4755,12 @@ impl MessageId {
             Self::PortalScanWindowHint => "portal-scanWindowHint",
             Self::PortalServiceDate => "portal-serviceDate",
             Self::PortalServiceDateLabel => "portal-serviceDateLabel",
+            Self::PortalStopBody => "portal-stopBody",
+            Self::PortalStopConfirm => "portal-stopConfirm",
+            Self::PortalStopLink => "portal-stopLink",
+            Self::PortalStopTitle => "portal-stopTitle",
+            Self::PortalStopped => "portal-stopped",
+            Self::PortalStoppedDone => "portal-stoppedDone",
             Self::PortalTitle => "portal-title",
             Self::PortalTryAgain => "portal-tryAgain",
             Self::PortalTryAgainFor => "portal-tryAgainFor",
@@ -5916,6 +5982,12 @@ impl MessageId {
             "interface.history.event.portalLinkRemoved" => {
                 Some(Self::InterfaceHistoryEventPortalLinkRemoved)
             }
+            "interface.history.event.portalLinkStopped" => {
+                Some(Self::InterfaceHistoryEventPortalLinkStopped)
+            }
+            "interface.history.event.portalLinkClinicRemoved" => {
+                Some(Self::InterfaceHistoryEventPortalLinkClinicRemoved)
+            }
             "interface.history.event.profileCreated" => {
                 Some(Self::InterfaceHistoryEventProfileCreated)
             }
@@ -6036,6 +6108,17 @@ impl MessageId {
             "portal.removeKept" => Some(Self::PortalRemoveKept),
             "portal.removeNotices" => Some(Self::PortalRemoveNotices),
             "portal.removed" => Some(Self::PortalRemoved),
+            "portal.stopLink" => Some(Self::PortalStopLink),
+            "portal.stopTitle" => Some(Self::PortalStopTitle),
+            "portal.stopBody" => Some(Self::PortalStopBody),
+            "portal.stopConfirm" => Some(Self::PortalStopConfirm),
+            "portal.stopped" => Some(Self::PortalStopped),
+            "portal.stoppedDone" => Some(Self::PortalStoppedDone),
+            "portal.removeAll" => Some(Self::PortalRemoveAll),
+            "portal.removeAllTitle" => Some(Self::PortalRemoveAllTitle),
+            "portal.removeAllBody" => Some(Self::PortalRemoveAllBody),
+            "portal.removeAllConfirm" => Some(Self::PortalRemoveAllConfirm),
+            "portal.removedAll" => Some(Self::PortalRemovedAll),
             "interface.history.damagedStorageOnly" => {
                 Some(Self::InterfaceHistoryDamagedStorageOnly)
             }
@@ -6449,6 +6532,12 @@ impl MessageId {
             "interface.history.event.aiResultSaved" => {
                 Some(Self::InterfaceHistoryEventAiResultSaved)
             }
+            "interface.history.event.cloudKeyAdded" => {
+                Some(Self::InterfaceHistoryEventCloudKeyAdded)
+            }
+            "interface.history.event.cloudKeyRemoved" => {
+                Some(Self::InterfaceHistoryEventCloudKeyRemoved)
+            }
             "interface.history.how.summary" => Some(Self::InterfaceHistoryHowSummary),
             "interface.history.how.explain" => Some(Self::InterfaceHistoryHowExplain),
             "ai.summary.again" => Some(Self::AiSummaryAgain),
@@ -6599,6 +6688,9 @@ impl MessageId {
             "interface.RecordDialog.microphoneTestHeadphones" => {
                 Some(Self::InterfaceRecordDialogMicrophoneTestHeadphones)
             }
+            "interface.RecordDialog.chooseSoundRoute" => {
+                Some(Self::InterfaceRecordDialogChooseSoundRoute)
+            }
             "interface.RecordDialog.standard" => Some(Self::InterfaceRecordDialogStandard),
             "interface.RecordDialog.high" => Some(Self::InterfaceRecordDialogHigh),
             "interface.RecordDialog.aboutStandardPerHour" => {
@@ -6677,6 +6769,10 @@ impl MessageId {
             "interface.VideoViewer.unmute" => Some(Self::InterfaceVideoViewerUnmute),
             "interface.VideoViewer.start" => Some(Self::InterfaceVideoViewerStart),
             "interface.VideoViewer.end" => Some(Self::InterfaceVideoViewerEnd),
+            "interface.VideoViewer.position" => Some(Self::InterfaceVideoViewerPosition),
+            "interface.VideoViewer.positionText" => Some(Self::InterfaceVideoViewerPositionText),
+            "interface.VideoViewer.fullscreen" => Some(Self::InterfaceVideoViewerFullscreen),
+            "interface.VideoViewer.moreControls" => Some(Self::InterfaceVideoViewerMoreControls),
             "interface.VideoViewer.playVideo" => Some(Self::InterfaceVideoViewerPlayVideo),
             "interface.VideoHelp.title" => Some(Self::InterfaceVideoHelpTitle),
             "interface.VideoHelp.engine" => Some(Self::InterfaceVideoHelpEngine),

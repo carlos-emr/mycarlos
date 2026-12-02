@@ -20,6 +20,9 @@ android-push = []
 # (src/model_helper.rs), so CI tests the launcher, sandbox, cancel and lock without a model. No
 # installer enables it; CI fails a build of the app that accepts the stub argument.
 ai-helper-stub = []
+# The patient's own cloud AI key and, in later changes, the send path (#72, THREAT_MODEL AI-11 and
+# NET-05). Off by default and not in any release build until the #25 review signs off.
+cloud-ai = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -95,6 +98,7 @@ jni = "=0.22.4"
 
 [target.'cfg(target_os = "ios")'.dependencies]
 tauri-plugin-ios-push = { path = "ios-push" }
+tauri-plugin-ios-audio-route = { path = "ios-audio-route" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "=2.0.2", features = ["v2_8"] }

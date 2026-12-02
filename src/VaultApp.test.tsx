@@ -7684,6 +7684,8 @@ describe("durable vault UI", () => {
     // Reading a scan and opening the camera compute and pick: nothing is saved or sent (#639).
     parseLinkQr: "allowed",
     scanLinkQr: "allowed",
+    stopCheckingPortalLink: "write",
+    removeIncompletePortalLinks: "write",
     connectPortal: "write",
     // Removes a link that has delivered nothing: a change to the vault (main's #476 added it).
     removePortalLink: "write",
@@ -8232,6 +8234,9 @@ describe("durable vault UI", () => {
     // The confirmation for removing a clinic link (main's #476): a dialog of the clinic view, gone
     // with the library when the vault locks.
     "native/PortalDocuments.tsx portal.removeBody": "unmounted",
+    // The confirmation for stopping checks on a clinic (#160 stage 3): the same dialog of the clinic
+    // view, gone with the library when the vault locks.
+    "native/PortalDocuments.tsx portal.stopBody": "unmounted",
     "native/ProfileHandover.tsx handover.export.done": "unmounted",
     "native/ProfileHandover.tsx handover.export.hideOffer": "unmounted",
     "native/ProfileHandover.tsx handover.export.summary": "unmounted",

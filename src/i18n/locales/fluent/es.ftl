@@ -1687,6 +1687,8 @@ interface-history-empty = No hay eventos en el historial.
 interface-history-error-unverified = No se pudo leer ni verificar el historial. No se muestra ningún evento.
 
 interface-history-event-aiResultSaved = Respuesta de la IA guardada
+interface-history-event-cloudKeyAdded = Clave de IA en la nube añadida
+interface-history-event-cloudKeyRemoved = Clave de IA en la nube quitada
 
 interface-history-event-backupRestored = Copia de seguridad restaurada
 
@@ -1735,6 +1737,10 @@ interface-history-event-portalLinkStarted = Vinculación con la clínica iniciad
 interface-history-event-portalLinked = Clínica vinculada
 
 interface-history-event-portalLinkRemoved = Vínculo con la clínica quitado
+
+interface-history-event-portalLinkStopped = Se dejó de comprobar una clínica
+
+interface-history-event-portalLinkClinicRemoved = La clínica quitó este dispositivo
 
 interface-history-event-profileCreated = Perfil de paciente añadido
 
@@ -1920,6 +1926,28 @@ portal-removeKept = Los documentos de esta clínica están guardados en su caja 
 portal-removeNotices = Los avisos de documentos están activados para esta clínica. Desactívelos primero y luego quite el vínculo.
 
 portal-removed = Vínculo quitado.
+
+portal-stopLink = Dejar de comprobar esta clínica
+
+portal-stopTitle = ¿Dejar de comprobar esta clínica?
+
+portal-stopBody = { $clinic }. myCarlos dejará de buscar documentos nuevos en esta clínica y de pedirle avisos. Los documentos ya guardados siguen en su bóveda y su comprobación sigue siendo posible. Es posible que la clínica siga mostrando este dispositivo.
+
+portal-stopConfirm = Dejar de comprobar
+
+portal-stopped = Detenida el { $date }.
+
+portal-stoppedDone = Ya no se comprueba esta clínica.
+
+portal-removeAll = Quitar todos los intentos incompletos ({ $count })
+
+portal-removeAllTitle = ¿Quitar todos los intentos incompletos?
+
+portal-removeAllBody = Se quitarán de este ordenador { $count } intentos de vinculación que nunca terminaron, junto con sus claves de dispositivo guardadas. Las clínicas vinculadas y los documentos guardados no se tocan.
+
+portal-removeAllConfirm = Quitar intentos
+
+portal-removedAll = Intentos incompletos quitados.
 
 
 ai-summary-button = Resumen
@@ -2593,6 +2621,7 @@ interface-RecordDialog-microphoneTestFailed = La prueba del micrófono no funcio
 interface-RecordDialog-microphoneTestSpeakerChanged = El sonido pasó a otro altavoz durante la prueba.
 interface-RecordDialog-microphoneTestLowRate = Este micrófono graba a { $khz } kHz, lo que suena apagado (un auricular de llamadas lo hace). Una grabación sonará igual.
 interface-RecordDialog-microphoneTestHeadphones = Pruebe con auriculares o baje el volumen: el altavoz puede volver a entrar en el micrófono. La prueba solo se guarda en la memoria y se descarta al terminar.
+interface-RecordDialog-chooseSoundRoute = Elegir dónde suena el sonido
 interface-RecordDialog-standard = Estándar (720p)
 interface-RecordDialog-high = Alta (1080p)
 interface-RecordDialog-aboutStandardPerHour = Unos 1,1 GB por hora
@@ -2633,6 +2662,10 @@ interface-VideoViewer-mute = Silenciar (m)
 interface-VideoViewer-unmute = Activar sonido (m)
 interface-VideoViewer-start = Al inicio (Inicio)
 interface-VideoViewer-end = Al final (Fin)
+interface-VideoViewer-position = Posición
+interface-VideoViewer-positionText = { $now } de { $total }
+interface-VideoViewer-fullscreen = Pantalla completa (f)
+interface-VideoViewer-moreControls = Avanzar, saltar y volumen
 interface-VideoViewer-playVideo = Reproducir video
 interface-VideoHelp-title = ¿Por qué no puedo grabar video aquí?
 interface-VideoHelp-engine = Para grabar video, el motor web integrado de este dispositivo debe poder grabar video MP4 con sonido. El motor de este dispositivo no lo ofrece.

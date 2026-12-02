@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "inputs": {"packageLock":"4f18452341c6d94063c469e7136d78df4e5a0245b2d526c24655e407d4dd0fb4","cargoLock":"119f9da48ca842e2fd4afc9e72ea58c15e7325d6d5b6c0f0cde8a5b12584dac7","generator":"b168f250b6a9ef70a4c38793e0f57664373d0c56e24249f187c2ca67b2fa9759"},
+  "inputs": {"packageLock":"4f18452341c6d94063c469e7136d78df4e5a0245b2d526c24655e407d4dd0fb4","cargoLock":"981524ab9b493cc5457f21cdcea545b6ca3ea603c3251ed0596f2af18a58c63a","generator":"b168f250b6a9ef70a4c38793e0f57664373d0c56e24249f187c2ca67b2fa9759"},
   "components": [
     {"ecosystem":"npm","name":"@fluent/bundle","version":"0.19.1","license":"Apache-2.0","applied":["Apache-2.0"],"standardText":true,"texts":[{"id":"85ad950cce87","name":"Apache-2.0 (standard text; the package ships no licence file)"}]},
     {"ecosystem":"npm","name":"@tauri-apps/api","version":"2.11.1","license":"Apache-2.0 OR MIT","applied":["Apache-2.0"],"texts":[{"id":"4bf96504d6e8","name":"LICENSE_APACHE-2.0"},{"id":"89ff9689dcf9","name":"LICENSE_MIT"}]},

@@ -99,6 +99,18 @@ describe("each bridge method invokes its native command with its arguments", () 
       { linkId: "link-1" },
     ],
     [
+      "stopCheckingPortalLink",
+      (b) => b.stopCheckingPortalLink!("link-1"),
+      "vault_portal_stop_checking_link",
+      { linkId: "link-1" },
+    ],
+    [
+      "removeIncompletePortalLinks",
+      (b) => b.removeIncompletePortalLinks!(),
+      "vault_portal_remove_incomplete_links",
+      undefined,
+    ],
+    [
       "requestDeviceApproval",
       (b) => b.requestDeviceApproval("link-1"),
       "vault_request_device_approval",

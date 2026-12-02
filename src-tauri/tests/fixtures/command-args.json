@@ -207,6 +207,14 @@
       },
       "raw": false
     },
+    "iphone_route_picker_probe": {
+      "arguments": {},
+      "raw": false
+    },
+    "iphone_route_picker_show": {
+      "arguments": {},
+      "raw": false
+    },
     "kdf_benchmark": {
       "arguments": {},
       "raw": false
@@ -676,7 +684,20 @@
       },
       "raw": false
     },
+    "vault_portal_remove_incomplete_links": {
+      "arguments": {},
+      "raw": false
+    },
     "vault_portal_remove_link": {
+      "arguments": {
+        "linkId": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "raw": false
+    },
+    "vault_portal_stop_checking_link": {
       "arguments": {
         "linkId": {
           "optional": false,

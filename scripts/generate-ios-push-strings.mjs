@@ -160,7 +160,9 @@ export function problems(manifest, catalogueDirectory, resources) {
     manifest,
     catalogueDirectory,
   )) {
-    const table = tablesOf(manifest).find((t) => relative.endsWith(`/${t.file}`));
+    const table = tablesOf(manifest).find((t) =>
+      relative.endsWith(`/${t.file}`),
+    );
     const wanted = new Map(table.entries.map((entry) => [entry.key, entry]));
     const file = path.join(resources, relative);
     if (!fs.existsSync(file)) {
