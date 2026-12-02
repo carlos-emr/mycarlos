@@ -51,6 +51,7 @@ fn run(pdf: &[u8], password: &str, links: &[PinnedLink]) -> Result<Verdict, Fail
         &|| false,
         Duration::from_secs(30),
         own,
+        None,
     )
 }
 
@@ -125,6 +126,7 @@ fn should_refuse_a_wrong_key_as_an_unknown_signer_before_the_manifest_is_read() 
         &|| false,
         Duration::from_secs(30),
         &BUSY,
+        None,
         move |pdf, stage, password| {
             if stage == 1 {
                 flag.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -189,6 +191,7 @@ fn should_give_up_when_a_stage_runs_past_the_time_limit() {
         &|| false,
         Duration::from_millis(150),
         &BUSY,
+        None,
         |_pdf, _stage, _password| {
             std::thread::sleep(Duration::from_secs(5));
             Err(Failure::HelperFailed)
@@ -212,6 +215,7 @@ fn should_turn_a_panic_into_a_failed_check_not_a_verdict() {
         &|| false,
         Duration::from_secs(30),
         &BUSY,
+        None,
         |_pdf, _stage, _password| panic!("a reader bug on a hostile file"),
     );
     assert!(matches!(result, Err(Failure::HelperFailed)));
@@ -228,6 +232,7 @@ fn should_stop_when_the_caller_cancels() {
         &|| true,
         Duration::from_secs(30),
         &BUSY,
+        None,
         |_pdf, _stage, _password| Err(Failure::HelperFailed),
     );
     assert!(matches!(result, Err(Failure::Cancelled)));
@@ -241,6 +246,7 @@ fn should_stop_when_the_caller_cancels() {
         },
         Duration::from_secs(30),
         &BUSY,
+        None,
         |_pdf, _stage, _password| {
             std::thread::sleep(Duration::from_secs(3));
             Err(Failure::HelperFailed)
@@ -272,6 +278,7 @@ fn should_start_no_second_check_while_one_that_ran_out_of_time_is_still_running(
         &|| false,
         Duration::from_millis(100),
         &BUSY,
+        None,
         count(&started),
     );
     assert!(matches!(first, Err(Failure::HelperFailed)));
@@ -283,6 +290,7 @@ fn should_start_no_second_check_while_one_that_ran_out_of_time_is_still_running(
         &|| false,
         Duration::from_secs(30),
         &BUSY,
+        None,
         count(&started),
     );
     assert!(matches!(second, Err(Failure::HelperFailed)));
@@ -303,6 +311,7 @@ fn should_start_no_second_check_while_one_that_ran_out_of_time_is_still_running(
         &|| false,
         Duration::from_secs(30),
         &BUSY,
+        None,
         count(&started),
     );
     assert!(matches!(third, Err(Failure::HelperFailed)));
@@ -321,8 +330,120 @@ fn should_free_the_slot_after_a_check_that_panicked() {
         &|| false,
         Duration::from_secs(30),
         &BUSY,
+        None,
         |_pdf, _stage, _password| panic!("a reader bug on a hostile file"),
     );
     assert!(matches!(result, Err(Failure::HelperFailed)));
+    assert!(!BUSY.load(Ordering::SeqCst));
+}
+
+/// A finish step that counts how often it ran.
+fn counting_finish(
+    done: &std::sync::Arc<std::sync::atomic::AtomicUsize>,
+) -> Option<super::Finished> {
+    let done = std::sync::Arc::clone(done);
+    Some(Box::new(move || {
+        done.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }))
+}
+
+#[test]
+fn should_run_the_finish_step_once_for_a_check_that_answers_and_for_every_early_return() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    let (pdf, password, _) = document("signed-send-to-mycarlos.pdf");
+    let done = Arc::new(AtomicUsize::new(0));
+    // A check that answers.
+    let answered = run_bounded(
+        &pdf,
+        &password,
+        &right_pins(),
+        &|| false,
+        Duration::from_secs(30),
+        &BUSY,
+        counting_finish(&done),
+        |_pdf, _stage, _password| Err(Failure::HelperFailed),
+    );
+    assert!(matches!(answered, Err(Failure::HelperFailed)));
+    assert_eq!(done.load(Ordering::SeqCst), 1);
+    // Cancelled before it starts.
+    let cancelled = run_bounded(
+        &pdf,
+        &password,
+        &right_pins(),
+        &|| true,
+        Duration::from_secs(30),
+        &BUSY,
+        counting_finish(&done),
+        |_pdf, _stage, _password| Err(Failure::HelperFailed),
+    );
+    assert!(matches!(cancelled, Err(Failure::Cancelled)));
+    assert_eq!(done.load(Ordering::SeqCst), 2);
+    // Too large to be read.
+    let huge = vec![0u8; IN_PROCESS_MAX_PDF_BYTES + 1];
+    let too_large = run_bounded(
+        &huge,
+        &password,
+        &right_pins(),
+        &|| false,
+        Duration::from_secs(30),
+        &BUSY,
+        counting_finish(&done),
+        |_pdf, _stage, _password| Err(Failure::HelperFailed),
+    );
+    assert!(matches!(too_large, Err(Failure::TooLarge)));
+    assert_eq!(done.load(Ordering::SeqCst), 3);
+    // Another check holds the slot: this call decides nothing, and it must not free a slot it never took.
+    BUSY.store(true, Ordering::SeqCst);
+    let busy = run_bounded(
+        &pdf,
+        &password,
+        &right_pins(),
+        &|| false,
+        Duration::from_secs(30),
+        &BUSY,
+        counting_finish(&done),
+        |_pdf, _stage, _password| Err(Failure::HelperFailed),
+    );
+    assert!(matches!(busy, Err(Failure::HelperFailed)));
+    assert_eq!(done.load(Ordering::SeqCst), 4);
+    assert!(BUSY.load(Ordering::SeqCst));
+    BUSY.store(false, Ordering::SeqCst);
+}
+
+#[test]
+fn should_run_the_finish_step_of_a_check_that_ran_out_of_time_only_when_its_thread_ends() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    let (pdf, password, _) = document("signed-send-to-mycarlos.pdf");
+    let done = Arc::new(AtomicUsize::new(0));
+    let result = run_bounded(
+        &pdf,
+        &password,
+        &right_pins(),
+        &|| false,
+        Duration::from_millis(100),
+        &BUSY,
+        counting_finish(&done),
+        |_pdf, _stage, _password| {
+            std::thread::sleep(Duration::from_millis(600));
+            Err(Failure::HelperFailed)
+        },
+    );
+    assert!(matches!(result, Err(Failure::HelperFailed)));
+    // The caller gave up waiting, but the check is still inside the reader: the marker must stay.
+    assert_eq!(done.load(Ordering::SeqCst), 0);
+    let waited = std::time::Instant::now();
+    // The finish step runs first and the slot is freed right after it.
+    while done.load(Ordering::SeqCst) == 0 || BUSY.load(Ordering::SeqCst) {
+        assert!(
+            waited.elapsed() < Duration::from_secs(10),
+            "the finish step never ran"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(done.load(Ordering::SeqCst), 1);
     assert!(!BUSY.load(Ordering::SeqCst));
 }

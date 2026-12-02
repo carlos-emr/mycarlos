@@ -539,8 +539,31 @@ pub(crate) fn verify(
             cancelled,
             IN_PROCESS_TIME_LIMIT,
             &IN_FLIGHT,
+            None,
         )
     }
+}
+
+/// `verify`, and `finished` once the check is really over: when it answered, was refused, cancelled or never
+/// started, but for a check that ran out of time only when its thread has ended (it may still be inside the PDF
+/// reader). A delivery's "check under way" marker is removed by it (#655).
+#[cfg(not(desktop))]
+pub(crate) fn verify_then(
+    pdf: &[u8],
+    password: &str,
+    links: &[PinnedLink],
+    cancelled: &dyn Fn() -> bool,
+    finished: impl FnOnce() + Send + 'static,
+) -> Result<Verdict, Failure> {
+    verify_in_process(
+        pdf,
+        password,
+        links,
+        cancelled,
+        IN_PROCESS_TIME_LIMIT,
+        &IN_FLIGHT,
+        Some(Box::new(finished)),
+    )
 }
 
 /// How long the in-process check may take on a phone before it is given up (the helper's own limit on a computer).
@@ -572,6 +595,7 @@ pub(crate) fn verify_in_process(
     cancelled: &dyn Fn() -> bool,
     limit: std::time::Duration,
     in_flight: &'static std::sync::atomic::AtomicBool,
+    finished: Option<Finished>,
 ) -> Result<Verdict, Failure> {
     run_bounded(
         pdf,
@@ -580,6 +604,7 @@ pub(crate) fn verify_in_process(
         cancelled,
         limit,
         in_flight,
+        finished,
         |pdf, stage, password| match stage {
             0 => preflight(pdf)
                 .map(|layout| Report {
@@ -599,20 +624,37 @@ pub(crate) fn verify_in_process(
 #[cfg(not(desktop))]
 static IN_FLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Clears the in-flight flag when the check's thread ends, however it ends (and when the thread could not be
-/// started, because the closure holding this is then dropped unrun).
+/// What the caller wants done once the check is over: for a delivery, removing its "a check is under way" marker.
 #[cfg(any(not(desktop), test))]
-struct InFlightRelease(&'static std::sync::atomic::AtomicBool);
+type Finished = Box<dyn FnOnce() + Send + 'static>;
+
+/// What a check holds while it runs. It is dropped when the check's thread ends, however it ends, and also when the
+/// call never gets as far as a thread (too large, cancelled, busy, or the thread could not be started: the closure
+/// holding this is then dropped unrun). It runs the caller's `finished` first and then frees the in-flight slot, so a
+/// marker is never left behind by a check that is over, and one is left by a check that is still inside the reader
+/// after the caller gave up waiting (the process may yet abort there).
+#[cfg(any(not(desktop), test))]
+struct CheckRelease {
+    slot: Option<&'static std::sync::atomic::AtomicBool>,
+    finished: Option<Finished>,
+}
 
 #[cfg(any(not(desktop), test))]
-impl Drop for InFlightRelease {
+impl Drop for CheckRelease {
     fn drop(&mut self) {
-        self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+        if let Some(finished) = self.finished.take() {
+            finished();
+        }
+        if let Some(slot) = self.slot {
+            slot.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
     }
 }
 
 /// The bounded runner behind `verify_in_process`, with the two stages as a parameter so the tests can make them slow
 /// or panic, and the in-flight flag as one so parallel tests do not share it.
+// Each argument is a different thing a test must be able to choose (input, pins, cancel, limit, slot, finish step, stages).
+#[allow(clippy::too_many_arguments)]
 #[cfg(any(not(desktop), test))]
 fn run_bounded<F>(
     pdf: &[u8],
@@ -621,6 +663,7 @@ fn run_bounded<F>(
     cancelled: &dyn Fn() -> bool,
     limit: std::time::Duration,
     in_flight: &'static std::sync::atomic::AtomicBool,
+    finished: Option<Finished>,
     work: F,
 ) -> Result<Verdict, Failure>
 where
@@ -631,6 +674,11 @@ where
     use std::time::Instant;
     use zeroize::Zeroizing;
 
+    // From here on, however this call ends, `finished` runs once the check is over (see `CheckRelease`).
+    let mut release = CheckRelease {
+        slot: None,
+        finished,
+    };
     if pdf.len() > IN_PROCESS_MAX_PDF_BYTES
         || password.len() > crate::pdf_unlock::MAX_PASSWORD_BYTES
     {
@@ -643,7 +691,7 @@ where
     if in_flight.swap(true, Ordering::SeqCst) {
         return Err(Failure::HelperFailed);
     }
-    let release = InFlightRelease(in_flight);
+    release.slot = Some(in_flight);
     let bytes = Zeroizing::new(pdf.to_vec());
     let secret = Zeroizing::new(password.to_owned());
     let pins = links.to_vec();
@@ -664,7 +712,7 @@ where
                 )
             }))
             .unwrap_or(Err(Failure::HelperFailed));
-            // Free the slot before the answer is sent, so a caller that gets it can start the next check.
+            // Clear the marker and free the slot before the answer is sent, so a caller that gets it can start the next check.
             drop(release);
             let _ = send.send(outcome);
         });

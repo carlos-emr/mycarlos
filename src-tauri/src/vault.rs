@@ -10597,6 +10597,8 @@ enum Removable {
     AtomicWriteLeftover,
     /// The "a check of this delivery is under way" marker (#655): removed when the check ends, or
     /// when a later pickup finds one a dead process left. It holds no content of the delivery.
+    #[cfg_attr(desktop, allow(dead_code))]
+    // only a phone writes it; the tests build it everywhere
     DeliveryCheckMarker,
     /// An unfinished recording's tail, journal or superseded object, or a
     /// recording's object that recovery found nothing complete in (#359).
