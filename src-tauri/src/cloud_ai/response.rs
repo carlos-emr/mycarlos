@@ -23,11 +23,13 @@ pub(crate) struct ProviderResponse {
 }
 
 /// One sentence of an answer and the quote it rests on, still with placeholders in them.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct AnswerSentence {
     pub text: String,
     pub quote: String,
 }
+redact_debug!(AnswerSentence);
 
 /// A usable answer.
 #[derive(Debug)]

@@ -17,6 +17,8 @@ export interface DeviceInfo {
 export interface DeviceLists {
   cameras: DeviceInfo[];
   microphones: DeviceInfo[];
+  /** The sound outputs (`audiooutput`), for the microphone test's playback. */
+  speakers: DeviceInfo[];
 }
 
 /** What the patient chose last, by the browser's device id; null is "the system's default". */
@@ -26,7 +28,11 @@ export interface DeviceChoice {
 }
 
 export const NO_CHOICE: DeviceChoice = { camera: null, microphone: null };
-export const NO_DEVICES: DeviceLists = { cameras: [], microphones: [] };
+export const NO_DEVICES: DeviceLists = {
+  cameras: [],
+  microphones: [],
+  speakers: [],
+};
 
 const DEVICE_KEY = "mycarlos.videoDevices.v1";
 /** A device id is opaque and short; anything else read back is not one. */
@@ -64,6 +70,40 @@ export function rememberDeviceChoice(choice: DeviceChoice): void {
   }
 }
 
+// The speaker the microphone test plays back on: kept apart from the camera and microphone, which
+// are opened by the preview, because it opens nothing: it only names the output the next test uses.
+const SPEAKER_KEY = "mycarlos.testSpeaker.v1";
+
+/** The speaker chosen last (the browser's opaque output id), or null for the system's default. */
+export function readSpeakerChoice(): string | null {
+  try {
+    return cleanId(
+      JSON.parse(window.localStorage.getItem(SPEAKER_KEY) ?? "null"),
+    );
+  } catch {
+    return null;
+  }
+}
+
+export function rememberSpeakerChoice(id: string | null): void {
+  try {
+    window.localStorage.setItem(SPEAKER_KEY, JSON.stringify(id));
+  } catch {
+    // The system's default is used next time.
+  }
+}
+
+/** Whether this web view can send Web Audio to an output of the patient's choice:
+ * `AudioContext.setSinkId` (Chromium, so WebView2 and Android's WebView; not WebKit's, which is
+ * WebKitGTK, WKWebView on macOS and iOS). Where it cannot, the speaker list is not shown at all. */
+export function canChooseSpeaker(): boolean {
+  return (
+    typeof AudioContext !== "undefined" &&
+    typeof (AudioContext.prototype as { setSinkId?: unknown }).setSinkId ===
+      "function"
+  );
+}
+
 /** Browsers list the default device twice, once under an alias id; the alias is not a device. */
 const ALIASES = new Set(["default", "communications"]);
 
@@ -87,7 +127,11 @@ export async function listDevices(
           label: device.label,
           group: device.groupId ?? "",
         }));
-    return { cameras: pick("videoinput"), microphones: pick("audioinput") };
+    return {
+      cameras: pick("videoinput"),
+      microphones: pick("audioinput"),
+      speakers: pick("audiooutput"),
+    };
   } catch {
     return NO_DEVICES;
   }
@@ -104,11 +148,21 @@ export function cameraConstraints(
   return { ...rest, deviceId: { exact: camera } };
 }
 
-/** The sound constraints for a chosen microphone: its exact id, or any. */
+/** The rate the microphone is asked to capture at, in hertz (a wish, not a demand: a device that
+ * cannot do it gives what it can, and the microphone test says so when that is low). */
+export const CAPTURE_SAMPLE_RATE = 48_000;
+
+/** The sound constraints for a chosen microphone: its exact id (or any), and a 48 kHz capture. The
+ * same stream is the preview, the microphone test's clip and the real recording, so all three
+ * capture alike; the browser's own echo cancellation, noise suppression and gain control are left
+ * at their defaults for all three, so the test sounds as a recording will. */
 export function microphoneConstraints(
   microphone: string | null,
-): true | MediaTrackConstraints {
-  return microphone ? { deviceId: { exact: microphone } } : true;
+): MediaTrackConstraints {
+  return {
+    ...(microphone ? { deviceId: { exact: microphone } } : {}),
+    sampleRate: { ideal: CAPTURE_SAMPLE_RATE },
+  };
 }
 
 /** Whether an error from asking for an exact device means that device is not there. */

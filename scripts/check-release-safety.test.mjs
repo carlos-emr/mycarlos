@@ -788,6 +788,38 @@ const iosFiles = ({
     ["mycarlos", executable],
   ]);
 
+test("the push environment of a release build is production: development is refused, production is not", () => {
+  const withPush = (value, extra = "") =>
+    iosFiles({
+      profile: PROFILE(
+        `<key>get-task-allow</key><false/><key>aps-environment</key><string>${value}</string>${extra}`,
+      ),
+    });
+  // A store build's profile grants the production push service.
+  assert.deepEqual(
+    checkIosApp(withPush("production"), "store.app", EXPECTED_APP_ID),
+    [],
+  );
+  // A development grant in a release build is its own finding, whatever else the profile holds.
+  const findings = checkIosApp(
+    withPush("development"),
+    "store.app",
+    EXPECTED_APP_ID,
+  );
+  assert.deepEqual(findings, ["store.app: aps-environment is development"]);
+  assert.match(
+    checkIosApp(
+      withPush(
+        "development",
+        "<key>com.apple.developer.team-identifier</key><string>FAKE</string>",
+      ),
+      "store.app",
+      EXPECTED_APP_ID,
+    ).join(),
+    /aps-environment is development/,
+  );
+});
+
 test("a good iOS app passes, and each unsafe setting is its own finding", () => {
   assert.deepEqual(checkIosApp(iosFiles(), "good.app", EXPECTED_APP_ID), []);
   const one = (files) => checkIosApp(files, "x.app", EXPECTED_APP_ID).join("|");
@@ -1619,4 +1651,95 @@ test("the cloud AI feature is allowed on a debug-profile build command only (the
     ),
     "",
   );
+});
+
+test("grep -F is a fixed-string search, not a feature list; cargo's and tauri's -F still are", () => {
+  const found = (text) => checkBuildCommands(text, "c").join("|");
+  // What the Android notice test script does: nothing here builds anything.
+  assert.equal(found('grep -F "$package" "$RUNNER_TEMP/notice-list"'), "");
+  assert.equal(found('adb shell dumpsys activity | grep -F "$main"'), "");
+  assert.equal(found('if grep -Fq "$main"; then break; fi'), "");
+  assert.equal(found('FOO=1 grep -F "$x" file'), "");
+  assert.equal(found('/usr/bin/grep -F "$x" file'), "");
+  assert.equal(found('rg -F "$x" file'), "");
+  // A feature list is still refused for the tools that take one, even beside a grep.
+  assert.match(found('cargo build -F "$FEATURES"'), /through the shell/);
+  assert.match(found("cargo build -F cloud-ai"), /cloud-ai/);
+  assert.match(found("tauri build -F x,cloud-ai"), /cloud-ai/);
+  assert.match(
+    found('grep -F x file | cargo build -F "$F"'),
+    /through the shell/,
+  );
+  assert.match(found("cargo build -F cloud-ai grep"), /cloud-ai/);
+  assert.match(found("grep --features cloud-ai file"), /cloud-ai/);
+});
+
+test("a build in parentheses or in a quoted workflow value is read like any other", () => {
+  const found = (text) => checkBuildCommands(text, "c").join("|");
+  for (const text of [
+    "(cargo build -F cloud-ai)",
+    "(cargo build --features cloud-ai)",
+    "$(cargo build -F cloud-ai)",
+    "{ cargo build -F cloud-ai; }",
+    '    run: "cargo build -F cloud-ai"\n',
+    "    run: 'cargo build -F cloud-ai'\n",
+    '    run: "cargo build --features cloud-ai"\n',
+    '  - run: "cargo build --features \\"cloud-ai\\""\n',
+    '    run: "cargo build\n      -F cloud-ai"\n',
+  ])
+    assert.match(found(text), /cloud-ai/, text);
+  // A test or a lint is still not a build, in parentheses or quotes too.
+  for (const text of [
+    "(cargo test --features cloud-ai)",
+    '    run: "cargo test --features cloud-ai"\n',
+    "    run: 'cargo clippy -F cloud-ai'\n",
+    '    run: "cargo build --features serde"\n',
+  ])
+    assert.equal(found(text), "", text);
+});
+
+test("a search tool's name as an argument or an option value does not hide a feature list", () => {
+  const found = (text) => checkBuildCommands(text, "c").join("|");
+  // `grep`, `rg` and `ack` here are a binary, a package, an example, a directory, a path or a
+  // config file: not the command, so the `-F` after them is cargo's or tauri's and is read.
+  for (const text of [
+    "cargo run --bin grep -F cloud-ai",
+    "cargo build --bin grep -F cloud-ai",
+    "cargo build -p grep -F cloud-ai",
+    "cargo build --package rg -F cloud-ai",
+    "cargo build --example ack -F cloud-ai",
+    "cargo build --target-dir grep -F cloud-ai",
+    "cargo build --bin /usr/bin/grep -F cloud-ai",
+    "cargo build --manifest-path rg -F cloud-ai",
+    "cargo run --bin grep -Fcloud-ai",
+    "cargo build -F x grep -F cloud-ai",
+    "tauri build --config grep -F cloud-ai",
+    "grep -F x file\ncargo build -F cloud-ai",
+    "grep -F x file \\\n  | cargo build -F cloud-ai",
+    "run: |\n  grep -F x file\n  cargo build -F cloud-ai\n",
+    "cargo build \\\n  --bin grep \\\n  -F cloud-ai",
+    // A workflow's plain or folded `run:` value is one line to the shell, so the second line is an
+    // argument of the first command, not a `grep` of its own.
+    "run: >-\n  cargo build --bin\n  grep -F cloud-ai\n",
+    "- run: cargo build --bin\n    grep -F cloud-ai\n",
+  ])
+    assert.match(found(text), /cloud-ai/, text);
+  assert.match(
+    found("cargo build --bin grep -F $FEATURES"),
+    /through the shell/,
+  );
+  // Command position is what counts: after a separator, a keyword, a parenthesis or an assignment, and
+  // at the start of a line of a script.
+  for (const text of [
+    "x | grep -F cloud-ai file",
+    "x && grep -F cloud-ai file",
+    "x; grep -F cloud-ai file",
+    "(grep -F cloud-ai file)",
+    "! grep -F cloud-ai file",
+    "while grep -Fq cloud-ai file; do x; done",
+    "FOO=1 BAR=2 grep -F cloud-ai file",
+    "make\ngrep -F cloud-ai file\n",
+    "run: |\n  make\n  grep -F cloud-ai file\n",
+  ])
+    assert.equal(found(text), "", text);
 });

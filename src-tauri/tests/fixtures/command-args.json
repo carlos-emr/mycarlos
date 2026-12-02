@@ -293,6 +293,14 @@
       },
       "raw": false
     },
+    "iphone_route_picker_probe": {
+      "arguments": {},
+      "raw": false
+    },
+    "iphone_route_picker_show": {
+      "arguments": {},
+      "raw": false
+    },
     "kdf_benchmark": {
       "arguments": {},
       "raw": false
@@ -395,6 +403,15 @@
         "request": {
           "optional": false,
           "struct": "BackupWriteRequest"
+        }
+      },
+      "raw": false
+    },
+    "vault_backup_reminder_snooze": {
+      "arguments": {
+        "localDate": {
+          "optional": false,
+          "struct": null
         }
       },
       "raw": false
@@ -536,6 +553,15 @@
       },
       "raw": false
     },
+    "vault_hide_folder": {
+      "arguments": {
+        "request": {
+          "optional": false,
+          "struct": "FolderIdRequest"
+        }
+      },
+      "raw": false
+    },
     "vault_hide_profile": {
       "arguments": {
         "request": {
@@ -622,6 +648,19 @@
           "struct": "PickedImportRequest"
         }
       },
+      "raw": false
+    },
+    "vault_iphone_push_set": {
+      "arguments": {
+        "enabled": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "raw": false
+    },
+    "vault_iphone_push_status": {
+      "arguments": {},
       "raw": false
     },
     "vault_is_locked_pdf": {
@@ -926,6 +965,15 @@
         "request": {
           "optional": false,
           "struct": "RestoreRequest"
+        }
+      },
+      "raw": false
+    },
+    "vault_restore_folder": {
+      "arguments": {
+        "request": {
+          "optional": false,
+          "struct": "FolderIdRequest"
         }
       },
       "raw": false
@@ -1341,6 +1389,10 @@
           "optional": true,
           "struct": null
         },
+        "localDate": {
+          "optional": true,
+          "struct": null
+        },
         "pickId": {
           "optional": false,
           "struct": null
@@ -1476,6 +1528,17 @@
       },
       "open": false
     },
+    "FolderIdRequest": {
+      "ambiguous": false,
+      "denyUnknown": true,
+      "fields": {
+        "folderId": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "open": false
+    },
     "FolderRequest": {
       "ambiguous": false,
       "denyUnknown": true,
@@ -1501,6 +1564,10 @@
       "fields": {
         "confirmed": {
           "optional": false,
+          "struct": null
+        },
+        "hiddenFolderDocuments": {
+          "optional": true,
           "struct": null
         },
         "hiddenPeopleDocuments": {
@@ -2078,6 +2145,10 @@
       "ambiguous": false,
       "denyUnknown": true,
       "fields": {
+        "localDate": {
+          "optional": true,
+          "struct": null
+        },
         "passphrase": {
           "optional": true,
           "struct": null

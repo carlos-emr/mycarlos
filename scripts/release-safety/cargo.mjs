@@ -287,32 +287,152 @@ const NOT_A_BUILD = new Set([
   "vet",
 ]);
 
-/** Shell-ish words of a command: quotes honoured, backslash-newlines joined. */
-export function words(text) {
+// Search tools whose `-F` means "fixed strings", not a Cargo feature list: `grep -F "$package"` in a
+// test script is not a build that gives its features through the shell.
+const FIXED_STRING_TOOLS = new Set([
+  "grep",
+  "egrep",
+  "fgrep",
+  "rg",
+  "ag",
+  "ack",
+]);
+
+// Words that may stand in front of a program in a command, and a `VAR=value` assignment: a search tool
+// after only these is the command itself, not an argument or an option value of another command.
+const WORDS_BEFORE_A_PROGRAM = new Set([
+  "if",
+  "then",
+  "elif",
+  "else",
+  "do",
+  "while",
+  "until",
+  "!",
+  "{",
+  "(",
+  "time",
+]);
+
+/** Whether `tokens[at]` is in command position: only prefix words or assignments stand in front of it on its line. */
+function inCommandPosition(tokens, lineStarts, at) {
+  let start = at;
+  while (start > 0 && !lineStarts[start]) start--;
+  for (let j = start; j < at; j++) {
+    if (WORDS_BEFORE_A_PROGRAM.has(tokens[j])) continue;
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[j])) continue;
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Whether the `-F` at `tokens[at]` belongs to a search tool: the word before its options is `grep` or
+ * one of its kin **in command position** (`grep -F "$x"`, `if grep -Fq "$x"`, `(grep -F x)`, `FOO=1
+ * /usr/bin/grep -F x`). A search tool's name used as an argument or an option value of anything else
+ * (`cargo run --bin grep -F cloud-ai`, `-p grep`, `--config rg`, `cargo build -F x grep -F ...`) is not
+ * in command position, so the `-F` after it is still a feature list. Anything not recognised returns
+ * false, so an unfamiliar command keeps being checked.
+ */
+function dashFBelongsToASearchTool(tokens, lineStarts, at) {
+  let tool = at - 1;
+  while (tool >= 0 && tokens[tool].startsWith("-")) tool--;
+  if (tool < 0) return false;
+  const name = tokens[tool]
+    .replace(/^[({]+/, "")
+    .split("/")
+    .pop();
+  return (
+    FIXED_STRING_TOOLS.has(name) && inCommandPosition(tokens, lineStarts, tool)
+  );
+}
+
+/**
+ * Shell-ish words of a command: quotes honoured, backslash-newlines joined. Each word also says
+ * whether it is the first on its line (a real line break before it), which starts a new shell
+ * command.
+ */
+function wordsWithLines(text) {
   const out = [];
   let word = null;
   let quote = null;
+  let newline = true;
+  let startsLine = true;
   const joined = text.replace(/\\\r?\n/g, " ");
+  const finish = () => {
+    if (word !== null) out.push({ word, startsLine });
+    word = null;
+  };
   for (let i = 0; i < joined.length; i++) {
     const c = joined[i];
     if (quote) {
       if (c === quote) quote = null;
       else word += c;
     } else if (c === '"' || c === "'") {
+      if (word === null) startsLine = newline;
+      newline = false;
       quote = c;
       word ??= "";
     } else if (/\s/.test(c)) {
-      if (word !== null) out.push(word);
-      word = null;
-    } else word = (word ?? "") + c;
+      finish();
+      if (c === "\n") newline = true;
+    } else {
+      if (word === null) startsLine = newline;
+      newline = false;
+      word = (word ?? "") + c;
+    }
   }
-  if (word !== null) out.push(word);
+  finish();
   return out;
+}
+
+/** Shell-ish words of a command: quotes honoured, backslash-newlines joined. */
+export function words(text) {
+  return wordsWithLines(text).map((entry) => entry.word);
+}
+
+/**
+ * A workflow's `run:` value that is a plain or folded (`>`) YAML scalar is one line to the shell: YAML
+ * joins its lines with spaces, so `run: >-` / `cargo build --bin` / `grep -F x` is one command, not a
+ * `cargo build` and a `grep`. Join them here, so no later step takes the second line for a command of
+ * its own. A literal block (`|`) keeps its line breaks, which really are shell line breaks.
+ */
+function foldYamlScalars(text) {
+  const lines = text.split("\n");
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const key = /^(\s*)(-\s+)?run:\s*(.*)$/.exec(lines[i]);
+    if (!key || key[3].startsWith("|")) {
+      out.push(lines[i]);
+      continue;
+    }
+    const keyIndent = key[1].length + (key[2] ? key[2].length : 0);
+    let joined = lines[i];
+    while (
+      i + 1 < lines.length &&
+      lines[i + 1].trim() !== "" &&
+      /^\s*/.exec(lines[i + 1])[0].length > keyIndent
+    ) {
+      joined += ` ${lines[++i].trim()}`;
+    }
+    // A quoted value (`run: "cargo build -F x"`) is the command inside the quotes; left quoted it would
+    // be read as one word and its flags never seen.
+    const quoted = /^(\s*(?:-\s+)?run:\s*)(["'])(.*)\2\s*$/s.exec(joined);
+    if (quoted) {
+      const value =
+        quoted[2] === '"'
+          ? quoted[3].replace(/\\(["\\/])/g, "$1").replace(/\\n/g, "\n")
+          : quoted[3].replace(/''/g, "'");
+      joined = quoted[1] + value;
+    }
+    out.push(joined);
+  }
+  return out.join("\n");
 }
 
 /** Splits a script or workflow into commands: at `&&`, `;`, `|`, a YAML step (`- `) and `run:`. */
 function commandsOf(text) {
-  return text
+  return foldYamlScalars(text)
     .replace(/\\\r?\n/g, " ")
     .split(/&&|\|\||;|\||\n\s*-\s|\brun:\s*[>|]?[-+]?/)
     .map((segment) => segment.trim())
@@ -328,8 +448,13 @@ function commandsOf(text) {
 export function checkCommandText(text, label) {
   const problems = [];
   for (const command of commandsOf(text)) {
-    const tokens = words(command);
-    const at = tokens.indexOf("cargo");
+    const entries = wordsWithLines(command);
+    const tokens = entries.map((entry) => entry.word);
+    const lineStarts = entries.map((entry) => entry.startsLine);
+    // `(cargo test ...)`: a command in parentheses or braces is still cargo.
+    const at = tokens.findIndex(
+      (word) => word.replace(/^[({]+/, "") === "cargo",
+    );
     const cargoSub =
       at >= 0
         ? tokens
@@ -346,17 +471,33 @@ export function checkCommandText(text, label) {
     for (let i = 0; i < tokens.length; i++) {
       const token = tokens[i];
       let list = null;
+      // `-F` is a feature list for cargo and tauri, and "fixed strings" for grep and its kin.
+      const shortFlagIsFeatures = !dashFBelongsToASearchTool(
+        tokens,
+        lineStarts,
+        i,
+      );
       if (token === "--all-features")
         problems.push(
           `${label} builds with --all-features (every feature, the stub included)`,
         );
-      else if (token === "--features" || token === "-F")
+      else if (
+        token === "--features" ||
+        (token === "-F" && shortFlagIsFeatures)
+      )
         list = tokens[i + 1] ?? "";
       else if (token.startsWith("--features="))
         list = token.slice("--features=".length);
-      else if (/^-F.+/.test(token) && !token.startsWith("--"))
+      else if (
+        shortFlagIsFeatures &&
+        /^-F.+/.test(token) &&
+        !token.startsWith("--")
+      )
         list = token.slice(2);
       if (list !== null) {
+        // A command in parentheses or braces ends with the closer on its last word:
+        // `(cargo build -F cloud-ai)` gives the list `cloud-ai)`.
+        list = list.replace(/[)}\]]+$/, "");
         if (/[$`]/.test(list)) {
           problems.push(
             `${label} gives its features through the shell (${list}), which cannot be checked`,

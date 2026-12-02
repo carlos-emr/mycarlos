@@ -65,6 +65,9 @@ export const eventLabels: Record<AuditHistoryEntry["event"], MessageKey> = {
   cloudAiOff: "interface.history.event.cloudAiOff",
   aiCloudSent: "interface.history.event.aiCloudSent",
   aiCloudAnswered: "interface.history.event.aiCloudAnswered",
+  // #574: a folder hidden and restored.
+  folderHidden: "interface.history.event.folderHidden",
+  folderRestored: "interface.history.event.folderRestored",
 };
 
 /** The title of an entry's event; never the formatting-failure text, even for an

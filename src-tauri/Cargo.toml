@@ -14,6 +14,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 # Portal linking, document pickup, arrival notices and automatic checks are always
 # built. Notices and automatic checks stay off until the patient turns them on.
 default = []
+# Evaluation-only native Android FCM transport.
+android-push = []
 # Test builds only: the model helper's stub mode, which answers canned FAKE text after a delay
 # (src/model_helper.rs), so CI tests the launcher, sandbox, cancel and lock without a model. No
 # installer enables it; CI fails a build of the app that accepts the stub argument.
@@ -93,6 +95,10 @@ tauri-plugin-android-pdf = { path = "android-pdf" }
 tauri-plugin-android-trust = { path = "android-trust" }
 # The same jni the platform verifier is built with (see android-trust/Cargo.toml).
 jni = "=0.22.4"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+tauri-plugin-ios-push = { path = "ios-push" }
+tauri-plugin-ios-audio-route = { path = "ios-audio-route" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "=2.0.2", features = ["v2_8"] }

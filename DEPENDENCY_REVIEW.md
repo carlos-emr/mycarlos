@@ -38,7 +38,7 @@ two-process lifecycle acceptance, or the remaining installer/Explorer checks.
 On 27 October 2026, the actual pinned `cargo-audit` 0.22.2 scans of the temporary
 registry-restored main lock and the separate glib regression lock both exited zero.
 The main scan reported these twelve nonfatal warnings under the scanner's default
-policy. None was ignored or suppressed; an exit of zero is not advisory clearance.
+policy. None was ignored or suppressed at that date; an exit of zero is not advisory clearance.
 
 | Package | Locked version | Warning / advisory |
 |---|---|---|
@@ -439,8 +439,11 @@ does not contain the package, so its `cargo audit` step is unchanged.
 
 This is a risk acceptance on cryptographic code, based on build configuration and source of the
 advisory, not on a test that exercises the backend. Remove the ignore, and this entry, when the
-dalek 5.x line is adopted, meaning releases of ed25519-dalek and x25519-dalek that depend on
-curve25519-dalek 5.1 or later (I did not check which versions of those two crates do).
+dalek 3 line is adopted: `ed25519-dalek` 3.0.0, `x25519-dalek` 3.0.0 and `hpke` 0.14.x (0.14.0 or
+0.14.1; `hpke` has its own exact pin and reaches `x25519-dalek`), which resolve
+`curve25519-dalek` 5.1.0. Those releases have API changes (removed `std` and `alloc` features,
+renamed RNG-taking `hpke` functions), so the upgrade is its own reviewed dependency PR. A draft
+upgrade is open (#597); it is not reviewed or merged.
 
 ### Previous removal validation (historical)
 
@@ -566,6 +569,13 @@ compiles them, and `ring` 0.17.14 with them. The Windows notice APIs
 (`Data_Xml_Dom`, `UI_Notifications`, `Win32_System_WinRT`) moved into the
 `windows` dependency's own feature list. Android still does not call the
 platform verifier (see SECURITY_OPERATIONS.md).
+
+The optional Android push build pins Gradle dependency
+`com.google.firebase:firebase-messaging:26.0.1`. Its manifest disables Firebase
+Messaging auto-init and Analytics collection. The normal APK excludes the SDK.
+The synthetic push test APK also removes the Firebase initialization provider.
+In a live deployment Google would receive an installation's registration token,
+delivery timing, the fixed generic notice, and an opaque reconciliation token.
 
 ## Added for screen-reader tests (28 October 2026)
 

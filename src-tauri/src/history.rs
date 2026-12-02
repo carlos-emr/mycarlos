@@ -126,18 +126,29 @@ pub enum HistoryEvent {
     /// How that send ended: `detail` is "ok" with the provider's request id and token counts, or
     /// the plain name of the failure. Never the answer.
     AiCloudAnswered,
+    /// A whole folder was hidden (#574): one entry, whatever it holds. It carries the folder's id,
+    /// its person and the name the history keeps for folders (inside the encrypted vault; the
+    /// Security screen leaves the entry out while the folder is hidden and says only how many it
+    /// left out). An older build cannot read this event, so the vault format that adds it refuses
+    /// the vault as newer.
+    FolderHidden,
+    /// A hidden folder was restored (#574).
+    FolderRestored,
 }
 
 /// A folder as it was named at the time of the event.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct FolderAtTheTime {
     pub id: Uuid,
     pub name: String,
 }
+redact_debug!(FolderAtTheTime);
 
 /// One event. The field order is the canonical order: do not reorder.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HistoryEntry {
     pub seq: u64,
@@ -203,6 +214,7 @@ pub struct HistoryEntry {
     /// The hash of the entry before this one.
     pub prev: String,
 }
+redact_debug!(HistoryEntry);
 
 impl HistoryEntry {
     /// An event to append, before it has its place in the chain.

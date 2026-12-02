@@ -94,7 +94,8 @@ impl StoredAiResult {
 }
 
 /// What the renderer asks the vault to keep.
-#[derive(Clone, Debug, Deserialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AiResultInput {
     pub tool: AiTool,
@@ -104,9 +105,11 @@ pub struct AiResultInput {
     pub model_name: String,
     pub model_sha256: String,
 }
+redact_debug!(AiResultInput);
 
 /// An answer as the renderer lists it: everything but the bytes.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiResultInfo {
     pub id: Uuid,
@@ -122,6 +125,7 @@ pub struct AiResultInfo {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub imported: bool,
 }
+redact_debug!(AiResultInfo);
 
 impl From<&StoredAiResult> for AiResultInfo {
     fn from(stored: &StoredAiResult) -> Self {
@@ -366,9 +370,7 @@ impl VaultStore {
             .manifest
             .records
             .iter()
-            .find(|record| {
-                record.id == record_id && !unlocked.manifest.person_is_hidden(record.profile_id)
-            })
+            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
             .ok_or(VaultError::NotFound)?;
         if record.hidden.is_some() {
             return Err(VaultError::Invalid);
@@ -483,9 +485,7 @@ impl VaultStore {
             .manifest
             .records
             .iter()
-            .find(|record| {
-                record.id == record_id && !unlocked.manifest.person_is_hidden(record.profile_id)
-            })
+            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
             .ok_or(VaultError::NotFound)?;
         let mut results: Vec<AiResultInfo> = record
             .ai_results
@@ -506,9 +506,7 @@ impl VaultStore {
             .manifest
             .records
             .iter()
-            .find(|record| {
-                record.id == record_id && !unlocked.manifest.person_is_hidden(record.profile_id)
-            })
+            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
             .ok_or(VaultError::NotFound)?;
         let stored = record
             .ai_results

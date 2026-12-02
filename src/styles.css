@@ -56,6 +56,8 @@
   --thumb-shadow: rgb(0 0 0 / 15%);
   --backdrop: rgb(8 28 25 / 48%);
   --camera-view: #000;
+  --picture-chip-bg: rgb(0 0 0 / 65%);
+  --picture-chip-text: #fff;
   --dialog-shadow: rgb(8 28 25 / 28%);
   --metadata-line: #edf0ef;
   --disabled-ink: #4a5f5c;
@@ -119,6 +121,8 @@
   --thumb-shadow: rgb(0 0 0 / 30%);
   --backdrop: rgb(0 0 0 / 62%);
   --camera-view: #000;
+  --picture-chip-bg: rgb(0 0 0 / 65%);
+  --picture-chip-text: #fff;
   --dialog-shadow: rgb(0 0 0 / 48%);
   --metadata-line: #3b5148;
   --disabled-ink: #b8cbc5;
@@ -1228,11 +1232,25 @@ p {
   color: var(--ink);
   font: inherit;
 }
-.native-reader-ai-result ol {
+.native-reader-ai-result ol,
+.native-reader-ai-result .ai-general ul {
   display: grid;
   gap: 6px;
   margin: 6px 0;
   padding-left: 1.4em;
+}
+/* Points not tied to one line of the document (#581): after the sourced points, under their own
+   heading, in a softer style: smaller, muted, with a rule on the side. Still readable text. */
+.native-reader-ai-result .ai-general {
+  margin: 10px 0 6px;
+  padding-left: 10px;
+  border-left: 3px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
+.native-reader-ai-result .ai-general-heading {
+  margin: 0;
+  font-weight: 600;
 }
 .native-reader-ai .ai-label {
   color: var(--ink);
@@ -1675,6 +1693,9 @@ p {
   font-weight: 700;
   line-height: 1.45;
   white-space: normal;
+  /* Wrap between the words of a status, never inside one: Chinese has no spaces, and the long
+     "Signature key revoked by the clinic" (#88) is written as two words in zh-CN and zh-TW. */
+  word-break: keep-all;
   overflow-wrap: break-word;
 }
 .record-source.verified .record-status {
@@ -2760,6 +2781,7 @@ p {
     .native-location-chip,
     .search input,
     .native-sort-choice,
+    .native-clinic-filter,
     .bulkbar,
     .native-rename-button,
     .native-section-tabs button,
@@ -3266,6 +3288,20 @@ p {
   color: var(--ink-soft);
   font-weight: 700;
 }
+/* #88: the Clinic filter sits beside "Sort by", its label in view before the choice. */
+.native-clinic-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.native-clinic-filter select {
+  min-height: 44px;
+  max-width: 100%;
+  font: inherit;
+}
 .native-sort-segment {
   flex-wrap: wrap;
   gap: 1px;
@@ -3385,6 +3421,13 @@ p {
 .native-rename-button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+/* A folder's row has Rename and Hide side by side, wrapping to two lines in a narrow row. */
+.native-folder-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
 }
 /* #135: the Source column's least is the widest one-word status pill in a wide font, so no status
    word is ever split: "Zweryfikowano" in DejaVu Sans Bold at 0.875rem is 134px with the pill's
@@ -3676,23 +3719,33 @@ p {
   cursor: not-allowed;
 }
 /* Recording a video, and playing one (#359). */
-.record-video-dialog .record-device-note {
+.record-video-dialog .record-device-note,
+.camera-dialog .record-device-note {
   margin: 0;
 }
-.record-video-dialog .record-device-note:empty {
+.record-video-dialog .record-device-note:empty,
+.camera-dialog .record-device-note:empty {
   min-height: 0;
 }
-.record-video-dialog .record-devices {
+.record-video-dialog .record-devices,
+.camera-dialog .record-devices {
   display: grid;
   gap: 8px;
 }
-.record-video-dialog .record-device {
+.record-video-dialog .record-device,
+.camera-dialog .record-device {
   display: grid;
+  /* A grid item is as wide as its longest option unless it may shrink: a long camera name must
+     not push the list out of a narrow dialog. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   margin: 0;
 }
-.record-video-dialog .record-device select {
+.record-video-dialog .record-device select,
+.camera-dialog .record-device select {
   min-height: 44px;
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
 }
 .record-video-dialog .record-mic-test {
@@ -3705,6 +3758,29 @@ p {
   flex: 1 1 8rem;
   min-width: 8rem;
   height: 1.25rem;
+}
+/* What the test is doing, a failure and the headphones note each take a row of their own, so that
+   a long line in any language wraps inside the dialog (320 px) instead of pushing past it. */
+.record-video-dialog .record-mic-test-state,
+.record-video-dialog .record-mic-test-note,
+.record-video-dialog .record-mic-test .camera-failure {
+  flex: 1 1 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* Empty, the live region stays in the accessibility tree (so that a screen reader announces its
+   text when it arrives) and takes no room. */
+.record-video-dialog .record-mic-test-state:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.record-video-dialog .record-mic-test-note {
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 .record-video-dialog .record-quality {
   margin: 0;
@@ -3719,6 +3795,116 @@ p {
   display: block;
   color: var(--ink-soft);
   font-size: 0.875rem;
+}
+/* The Record video dialog (the RestRecord design): a title bar with Close, the picture and its
+   controls in one column and the settings in a column of their own. The settings sit beside the
+   picture on a wide window and below it on a narrow one (a phone, 200% zoom); in the markup they
+   come after the picture and its controls, so the reading and Tab order is the same either way.
+   The picture and Start are centred in their own column. */
+.record-video-dialog {
+  width: min(980px, 100%);
+}
+.record-video-dialog .record-head {
+  align-items: center;
+}
+.record-video-dialog .record-head h2 {
+  flex: 1;
+  min-width: 0;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.record-video-dialog .record-close {
+  flex: none;
+  min-height: 44px;
+}
+.record-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.record-main {
+  align-content: start;
+}
+.record-preview {
+  position: relative;
+}
+/* The elapsed time on the camera picture: white on a dark chip in every theme (it sits on the
+   picture, not on the page); the two colours are theme variables like every other. */
+.record-preview .record-clock {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  margin: 0;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--picture-chip-bg);
+  color: var(--picture-chip-text);
+  font-size: 0.875rem;
+}
+.record-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.record-controls .button {
+  min-height: 44px;
+}
+/* The one red Start pill of the design: --red is dark on a light page and light on a dark one,
+   and --on-accent the opposite, so the label is at least 4.5:1 in both. */
+.record-controls .record-start {
+  min-height: 52px;
+  padding: 0 26px;
+  border-color: var(--red);
+  border-radius: 26px;
+  background: var(--red);
+  color: var(--on-accent);
+  font-size: 1.0625rem;
+}
+.record-start-dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.record-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--line);
+}
+.record-video-dialog .record-settings .record-devices {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.record-video-dialog .record-settings .record-device select {
+  width: 100%;
+}
+.record-video-dialog .record-mic-hint {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+.record-settings-note {
+  margin: auto 0 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+@media (min-width: 52em) {
+  .record-layout.has-settings {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+  .record-layout.has-settings .record-settings {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
 }
 .record-state {
   display: grid;
@@ -3760,17 +3946,136 @@ p {
 .video-viewer {
   width: min(960px, 100%);
 }
+/* The dialog takes the focus when a press lands on text or padding (tabindex -1: never a tab stop).
+   A mouse press gives it no ring; a focus made from the keyboard (script focus after a key) keeps
+   the browser's ring, so the person can see where the keys go. */
+.video-viewer:focus:not(:focus-visible) {
+  outline: none;
+}
 .video-frame {
   padding: 12px 20px;
 }
-.video-controls {
+/* The player bar and the slim row under it. Both are icon-only buttons of 44 px (the touch target
+   the rest of the app uses) with the same small gap, so that each stays ONE row down to a 320 px
+   phone: the bar is play or pause, the time so far, the scrubber (it takes whatever is left), the
+   length, mute and, where the web view can, full screen; the slim row is skip, jump and volume. The
+   labels are the buttons' names and tooltips, not drawn. */
+.video-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0 0;
+}
+.video-icon {
+  flex: none;
+  box-sizing: border-box;
+  /* The icon with its key under it, in brackets: 44 px wide at least (the longest, "(Home)", is a
+     little wider), and tall enough for both. */
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 44px;
+  min-height: 56px;
+  padding: 4px;
+}
+.video-key {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+/* A phone (touch only, no hover) has no keyboard, so the keys are not drawn and the buttons are the
+   plain 44 px target again. */
+@media (pointer: coarse) and (hover: none) {
+  .video-key {
+    display: none;
+  }
+  .video-icon {
+    min-height: 44px;
+  }
+}
+.video-time {
+  flex: none;
+  min-width: 3.2ch;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.video-scrub {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  /* The app's own colour, not the browser's blue. */
+  accent-color: var(--teal);
+}
+.video-slim {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 0 20px 12px;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 12px 4px;
 }
-.video-controls .button {
-  min-height: 44px;
+/* A phone's narrow dialog: the bar's own margins are the dialog's, and the times take less room. */
+@media (max-width: 26.25em) {
+  .video-time {
+    min-width: 2.6ch;
+  }
+  .video-frame {
+    padding: 12px 8px;
+  }
+  .video-key-hint {
+    padding: 0 8px 12px;
+  }
+}
+/* A very narrow window (320 px): the dialog is 280 px wide, so the length goes (the scrubber keeps
+   room to drag; its spoken value still says "now of total"). */
+@media (max-width: 22.5em) {
+  .video-time-total {
+    display: none;
+  }
+}
+/* A touch phone that narrow has no key hints (above), so its six slim buttons may narrow from 44 to
+   40 px wide (they stay 44 px tall) to stay one row. A window that narrow with a mouse shows the
+   hints, which the row cannot hold in one line, so there the slim row simply wraps to two. */
+@media (max-width: 22.5em) and (pointer: coarse) and (hover: none) {
+  .video-slim {
+    gap: 0;
+    padding: 0 0 4px;
+  }
+  .video-slim .video-icon {
+    flex: 0 1 44px;
+    min-width: 40px;
+    width: auto;
+    padding: 0;
+  }
+}
+/* Full screen: the frame (picture and bar) fills the screen. */
+.video-frame:fullscreen {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 12px;
+  background: var(--camera-view);
+}
+.video-frame:fullscreen .video-player {
+  max-height: calc(100vh - 80px);
+}
+.video-key-hint {
+  margin: 0;
+  padding: 0 20px 12px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+/* The line names keys: a screen that is only touch has no keyboard to press them on. */
+@media (pointer: coarse) and (hover: none) {
+  .video-key-hint {
+    display: none;
+  }
 }
 .video-player {
   display: block;
@@ -3778,6 +4083,49 @@ p {
   max-height: 70vh;
   border-radius: var(--radius-sm);
   background: var(--camera-view);
+}
+/* A computer's window: a wider pop-up, and the picture sized by its own shape so that the picture,
+   both control rows, the hint and Close all fit in the window with no scrolling. The picture is as
+   tall as the window leaves room for (the window less --video-chrome); the frame is as wide as that
+   height gives the picture's shape, up to the dialog's width, and never narrower than the player bar
+   needs (a tall, phone-shaped video would otherwise leave a frame too narrow for its buttons): in a
+   frame wider than the picture the picture is centred with bars at its sides (object-fit: contain).
+   A phone's width (under 48em) is left as it is.
+   --video-chrome is the height of everything in the dialog but the picture (the heading, the two
+   control rows with their key hints, the hint line, Close and the padding around them, and the 20 px
+   the backdrop leaves above and below): it assumes the title is one line, as it is at this width,
+   and the hint line is one line. Change a row's height and change it here too. The least picture
+   height keeps a very short window from asking for a negative one (the dialog then scrolls). */
+@media (min-width: 48em) {
+  .video-viewer {
+    width: min(1200px, 94vw);
+  }
+  .video-frame {
+    --video-chrome: 21.75rem;
+    --video-picture-height: max(8rem, calc(100vh - var(--video-chrome)));
+    box-sizing: border-box;
+    width: max(
+      24rem,
+      min(
+        100%,
+        calc(var(--video-picture-height) * var(--video-ratio, 1.7778) + 40px)
+      )
+    );
+    margin: 0 auto;
+  }
+  .video-frame .video-player {
+    height: var(--video-picture-height);
+    max-height: none;
+    object-fit: contain;
+  }
+  /* Full screen: the frame fills the screen again, the picture keeps its shape inside it. */
+  .video-frame:fullscreen {
+    width: auto;
+    margin: 0;
+  }
+  .video-frame:fullscreen .video-player {
+    height: calc(100vh - 80px);
+  }
 }
 .video-unavailable {
   display: grid;
@@ -4882,6 +5230,22 @@ button:disabled,
   flex: 1 1 16rem;
   margin: 0;
 }
+/* The library's reminder to make a myCarlos encrypted backup. Same quiet note. */
+.native-backup-reminder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-block: 8px 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.native-backup-reminder p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
 /* A birth date as year, month and day: the year first, typed, and the month
    from a list, in one row that wraps on a narrow screen (a phone's calendar
    makes a date decades back slow to reach). */
@@ -5047,6 +5411,66 @@ button:disabled,
 .native-language-dialog .language-compact {
   margin: 0;
   padding: 14px 20px 6px;
+}
+
+/* Open-source notices: a searchable list of libraries, each opening to its licence texts. */
+.open-source-notices .notice-address {
+  overflow-wrap: anywhere;
+}
+.open-source-notices .notice-search {
+  display: grid;
+  gap: 6px;
+  max-width: 460px;
+  margin: 8px 0;
+}
+.open-source-notices .notice-search input {
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  color: inherit;
+  background: var(--surface, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.notice-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.notice-entry {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+.notice-entry summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 14px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.notice-version,
+.notice-licence,
+.notice-kind {
+  color: var(--ink-soft);
+}
+.notice-file {
+  margin: 12px 0 4px;
+  font-size: 0.95rem;
+}
+.notice-text {
+  max-height: 320px;
+  margin: 0;
+  padding: 10px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
 }
 
 /* Preferences: the tick-box choices read at body size, like the sentences beside them, and a long
