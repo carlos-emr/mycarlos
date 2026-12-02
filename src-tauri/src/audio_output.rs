@@ -28,6 +28,8 @@ pub const MAX_SAMPLE_RATE: u32 = 192_000;
 /// The most outputs listed.
 const MAX_OUTPUTS: usize = 32;
 /// The most channels of a device the clip is spread over (the clip has one or two).
+// Only the macOS backend converts for a device, so other targets would warn that this is never used.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub const MAX_DEVICE_CHANNELS: u16 = 8;
 /// The longest name or id kept, in characters.
 const MAX_TEXT: usize = 200;
@@ -72,6 +74,8 @@ pub enum PlayError {
     /// The output is not there (any more).
     NoSuchOutput,
     /// The device refused or failed.
+    // Only the macOS backend plays on a device, so no other target ever builds this.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Device,
 }
 
@@ -125,12 +129,15 @@ impl Default for Player {
 }
 
 /// What a playing clip watches: true once another clip started or a stop was asked for.
+// Only a backend that plays on a device (macOS) polls it, so other targets never read its fields.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub struct StopSignal<'a> {
     player: &'a Player,
     mine: u64,
 }
 
 impl StopSignal<'_> {
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn requested(&self) -> bool {
         self.player.generation.load(Ordering::SeqCst) != self.mine
     }
@@ -213,6 +220,8 @@ pub fn decode_clip(request: &PlayClipRequest) -> Result<Clip, ClipError> {
 /// other channels are silent; stereo to one channel is the average). A device with more than
 /// [`MAX_DEVICE_CHANNELS`] channels (or none) is refused with an empty result: 10 s at 192 kHz in
 /// 32 channels would be some 250 MB of samples for a voice check that needs two.
+// Only the macOS backend converts for a device (the tests call it everywhere).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn convert_for_device(clip: &Clip, rate: u32, channels: u16) -> Vec<f32> {
     let in_channels = usize::from(clip.channels);
     if channels == 0 || channels > MAX_DEVICE_CHANNELS {
