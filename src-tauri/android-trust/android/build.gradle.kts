@@ -45,4 +45,8 @@ android {
 
 dependencies {
     implementation(project(":tauri-android"))
+    // The periodic "is a new document waiting?" check (#643): WorkManager only, no Google Play services
+    // (the same build serves Google Play and a direct APK). 2.9.1 is the last release that builds against
+    // compileSdk 34.
+    implementation("androidx.work:work-runtime:2.9.1")
 }

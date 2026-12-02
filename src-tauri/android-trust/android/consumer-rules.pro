@@ -4,6 +4,9 @@
 # The periodic worker's two native calls (`NoticeCheck.prepare` / `finish`): found by name from the
 # app library's JNI symbols.
 -keep class ca.carlos.mycarlos.trust.NoticeCheck { *; }
+# WorkManager creates the periodic check's worker by its class name (kept in its own database), so
+# R8 must not rename or remove it.
+-keep class ca.carlos.mycarlos.trust.NoticeWorker { *; }
 # The plugin's command argument class is filled in by reflection (Tauri's `parseArgs`).
 -keep class ca.carlos.mycarlos.trust.NoticeWrapKeyArgs { *; }
 -keep, includedescriptorclasses class org.rustls.platformverifier.** { *; }
