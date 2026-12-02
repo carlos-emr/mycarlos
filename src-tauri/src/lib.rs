@@ -105,6 +105,7 @@ mod ios_push_native;
 #[allow(dead_code)]
 mod mp4_stream;
 mod notice_key;
+mod notice_store_android;
 #[cfg(windows)]
 mod notice_store_windows;
 mod page_boxes;
