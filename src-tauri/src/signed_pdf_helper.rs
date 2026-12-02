@@ -532,7 +532,14 @@ pub(crate) fn verify(
     }
     #[cfg(not(desktop))]
     {
-        verify_in_process(pdf, password, links, cancelled, IN_PROCESS_TIME_LIMIT)
+        verify_in_process(
+            pdf,
+            password,
+            links,
+            cancelled,
+            IN_PROCESS_TIME_LIMIT,
+            &IN_FLIGHT,
+        )
     }
 }
 
@@ -553,8 +560,10 @@ pub(crate) const IN_PROCESS_MAX_PDF_BYTES: usize = crate::portal_delivery::MAX_S
 /// confinement, so the check is bounded instead: a size cap, a time limit on its own thread (a result that comes
 /// after the limit is dropped and the stage stops at its next boundary), no password (an encrypted PDF is refused
 /// as on a computer without one), and a panic is a failed check, not a verdict. In a release build `panic = "abort"`
-/// ends the app on a panic inside the PDF reader instead: the vault stays locked and nothing is lost, but this is
-/// the risk the isolated-process option avoids.
+/// ends the app on a panic inside the PDF reader instead: the vault stays locked and nothing is lost, and the caller
+/// (`check_and_file_delivery`) leaves a marker for the delivery whose check was under way, so the next pickup refuses
+/// that delivery for good instead of crashing the app again (#655). The in-flight flag is a parameter so the tests,
+/// which run in parallel, do not share the production one.
 #[cfg(any(not(desktop), test))]
 pub(crate) fn verify_in_process(
     pdf: &[u8],
@@ -562,6 +571,7 @@ pub(crate) fn verify_in_process(
     links: &[PinnedLink],
     cancelled: &dyn Fn() -> bool,
     limit: std::time::Duration,
+    in_flight: &'static std::sync::atomic::AtomicBool,
 ) -> Result<Verdict, Failure> {
     run_bounded(
         pdf,
@@ -569,7 +579,7 @@ pub(crate) fn verify_in_process(
         links,
         cancelled,
         limit,
-        &IN_FLIGHT,
+        in_flight,
         |pdf, stage, password| match stage {
             0 => preflight(pdf)
                 .map(|layout| Report {
@@ -586,7 +596,7 @@ pub(crate) fn verify_in_process(
 /// Whether a check's thread is still running. A check that ran out of time cannot be stopped inside the PDF reader
 /// (only at a stage boundary), and running out of time decides nothing, so the next pickup would start another
 /// thread on top of it: at most one runs, and a call that finds it busy decides nothing too (#655).
-#[cfg(any(not(desktop), test))]
+#[cfg(not(desktop))]
 static IN_FLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Clears the in-flight flag when the check's thread ends, however it ends (and when the thread could not be

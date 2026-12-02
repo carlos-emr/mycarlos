@@ -41,7 +41,17 @@ fn document(name: &str) -> (Vec<u8>, String, String) {
 }
 
 fn run(pdf: &[u8], password: &str, links: &[PinnedLink]) -> Result<Verdict, Failure> {
-    verify_in_process(pdf, password, links, &|| false, Duration::from_secs(30))
+    // Every call gets a flag of its own: these tests run in parallel and must not see each other's check.
+    let own: &'static std::sync::atomic::AtomicBool =
+        Box::leak(Box::new(std::sync::atomic::AtomicBool::new(false)));
+    verify_in_process(
+        pdf,
+        password,
+        links,
+        &|| false,
+        Duration::from_secs(30),
+        own,
+    )
 }
 
 #[test]
