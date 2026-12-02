@@ -70,7 +70,7 @@ Firebase Cloud Messaging on Android (and Apple's push service on iPhone) are a *
 
 `NoticeWrapKey.kt` (the Keystore home), three commands on `PortalTrustPlugin` (`noticeWrapKeyGet|Put|Delete`; native-only: no capability or permission is granted for them, the page cannot call
 them), `notice_store_android.rs` (the Rust `WrapKeyStore` over a small `KeystoreBridge`, tested on any computer), `tauri_plugin_android_trust::keystore_call`. `notice_key.rs`'s `os_store()` returns it on Android.
-Nothing polls yet: the periodic job, `check_now()` and the setting are the next pieces. Until they exist, nothing on the phone calls these commands.
+This piece is the Keystore side only. The rest of the feature is in the same PR (#657): `check_now()` (`waiting_check.rs`), the cold-process entry (`worker_check.rs`, `NoticeCheck.kt`), the hourly WorkManager job (`NoticeScheduler.kt`, `NoticeWorker.kt`, `NoticeRun.kt`, `NoticeHttp.kt`, `NoticeNotifier.kt`) and the Preferences setting (`AndroidNoticesSetting.tsx`, `android_notices.rs`). The periodic job is what calls these three commands' Kotlin side (`NoticeWrapKey.get` directly, not through the plugin bridge); it polls once the person turns the setting on, and not before (the setting is off by default). The push seam is still commented only: see `waiting_check.rs`.
 
 ## Follow-up for piece 6 (the emulator test)
 
