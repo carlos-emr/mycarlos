@@ -7681,6 +7681,8 @@ describe("durable vault UI", () => {
     snapshot: "allowed",
     history: "allowed",
     linkPortal: "write",
+    stopCheckingPortalLink: "write",
+    removeIncompletePortalLinks: "write",
     connectPortal: "write",
     // Removes a link that has delivered nothing: a change to the vault (main's #476 added it).
     removePortalLink: "write",
