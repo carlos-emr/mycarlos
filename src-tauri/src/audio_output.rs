@@ -34,12 +34,15 @@ const MAX_TEXT: usize = 200;
 
 /// One sound output as the speaker list shows it. `id` is opaque to the page: it hands it back to
 /// play on that output.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AudioOutput {
     pub id: String,
     pub name: String,
 }
+// A device name can be a personal label ("Jamie's earbuds"): a release build prints only the type.
+redact_debug!(AudioOutput);
 
 /// The clip to play and where: `pcm` is the sound as 16-bit little-endian PCM, interleaved, in
 /// base64 (the page decoded the recorded clip with Web Audio, which WebKit has).

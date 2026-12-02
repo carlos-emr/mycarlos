@@ -38,6 +38,7 @@ import {
   type DeviceLists,
 } from "./mediaDevices";
 import { DevicePick } from "./DevicePick";
+import { RoutePickerButton } from "./RoutePickerButton";
 import {
   startMicrophoneTest,
   type MicrophoneTest,
@@ -1304,6 +1305,12 @@ export function RecordDialog({
                         }}
                       />
                     )}
+                  {/* iPhone only (nothing elsewhere): Apple's sheet for where the sound plays. The
+                      speaker list above is not shown in WebKit (no `setSinkId`), so on an iPhone this
+                      is the one way to choose an output. */}
+                  <RoutePickerButton
+                    disabled={stage !== "ready" || micTest !== null}
+                  />
                   {stage === "ready" &&
                     typeof MediaRecorder !== "undefined" && (
                       <div className="record-mic-test">

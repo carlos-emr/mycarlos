@@ -542,6 +542,36 @@ work there).
 If any of 1 to 3 fails, the patch is wrong for that system: the delegate method is the only place to look
 (`src-tauri/vendor/wry/src/wkwebview/class/wry_web_view_ui_delegate.rs`).
 
+### Where the microphone test is heard on an iPhone (the "Choose where the sound plays" button)
+
+On an iPhone the Record dialog shows one extra button, **Choose where the sound plays**, beside the microphone test.
+It opens Apple's own sheet (the iPhone, its speaker, AirPods and other Bluetooth, AirPlay). Nothing is shown on a
+Mac, on Android, on Windows or on Linux, and none of the app's sound settings change: the app never sets an audio
+category, WebKit does. **Only a real iPhone can check this**: the iOS Simulator has no AirPods, and WebKit does not
+even use the recording category there, so CI proves only that the code builds. Use an iPhone build, with AirPods
+(or another Bluetooth speaker) paired, and note the iOS version in your report.
+
+1. **Check this first: it should already follow the iPhone's own choice.** Do not use the button yet. Open
+   **Record a video**, play something with the AirPods in, then in **Control Center** pick the AirPods as the
+   sound output, and tap **Test microphone**. The test's playback should be heard in the AirPods. Then pick the
+   iPhone in Control Center and run it again: it should be heard from the iPhone. Say in your report whether it
+   followed. If it did not, the button is not enough and the audio session needs a change scoped to this dialog:
+   report that first.
+2. **The button is there.** The button appears under the microphone list, greyed out until the camera and
+   microphone are on. It must not appear in the photo dialog.
+3. **Pick AirPods with the button.** Tap **Choose where the sound plays**. Apple's sheet opens. Choose the AirPods,
+   close the sheet, tap **Test microphone**, and say something: the playback is heard in the AirPods.
+4. **Pick the iPhone.** Open the sheet again, choose the iPhone (or its speaker), test again: it is heard there.
+   If the playback is very quiet, it is coming from the earpiece: choose the speaker in the sheet and say so.
+5. **While a test runs** the button is greyed out. After the dialog closes and opens again, the button is still
+   there and works.
+6. **Never a dead button.** If the sheet does not open when you tap the button, the button must disappear on its
+   own (this is the plugin finding that Apple's view has no button it can press). Report the iOS version.
+
+The button presses a button inside Apple's picker view, which Apple does not document. If a later iOS stops
+this working, the page's button disappears (step 6); the documented alternative is to lay Apple's view over the
+page at the button's place.
+
 ## Accessibility checks
 
 The automated tests catch missing labels and low contrast, but not whether the app makes sense to
@@ -1064,10 +1094,28 @@ other; guest networks usually do), a debug Android build, and a test portal that
 
    ```bash
    export PATIENT_PORTAL_MYCARLOS_DELIVERY_ENABLED=true
+   export PATIENT_PORTAL_MYCARLOS_MAILBOX_ENABLED=true
+   export PATIENT_PORTAL_MYCARLOS_APPROVAL_ENABLED=true
    export PATIENT_PORTAL_PUBLIC_BASE_URL=https://192.168.1.20:8493
    python -m uvicorn carlos_patient_portal.main:create_app --factory --host 0.0.0.0 --port 8493 \
      --ssl-keyfile ~/portal-test-tls/server.key --ssl-certfile ~/portal-test-tls/chain.pem
    ```
+
+   **All three `MYCARLOS_*_ENABLED` switches are needed for the intended end of step 7.** They are off by default.
+   With only the delivery switch on, **the link itself succeeds** (the portal answers 200) and the app then asks for
+   device approval, whose routes **do not exist** on a portal with approval off, so that request answers **404**.
+   The portal refuses to start with approval on unless delivery **and** the mailbox are on too ("myCarlos approval
+   requires delivery and mailbox to be enabled"), and with approval on it needs a valid `PATIENT_PORTAL_PUBLIC_BASE_URL`
+   (the https address above). A switch is read at start-up: restart the portal after changing one.
+   `PATIENT_PORTAL_MYCARLOS_APPROVAL_CONTRACT_V2_ENABLED` is **not** needed: turn it on only if the clinic's CARLOS
+   uses contract v2 (an app signs v2 when the portal lists it, and an older CARLOS cannot approve a v2 request).
+
+   **With only these switches the approval request is accepted (201) and stays pending: "waiting for clinic
+   approval" is the expected end of step 7.** Finishing the approval needs the clinic's CARLOS. For testing without
+   one, the portal's internal API has to be set up as well: `PATIENT_PORTAL_INTERNAL_API_TOKEN`,
+   `PATIENT_PORTAL_INTERNAL_STAFF_ASSERTION_PUBLIC_KEY` (the staff public key itself) and
+   `PATIENT_PORTAL_INTERNAL_JOB_ASSERTION_PUBLIC_KEYRING` (a JSON keyring, `{"<job>":{"<key id>":"<public key>"}}`,
+   with a different key id for each job).
 
    Linking also needs the clinic's signing key to be **published** (otherwise the portal answers `409
    clinic_keys_missing`) and a **link code** (made on the portal's "Link myCarlos" page after signing in, or by a
@@ -1100,6 +1148,9 @@ computer share a network; step 6; the address in the certificate equals the addr
 is right; and the app is a **debug** build with the root (a release build can never link to this portal) made from
 a commit that contains #621 (an older APK does not trust the root).
 `clinic_keys_missing` or `link_code_invalid` come from the portal itself, so the road and the trust are fine.
+**A 404 after the link succeeded** (the portal's log shows the link answered 200, then a request for a device-approval
+route answered 404) means the portal runs with `PATIENT_PORTAL_MYCARLOS_APPROVAL_ENABLED` off, its default: set the
+three switches in step 4 and restart the portal.
 
 **iPhone or iPad.** There is no debug-only root on iOS. If the iOS build you installed offers **Connected clinics**,
 iOS uses its system trust, so the test root has to be installed on that phone and fully trusted: send yourself

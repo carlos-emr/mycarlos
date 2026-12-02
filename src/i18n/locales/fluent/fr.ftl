@@ -1681,6 +1681,8 @@ interface-history-empty = Aucun événement dans l’historique.
 interface-history-error-unverified = L’historique n’a pas pu être lu et vérifié. Aucun événement ne s’affiche.
 
 interface-history-event-aiResultSaved = Réponse de l’IA conservée
+interface-history-event-cloudKeyAdded = Clé d'IA infonuagique ajoutée
+interface-history-event-cloudKeyRemoved = Clé d'IA infonuagique retirée
 
 interface-history-event-backupRestored = Sauvegarde restaurée
 
@@ -1729,6 +1731,10 @@ interface-history-event-portalLinkStarted = Liaison avec la clinique commencée
 interface-history-event-portalLinked = Clinique liée
 
 interface-history-event-portalLinkRemoved = Lien avec la clinique supprimé
+
+interface-history-event-portalLinkStopped = Vérification d’une clinique arrêtée
+
+interface-history-event-portalLinkClinicRemoved = La clinique a retiré cet appareil
 
 interface-history-event-profileCreated = Profil patient ajouté
 
@@ -1914,6 +1920,28 @@ portal-removeKept = Des documents de cette clinique sont enregistrés dans votre
 portal-removeNotices = Les avis de documents sont activés pour cette clinique. Désactivez-les d’abord, puis supprimez le lien.
 
 portal-removed = Lien supprimé.
+
+portal-stopLink = Ne plus vérifier cette clinique
+
+portal-stopTitle = Ne plus vérifier cette clinique ?
+
+portal-stopBody = { $clinic }. myCarlos cessera de chercher de nouveaux documents auprès de cette clinique et de lui demander des avis. Les documents déjà enregistrés restent dans votre coffre et leur preuve reste vérifiable. La clinique peut encore afficher cet appareil.
+
+portal-stopConfirm = Ne plus vérifier
+
+portal-stopped = Arrêtée le { $date }.
+
+portal-stoppedDone = Cette clinique n’est plus vérifiée.
+
+portal-removeAll = Supprimer toutes les tentatives incomplètes ({ $count })
+
+portal-removeAllTitle = Supprimer toutes les tentatives incomplètes ?
+
+portal-removeAllBody = { $count } tentatives de liaison jamais terminées seront supprimées de cet ordinateur, avec leurs clés d’appareil enregistrées. Les cliniques liées et les documents enregistrés ne sont pas touchés.
+
+portal-removeAllConfirm = Supprimer les tentatives
+
+portal-removedAll = Tentatives incomplètes supprimées.
 
 
 ai-summary-button = Résumé
@@ -2586,6 +2614,7 @@ interface-RecordDialog-microphoneTestFailed = Le test du microphone n’a pas fo
 interface-RecordDialog-microphoneTestSpeakerChanged = Le son est passé à un autre haut-parleur pendant le test.
 interface-RecordDialog-microphoneTestLowRate = Ce microphone enregistre à { $khz } kHz, ce qui sonne mince (un casque en mode appel le fait). Un enregistrement sonnera pareil.
 interface-RecordDialog-microphoneTestHeadphones = Faites le test avec un casque ou baissez le volume : le haut-parleur peut se reprendre dans le microphone. Le test reste en mémoire seulement et est effacé à la fin.
+interface-RecordDialog-chooseSoundRoute = Choisir où le son est diffusé
 interface-RecordDialog-standard = Standard (720p)
 interface-RecordDialog-high = Élevée (1080p)
 interface-RecordDialog-aboutStandardPerHour = Environ 1,1 Go par heure
@@ -2626,6 +2655,10 @@ interface-VideoViewer-mute = Couper le son (m)
 interface-VideoViewer-unmute = Rétablir le son (m)
 interface-VideoViewer-start = Au début (Origine)
 interface-VideoViewer-end = À la fin (Fin)
+interface-VideoViewer-position = Position
+interface-VideoViewer-positionText = { $now } sur { $total }
+interface-VideoViewer-fullscreen = Plein écran (f)
+interface-VideoViewer-moreControls = Sauts, début, fin et volume
 interface-VideoViewer-playVideo = Lire la vidéo
 interface-VideoHelp-title = Pourquoi ne puis-je pas enregistrer de vidéo ici ?
 interface-VideoHelp-engine = Pour enregistrer une vidéo, le moteur web intégré à cet appareil doit pouvoir enregistrer de la vidéo MP4 avec le son. Le moteur de cet appareil ne le permet pas.
