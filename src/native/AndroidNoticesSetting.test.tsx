@@ -59,7 +59,10 @@ describe("Notices when myCarlos is closed (Android)", () => {
     const timing =
       "Checks about every hour. Your phone may delay it to save battery. It never opens your records.";
     expect(screen.getByText(humanText(timing))).toBeVisible();
-    expect(checkbox).toHaveHumanAccessibleDescription(timing);
+    // The box is read with what the setting does (its help) and then the timing.
+    expect(checkbox).toHaveHumanAccessibleDescription(
+      /^When myCarlos is closed and your vault is locked.* Checks about every hour\. Your phone may delay it to save battery\. It never opens your records\.$/,
+    );
     // Reading the status is all that happened: nothing was turned on, so nothing was asked of the phone.
     expect(native.invoke).toHaveBeenCalledTimes(1);
     expect(native.invoke).toHaveBeenCalledWith("android_notices_status");

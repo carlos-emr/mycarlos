@@ -125,10 +125,14 @@ export function AndroidNoticesSetting() {
     );
   };
 
-  // The state line applies to a switch that is on but not working, or to the refusal that has just
-  // turned it off (the switch is off then, and says why).
+  // The state line applies to a switch that is on but not working, to the refusal that has just
+  // turned it off, and to a phone that cannot run the check (the switch stays off then, and says
+  // why). A system-level "off" only matters while the switch is on.
   const line =
-    status.state !== "ok" && (status.enabled || status.state === "refused")
+    status.state !== "ok" &&
+    (status.enabled ||
+      status.state === "refused" ||
+      status.state === "unavailable")
       ? STATE_LINES[status.state]
       : null;
   const describedBy = [`${id}-help`, `${id}-timing`, line ? `${id}-state` : ""]
