@@ -107,12 +107,14 @@ fn should_refuse_a_wrong_key_as_an_unknown_signer_before_the_manifest_is_read() 
     // The stage that parses PDF objects is never reached for a key that is not pinned.
     let reached = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let flag = reached.clone();
+    static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     let result = run_bounded(
         &pdf,
         &password,
         &other,
         &|| false,
         Duration::from_secs(30),
+        &BUSY,
         move |pdf, stage, password| {
             if stage == 1 {
                 flag.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -169,12 +171,14 @@ fn should_refuse_a_file_that_is_too_large_before_anything_is_parsed() {
 fn should_give_up_when_a_stage_runs_past_the_time_limit() {
     let (pdf, password, _) = document("signed-send-to-mycarlos.pdf");
     let started = std::time::Instant::now();
+    static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     let result = run_bounded(
         &pdf,
         &password,
         &right_pins(),
         &|| false,
         Duration::from_millis(150),
+        &BUSY,
         |_pdf, _stage, _password| {
             std::thread::sleep(Duration::from_secs(5));
             Err(Failure::HelperFailed)
@@ -190,12 +194,14 @@ fn should_give_up_when_a_stage_runs_past_the_time_limit() {
 #[test]
 fn should_turn_a_panic_into_a_failed_check_not_a_verdict() {
     let (pdf, password, _) = document("signed-send-to-mycarlos.pdf");
+    static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     let result = run_bounded(
         &pdf,
         &password,
         &right_pins(),
         &|| false,
         Duration::from_secs(30),
+        &BUSY,
         |_pdf, _stage, _password| panic!("a reader bug on a hostile file"),
     );
     assert!(matches!(result, Err(Failure::HelperFailed)));
@@ -204,12 +210,14 @@ fn should_turn_a_panic_into_a_failed_check_not_a_verdict() {
 #[test]
 fn should_stop_when_the_caller_cancels() {
     let (pdf, password, _) = document("signed-send-to-mycarlos.pdf");
+    static BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     let result = run_bounded(
         &pdf,
         &password,
         &right_pins(),
         &|| true,
         Duration::from_secs(30),
+        &BUSY,
         |_pdf, _stage, _password| Err(Failure::HelperFailed),
     );
     assert!(matches!(result, Err(Failure::Cancelled)));
@@ -222,10 +230,89 @@ fn should_stop_when_the_caller_cancels() {
             move || started.elapsed() > Duration::from_millis(100)
         },
         Duration::from_secs(30),
+        &BUSY,
         |_pdf, _stage, _password| {
             std::thread::sleep(Duration::from_secs(3));
             Err(Failure::HelperFailed)
         },
     );
     assert!(matches!(slow, Err(Failure::Cancelled)));
+}
+
+#[test]
+fn should_start_no_second_check_while_one_that_ran_out_of_time_is_still_running() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    let (pdf, password, _) = document("signed-send-to-mycarlos.pdf");
+    let started = Arc::new(AtomicUsize::new(0));
+    let count = |started: &Arc<AtomicUsize>| {
+        let started = Arc::clone(started);
+        move |_pdf: &[u8], _stage: u8, _password: &str| -> Result<Report, Failure> {
+            started.fetch_add(1, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_millis(600));
+            Err(Failure::HelperFailed)
+        }
+    };
+    // The first check runs out of time while its thread is still inside the stage.
+    let first = run_bounded(
+        &pdf,
+        &password,
+        &right_pins(),
+        &|| false,
+        Duration::from_millis(100),
+        &BUSY,
+        count(&started),
+    );
+    assert!(matches!(first, Err(Failure::HelperFailed)));
+    // A pickup that comes while that thread lives starts nothing and decides nothing.
+    let second = run_bounded(
+        &pdf,
+        &password,
+        &right_pins(),
+        &|| false,
+        Duration::from_secs(30),
+        &BUSY,
+        count(&started),
+    );
+    assert!(matches!(second, Err(Failure::HelperFailed)));
+    assert_eq!(started.load(Ordering::SeqCst), 1);
+    // Once the thread has ended, the next check runs.
+    let waited = std::time::Instant::now();
+    while BUSY.load(Ordering::SeqCst) {
+        assert!(
+            waited.elapsed() < Duration::from_secs(10),
+            "the slot was never freed"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let third = run_bounded(
+        &pdf,
+        &password,
+        &right_pins(),
+        &|| false,
+        Duration::from_secs(30),
+        &BUSY,
+        count(&started),
+    );
+    assert!(matches!(third, Err(Failure::HelperFailed)));
+    assert_eq!(started.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn should_free_the_slot_after_a_check_that_panicked() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    let (pdf, password, _) = document("signed-send-to-mycarlos.pdf");
+    let result = run_bounded(
+        &pdf,
+        &password,
+        &right_pins(),
+        &|| false,
+        Duration::from_secs(30),
+        &BUSY,
+        |_pdf, _stage, _password| panic!("a reader bug on a hostile file"),
+    );
+    assert!(matches!(result, Err(Failure::HelperFailed)));
+    assert!(!BUSY.load(Ordering::SeqCst));
 }

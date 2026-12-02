@@ -10595,6 +10595,9 @@ enum Removable {
     RestoreStage,
     /// What the atomic replacement primitive left behind.
     AtomicWriteLeftover,
+    /// The "a check of this delivery is under way" marker (#655): removed when the check ends, or
+    /// when a later pickup finds one a dead process left. It holds no content of the delivery.
+    DeliveryCheckMarker,
     /// An unfinished recording's tail, journal or superseded object, or a
     /// recording's object that recovery found nothing complete in (#359).
     #[allow(dead_code)] // constructed by the recording core, which has no caller yet

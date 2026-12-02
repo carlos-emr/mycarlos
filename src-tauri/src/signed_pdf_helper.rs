@@ -569,6 +569,7 @@ pub(crate) fn verify_in_process(
         links,
         cancelled,
         limit,
+        &IN_FLIGHT,
         |pdf, stage, password| match stage {
             0 => preflight(pdf)
                 .map(|layout| Report {
@@ -582,8 +583,26 @@ pub(crate) fn verify_in_process(
     )
 }
 
+/// Whether a check's thread is still running. A check that ran out of time cannot be stopped inside the PDF reader
+/// (only at a stage boundary), and running out of time decides nothing, so the next pickup would start another
+/// thread on top of it: at most one runs, and a call that finds it busy decides nothing too (#655).
+#[cfg(any(not(desktop), test))]
+static IN_FLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Clears the in-flight flag when the check's thread ends, however it ends (and when the thread could not be
+/// started, because the closure holding this is then dropped unrun).
+#[cfg(any(not(desktop), test))]
+struct InFlightRelease(&'static std::sync::atomic::AtomicBool);
+
+#[cfg(any(not(desktop), test))]
+impl Drop for InFlightRelease {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 /// The bounded runner behind `verify_in_process`, with the two stages as a parameter so the tests can make them slow
-/// or panic.
+/// or panic, and the in-flight flag as one so parallel tests do not share it.
 #[cfg(any(not(desktop), test))]
 fn run_bounded<F>(
     pdf: &[u8],
@@ -591,6 +610,7 @@ fn run_bounded<F>(
     links: &[PinnedLink],
     cancelled: &dyn Fn() -> bool,
     limit: std::time::Duration,
+    in_flight: &'static std::sync::atomic::AtomicBool,
     work: F,
 ) -> Result<Verdict, Failure>
 where
@@ -609,6 +629,11 @@ where
     if cancelled() {
         return Err(Failure::Cancelled);
     }
+    // A thread of an earlier check that ran out of time may still be inside the reader: wait for it, decide nothing.
+    if in_flight.swap(true, Ordering::SeqCst) {
+        return Err(Failure::HelperFailed);
+    }
+    let release = InFlightRelease(in_flight);
     let bytes = Zeroizing::new(pdf.to_vec());
     let secret = Zeroizing::new(password.to_owned());
     let pins = links.to_vec();
@@ -629,6 +654,8 @@ where
                 )
             }))
             .unwrap_or(Err(Failure::HelperFailed));
+            // Free the slot before the answer is sent, so a caller that gets it can start the next check.
+            drop(release);
             let _ = send.send(outcome);
         });
     if spawned.is_err() {

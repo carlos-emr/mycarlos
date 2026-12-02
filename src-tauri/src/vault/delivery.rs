@@ -4,6 +4,14 @@ use crate::portal_delivery::{self as wire, Receipt};
 use crate::portal_delivery::{Custody, ReceiptOutcome};
 use crate::portal_link::KeyStatus;
 
+/// The marker file of a delivery whose signed-PDF check is under way (#655). It is named from a hash
+/// of the delivery id (an id from the wire is never part of a file name) and holds no content of the
+/// delivery.
+pub(super) fn delivery_check_marker(root: &Path, delivery_id: &str) -> PathBuf {
+    let digest = wire::sha256(delivery_id.as_bytes());
+    root.join(format!("checking-delivery-{}", &digest[..32]))
+}
+
 #[cfg(desktop)]
 impl VaultStore {
     /// Only a freshly committed local custody record, never a renderer count or remote hint.
@@ -1457,22 +1465,47 @@ impl VaultStore {
                 .map(|k| k.kid.clone())
                 .collect(),
         };
+        // A release build aborts the whole app when the PDF reader panics (`panic = "abort"`), and
+        // on a phone that reader runs in this process. The portal keeps its copy until our receipt,
+        // so a file that kills the app would kill it again at every unlock until it expires. The
+        // marker is written before the check and removed when the check returns; one a later
+        // pickup finds was left by a process that died inside the check, so that delivery is
+        // refused for good (#655).
+        let marker = delivery_check_marker(&self.root, &outer.delivery_id);
+        let this_process = format!("pid={}", std::process::id());
+        if fs::symlink_metadata(&marker).is_ok() {
+            // This process's own marker is a check of the same delivery still running here: it
+            // decides nothing yet. Any other is a dead process's.
+            let running_here = fs::read_to_string(&marker)
+                .is_ok_and(|text| text.lines().any(|l| l == this_process));
+            if running_here {
+                return Err(Received::Refused { definite: false });
+            }
+            let _ = remove_owned_file(&marker, Removable::DeliveryCheckMarker);
+            return Err(Received::Refused { definite: true });
+        }
+        let content = format!("checking delivery\n{this_process}\n");
+        if atomic_bytes(&marker, content.as_bytes()).is_err() {
+            // Without the marker the check could not be survived twice: decide nothing, try later.
+            return Err(Received::Refused { definite: false });
+        }
         // Only the helper's own verdict on the PDF is definite; a helper that
         // is missing, failed or was stopped decides nothing.
-        let checked = crate::signed_pdf_helper::verify(&opened.pdf, "", &[pins], &cancelled)
-            .map_err(|failure| {
-                if cancelled() {
-                    Received::Failed(VaultError::Cancelled)
-                } else {
-                    Received::Refused {
-                        definite: matches!(
-                            failure,
-                            crate::signed_pdf_helper::Failure::Refused(_)
-                                | crate::signed_pdf_helper::Failure::TooLarge
-                        ),
-                    }
+        let verdict = crate::signed_pdf_helper::verify(&opened.pdf, "", &[pins], &cancelled);
+        let _ = remove_owned_file(&marker, Removable::DeliveryCheckMarker);
+        let checked = verdict.map_err(|failure| {
+            if cancelled() {
+                Received::Failed(VaultError::Cancelled)
+            } else {
+                Received::Refused {
+                    definite: matches!(
+                        failure,
+                        crate::signed_pdf_helper::Failure::Refused(_)
+                            | crate::signed_pdf_helper::Failure::TooLarge
+                    ),
                 }
-            })?;
+            }
+        })?;
         if cancelled() {
             return Err(Received::Failed(VaultError::Cancelled));
         }
@@ -8961,6 +8994,82 @@ mod approval_recovery_tests {
         ));
         assert!(refused_saved(&store).is_empty());
     }
+    /// A vault holding a deliverable FAKE package's link, and that package, for the "a check is under
+    /// way" marker tests (#655).
+    fn marker_case() -> (
+        tempfile::TempDir,
+        VaultStore,
+        StoredLink,
+        wire::Outer,
+        Vec<u8>,
+    ) {
+        let (temp, store, _, _) = setup(false);
+        let packet: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/java-delivery-interop-v1.json"
+        ))
+        .unwrap();
+        let now = crate::now_ms() / 1000;
+        let (mut outer, sealed, link, _) = wire::tests::mutated_packet(&packet, |m| {
+            m["created_at"] = serde_json::json!(now);
+            m["expires_at"] = serde_json::json!(now + 3600);
+        });
+        outer.created_at = now;
+        outer.expires_at = now + 3600;
+        assert!(wire::open(&outer, &sealed, &link, &[], now).is_ok());
+        add_link(&store, &link);
+        store
+            .mutate_manifest(|m| {
+                m.portal_links.retain(|l| l.id == link.id);
+                Ok(())
+            })
+            .unwrap();
+        (temp, store, link, outer, sealed)
+    }
+
+    #[test]
+    fn should_refuse_for_good_a_delivery_whose_check_a_dead_process_left_unfinished() {
+        let (_temp, store, link, outer, sealed) = marker_case();
+        let marker = delivery_check_marker(&store.root, &outer.delivery_id);
+        let other = std::process::id().wrapping_add(1);
+        std::fs::write(&marker, format!("checking delivery\npid={other}\n")).unwrap();
+        let (result, fetched) = check_listing(&store, &link, &[(outer.clone(), sealed.clone())]);
+        assert_eq!(result.refused, 1);
+        assert_eq!(fetched, vec![outer.delivery_id.clone()]);
+        // Definite: remembered, so the next pickup does not fetch and check it again.
+        assert_eq!(refused_saved(&store).len(), 1);
+        assert_eq!(history_count(&store, HistoryEvent::DeliveryRefused), 1);
+        assert!(!marker.exists());
+    }
+
+    #[test]
+    fn should_decide_nothing_while_this_process_is_still_checking_the_same_delivery() {
+        let (_temp, store, link, outer, sealed) = marker_case();
+        let marker = delivery_check_marker(&store.root, &outer.delivery_id);
+        std::fs::write(
+            &marker,
+            format!("checking delivery\npid={}\n", std::process::id()),
+        )
+        .unwrap();
+        let (result, _) = check_listing(&store, &link, &[(outer, sealed)]);
+        assert_eq!(result.refused, 1);
+        assert!(refused_saved(&store).is_empty());
+        assert_eq!(history_count(&store, HistoryEvent::DeliveryRefused), 0);
+        assert!(marker.exists());
+    }
+
+    #[test]
+    fn should_leave_no_marker_after_a_check_that_ended() {
+        let (_temp, store, link, outer, sealed) = marker_case();
+        let marker = delivery_check_marker(&store.root, &outer.delivery_id);
+        for _ in 0..2 {
+            // Whatever the check decided (with the real helper the delivery is filed, without it
+            // nothing is decided), it ended, so a second pickup is not mistaken for a crash.
+            let _ = check_listing(&store, &link, &[(outer.clone(), sealed.clone())]);
+            assert!(!marker.exists());
+            assert_eq!(history_count(&store, HistoryEvent::DeliveryRefused), 0);
+        }
+    }
+
     /// #143: a format 7 vault opens with no remembered refusals and is
     /// upgraded to format 12 at the writable unlock, after which a refusal is
     /// remembered. A manifest is refused as damaged when it holds refusals
