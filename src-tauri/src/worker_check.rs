@@ -46,7 +46,8 @@ const MAX_RESULT_BYTES: usize = 64 * 1024;
 const MAX_BODY_BYTES: usize = 512;
 
 /// One signed request the worker is to send.
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WireRequest {
     pub(crate) link_id: Uuid,
@@ -60,18 +61,22 @@ pub(crate) struct WireRequest {
     /// Read at most this many bytes of the reply.
     pub(crate) max_reply: usize,
 }
+redact_debug!(WireRequest);
 
 /// What `prepare` returns.
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Prepared {
     /// The time the worker passes back to `finish` unchanged (seconds since the Unix epoch).
     pub(crate) now: u64,
     pub(crate) requests: Vec<WireRequest>,
 }
+redact_debug!(Prepared);
 
 /// What the worker saw for one request.
-#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(crate) struct WireResult {
     pub(crate) link_id: Uuid,
@@ -80,6 +85,7 @@ pub(crate) struct WireResult {
     pub(crate) body: String,
     pub(crate) retry_after: Option<u64>,
 }
+redact_debug!(WireResult);
 
 /// What `finish` returns.
 #[derive(Debug, Serialize, PartialEq, Eq, Default)]
