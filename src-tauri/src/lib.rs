@@ -39,9 +39,9 @@ mod ui_text;
 mod ui_text_ids;
 use ui_text::UiLocale;
 use ui_text_ids::MessageId;
-#[cfg(any(target_os = "linux", windows))]
 mod android_notices;
 mod backup_exclusion;
+#[cfg(any(target_os = "linux", windows))]
 mod camera_permission;
 mod data_home;
 mod desktop_background;
