@@ -188,6 +188,23 @@
       "arguments": {},
       "raw": false
     },
+    "audio_outputs": {
+      "arguments": {},
+      "raw": false
+    },
+    "audio_play_clip": {
+      "arguments": {
+        "request": {
+          "optional": false,
+          "struct": "PlayClipRequest"
+        }
+      },
+      "raw": false
+    },
+    "audio_stop_clip": {
+      "arguments": {},
+      "raw": false
+    },
     "background_report_locale": {
       "arguments": {
         "locale": {
@@ -1724,6 +1741,29 @@
           "struct": null
         },
         "profileId": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "open": false
+    },
+    "PlayClipRequest": {
+      "ambiguous": false,
+      "denyUnknown": true,
+      "fields": {
+        "channels": {
+          "optional": false,
+          "struct": null
+        },
+        "outputId": {
+          "optional": false,
+          "struct": null
+        },
+        "pcm": {
+          "optional": false,
+          "struct": null
+        },
+        "sampleRate": {
           "optional": false,
           "struct": null
         }
