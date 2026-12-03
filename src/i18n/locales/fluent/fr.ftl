@@ -1534,6 +1534,12 @@ portal-errorAddress = Saisissez l’adresse HTTPS du portail sans nom d’utilis
 portal-errorCancelled = L’association s’est arrêtée parce que le coffre-fort s’est verrouillé. Consultez les appareils associés dans le portail avant de réessayer.
 
 portal-errorCode = Saisissez le code d’association complet affiché dans votre portail patient.
+portal-errorQr = Ce n’est pas un code d’association myCarlos. Scannez le code QR de la page Associer myCarlos de votre portail patient, ou saisissez l’adresse et le code.
+portal-scan = Scanner le code QR
+portal-scanHelp = L’appareil photo ne s’ouvre que lorsque vous touchez ce bouton et ne lit que le code QR de la page Associer myCarlos de votre portail patient. Rien n’est envoyé avant que vous touchiez Connecter et demander l’approbation. Vous pouvez aussi saisir l’adresse et le code.
+portal-scanWindowHint = Pointez l’appareil photo vers le code QR de la page Associer myCarlos de votre portail patient.
+portal-scanFilled = L’adresse et le code ont été remplis à partir du code QR. Vérifiez que l’adresse est bien celle de votre clinique, choisissez un nom d’appareil, puis touchez Connecter et demander l’approbation.
+portal-scanDenied = L’appareil photo est désactivé pour myCarlos. Autorisez-le dans les réglages du téléphone pour scanner, ou saisissez l’adresse et le code.
 
 portal-errorCodeRejected = Le portail a refusé ce code. Créez un nouveau code d’association dans votre portail patient.
 
@@ -2502,6 +2508,7 @@ native-tray-open = Ouvrir myCarlos
 native-tray-quit = Quitter myCarlos
 native-tray-tooltip = myCarlos
 
+native-cameraScanUsage = myCarlos n’ouvre l’appareil photo que lorsque vous touchez Scanner le code QR, pour lire le code QR de la page Associer myCarlos de votre portail patient. Rien n’est enregistré ni envoyé.
 native-tray-waiting = Un nouveau document est en attente. Déverrouillez myCarlos pour le voir.
 
 ai-summary-again = Résumer à nouveau

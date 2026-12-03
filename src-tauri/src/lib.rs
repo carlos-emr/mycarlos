@@ -476,6 +476,10 @@ impl From<VaultError> for PublicText {
                         code: "portal_link_code",
                         message_key: "portal.errorCode",
                     },
+                    LinkError::InvalidQr => Self {
+                        code: "portal_link_qr",
+                        message_key: "portal.errorQr",
+                    },
                     LinkError::InvalidDeviceName => Self {
                         code: "portal_link_device_name",
                         message_key: "portal.errorDeviceName",
@@ -4232,6 +4236,84 @@ impl Drop for PortalLinkRequest {
     fn drop(&mut self) {
         self.code.zeroize();
     }
+}
+
+/// The words of the scan window, from the page (it knows the language in use): three short texts.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ScanLabelsRequest {
+    title: String,
+    hint: String,
+    cancel: String,
+}
+
+impl ScanLabelsRequest {
+    /// Short, not empty, and no control characters: they are drawn in a native window.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    fn valid(&self) -> bool {
+        [&self.title, &self.hint, &self.cancel].iter().all(|text| {
+            !text.trim().is_empty() && text.len() <= 400 && !text.chars().any(char::is_control)
+        })
+    }
+}
+
+/// What a camera scan gave back to the page (#639): the text of a QR code (not yet checked: the page
+/// hands it to `vault_portal_parse_link_qr`), a refused permission, or nothing.
+// Only the Android build constructs these (an iPhone scans from the page, a computer has no camera
+// window), so every other target would warn that they are never built.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+enum LinkQrScan {
+    Text { text: String },
+    Denied,
+    Cancelled,
+}
+
+/// Opens the phone's own camera window, only from the patient's tap, and returns what it read. Android
+/// uses a first-party scanner (CameraX and ZXing, bundled: no Google Play services); iPhone uses
+/// Tauri's barcode plugin from the page. Nothing is saved or sent, and no frame leaves the window.
+#[tauri::command]
+async fn vault_scan_link_qr(
+    app: tauri::AppHandle,
+    labels: ScanLabelsRequest,
+) -> CommandResult<LinkQrScan> {
+    #[cfg(target_os = "android")]
+    {
+        if !labels.valid() {
+            return Err(VaultError::Invalid.into());
+        }
+        let outcome = tauri_plugin_android_scanner::scan(
+            &app,
+            tauri_plugin_android_scanner::Labels {
+                title: &labels.title,
+                hint: &labels.hint,
+                cancel: &labels.cancel,
+            },
+        )
+        .await
+        .ok_or_else(|| PublicError::from(VaultError::Cancelled))?;
+        Ok(match outcome {
+            tauri_plugin_android_scanner::Outcome::Text { text } => LinkQrScan::Text { text },
+            tauri_plugin_android_scanner::Outcome::Denied => LinkQrScan::Denied,
+            tauri_plugin_android_scanner::Outcome::Cancelled => LinkQrScan::Cancelled,
+        })
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, labels);
+        Err(VaultError::Portal(portal_link::LinkError::Unavailable).into())
+    }
+}
+
+/// Reads what a camera scanner returned (#639) and gives back the two things the Connect form is
+/// filled with: the portal address and the link code, as the portal shows it. Nothing is sent, opened
+/// or saved, and no vault is needed: a scan that is not the portal's link QR is one plain refusal.
+#[tauri::command]
+fn vault_portal_parse_link_qr(payload: String) -> CommandResult<portal_link::qr::ScannedLink> {
+    portal_link::qr::parse_link_qr(payload.as_bytes())
+        .map_err(|refused| VaultError::Portal(portal_link::LinkError::from(refused)).into())
 }
 
 #[tauri::command]
@@ -8945,6 +9027,8 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_android_pdf::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_android_trust::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_android_scanner::init());
     #[cfg(target_os = "ios")]
     let builder = builder.plugin(tauri_plugin_ios_push::init());
     #[cfg(target_os = "ios")]
@@ -9200,6 +9284,8 @@ pub fn run() {
             vault_snapshot,
             vault_history,
             vault_portal_link,
+            vault_portal_parse_link_qr,
+            vault_scan_link_qr,
             vault_portal_connect,
             vault_check_documents,
             vault_portal_remove_link,
@@ -16023,6 +16109,7 @@ mod native_localization_tests {
             VaultError::Portal(LinkError::Unavailable),
             VaultError::Portal(LinkError::InvalidPortal),
             VaultError::Portal(LinkError::InvalidCode),
+            VaultError::Portal(LinkError::InvalidQr),
             VaultError::Portal(LinkError::InvalidDeviceName),
             VaultError::Portal(LinkError::InvalidResponse),
             VaultError::Portal(LinkError::Network),

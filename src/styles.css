@@ -1062,6 +1062,37 @@ p {
   background: var(--canvas-2);
   text-align: center;
 }
+/* Issue #48: on a touch screen two fingers zoom the page and one moves it, so the browser's own
+   pinch is off on the page (DocumentReader.tsx handles the touches) and the page still scrolls. */
+.native-reader-page {
+  touch-action: pan-x pan-y;
+}
+/* Issue #48: a touch screen zooms by pinching, so the size buttons are out of the way there. They
+   stay in the page for the keyboard and a screen reader, and appear while one of them has the
+   focus. A reader whose controls row holds only them keeps no empty bar. */
+@media (pointer: coarse) {
+  .native-reader-controls {
+    position: relative;
+  }
+  .native-reader-controls .native-reader-zoom:not(:focus-within) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .native-reader-controls:not(:has(.native-reader-ai-actions)):not(
+      :focus-within
+    ) {
+    height: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+  }
+}
 .native-reader-page img {
   display: inline-block;
   max-width: none;

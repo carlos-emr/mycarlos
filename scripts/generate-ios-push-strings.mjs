@@ -20,6 +20,18 @@ export function readManifest(file = defaultManifest) {
   for (const key of keys)
     if (!/^[A-Z][A-Z0-9_]*$/.test(key))
       throw new Error(`strings.json: "${key}" is not an UPPER_SNAKE key`);
+  // The permission prompts' words: Info.plist's own usage-description keys, and no variables.
+  const plistKeys = (manifest.infoPlist ?? []).map((entry) => entry.key);
+  if (new Set(plistKeys).size !== plistKeys.length)
+    throw new Error("strings.json repeats an infoPlist key");
+  for (const entry of manifest.infoPlist ?? []) {
+    if (!/^NS[A-Za-z]+UsageDescription$/.test(entry.key))
+      throw new Error(
+        `strings.json: "${entry.key}" is not an NS...UsageDescription key`,
+      );
+    if (entry.variables.length)
+      throw new Error(`strings.json: ${entry.key} takes no variables`);
+  }
   return manifest;
 }
 
@@ -79,12 +91,35 @@ export function renderFile(entries) {
   return `/* Generated from src/i18n/locales/fluent by scripts/generate-ios-push-strings.mjs. Do not edit. */\n${body}\n`;
 }
 
+/** The tables each language gets: the push sentences, and (#639) the words of the camera permission
+ * prompt, which iOS reads from InfoPlist.strings (the Info.plist key is the string's key). */
+export function tablesOf(manifest) {
+  return [
+    { file: "Localizable.strings", entries: manifest.strings },
+    ...(manifest.infoPlist?.length
+      ? [{ file: "InfoPlist.strings", entries: manifest.infoPlist }]
+      : []),
+  ];
+}
+
 /** What each locale's file must contain, from the catalogue. */
 export function expectedFiles(manifest, catalogueDirectory) {
   const files = new Map();
   for (const [locale, lproj] of Object.entries(manifest.locales)) {
     const catalogue = readCatalogue(locale, catalogueDirectory);
-    const entries = manifest.strings.map((entry) => {
+    for (const table of tablesOf(manifest)) {
+      files.set(
+        `${lproj}.lproj/${table.file}`,
+        renderFile(entriesOf(table.entries, catalogue, locale)),
+      );
+    }
+  }
+  return files;
+}
+
+function entriesOf(list, catalogue, locale) {
+  {
+    const entries = list.map((entry) => {
       const message = catalogue.messages.get(entry.fluent);
       const where = `${locale}.ftl ${entry.fluent}`;
       if (!message) throw new Error(`${where}: message is missing`);
@@ -102,9 +137,8 @@ export function expectedFiles(manifest, catalogueDirectory) {
         value: renderValue(message.pattern, entry.variables, where),
       };
     });
-    files.set(`${lproj}.lproj/Localizable.strings`, renderFile(entries));
+    return entries;
   }
-  return files;
 }
 
 /** The `"KEY" = "value";` pairs of a strings file (this tool's own escapes only). */
@@ -122,11 +156,14 @@ export function parseStrings(text) {
 /** Problems in the files on disk: [] when they are what the catalogue says they should be. */
 export function problems(manifest, catalogueDirectory, resources) {
   const found = [];
-  const wanted = new Map(manifest.strings.map((entry) => [entry.key, entry]));
   for (const [relative, generated] of expectedFiles(
     manifest,
     catalogueDirectory,
   )) {
+    const table = tablesOf(manifest).find((t) =>
+      relative.endsWith(`/${t.file}`),
+    );
+    const wanted = new Map(table.entries.map((entry) => [entry.key, entry]));
     const file = path.join(resources, relative);
     if (!fs.existsSync(file)) {
       found.push(`${relative} is missing`);

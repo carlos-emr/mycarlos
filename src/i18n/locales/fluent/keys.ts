@@ -674,6 +674,12 @@ export const MESSAGE_KEYS = [
   "portal.errorAddress",
   "portal.errorCancelled",
   "portal.errorCode",
+  "portal.errorQr",
+  "portal.scan",
+  "portal.scanHelp",
+  "portal.scanWindowHint",
+  "portal.scanFilled",
+  "portal.scanDenied",
   "portal.errorCodeRejected",
   "portal.errorDamaged",
   "portal.errorDeviceName",
@@ -1148,6 +1154,7 @@ export const MESSAGE_KEYS = [
   "native.tray.quit",
   "native.tray.tooltip",
   "native.tray.waiting",
+  "native.cameraScanUsage",
   "personDetails.previousTitle",
   "personDetails.previousHelp",
   "personDetails.previousEntry",
@@ -2302,6 +2309,12 @@ const FLUENT_IDS_BY_KEY = {
   "portal.errorAddress": "portal-errorAddress",
   "portal.errorCancelled": "portal-errorCancelled",
   "portal.errorCode": "portal-errorCode",
+  "portal.errorQr": "portal-errorQr",
+  "portal.scan": "portal-scan",
+  "portal.scanHelp": "portal-scanHelp",
+  "portal.scanWindowHint": "portal-scanWindowHint",
+  "portal.scanFilled": "portal-scanFilled",
+  "portal.scanDenied": "portal-scanDenied",
   "portal.errorCodeRejected": "portal-errorCodeRejected",
   "portal.errorDamaged": "portal-errorDamaged",
   "portal.errorDeviceName": "portal-errorDeviceName",
@@ -2898,6 +2911,7 @@ const FLUENT_IDS_BY_KEY = {
   "native.tray.quit": "native-tray-quit",
   "native.tray.tooltip": "native-tray-tooltip",
   "native.tray.waiting": "native-tray-waiting",
+  "native.cameraScanUsage": "native-cameraScanUsage",
   "personDetails.previousTitle": "personDetails-previousTitle",
   "personDetails.previousHelp": "personDetails-previousHelp",
   "personDetails.previousEntry": "personDetails-previousEntry",
@@ -4095,6 +4109,12 @@ export interface MessageArgsByKey {
   "portal.errorAddress": undefined;
   "portal.errorCancelled": undefined;
   "portal.errorCode": undefined;
+  "portal.errorQr": undefined;
+  "portal.scan": undefined;
+  "portal.scanHelp": undefined;
+  "portal.scanWindowHint": undefined;
+  "portal.scanFilled": undefined;
+  "portal.scanDenied": undefined;
   "portal.errorCodeRejected": undefined;
   "portal.errorDamaged": undefined;
   "portal.errorDeviceName": undefined;
@@ -4610,6 +4630,7 @@ export interface MessageArgsByKey {
   "native.tray.quit": undefined;
   "native.tray.tooltip": undefined;
   "native.tray.waiting": undefined;
+  "native.cameraScanUsage": undefined;
   "personDetails.previousTitle": undefined;
   "personDetails.previousHelp": undefined;
   "personDetails.previousEntry": { number: FluentArgument };

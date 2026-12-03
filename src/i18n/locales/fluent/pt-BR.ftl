@@ -1534,6 +1534,12 @@ portal-errorAddress = Digite o endereço HTTPS do portal sem nome de usuário, s
 portal-errorCancelled = A vinculação foi interrompida porque o cofre foi bloqueado. Confira os dispositivos vinculados no portal antes de tentar novamente.
 
 portal-errorCode = Digite o código completo de vinculação exibido no portal do paciente.
+portal-errorQr = Este não é um código de vinculação do myCarlos. Leia o QR code da página Vincular myCarlos do portal do paciente ou digite o endereço e o código.
+portal-scan = Ler o QR code
+portal-scanHelp = A câmera só abre quando você toca neste botão e lê apenas o QR code da página Vincular myCarlos do portal do paciente. Nada é enviado até você tocar em Conectar e solicitar aprovação. Você também pode digitar o endereço e o código.
+portal-scanWindowHint = Aponte a câmera para o QR code da página Vincular myCarlos do portal do paciente.
+portal-scanFilled = O endereço e o código foram preenchidos a partir do QR code. Confira se o endereço é o da sua clínica, escolha um nome de dispositivo e toque em Conectar e solicitar aprovação.
+portal-scanDenied = A câmera está desativada para o myCarlos. Permita-a nas configurações do telefone para ler, ou digite o endereço e o código.
 
 portal-errorCodeRejected = O portal não aceitou esse código. Crie outro código de vinculação no portal do paciente.
 
@@ -2502,6 +2508,7 @@ native-tray-open = Abrir o myCarlos
 native-tray-quit = Sair do myCarlos
 native-tray-tooltip = myCarlos
 
+native-cameraScanUsage = O myCarlos abre a câmera apenas quando você toca em Ler o QR code, para ler o QR code da página Vincular myCarlos do portal do paciente. Nada é salvo ou enviado.
 native-tray-waiting = Há um novo documento esperando. Desbloqueie o myCarlos para vê-lo.
 
 ai-summary-again = Resumir de novo

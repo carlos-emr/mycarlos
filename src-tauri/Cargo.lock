@@ -3292,6 +3292,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-android-pdf",
+ "tauri-plugin-android-scanner",
  "tauri-plugin-android-trust",
  "tauri-plugin-dialog",
  "tauri-plugin-fs",
@@ -5436,6 +5437,15 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-android-pdf"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
+name = "tauri-plugin-android-scanner"
 version = "0.1.0"
 dependencies = [
  "serde",

@@ -11,6 +11,8 @@ use tauri::Url;
 use uuid::Uuid;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
+pub mod qr;
+
 pub const MAX_LINKS: usize = 16;
 pub const MAX_PORTAL_UTF8_BYTES: usize = 1024;
 // Android fails closed before any link request (portal_client), so it never reads a reply.
@@ -24,6 +26,8 @@ pub enum LinkError {
     Unavailable,
     InvalidPortal,
     InvalidCode,
+    /// A scanned QR code is not the portal's link QR (#639): one plain refusal, whatever rule it broke.
+    InvalidQr,
     InvalidDeviceName,
     InvalidResponse,
     Network,
