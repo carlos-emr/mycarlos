@@ -3335,7 +3335,8 @@ describe("scanning the portal's link QR (#639)", () => {
   const scanButton = () =>
     screen.getByRole("button", { name: "Scan the QR code" });
 
-  it.each(["android", "ios"])(
+  // Android only: the iPhone scanner is not in this build (see the iPhone test below).
+  it.each(["android"])(
     "fills the address and the code on %s, opens the camera only on the tap and sends nothing until Connect",
     async (platform) => {
       const { bridge, scanLinkQr, parseLinkQr } = phone(platform);
@@ -3362,6 +3363,10 @@ describe("scanning the portal's link QR (#639)", () => {
       expect(bridge.linkPortal).not.toHaveBeenCalled();
       expect(screen.getByRole("status")).toHaveTextContent(
         "The address and code were filled in from the QR code.",
+      );
+      // A scan skips the step where the patient reads and types the address, so the line says to check it.
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Check that the address is your clinic's",
       );
       // The patient still chooses the name and taps Connect.
       await user.click(
@@ -3436,8 +3441,26 @@ describe("scanning the portal's link QR (#639)", () => {
     );
   });
 
+  it("shows no Scan button on an iPhone, whose scanner is not in this build, and the typed form stays", async () => {
+    const { bridge, scanLinkQr } = phone("ios");
+    // The platform answer arrives after the first render: wait for it before looking for the button.
+    await waitFor(() => expect(bridge.platform).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(
+      screen.queryByRole("button", { name: "Scan the QR code" }),
+    ).toBeNull();
+    expect(
+      screen.queryByText(/The camera opens only when you tap this/),
+    ).toBeNull();
+    expect(screen.getByLabelText("Portal HTTPS address")).toBeInTheDocument();
+    expect(screen.getByLabelText("Linking code")).toBeInTheDocument();
+    expect(scanLinkQr).not.toHaveBeenCalled();
+  });
+
   it("changes nothing when the camera is closed without a scan", async () => {
-    const { bridge, parseLinkQr } = phone("ios", { status: "cancelled" });
+    const { bridge, parseLinkQr } = phone("android", { status: "cancelled" });
     const user = userEvent.setup();
     await user.click(
       await screen.findByRole("button", { name: "Scan the QR code" }),

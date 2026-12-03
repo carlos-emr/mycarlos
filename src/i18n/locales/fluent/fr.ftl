@@ -1538,7 +1538,7 @@ portal-errorQr = Ce n’est pas un code d’association myCarlos. Scannez le cod
 portal-scan = Scanner le code QR
 portal-scanHelp = L’appareil photo ne s’ouvre que lorsque vous touchez ce bouton et ne lit que le code QR de la page Associer myCarlos de votre portail patient. Rien n’est envoyé avant que vous touchiez Connecter et demander l’approbation. Vous pouvez aussi saisir l’adresse et le code.
 portal-scanWindowHint = Pointez l’appareil photo vers le code QR de la page Associer myCarlos de votre portail patient.
-portal-scanFilled = L’adresse et le code ont été remplis à partir du code QR. Choisissez un nom d’appareil, puis touchez Connecter et demander l’approbation.
+portal-scanFilled = L’adresse et le code ont été remplis à partir du code QR. Vérifiez que l’adresse est bien celle de votre clinique, choisissez un nom d’appareil, puis touchez Connecter et demander l’approbation.
 portal-scanDenied = L’appareil photo est désactivé pour myCarlos. Autorisez-le dans les réglages du téléphone pour scanner, ou saisissez l’adresse et le code.
 
 portal-errorCodeRejected = Le portail a refusé ce code. Créez un nouveau code d’association dans votre portail patient.

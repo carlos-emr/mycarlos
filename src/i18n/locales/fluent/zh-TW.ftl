@@ -1374,7 +1374,7 @@ portal-errorQr = 這不是 myCarlos 連結碼。請掃描病患入口網站「�
 portal-scan = 掃描 QR 碼
 portal-scanHelp = 只有在您點按此按鈕時才會開啟相機，而且只讀取病患入口網站「連結 myCarlos」頁面上的 QR 碼。在您點按「連線並申請核准」之前不會傳送任何內容。您也可以手動輸入網址和連結碼。
 portal-scanWindowHint = 請將相機對準病患入口網站「連結 myCarlos」頁面上的 QR 碼。
-portal-scanFilled = 已根據 QR 碼填入網址和連結碼。請選擇裝置名稱，然後點按「連線並申請核准」。
+portal-scanFilled = 已根據 QR 碼填入網址和連結碼。請確認該網址是您診所的網址，選擇裝置名稱，然後點按「連線並申請核准」。
 portal-scanDenied = myCarlos 的相機權限已關閉。請在手機設定中允許使用相機以進行掃描，或手動輸入網址和連結碼。
 
 portal-errorCodeRejected = 入口網站不接受該代碼。請在病患入口網站建立新的連結碼。

@@ -1506,7 +1506,7 @@ portal-errorQr = That is not a myCarlos link code. Scan the QR code on your pati
 portal-scan = Scan the QR code
 portal-scanHelp = The camera opens only when you tap this, and it only reads the QR code on your patient portal's Link myCarlos page. Nothing is sent until you tap Connect and request approval. You can type the address and code instead.
 portal-scanWindowHint = Point the camera at the QR code on your patient portal's Link myCarlos page.
-portal-scanFilled = The address and code were filled in from the QR code. Choose a device name, then tap Connect and request approval.
+portal-scanFilled = The address and code were filled in from the QR code. Check that the address is your clinic's, choose a device name, then tap Connect and request approval.
 portal-scanDenied = The camera is off for myCarlos. Allow it in your phone's settings to scan, or type the address and code instead.
 
 portal-errorCodeRejected = The portal did not accept that code. Make a new linking code in your patient portal.

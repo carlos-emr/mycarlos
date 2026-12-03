@@ -226,8 +226,8 @@ export function PortalDocuments({
   // `device` is the default in the language in use ("myCarlos on Windows").
   const [typedDevice, setDevice] = useState<string | null>(null);
   const [platformName, setPlatformName] = useState<string | null>(null);
-  // A phone or tablet: the Scan the QR code button is shown only there (#639), and only when the build
-  // has a scanner. A computer types the address and code.
+  // An Android phone or tablet: the Scan the QR code button is shown only there (#639), and only when the
+  // build has a scanner. A computer, and for now an iPhone, types the address and code.
   const [phone, setPhone] = useState(false);
   const [scanning, setScanning] = useState(false);
   const device =
@@ -375,7 +375,9 @@ export function PortalDocuments({
         };
         if (shown.current && os[platform]) setPlatformName(os[platform]);
         if (shown.current)
-          setPhone(platform === "android" || platform === "ios");
+          // Android only: the iPhone scanner is not in this build, so an iPhone would show a button that
+          // always fails. Widen this to "ios" in the change that adds the iPhone scanner.
+          setPhone(platform === "android");
       })
       .catch(() => {});
     return () => {

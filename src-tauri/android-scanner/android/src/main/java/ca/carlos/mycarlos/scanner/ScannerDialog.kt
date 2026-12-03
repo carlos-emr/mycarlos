@@ -163,6 +163,8 @@ class ScannerDialog(
         private val hints = mapOf<DecodeHintType, Any>(
             DecodeHintType.TRY_HARDER to true,
             DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+            // The portal's link QR is UTF-8 (its frozen format); say so instead of leaving ZXing to guess a charset.
+            DecodeHintType.CHARACTER_SET to "UTF-8",
         )
 
         @Volatile

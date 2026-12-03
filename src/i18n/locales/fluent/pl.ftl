@@ -1572,7 +1572,7 @@ portal-errorQr = To nie jest kod połączenia myCarlos. Proszę zeskanować kod 
 portal-scan = Zeskanuj kod QR
 portal-scanHelp = Aparat otwiera się tylko po dotknięciu tego przycisku i odczytuje wyłącznie kod QR ze strony Połącz myCarlos w portalu pacjenta. Nic nie jest wysyłane, dopóki nie dotknie Pani/Pan Połącz i poproś o zatwierdzenie. Można też wpisać adres i kod.
 portal-scanWindowHint = Proszę skierować aparat na kod QR ze strony Połącz myCarlos w portalu pacjenta.
-portal-scanFilled = Adres i kod zostały wypełnione z kodu QR. Proszę wybrać nazwę urządzenia i dotknąć Połącz i poproś o zatwierdzenie.
+portal-scanFilled = Adres i kod zostały wypełnione z kodu QR. Proszę sprawdzić, czy adres jest adresem Państwa kliniki, wybrać nazwę urządzenia i dotknąć Połącz i poproś o zatwierdzenie.
 portal-scanDenied = Aparat jest wyłączony dla myCarlos. Proszę zezwolić na jego użycie w ustawieniach telefonu, aby skanować, albo wpisać adres i kod.
 
 portal-errorCodeRejected = Portal nie zaakceptował kodu. Proszę utworzyć nowy kod połączenia w portalu pacjenta.

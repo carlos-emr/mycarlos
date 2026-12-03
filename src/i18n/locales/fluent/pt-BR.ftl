@@ -1538,7 +1538,7 @@ portal-errorQr = Este não é um código de vinculação do myCarlos. Leia o QR 
 portal-scan = Ler o QR code
 portal-scanHelp = A câmera só abre quando você toca neste botão e lê apenas o QR code da página Vincular myCarlos do portal do paciente. Nada é enviado até você tocar em Conectar e solicitar aprovação. Você também pode digitar o endereço e o código.
 portal-scanWindowHint = Aponte a câmera para o QR code da página Vincular myCarlos do portal do paciente.
-portal-scanFilled = O endereço e o código foram preenchidos a partir do QR code. Escolha um nome de dispositivo e toque em Conectar e solicitar aprovação.
+portal-scanFilled = O endereço e o código foram preenchidos a partir do QR code. Confira se o endereço é o da sua clínica, escolha um nome de dispositivo e toque em Conectar e solicitar aprovação.
 portal-scanDenied = A câmera está desativada para o myCarlos. Permita-a nas configurações do telefone para ler, ou digite o endereço e o código.
 
 portal-errorCodeRejected = O portal não aceitou esse código. Crie outro código de vinculação no portal do paciente.
