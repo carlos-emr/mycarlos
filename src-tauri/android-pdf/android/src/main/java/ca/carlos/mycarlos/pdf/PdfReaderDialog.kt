@@ -336,8 +336,14 @@ class PdfReaderDialog(
                 updateControls()
                 // A zoomed picture is not kept for later: free the one it replaces (up to 48 MB) now
                 // rather than leaving it to the garbage collector, unless it is a kept page.
+                // Not in the same breath as setImageBitmap: on some older API levels a bitmap recycled
+                // before the view has drawn its replacement raises "trying to use a recycled bitmap".
                 if (previous != null && previous !== bitmap && !previous.isRecycled && synchronized(kept) { !kept.containsValue(previous) }) {
-                    previous.recycle()
+                    imageView.postDelayed({
+                        if (!imageView.shows(previous) && !previous.isRecycled && synchronized(kept) { !kept.containsValue(previous) }) {
+                            previous.recycle()
+                        }
+                    }, RECYCLE_DELAY_MS)
                 }
             }
             if (drawZoom == 1f) prefetch(id, index - 1, viewWidth)
@@ -651,5 +657,7 @@ class PdfReaderDialog(
         const val SWIPE_PIXELS = 160f
         const val TAP_SLOP_PIXELS = 20f
         const val DOUBLE_TAP_MS = 300L
+        /** How long a replaced zoomed picture is left before it is recycled (the view has drawn its replacement by then). */
+        const val RECYCLE_DELAY_MS = 1_000L
     }
 }

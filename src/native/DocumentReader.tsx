@@ -452,8 +452,10 @@ function ReadingDocument({
     const end = (event: TouchEvent) => {
       if (event.touches.length >= 2) return;
       if (pinch.current) setZoom((current) => settledZoom(current));
-      // A pinch that ends leaves no anchor for a later zoom (a button, a key).
-      pinchAt.current = null;
+      // No anchor is cleared here: a move that changed the zoom has its anchor consumed by the layout
+      // effect at that commit, and a move that did not change it left none (see move), so none can be
+      // stale for a later zoom; clearing here could drop the anchor of the last move if the lift beats
+      // React's commit of it.
       const wasPinching = pinch.current !== null;
       pinch.current = null;
       if (wasPinching) {
