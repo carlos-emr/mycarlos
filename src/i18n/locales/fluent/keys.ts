@@ -788,6 +788,7 @@ export const MESSAGE_KEYS = [
   "interface.history.to",
   "portal.connectConsent",
   "portal.connected",
+  "portal.unlinkNotice",
   "portal.connecting",
   "portal.errorBusy",
   "portal.linkedApprovalIssue",
@@ -2446,6 +2447,7 @@ const FLUENT_IDS_BY_KEY = {
   "interface.history.to": "interface-history-to",
   "portal.connectConsent": "portal-connectConsent",
   "portal.connected": "portal-connected",
+  "portal.unlinkNotice": "portal-unlinkNotice",
   "portal.connecting": "portal-connecting",
   "portal.errorBusy": "portal-errorBusy",
   "portal.linkedApprovalIssue": "portal-linkedApprovalIssue",
@@ -4210,6 +4212,7 @@ export interface MessageArgsByKey {
   "interface.history.to": undefined;
   "portal.connectConsent": undefined;
   "portal.connected": undefined;
+  "portal.unlinkNotice": undefined;
   "portal.connecting": undefined;
   "portal.errorBusy": undefined;
   "portal.linkedApprovalIssue": undefined;

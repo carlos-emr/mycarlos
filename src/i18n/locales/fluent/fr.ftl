@@ -1597,6 +1597,8 @@ portal-connectConsent = Cette action associe cet appareil à votre clinique et e
 
 portal-connected = Appareil associé. Son état d’approbation est indiqué sur la page Sécurité, section Cliniques connectées.
 
+portal-unlinkNotice = Si vous ne voulez plus recevoir de documents d’une clinique, vous pouvez la dissocier à tout moment : sur la page Sécurité, section Cliniques connectées, choisissez « Supprimer ce lien », ou « Ne plus vérifier cette clinique » une fois que des documents de cette clinique sont enregistrés ici. La clinique peut encore afficher cet appareil ; si vous voulez qu’elle le retire aussi de son côté, demandez-le-lui.
+
 portal-connecting = Connexion et demande d’approbation à la clinique en cours…
 
 portal-errorBusy = Une autre opération avec la clinique est en cours. Attendez qu’elle se termine, puis réessayez.

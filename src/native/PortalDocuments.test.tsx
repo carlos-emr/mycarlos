@@ -3400,3 +3400,52 @@ describe("Stop checking and remove all attempts (#160)", () => {
     ).toBeNull();
   });
 });
+
+// Consent to receive a clinic's documents is implied by linking (Ben, 3 Dec 2026,
+// pilot decision 3), so the patient is told how to unlink where the link is made.
+describe("how to unlink, shown where a clinic is linked (pilot decision 3)", () => {
+  const unlinkNotice =
+    "If you don't want to receive more documents from a clinic, you can unlink it at any time: in Security, under Connected clinics, choose “Remove this link”, or “Stop checking this clinic” once documents from it are saved here. The clinic may still list this device; ask the clinic if you want it removed there too.";
+
+  it("shows the notice beside the first link form, before anything is connected", () => {
+    const { bridge } = fixture({ snapshot: unlinkedSnapshot });
+    const notice = screen.getByText(unlinkNotice);
+    expect(notice).toBeVisible();
+    // Read before the button that makes the link.
+    const connect = screen.getByRole("button", {
+      name: "Connect and request approval",
+    });
+    expect(
+      notice.compareDocumentPosition(connect) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(bridge.connectPortal).not.toHaveBeenCalled();
+  });
+
+  it("shows it in the Link another clinic dialog and keeps it beside the linked clinic's controls", async () => {
+    fixture();
+    // The panel of a linked clinic still says it, next to the control it names.
+    expect(screen.getByText(unlinkNotice)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Remove this link" }),
+    ).toBeVisible();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Link another clinic" }));
+    const dialog = screen.getByRole("dialog", { name: "Link another clinic" });
+    expect(within(dialog).getByText(unlinkNotice)).toBeVisible();
+  });
+
+  it("names the real page, section and button labels in every language", () => {
+    for (const locale of LOCALES) {
+      const notice = translate(locale, "portal.unlinkNotice");
+      for (const key of [
+        "security.title",
+        "portal.title",
+        "portal.removeLink",
+        "portal.stopLink",
+      ] as const)
+        expect(notice, `${locale}: ${key}`).toContain(translate(locale, key));
+    }
+  });
+});
