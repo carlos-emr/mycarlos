@@ -1637,7 +1637,7 @@ portal-connectConsent = Ta czynność łączy to urządzenie i wysyła prośbę 
 
 portal-connected = Urządzenie zostało połączone. Stan jego zatwierdzenia znajdziesz na stronie Bezpieczeństwo, w sekcji Połączone przychodnie.
 
-portal-unlinkNotice = Jeśli nie chcesz otrzymywać kolejnych dokumentów z przychodni, możesz ją w każdej chwili odłączyć: na stronie Bezpieczeństwo, w sekcji Połączone przychodnie, wybierz „Usuń to powiązanie” albo „Przestań sprawdzać tę przychodnię”, gdy dokumenty z tej przychodni są już tu zapisane. Przychodnia może nadal mieć to urządzenie na swojej liście; jeśli chcesz, aby je stamtąd usunęła, poproś ją o to.
+portal-unlinkNotice = Aby przestać otrzymywać na tym urządzeniu dokumenty z przychodni, możesz ją w każdej chwili odłączyć: na stronie Bezpieczeństwo, w sekcji Połączone przychodnie, wybierz „Usuń to powiązanie” albo „Przestań sprawdzać tę przychodnię”, gdy dokumenty z tej przychodni są już tu zapisane. Jeśli powiadomienia o dokumentach są włączone dla tej przychodni, najpierw je wyłącz. Przychodnia nie dowiaduje się o odłączeniu: może nadal mieć to urządzenie na swojej liście i wysyłać dokumenty. Aby przestała je wysyłać, powiedz o tym przychodni.
 
 portal-connecting = Łączenie i wysyłanie prośby o zatwierdzenie przez przychodnię…
 
