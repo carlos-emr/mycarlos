@@ -16,6 +16,16 @@ object PageSize {
      * is drawn blank. */
     const val MAX_SIDE = 8192
 
+    /**
+     * The most a page can be zoomed to, up to `wanted`, before [of] draws it smaller than the zoom
+     * asks: the width [of] gives at `wanted`, over `viewWidth`, never above `wanted` and never below
+     * the fitted size. A page whose shape is not drawn has no zoom past the fitted size.
+     */
+    fun zoomLimit(viewWidth: Int, pageWidth: Int, pageHeight: Int, maxPixels: Long, wanted: Float): Float {
+        val size = of(viewWidth, wanted, pageWidth, pageHeight, maxPixels) ?: return 1f
+        return (size.first.toFloat() / viewWidth).coerceIn(1f, wanted)
+    }
+
     /** Width and height in pixels for a page of `pageWidth` by `pageHeight` points, `viewWidth *
      * zoom` wide at most, or null when the page's shape is not one to draw. */
     fun of(viewWidth: Int, zoom: Float, pageWidth: Int, pageHeight: Int, maxPixels: Long): Pair<Int, Int>? {
