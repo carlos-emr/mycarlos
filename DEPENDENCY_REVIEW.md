@@ -606,6 +606,62 @@ which moved the two `@fluent/*` entries; no version changed. Installed with
 project's minimum for its native bundler binding), then checked with `npm ci`.
 Nothing ships in the app.
 
+## Added for scanning the portal's link QR code (#639, 1 December 2026)
+
+A phone can fill the Connect form from the QR code on the patient portal's Link myCarlos page. **The reason for
+the split below: no Google in the regular Android build.** Tauri's own barcode-scanner plugin reads QR codes on
+Android through `com.google.android.gms:play-services-mlkit-barcode-scanning:18.1.0`, that is, Google Play
+services' ML Kit module (plus CameraX). That would put Play services into every Android build and make
+scanning impossible on phones without it. Ben chose (1 December): the official plugin on iPhone only, and on
+Android a small first-party scanner on CameraX and ZXing, both bundled and offline. The regular Android build
+still has no Play services (Firebase push stays the optional, off-by-default profile above).
+
+**Android: `src-tauri/android-scanner` (first-party, path crate `tauri-plugin-android-scanner`).** Rust side:
+`tauri` and `serde`, both already in `Cargo.lock`; no new third-party crate. Kotlin side, new Gradle
+dependencies:
+
+- **`com.google.zxing:core` 3.5.4** (Apache-2.0; the POM's own licence header says Apache-2.0, the parent POM that
+  would carry the `<licenses>` block was not read). Published 11 November 2025, more than two weeks before it was
+  added; 3.5.3 (31 January 2024) is the version before it. A plain Java library: no network access, no
+  model download, no native code. The ZXing project lists no published security advisory and a search of OSV for
+  `com.google.zxing` returned nothing; that is a negative search, not an audit. The group id is ZXing's, not a
+  Google service.
+- **AndroidX CameraX 1.5.1** (`camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view`; Apache-2.0).
+  `camera-core`'s POM also names a BSD licence for libyuv (its native image conversion): the notice for it has
+  to ship with CameraX. This is the version Tauri's own barcode plugin builds against with `compileSdk` 36. The
+  newest stable is 1.7.0 (18 November 2026), which is under two weeks old and so not taken; 1.6.2 (26 August
+  2026) is newer than 1.5.1 and is a one-line change once the build has been tried on a phone. CameraX talks to
+  the phone's own camera stack; it is not Google Play services. Its transitive androidx and Kotlin libraries
+  (core, lifecycle, annotation, concurrent-futures, tracing, exifinterface, kotlinx-coroutines, jspecify,
+  listenablefuture, auto-value annotations) are Apache-2.0 and mostly already in the app through Tauri's own
+  Android project.
+- `androidx.core:core-ktx` 1.9.0 and `androidx.appcompat:appcompat` 1.6.0: the same two versions Tauri's own
+  plugins build against.
+
+What the code does with the camera: it opens only from the patient's tap, asks for the CAMERA permission at that
+moment (never at install; a refusal leaves typing working), shows its own full-screen window, reads each frame
+for a QR code only and drops it (nothing is saved, shown again or sent), releases the camera when the window
+closes or the app goes to the background, and returns only the text of the first code to the app, where native
+code checks it (`portal_link::qr`) before anything is filled in. The manifest adds `CAMERA` and
+`uses-feature camera.any` with `required="false"`. The app already declares CAMERA for its photo features
+(`configure-android-security.mjs`), so the merged manifest does not change.
+
+**iPhone: `tauri-plugin-barcode-scanner`** (Apache-2.0 OR MIT, from tauri-apps/plugins-workspace; the npm
+package `@tauri-apps/plugin-barcode-scanner` is MIT OR Apache-2.0). On iOS it uses AVFoundation's
+`AVCaptureMetadataOutput`, which runs on the device, with no third-party package; the Swift sources import
+`AVFoundation`, `UIKit`, `WebKit` and Tauri's own package. Its Rust crate is compiled only for mobile
+(`#![cfg(mobile)]`) and has no Rust-side scan call, so the page drives it. The iOS usage text
+(`NSCameraUsageDescription`) is localized in all seven languages. **Not yet added to this repository:** the
+crate and the npm package are not in `Cargo.lock` or `package-lock.json` yet. The release on the plugins
+workspace's `v2` branch needs `tauri` 2.13 and Rust 1.94; this repository has `tauri` 2.11.5 and Rust 1.98, so
+the crate release that matches 2.11 has to be found and checked on crates.io before it is added
+(licence, publication date at least two weeks, `cargo audit`, `cargo deny`, the SBOM and the notices).
+
+**Notices.** Third-party notices for ZXing and CameraX (including libyuv's BSD licence) are added to
+`scripts/notices/extra-components.json` and `src/native/notices/third-party-notices.json` is regenerated, in the
+commit that follows the first CI run that produces the CycloneDX inventories: `cargo-cyclonedx` is not installed on
+the machines that wrote this change, so the generator cannot be run there.
+
 ## Added for the microphone test's speaker on a Mac (#636 follow-up)
 
 **`cpal` 0.18.2 (Apache-2.0), macOS only.** `[target.'cfg(target_os = "macos")'.dependencies] cpal =

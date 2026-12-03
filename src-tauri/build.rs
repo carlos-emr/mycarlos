@@ -189,6 +189,8 @@ fn main() {
             "vault_snapshot",
             "vault_history",
             "vault_portal_link",
+            "vault_portal_parse_link_qr",
+            "vault_scan_link_qr",
             "vault_portal_connect",
             "vault_check_documents",
             "vault_portal_remove_link",

@@ -95,7 +95,7 @@ jobs:
   web:
     name: Web UI and browser tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     container:
       # Match package-lock.json so the preinstalled browsers match Playwright.
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
@@ -282,7 +282,7 @@ jobs:
     name: Windows native build
     runs-on: windows-2025
     # The model helper's llama.cpp is a C++ build of several minutes (#72).
-    timeout-minutes: 55
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

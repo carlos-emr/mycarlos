@@ -15,5 +15,13 @@
       "fluent": "native-tray-waiting",
       "variables": []
     }
+  ],
+  "_aboutInfoPlist": "The words of iOS permission prompts, written to each language's InfoPlist.strings (iOS reads the Info.plist usage descriptions from there). The English text is also in src-tauri/Info.ios.plist. #639: the camera is opened only from the Scan the QR code button.",
+  "infoPlist": [
+    {
+      "key": "NSCameraUsageDescription",
+      "fluent": "native-cameraScanUsage",
+      "variables": []
+    }
   ]
 }

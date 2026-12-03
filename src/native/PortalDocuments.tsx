@@ -226,6 +226,10 @@ export function PortalDocuments({
   // `device` is the default in the language in use ("myCarlos on Windows").
   const [typedDevice, setDevice] = useState<string | null>(null);
   const [platformName, setPlatformName] = useState<string | null>(null);
+  // An Android phone or tablet: the Scan the QR code button is shown only there (#639), and only when the
+  // build has a scanner. A computer, and for now an iPhone, types the address and code.
+  const [phone, setPhone] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const device =
     typedDevice ??
     (platformName ? formatDeviceName(locale, platformName) : "myCarlos");
@@ -370,6 +374,10 @@ export function PortalDocuments({
           ios: "iOS",
         };
         if (shown.current && os[platform]) setPlatformName(os[platform]);
+        if (shown.current)
+          // Android only: the iPhone scanner is not in this build, so an iPhone would show a button that
+          // always fails. Widen this to "ios" in the change that adds the iPhone scanner.
+          setPhone(platform === "android");
       })
       .catch(() => {});
     return () => {
@@ -875,10 +883,59 @@ export function PortalDocuments({
       polling.restart({ [link.id]: known });
     });
   };
+  // Scan the portal's link QR (#639). The camera opens only from this tap. What it reads goes to
+  // native, which checks it is the portal's link QR (five members, an https address, the link-code
+  // alphabet) and gives back only the address and the code: they fill the two fields and nothing is
+  // sent until the patient taps Connect. A refused permission or a QR that is not the portal's
+  // leaves the typed fields as they were.
+  const canScan = phone && Boolean(bridge.scanLinkQr && bridge.parseLinkQr);
+  const scan = () => {
+    if (disabled || scanning || !canScan) return;
+    setScanning(true);
+    void (async () => {
+      try {
+        const scanned = await bridge.scanLinkQr!({
+          title: t("portal.scan"),
+          hint: t("portal.scanWindowHint"),
+          cancel: t("common.cancel"),
+        });
+        if (!shown.current) return;
+        if (scanned.status === "text") {
+          const filled = await bridge.parseLinkQr!(scanned.text);
+          if (!shown.current) return;
+          // A new code, so a repeated tap on Connect is not mistaken for the last attempt's.
+          codeRevision.current += 1;
+          setAddress(filled.portalUrl);
+          setCode(filled.code);
+          setStatusLine({ text: message("portal.scanFilled") });
+        } else if (scanned.status === "denied") {
+          setStatusLine({ text: message("portal.scanDenied") });
+        }
+      } catch (error) {
+        if (shown.current)
+          setStatusLine({ text: deferredText(() => vaultErrorMessage(error)) });
+      } finally {
+        if (shown.current) setScanning(false);
+      }
+    })();
+  };
   // The link form's fields: on the panel before a clinic is linked, in the
   // "Link another clinic" dialog after (#145).
   const linkFields = (
     <>
+      {canScan && (
+        <>
+          <button
+            className="button"
+            type="button"
+            onClick={scan}
+            disabled={disabled || scanning}
+          >
+            {t("portal.scan")}
+          </button>
+          <p>{t("portal.scanHelp")}</p>
+        </>
+      )}
       <label>
         {t("portal.address")}
         <input

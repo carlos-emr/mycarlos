@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIRST_PARTY = {
     "tauri-plugin-android-pdf": "src-tauri/android-pdf/Cargo.toml",
     "tauri-plugin-android-trust": "src-tauri/android-trust/Cargo.toml",
+    "tauri-plugin-android-scanner": "src-tauri/android-scanner/Cargo.toml",
     "tauri-plugin-ios-push": "src-tauri/ios-push/Cargo.toml",
     "tauri-plugin-ios-audio-route": "src-tauri/ios-audio-route/Cargo.toml",
 }
