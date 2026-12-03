@@ -64,6 +64,13 @@ class PdfReaderDialog(
     private var page = 0
     /** The zoom the page is being drawn at (or is drawn at), as a multiple of the view's width. */
     private var zoom = ZoomMath.MIN
+
+    /**
+     * The most this page can be drawn at within the pixel cap (a Letter page on a 1080 px phone stops
+     * short of 4), known once the page is drawn; the zoom, the buttons and a pinch never go past it, so
+     * the zoom asked for is the zoom shown and the next pinch starts from what is on the screen.
+     */
+    private var maxZoom = ZoomMath.MAX
     @Volatile private var closed = false
     private var firstShown = false
     private var lastActivity = 0L
@@ -236,6 +243,7 @@ class PdfReaderDialog(
         if (closed || target < 0 || target >= pageCount) return
         page = target
         zoom = ZoomMath.MIN
+        maxZoom = ZoomMath.MAX
         draw(page)
     }
 
@@ -249,7 +257,7 @@ class PdfReaderDialog(
      * old one stays, scaled by the pinch as the fingers moved it.
      */
     private fun zoomTo(target: Float, anchor: Anchor? = null) {
-        val next = ZoomMath.clamp(target)
+        val next = ZoomMath.clamp(target, maxZoom)
         if (closed || ZoomMath.same(next, zoom)) {
             // A pinch that ended where it began: the picture goes back to its own size.
             if (!closed) imageView.restore()
@@ -265,7 +273,7 @@ class PdfReaderDialog(
         previous.isEnabled = page > 0
         next.isEnabled = page < pageCount - 1
         zoomOut.isEnabled = zoom > ZoomMath.MIN + ZoomMath.SAME
-        zoomIn.isEnabled = zoom < ZoomMath.MAX - ZoomMath.SAME
+        zoomIn.isEnabled = zoom < maxZoom - ZoomMath.SAME
         imageView.contentDescription = labels.page.fill(page + 1, pageCount)
     }
 
@@ -286,7 +294,7 @@ class PdfReaderDialog(
             if (isStale(id)) return@execute
             // Throwable, not Exception: a bitmap that does not fit is an OutOfMemoryError, and on
             // an older phone even an ordinary tall page can be one. It is the recoverable error.
-            val bitmap = try {
+            val rendered = try {
                 render(index, viewWidth, drawZoom)
             } catch (error: OutOfMemoryError) {
                 // Free the neighbours kept for speed (not the one on screen) and try once more.
@@ -299,12 +307,13 @@ class PdfReaderDialog(
             } catch (error: Throwable) {
                 null
             }
+            val bitmap = rendered?.bitmap
             main.post {
                 if (closed || id != drawId) {
                     if (drawZoom != 1f) bitmap?.recycle()
                     return@post
                 }
-                if (bitmap == null) {
+                if (rendered == null || bitmap == null) {
                     if (!firstShown) {
                         dismissFor("failed")
                     } else {
@@ -319,7 +328,17 @@ class PdfReaderDialog(
                 }
                 firstShown = true
                 if (drawZoom == 1f) keep(index, bitmap)
-                imageView.show(bitmap, drawZoom, anchor)
+                val previous = imageView.current()
+                // The zoom the picture really has: the pixel cap may have drawn it smaller than asked.
+                maxZoom = rendered.maxZoom
+                imageView.maxZoom = maxZoom
+                zoom = imageView.show(bitmap, drawZoom, anchor)
+                updateControls()
+                // A zoomed picture is not kept for later: free the one it replaces (up to 48 MB) now
+                // rather than leaving it to the garbage collector, unless it is a kept page.
+                if (previous != null && previous !== bitmap && !previous.isRecycled && synchronized(kept) { !kept.containsValue(previous) }) {
+                    previous.recycle()
+                }
             }
             if (drawZoom == 1f) prefetch(id, index - 1, viewWidth)
             if (drawZoom == 1f) prefetch(id, index + 1, viewWidth)
@@ -347,7 +366,7 @@ class PdfReaderDialog(
         val have = synchronized(kept) { kept.containsKey(index) }
         if (have) return
         val bitmap = try {
-            render(index, viewWidth, 1f)
+            render(index, viewWidth, 1f).bitmap
         } catch (error: Throwable) {
             return
         }
@@ -374,11 +393,14 @@ class PdfReaderDialog(
     private fun isShown(bitmap: Bitmap) = imageView.shows(bitmap)
 
     /** One page as a bitmap `viewWidth * zoom` wide, within the pixel cap. Worker thread only. */
-    private fun render(index: Int, viewWidth: Int, zoom: Float): Bitmap {
-        val cached = synchronized(kept) { kept[index] }
-        if (zoom == 1f && cached != null && !cached.isRecycled) return cached
+    private fun render(index: Int, viewWidth: Int, zoom: Float): Rendered {
         val pdfPage = renderer.openPage(index)
         try {
+            // The most this page can be zoomed to within the pixel cap: asking for more draws a
+            // smaller picture than the zoom says, and the next pinch would jump.
+            val limit = PageSize.zoomLimit(viewWidth, pdfPage.width, pdfPage.height, MAX_PIXELS, ZoomMath.MAX)
+            val cached = synchronized(kept) { kept[index] }
+            if (zoom == 1f && cached != null && !cached.isRecycled) return Rendered(cached, limit)
             // Never more than MAX_PIXELS, and an extreme shape is refused (the caller shows the
             // recoverable error): a MediaBox of [0 0 1 2e9] must not become a bitmap.
             val (width, height) = PageSize.of(viewWidth, zoom, pdfPage.width, pdfPage.height, MAX_PIXELS)
@@ -386,11 +408,14 @@ class PdfReaderDialog(
             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             bitmap.eraseColor(Color.WHITE)
             pdfPage.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-            return bitmap
+            return Rendered(bitmap, limit)
         } finally {
             pdfPage.close()
         }
     }
+
+    /** A drawn page and the most its zoom can reach within the pixel cap. */
+    private class Rendered(val bitmap: Bitmap, val maxZoom: Float)
 
     /** A button showing `text`; `description`, when given, is what TalkBack says (a "+" is not a word). */
     private fun button(text: String, description: String? = null, action: () -> Unit): Button {
@@ -422,8 +447,11 @@ class PdfReaderDialog(
         /** `scale` right after [show]: the picture at the size it was drawn for. */
         private var baseScale = 1f
 
-        /** The zoom the shown picture was drawn for. */
+        /** The zoom the shown picture really has: its width over the view's, which the pixel cap can leave below the asked zoom. */
         private var shownZoom = 1f
+
+        /** The most a pinch may zoom this page to (the dialog sets it from the pixel cap). */
+        var maxZoom = ZoomMath.MAX
         private var tx = 0f
         private var ty = 0f
         private val matrix = Matrix()
@@ -467,7 +495,7 @@ class PdfReaderDialog(
                 override fun onScale(detector: ScaleGestureDetector): Boolean {
                     val bitmap = shown ?: return false
                     val startZoom = shownZoom * pinchStartScale / baseScale
-                    val allowed = ZoomMath.allowedFactor(startZoom)
+                    val allowed = ZoomMath.allowedFactor(startZoom, maxZoom)
                     pinchFactor = (pinchFactor * detector.scaleFactor).coerceIn(allowed.start, allowed.endInclusive)
                     scale = pinchStartScale * pinchFactor
                     pinchFocusX = detector.focusX
@@ -481,7 +509,7 @@ class PdfReaderDialog(
                 override fun onScaleEnd(detector: ScaleGestureDetector) {
                     pinching = false
                     if (shown == null) return
-                    val zoom = ZoomMath.clamp(shownZoom * scale / baseScale)
+                    val zoom = ZoomMath.clamp(shownZoom * scale / baseScale, maxZoom)
                     onPinchEnd(zoom, Anchor(pinchShareX, pinchShareY, pinchFocusX, pinchFocusY))
                 }
             },
@@ -495,6 +523,9 @@ class PdfReaderDialog(
 
         fun shows(bitmap: Bitmap) = shown === bitmap
 
+        /** The picture on show now, or null. */
+        fun current(): Bitmap? = shown
+
         /** Shows nothing: the page being asked for could not be drawn. */
         fun clear() {
             shown = null
@@ -507,10 +538,11 @@ class PdfReaderDialog(
          * that the point of it the fingers were on is where they were; without one it starts at
          * its top.
          */
-        fun show(bitmap: Bitmap, zoom: Float, anchor: Anchor?) {
+        fun show(bitmap: Bitmap, zoom: Float, anchor: Anchor?): Float {
             shown = bitmap
             setImageBitmap(bitmap)
-            shownZoom = zoom
+            // Its zoom is what was drawn, not what was asked: the pixel cap can draw less.
+            shownZoom = if (zoom != 1f) ZoomMath.drawn(zoom, bitmap.width, width) else zoom
             scale = if (zoom != 1f) 1f else width.toFloat() / bitmap.width
             baseScale = scale
             if (anchor != null && zoom != 1f) {
@@ -521,6 +553,7 @@ class PdfReaderDialog(
                 ty = 0f
             }
             apply()
+            return shownZoom
         }
 
         /** A pinch that ended at the zoom it began at: the picture goes back to its drawn size. */

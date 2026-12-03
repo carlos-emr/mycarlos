@@ -75,4 +75,46 @@ class ZoomMathTest {
         assertTrue(ZoomMath.same(2f, 2.001f))
         assertFalse(ZoomMath.same(2f, 2.1f))
     }
+
+    @Test
+    fun shouldKeepTheAskedZoom_whenThePictureWasDrawnAtItsFullWidth() {
+        // 1080 * 3 = 3240 exactly; a page 3239 wide is a pixel of rounding, not the pixel cap.
+        assertEquals(3f, ZoomMath.drawn(3f, 3240, 1080), 0f)
+        assertEquals(3f, ZoomMath.drawn(3f, 3239, 1080), 0f)
+        assertEquals(1.5f, ZoomMath.drawn(1.5f, 1620, 1080), 0f)
+    }
+
+    @Test
+    fun shouldTakeTheRealZoom_whenThePixelCapDrewThePictureSmaller() {
+        // Letter page, 1080 px phone, zoom 4 asked: the cap leaves it about 2.8 wide.
+        val size = PageSize.of(1080, 4f, 612, 792, PdfReaderDialog.MAX_PIXELS)!!
+        val real = ZoomMath.drawn(4f, size.first, 1080)
+        assertEquals(size.first / 1080f, real, 0.0001f)
+        assertTrue("$real", real in 2.5f..3.1f)
+        // The next pinch in by 0.7 starts from the real zoom, so it reports what the picture shows.
+        assertEquals(real * 0.7f, ZoomMath.pinched(real, 0.7f), 0.0001f)
+    }
+
+    @Test
+    fun shouldNeverReportAZoomOutsideTheRange_fromADrawnWidth() {
+        assertEquals(1f, ZoomMath.drawn(2f, 100, 1080), 0f)
+        assertEquals(4f, ZoomMath.drawn(4f, 9000, 1080), 0f)
+        assertEquals(2f, ZoomMath.drawn(2f, 0, 1080), 0f)
+        assertEquals(2f, ZoomMath.drawn(2f, 2160, 0), 0f)
+    }
+
+    @Test
+    fun shouldKeepTheZoomAndAPinchWithinThePagesOwnCeiling() {
+        assertEquals(2.8f, ZoomMath.clamp(4f, 2.8f), 0f)
+        assertEquals(1f, ZoomMath.clamp(0.2f, 2.8f), 0f)
+        assertEquals(4f, ZoomMath.clamp(9f), 0f)
+        // A ceiling outside the range or not a number is the plain range.
+        assertEquals(4f, ZoomMath.clamp(9f, 99f), 0f)
+        assertEquals(4f, ZoomMath.clamp(9f, Float.NaN), 0f)
+        assertEquals(1f, ZoomMath.clamp(9f, 0.3f), 0f)
+        // From 2, a pinch may spread to 2.8 / 2 = 1.4 at most.
+        assertEquals(1.4f, ZoomMath.allowedFactor(2f, 2.8f).endInclusive, 0.0001f)
+        assertEquals(0.5f, ZoomMath.allowedFactor(2f, 2.8f).start, 0.0001f)
+        assertEquals(2f, ZoomMath.allowedFactor(2f).endInclusive, 0.0001f)
+    }
 }
