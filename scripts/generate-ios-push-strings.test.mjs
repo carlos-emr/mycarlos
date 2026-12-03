@@ -60,11 +60,39 @@ test("the push sentence is the desktop's, with nothing in it but words", () => {
     english,
     /"MYCARLOS_DOCUMENT_WAITING" = "A new document is waiting\. Unlock myCarlos to see it\.";/,
   );
-  for (const text of files.values()) {
+  for (const [name, text] of files) {
+    if (!name.endsWith("/Localizable.strings")) continue;
     const pairs = parseStrings(text);
     assert.deepEqual([...pairs.keys()], ["MYCARLOS_DOCUMENT_WAITING"]);
     assert.doesNotMatch([...pairs.values()][0], /%|\{|\}/);
   }
+});
+
+test("the camera prompt's words are in every language's InfoPlist.strings (#639), and are only words", () => {
+  const files = expectedFiles(manifest, catalogues);
+  const english = files.get("en.lproj/InfoPlist.strings");
+  assert.match(
+    english,
+    /"NSCameraUsageDescription" = "myCarlos opens the camera only when you tap Scan the QR code/,
+  );
+  let seen = 0;
+  for (const [name, text] of files) {
+    if (!name.endsWith("/InfoPlist.strings")) continue;
+    seen += 1;
+    const pairs = parseStrings(text);
+    assert.deepEqual([...pairs.keys()], ["NSCameraUsageDescription"]);
+    assert.ok([...pairs.values()][0].trim().length > 20, name);
+    assert.doesNotMatch([...pairs.values()][0], /%|\{|\}/);
+  }
+  assert.equal(seen, Object.keys(manifest.locales).length);
+  // The English words are also the Info.plist's own, so a build with no lproj still says them.
+  assert.match(
+    fs.readFileSync(
+      path.join(import.meta.dirname, "../src-tauri/Info.ios.plist"),
+      "utf8",
+    ),
+    /<key>NSCameraUsageDescription<\/key>\s*<string>myCarlos opens the camera only when you tap Scan the QR code/,
+  );
 });
 
 test("a missing file, a missing key and an extra key are each reported", () =>

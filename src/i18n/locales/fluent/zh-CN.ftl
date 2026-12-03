@@ -1370,6 +1370,12 @@ portal-errorAddress = 请输入门户网站的 HTTPS 网址，不要包含用户
 portal-errorCancelled = 保险库已锁定，因此关联已停止。请先在门户网站的「Linked devices」（已关联的设备）页面查看，再重试。
 
 portal-errorCode = 请输入患者门户网站上显示的完整关联码。
+portal-errorQr = 这不是 myCarlos 关联码。请扫描患者门户网站“关联 myCarlos”页面上的二维码，或手动输入地址和关联码。
+portal-scan = 扫描二维码
+portal-scanHelp = 只有在您点按此按钮时才会打开相机，并且只读取患者门户网站“关联 myCarlos”页面上的二维码。在您点按“连接并申请批准”之前不会发送任何内容。您也可以手动输入地址和关联码。
+portal-scanWindowHint = 请将相机对准患者门户网站“关联 myCarlos”页面上的二维码。
+portal-scanFilled = 已根据二维码填写地址和关联码。请确认该地址是您诊所的地址，选择设备名称，然后点按“连接并申请批准”。
+portal-scanDenied = myCarlos 的相机权限已关闭。请在手机设置中允许使用相机以进行扫描，或手动输入地址和关联码。
 
 portal-errorCodeRejected = 门户网站不接受该代码。请在患者门户网站创建新的关联码。
 
@@ -2242,6 +2248,7 @@ native-tray-open = 打开 myCarlos
 native-tray-quit = 退出 myCarlos
 native-tray-tooltip = myCarlos
 
+native-cameraScanUsage = 只有在您点按“扫描二维码”时，myCarlos 才会打开相机，用来读取患者门户网站“关联 myCarlos”页面上的二维码。不会保存或发送任何内容。
 native-tray-waiting = 有一份新文档在等待。请解锁 myCarlos 查看。
 
 ai-summary-again = 重新生成摘要

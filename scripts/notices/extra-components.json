@@ -101,5 +101,26 @@
     "version": "vendored by llama-cpp-sys-2 0.1.160; compiled in because that crate's default `common` feature is on",
     "license": "LicenseRef-PublicDomain",
     "source": "https://github.com/ggml-org/llama.cpp/tree/master/vendor/hash/sha1"
+  },
+  {
+    "name": "ZXing core",
+    "version": "3.5.4 (the Android QR scanner, a Gradle dependency of src-tauri/android-scanner)",
+    "license": "Apache-2.0",
+    "source": "https://github.com/zxing/zxing",
+    "standardHolder": "ZXing authors"
+  },
+  {
+    "name": "AndroidX CameraX",
+    "version": "1.5.1 (camera-core, camera-camera2, camera-lifecycle and camera-view; the Android QR scanner's camera preview, a Gradle dependency of src-tauri/android-scanner)",
+    "license": "Apache-2.0",
+    "source": "https://developer.android.com/jetpack/androidx/releases/camera",
+    "standardHolder": "The Android Open Source Project"
+  },
+  {
+    "name": "libyuv (inside CameraX's camera-core)",
+    "version": "as built into androidx.camera:camera-core 1.5.1",
+    "license": "BSD-3-Clause",
+    "source": "https://chromium.googlesource.com/libyuv/libyuv",
+    "standardHolder": "2011 The LibYuv Project Authors"
   }
 ]

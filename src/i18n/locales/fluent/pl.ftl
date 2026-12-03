@@ -1568,6 +1568,12 @@ portal-errorAddress = Proszę wpisać adres HTTPS portalu bez nazwy użytkownika
 portal-errorCancelled = Łączenie zostało przerwane, ponieważ sejf został zablokowany. Proszę sprawdzić połączone urządzenia w portalu przed kolejną próbą.
 
 portal-errorCode = Proszę wpisać pełny kod połączenia wyświetlany w portalu pacjenta.
+portal-errorQr = To nie jest kod połączenia myCarlos. Proszę zeskanować kod QR ze strony Połącz myCarlos w portalu pacjenta albo wpisać adres i kod.
+portal-scan = Zeskanuj kod QR
+portal-scanHelp = Aparat otwiera się tylko po dotknięciu tego przycisku i odczytuje wyłącznie kod QR ze strony Połącz myCarlos w portalu pacjenta. Nic nie jest wysyłane, dopóki nie dotknie Pani/Pan Połącz i poproś o zatwierdzenie. Można też wpisać adres i kod.
+portal-scanWindowHint = Proszę skierować aparat na kod QR ze strony Połącz myCarlos w portalu pacjenta.
+portal-scanFilled = Adres i kod zostały wypełnione z kodu QR. Proszę sprawdzić, czy adres jest adresem Państwa kliniki, wybrać nazwę urządzenia i dotknąć Połącz i poproś o zatwierdzenie.
+portal-scanDenied = Aparat jest wyłączony dla myCarlos. Proszę zezwolić na jego użycie w ustawieniach telefonu, aby skanować, albo wpisać adres i kod.
 
 portal-errorCodeRejected = Portal nie zaakceptował kodu. Proszę utworzyć nowy kod połączenia w portalu pacjenta.
 
@@ -2581,6 +2587,7 @@ native-tray-open = Otwórz myCarlos
 native-tray-quit = Zakończ myCarlos
 native-tray-tooltip = myCarlos
 
+native-cameraScanUsage = myCarlos otwiera aparat tylko po dotknięciu Zeskanuj kod QR, aby odczytać kod QR ze strony Połącz myCarlos w portalu pacjenta. Nic nie jest zapisywane ani wysyłane.
 native-tray-waiting = Czeka nowy dokument. Odblokuj myCarlos, aby go zobaczyć.
 
 ai-summary-again = Podsumuj ponownie
