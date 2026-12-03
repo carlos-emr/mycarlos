@@ -9,6 +9,7 @@ import { Icon } from "../Icon";
 import { useModalFocus } from "../useModalFocus";
 import {
   vaultErrorMessage,
+  type AudioOutput,
   type RecordingProgress,
   type VaultBridge,
 } from "../vault";
@@ -33,6 +34,7 @@ import {
   rememberDeviceChoice,
   rememberSpeakerChoice,
   type DeviceChoice,
+  type DeviceInfo,
   type DeviceLists,
 } from "./mediaDevices";
 import { DevicePick } from "./DevicePick";
@@ -68,6 +70,11 @@ export type RecordBridge = Pick<
   | "videoResume"
   | "videoStop"
   | "videoSpace"
+  // Where the web view cannot route sound to a chosen speaker (WKWebView on a Mac), the app lists
+  // the outputs and plays the microphone test's clip itself (all three optional).
+  | "audioOutputs"
+  | "playTestClip"
+  | "stopTestClip"
 >;
 
 /** How a recording ended: the patient asked, or something else did. */
@@ -169,8 +176,19 @@ export function RecordDialog({
   // output is still connected (a gone one plays on the system's default, quietly).
   const [speaker, setSpeaker] = useState<string | null>(readSpeakerChoice);
   const [speakerMoved, setSpeakerMoved] = useState(false);
+  // Where the web view cannot route sound (no `setSinkId`), the app's own list of outputs, from the
+  // bridge, and the app plays the clip: only where the bridge has the native commands.
+  const [nativeOutputs, setNativeOutputs] = useState<AudioOutput[]>([]);
+  const nativeSpeakers = !canChooseSpeaker() && Boolean(bridge.playTestClip);
+  const speakerChoices: DeviceInfo[] = canChooseSpeaker()
+    ? devices.speakers
+    : nativeOutputs.map((output) => ({
+        id: output.id,
+        label: output.name,
+        group: "",
+      }));
   const speakerInUse =
-    speaker !== null && devices.speakers.some((one) => one.id === speaker)
+    speaker !== null && speakerChoices.some((one) => one.id === speaker)
       ? speaker
       : null;
   // The rate the microphone really captures at, once a test has started: a low one (a headset in
@@ -221,6 +239,14 @@ export function RecordDialog({
         speakerChanged: () => setSpeakerMoved(true),
       },
       canChooseSpeaker() ? speakerInUse : null,
+      // No `setSinkId` and a chosen output the app listed: the app plays the clip on it.
+      nativeSpeakers && speakerInUse !== null
+        ? {
+            play: (clip) =>
+              bridge.playTestClip!({ outputId: speakerInUse, ...clip }),
+            stop: () => void bridge.stopTestClip?.().catch(() => undefined),
+          }
+        : null,
     );
     if (test) {
       micTestRef.current = test;
@@ -794,6 +820,29 @@ export function RecordDialog({
     if (confirmStop) keepRef.current?.focus();
   }, [confirmStop]);
 
+  // The app's own list of sound outputs, where the web view cannot route sound itself and the app
+  // plays the test clip (a Mac): read once the preview is open, and again when a device is plugged
+  // or unplugged (the browser's `devicechange` also fires for outputs). A failure leaves the list
+  // as it was: with fewer than two outputs no speaker list is shown, and nothing is said.
+  useEffect(() => {
+    if (!nativeSpeakers || !bridge.audioOutputs || stage !== "ready") return;
+    let live = true;
+    const read = () =>
+      void bridge
+        .audioOutputs?.()
+        .then((outputs) => {
+          if (live) setNativeOutputs(outputs);
+        })
+        .catch(() => undefined);
+    read();
+    const media = navigator.mediaDevices;
+    media?.addEventListener?.("devicechange", read);
+    return () => {
+      live = false;
+      media?.removeEventListener?.("devicechange", read);
+    };
+  }, [bridge, nativeSpeakers, stage]);
+
   // Plugging or unplugging a camera or microphone updates the lists at once. A device that was
   // in use and goes ends its track, which the dialog already handles; a recording keeps the
   // devices it started with whatever happens to the lists.
@@ -1240,13 +1289,12 @@ export function RecordDialog({
                   {/* The output the test plays on. Nothing at all (no box, no explanation) where the
                       web view cannot route sound, or there is only one output to choose. */}
                   {typeof MediaRecorder !== "undefined" &&
-                    canChooseSpeaker() &&
-                    devices.speakers.length > 1 && (
+                    speakerChoices.length > 1 && (
                       <DevicePick
                         kind="speaker"
                         label={translateNow("interface.RecordDialog.speaker")}
                         unnamed="interface.RecordDialog.unnamedSpeaker"
-                        devices={devices.speakers}
+                        devices={speakerChoices}
                         current={speakerInUse}
                         // Not while a test is under way: a change would only apply to the next one,
                         // so the list stays as it is until the test ends.

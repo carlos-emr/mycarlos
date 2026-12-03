@@ -146,6 +146,12 @@ objc2 = "=0.6.4"
 block2 = "=0.6.2"
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSNotification"] }
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "block2", "NSAlert", "NSApplication", "NSButton", "NSControl", "NSEvent", "NSResponder", "NSView", "NSWindow"] }
+# The sound outputs of a Mac and the microphone test's playback on the one the patient chose
+# (src/audio_output.rs, #636 follow-up): WKWebView has no AudioContext.setSinkId. macOS only, so no
+# other platform's build or system packages change (Linux's ALSA backend would need libasound2-dev,
+# and is deferred). Apache-2.0; pinned like its neighbours: DEPENDENCY_REVIEW.md. No features: the
+# default is none (no JACK, no ASIO).
+cpal = { version = "=0.18.2", default-features = false }
 
 # The AI helper's model runtime (#72): llama.cpp, built from the source these crates vendor and
 # run only in the model helper process (src/model_helper.rs). Windows and Linux only: no helper

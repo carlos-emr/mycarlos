@@ -39,6 +39,7 @@ mod ui_text;
 mod ui_text_ids;
 use ui_text::UiLocale;
 use ui_text_ids::MessageId;
+mod audio_output;
 mod backup_exclusion;
 #[cfg(any(target_os = "linux", windows))]
 mod camera_permission;
@@ -2386,6 +2387,38 @@ fn picture_import_name(name: String, kind: Option<photo::PictureKind>) -> String
 #[tauri::command]
 fn runtime_info() -> RuntimeInfo {
     current_runtime_info()
+}
+
+/// The sound outputs the microphone test's speaker list shows where the web view cannot route sound
+/// itself (WKWebView on a Mac, #636 follow-up): a Mac's outputs, and none on any other platform (the
+/// page routes sound itself there, or cannot). Memory only; no output name is logged.
+#[tauri::command]
+async fn audio_outputs() -> CommandResult<Vec<audio_output::AudioOutput>> {
+    tauri::async_runtime::spawn_blocking(|| {
+        audio_output::list_outputs(&audio_output::PlatformOutputs)
+    })
+    .await
+    .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Plays the microphone test's recorded clip once on the output the patient chose, and returns when
+/// it ended, was stopped (`audio_stop_clip`) or failed. The clip arrives as PCM in the argument and
+/// is dropped when this returns: it is never written anywhere. Any failure answers the same way,
+/// because the page says only that the test did not work.
+#[tauri::command]
+async fn audio_play_clip(request: audio_output::PlayClipRequest) -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        audio_output::play_clip(&audio_output::PlatformOutputs, &request)
+    })
+    .await
+    .map_err(|_| PublicError::from(VaultError::Storage))?
+    .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Ends the clip that is playing now, if there is one: the test's Stop, a closed dialog.
+#[tauri::command]
+fn audio_stop_clip() {
+    audio_output::stop_clip();
 }
 
 /// The models the row shows: name, size, licence, notices, and where to get
@@ -9211,6 +9244,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             runtime_info,
+            audio_outputs,
+            audio_play_clip,
+            audio_stop_clip,
             background_status,
             background_set_keep_running,
             background_set_start_at_login,

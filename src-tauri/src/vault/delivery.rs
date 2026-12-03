@@ -4,6 +4,82 @@ use crate::portal_delivery::{self as wire, Receipt};
 use crate::portal_delivery::{Custody, ReceiptOutcome};
 use crate::portal_link::KeyStatus;
 
+/// The marker file of a delivery whose signed-PDF check is under way (#655). It is named from a hash
+/// of the delivery id (an id from the wire is never part of a file name) and holds no content of the
+/// delivery.
+#[cfg(any(not(desktop), test))]
+pub(super) fn delivery_check_marker(root: &Path, delivery_id: &str) -> PathBuf {
+    let digest = wire::sha256(delivery_id.as_bytes());
+    root.join(format!("checking-delivery-{}", &digest[..32]))
+}
+
+/// A random token for this run of the app. With the process id it tells this process's own marker from one that a
+/// dead process left, even when the system gave a new process the same id.
+#[cfg(not(desktop))]
+fn process_token() -> &'static str {
+    static TOKEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TOKEN.get_or_init(|| Uuid::new_v4().to_string())
+}
+
+/// How many dead checks of one delivery are tolerated before it is refused for good. The first may only be the
+/// system ending the app (memory pressure) while the check ran, so that delivery is checked once more; two in a
+/// row are taken for a file that aborts the PDF reader.
+#[cfg(any(not(desktop), test))]
+const DEAD_CHECKS_BEFORE_REFUSAL: u32 = 2;
+
+/// What the marker says about starting a check of one delivery.
+#[cfg(any(not(desktop), test))]
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum DeliveryCheckStart {
+    /// Go ahead: the marker is written; remove it when the check is over.
+    Go(PathBuf),
+    /// Two checks of this delivery died: refuse it for good (the marker is removed).
+    GiveUp,
+    /// A check of this delivery is still running in this process: decide nothing.
+    HereNow,
+    /// The marker could not be written: decide nothing, try later.
+    CannotMark,
+}
+
+/// Looks at the marker of a delivery, and writes one for the check about to start (only on a phone, where the
+/// PDF reader runs in the app's own process and a panic in a release build ends the app; a computer's check runs
+/// in a confined child that cannot). The portal keeps its copy until our receipt, so without this a file that
+/// aborts the reader would end the app again at every unlock until the delivery expires.
+#[cfg(not(desktop))]
+pub(super) fn begin_delivery_check(root: &Path, delivery_id: &str) -> DeliveryCheckStart {
+    let me = format!("process={}:{}", std::process::id(), process_token());
+    begin_delivery_check_as(root, delivery_id, &me)
+}
+
+/// `begin_delivery_check` for a named process, so the tests can act as two.
+#[cfg(any(not(desktop), test))]
+fn begin_delivery_check_as(root: &Path, delivery_id: &str, me: &str) -> DeliveryCheckStart {
+    let marker = delivery_check_marker(root, delivery_id);
+    let mut attempts = 1;
+    if fs::symlink_metadata(&marker).is_ok() {
+        let text = fs::read_to_string(&marker).unwrap_or_default();
+        if text.lines().any(|line| line == me) {
+            return DeliveryCheckStart::HereNow;
+        }
+        // Left by a process that died inside the check. A marker that cannot be read counts as one dead check.
+        let dead = text
+            .lines()
+            .find_map(|line| line.strip_prefix("attempts="))
+            .and_then(|n| n.parse::<u32>().ok())
+            .unwrap_or(1);
+        if dead >= DEAD_CHECKS_BEFORE_REFUSAL {
+            let _ = remove_owned_file(&marker, Removable::DeliveryCheckMarker);
+            return DeliveryCheckStart::GiveUp;
+        }
+        attempts = dead + 1;
+    }
+    let content = format!("checking delivery\n{me}\nattempts={attempts}\n");
+    match atomic_bytes(&marker, content.as_bytes()) {
+        Ok(()) => DeliveryCheckStart::Go(marker),
+        Err(_) => DeliveryCheckStart::CannotMark,
+    }
+}
+
 #[cfg(desktop)]
 impl VaultStore {
     /// Only a freshly committed local custody record, never a renderer count or remote hint.
@@ -1459,20 +1535,42 @@ impl VaultStore {
         };
         // Only the helper's own verdict on the PDF is definite; a helper that
         // is missing, failed or was stopped decides nothing.
-        let checked = crate::signed_pdf_helper::verify(&opened.pdf, "", &[pins], &cancelled)
-            .map_err(|failure| {
-                if cancelled() {
-                    Received::Failed(VaultError::Cancelled)
-                } else {
-                    Received::Refused {
-                        definite: matches!(
-                            failure,
-                            crate::signed_pdf_helper::Failure::Refused(_)
-                                | crate::signed_pdf_helper::Failure::TooLarge
-                        ),
-                    }
+        //
+        // On a phone the reader runs in this process, and a release build aborts the app when it
+        // panics: a marker, written before the check and removed when the check's thread ends,
+        // lets a later pickup refuse for good a delivery whose checks keep killing the app (#655).
+        // A computer's check runs in a confined child process and needs none.
+        #[cfg(not(desktop))]
+        let verdict = match begin_delivery_check(&self.root, &outer.delivery_id) {
+            DeliveryCheckStart::Go(marker) => crate::signed_pdf_helper::verify_then(
+                &opened.pdf,
+                "",
+                &[pins],
+                &cancelled,
+                move || {
+                    let _ = remove_owned_file(&marker, Removable::DeliveryCheckMarker);
+                },
+            ),
+            DeliveryCheckStart::GiveUp => return Err(Received::Refused { definite: true }),
+            DeliveryCheckStart::HereNow | DeliveryCheckStart::CannotMark => {
+                return Err(Received::Refused { definite: false })
+            }
+        };
+        #[cfg(desktop)]
+        let verdict = crate::signed_pdf_helper::verify(&opened.pdf, "", &[pins], &cancelled);
+        let checked = verdict.map_err(|failure| {
+            if cancelled() {
+                Received::Failed(VaultError::Cancelled)
+            } else {
+                Received::Refused {
+                    definite: matches!(
+                        failure,
+                        crate::signed_pdf_helper::Failure::Refused(_)
+                            | crate::signed_pdf_helper::Failure::TooLarge
+                    ),
                 }
-            })?;
+            }
+        })?;
         if cancelled() {
             return Err(Received::Failed(VaultError::Cancelled));
         }
@@ -8961,6 +9059,158 @@ mod approval_recovery_tests {
         ));
         assert!(refused_saved(&store).is_empty());
     }
+    /// A vault holding a deliverable FAKE package's link, and that package, for the "a check is under
+    /// way" marker tests (#655).
+    #[cfg(desktop)]
+    fn marker_case() -> (
+        tempfile::TempDir,
+        VaultStore,
+        StoredLink,
+        wire::Outer,
+        Vec<u8>,
+    ) {
+        let (temp, store, _, _) = setup(false);
+        let packet: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/java-delivery-interop-v1.json"
+        ))
+        .unwrap();
+        let now = crate::now_ms() / 1000;
+        let (mut outer, sealed, link, _) = wire::tests::mutated_packet(&packet, |m| {
+            m["created_at"] = serde_json::json!(now);
+            m["expires_at"] = serde_json::json!(now + 3600);
+        });
+        outer.created_at = now;
+        outer.expires_at = now + 3600;
+        assert!(wire::open(&outer, &sealed, &link, &[], now).is_ok());
+        add_link(&store, &link);
+        store
+            .mutate_manifest(|m| {
+                m.portal_links.retain(|l| l.id == link.id);
+                Ok(())
+            })
+            .unwrap();
+        (temp, store, link, outer, sealed)
+    }
+
+    /// The marker rules, for two named processes (the phone's check path itself is not built on a computer).
+    const DEAD: &str = "process=1:dead-token";
+    const LIVE: &str = "process=2:live-token";
+
+    fn marker_root() -> (tempfile::TempDir, std::path::PathBuf) {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().to_path_buf();
+        (temp, root)
+    }
+
+    #[test]
+    fn should_write_attempt_one_for_a_delivery_never_checked_and_leave_nothing_once_it_ends() {
+        let (_temp, root) = marker_root();
+        let start = begin_delivery_check_as(&root, "delivery-1", LIVE);
+        let DeliveryCheckStart::Go(marker) = start else {
+            panic!("expected Go, got {start:?}");
+        };
+        assert_eq!(marker, delivery_check_marker(&root, "delivery-1"));
+        let text = std::fs::read_to_string(&marker).unwrap();
+        assert!(text.lines().any(|l| l == LIVE) && text.lines().any(|l| l == "attempts=1"));
+        // The check ends: the caller's cleanup removes it, and the next pickup starts clean.
+        remove_owned_file(&marker, Removable::DeliveryCheckMarker).unwrap();
+        assert!(matches!(
+            begin_delivery_check_as(&root, "delivery-1", LIVE),
+            DeliveryCheckStart::Go(_)
+        ));
+    }
+
+    #[test]
+    fn should_check_once_more_after_one_dead_check_and_refuse_for_good_after_two() {
+        let (_temp, root) = marker_root();
+        let marker = delivery_check_marker(&root, "delivery-2");
+        std::fs::write(&marker, format!("checking delivery\n{DEAD}\nattempts=1\n")).unwrap();
+        // One dead check: the delivery is checked again, and the marker now counts two.
+        assert!(matches!(
+            begin_delivery_check_as(&root, "delivery-2", LIVE),
+            DeliveryCheckStart::Go(_)
+        ));
+        let text = std::fs::read_to_string(&marker).unwrap();
+        assert!(text.lines().any(|l| l == LIVE) && text.lines().any(|l| l == "attempts=2"));
+        // That check died too (a new process finds the marker of the old one): refused for good.
+        std::fs::write(&marker, format!("checking delivery\n{DEAD}\nattempts=2\n")).unwrap();
+        assert_eq!(
+            begin_delivery_check_as(&root, "delivery-2", LIVE),
+            DeliveryCheckStart::GiveUp
+        );
+        assert!(!marker.exists());
+    }
+
+    #[test]
+    fn should_decide_nothing_while_this_process_is_still_checking_the_same_delivery() {
+        let (_temp, root) = marker_root();
+        assert!(matches!(
+            begin_delivery_check_as(&root, "delivery-3", LIVE),
+            DeliveryCheckStart::Go(_)
+        ));
+        let marker = delivery_check_marker(&root, "delivery-3");
+        let before = std::fs::read_to_string(&marker).unwrap();
+        assert_eq!(
+            begin_delivery_check_as(&root, "delivery-3", LIVE),
+            DeliveryCheckStart::HereNow
+        );
+        assert_eq!(std::fs::read_to_string(&marker).unwrap(), before);
+    }
+
+    #[test]
+    fn should_not_take_a_reused_process_id_for_the_check_still_running_here() {
+        let (_temp, root) = marker_root();
+        let marker = delivery_check_marker(&root, "delivery-4");
+        // The same process id with another token: the system gave a new process the old one's number.
+        std::fs::write(
+            &marker,
+            "checking delivery\nprocess=2:an-older-token\nattempts=2\n",
+        )
+        .unwrap();
+        assert_eq!(
+            begin_delivery_check_as(&root, "delivery-4", LIVE),
+            DeliveryCheckStart::GiveUp
+        );
+    }
+
+    #[test]
+    fn should_count_an_unreadable_marker_as_one_dead_check() {
+        let (_temp, root) = marker_root();
+        let marker = delivery_check_marker(&root, "delivery-5");
+        std::fs::write(&marker, b"\xff\xfe not a marker").unwrap();
+        assert!(matches!(
+            begin_delivery_check_as(&root, "delivery-5", LIVE),
+            DeliveryCheckStart::Go(_)
+        ));
+        let text = std::fs::read_to_string(&marker).unwrap();
+        assert!(text.lines().any(|l| l == "attempts=2"));
+    }
+
+    #[test]
+    fn should_decide_nothing_when_the_marker_cannot_be_written() {
+        let (_temp, root) = marker_root();
+        let missing = root.join("no-such-folder");
+        assert_eq!(
+            begin_delivery_check_as(&missing, "delivery-6", LIVE),
+            DeliveryCheckStart::CannotMark
+        );
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn should_ignore_a_check_marker_on_a_computer() {
+        // A computer's check runs in a confined child process that cannot end the app, so no marker is
+        // read or written there: even one that would refuse the delivery on a phone changes nothing.
+        let (_temp, store, link, outer, sealed) = marker_case();
+        let marker = delivery_check_marker(&store.root, &outer.delivery_id);
+        std::fs::write(&marker, format!("checking delivery\n{DEAD}\nattempts=5\n")).unwrap();
+        let before = std::fs::read_to_string(&marker).unwrap();
+        let _ = check_listing(&store, &link, &[(outer, sealed)]);
+        assert!(refused_saved(&store).is_empty());
+        assert_eq!(history_count(&store, HistoryEvent::DeliveryRefused), 0);
+        assert_eq!(std::fs::read_to_string(&marker).unwrap(), before);
+    }
+
     /// #143: a format 7 vault opens with no remembered refusals and is
     /// upgraded to format 12 at the writable unlock, after which a refusal is
     /// remembered. A manifest is refused as damaged when it holds refusals
