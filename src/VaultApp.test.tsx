@@ -8233,6 +8233,9 @@ describe("durable vault UI", () => {
     // The confirmation for removing a clinic link (main's #476): a dialog of the clinic view, gone
     // with the library when the vault locks.
     "native/PortalDocuments.tsx portal.removeBody": "unmounted",
+    // The confirmation for stopping checks on a clinic (#160 stage 3): the same dialog of the clinic
+    // view, gone with the library when the vault locks.
+    "native/PortalDocuments.tsx portal.stopBody": "unmounted",
     "native/ProfileHandover.tsx handover.export.done": "unmounted",
     "native/ProfileHandover.tsx handover.export.hideOffer": "unmounted",
     "native/ProfileHandover.tsx handover.export.summary": "unmounted",
