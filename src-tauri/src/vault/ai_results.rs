@@ -723,6 +723,23 @@ mod tests {
     // `valid_fields` run, so these refusals are check_answer's own.
 
     #[test]
+    fn a_valid_explanation_is_kept_at_the_byte_limit_and_refused_one_byte_past_it() {
+        // Its fields are capped in characters, so only JSON whitespace can take a valid
+        // explanation past the limit; the size check is all that refuses it (agent 4's review).
+        let padded = |length: usize| {
+            let mut bytes = kept_explanation().to_string().into_bytes();
+            bytes.resize(length, b' ');
+            bytes
+        };
+        let limit = crate::summary_contract::MAX_BYTES;
+        assert!(check_answer(&explain("potassium"), &padded(limit), Some(ANSWERED)).is_ok());
+        assert!(matches!(
+            check_answer(&explain("potassium"), &padded(limit + 1), Some(ANSWERED)),
+            Err(VaultError::Invalid)
+        ));
+    }
+
+    #[test]
     fn an_explanation_over_the_byte_limit_is_invalid_and_only_a_summary_is_too_large() {
         let oversized = vec![b'x'; crate::summary_contract::MAX_BYTES + 1];
         assert!(matches!(
