@@ -34,7 +34,7 @@ describe("message", () => {
     expect(resolveText(length)).toBe(t("checklist.length", { min: 8 }));
     min = 12;
     expect(resolveText(length)).toBe(t("checklist.length", { min: 12 }));
-    // Plain parameters are fixed when the message is made.
+    // Plain parameters are read from the object given, at every render.
     const fixed = message("checklist.length", { min: 8 });
     expect(resolveText(fixed)).toBe(t("checklist.length", { min: 8 }));
   });
