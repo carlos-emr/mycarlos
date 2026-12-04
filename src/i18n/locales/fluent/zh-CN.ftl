@@ -628,6 +628,10 @@ native-backup-noteEmptied = 您选择的文件可能为空或不完整；如果�
 native-backup-noteUntouched = 您选择的保存位置可能留下空文件（0 字节）；您可以删除该文件。请保留所有非空的备份。
 
 native-cancel = 取消
+native-cloud-send-title = 要发送给 { $provider } 吗？
+native-cloud-send-body = 要用您自己的密钥“{ $key }”和模型 { $model }，把“{ $document }”的文本发送给 { $provider }（{ $host }）吗？只发送预览中显示的文本，约 { $characters } 个字符，约 { $tokens } 个词元，费用约 { $cost }（粗略估算，假设回答较短；实际费用可能更高）。{ $provider } 会按其对您账户的规则决定保留文本多久；myCarlos 看不到也无法更改。已删除的信息会留在此设备上。
+native-cloud-send-keep = 不发送
+native-cloud-send-go = 发送
 
 native-error-01 = myCarlos 刚才无法读取部分文件，因此没有保存备份。您的文档未受变更。请保留较旧的备份并重试。如果问题再次发生，请关闭 myCarlos 再重新打开；在电脑上也请确认磁盘已连接，并暂停同步或杀毒工具。
 
@@ -1518,6 +1522,12 @@ interface-history-event-aiResultSaved = AI 回答已保存
 interface-history-event-cloudKeyAdded = 已添加云端 AI 密钥
 interface-history-event-cloudKeyRemoved = 已移除云端 AI 密钥
 
+interface-history-event-cloudAiOn = 已开启云端 AI
+
+interface-history-event-cloudAiOff = 已关闭云端 AI
+interface-history-event-aiCloudSent = 文本已发送到云端 AI
+interface-history-event-aiCloudAnswered = 发送到云端 AI 已结束
+
 interface-history-event-backupRestored = 备份已还原
 
 interface-history-event-backupSaved = 加密备份已保存
@@ -1629,6 +1639,9 @@ interface-history-how-personFolder = 某人的文件夹
 interface-history-how-picked = 从所选文件导入
 
 interface-history-how-recoveryKey = 恢复密钥
+interface-history-how-reset = 已关闭,因为保险库被搁置
+interface-history-how-switch = 已在设置中关闭
+interface-history-how-lastKeyRemoved = 已关闭,因为最后一个密钥被移除
 
 interface-history-how-replaced = 还原并取代了现有保险库
 
@@ -2440,7 +2453,9 @@ security-backup-sizeWithVideos = 约 { $size }，其中视频占 { $videos }。
 security-backup-sizeNoVideos = 约 { $size }，不含视频。
 security-backup-leaveVideosOut = 不包含视频
 security-backup-leaveVideosOutHelp = 备份将不包含您的视频。如果您恢复该备份，视频不会恢复。
-restore-leftOut = 此备份是在不含视频的情况下制作的。恢复它会带回其他所有内容，但您的视频不会在其中。它们会作为缺失的文件列在隐藏文档中。
+restore-cloudAiOn = 此备份已开启云端 AI，因此恢复后的保险库也会开启。如不需要，可在“设置”中关闭；每次发送仍会先征求您的确认。
+
+restore-leftOut =此备份是在不含视频的情况下制作的。恢复它会带回其他所有内容，但您的视频不会在其中。它们会作为缺失的文件列在隐藏文档中。
 security-backup-sizeCalculating = 正在计算备份大小…
 interface-hidden-videoLeftOut = 备份中未包含的视频
 
@@ -2914,4 +2929,49 @@ interface-AddVideo-damaged = 此视频已损坏或被截断，无法添加。请
 
 interface-AddVideo-adding = 正在添加视频…
 
+cloudAi-title = 云端 AI（可选）
+cloudAi-syntheticOnly = 目前仅限合成数据：请勿使用真实的患者信息。
+cloudAi-notice = 当您对某份文件按下“发送”时，myCarlos 会使用您自己的密钥，把该文件已替换姓名及其他细节的文本发送到 Anthropic 的服务器。在您按下“发送”之前不会发送任何内容。您的密钥会把请求与您的 Anthropic 账户关联，所以无论删去了什么，Anthropic 都知道这是谁的账户。您的 Anthropic 账户规则决定文本保存多久，以及是否用于改进其模型；myCarlos 无法查看或更改。请专门为 myCarlos 新建一个密钥并为它设置支出上限。每份摘要的费用为几美分或更少，由 Anthropic 向您收费。
+cloudAi-understand = 我已了解
+cloudAi-enable = 为此保险库开启云端 AI
+cloudAi-disable = 关闭云端 AI
+cloudAi-enabledState = 云端 AI 已开启。
+cloudAi-disabledState = 云端 AI 已关闭。
+cloudAi-noKey = 尚未保存密钥。
+cloudAi-keyItem = “{ $label }”：密钥以 { $last4 } 结尾，添加于 { $date }
+cloudAi-addKey = 添加密钥
+cloudAi-addTitle = 添加您的 Anthropic 密钥
+cloudAi-labelField = 此密钥的名称
+cloudAi-keyField = Anthropic API 密钥
+cloudAi-keyHelp = 它以 sk-ant- 开头。它会加密保存在您的保险库中，且不会再次显示。任何能看到您输入或粘贴内容的人都可能复制它，因此请使用专为 myCarlos 创建且设有支出上限的密钥。
+cloudAi-add = 添加密钥
+cloudAi-cancel = 取消
+cloudAi-remove = 移除密钥
+cloudAi-removeTitle = 移除此密钥？
+cloudAi-removeBody = 这会从 myCarlos 中移除该密钥，但不会在 Anthropic 取消它：如果别人可能看到过它，请同时在您的 Anthropic 账户中删除。此保险库的旧备份仍保留着它。
+cloudAi-removeConfirm = 移除密钥
+cloudAi-err-badShape = 这看起来不像 Anthropic API 密钥。
+cloudAi-err-adminKey = 这是管理密钥，可以管理整个账户。请改用普通的 API 密钥。
+cloudAi-err-duplicate = 此密钥已保存。
+cloudAi-err-tooMany = 已保存四个密钥。请先移除一个。
+cloudAi-err-badLabel = 请给密钥起一个简短的名称（最多 60 个字符）。
+cloudAi-err-generic = 无法保存密钥。
+cloudAi-send = 发送给我的 AI 提供商…
+cloudAi-previewNote = 发送会让 Anthropic 看到此文本。请先检查已移除的部分。
+cloudAi-working = 正在等待 Anthropic…
+cloudAi-cancelSend = 取消
+cloudAi-cancelled = 已取消。Anthropic 可能已经收到文本，并可能收费。
+cloudAi-answerTitle = 回答
+cloudAi-answerLabel = 由 AI 撰写，可能有误。请向您的医生核实。
+cloudAi-sendFailed = 无法发送文本，或无法使用该回答。未保留任何内容。
+cloudAi-notSent = 已取消。未发送任何内容。
+cloudAi-sendMayHaveArrived =无法使用该回答，但 Anthropic 可能已经收到文本，并可能收费。此处未保留任何内容。
+cloudAi-keyTest = 测试此密钥
+cloudAi-answerFlagged = 这些标记未被还原，按原样显示：{ $marks }。
+cloudAi-keyTestRunning = 正在测试密钥…
+cloudAi-keyTestAccepted = 密钥已被接受。
+cloudAi-keyTestRejected = 密钥未被接受。请在您的账户中检查。
+cloudAi-keyTestBusy = 服务繁忙，请稍后再试。
+cloudAi-keyTestUnexpected = 测试返回了意外的结果。
+cloudAi-keyTestUnreachable = 无法连接到服务。
 notification-android-newDocument = myCarlos 中有一份新文档。

@@ -712,6 +712,10 @@ native-backup-noteEmptied = The file where you chose to save may be empty or inc
 native-backup-noteUntouched = An empty file (0 bytes) may be left where you chose to save: you can delete it. Keep any backup that is not empty.
 
 native-cancel = Cancel
+native-cloud-send-title = Send to { $provider }?
+native-cloud-send-body = Send the text of “{ $document }” to { $provider } ({ $host }), using your own key “{ $key }” and the model { $model }? Only the text shown in the preview goes, about { $characters } characters, about { $tokens } tokens, at about { $cost } (a rough estimate that assumes a short answer; the real cost can be higher). { $provider }’s own rules for your account decide how long it keeps the text; myCarlos cannot see or change that. The details taken out stay on this device.
+native-cloud-send-keep = Do not send
+native-cloud-send-go = Send
 
 native-error-01 = myCarlos could not read some of its files just now, so no backup was saved. Your documents have not been changed. Keep your older backups. Try again. If it happens again, close myCarlos and open it again; on a computer, also check that the drive is connected and pause any sync or antivirus tool.
 
@@ -1658,6 +1662,12 @@ interface-history-event-aiResultSaved = AI answer kept
 interface-history-event-cloudKeyAdded = Cloud AI key added
 interface-history-event-cloudKeyRemoved = Cloud AI key removed
 
+interface-history-event-cloudAiOn = Cloud AI turned on
+
+interface-history-event-cloudAiOff = Cloud AI turned off
+interface-history-event-aiCloudSent = Text sent to a cloud AI
+interface-history-event-aiCloudAnswered = Cloud AI send ended
+
 interface-history-event-backupRestored = Backup restored
 
 interface-history-event-backupSaved = Encrypted backup saved
@@ -1773,6 +1783,9 @@ interface-history-how-personFolder = A person's folder
 interface-history-how-picked = Imported from a chosen file
 
 interface-history-how-recoveryKey = Recovery key
+interface-history-how-reset = Turned off because the vault was set aside
+interface-history-how-switch = Turned off in Settings
+interface-history-how-lastKeyRemoved = Turned off because the last key was removed
 
 interface-history-how-replaced = Restored over an existing vault
 
@@ -2662,7 +2675,9 @@ security-backup-sizeWithVideos = About { $size }, of which videos { $videos }.
 security-backup-sizeNoVideos = About { $size }, without videos.
 security-backup-leaveVideosOut = Leave videos out
 security-backup-leaveVideosOutHelp = The backup will not contain your videos. If you restore it, the videos are not brought back.
-restore-leftOut = This backup was made without videos. Restoring it brings back everything else, and your videos will not be there. They are listed with the hidden documents, as files that are missing.
+restore-cloudAiOn = This backup has cloud AI turned on, so the restored vault will have it on too. Turn it off in Settings if you do not want it; every send still asks you first.
+
+restore-leftOut =This backup was made without videos. Restoring it brings back everything else, and your videos will not be there. They are listed with the hidden documents, as files that are missing.
 security-backup-sizeCalculating = Working out how big the backup will be…
 interface-hidden-videoLeftOut = Video left out of the backup
 
@@ -3195,4 +3210,49 @@ interface-AddVideo-damaged = This video is damaged or cut short, so it cannot be
 
 interface-AddVideo-adding = Adding the video…
 
+cloudAi-title = Cloud AI (optional)
+cloudAi-syntheticOnly = Synthetic data only for now: do not use real patient information.
+cloudAi-notice = When you press Send on one document, myCarlos sends its text, with names and other details replaced, to Anthropic's servers using your own key. Nothing is sent until you press Send. Your key ties the request to your Anthropic account, so Anthropic knows whose account it is whatever was removed. Anthropic's rules for your account decide how long it keeps the text and whether it is used to improve its models; myCarlos cannot see or change that. Make a new key just for myCarlos and set a spending limit on it. Each summary costs a few cents or less, billed to you by Anthropic.
+cloudAi-understand = I understand this
+cloudAi-enable = Turn on cloud AI for this vault
+cloudAi-disable = Turn off cloud AI
+cloudAi-enabledState = Cloud AI is on.
+cloudAi-disabledState = Cloud AI is off.
+cloudAi-noKey = No key saved.
+cloudAi-keyItem = "{ $label }": key ends in { $last4 }, added { $date }
+cloudAi-addKey = Add key
+cloudAi-addTitle = Add your Anthropic key
+cloudAi-labelField = Name for this key
+cloudAi-keyField = Anthropic API key
+cloudAi-keyHelp = It starts with sk-ant-. It is saved encrypted in your vault and never shown again. Anyone who can see what you type or paste could copy it, so use a key made for myCarlos with a spending limit.
+cloudAi-add = Add key
+cloudAi-cancel = Cancel
+cloudAi-remove = Remove key
+cloudAi-removeTitle = Remove this key?
+cloudAi-removeBody = This removes the key from myCarlos. It does not cancel the key at Anthropic: if anyone else could have seen it, delete it in your Anthropic account too. Older backups of this vault still hold it.
+cloudAi-removeConfirm = Remove key
+cloudAi-err-badShape = That does not look like an Anthropic API key.
+cloudAi-err-adminKey = That is an administration key, which can manage a whole account. Make an ordinary API key instead.
+cloudAi-err-duplicate = This key is already saved.
+cloudAi-err-tooMany = Four keys are saved already. Remove one first.
+cloudAi-err-badLabel = Give the key a short name (up to 60 characters).
+cloudAi-err-generic = The key could not be saved.
+cloudAi-send = Send to my AI provider…
+cloudAi-previewNote = Sending shows this text to Anthropic. Check the removed parts first.
+cloudAi-working = Waiting for Anthropic…
+cloudAi-cancelSend = Cancel
+cloudAi-cancelled = Cancelled. Anthropic may already have received the text, and may charge for it.
+cloudAi-answerTitle = Answer
+cloudAi-answerLabel = Written by AI and may be wrong. Check with your doctor.
+cloudAi-sendFailed = The text could not be sent, or the answer could not be used. Nothing was kept.
+cloudAi-notSent = Cancelled. Nothing was sent.
+cloudAi-sendMayHaveArrived =The answer could not be used, but Anthropic may already have received the text, and may charge for it. Nothing was kept here.
+cloudAi-keyTest = Test this key
+cloudAi-answerFlagged = These marks were not put back, so they are shown as written: { $marks }.
+cloudAi-keyTestRunning = Testing the key…
+cloudAi-keyTestAccepted = The key was accepted.
+cloudAi-keyTestRejected = The key was not accepted. Check it in your account.
+cloudAi-keyTestBusy = The service is busy. Try again later.
+cloudAi-keyTestUnexpected = The test gave an answer that was not expected.
+cloudAi-keyTestUnreachable = The service could not be reached.
 notification-android-newDocument = A new document is available in myCarlos.

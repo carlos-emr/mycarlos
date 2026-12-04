@@ -519,6 +519,9 @@ export interface RestorePreview {
    * (#359), and restoring it brings back everything else but not those. Zero
    * for an ordinary backup. */
   leftOut: number;
+  /** The backup has cloud AI turned on (#72): a restore brings it back on, as it was when the
+   * backup was made. Absent from an older build's answer, which means off. */
+  cloudAiConsent?: boolean;
 }
 
 /** How big a backup would be, before it is saved. */
@@ -690,6 +693,10 @@ export interface AuditHistoryEntry {
     | "profileImported"
     | "cloudKeyAdded"
     | "cloudKeyRemoved"
+    | "cloudAiOn"
+    | "cloudAiOff"
+    | "aiCloudSent"
+    | "aiCloudAnswered"
     | "folderHidden"
     | "folderRestored";
   name: string | null;

@@ -1,3 +1,5 @@
+import { cloudAiBuild } from "../cloudAi";
+import { cloudAiNativeBridge } from "../cloudAiNative";
 import { missingDetails } from "./PersonDetails";
 import {
   useTextState,
@@ -3181,6 +3183,7 @@ export function VaultLibrary({
               <AiSettings
                 aiStatus={aiStatus}
                 onAiStatus={setAiStatus}
+                cloudAi={cloudAiBuild() ? cloudAiNativeBridge : null}
                 onOpenAiHelperNotice={() => openAiNotice({ before: null })}
               />
             )}
@@ -3641,6 +3644,7 @@ export function VaultLibrary({
             )}
           {anonymizeRecord && !aiNotice && (
             <AnonymizePreview
+              cloudAi={cloudAiBuild() ? cloudAiNativeBridge : null}
               record={anonymizeRecord}
               people={people}
               clinicNames={[

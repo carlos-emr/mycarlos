@@ -174,6 +174,18 @@ fn main() {
             "ai_model_speed",
             "ai_explain",
             "ai_cancel",
+            // Declared in every build and granted in every build by capabilities/cloud-ai.json, but
+            // registered only with the `cloud-ai` feature (src/cloud_ai/commands.rs): a build without
+            // it has these grants and no handlers (inert; a call is refused as an unknown command).
+            "cloud_ai_enabled",
+            "cloud_ai_set_enabled",
+            "cloud_key_list",
+            "cloud_key_add",
+            "cloud_key_remove",
+            "cloud_key_test",
+            "cloud_send_prepare",
+            "cloud_send",
+            "cloud_send_cancel",
             "kdf_benchmark",
             "vault_status",
             "vault_passphrase_rules",
