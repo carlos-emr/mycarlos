@@ -1520,5 +1520,16 @@
   "iphonePush.timedOut",
   "iphonePush.needsAttention",
   "iphonePush.error",
+  "androidNotices.title",
+  "androidNotices.help",
+  "androidNotices.timing",
+  "androidNotices.allow",
+  "androidNotices.refused",
+  "androidNotices.systemOff",
+  "androidNotices.unavailable",
+  "androidNotices.error",
+  "androidNotices.checkNow",
+  "androidNotices.checkAsked",
+  "androidNotices.checkFailed",
   "notification.android.newDocument"
 ]

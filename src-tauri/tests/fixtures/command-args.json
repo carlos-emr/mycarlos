@@ -171,6 +171,23 @@
       },
       "raw": false
     },
+    "android_notices_check_now": {
+      "arguments": {},
+      "raw": false
+    },
+    "android_notices_set": {
+      "arguments": {
+        "enabled": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "raw": false
+    },
+    "android_notices_status": {
+      "arguments": {},
+      "raw": false
+    },
     "audio_outputs": {
       "arguments": {},
       "raw": false

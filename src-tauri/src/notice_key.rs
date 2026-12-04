@@ -194,6 +194,12 @@ impl<S: WrapKeyStore> NoticeKeys<S> {
         }
     }
 
+    /// The wrap key store these keys are sealed with (for the files kept beside them that use the
+    /// same key, `waiting_check`).
+    pub(crate) fn store(&self) -> &S {
+        &self.store
+    }
+
     /// The keys kept, in slot order. No file, or no wrap key: none.
     pub(crate) fn entries(&self) -> Result<Vec<NoticeKeyEntry>, NoticeKeyError> {
         let _guard = self.lock.lock().map_err(|_| NoticeKeyError::Io)?;
@@ -479,9 +485,9 @@ fn open(key: &[u8; 32], data: &[u8]) -> Result<Vec<Option<NoticeKeyEntry>>, Noti
 }
 
 /// Where this build has no OS store yet (Linux until its Secret Service
-/// store, macOS, phones): no keyring, so nothing is made, and a wipe with no
+/// store, macOS, the iPhone; an Android phone has its Keystore, `notice_store_android`): no keyring, so nothing is made, and a wipe with no
 /// file changes nothing.
-#[cfg_attr(windows, allow(dead_code))]
+#[cfg_attr(any(windows, target_os = "android"), allow(dead_code))]
 pub(crate) struct NoKeyringStore;
 
 impl WrapKeyStore for NoKeyringStore {
@@ -512,7 +518,12 @@ impl WrapKeyStore for Box<dyn WrapKeyStore> {
 fn os_store() -> Box<dyn WrapKeyStore> {
     #[cfg(windows)]
     return Box::new(crate::notice_store_windows::CredentialManagerStore);
-    #[cfg(not(windows))]
+    // A phone: the Android Keystore through the Kotlin plugin (`notice_store_android`).
+    #[cfg(target_os = "android")]
+    return Box::new(crate::notice_store_android::KeystoreStore(
+        crate::notice_store_android::PluginBridge,
+    ));
+    #[cfg(not(any(windows, target_os = "android")))]
     Box::new(NoKeyringStore)
 }
 

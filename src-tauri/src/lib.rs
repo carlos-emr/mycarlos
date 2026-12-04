@@ -39,6 +39,7 @@ mod ui_text;
 mod ui_text_ids;
 use ui_text::UiLocale;
 use ui_text_ids::MessageId;
+mod android_notices;
 mod audio_output;
 mod backup_exclusion;
 #[cfg(any(target_os = "linux", windows))]
@@ -105,6 +106,7 @@ mod ios_push_native;
 #[allow(dead_code)]
 mod mp4_stream;
 mod notice_key;
+mod notice_store_android;
 #[cfg(windows)]
 mod notice_store_windows;
 mod page_boxes;
@@ -136,8 +138,10 @@ mod vault_registry;
 mod vault_slots;
 mod vault_source;
 mod video_import;
+mod waiting_check;
 #[cfg(windows)]
 mod windows_navigation;
+mod worker_check;
 
 /// For `main`: the first argument that starts this executable as the AI helper's model
 /// process, and that process itself (see `model_helper`).
@@ -3718,6 +3722,48 @@ fn background_state(
     app.try_state::<Arc<desktop_background::desktop::Background>>()
         .map(|state| Arc::clone(state.inner()))
         .ok_or_else(|| PublicError::from(VaultError::Storage))
+}
+
+/// The Android notices setting's phone (#643): the Kotlin plugin's host on an Android phone once
+/// `android_notices::connect` has run at startup, `NotConnected` everywhere else (every platform
+/// answers "not supported", so the screen shows nothing and no permission is asked).
+fn android_notices() -> &'static android_notices::Notices<Box<dyn android_notices::Host>> {
+    android_notices::notices()
+}
+
+/// The Android notices switch, as it stands (supported on an Android phone with the check connected,
+/// the patient's choice, why notices are not coming). Asks the phone nothing (the permission is read,
+/// never requested). One function for every platform; anything else answers "not supported". It
+/// reads the phone through the plugin, so it runs off the async runtime like the others.
+#[tauri::command]
+async fn android_notices_status() -> CommandResult<android_notices::Status> {
+    tauri::async_runtime::spawn_blocking(|| android_notices().status())
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Turns the Android notices check on or off. The phone's notification permission is asked for only
+/// when it is turned on, never before; a refusal turns the switch off again and the status says why.
+#[tauri::command]
+async fn android_notices_set(enabled: bool) -> CommandResult<android_notices::Status> {
+    tauri::async_runtime::spawn_blocking(move || android_notices().set(enabled))
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))?
+        .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Test builds only: runs the one check now, the same call the hourly job makes. A release build
+/// neither contains this command nor registers it (`#[cfg(debug_assertions)]` here and on its entry
+/// in the handler list); the setting's `checkNow` flag comes from the same condition. The permission
+/// that `build.rs` and the capability file name for it stays in every build, as for `kdf_benchmark`.
+/// `the_android_check_now_is_not_in_a_release_build` pins all of this.
+#[cfg(debug_assertions)]
+#[tauri::command]
+async fn android_notices_check_now() -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(|| android_notices().check_now())
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))?
+        .map_err(|_| PublicError::from(VaultError::Storage))
 }
 
 #[tauri::command]
@@ -9155,6 +9201,10 @@ pub fn run() {
             // Notice keys (#230) live beside `vault-home` too, so no vault
             // backup holds them.
             notice_key::install(&data_dir);
+            // The Android notices setting (#643): the phone's side of "tell me when a document is
+            // waiting", given the same folder the periodic worker opens `notice-keys.v1` in.
+            #[cfg(target_os = "android")]
+            android_notices::connect(&data_dir);
             // Models live in `models/` beside `vault-home`, never inside it,
             // so a backup of the vault folder never holds one. A half-copied
             // file from an earlier run is removed now.
@@ -9296,6 +9346,10 @@ pub fn run() {
             vault_set_notifications,
             vault_iphone_push_status,
             vault_iphone_push_set,
+            android_notices_status,
+            android_notices_set,
+            #[cfg(debug_assertions)]
+            android_notices_check_now,
             iphone_route_picker_probe,
             iphone_route_picker_show,
             vault_send_test_notice,
@@ -9847,6 +9901,57 @@ mod tests {
         assert!(
             production.contains("speed_test: cfg!(debug_assertions),"),
             "runtime_info reports speedTest from debug assertions"
+        );
+    }
+    /// The Android "Check now" button is for test builds (#643). Like the speed test above: the command
+    /// and its handler entry are behind `cfg(debug_assertions)`, nothing else names it, and the
+    /// setting's `checkNow` flag comes from the same condition.
+    #[test]
+    fn the_android_check_now_is_not_in_a_release_build() {
+        let source = include_str!("lib.rs");
+        let production = source.split("\n#[cfg(test)]\nmod tests {").next().unwrap();
+        let code: Vec<&str> = production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect();
+        let definition = code
+            .iter()
+            .position(|line| line.starts_with("async fn android_notices_check_now("))
+            .expect("android_notices_check_now is defined");
+        let attributes: Vec<&str> = code[..definition]
+            .iter()
+            .rev()
+            .take_while(|line| line.trim_start().starts_with("#["))
+            .copied()
+            .collect();
+        assert!(
+            attributes
+                .iter()
+                .any(|line| line.trim() == "#[cfg(debug_assertions)]"),
+            "android_notices_check_now must be #[cfg(debug_assertions)]: {attributes:?}"
+        );
+        let list_start = code
+            .iter()
+            .position(|line| line.contains("tauri::generate_handler!["))
+            .expect("the handler list");
+        let entry = code[list_start..]
+            .iter()
+            .position(|line| line.trim() == "android_notices_check_now,")
+            .expect("android_notices_check_now is registered")
+            + list_start;
+        assert_eq!(
+            code[entry - 1].trim(),
+            "#[cfg(debug_assertions)]",
+            "the handler entry must be behind the same cfg"
+        );
+        let mentions = code
+            .iter()
+            .filter(|line| line.contains("android_notices_check_now"))
+            .count();
+        assert_eq!(mentions, 2, "only the definition and its handler entry");
+        assert!(
+            include_str!("android_notices.rs").contains("check_now: cfg!(debug_assertions),"),
+            "the setting reports checkNow from debug assertions"
         );
     }
     #[test]

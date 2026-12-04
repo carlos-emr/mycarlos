@@ -222,6 +222,16 @@ export interface FakeVaultSetup {
       | "timedOut"
       | "needsAttention";
   };
+  /** An Android phone with the notices check connected (#643): the setting is shown, off. `permission`
+   * is what the phone's question gets answered ("grant" by default); `blockedLater` makes the phone's
+   * Settings block notices after the switch is on; `checkNow` is a test build (the button shows).
+   * Default: not an Android phone. */
+  androidNotices?: {
+    permission?: "grant" | "refuse";
+    blockedLater?: boolean;
+    scheduleFails?: boolean;
+    checkNow?: boolean;
+  };
   /** The backup file a restore would choose: what it replaces on this
    * device, whether the vault here differs, the documents it holds (FAKE
    * names), and the passphrase it was made with (the vault's by default). */
@@ -1117,6 +1127,22 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       };
       // The iPhone push switch, in memory for the page's life.
       let iphonePushEnabled = false;
+      // The Android notices switch and why the last turn-on failed, in memory for the page's life.
+      let androidNoticesEnabled = false;
+      let androidNoticesFailure: "refused" | "unavailable" | null = null;
+      const androidNoticesStatus = () => {
+        const phone = setup.androidNotices;
+        return {
+          supported: phone != null,
+          enabled: androidNoticesEnabled,
+          state: androidNoticesEnabled
+            ? phone?.blockedLater
+              ? "systemOff"
+              : "ok"
+            : (androidNoticesFailure ?? "ok"),
+          checkNow: Boolean(phone?.checkNow),
+        };
+      };
       const sharedProfile = () => {
         const snapshot = state.snapshot;
         if (!snapshot.sharedProfileId) {
@@ -1373,6 +1399,34 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               enabled: iphonePushEnabled,
               state: setup.iphonePush?.state ?? "ok",
             };
+          // The Android notices setting: not an Android phone unless the setup says so. Turning it on
+          // asks the phone (answered by `permission`); a refusal leaves it off and says why.
+          case "android_notices_status":
+            return androidNoticesStatus();
+          case "android_notices_set": {
+            const phone = setup.androidNotices;
+            if (!phone) throw new Error("FAKE: not an Android phone");
+            if (!args.enabled) {
+              androidNoticesEnabled = false;
+              androidNoticesFailure = null;
+            } else if (phone.permission === "refuse") {
+              androidNoticesEnabled = false;
+              androidNoticesFailure = "refused";
+            } else if (phone.scheduleFails) {
+              androidNoticesEnabled = false;
+              androidNoticesFailure = "unavailable";
+            } else {
+              androidNoticesEnabled = true;
+              androidNoticesFailure = null;
+            }
+            return androidNoticesStatus();
+          }
+          case "android_notices_check_now":
+            if (!setup.androidNotices?.checkNow || !androidNoticesEnabled)
+              throw new Error(
+                "FAKE: no check without a test build and the switch on",
+              );
+            return null;
           // The Record dialog's sound-route button (#641): as the platform answers off an iPhone,
           // so the dialog shows no button. Nothing here pretends to be an iPhone.
           case "iphone_route_picker_probe":
@@ -2570,6 +2624,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       approval: setup.approval ?? null,
       backup: setup.backup ?? null,
       iphonePush: setup.iphonePush ?? null,
+      androidNotices: setup.androidNotices ?? null,
       missingFiles: setup.missingFiles ?? [],
       people: setup.people ?? [],
       hiddenPeople: setup.hiddenPeople ?? [],

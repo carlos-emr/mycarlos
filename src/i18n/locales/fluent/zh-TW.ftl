@@ -2842,6 +2842,28 @@ iphonePush-needsAttention = 無法與您的診所設定通知。請關閉後再�
 
 iphonePush-error = 無法儲存此設定。請重試。
 
+androidNotices-title = myCarlos 關閉時的通知
+
+androidNotices-help = 當 myCarlos 關閉且您的保險庫已鎖定時，您的手機可以向您的診所詢問是否有新文件正在等待，然後顯示一則通知：「有一份新文件正在等待。請解鎖 myCarlos 查看。」通知絕不會提及診所、人員或文件。
+
+androidNotices-timing = 大約每小時檢查一次。手機可能會為節省電量而延後檢查。它從不開啟您的記錄。
+
+androidNotices-allow = 有新文件正在等待時通知我
+
+androidNotices-refused = 手機的通知權限未被允許，因此此選項保持關閉。若要允許通知，請開啟手機的「設定」，選擇「應用程式」，再選擇 myCarlos，然後選擇「通知」並開啟。之後再次開啟此選項。
+
+androidNotices-systemOff = myCarlos 的通知在手機的「設定」中已關閉，因此不會顯示任何通知。若要允許，請開啟「設定」，選擇「應用程式」，再選擇 myCarlos，然後選擇「通知」。
+
+androidNotices-unavailable = 此手機不支援背景檢查，因此此選項保持關閉。
+
+androidNotices-error = 無法變更此設定。它保持原樣。
+
+androidNotices-checkNow = 立即檢查（僅限測試版本）
+
+androidNotices-checkAsked = 已開始檢查。僅當有文件正在等待時才會顯示通知。
+
+androidNotices-checkFailed = 無法開始檢查。
+
 native-backupExclusionFailed = 這支手機無法讓保險庫不被裝置備份。請再試一次。
 
 interface-AddVideo-add = 新增影片
