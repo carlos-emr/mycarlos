@@ -16,14 +16,17 @@ export function formatBytes(value: number): string {
 }
 
 /** A backup's size, for the screen that offers to leave the videos out: in
- * gigabytes from a gigabyte, as the file app counts them (1000s). */
+ * gigabytes from a gigabyte, as the file app counts them (1000s). The unit is
+ * chosen after rounding, so a size that rounds up to the next unit is shown in
+ * it ("1.0 MB", never "1,000 kB"; "1.0 GB", never "1,000.0 MB"). */
 export function formatBackupSize(value: number): string {
   const one = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
-  if (value >= 1_000_000_000)
-    return `${formatNumber(value / 1_000_000_000, undefined, one)} GB`;
-  if (value >= 1_000_000)
-    return `${formatNumber(value / 1_000_000, undefined, one)} MB`;
-  return `${formatNumber(Math.max(1, Math.round(value / 1000)))} kB`;
+  const kilobytes = Math.max(1, Math.round(value / 1000));
+  if (kilobytes < 1000) return `${formatNumber(kilobytes)} kB`;
+  const megabytes = Math.round(value / 100_000) / 10;
+  if (megabytes < 1000) return `${formatNumber(megabytes, undefined, one)} MB`;
+  const gigabytes = Math.round(value / 100_000_000) / 10;
+  return `${formatNumber(gigabytes, undefined, one)} GB`;
 }
 
 /** The selected app locale formats sizes; the platform still determines

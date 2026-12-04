@@ -62,6 +62,23 @@ describe("formatBackupSize", () => {
     expect(formatBackupSize(12_340_000_000)).toBe("12.3 GB");
   });
 
+  it("chooses the unit after rounding, on both sides of each boundary", () => {
+    // kB to MB: 999.5 kB rounds to 1000 kB, which is 1.0 MB.
+    expect(formatBackupSize(999_499)).toBe("999 kB");
+    expect(formatBackupSize(999_500)).toBe("1.0 MB");
+    expect(formatBackupSize(999_999)).toBe("1.0 MB");
+    expect(formatBackupSize(1_000_000)).toBe("1.0 MB");
+    expect(formatBackupSize(1_049_999)).toBe("1.0 MB");
+    expect(formatBackupSize(1_050_000)).toBe("1.1 MB");
+    // MB to GB: 999.95 MB rounds to 1000.0 MB, which is 1.0 GB.
+    expect(formatBackupSize(999_949_999)).toBe("999.9 MB");
+    expect(formatBackupSize(999_950_000)).toBe("1.0 GB");
+    expect(formatBackupSize(999_999_999)).toBe("1.0 GB");
+    expect(formatBackupSize(1_000_000_000)).toBe("1.0 GB");
+    expect(formatBackupSize(1_049_999_999)).toBe("1.0 GB");
+    expect(formatBackupSize(1_050_000_000)).toBe("1.1 GB");
+  });
+
   it("never says a backup with anything in it is 0 kB", () => {
     expect(formatBackupSize(0)).toBe("1 kB");
     expect(formatBackupSize(400)).toBe("1 kB");
