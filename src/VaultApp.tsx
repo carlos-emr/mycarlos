@@ -49,6 +49,7 @@ import { VaultLibrary } from "./native/VaultLibrary";
 import type { OpeningRecoverySetup } from "./native/RecoveryKeySetup";
 import { recordRecoveryOffer, recoveryOfferDue } from "./native/recoveryOffer";
 import { TransferHold } from "./native/transferHold";
+import { SystemWindowHoldContext } from "./native/systemWindowHold";
 import {
   isAwaitingApproval,
   PortalWaits,
@@ -2135,7 +2136,9 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
   }
 
   return (
-    <>
+    // A native call that is not on the bridge but opens a system question (the notices switch:
+    // Android 13+ asks for notification permission) holds the lock through the same `track`.
+    <SystemWindowHoldContext.Provider value={track}>
       {confirmReceived && status === "unlocked" && (
         <ConfirmDialog
           title={
@@ -2233,6 +2236,6 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
           onKeepOpen={() => keepOpenRef.current()}
         />
       )}
-    </>
+    </SystemWindowHoldContext.Provider>
   );
 }

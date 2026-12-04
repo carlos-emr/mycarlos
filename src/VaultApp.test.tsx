@@ -5290,8 +5290,17 @@ describe("durable vault UI", () => {
     "saveBackupToPicked",
     "saveProfileExportToPicked",
   ];
+  // Bridge calls that open a system window or question but have no "pick" in their name.
+  const WINDOW_OPENING_NAMES = [
+    "confirmRecoveryKey",
+    "saveRecoveryKit",
+    "scanLinkQr",
+  ];
 
-  async function bareTransferPending(method: string) {
+  async function bareTransferPending(
+    method: string,
+    extra: Partial<VaultBridge> = {},
+  ) {
     let finish: (value: never) => void = () => {};
     let fail: (error: unknown) => void = () => {};
     // The video's two methods are on this bridge only: the library shows "Add a video" (and its
@@ -5315,6 +5324,7 @@ describe("durable vault UI", () => {
       lock: vi.fn(
         () => new Promise<void>((resolve) => setTimeout(resolve, 50)),
       ),
+      ...extra,
     } as Partial<VaultBridge>);
     let visibilityState: DocumentVisibilityState = "visible";
     const visibility = vi
@@ -5473,13 +5483,17 @@ describe("durable vault UI", () => {
   });
 
   it("wraps every picker and every call that writes to a picked place: none is passed through raw", async () => {
+    // The link scanner is on this bridge too: it is the call that slipped past a pattern (#676).
     const { bridge, tracked } = await bareTransferPending(
       "pickTextExportDestination",
+      { scanLinkQr: vi.fn().mockResolvedValue({ status: "cancelled" }) },
     );
     // By identity against the raw bridge the app was given: a method re-spread from it unchanged
-    // (as the text export's were) is the same function.
-    const names = Object.keys(bridge).filter((name) =>
-      /^pick|Picked/.test(name),
+    // (as the text export's were) is the same function. The calls that open a system window
+    // without "pick" in their name are named, so the next one is added here, not missed.
+    const names = Object.keys(bridge).filter(
+      (name) =>
+        /^pick|Picked/.test(name) || WINDOW_OPENING_NAMES.includes(name),
     );
     const raw = names.filter(
       (name) =>
@@ -5488,7 +5502,9 @@ describe("durable vault UI", () => {
     );
     expect(raw).toEqual([]);
     // The check looks at something: these are the ones that exist today.
-    expect(names.sort()).toEqual(EXPECTED_PICKED_NAMES);
+    expect(names.sort()).toEqual(
+      [...EXPECTED_PICKED_NAMES, ...WINDOW_OPENING_NAMES].sort(),
+    );
   });
 
   it("leaves copying an anonymized text to the clipboard bare: it is instant, so a page hidden while it runs locks at once", async () => {
