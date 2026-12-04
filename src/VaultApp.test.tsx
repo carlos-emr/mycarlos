@@ -5420,6 +5420,58 @@ describe("durable vault UI", () => {
     );
   });
 
+  it("does not lock under the camera question a link-QR scan opens: a page hidden while it is open is held, and locks when the scan ends if still hidden", async () => {
+    const { bridge, tracked, setVisibility, finish } =
+      await bareTransferPending("scanLinkQr");
+    const labels = { title: "Scan", hint: "FAKE hint", cancel: "Cancel" };
+    // Wrapped, not the raw bridge's method passed through by the spread.
+    expect(tracked.scanLinkQr).not.toBe(bridge.scanLinkQr);
+    let settled = false;
+    void tracked.scanLinkQr!(labels).then(() => (settled = true));
+    await waitFor(() => expect(bridge.scanLinkQr).toHaveBeenCalledWith(labels));
+    // The first scan on a fresh install: Android's camera permission question pauses the
+    // activity and hides the page. Before the fix the vault locked here, under the question.
+    await setVisibility("hidden");
+    expect(bridge.lock).not.toHaveBeenCalled();
+    // The scan ends while the page is still hidden (the app really went to the background):
+    // only then is the vault locked.
+    await finish();
+    await waitFor(() => expect(settled).toBe(true));
+    await waitFor(() => expect(bridge.lock).toHaveBeenCalledOnce());
+  });
+
+  it("keeps the vault open after a link-QR scan whose camera question was answered and the page shown again", async () => {
+    const { bridge, tracked, setVisibility, finish } =
+      await bareTransferPending("scanLinkQr");
+    let settled = false;
+    void tracked.scanLinkQr!({
+      title: "Scan",
+      hint: "FAKE hint",
+      cancel: "Cancel",
+    }).then(() => (settled = true));
+    await waitFor(() => expect(bridge.scanLinkQr).toHaveBeenCalledOnce());
+    await setVisibility("hidden");
+    // The patient allows the camera: the page is shown again, then the scan reads the code.
+    await setVisibility("visible");
+    await finish();
+    await waitFor(() => expect(settled).toBe(true));
+    expect(bridge.lock).not.toHaveBeenCalled();
+    // A real backgrounding afterwards still locks at once.
+    await setVisibility("hidden");
+    await waitFor(() => expect(bridge.lock).toHaveBeenCalledOnce());
+  });
+
+  it("offers no scanner on a bridge that has none: the tracked bridge does not invent one", async () => {
+    const bridge = nativeBridge({
+      status: vi.fn().mockResolvedValue("unlocked"),
+    });
+    delete (bridge as Partial<VaultBridge>).scanLinkQr;
+    shown.bridge = null;
+    render(<VaultApp bridge={bridge} />);
+    await waitFor(() => expect(shown.bridge).not.toBeNull());
+    expect((shown.bridge as VaultBridge).scanLinkQr).toBeUndefined();
+  });
+
   it("wraps every picker and every call that writes to a picked place: none is passed through raw", async () => {
     const { bridge, tracked } = await bareTransferPending(
       "pickTextExportDestination",

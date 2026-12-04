@@ -917,6 +917,13 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
       pickProfileImportSource: () => track(bridge.pickProfileImportSource()),
       importProfile: (request) => transfer(() => bridge.importProfile(request)),
       pickRestoreSource: () => track(bridge.pickRestoreSource()),
+      // The link QR's camera (#639) is held as a picker is. On a fresh install Android asks for the
+      // camera first, in a window of its own that hides the page: left bare, the first scan locked
+      // the vault under that question and the scanned code was lost with the Connect form. If the
+      // app really goes to the background the scanner closes as cancelled, and the page, still
+      // hidden, is locked as soon as the scan ends.
+      scanLinkQr:
+        bridge.scanLinkQr && ((labels) => track(bridge.scanLinkQr!(labels))),
       restore: async (pickId, credential, replace) => {
         try {
           return await bridge.restore(pickId, credential, replace);
