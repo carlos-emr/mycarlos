@@ -575,6 +575,13 @@ jobs:
       - name: Install pinned Rust toolchain
         run: rustup toolchain install 1.98.0 --profile minimal
       - run: npm ci
+      # The video player's keys and buttons in WebKit, the engine of a Mac's and an iPhone's web
+      # view (#628). The default Playwright run is Chromium only; macOS needs no extra system
+      # libraries for WebKit. The same spec runs in Chromium in the web job.
+      - name: Install Playwright WebKit
+        run: npx playwright install webkit
+      - name: Video player keys and buttons in WebKit
+        run: npx playwright test -c playwright.webkit.config.ts tests/video-keys.spec.ts
       # macOS is a supported target with its own filesystem and locking
       # behaviour, so the vault tests run here as they do on Windows.
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --features ai-helper-stub -- --test-threads=1
