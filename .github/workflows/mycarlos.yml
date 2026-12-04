@@ -259,6 +259,13 @@ jobs:
           --component llvm-tools-preview
       - name: Test the coverage floor gate
         run: python3 -m unittest scripts/test_coverage_rust.py
+      # coverage-rust.py builds with `--offline --locked`, so the crates must already be on this
+      # fresh runner. Without this step every run so far (24 Nov, 30 Nov, 2 Dec) failed in under a
+      # second with cargo's exit 101 at dependency resolution, and no report was ever written.
+      - name: Fetch the locked crates for the offline coverage build
+        run: >-
+          cargo +1.98.0 fetch --locked --manifest-path src-tauri/Cargo.toml
+          --target x86_64-unknown-linux-gnu
       - name: Measure Rust coverage and hold the floor
         run: >-
           python3 scripts/coverage-rust.py --jobs 2 --timeout-seconds 12600
@@ -273,6 +280,7 @@ jobs:
             coverage/rust/*/report/coverage.json
             coverage/rust/*/report/lcov.info
             coverage/rust/*/run.json
+            coverage/rust/*/logs/build.stderr
           if-no-files-found: warn
           retention-days: 14
 
