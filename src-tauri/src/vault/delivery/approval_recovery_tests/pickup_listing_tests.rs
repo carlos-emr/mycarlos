@@ -347,7 +347,11 @@ fn should_refuse_a_reading_aid_listed_past_its_size_limit_without_downloading_it
         assert_eq!(downloaded, !over, "size {size}: {asked:?}");
         assert_eq!(result.refused, usize::from(over), "size {size}");
         // A copy the device will not take is its own refusal, not a fault of the clinic's link.
-        assert!(result.issues.is_empty(), "size {size}: {:?}", issues(&result));
+        assert!(
+            result.issues.is_empty(),
+            "size {size}: {:?}",
+            issues(&result)
+        );
     }
 }
 
@@ -380,7 +384,10 @@ fn should_drop_a_saved_receipt_only_when_the_portal_says_its_delivery_is_not_fou
     for (answer, dropped) in [
         (reply(404, br#"{"code":"delivery_not_found"}"#), true),
         (reply(404, br#"{"code":"not_ready"}"#), false),
-        (reply(404, br#"{"code":"delivery_not_found","more":1}"#), false),
+        (
+            reply(404, br#"{"code":"delivery_not_found","more":1}"#),
+            false,
+        ),
         (reply(410, br#"{"code":"delivery_not_found"}"#), false),
         (reply(200, br#"{"status":"waiting"}"#), false),
     ] {
