@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocaleOverride } from "../i18n";
 import {
   MP4_TYPES,
@@ -16,11 +16,57 @@ import {
   rememberVideoQuality,
   videoConstraints,
   videoName,
+  videoRecordingAvailable,
 } from "./video";
 
 afterEach(() => {
   window.localStorage.removeItem("mycarlos.videoQuality.v1");
   setLocaleOverride("en");
+});
+
+describe("whether Record video is offered", () => {
+  // The webview's own recorder and camera interface, replaced for each case and put back after.
+  const recorder = (accepts: (type: string) => boolean) =>
+    vi.stubGlobal("MediaRecorder", { isTypeSupported: accepts });
+  const camera = (mediaDevices: unknown) =>
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: mediaDevices,
+    });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    // The own property shadows the browser's getter; removing it brings that back.
+    Reflect.deleteProperty(navigator, "mediaDevices");
+  });
+
+  it("offers it when the webview records MP4 and has a camera interface", () => {
+    recorder((type) => type === "video/mp4");
+    camera({ getUserMedia: () => Promise.reject(new Error("not called")) });
+    expect(videoRecordingAvailable()).toBe(true);
+  });
+
+  it("does not offer it when the webview records only WebM", () => {
+    recorder((type) => type.startsWith("video/webm"));
+    camera({ getUserMedia: () => Promise.reject(new Error("not called")) });
+    expect(videoRecordingAvailable()).toBe(false);
+  });
+
+  it("does not offer it without a camera interface", () => {
+    recorder(() => true);
+    camera(undefined);
+    expect(videoRecordingAvailable()).toBe(false);
+    camera({});
+    expect(videoRecordingAvailable()).toBe(false);
+    camera({ getUserMedia: "not a function" });
+    expect(videoRecordingAvailable()).toBe(false);
+  });
+
+  it("does not offer it when the webview has no recorder at all", () => {
+    vi.stubGlobal("MediaRecorder", undefined);
+    camera({ getUserMedia: () => Promise.reject(new Error("not called")) });
+    expect(videoRecordingAvailable()).toBe(false);
+  });
 });
 
 describe("which MP4 the webview records", () => {
