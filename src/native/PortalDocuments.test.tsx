@@ -3632,3 +3632,66 @@ describe("Stop checking and remove all attempts (#160)", () => {
     ).toBeNull();
   });
 });
+
+// Consent to receive a clinic's documents is implied by linking (Ben, 3 Dec 2026,
+// pilot decision 3), so the patient is told how to unlink where the link is made.
+describe("how to unlink, shown where a clinic is linked (pilot decision 3)", () => {
+  const unlinkNotice =
+    "To stop receiving a clinic's documents on this device, you can unlink it at any time: in Security, under Connected clinics, choose “Remove this link”, or “Stop checking this clinic” once documents from it are saved here. If document notices are on for that clinic, turn them off first. The clinic is not told when you unlink: it may still list this device and keep sending documents. To stop the clinic sending them, tell the clinic.";
+
+  it("shows the notice beside the first link form, before anything is connected", () => {
+    const { bridge } = fixture({ snapshot: unlinkedSnapshot });
+    const notice = screen.getByText(unlinkNotice);
+    expect(notice).toBeVisible();
+    // Read before the button that makes the link.
+    const connect = screen.getByRole("button", {
+      name: "Connect and request approval",
+    });
+    expect(
+      notice.compareDocumentPosition(connect) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(bridge.connectPortal).not.toHaveBeenCalled();
+  });
+
+  it("shows it in the Link another clinic dialog and keeps it beside the linked clinic's controls", async () => {
+    fixture();
+    // The panel of a linked clinic still says it, next to the control it names.
+    expect(screen.getByText(unlinkNotice)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Remove this link" }),
+    ).toBeVisible();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Link another clinic" }));
+    const dialog = screen.getByRole("dialog", { name: "Link another clinic" });
+    expect(within(dialog).getByText(unlinkNotice)).toBeVisible();
+  });
+
+  it("names the real page, section and button labels in every language", () => {
+    for (const locale of LOCALES) {
+      const notice = translate(locale, "portal.unlinkNotice");
+      for (const key of [
+        "security.title",
+        "portal.title",
+        "portal.removeLink",
+        "portal.stopLink",
+      ] as const)
+        expect(notice, `${locale}: ${key}`).toContain(translate(locale, key));
+    }
+  });
+
+  // Unlinking is local to this device (#662 review, M1): the clinic is never told, so the
+  // notice must not promise that the clinic stops; and both controls are hidden while
+  // document notices are on (S1), so it says to turn those off first.
+  it("says the clinic is not told and that notices must be turned off first", () => {
+    const notice = translate("en", "portal.unlinkNotice");
+    expect(notice).toContain("The clinic is not told when you unlink");
+    expect(notice).toContain(
+      "To stop the clinic sending them, tell the clinic.",
+    );
+    expect(notice).toContain(
+      "If document notices are on for that clinic, turn them off first.",
+    );
+  });
+});

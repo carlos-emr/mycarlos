@@ -793,6 +793,7 @@
   "interface.history.to",
   "portal.connectConsent",
   "portal.connected",
+  "portal.unlinkNotice",
   "portal.connecting",
   "portal.errorBusy",
   "portal.linkedApprovalIssue",

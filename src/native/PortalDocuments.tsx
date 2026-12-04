@@ -111,6 +111,8 @@ function LinkClinicDialog({
           <div className="native-rename-fields">
             <p id="portal-link-dialog-intro">{t("portal.intro")}</p>
             <p>{t("portal.connectConsent")}</p>
+            {/* Implied consent (pilot decision 3): how to stop, before linking. */}
+            <p className="portal-unlink-notice">{t("portal.unlinkNotice")}</p>
             {children}
           </div>
           <footer className="dialog-actions">
@@ -1321,6 +1323,10 @@ export function PortalDocuments({
       </h2>
       {!linked && <p className="section-intro">{t("portal.intro")}</p>}
       {!linked && <p>{t("portal.connectConsent")}</p>}
+      {/* Consent to receive documents is implied by linking (Ben, 3 Dec 2026,
+          pilot decision 3), so how to stop is said where the link is made and
+          stays beside the clinics, whose rows hold the controls it names. */}
+      <p className="portal-unlink-notice">{t("portal.unlinkNotice")}</p>
       <p>{t("portal.unlockCheckConsent")}</p>
       {!linked && (
         <form

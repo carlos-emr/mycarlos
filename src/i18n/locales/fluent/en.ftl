@@ -1571,6 +1571,8 @@ portal-connectConsent = This connects this device and sends an approval request.
 
 portal-connected = Device linked. Its approval status is shown in Security, under Connected clinics.
 
+portal-unlinkNotice = To stop receiving a clinic's documents on this device, you can unlink it at any time: in Security, under Connected clinics, choose “Remove this link”, or “Stop checking this clinic” once documents from it are saved here. If document notices are on for that clinic, turn them off first. The clinic is not told when you unlink: it may still list this device and keep sending documents. To stop the clinic sending them, tell the clinic.
+
 portal-connecting = Connecting and requesting clinic approval…
 
 portal-errorBusy = Another clinic operation is running. Wait for it to finish, then try again.

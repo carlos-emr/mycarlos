@@ -1603,6 +1603,8 @@ portal-connectConsent = Esta acción vincula este dispositivo y envía una solic
 
 portal-connected = Dispositivo vinculado. El estado de aprobación del dispositivo aparece en la página Seguridad, sección Clínicas conectadas.
 
+portal-unlinkNotice = Para dejar de recibir en este dispositivo los documentos de una clínica, puede desvincularla en cualquier momento: en la página Seguridad, sección Clínicas conectadas, elija «Quitar este vínculo», o «Dejar de comprobar esta clínica» cuando ya haya documentos de esa clínica guardados aquí. Si los avisos de documentos están activados para esa clínica, desactívelos primero. A la clínica no se le informa cuando usted la desvincula: puede seguir mostrando este dispositivo y enviando documentos. Para que la clínica deje de enviarlos, dígaselo a la clínica.
+
 portal-connecting = Conectando y solicitando la aprobación de la clínica…
 
 portal-errorBusy = Hay otra operación con la clínica en curso. Espere a que termine y vuelva a intentarlo.
