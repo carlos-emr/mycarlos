@@ -85,6 +85,14 @@ describe("facilitySpans", () => {
     ).toEqual(["Mount Sinai Hospital", "Algoma Public Health Unit"]);
     expect(facilitySpans("")).toEqual([]);
   });
+
+  it("does not find a name again inside the longer one it is part of", () => {
+    // "Shepherd Lodge" is a facility of its own, and the last two words of "Good Shepherd Lodge".
+    expect(facilities.names).toContain("Shepherd Lodge");
+    expect(found("Moved to Good Shepherd Lodge.", facilitySpans)).toEqual([
+      "Good Shepherd Lodge",
+    ]);
+  });
 });
 
 describe("municipalitySpans", () => {
@@ -190,9 +198,14 @@ describe("bracketedMunicipalities", () => {
       "(not a town)",
       "Mississauga",
       "(Mississauga\n)",
-      "(M)",
-      `(${"Mississauga ".repeat(4)})`,
     ])
       expect(bracketedMunicipalities(text)).toEqual([]);
+  });
+
+  it("reads at most 40 characters between the brackets, spaces included", () => {
+    // "Mississauga" is 11 characters: 29 spaces before it make 40, 30 make 41.
+    const at = (pad: number) => `(${" ".repeat(pad)}Mississauga)`;
+    expect(found(at(29), bracketedMunicipalities)).toEqual(["Mississauga"]);
+    expect(bracketedMunicipalities(at(30))).toEqual([]);
   });
 });
