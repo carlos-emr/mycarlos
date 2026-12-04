@@ -3687,7 +3687,9 @@ describe("how to unlink, shown where a clinic is linked (pilot decision 3)", () 
   it("says the clinic is not told and that notices must be turned off first", () => {
     const notice = translate("en", "portal.unlinkNotice");
     expect(notice).toContain("The clinic is not told when you unlink");
-    expect(notice).toContain("To stop the clinic sending them, tell the clinic.");
+    expect(notice).toContain(
+      "To stop the clinic sending them, tell the clinic.",
+    );
     expect(notice).toContain(
       "If document notices are on for that clinic, turn them off first.",
     );
