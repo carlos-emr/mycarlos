@@ -2207,6 +2207,22 @@ mod tests {
         assert!(plan[..shown]
             .iter()
             .all(|&plan| plan == (true, false, EXPLAIN)));
+        // The same on the hidden side (agent 1's review): one question answered so often that a
+        // document keeps exactly the hidden cap, then the newest answer of all, of an unknown tool
+        // and marked hidden. It is left and takes none of the hidden places.
+        let hidden = ai_results::MAX_HIDDEN_AI_RESULTS_PER_RECORD;
+        let mut answers: Vec<_> = (0..=hidden)
+            .map(|n| answer("summary", "en", None, n as u64))
+            .collect();
+        let mut unknown = answer("FAKE tool", "en", None, 1_000);
+        unknown.superseded = true;
+        answers.push(unknown);
+        let plan = planned(&answers);
+        assert_eq!(plan[hidden + 1], (false, true, None));
+        assert!(plan[..hidden]
+            .iter()
+            .all(|&plan| plan == (true, true, SUMMARY)));
+        assert_eq!(plan[hidden], (true, false, SUMMARY));
     }
 
     #[test]
