@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   clinicsOf,
   fileExtension,
+  formatBackupSize,
   formatBytes,
   formatFileSize,
   nameIsShared,
@@ -49,6 +50,23 @@ describe("formatBytes", () => {
     );
     expect(formatBytes(2048)).toBe("2 KB");
     expect(formatBytes(1_048_100)).toBe("1.0 MB");
+  });
+});
+
+describe("formatBackupSize", () => {
+  it("counts in 1000s, as the file app does, from kB to GB", () => {
+    expect(formatBackupSize(600_000)).toBe("600 kB");
+    expect(formatBackupSize(1_000_000)).toBe("1.0 MB");
+    expect(formatBackupSize(2_450_000)).toBe("2.5 MB");
+    expect(formatBackupSize(1_000_000_000)).toBe("1.0 GB");
+    expect(formatBackupSize(12_340_000_000)).toBe("12.3 GB");
+  });
+
+  it("never says a backup with anything in it is 0 kB", () => {
+    expect(formatBackupSize(0)).toBe("1 kB");
+    expect(formatBackupSize(400)).toBe("1 kB");
+    expect(formatBackupSize(1_499)).toBe("1 kB");
+    expect(formatBackupSize(1_500)).toBe("2 kB");
   });
 });
 
