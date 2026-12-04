@@ -44,10 +44,27 @@ describe("the kept-term ranges named to the native re-check (#366)", () => {
     for (const range of ranges)
       expect(all.toSend.slice(range.start, range.end)).toBe("Bell's palsy");
   });
+
+  it("names the kept phrases in text order, not in the order they were kept", () => {
+    // Agent 2's review of #663: with one phrase, the search alone yields text order. Two phrases
+    // kept in the opposite order to the text are what show that the ranges are sorted.
+    const both = run(
+      "Mary Graves, Peter Bell: Graves' disease. Later: Bell's palsy.",
+      ["Mary Graves", "Peter Bell"],
+    );
+    const kept = keepAllAsMedicalTerm(
+      keepAllAsMedicalTerm(both, "Bell's palsy"),
+      "Graves' disease",
+    );
+    const ranges = keptEponymRanges(kept);
+    expect(
+      ranges.map((range) => kept.toSend.slice(range.start, range.end)),
+    ).toEqual(["Graves' disease", "Bell's palsy"]);
+  });
 });
 
 describe("removing more of the text by hand", () => {
-  it("refuses a span outside the text or with nothing in it, and removes nothing", () => {
+  it("refuses a span outside the text or with nothing in it, and leaves the result usable", () => {
     const plain = run("The scan was reviewed today.", []);
     expect(plain.onDevice.removed).toHaveLength(0);
     for (const [start, end] of [
@@ -59,6 +76,9 @@ describe("removing more of the text by hand", () => {
       expect(() => removeMore(plain, start, end), `${start}..${end}`).toThrow(
         new RangeError("outside the text"),
       );
-    expect(plain.toSend).toBe("The scan was reviewed today.");
+    // The refusals left nothing half-done: a valid span on the same result is still removed.
+    const scan = removeMore(plain, 4, 8);
+    expect(scan.toSend).not.toContain("scan");
+    expect(scan.onDevice.removed).toHaveLength(1);
   });
 });
