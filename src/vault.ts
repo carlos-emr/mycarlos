@@ -350,8 +350,10 @@ export interface PortalLinkSummary {
   /** A document or reading aid from this clinic is saved in the vault: its custody
    * proof needs this link's keys, so the link cannot be removed (#160). */
   hasDocuments?: boolean;
-  /** When the patient stopped checking this clinic (#160): no more checks, notices or polling. */
-  stoppedAtMs?: number;
+  /** When the patient stopped checking this clinic (#160): no more checks, notices or polling.
+   * Absent for a link that was never stopped. Builds before #675 sent null instead, so read it
+   * with `stoppedAt()` (PortalDocuments), never `!== undefined`. */
+  stoppedAtMs?: number | null;
   /** A check found this device removed by its clinic, and saved it (#160). */
   clinicRemoved?: boolean;
   /** Document notices are on for this clinic: the link cannot be removed until they are off (#160). */

@@ -3583,6 +3583,20 @@ describe("Stop checking and remove all attempts (#160)", () => {
     ).toBeNull();
   });
 
+  // #675: the app sent `stoppedAtMs: null` for a link that was never stopped (the fakes left it
+  // out, so no test saw it), and the card said "Stopped on 1969-12-31" and left the working list.
+  it("keeps a link whose stopped time is null working, with no stopped date", () => {
+    fixture({ snapshot: withLinks({ ...kept, stoppedAtMs: null }) });
+    expect(
+      screen.getByRole("button", { name: "Stop checking this clinic" }),
+    ).toBeVisible();
+    expect(screen.queryByText(/^Stopped on /)).toBeNull();
+    expect(screen.queryByText(/1969|1970/)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /earlier attempt/ }),
+    ).toBeNull();
+  });
+
   it("lists a clinic that removed this device, from what was saved, with the earlier attempts", async () => {
     const user = userEvent.setup();
     fixture({ snapshot: withLinks({ ...kept, clinicRemoved: true }) });
