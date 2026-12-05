@@ -667,6 +667,50 @@ mod body_tests {
     }
 
     #[test]
+    fn a_pause_longer_than_one_wait_but_short_of_a_stall_still_reads_the_whole_body() {
+        // The head and a first piece, then 2 s of nothing (several of the reader's half-second
+        // waits, far short of `STALL`), then the rest. A slow network is not a lost one: the
+        // read waits through the quiet ticks and hands out the rest.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/model", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut seen = Vec::new();
+            let mut block = [0_u8; 512];
+            while !seen.windows(4).any(|window| window == b"\r\n\r\n") {
+                match Read::read(&mut stream, &mut block) {
+                    Ok(0) | Err(_) => return,
+                    Ok(n) => seen.extend_from_slice(&block[..n]),
+                }
+            }
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\nConnection: close\r\n\r\nslow ",
+                )
+                .unwrap();
+            stream.flush().unwrap();
+            std::thread::sleep(Duration::from_millis(2000));
+            stream.write_all(b"body").unwrap();
+            stream.flush().unwrap();
+        });
+        let never = || false;
+        let mut body = Body::new(response(&url), &never);
+        let mut buffer = [0_u8; 64];
+        let n = body.read(&mut buffer).unwrap();
+        assert_eq!(&buffer[..n], b"slow ");
+        let waited = Instant::now();
+        let n = body.read(&mut buffer).unwrap();
+        assert_eq!(&buffer[..n], b"body");
+        // At least one half-second wait ran out with nothing (the quiet arm). Wide slack: the
+        // server's sleep runs on while this process is paused or starved, which only shortens it.
+        assert!(
+            waited.elapsed() >= Duration::from_millis(600),
+            "the second piece came only after the pause, so the read waited through quiet ticks"
+        );
+        assert_eq!(body.read(&mut buffer).unwrap(), 0);
+    }
+
+    #[test]
     fn a_connection_lost_part_way_is_an_error_after_what_did_arrive() {
         // The head promises 100 bytes; 5 come, then the server closes.
         let url = serve(
