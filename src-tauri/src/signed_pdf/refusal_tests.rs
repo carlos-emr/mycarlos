@@ -207,8 +207,10 @@ fn only_sha_256_is_a_digest_algorithm_of_the_set_or_of_the_signer() {
 #[test]
 fn only_ecdsa_with_sha_256_is_the_signature_algorithm() {
     let good = good();
-    // The occurrence in the signer info (the third; the first two are the certificate's own).
-    let other = good.with_replaced(ECDSA_SHA256, 2, ECDSA_SHA384);
+    // The occurrence in the signer info is the fourth (index 3): the first two are the certificate's
+    // own and the third is inside the signed attributes (the algorithm-protection attribute), where a
+    // change is refused by the attribute check instead.
+    let other = good.with_replaced(ECDSA_SHA256, 3, ECDSA_SHA384);
     assert_eq!(good.verdict(&other), Err(Refusal::BadSignature));
 }
 
@@ -361,4 +363,122 @@ fn a_manifest_over_the_size_limit_is_refused_after_the_signature_not_before() {
         check(&broken, &good.layout, Some(&big), links),
         Err(Refusal::BadSignature)
     );
+}
+
+/// The offset of the first `needle` in `haystack`.
+fn position(haystack: &[u8], needle: &[u8]) -> usize {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
+        .unwrap_or_else(|| panic!("{needle:02x?} not found"))
+}
+
+const CONTENT_TYPE_OID: &[u8] = &[
+    0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x03,
+];
+const MESSAGE_DIGEST_OID: &[u8] = &[
+    0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x04,
+];
+const ALGORITHM_PROTECTION_OID: &[u8] = &[
+    0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x34,
+];
+
+#[test]
+fn a_signer_named_by_anything_but_issuer_and_serial_number_is_a_bad_signature() {
+    let good = good();
+    let mut cms = good.cms();
+    // The signer identifier is the SEQUENCE (0x30) after the signer's version (the third `02 01 01`).
+    let version = cms
+        .windows(VERSION_1.len())
+        .enumerate()
+        .filter(|(_, window)| *window == VERSION_1)
+        .map(|(at, _)| at)
+        .nth(2)
+        .unwrap();
+    assert_eq!(cms[version + 3], 0x30);
+    // Retagged as a key identifier ([0] IMPLICIT OCTET STRING): still valid DER of the same length.
+    cms[version + 3] = 0x80;
+    assert_eq!(
+        good.verdict(&good.with_cms(&cms)),
+        Err(Refusal::BadSignature)
+    );
+}
+
+#[test]
+fn a_signed_attribute_named_by_anything_but_a_canonical_object_identifier_is_refused() {
+    let good = good();
+    // The attributes are checked before the signature, so each change is refused by the attribute
+    // check named. All five attributes differ in length, so a changed OID cannot reorder the set.
+    let mut not_an_oid = good.cms();
+    let digest = position(&not_an_oid, MESSAGE_DIGEST_OID);
+    not_an_oid[digest] = 0x04;
+    assert_eq!(
+        good.verdict(&good.with_cms(&not_an_oid)),
+        Err(Refusal::BadSignature)
+    );
+    // A first arc byte of 0x80 is a padded, noncanonical encoding.
+    let mut padded = good.cms();
+    let protection = position(&padded, ALGORITHM_PROTECTION_OID);
+    padded[protection + 2] = 0x80;
+    assert_eq!(
+        good.verdict(&good.with_cms(&padded)),
+        Err(Refusal::BadSignature)
+    );
+}
+
+#[test]
+fn a_signed_attribute_that_appears_twice_is_a_bad_signature() {
+    let good = good();
+    let mut cms = good.cms();
+    // The content-type attribute made into a second message-digest attribute.
+    let content_type = position(&cms, CONTENT_TYPE_OID);
+    cms[content_type + CONTENT_TYPE_OID.len() - 1] = 0x04;
+    assert_eq!(
+        good.verdict(&good.with_cms(&cms)),
+        Err(Refusal::BadSignature)
+    );
+}
+
+fn tlv(tag: u8, content: &[u8]) -> Vec<u8> {
+    assert!(content.len() < 128);
+    let mut out = vec![tag, content.len() as u8];
+    out.extend_from_slice(content);
+    out
+}
+
+#[test]
+fn the_signing_certificate_hash_is_read_with_or_without_its_default_algorithm() {
+    let hash = [0xab_u8; 32];
+    let octets = tlv(0x04, &hash);
+    let sha256 = tlv(0x30, SHA256);
+    let sha384 = tlv(0x30, SHA384);
+    let certificate_id = |fields: &[&[u8]]| {
+        let signing_certificate = tlv(0x30, &tlv(0x30, &tlv(0x30, &fields.concat())));
+        first_cert_hash(&Any::from_der(&signing_certificate).unwrap())
+    };
+    // SHA-256 is the default, which DER leaves out; written out it is the same hash.
+    assert_eq!(certificate_id(&[&octets]), Some(hash.to_vec()));
+    assert_eq!(certificate_id(&[&sha256, &octets]), Some(hash.to_vec()));
+    // Any other algorithm, or an algorithm with no hash after it, is no hash at all.
+    assert_eq!(certificate_id(&[&sha384, &octets]), None);
+    assert_eq!(certificate_id(&[&sha256]), None);
+}
+
+#[test]
+fn the_canonical_form_writes_arrays_and_refuses_numbers_that_are_not_integers() {
+    let write = |value: serde_json::Value| {
+        let mut out = Vec::new();
+        write_canonical(&value, &mut out).map(|()| String::from_utf8(out).unwrap())
+    };
+    assert_eq!(
+        write(serde_json::json!({"b": [1, "x", null, true, []], "a": -5})).as_deref(),
+        Some(r#"{"a":-5,"b":[1,"x",null,true,[]]}"#)
+    );
+    assert_eq!(
+        write(serde_json::json!([u64::MAX, i64::MIN])).as_deref(),
+        Some("[18446744073709551615,-9223372036854775808]")
+    );
+    assert_eq!(write(serde_json::json!(1.5)), None);
+    assert_eq!(write(serde_json::json!([1, [2.5]])), None);
+    assert_eq!(write(serde_json::json!({"n": 1e3})), None);
 }
