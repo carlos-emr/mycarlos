@@ -2019,6 +2019,92 @@ describe("automatic approval status checks (#131)", () => {
     expect(poll).toHaveBeenCalledTimes(17);
   });
 
+  describe("the edges of the 15-minute window of checks", () => {
+    // The page's steady clock starts at 0 when the view opens, so the window
+    // ends at 900_000 ms. Checks of the plain schedule fall at 10, 30, 70,
+    // 130 s and then every 60 s: the 16th is at 850 s, the next would be at 910 s.
+    const WINDOW = 15 * 60_000;
+    const left = (end: number) => ({
+      expiresInMs: Math.max(end - performance.now(), 0),
+    });
+
+    it.each<[number, number, boolean]>([
+      // The first check is at 10 s and the portal asks for a wait of
+      // `retry`: the next one lands at 10 s + retry.
+      [WINDOW - 10_000 - 1, 2, false],
+      [WINDOW - 10_000, 1, true],
+    ])(
+      "a wait of %i ms asked at the first check: %i check(s) in all, and stopped: %s",
+      async (retryAfterMs, checks, stopped) => {
+        const { poll } = checked(() =>
+          reply(pending, {
+            issue: { code: "portal_rate_limited", retryAfterMs },
+          }),
+        );
+        await pass(10_000);
+        expect(poll).toHaveBeenCalledOnce();
+        // Decided when the wait is asked, not when its time comes: a check that
+        // would land on the end of the window is not scheduled at all.
+        if (stopped) expect(screen.getByText(humanText(STOPPED))).toBeVisible();
+        else expect(screen.queryByText(humanText(STOPPED))).toBeNull();
+        await pass(retryAfterMs - 1);
+        expect(poll).toHaveBeenCalledTimes(1);
+        await pass(1);
+        expect(poll).toHaveBeenCalledTimes(checks);
+        await pass(30 * 60_000);
+        expect(poll).toHaveBeenCalledTimes(checks);
+        expect(screen.getByText(humanText(STOPPED))).toBeVisible();
+      },
+    );
+
+    it("checks a request the portal keeps open every 5 minutes after the window, to the millisecond", async () => {
+      const END = 3 * 60 * 60_000;
+      const { poll } = checked(() => reply(pending, left(END)));
+      // The 16th check of the plain schedule is at 850 s; the next one is
+      // still on the 60 s step, at 910 s, because it began inside the window.
+      await pass(909_999);
+      expect(poll).toHaveBeenCalledTimes(16);
+      await pass(1);
+      expect(poll).toHaveBeenCalledTimes(17);
+      // From there the portal says the request is open: 5 minutes, not 60 s.
+      await pass(299_999);
+      expect(poll).toHaveBeenCalledTimes(17);
+      await pass(1);
+      expect(poll).toHaveBeenCalledTimes(18);
+      await pass(299_999);
+      expect(poll).toHaveBeenCalledTimes(18);
+      await pass(1);
+      expect(poll).toHaveBeenCalledTimes(19);
+      expect(screen.queryByText(humanText(STOPPED))).toBeNull();
+    });
+
+    it.each<[number, boolean]>([
+      // At 910 s the next check would be 5 minutes later, at 1_210_000 ms.
+      // It is kept while that is no later than 2 s after the request's end.
+      [1_208_000, true],
+      [1_207_999, false],
+    ])(
+      "a request the portal ends at %i ms: the checks go on to its end only if they can reach it (%s)",
+      async (end, goesOn) => {
+        const { poll } = checked(() => reply(pending, left(end)));
+        await pass(910_000);
+        expect(poll).toHaveBeenCalledTimes(17);
+        if (goesOn) {
+          expect(screen.queryByText(humanText(STOPPED))).toBeNull();
+          expect(screen.getByText(AUTO)).toBeVisible();
+        } else {
+          expect(screen.getByText(humanText(STOPPED))).toBeVisible();
+          expect(screen.queryByText(AUTO)).not.toBeInTheDocument();
+        }
+        // Whether the check kept for the request's end still asks is left open
+        // on purpose; only that the checks have stopped by then is pinned.
+        await pass(60 * 60_000);
+        expect(screen.getByText(humanText(STOPPED))).toBeVisible();
+        if (!goesOn) expect(poll).toHaveBeenCalledTimes(17);
+      },
+    );
+  });
+
   it("keeps a wait asked with a refusal, as during maintenance", async () => {
     const answers: ApprovalPoll[] = [
       reply(pending, {
