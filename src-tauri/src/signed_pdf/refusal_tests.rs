@@ -10,6 +10,8 @@
 
 use super::*;
 use base64::engine::general_purpose::STANDARD;
+use p256::ecdsa::{signature::Signer as _, Signature as EcSignature, SigningKey};
+use p256::pkcs8::EncodePublicKey as _;
 
 const FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/mycarlos-signed-pdf-fixtures.json");
 
@@ -373,9 +375,6 @@ fn position(haystack: &[u8], needle: &[u8]) -> usize {
         .unwrap_or_else(|| panic!("{needle:02x?} not found"))
 }
 
-const CONTENT_TYPE_OID: &[u8] = &[
-    0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x03,
-];
 const MESSAGE_DIGEST_OID: &[u8] = &[
     0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x04,
 ];
@@ -404,39 +403,180 @@ fn a_signer_named_by_anything_but_issuer_and_serial_number_is_a_bad_signature() 
     );
 }
 
+/// One DER element in a buffer: where it starts, how long its header is and how long its content.
+#[derive(Clone, Copy)]
+struct Node {
+    at: usize,
+    header: usize,
+    len: usize,
+}
+
+impl Node {
+    fn content(&self) -> usize {
+        self.at + self.header
+    }
+
+    fn end(&self) -> usize {
+        self.content() + self.len
+    }
+}
+
+fn node(buf: &[u8], at: usize) -> Node {
+    let first = usize::from(buf[at + 1]);
+    if first & 0x80 == 0 {
+        return Node {
+            at,
+            header: 2,
+            len: first,
+        };
+    }
+    let count = first & 0x7f;
+    let len = buf[at + 2..at + 2 + count]
+        .iter()
+        .fold(0_usize, |len, byte| (len << 8) | usize::from(*byte));
+    Node {
+        at,
+        header: 2 + count,
+        len,
+    }
+}
+
+fn children(buf: &[u8], parent: &Node) -> Vec<Node> {
+    let mut out = Vec::new();
+    let mut at = parent.content();
+    while at < parent.end() {
+        let child = node(buf, at);
+        at = child.end();
+        out.push(child);
+    }
+    out
+}
+
+/// The fixture's FAKE signing key, from its seed text as the fixture says (SHA-256 of the seed,
+/// as a scalar mod n - 1, plus one), checked against the signer's kid in the fixture's link.
+fn signer_key() -> SigningKey {
+    #[derive(Deserialize)]
+    struct Signer {
+        seed_text: String,
+    }
+    #[derive(Deserialize)]
+    struct Keys {
+        signer: Signer,
+    }
+    #[derive(Deserialize)]
+    struct Doc {
+        keys: Keys,
+        link: FixtureLink,
+    }
+    let doc: Doc = serde_json::from_slice(FIXTURE).unwrap();
+    // For a hash below n - 1 (all but about one in 2^32), mod n - 1 changes nothing: hash plus one.
+    let mut scalar: [u8; 32] = Sha256::digest(doc.keys.signer.seed_text.as_bytes()).into();
+    for byte in scalar.iter_mut().rev() {
+        let (value, carry) = byte.overflowing_add(1);
+        *byte = value;
+        if !carry {
+            break;
+        }
+    }
+    let key = SigningKey::from_slice(&scalar).unwrap();
+    let spki = key.verifying_key().to_public_key_der().unwrap();
+    assert_eq!(
+        URL_SAFE_NO_PAD.encode(Sha256::digest(spki.as_bytes())),
+        doc.link.signer_kid,
+        "the derived key is the fixture's signer"
+    );
+    key
+}
+
+impl Good {
+    /// The file with its CMS changed by `edit` (same length: tags and bytes, not lengths), then
+    /// signed again with the fixture's own key. The signature is valid for the changed attributes,
+    /// so a refusal can only come from a check on what the changes made.
+    fn resigned(&self, edit: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
+        let mut cms = self.cms();
+        let total = cms.len();
+        cms.truncate(Self::der_len(&cms));
+        edit(&mut cms);
+        let content_info = node(&cms, 0);
+        let tagged = children(&cms, &content_info)[1];
+        let signed = children(&cms, &tagged)[0];
+        let signer_infos = children(&cms, &signed)[4];
+        let signer = children(&cms, &signer_infos)[0];
+        let parts = children(&cms, &signer);
+        let (attributes, signature) = (parts[3], parts[5]);
+        // What is signed is the attributes under the SET OF tag, not their [0] tag.
+        let mut signed_attributes = cms[attributes.at..attributes.end()].to_vec();
+        signed_attributes[0] = 0x31;
+        let fresh: EcSignature = signer_key().sign(&signed_attributes);
+        let der = fresh.to_der();
+        let der = der.as_bytes();
+        assert!(der.len() < 128);
+        let delta = der.len() as isize - signature.len as isize;
+        cms.splice(signature.content()..signature.end(), der.iter().copied());
+        cms[signature.at + 1] = der.len() as u8;
+        // Every length that holds the signature changes by the same amount; all are two-byte
+        // lengths (0x82 xx xx), and the zero padding takes the difference.
+        for holder in [content_info, tagged, signed, signer_infos, signer] {
+            assert_eq!((holder.header, cms[holder.at + 1]), (4, 0x82));
+            let len =
+                isize::from(u16::from_be_bytes([cms[holder.at + 2], cms[holder.at + 3]])) + delta;
+            cms[holder.at + 2..holder.at + 4].copy_from_slice(&(len as u16).to_be_bytes());
+        }
+        cms.resize(total, 0);
+        self.with_cms(&cms)
+    }
+}
+
+#[test]
+fn a_document_signed_again_with_the_fixtures_key_still_verifies() {
+    // The premise of the next tests: re-signing unchanged attributes is a good document.
+    let good = good();
+    let again = good.resigned(|_| {});
+    assert!(matches!(good.verdict(&again), Ok(Verdict::Verified { .. })));
+}
+
 #[test]
 fn a_signed_attribute_named_by_anything_but_a_canonical_object_identifier_is_refused() {
     let good = good();
-    // The attributes are checked before the signature, so each change is refused by the attribute
-    // check named. All five attributes differ in length, so a changed OID cannot reorder the set.
-    let mut not_an_oid = good.cms();
-    let digest = position(&not_an_oid, MESSAGE_DIGEST_OID);
-    not_an_oid[digest] = 0x04;
-    assert_eq!(
-        good.verdict(&good.with_cms(&not_an_oid)),
-        Err(Refusal::BadSignature)
-    );
-    // A first arc byte of 0x80 is a padded, noncanonical encoding.
-    let mut padded = good.cms();
-    let protection = position(&padded, ALGORITHM_PROTECTION_OID);
-    padded[protection + 2] = 0x80;
-    assert_eq!(
-        good.verdict(&good.with_cms(&padded)),
-        Err(Refusal::BadSignature)
-    );
+    // Each change is signed again, so the signature is good: without the check named, each
+    // document would verify, because the attribute still carries its meaning (the digest) or is
+    // one nobody reads.
+    let not_an_oid = good.resigned(|cms| {
+        let at = position(cms, MESSAGE_DIGEST_OID);
+        cms[at] = 0x04;
+    });
+    assert_eq!(good.verdict(&not_an_oid), Err(Refusal::BadSignature));
+    let padded = good.resigned(|cms| {
+        let at = position(cms, ALGORITHM_PROTECTION_OID);
+        // A first byte of 0x80 is a padded, noncanonical arc.
+        cms[at + 2] = 0x80;
+    });
+    assert_eq!(good.verdict(&padded), Err(Refusal::BadSignature));
 }
 
 #[test]
 fn a_signed_attribute_that_appears_twice_is_a_bad_signature() {
     let good = good();
-    let mut cms = good.cms();
-    // The content-type attribute made into a second message-digest attribute.
-    let content_type = position(&cms, CONTENT_TYPE_OID);
-    cms[content_type + CONTENT_TYPE_OID.len() - 1] = 0x04;
-    assert_eq!(
-        good.verdict(&good.with_cms(&cms)),
-        Err(Refusal::BadSignature)
-    );
+    // The algorithm-protection attribute made into a second message-digest attribute. It sorts
+    // before the real one, whose value is the last to be read: without the check for a repeat,
+    // the document would verify.
+    let twice = good.resigned(|cms| {
+        let at = position(cms, ALGORITHM_PROTECTION_OID);
+        cms[at + ALGORITHM_PROTECTION_OID.len() - 1] = 0x04;
+    });
+    assert_eq!(good.verdict(&twice), Err(Refusal::BadSignature));
+}
+
+#[test]
+fn an_object_identifier_must_be_whole_and_not_padded() {
+    assert!(canonical_oid(&[0x2a, 0x86, 0x48]));
+    assert!(canonical_oid(&[0x2a]));
+    assert!(!canonical_oid(&[]));
+    // The last byte says another follows.
+    assert!(!canonical_oid(&[0x2a, 0x86]));
+    // An arc that starts with 0x80 is padded.
+    assert!(!canonical_oid(&[0x2a, 0x80, 0x01]));
+    assert!(!canonical_oid(&[0x80, 0x01]));
 }
 
 fn tlv(tag: u8, content: &[u8]) -> Vec<u8> {

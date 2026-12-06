@@ -1583,14 +1583,15 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn this_device_takes_the_computer_limit_and_a_phone_takes_less() {
-        let expected = if cfg!(any(target_os = "android", target_os = "ios")) {
-            MAX_VIDEO_BYTES_MOBILE
-        } else {
-            MAX_VIDEO_BYTES_DESKTOP
-        };
-        assert_eq!(max_video_bytes(), expected);
-        assert!(MAX_VIDEO_BYTES_MOBILE < MAX_VIDEO_BYTES_DESKTOP);
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn a_computer_takes_a_video_of_two_gibibytes() {
+        assert_eq!(max_video_bytes(), 2 * 1024 * 1024 * 1024);
+    }
+
+    #[test]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    fn a_phone_takes_a_video_of_one_gibibyte() {
+        assert_eq!(max_video_bytes(), 1024 * 1024 * 1024);
     }
 
     #[test]
@@ -1628,8 +1629,11 @@ pub(crate) mod tests {
             analyse(&file[..], file.len() as u64 - 1).unwrap_err(),
             Refusal::TooLarge
         );
-        // Any other box that says "to the end" is refused.
-        let mut free = ftyp(b"isom");
+        // Any other box that says "to the end" is refused, even after a complete video (taken as
+        // media data it would be accepted, so nothing else can be the reason).
+        let complete = video(false, &[], &[]);
+        assert!(analyse(&complete[..], MAX_VIDEO_BYTES_DESKTOP).is_ok());
+        let mut free = complete;
         free.extend_from_slice(&[0, 0, 0, 0]);
         free.extend_from_slice(b"free");
         assert_eq!(refusal(&free), Refusal::Damaged);
@@ -1704,6 +1708,20 @@ pub(crate) mod tests {
         );
     }
 
+    /// A reader that counts the bytes taken from it.
+    struct Counted<R> {
+        inner: R,
+        read: usize,
+    }
+
+    impl<R: Read> Read for Counted<R> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            let n = self.inner.read(buf)?;
+            self.read += n;
+            Ok(n)
+        }
+    }
+
     #[test]
     fn a_top_level_box_that_does_not_add_up_is_refused() {
         // Smaller than its own header.
@@ -1711,8 +1729,9 @@ pub(crate) mod tests {
         small.extend_from_slice(&[0, 0, 0, 4]);
         small.extend_from_slice(b"free");
         assert_eq!(refusal(&small), Refusal::Damaged);
-        // Longer than the file has.
-        let mut short = ftyp(b"isom");
+        // Longer than the file has, after a complete video, so that only this box can be the reason.
+        let mut short = video(false, &[], &[]);
+        assert!(analyse(&short[..], MAX_VIDEO_BYTES_DESKTOP).is_ok());
         short.extend_from_slice(&1000_u32.to_be_bytes());
         short.extend_from_slice(b"mdat");
         short.extend_from_slice(&[1_u8; 10]);
@@ -1722,15 +1741,26 @@ pub(crate) mod tests {
         huge.extend_from_slice(&((MAX_MOOV + 9) as u32).to_be_bytes());
         huge.extend_from_slice(b"moov");
         assert_eq!(refusal(&huge), Refusal::TooLarge);
+        // Without the check for a cut body, 100 bytes of zeros would be read as a movie with no
+        // picture: NoVideo, not Damaged.
         let mut cut = ftyp(b"isom");
         cut.extend_from_slice(&100_u32.to_be_bytes());
         cut.extend_from_slice(b"moov");
         assert_eq!(refusal(&cut), Refusal::Damaged);
-        // An unknown box larger than the whole clean-up may zero.
-        let mut unknown = ftyp(b"isom");
-        unknown.extend_from_slice(&((MAX_ZEROED + 9) as u32).to_be_bytes());
-        unknown.extend_from_slice(b"uuid");
-        assert_eq!(refusal(&unknown), Refusal::Damaged);
+        // An unknown box larger than the whole clean-up may zero is refused from its header, before
+        // any of it is read (the source has far more than the box says).
+        let mut head = ftyp(b"isom");
+        head.extend_from_slice(&((MAX_ZEROED + 9) as u32).to_be_bytes());
+        head.extend_from_slice(b"uuid");
+        let mut counted = Counted {
+            inner: io::Cursor::new(head).chain(io::repeat(0).take(2 * MAX_ZEROED)),
+            read: 0,
+        };
+        assert_eq!(
+            analyse(&mut counted, MAX_VIDEO_BYTES_DESKTOP).unwrap_err(),
+            Refusal::Damaged
+        );
+        assert!(counted.read < 1024, "{} bytes were read", counted.read);
         // A fragment index at the top: a fragmented file.
         let mut sidx = ftyp(b"isom");
         sidx.extend(bx(b"sidx", &[0_u8; 8]));
@@ -1850,6 +1880,7 @@ pub(crate) mod tests {
             &bx(b"udta", MARK),
         );
         let file = movie(&[picture]);
+        assert!(has(&file, MARK));
         let out = cleaned(&file);
         assert!(!has(&out, MARK));
         let again = analyse(&out[..], MAX_VIDEO_BYTES_DESKTOP).unwrap();
@@ -1930,6 +1961,7 @@ pub(crate) mod tests {
             // The track is gone (renamed and emptied) and no sample of it is zeroed.
             assert!(!plan.is_clean());
             assert!(plan.removed.is_empty());
+            assert!(has(&file, b"\0\0\0\0meta\0"));
             let out = cleaned(&file);
             assert!(!has(&out, b"\0\0\0\0meta\0"));
             assert_eq!(&out[28..92], &[1_u8; 64][..]);
@@ -2014,11 +2046,20 @@ pub(crate) mod tests {
 
     #[test]
     fn removed_tracks_whose_samples_overlap_are_zeroed_once_as_one_range() {
-        let out = cleaned(&movie(&[
+        let file = movie(&[
             picture(),
             meta_with(&tables((60, 8))),
             meta_with(&tables((64, 8))),
-        ]));
+        ]);
+        let plan = analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP).unwrap();
+        // The two ranges are one, and no two ranges of the plan touch.
+        assert!(plan.zero.contains(&(60, 12)));
+        assert!(!plan.zero.contains(&(60, 8)) && !plan.zero.contains(&(64, 8)));
+        assert!(plan
+            .zero
+            .windows(2)
+            .all(|pair| pair[0].0 + pair[0].1 < pair[1].0));
+        let out = cleaned(&file);
         assert_eq!(&out[60..72], &[0_u8; 12][..]);
         assert_eq!(out[72], 1);
         assert_eq!(out[59], 1);
