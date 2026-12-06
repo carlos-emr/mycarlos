@@ -1939,7 +1939,11 @@ pub(crate) mod tests {
         let stco = full(b"stco", 0, &be(&[1, 40]));
         // No sample sizes: what the picture keeps cannot be told.
         let unknown = picture_with(&stbl_of(b"avc1", &[stsc, stco].concat()));
-        assert!(analyse(&movie(&[unknown.clone()])[..], MAX_VIDEO_BYTES_DESKTOP).is_ok());
+        assert!(analyse(
+            &movie(std::slice::from_ref(&unknown))[..],
+            MAX_VIDEO_BYTES_DESKTOP
+        )
+        .is_ok());
         let removed = meta_with(&tables((60, 8)));
         assert!(analyse(
             &movie(&[picture(), removed.clone()])[..],
