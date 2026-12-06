@@ -520,8 +520,14 @@ impl Good {
             assert_eq!((holder.header, cms[holder.at + 1]), (4, 0x82));
             let len =
                 i32::from(u16::from_be_bytes([cms[holder.at + 2], cms[holder.at + 3]])) + delta;
-            cms[holder.at + 2..holder.at + 4].copy_from_slice(&(len as u16).to_be_bytes());
+            let len = u16::try_from(len).expect("a re-signed length stays a two-byte length");
+            cms[holder.at + 2..holder.at + 4].copy_from_slice(&len.to_be_bytes());
         }
+        // A longer signature is absorbed by cutting the zero padding; resize must never cut real bytes.
+        assert!(
+            cms[total.min(cms.len())..].iter().all(|byte| *byte == 0),
+            "the new signature outgrew the zero padding"
+        );
         cms.resize(total, 0);
         self.with_cms(&cms)
     }
