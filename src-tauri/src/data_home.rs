@@ -333,6 +333,24 @@ mod tests {
         }
     }
 
+    /// The app as it starts with no test home asked for: `local_data_dir` is Tauri's own
+    /// app-local data folder, and the run is not reported as using a test home.
+    #[test]
+    fn the_app_uses_tauris_own_folder_when_no_test_home_is_asked_for() {
+        use tauri::Manager;
+        assert!(
+            std::env::var_os(OVERRIDE_VAR).is_none(),
+            "run the tests without {OVERRIDE_VAR}: it is for starting the app, not for cargo test"
+        );
+        let app = tauri::test::mock_builder()
+            .build(crate::production_context())
+            .unwrap();
+        let real = app.path().app_local_data_dir().unwrap();
+        assert_eq!(local_data_dir(&app).unwrap(), real);
+        // Only a chosen folder other than the real one turns the report on.
+        assert!(!override_in_use());
+    }
+
     #[test]
     fn the_cargo_release_profile_ignores_the_variable_even_with_debug_assertions_on() {
         // build.rs sets `mycarlos_release_profile` from Cargo's PROFILE: when it is set, the

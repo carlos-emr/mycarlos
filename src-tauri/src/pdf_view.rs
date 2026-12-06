@@ -2299,6 +2299,37 @@ mod tests {
         ));
     }
 
+    /// A page past the helper's own limits is turned away before the helper is started. Each case
+    /// sends a document past the locked limit, so dropping a check is seen without ever starting
+    /// one: a password past its limit fails first, whatever the document; a fitting password then
+    /// meets the document's limit. Other tests may move the views' counter on at any moment, which
+    /// only makes a request `Cancelled`, so a case retries with a new request until it is answered.
+    #[test]
+    fn a_page_past_the_helpers_limits_is_turned_away_before_the_helper_starts() {
+        fn answered(pdf: &[u8], password: &str) -> Outcome {
+            for _ in 0..1000 {
+                match view_in_helper(pdf, password, 0, 300, &ViewTicket::new()) {
+                    Outcome::Cancelled => continue,
+                    other => return other,
+                }
+            }
+            panic!("every request was superseded before it was answered");
+        }
+        // Allocated zeroed, so the pages are never touched.
+        let oversized = vec![0_u8; pdf_unlock::MAX_LOCKED_PDF_BYTES + 1];
+        let long_password = "x".repeat(pdf_unlock::MAX_PASSWORD_BYTES + 1);
+        assert!(matches!(
+            answered(&oversized, &long_password),
+            Outcome::Failed
+        ));
+        // At the limit, the password is not what stops it.
+        let longest_password = "x".repeat(pdf_unlock::MAX_PASSWORD_BYTES);
+        assert!(matches!(
+            answered(&oversized, &longest_password),
+            Outcome::Refused(Refusal::TooLarge)
+        ));
+    }
+
     #[test]
     fn reader_protocol_refuses_oversized_or_invalid_second_text_and_old_responses() {
         let png = png_image(1, 1);
@@ -2944,6 +2975,42 @@ mod tests {
             assert!(matches!(
                 boxes_in_helper(&fixture("text-original.pdf"), "", 0, (0, 1), "F", &newer),
                 BoxesOutcome::Cancelled
+            ));
+        }
+
+        /// As for a page: a request past the helper's limits is turned away before the helper is
+        /// started. Every case sends a document past the locked limit, so a password or a quote
+        /// past its own limit must fail ahead of it, and only a request within both is refused as
+        /// too large. Retried while other tests' requests supersede it.
+        #[test]
+        fn a_boxes_request_past_the_helpers_limits_is_turned_away_before_the_helper_starts() {
+            fn answered(pdf: &[u8], password: &str, quoted: &str) -> BoxesOutcome {
+                for _ in 0..1000 {
+                    match boxes_in_helper(pdf, password, 0, (0, 1), quoted, &ViewTicket::boxes()) {
+                        BoxesOutcome::Cancelled => continue,
+                        other => return other,
+                    }
+                }
+                panic!("every request was superseded before it was answered");
+            }
+            // Allocated zeroed, so the pages are never touched.
+            let oversized = vec![0_u8; pdf_unlock::MAX_LOCKED_PDF_BYTES + 1];
+            let long_password = "x".repeat(pdf_unlock::MAX_PASSWORD_BYTES + 1);
+            let long_quote = "F".repeat(page_boxes::MAX_SPAN_TEXT_BYTES + 1);
+            assert!(matches!(
+                answered(&oversized, &long_password, "F"),
+                BoxesOutcome::Failed
+            ));
+            assert!(matches!(
+                answered(&oversized, "", &long_quote),
+                BoxesOutcome::Failed
+            ));
+            // At both limits, only the document's size stops it.
+            let longest_password = "x".repeat(pdf_unlock::MAX_PASSWORD_BYTES);
+            let longest_quote = "F".repeat(page_boxes::MAX_SPAN_TEXT_BYTES);
+            assert!(matches!(
+                answered(&oversized, &longest_password, &longest_quote),
+                BoxesOutcome::Refused(Refusal::TooLarge)
             ));
         }
     }
