@@ -2300,15 +2300,18 @@ mod tests {
     }
 
     /// A page past the helper's own limits is turned away before the helper is started. Each case
-    /// sends a document past the locked limit, so dropping a check is seen without ever starting
-    /// one: a password past its limit fails first, whatever the document; a fitting password then
-    /// meets the document's limit. Other tests may move the views' counter on at any moment, which
-    /// only makes a request `Cancelled`, so a case retries with a new request until it is answered.
+    /// sends a document past the locked limit: a password past its limit fails first, whatever the
+    /// document, so a dropped password check is seen without starting the helper; a fitting
+    /// password then meets the document's limit (a dropped size check lets the helper start, and
+    /// the answer is then not `TooLarge`). The requests use the background suggestions' counter,
+    /// which takes the same path here and which no test expects to stay current, so they never
+    /// supersede another test's page request. A `cancel_views` elsewhere only makes one
+    /// `Cancelled`, so a case retries with a new request until it is answered.
     #[test]
     fn a_page_past_the_helpers_limits_is_turned_away_before_the_helper_starts() {
         fn answered(pdf: &[u8], password: &str) -> Outcome {
             for _ in 0..1000 {
-                match view_in_helper(pdf, password, 0, 300, &ViewTicket::new()) {
+                match view_in_helper(pdf, password, 0, 300, &ViewTicket::identity()) {
                     Outcome::Cancelled => continue,
                     other => return other,
                 }
