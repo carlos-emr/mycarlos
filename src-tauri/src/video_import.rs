@@ -1495,4 +1495,532 @@ pub(crate) mod tests {
             );
         }
     }
+
+    // --- Box shapes and refusals one by one -----------------------------------------------------
+    //
+    // `movie` is ftyp (20 bytes), an mdat of 64 bytes of 1 (payload 28..92), then a moov of the
+    // boxes given. The usual picture keeps the chunk at (40, 8); a removed track is put at 60.
+
+    fn be(values: &[u32]) -> Vec<u8> {
+        values
+            .iter()
+            .flat_map(|value| value.to_be_bytes())
+            .collect()
+    }
+
+    fn movie(boxes: &[Vec<u8>]) -> Vec<u8> {
+        let mut moov = full(b"mvhd", 0, &[0_u8; 96]);
+        for one in boxes {
+            moov.extend_from_slice(one);
+        }
+        let mut file = ftyp(b"isom");
+        file.extend(bx(b"mdat", &[1_u8; 64]));
+        file.extend(bx(b"moov", &moov));
+        file
+    }
+
+    fn picture() -> Vec<u8> {
+        trak(b"vide", b"avc1", true, (40, 8))
+    }
+
+    fn stbl_of(entry: &[u8; 4], tables: &[u8]) -> Vec<u8> {
+        let mut stbl = stsd(entry);
+        stbl.extend_from_slice(tables);
+        stbl
+    }
+
+    fn minf_of(dinf: Option<Vec<u8>>, stbl: &[u8]) -> Vec<u8> {
+        let mut minf = dinf.unwrap_or_default();
+        minf.extend(bx(b"stbl", stbl));
+        minf
+    }
+
+    /// A track of handler `kind` with this track header, this `minf` (none: no `minf` at all) and
+    /// more boxes after its `mdia`.
+    fn track(kind: &[u8; 4], tkhd_box: Vec<u8>, minf: Option<Vec<u8>>, extra: &[u8]) -> Vec<u8> {
+        let mut mdia = hdlr(kind);
+        if let Some(minf) = minf {
+            mdia.extend(bx(b"minf", &minf));
+        }
+        let mut parts = tkhd_box;
+        parts.extend(bx(b"mdia", &mdia));
+        parts.extend_from_slice(extra);
+        bx(b"trak", &parts)
+    }
+
+    fn picture_with(stbl: &[u8]) -> Vec<u8> {
+        track(
+            b"vide",
+            tkhd(1920, 1080),
+            Some(minf_of(Some(dref(true)), stbl)),
+            &[],
+        )
+    }
+
+    fn meta_with(tables: &[u8]) -> Vec<u8> {
+        track(
+            b"meta",
+            tkhd(1920, 1080),
+            Some(minf_of(Some(dref(true)), &stbl_of(b"mebx", tables))),
+            &[],
+        )
+    }
+
+    fn has(bytes: &[u8], needle: &[u8]) -> bool {
+        bytes.windows(needle.len()).any(|window| window == needle)
+    }
+
+    fn cleaned(file: &[u8]) -> Vec<u8> {
+        let plan = analyse(file, MAX_VIDEO_BYTES_DESKTOP).unwrap();
+        let mut out = Vec::new();
+        Cleaner::new(file, plan).read_to_end(&mut out).unwrap();
+        assert_eq!(out.len(), file.len());
+        out
+    }
+
+    fn refusal(file: &[u8]) -> Refusal {
+        analyse(file, MAX_VIDEO_BYTES_DESKTOP).unwrap_err()
+    }
+
+    #[test]
+    fn this_device_takes_the_computer_limit_and_a_phone_takes_less() {
+        let expected = if cfg!(any(target_os = "android", target_os = "ios")) {
+            MAX_VIDEO_BYTES_MOBILE
+        } else {
+            MAX_VIDEO_BYTES_DESKTOP
+        };
+        assert_eq!(max_video_bytes(), expected);
+        assert!(MAX_VIDEO_BYTES_MOBILE < MAX_VIDEO_BYTES_DESKTOP);
+    }
+
+    #[test]
+    fn a_top_level_box_with_a_64_bit_size_is_read_and_a_cut_off_size_is_refused() {
+        // ftyp, then an mdat whose size is in the 64 bits after its type: payload 36..100.
+        let mut file = ftyp(b"isom");
+        file.extend_from_slice(&[0, 0, 0, 1]);
+        file.extend_from_slice(b"mdat");
+        file.extend_from_slice(&80_u64.to_be_bytes());
+        file.extend_from_slice(&[1_u8; 64]);
+        let mut moov = full(b"mvhd", 0, &[0_u8; 96]);
+        moov.extend(picture());
+        file.extend(bx(b"moov", &moov));
+        let plan = analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP).unwrap();
+        assert!(plan.is_clean());
+        assert_eq!(plan.length, file.len() as u64);
+        // The 64-bit size missing altogether, and cut part of the way.
+        let mut cut = ftyp(b"isom");
+        cut.extend_from_slice(&[0, 0, 0, 1]);
+        cut.extend_from_slice(b"mdat");
+        assert_eq!(refusal(&cut), Refusal::Damaged);
+        cut.extend_from_slice(&[0, 0, 0]);
+        assert_eq!(refusal(&cut), Refusal::Damaged);
+    }
+
+    #[test]
+    fn only_the_media_data_may_run_to_the_end_of_the_file() {
+        let mut file = video(true, &[], &[]);
+        let at = mdat_start(&file) as usize;
+        file[at..at + 4].copy_from_slice(&[0; 4]);
+        let plan = analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP).unwrap();
+        assert!(plan.is_clean());
+        assert_eq!(plan.length, file.len() as u64);
+        assert_eq!(
+            analyse(&file[..], file.len() as u64 - 1).unwrap_err(),
+            Refusal::TooLarge
+        );
+        // Any other box that says "to the end" is refused.
+        let mut free = ftyp(b"isom");
+        free.extend_from_slice(&[0, 0, 0, 0]);
+        free.extend_from_slice(b"free");
+        assert_eq!(refusal(&free), Refusal::Damaged);
+    }
+
+    /// A reader that gives a few bytes at a time, says "interrupted" before every read when asked,
+    /// and fails from `fail_from` on.
+    struct Hiccups<'a> {
+        data: &'a [u8],
+        pos: usize,
+        interrupt: bool,
+        interrupted: bool,
+        fail_from: Option<usize>,
+    }
+
+    impl Read for Hiccups<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if self.interrupt && !self.interrupted {
+                self.interrupted = true;
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            self.interrupted = false;
+            let end = self.fail_from.unwrap_or(self.data.len());
+            if self.pos >= end && self.fail_from.is_some() {
+                return Err(io::Error::other("the disk went away"));
+            }
+            let n = buf.len().min(13).min(end - self.pos);
+            buf[..n].copy_from_slice(&self.data[self.pos..self.pos + n]);
+            self.pos += n;
+            Ok(n)
+        }
+    }
+
+    #[test]
+    fn an_interrupted_read_is_retried_and_a_failed_one_refuses_the_file() {
+        let mut file = video(true, &[], &[]);
+        let at = mdat_start(&file) as usize;
+        // The media data runs to the end, so it is read by the count-to-the-end walk.
+        file[at..at + 4].copy_from_slice(&[0; 4]);
+        let hiccups = |interrupt, fail_from| Hiccups {
+            data: &file,
+            pos: 0,
+            interrupt,
+            interrupted: false,
+            fail_from,
+        };
+        let plain = analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP).unwrap();
+        assert_eq!(
+            analyse(hiccups(true, None), MAX_VIDEO_BYTES_DESKTOP).unwrap(),
+            plain
+        );
+        // Failing inside the media data, and inside a box of known size.
+        assert_eq!(
+            analyse(
+                hiccups(false, Some(file.len() - 10)),
+                MAX_VIDEO_BYTES_DESKTOP
+            )
+            .unwrap_err(),
+            Refusal::Damaged
+        );
+        let whole = video(false, &[], &[]);
+        let failing = Hiccups {
+            data: &whole,
+            pos: 0,
+            interrupt: false,
+            interrupted: false,
+            fail_from: Some(40),
+        };
+        assert_eq!(
+            analyse(failing, MAX_VIDEO_BYTES_DESKTOP).unwrap_err(),
+            Refusal::Damaged
+        );
+    }
+
+    #[test]
+    fn a_top_level_box_that_does_not_add_up_is_refused() {
+        // Smaller than its own header.
+        let mut small = ftyp(b"isom");
+        small.extend_from_slice(&[0, 0, 0, 4]);
+        small.extend_from_slice(b"free");
+        assert_eq!(refusal(&small), Refusal::Damaged);
+        // Longer than the file has.
+        let mut short = ftyp(b"isom");
+        short.extend_from_slice(&1000_u32.to_be_bytes());
+        short.extend_from_slice(b"mdat");
+        short.extend_from_slice(&[1_u8; 10]);
+        assert_eq!(refusal(&short), Refusal::Damaged);
+        // A movie that says it is larger than a movie may be, and one cut after its header.
+        let mut huge = ftyp(b"isom");
+        huge.extend_from_slice(&((MAX_MOOV + 9) as u32).to_be_bytes());
+        huge.extend_from_slice(b"moov");
+        assert_eq!(refusal(&huge), Refusal::TooLarge);
+        let mut cut = ftyp(b"isom");
+        cut.extend_from_slice(&100_u32.to_be_bytes());
+        cut.extend_from_slice(b"moov");
+        assert_eq!(refusal(&cut), Refusal::Damaged);
+        // An unknown box larger than the whole clean-up may zero.
+        let mut unknown = ftyp(b"isom");
+        unknown.extend_from_slice(&((MAX_ZEROED + 9) as u32).to_be_bytes());
+        unknown.extend_from_slice(b"uuid");
+        assert_eq!(refusal(&unknown), Refusal::Damaged);
+        // A fragment index at the top: a fragmented file.
+        let mut sidx = ftyp(b"isom");
+        sidx.extend(bx(b"sidx", &[0_u8; 8]));
+        assert_eq!(refusal(&sidx), Refusal::Fragmented);
+    }
+
+    #[test]
+    fn the_file_type_box_must_be_first_once_whole_and_name_no_other_kind_of_file() {
+        let mut twice = ftyp(b"isom");
+        twice.extend(ftyp(b"isom"));
+        assert_eq!(refusal(&twice), Refusal::NotVideo);
+        assert_eq!(refusal(&bx(b"ftyp", b"isom")), Refusal::NotVideo);
+        // A header that promises a body the file does not have.
+        let mut header_only = 20_u32.to_be_bytes().to_vec();
+        header_only.extend_from_slice(b"ftyp");
+        assert_eq!(refusal(&header_only), Refusal::Damaged);
+        // A video major brand that also names itself a still picture.
+        let mut body = b"isom".to_vec();
+        body.extend_from_slice(&[0, 0, 0, 0]);
+        body.extend_from_slice(b"heic");
+        let mut file = bx(b"ftyp", &body);
+        file.extend(bx(b"mdat", &[1_u8; 8]));
+        assert_eq!(refusal(&file), Refusal::NotVideo);
+    }
+
+    #[test]
+    fn removed_boxes_adding_up_past_the_clean_up_limit_are_refused() {
+        const SIZE: u64 = 9 * 1024 * 1024;
+        // ftyp, `count` unknown boxes of 9 MiB of zeros (made as they are read), mdat and moov.
+        let file = |count: u64| -> Box<dyn Read> {
+            let mdat_at = 20 + count * (SIZE + 8);
+            let mut moov = full(b"mvhd", 0, &[0_u8; 96]);
+            moov.extend(trak(b"vide", b"avc1", true, (mdat_at + 16, 8)));
+            let mut tail = bx(b"mdat", &[1_u8; 64]);
+            tail.extend(bx(b"moov", &moov));
+            let mut reader: Box<dyn Read> = Box::new(io::Cursor::new(ftyp(b"isom")));
+            for _ in 0..count {
+                let mut header = ((SIZE + 8) as u32).to_be_bytes().to_vec();
+                header.extend_from_slice(b"uuid");
+                reader = Box::new(
+                    reader
+                        .chain(io::Cursor::new(header))
+                        .chain(io::repeat(0).take(SIZE)),
+                );
+            }
+            Box::new(reader.chain(io::Cursor::new(tail)))
+        };
+        let one = analyse(file(1), MAX_VIDEO_BYTES_DESKTOP).unwrap();
+        assert_eq!(one.zero, vec![(28, SIZE)]);
+        assert_eq!(
+            analyse(file(2), MAX_VIDEO_BYTES_DESKTOP).unwrap_err(),
+            Refusal::Damaged
+        );
+    }
+
+    #[test]
+    fn a_movie_box_whose_children_do_not_add_up_is_refused() {
+        // Four bytes left over: too few for a box header.
+        assert_eq!(
+            refusal(&movie(&[picture(), vec![9, 9, 9, 9]])),
+            Refusal::Damaged
+        );
+        // A child that says it is longer than what is left of the movie.
+        let mut long = 100_u32.to_be_bytes().to_vec();
+        long.extend_from_slice(b"udta");
+        long.extend_from_slice(&[0_u8; 4]);
+        assert_eq!(refusal(&movie(&[picture(), long])), Refusal::Damaged);
+    }
+
+    #[test]
+    fn a_movie_level_place_box_is_removed_whichever_size_form_it_uses() {
+        // Size 0: to the end of the movie.
+        let mut to_end = vec![0, 0, 0, 0];
+        to_end.extend_from_slice(b"udta");
+        to_end.extend_from_slice(MARK);
+        // Size 1: the size in the 64 bits after the type.
+        let mut long = vec![0, 0, 0, 1];
+        long.extend_from_slice(b"udta");
+        long.extend_from_slice(&(16 + MARK.len() as u64).to_be_bytes());
+        long.extend_from_slice(MARK);
+        for place in [to_end, long] {
+            let file = movie(&[picture(), place]);
+            assert!(has(&file, MARK));
+            let out = cleaned(&file);
+            assert!(!has(&out, MARK));
+            assert!(analyse(&out[..], MAX_VIDEO_BYTES_DESKTOP).is_ok());
+        }
+    }
+
+    #[test]
+    fn too_many_tracks_two_pictures_and_a_compressed_movie_are_refused() {
+        let mut seventeen = vec![picture()];
+        seventeen.extend((0..16).map(|_| meta_with(&tables((60, 8)))));
+        assert_eq!(refusal(&movie(&seventeen)), Refusal::TooManyTracks);
+        // Sixteen in all is the most a file may have.
+        seventeen.pop();
+        assert!(analyse(&movie(&seventeen)[..], MAX_VIDEO_BYTES_DESKTOP).is_ok());
+        assert_eq!(
+            refusal(&movie(&[picture(), picture()])),
+            Refusal::TooManyTracks
+        );
+        assert_eq!(
+            refusal(&movie(&[picture(), bx(b"cmov", &[])])),
+            Refusal::External
+        );
+    }
+
+    #[test]
+    fn a_kept_tracks_own_place_box_is_removed_and_the_track_kept() {
+        let picture = track(
+            b"vide",
+            tkhd(1920, 1080),
+            Some(minf_of(
+                Some(dref(true)),
+                &stbl_of(b"avc1", &tables((40, 8))),
+            )),
+            &bx(b"udta", MARK),
+        );
+        let file = movie(&[picture]);
+        let out = cleaned(&file);
+        assert!(!has(&out, MARK));
+        let again = analyse(&out[..], MAX_VIDEO_BYTES_DESKTOP).unwrap();
+        assert_eq!((again.width, again.height), (1920, 1080));
+    }
+
+    #[test]
+    fn a_sample_description_that_is_short_or_lists_two_formats_is_refused() {
+        let short = [full(b"stsd", 0, &be(&[1])), tables((40, 8))].concat();
+        assert_eq!(refusal(&movie(&[picture_with(&short)])), Refusal::Damaged);
+        let two_entries = full(b"stsd", 0, &[be(&[2]), bx(b"avc1", &[0_u8; 78])].concat());
+        let two = [two_entries, tables((40, 8))].concat();
+        assert_eq!(
+            refusal(&movie(&[picture_with(&two)])),
+            Refusal::TooManyTracks
+        );
+    }
+
+    #[test]
+    fn a_track_with_no_data_references_is_its_own_file() {
+        let stbl = stbl_of(b"avc1", &tables((40, 8)));
+        for dinf in [None, Some(bx(b"dinf", &[]))] {
+            let picture = track(
+                b"vide",
+                tkhd(1920, 1080),
+                Some(minf_of(dinf.clone(), &stbl)),
+                &[],
+            );
+            assert!(
+                analyse(&movie(&[picture])[..], MAX_VIDEO_BYTES_DESKTOP).is_ok(),
+                "{dinf:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_picture_track_header_that_is_short_or_has_no_size_is_refused() {
+        let minf = || {
+            Some(minf_of(
+                Some(dref(true)),
+                &stbl_of(b"avc1", &tables((40, 8))),
+            ))
+        };
+        // The size would be read from the boxes after the track header.
+        let short = track(b"vide", full(b"tkhd", 0, &[0_u8; 40]), minf(), &[]);
+        assert_eq!(refusal(&movie(&[short])), Refusal::Damaged);
+        for (width, height) in [(0, 1080), (1920, 0)] {
+            let flat = track(b"vide", tkhd(width, height), minf(), &[]);
+            assert_eq!(refusal(&movie(&[flat])), Refusal::Damaged);
+        }
+    }
+
+    #[test]
+    fn a_track_removed_beside_a_picture_whose_samples_are_unknown_is_refused() {
+        let stsc = full(b"stsc", 0, &be(&[1, 1, 1, 1]));
+        let stco = full(b"stco", 0, &be(&[1, 40]));
+        // No sample sizes: what the picture keeps cannot be told.
+        let unknown = picture_with(&stbl_of(b"avc1", &[stsc, stco].concat()));
+        assert!(analyse(&movie(&[unknown.clone()])[..], MAX_VIDEO_BYTES_DESKTOP).is_ok());
+        let removed = meta_with(&tables((60, 8)));
+        assert!(analyse(
+            &movie(&[picture(), removed.clone()])[..],
+            MAX_VIDEO_BYTES_DESKTOP
+        )
+        .is_ok());
+        assert_eq!(refusal(&movie(&[unknown, removed])), Refusal::Damaged);
+    }
+
+    #[test]
+    fn a_removed_track_with_no_media_or_no_chunk_offsets_zeroes_no_samples() {
+        let no_minf = track(b"meta", tkhd(1920, 1080), None, &[]);
+        let stsz = full(b"stsz", 0, &be(&[0, 1, 8]));
+        let stsc = full(b"stsc", 0, &be(&[1, 1, 1, 1]));
+        let no_offsets = meta_with(&[stsz, stsc].concat());
+        for removed in [no_minf, no_offsets] {
+            let file = movie(&[picture(), removed]);
+            let plan = analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP).unwrap();
+            // The track is gone (renamed and emptied) and no sample of it is zeroed.
+            assert!(!plan.is_clean());
+            assert!(plan.removed.is_empty());
+            let out = cleaned(&file);
+            assert!(!has(&out, b"\0\0\0\0meta\0"));
+            assert_eq!(&out[28..92], &[1_u8; 64][..]);
+        }
+    }
+
+    #[test]
+    fn a_removed_tracks_sample_tables_that_do_not_add_up_are_refused() {
+        let stsz = full(b"stsz", 0, &be(&[0, 1, 8]));
+        let stsc = full(b"stsc", 0, &be(&[1, 1, 1, 1]));
+        let stco = full(b"stco", 0, &be(&[1, 60]));
+        let cases: [(&str, Vec<u8>); 7] = [
+            (
+                "sizes cut short",
+                [full(b"stsz", 0, &be(&[0])), stsc.clone(), stco.clone()].concat(),
+            ),
+            (
+                "too many samples",
+                [
+                    full(b"stsz", 0, &be(&[8, 2_000_001])),
+                    stsc.clone(),
+                    stco.clone(),
+                ]
+                .concat(),
+            ),
+            (
+                "runs cut short",
+                [stsz.clone(), full(b"stsc", 0, &[]), stco.clone()].concat(),
+            ),
+            (
+                "runs missing",
+                [stsz.clone(), full(b"stsc", 0, &be(&[5])), stco.clone()].concat(),
+            ),
+            (
+                "offsets cut short",
+                [stsz.clone(), stsc.clone(), full(b"stco", 0, &[])].concat(),
+            ),
+            (
+                "offsets missing",
+                [stsz.clone(), stsc.clone(), full(b"stco", 0, &be(&[5, 60]))].concat(),
+            ),
+            (
+                "a size table too short",
+                [
+                    full(b"stsz", 0, &be(&[0, 2])),
+                    full(b"stsc", 0, &be(&[1, 1, 2, 1])),
+                    stco.clone(),
+                ]
+                .concat(),
+            ),
+        ];
+        for (name, bad) in cases {
+            assert_eq!(
+                refusal(&movie(&[picture(), meta_with(&bad)])),
+                Refusal::Damaged,
+                "{name}"
+            );
+        }
+        // The same track with whole tables is removed.
+        assert!(analyse(
+            &movie(&[picture(), meta_with(&[stsz, stsc, stco].concat())])[..],
+            MAX_VIDEO_BYTES_DESKTOP
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn a_chunk_that_promises_more_samples_than_there_are_zeroes_only_those_there_are() {
+        // One sample of 8 bytes, in a chunk said to hold 3.
+        let tables = [
+            full(b"stsz", 0, &be(&[0, 1, 8])),
+            full(b"stsc", 0, &be(&[1, 1, 3, 1])),
+            full(b"stco", 0, &be(&[1, 60])),
+        ]
+        .concat();
+        let out = cleaned(&movie(&[picture(), meta_with(&tables)]));
+        assert_eq!(&out[60..68], &[0_u8; 8][..]);
+        assert_eq!(out[68], 1);
+        // The picture's own chunk is kept.
+        assert_eq!(&out[40..48], &[1_u8; 8][..]);
+    }
+
+    #[test]
+    fn removed_tracks_whose_samples_overlap_are_zeroed_once_as_one_range() {
+        let out = cleaned(&movie(&[
+            picture(),
+            meta_with(&tables((60, 8))),
+            meta_with(&tables((64, 8))),
+        ]));
+        assert_eq!(&out[60..72], &[0_u8; 12][..]);
+        assert_eq!(out[72], 1);
+        assert_eq!(out[59], 1);
+    }
 }
