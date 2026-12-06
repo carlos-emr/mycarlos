@@ -511,7 +511,7 @@ impl Good {
         let der = fresh.to_der();
         let der = der.as_bytes();
         assert!(der.len() < 128);
-        let delta = der.len() as isize - signature.len as isize;
+        let delta = der.len() as i32 - signature.len as i32;
         cms.splice(signature.content()..signature.end(), der.iter().copied());
         cms[signature.at + 1] = der.len() as u8;
         // Every length that holds the signature changes by the same amount; all are two-byte
@@ -519,7 +519,7 @@ impl Good {
         for holder in [content_info, tagged, signed, signer_infos, signer] {
             assert_eq!((holder.header, cms[holder.at + 1]), (4, 0x82));
             let len =
-                isize::from(u16::from_be_bytes([cms[holder.at + 2], cms[holder.at + 3]])) + delta;
+                i32::from(u16::from_be_bytes([cms[holder.at + 2], cms[holder.at + 3]])) + delta;
             cms[holder.at + 2..holder.at + 4].copy_from_slice(&(len as u16).to_be_bytes());
         }
         cms.resize(total, 0);
