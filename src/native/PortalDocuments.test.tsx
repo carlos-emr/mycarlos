@@ -2019,6 +2019,12 @@ describe("automatic approval status checks (#131)", () => {
     expect(poll).toHaveBeenCalledTimes(17);
   });
 
+  // Not covered: (1) the `>=` that sets `pastWindow` and the `>=` in the first
+  // guard of `tick` are not pinned at exactly 900_000 ms. That needs a check
+  // landing on that instant for a request still open, and the plain schedule
+  // has none (850 s, then 910 s). (2) Whether the check kept for a request's
+  // end, once the window is over, still asks the portal is left open on
+  // purpose (the first guard of `tick` stops it today); no case freezes it.
   describe("the edges of the 15-minute window of checks", () => {
     // The page's steady clock starts at 0 when the view opens, so the window
     // ends at 900_000 ms. Checks of the plain schedule fall at 10, 30, 70,
