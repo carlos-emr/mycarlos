@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Add licence version, retrieval date and the licence statements agent 3 asked for to manifest.json (agent 1, #611)."""
+"""Add licence version, retrieval date and the licence statements the review asked for to manifest.json (#611)."""
 import json
 
 PATH = "/root/image-eval/manifest.json"

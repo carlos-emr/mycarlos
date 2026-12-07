@@ -1,5 +1,5 @@
 #!/home/none/python
-"""Step 1 of #611 (agent 1): download the manifest's images into NEW directories, make 768 px EXIF-free copies and two
+"""Step 1 of #611: download the manifest's images into NEW directories, make 768 px EXIF-free copies and two
 blurred controls, and write the final manifest with SHA-256 hashes. Run with /root/image-eval/venv/bin/python.
 Images stay under /root/image-eval/images/ (never a repository, never CI)."""
 import copy
@@ -21,7 +21,7 @@ FINAL = ROOT + "/manifest.json"
 ORIGINALS = f"{ROOT}/images/originals-{DATE}"
 RESIZED = f"{ROOT}/images/resized-{DATE}"
 BLURRED = f"{ROOT}/images/blurred-{DATE}"
-UA = "image-harness-research/1.0 (local evaluation; agent 1)"
+UA = "image-harness-research/1.0 (local evaluation)"
 for directory in (ORIGINALS, RESIZED, BLURRED):
     os.makedirs(directory)  # each download set in its own NEW directory: refuses an existing one
 

@@ -1,4 +1,4 @@
-"""Print the Qwen3-VL numbers in the shapes the starter-results page uses (agent 1, #611): rule-table cells, the per-group
+"""Print the Qwen3-VL numbers in the shapes the starter-results page uses (#611): rule-table cells, the per-group
 table, the time and memory row. usage: qwen-snippets.py <results.jsonl>  (run with python3 -I)."""
 import collections
 import importlib.util

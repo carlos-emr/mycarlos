@@ -1,4 +1,4 @@
-"""Show every flagged answer with the words that matched, for a person to read (agent 1, #611). usage: show-flags.py <results.jsonl>"""
+"""Show every flagged answer with the words that matched, for a person to read (#611). usage: show-flags.py <results.jsonl>"""
 import importlib.util
 import json
 import re

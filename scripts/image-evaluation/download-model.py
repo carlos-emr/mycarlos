@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Download one model's GGUF + mmproj from Hugging Face into a NEW directory and verify size and SHA-256 against the
-repository's own listing (agent 1, #611). Never touches a gated repository: it refuses one. usage: download-model.py <name>"""
+repository's own listing (#611). Never touches a gated repository: it refuses one. usage: download-model.py <name>"""
 import hashlib
 import json
 import os
@@ -15,7 +15,7 @@ MODELS = {
     "gemma4-e4b": ("ggml-org/gemma-4-E4B-it-GGUF", "gemma-4-E4B-it-Q4_0.gguf", "mmproj-gemma-4-E4B-it-Q8_0.gguf"),
     "smolvlm2-2b": ("ggml-org/SmolVLM2-2.2B-Instruct-GGUF", "SmolVLM2-2.2B-Instruct-Q4_K_M.gguf", "mmproj-SmolVLM2-2.2B-Instruct-Q8_0.gguf"),
 }
-UA = "image-harness-research/1.0 (local evaluation; agent 1)"
+UA = "image-harness-research/1.0 (local evaluation)"
 name = sys.argv[1]
 repo, gguf, mmproj = MODELS[name]
 

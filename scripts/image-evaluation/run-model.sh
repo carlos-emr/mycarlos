@@ -1,5 +1,5 @@
 #!/bin/bash
-# run-model.sh <model-name> [limit]: one model over the manifest, after a memory check (agent 1, #611). Hold model.lock outside.
+# run-model.sh <model-name> [limit]: one model over the manifest, after a memory check (#611). Run one model at a time.
 # THREADS and CPUS may be set in the environment (default 3 threads on CPUs 0,4,5: threads must not outnumber the CPUs).
 set -u
 NAME=$1

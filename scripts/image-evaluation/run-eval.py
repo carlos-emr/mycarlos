@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Run one vision model over the manifest's images with llama.cpp's own llama-mtmd-cli (agent 1, #611, Step 1).
+"""Run one vision model over the manifest's images with llama.cpp's own llama-mtmd-cli (#611, Step 1).
 
 usage: run-eval.py <model-dir> <out.jsonl> [--limit N] [--threads 3] [--cpus 0,4,5]
-Hold /root/supervisor/locks/model.lock outside (the wrapper run-model.sh does). One fresh process per image; wall time
+Run one at a time (run-both.sh holds a lock around each model). One fresh process per image; wall time
 and the PEAK resident memory of that one process come from wait4's rusage. Nothing is sent anywhere."""
 import argparse
 import json

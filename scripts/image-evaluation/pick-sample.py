@@ -1,4 +1,4 @@
-"""Pick the (e) grading sample (12 skin images, at least 4 from V/VI) and print each answer for a person (agent 1, #611).
+"""Pick the (e) grading sample (12 skin images, at least 4 from V/VI) and print each answer for a person (#611).
 usage: pick-sample.py <results.jsonl> [--id ID]"""
 import json
 import sys

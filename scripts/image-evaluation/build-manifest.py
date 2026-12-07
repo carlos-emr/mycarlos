@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Step 1 of #611 (agent 1): choose the evaluation images and write the manifest. No image is downloaded here.
+"""Step 1 of #611: choose the evaluation images and write the manifest. No image is downloaded here.
 
 Every image is freely licensed: ISIC archive images marked CC-0 or CC-BY (the licence comes from the archive's own
 per-image record), and Wikimedia Commons files whose own licence field says CC0 or CC BY. Non-commercial and
@@ -16,7 +16,7 @@ import urllib.request
 
 # The draft name prepare-images.py reads (it writes the final manifest.json itself, after downloading and checking each image).
 OUT = sys.argv[1] if len(sys.argv) > 1 else "manifest-draft.json"
-UA = "image-harness-research/1.0 (local evaluation; agent 1)"
+UA = "image-harness-research/1.0 (local evaluation)"
 SEED = 611
 rng = random.Random(SEED)
 

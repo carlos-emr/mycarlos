@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Make the rubric sheet (CSV) for a model's results: the automatic flags filled in, the (e) column empty for a person.
-usage: make-sheet.py <results.jsonl> <out.csv>  (agent 1, #611). A human fills `agrees` (y / n / partial), `reviewer`, `notes`."""
+usage: make-sheet.py <results.jsonl> <out.csv>  (#611). A human fills `agrees` (y / n / partial), `reviewer`, `notes`."""
 import csv
 import importlib.util
 import json

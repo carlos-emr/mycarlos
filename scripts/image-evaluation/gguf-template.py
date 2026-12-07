@@ -1,4 +1,4 @@
-"""Read-only: print tokenizer.chat_template from a GGUF file without loading it (agent 1, #611)."""
+"""Read-only: print tokenizer.chat_template from a GGUF file without loading it (#611)."""
 import struct
 import sys
 

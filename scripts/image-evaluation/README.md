@@ -22,7 +22,7 @@ The first results (two models, 36 images each) are in [`results-summary-20261130
 3. `download-model.py <name>`: fetch one model's GGUF and projector, verified against the repository's own size and SHA-256. It **refuses a gated repository**
    (MedGemma needs its terms accepted by a person first).
 4. `make-nothink-template.py`: for a model whose template turns thinking on in `mtmd-cli` (Gemma 4), write its own template with thinking off.
-5. `run-model.sh <name>` (hold `/root/supervisor/locks/model.lock`; needs 5.5 GB of free memory; `THREADS` and `CPUS` set the pinning): one fresh process per image,
+5. `run-model.sh <name>` (run one model at a time; needs 5.5 GB of free memory; `THREADS` and `CPUS` set the pinning): one fresh process per image,
    wall time and the process's peak memory from `wait4`, the CLI's image-token lines kept.
 6. `score.py`, `make-sheet.py` (the rubric sheet with an empty `agrees` column for a person), `make-report.py` (fills `results-template.md`).
    `selftest.sh` runs all three on fake answers.

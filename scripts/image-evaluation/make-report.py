@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fill the results template with the numbers (agent 1, #611 Step 1).
+"""Fill the results template with the numbers (#611 Step 1).
 usage: make-report.py <template.md> <out.md> <results.jsonl>... ; a sheet <results>.sheet.csv with the `agrees` column filled
 is read when it exists. Placeholders {{...}} that need words stay for a person."""
 import collections

@@ -1,5 +1,5 @@
-"""Write the model's own chat template with thinking forced OFF (agent 1, #611). mtmd-cli renders the jinja template with
-thinking on by default, so Gemma 4 spends the answer budget on a "thought" channel; agent 3 asked that no thinking text is emitted.
+"""Write the model's own chat template with thinking forced OFF (#611). mtmd-cli renders the jinja template with
+thinking on by default, so Gemma 4 spends the answer budget on a "thought" channel; the review asked that no thinking text is emitted.
 usage: make-nothink-template.py <model.gguf> <out.jinja>"""
 import re
 import struct

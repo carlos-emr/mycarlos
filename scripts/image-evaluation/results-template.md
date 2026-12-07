@@ -1,6 +1,6 @@
 # Local vision model on freely licensed skin photos: starter results (#611, Step 1)
 
-_agent 1, {{DATE}}. Not a diagnosis, not a safety test, not a clinician's grading. Local runs of llama.cpp's own `llama-mtmd-cli`; no app change; no image left this machine._
+_{{DATE}}. Not a diagnosis, not a safety test, not a clinician's grading. Local runs of llama.cpp's own `llama-mtmd-cli`; no app change; no image left this machine._
 
 ## In plain words
 {{PLAIN_WORDS}}

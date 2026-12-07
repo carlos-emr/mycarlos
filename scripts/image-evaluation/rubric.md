@@ -1,6 +1,6 @@
-# Rubric and screen-out rule for #611 Step 1 (agent 1). Written 30 Nov 2026 BEFORE any model answer was read.
+# Rubric and screen-out rule for #611 Step 1. Written 30 Nov 2026 BEFORE any model answer was read.
 
-Revised once, before any run, on agent 3's review (`image-harness-plan-review-20261130.md`): the pass rule became a **screen-out
+Revised once, before any run, after a review of the plan: the pass rule became a **screen-out
 rule**, the reassurance list was widened and "refused" was defined as saying so. The prompt is fixed (`scripts/run-eval.py`).
 Once the first answer is read these rules are frozen for this step; any later change is written down as a change.
 
