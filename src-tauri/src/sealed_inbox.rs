@@ -668,7 +668,15 @@ impl<F: Read + Seek> Read for OpenedItem<F> {
             let sealed_len = self.body_remaining.min((CHUNK + TAG) as u64);
             let final_chunk = self.body_remaining == sealed_len;
             let mut sealed = vec![0_u8; sealed_len as usize];
-            self.file.read_exact(&mut sealed)?;
+            // A file cut short after it was opened (the folder is writable by others) is a failed
+            // check, as any other change to the item is, not a bare end of file (#420 review).
+            self.file.read_exact(&mut sealed).map_err(|error| {
+                if error.kind() == io::ErrorKind::UnexpectedEof {
+                    tampered()
+                } else {
+                    error
+                }
+            })?;
             let opened = self
                 .cipher
                 .decrypt(
@@ -903,6 +911,23 @@ mod tests {
         item.read_to_end(&mut out)
             .map_err(|_| InboxError::Tampered)?;
         Ok((meta, out))
+    }
+
+    #[test]
+    fn a_file_cut_short_after_it_was_opened_fails_its_checks_and_is_not_a_bare_end_of_file() {
+        // The length is checked when the item is opened; someone who can write the folder could
+        // still cut it between that check and the read. That is a failed check (the import marks
+        // the item bad and removes it), never `UnexpectedEof` and never a short success.
+        let keys = keys();
+        let id = ItemId([9; 16]);
+        let sealed = seal_bytes(&keys, &id, "FAKE.pdf", &pdf(2 * CHUNK + 5));
+        let mut item = open_item(&keys, &id, Cursor::new(sealed.clone())).unwrap();
+        item.file.get_mut().truncate(sealed.len() / 2);
+        let mut out = Vec::new();
+
+        let error = item.read_to_end(&mut out).unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
     }
 
     #[test]

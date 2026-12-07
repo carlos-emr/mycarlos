@@ -6956,12 +6956,18 @@ async fn received_list(
     // for the inbox is done. A later ask in the same session does nothing more.
     let files = Arc::clone(received.inner());
     {
-        let store = Arc::clone(store.arc());
+        let inner = Arc::clone(store.arc());
+        let work = Arc::clone(&inner);
         let files = Arc::clone(&files);
-        let _ = tauri::async_runtime::spawn_blocking(move || {
-            reconcile_sealed_inbox(&app, &store, &files)
+        let joined = tauri::async_runtime::spawn_blocking(move || {
+            reconcile_sealed_inbox(&app, &work, &files)
         })
         .await;
+        // A panic in the reconciliation has already marked the check done for this unlock: allow
+        // the next ask to try again instead of hiding the inbox for the whole session (#420 review).
+        if joined.is_err() {
+            inner.reopen_inbox_check();
+        }
     }
     // Native code, not the screen, keeps names off the lock screen: while the vault is locked (or
     // busy being unlocked or moved) a page is told how many files wait and nothing that names one.
@@ -8315,10 +8321,33 @@ fn receive_opened(app: &tauri::AppHandle, urls: &[Url]) {
         .iter()
         .filter_map(|url| received::accept_opened_url(url, platform))
         .collect();
-    // Sealing a share into the inbox streams whole files to disk: never on the event loop.
+    // Sealing a share into the inbox streams whole files to disk: never on the event loop, and on
+    // ONE worker, so a flood of share events costs no thread each and the shares are handled in the
+    // order they arrived (#420 review).
     let offered = urls.len();
     let received = received.inner().clone();
-    std::thread::spawn(move || received.receive(offered, sources));
+    share_worker(Box::new(move || received.receive(offered, sources)));
+}
+
+/// Hands a share's work to the app's one share worker, started on first use. A job that panics is
+/// caught, so the worker lives on for the next share.
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+fn share_worker(job: Box<dyn FnOnce() + Send>) {
+    static WORKER: std::sync::OnceLock<std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>> =
+        std::sync::OnceLock::new();
+    let sender = WORKER.get_or_init(|| {
+        let (sender, jobs) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();
+        std::thread::Builder::new()
+            .name("share-receipt".into())
+            .spawn(move || {
+                for job in jobs {
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+                }
+            })
+            .expect("the share worker thread starts");
+        sender
+    });
+    let _ = sender.send(job);
 }
 
 /// Opens the save picker with a neutral suggested name (see `export_suggested_name`). Returns the

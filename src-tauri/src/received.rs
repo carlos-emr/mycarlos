@@ -370,6 +370,13 @@ impl ReceivedFiles {
 
     /// Installs the sealer for files received while the vault is locked. Called once at start-up,
     /// once the app can open a source.
+    ///
+    /// The shares that arrived before this are sealed here, on the setup thread and under the
+    /// receipt gate: that ordering is deliberate (nothing may unlock, or change which vault owns a
+    /// share, before the earlier shares are in the inbox), but a cold start from a share of several
+    /// large PDFs waits for that I/O (up to `MAX_IMPORT_FILES` files of 100 MiB, each synced). Not
+    /// measured on a phone yet (#420 review); a worker that holds the gate until it is done would
+    /// need the store to be managed after it, which setup cannot defer.
     pub(crate) fn set_sealer(&self, sealer: Arc<dyn Sealer>) {
         // A concurrent callback must not deliver ahead of the initial argv or an earlier share.
         // Only startup holds this receipt gate during I/O; waiting files and notices have their
