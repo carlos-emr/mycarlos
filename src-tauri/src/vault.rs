@@ -37,6 +37,10 @@ use zxcvbn::{zxcvbn, Score};
 
 mod ai_results;
 mod carried;
+// The storage is in every build (the manifest field is part of the format); what reads and writes
+// it is compiled for tests and the `cloud-ai` feature only, so the rest is unused otherwise.
+#[allow(dead_code)]
+mod cloud_keys;
 mod delivery;
 // Notice keys (#230): enrolled and wiped by the commands and the tray (tray_notices.rs).
 mod notice_keys;
@@ -68,6 +72,8 @@ mod original_pdf;
 // The profile handover package (#360 PR 1): its writer and reader are used by
 // the export and import commands of the later PRs.
 #[cfg(test)]
+mod hidden_folders_tests;
+#[cfg(test)]
 mod hidden_profiles_tests;
 #[cfg_attr(not(test), allow(dead_code))]
 mod profile_export;
@@ -93,6 +99,11 @@ mod picked_video;
 
 use ai_results::StoredAiResult;
 pub use ai_results::{check_answer as check_ai_answer, AiResultInfo, AiResultInput, AiTool};
+use cloud_keys::StoredCloudKey;
+// The API the commands of a later change use; unused until then.
+#[cfg(any(feature = "cloud-ai", test))]
+#[allow(unused_imports)]
+pub use cloud_keys::{CloudKeyError, CloudKeyInfo};
 
 /// Manifest format 2 (#71) adds hidden documents and pads the manifest to a
 /// size class; format 3 adds the history; format 4 adds profile identity details;
@@ -109,15 +120,16 @@ pub use ai_results::{check_answer as check_ai_answer, AiResultInfo, AiResultInpu
 /// Format 13 (previous full names) follows 12 (remembered refusals, #143). Its number was
 /// taken at merge (VAULT_FORMAT.md, "Format numbers are taken at merge"); the numbers
 /// after it are the profile handover's 14 and hiding a person's 15 (#360), link removal's 16
-/// (#160), the cloud AI key draft's 17 (#389) and #418's 18. A renumber changes this
+/// (#160), device approval contract v2's 17 (#418) and the cloud AI key draft's 18 (#389),
+/// each taken at merge: whichever of #418 and #389 merges second renumbers. A renumber changes this
 /// line, the section in VAULT_FORMAT.md and the tests that name 12 and 13.
 const MANIFEST_FORMAT_PREVIOUS_FULL_NAMES: u32 = 13;
 /// Format 14 (provisional, #360) is the profile handover: a profile can be hidden, can say
 /// the handover file it came from and carry the excerpt of its old history, and a record can
 /// carry the clinic evidence of a delivery whose link did not come along. Its number is taken
 /// at merge, with no gap (VAULT_FORMAT.md, "Format numbers are taken at merge"); the cloud
-/// AI key draft (#389) also holds 14 provisionally, so whichever merges second renumbers. A
-/// renumber changes this line, the section in VAULT_FORMAT.md and the gates that name it.
+/// AI key (#389) took 19, after hiding a folder's 18 (#574). A renumber changes this line, the
+/// section in VAULT_FORMAT.md and the gates that name it.
 const MANIFEST_FORMAT_PROFILE_HANDOVER: u32 = 14;
 /// Format 15 (provisional, #360 PR 7) lets a whole person be hidden: `hidden` on a profile.
 /// It has a number of its own, after the handover's 14, because a build that does not honour
@@ -132,8 +144,43 @@ const HIDDEN_PROFILES_FORMAT: Option<u32> = Some(MANIFEST_FORMAT_HIDDEN_PROFILES
 /// Format 16 (removing a clinic link, #160) adds the `portalLinkRemoved` history event. No
 /// manifest field changed; an older build refuses the vault because it cannot read the event.
 /// The number is taken at merge, after the profile handover's 14 and hiding a person's 15.
+// Only the upgrade tests name 16 now that the current format is 20.
+#[cfg(test)]
 const MANIFEST_FORMAT_LINK_REMOVAL: u32 = 16;
-const VAULT_FORMAT: u32 = MANIFEST_FORMAT_LINK_REMOVAL;
+/// Format 17 (device approval contract v2, mycarlos#144, PR #418): a saved approval request may
+/// be a v2 one, whose intent lasts up to a day. It held 14 while it was drafted; main took 14 to
+/// 16 first (the profile handover, hiding a person, link removal), so it is the next number at
+/// the time of the merge of main into #418 (30 November 2026) and is taken at merge
+/// (VAULT_FORMAT.md, "Format numbers are taken at merge"): a renumber changes this line, the
+/// section in VAULT_FORMAT.md and the tests that name 16 and 17.
+const MANIFEST_FORMAT_APPROVAL_V2: u32 = 17;
+/// Format 18 (provisional, #574) lets a whole folder be hidden: `hidden` on a folder, with the
+/// folder, every folder below it and every document filed in any of them out of reach as one
+/// thing. **Its number is taken at merge, with no gap** (VAULT_FORMAT.md, "Format numbers are
+/// taken at merge"): 17 is #418's (merged, 30 November 2026), so this is the next free number
+/// after it, and it becomes a later one if another bump merges first (#389, the cloud key, is
+/// claimed by a branch that must take 19 or later at its own merge). A renumber changes this
+/// line, the section in VAULT_FORMAT.md and the tests that name it (they use the constant). An
+/// older build refuses the vault as newer, so none can read it and list a hidden folder.
+const MANIFEST_FORMAT_HIDDEN_FOLDERS: u32 = 18;
+/// The first format that can hold a hidden folder. The library, the lists, search, the AI helper,
+/// the history, the exports and delivery filing all honour `hidden` on a folder from here.
+const HIDDEN_FOLDERS_FORMAT: Option<u32> = Some(MANIFEST_FORMAT_HIDDEN_FOLDERS);
+/// Format 19 (#72, the patient's own cloud AI key) adds `cloudAiKeys`. Its number is taken at merge,
+/// with no gap (VAULT_FORMAT.md, "Format numbers are taken at merge"): after device approval v2's 17
+/// (#418) and hiding a folder's 18 (#574), which merged first; it was 17 and then 18 while drafted. A
+/// renumber changes this line, the format's section in VAULT_FORMAT.md and the tests that name it.
+const MANIFEST_FORMAT_CLOUD_KEYS: u32 = 19;
+/// Format 20 (provisional, #160 stage 3): a link may carry `stoppedAtMs` (the patient stopped checking
+/// this clinic) and `clinicRemovedAtMs` (a check got a real 403 `portal_device_removed`), and the
+/// history has the events `portalLinkStopped` and `portalLinkClinicRemoved`. **Its number is taken at
+/// merge, with no gap** (VAULT_FORMAT.md, "Format numbers are taken at merge"): 19 is the cloud AI key's
+/// (#389, merged), so this is the next free number; it becomes a later one if another bump merges first. An
+/// older build refuses the vault as newer, so none reads the fields as damage (a link refuses unknown
+/// fields) or the events as a corrupt history. A renumber changes this line, the section in
+/// VAULT_FORMAT.md and the tests that name it (they use the constant).
+const MANIFEST_FORMAT_LINK_STATE: u32 = 20;
+const VAULT_FORMAT: u32 = MANIFEST_FORMAT_LINK_STATE;
 /// At most this many entries of a person's old history are kept on an imported profile.
 const MAX_IMPORTED_HISTORY: usize = 2_000;
 /// And at most this many across every imported profile of a vault, so that handing over many
@@ -735,6 +782,14 @@ pub struct VaultFolder {
     pub parent_id: Option<Uuid>,
     pub name: String,
     pub created_at_ms: u64,
+    /// Set while the folder is hidden (#574): the folder, every folder below it and every document
+    /// filed in any of them are out of reach as one thing (`Manifest::folder_in_reach`). Nothing is
+    /// deleted or re-encrypted and no document's own `hidden` changes, so restoring the folder
+    /// brings back exactly what was visible. Format 18 only (`HIDDEN_FOLDERS_FORMAT`); the reason
+    /// is always `patient`; never inside Shared with me (it holds no folders). Never in a snapshot
+    /// (a hidden folder is not listed there).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<Hidden>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -877,6 +932,10 @@ struct Manifest {
     /// the link, so that the link a check is working from stays as saved.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     refused_deliveries: Vec<RefusedDelivery>,
+    /// The patient's own API keys for a cloud AI provider (#72), encrypted with the rest of the
+    /// manifest and so in every backup. Format 19. Never given to the page (cloud_keys.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    cloud_ai_keys: Vec<StoredCloudKey>,
 }
 
 impl Manifest {
@@ -899,24 +958,65 @@ impl Manifest {
     }
 
     /// Whether a document is in reach: it is listed, opened, searched, exported, renamed, given
-    /// AI answers and so on only while this is true. Today: its person is in reach. (A document
+    /// AI answers and so on only while this is true. Its person is in reach AND it is not hidden
+    /// **in every folder it is filed in** (#574, Ben's decision: a document filed in two folders,
+    /// one of them hidden, stays visible through the other one; it is out of reach only when ALL
+    /// its folders are). A document filed in no folder depends on its person alone. (A document
     /// hidden on its own, or as damaged, is a separate flag that its own callers check.)
     pub(crate) fn record_in_reach(&self, record: &StoredRecord) -> bool {
         self.person_in_reach(record.profile_id)
+            && (record.folder_ids.is_empty()
+                || record
+                    .folder_ids
+                    .iter()
+                    .any(|folder_id| self.folder_in_reach(*folder_id)))
     }
 
-    /// Whether a folder is in reach: it exists, its person is in reach, and every folder above
-    /// it is. Written to be **bounded and to fail closed**: it follows at most
-    /// `MAX_FOLDER_DEPTH + 1` parents, and a cycle, a parent that is not in the manifest, or a
-    /// chain deeper than the limit all answer `false` (never `true`, never a loop, never a
-    /// panic). It also runs on a manifest inside a mutation closure, which no validation has
-    /// seen yet.
+    /// `record_in_reach` for a caller that filters many documents: `folders_in_reach` is the
+    /// set `folders_in_reach()` returned, built once, so that no document costs a walk.
+    pub(crate) fn record_in_reach_given(
+        &self,
+        folders_in_reach: &HashSet<Uuid>,
+        record: &StoredRecord,
+    ) -> bool {
+        self.person_in_reach(record.profile_id)
+            && (record.folder_ids.is_empty()
+                || record
+                    .folder_ids
+                    .iter()
+                    .any(|folder_id| folders_in_reach.contains(folder_id)))
+    }
+
+    /// Documents losing their last visible placement when this subtree is hidden (#574).
+    fn records_hidden_by_folder(&self, folder_id: Uuid) -> Vec<Uuid> {
+        let subtree = self.folder_subtree(folder_id);
+        let visible = self.folders_in_reach();
+        self.records
+            .iter()
+            .filter(|record| {
+                !record.folder_ids.is_empty()
+                    && self.record_in_reach_given(&visible, record)
+                    && record
+                        .folder_ids
+                        .iter()
+                        .all(|id| subtree.contains(id) || !visible.contains(id))
+            })
+            .map(|record| record.id)
+            .collect()
+    }
+
+    /// Whether a folder is in reach: it exists, it is not hidden, its person is in reach, and
+    /// every folder above it is in reach too (a hidden folder takes its whole subtree with it).
+    /// Written to be **bounded and to fail closed**: it follows at most `MAX_FOLDER_DEPTH + 1`
+    /// parents, and a cycle, a parent that is not in the manifest, or a chain deeper than the
+    /// limit all answer `false` (never `true`, never a loop, never a panic). It also runs on a
+    /// manifest inside a mutation closure, which no validation has seen yet.
     pub(crate) fn folder_in_reach(&self, folder_id: Uuid) -> bool {
         self.walk_in_reach(folder_id, |id| {
             self.folders
                 .iter()
                 .find(|folder| folder.id == id)
-                .map(|folder| (folder.profile_id, folder.parent_id))
+                .map(|folder| (folder.profile_id, folder.parent_id, folder.hidden.is_some()))
         })
     }
 
@@ -925,10 +1025,15 @@ impl Manifest {
     /// `folder_in_reach` of each folder, but through an id map built once: O(folders x depth),
     /// not a scan of every folder at every step.
     pub(crate) fn folders_in_reach(&self) -> HashSet<Uuid> {
-        let by_id: HashMap<Uuid, (Uuid, Option<Uuid>)> = self
+        let by_id: HashMap<Uuid, (Uuid, Option<Uuid>, bool)> = self
             .folders
             .iter()
-            .map(|folder| (folder.id, (folder.profile_id, folder.parent_id)))
+            .map(|folder| {
+                (
+                    folder.id,
+                    (folder.profile_id, folder.parent_id, folder.hidden.is_some()),
+                )
+            })
             .collect();
         self.folders
             .iter()
@@ -937,12 +1042,78 @@ impl Manifest {
             .collect()
     }
 
+    /// Whether every folder ABOVE `folder_id` is in reach (a top folder has none): what makes a
+    /// hidden folder the one the patient can restore. A folder hidden beneath another hidden
+    /// folder is restored through the upper one (its own flag stays and comes back as hidden).
+    pub(crate) fn folder_parent_in_reach(&self, folder_id: Uuid) -> bool {
+        match self
+            .folders
+            .iter()
+            .find(|folder| folder.id == folder_id)
+            .map(|folder| folder.parent_id)
+        {
+            Some(None) => true,
+            Some(Some(parent)) => self.folder_in_reach(parent),
+            None => false,
+        }
+    }
+
+    /// The ids of `folder_id` and of every folder below it. Bounded by the number of folders (a
+    /// folder is visited once), so a manifest with a cycle in it cannot loop.
+    pub(crate) fn folder_subtree(&self, folder_id: Uuid) -> HashSet<Uuid> {
+        let mut found = HashSet::new();
+        let mut pending = vec![folder_id];
+        while let Some(current) = pending.pop() {
+            if !found.insert(current) {
+                continue;
+            }
+            pending.extend(
+                self.folders
+                    .iter()
+                    .filter(|folder| folder.parent_id == Some(current))
+                    .map(|folder| folder.id),
+            );
+        }
+        found
+    }
+
+    /// The hidden folders Security lists (#574): the TOPMOST hidden folder of each person in
+    /// reach (its flag is set, its person is visible and every folder above it is in reach), with
+    /// the documents in its whole subtree and the folders below it.
+    pub(crate) fn hidden_folder_summaries(&self) -> Vec<HiddenFolder> {
+        self.folders
+            .iter()
+            .filter_map(|folder| {
+                let hidden = folder.hidden?;
+                if !self.person_in_reach(folder.profile_id)
+                    || !self.folder_parent_in_reach(folder.id)
+                {
+                    return None;
+                }
+                let subtree = self.folder_subtree(folder.id);
+                Some(HiddenFolder {
+                    id: folder.id,
+                    profile_id: folder.profile_id,
+                    parent_id: folder.parent_id,
+                    name: folder.name.clone(),
+                    hidden_at_ms: hidden.at_ms,
+                    documents: self
+                        .records
+                        .iter()
+                        .filter(|record| record.folder_ids.iter().any(|id| subtree.contains(id)))
+                        .count(),
+                    subfolders: subtree.len() - 1,
+                })
+            })
+            .collect()
+    }
+
     /// The one walk behind both: from `folder_id` up through `parent_id`, asking `lookup` for a
-    /// folder's (person, parent). Bounded and fail closed (see `folder_in_reach`).
+    /// folder's (person, parent, hidden). Bounded and fail closed (see `folder_in_reach`).
     fn walk_in_reach(
         &self,
         folder_id: Uuid,
-        lookup: impl Fn(Uuid) -> Option<(Uuid, Option<Uuid>)>,
+        lookup: impl Fn(Uuid) -> Option<(Uuid, Option<Uuid>, bool)>,
     ) -> bool {
         let mut current = folder_id;
         let mut seen = HashSet::new();
@@ -950,10 +1121,10 @@ impl Manifest {
             if !seen.insert(current) {
                 return false;
             }
-            let Some((profile_id, parent_id)) = lookup(current) else {
+            let Some((profile_id, parent_id, hidden)) = lookup(current) else {
                 return false;
             };
-            if !self.person_in_reach(profile_id) {
+            if hidden || !self.person_in_reach(profile_id) {
                 return false;
             }
             match parent_id {
@@ -1116,6 +1287,15 @@ pub struct VaultSnapshot {
     /// are in no list, yet the vault is read-only until they are dealt with, so the
     /// confirmation to hide the damaged documents says "and N of a hidden person".
     pub hidden_people_damaged: usize,
+    /// The hidden folders of people in reach, for Security's Hidden folders list and nothing
+    /// else (#574): one entry per TOPMOST hidden folder (a folder hidden beneath another hidden
+    /// folder is restored through the upper one). Their documents and subfolders are in no list.
+    pub hidden_folders: Vec<HiddenFolder>,
+    /// How many documents inside a hidden folder (of a person in reach) have a missing file: an
+    /// anonymous count, a separate figure from the hidden people's (#574). They are in no list, yet
+    /// the vault is read-only until they are dealt with, so the confirmation to hide the damaged
+    /// documents says "and N in a hidden folder".
+    pub hidden_folders_damaged: usize,
     pub folders: Vec<VaultFolder>,
     pub records: Vec<VaultRecord>,
     pub portal_linking_enabled: bool,
@@ -1127,6 +1307,8 @@ pub struct VaultSnapshot {
     pub recovery_key_set_at_ms: Option<u64>,
     /// Its short label, which its kit shows (not secret), if it has one.
     pub recovery_key_label: Option<String>,
+    /// What the backup reminder needs: days only, kept beside the vault, never in its format.
+    pub backup_reminder: BackupReminderState,
     /// The reserved profile that files shared to myCarlos wait in (#61), shown
     /// as the "Shared with me" folder, never as a person. Listed in `profiles`
     /// once the first file has arrived.
@@ -1182,6 +1364,28 @@ pub struct HiddenProfile {
     pub documents: usize,
 }
 redact_debug!(HiddenProfile);
+
+/// A hidden folder as Security's Hidden folders list shows it (#574): the topmost hidden folder of
+/// a person who is in reach, with how much it holds. Its documents and subfolders are in no other
+/// list.
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HiddenFolder {
+    pub id: Uuid,
+    /// The person the folder belongs to, so that the list can say whose it is.
+    pub profile_id: Uuid,
+    /// The parent of a topmost hidden folder is visible.
+    pub parent_id: Option<Uuid>,
+    pub name: String,
+    pub hidden_at_ms: u64,
+    /// Every document filed in the folder or in any folder below it, those hidden one by one
+    /// included, and those also filed in another folder.
+    pub documents: usize,
+    /// The folders below it (not counting itself), those hidden on their own included.
+    pub subfolders: usize,
+}
+redact_debug!(HiddenFolder);
 
 /// Why an unlocked session refuses changes. Each reason has its own way out.
 /// What the vault knows about a document's patient (#72 part B). Names and
@@ -1406,6 +1610,9 @@ type FreeSpaceProbe = Box<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
 
 pub struct VaultStore {
     root: PathBuf,
+    // The backup reminder's file, read once per session (cleared at each unlock) and kept
+    // current by the writes, so a snapshot does not read the disk.
+    backup_reminder: Mutex<Option<BackupReminderState>>,
     collection: crate::document_collection::Controller,
     collection_resume: Mutex<Option<crate::document_collection_pickup::ResumeCache>>,
     approval_poll_progress: Mutex<HashMap<Uuid, delivery::ApprovalPollProgress>>,
@@ -1466,6 +1673,7 @@ impl VaultStore {
     pub fn new(root: PathBuf) -> Self {
         Self {
             root,
+            backup_reminder: Mutex::new(None),
             collection: crate::document_collection::Controller::new(Instant::now()),
             collection_resume: Mutex::new(None),
             approval_poll_progress: Mutex::new(HashMap::new()),
@@ -1870,6 +2078,9 @@ impl VaultStore {
         self.start_kdf_work().expect("no derivation is running")
     }
 
+    // The passphrase speed test: only the debug-assertions `kdf_benchmark` command uses it (#579), so a
+    // release build, which does not have that command, would report it unused.
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     pub fn benchmark_kdf(&self) -> Result<KdfBenchmark, VaultError> {
         self.benchmark_kdf_with(benchmark_kdf)
     }
@@ -1877,6 +2088,7 @@ impl VaultStore {
     /// `measure` is given a check that says whether the vault is still open.
     /// It asks before each derivation, so a lock during the test ends it there
     /// instead of holding off the next unlock (busy) for the derivations left.
+    #[cfg_attr(not(debug_assertions), allow(dead_code))]
     fn benchmark_kdf_with<T>(
         &self,
         measure: impl FnOnce(&dyn Fn() -> bool) -> Result<T, VaultError>,
@@ -1988,6 +2200,7 @@ impl VaultStore {
                 waiting_aids: Vec::new(),
                 remote_notices: Default::default(),
                 refused_deliveries: Vec::new(),
+                cloud_ai_keys: Vec::new(),
             };
             // The history's first entry (#71), in the stage like the rest. A
             // vault made after this run set one aside names where it went.
@@ -2326,6 +2539,11 @@ impl VaultStore {
     fn open_session(&self, guard: &mut Option<UnlockedVault>, vault: UnlockedVault) {
         self.invalidate_collection_cache();
         self.portal_session.fetch_add(1, Ordering::AcqRel);
+        // The reminder's file is read again for this session.
+        *self
+            .backup_reminder
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
         // A new session starts with its tries unspent.
         self.package_passphrase_tries.store(0, Ordering::Release);
         self.arrived_for_hidden
@@ -2471,7 +2689,7 @@ impl VaultStore {
         let records: HashSet<Uuid> = manifest
             .records
             .iter()
-            .filter(|record| !manifest.record_in_reach(record))
+            .filter(|record| !manifest.record_in_reach_given(&in_reach, record))
             .map(|record| record.id)
             .collect();
         let folders: HashSet<Uuid> = manifest
@@ -2486,10 +2704,20 @@ impl VaultStore {
         if people.is_empty() && records.is_empty() && folders.is_empty() {
             return Ok(view);
         }
+        // An entry is left out when it is ABOUT something out of reach, or when it NAMES a hidden
+        // folder without being about it: a move's `from` / `to` hold the folders a document or a
+        // folder was in "at the time", with their names (#574). One rule, one count.
+        let names_a_folder_out_of_reach = |places: &Option<Vec<history::FolderAtTheTime>>| {
+            places
+                .as_ref()
+                .is_some_and(|places| places.iter().any(|place| folders.contains(&place.id)))
+        };
         let about = |entry: &HistoryEntry| {
             entry.profile_id.is_some_and(|id| people.contains(&id))
                 || entry.record_id.is_some_and(|id| records.contains(&id))
                 || entry.folder_id.is_some_and(|id| folders.contains(&id))
+                || names_a_folder_out_of_reach(&entry.from)
+                || names_a_folder_out_of_reach(&entry.to)
         };
         let before = view.entries.len() + view.later.len();
         view.entries.retain(|entry| !about(entry));
@@ -2613,6 +2841,9 @@ impl VaultStore {
 
     fn snapshot_of(&self, unlocked: &UnlockedVault, capture: SnapshotCapture) -> VaultSnapshot {
         let root = self.root.as_path();
+        // The folders in reach, found once for the whole snapshot (the folder list, each
+        // document's reach and the hidden-folder list all read it).
+        let folders_in_reach = unlocked.manifest.folders_in_reach();
         VaultSnapshot {
             capture,
             portal_linking_enabled: crate::portal_client::available(),
@@ -2680,22 +2911,35 @@ impl VaultStore {
                     })
                 })
                 .collect(),
-            folders: {
-                // The folders in reach, found once for the whole list.
-                let in_reach = unlocked.manifest.folders_in_reach();
-                unlocked
-                    .manifest
-                    .folders
-                    .iter()
-                    .filter(|folder| in_reach.contains(&folder.id))
-                    .cloned()
-                    .collect()
-            },
+            hidden_folders: unlocked.manifest.hidden_folder_summaries(),
+            hidden_folders_damaged: unlocked
+                .manifest
+                .records
+                .iter()
+                .filter(|record| {
+                    unlocked.unavailable.contains(&record.id)
+                        && unlocked.manifest.person_in_reach(record.profile_id)
+                        && !unlocked
+                            .manifest
+                            .record_in_reach_given(&folders_in_reach, record)
+                })
+                .count(),
+            folders: unlocked
+                .manifest
+                .folders
+                .iter()
+                .filter(|folder| folders_in_reach.contains(&folder.id))
+                .cloned()
+                .collect(),
             records: unlocked
                 .manifest
                 .records
                 .iter()
-                .filter(|record| unlocked.manifest.record_in_reach(record))
+                .filter(|record| {
+                    unlocked
+                        .manifest
+                        .record_in_reach_given(&folders_in_reach, record)
+                })
                 .map(|record| {
                     let verified =
                         delivery::verified_clinic(record, &unlocked.manifest.portal_links);
@@ -2704,7 +2948,14 @@ impl VaultStore {
                     VaultRecord {
                         id: record.id,
                         profile_id: record.profile_id,
-                        folder_ids: record.folder_ids.clone(),
+                        // Only the folders in reach: a document also filed in a hidden folder (#574)
+                        // shows no sign of it, not even the folder's id.
+                        folder_ids: record
+                            .folder_ids
+                            .iter()
+                            .copied()
+                            .filter(|id| folders_in_reach.contains(id))
+                            .collect(),
                         display_name: record.display_name.clone(),
                         source_label: record.source_label.clone(),
                         media_type: record.media_type.clone(),
@@ -2826,6 +3077,7 @@ impl VaultStore {
             recovery: unlocked.recovery,
             recovery_key_set_at_ms: unlocked.recovery_key_set_at_ms,
             recovery_key_label: unlocked.recovery_key_id.map(recovery_key_label),
+            backup_reminder: self.backup_reminder_state(),
             shared_profile_id: shared_profile_id(unlocked.manifest.vault_id),
         }
     }
@@ -2902,9 +3154,24 @@ impl VaultStore {
         session: u64,
     ) -> Result<delivery::ApprovalCheck, VaultError> {
         use portal_link::LinkError;
-        // A device already found gone is not asked about again.
+        // A device already found gone is not asked about again, nor one the patient stopped
+        // checking (#160): both are read from the vault, so a restart does not forget them.
         if self.link_gone(link_id) {
             return Err(VaultError::Portal(LinkError::DeviceRemoved));
+        }
+        if let Some(link) = self.session().as_ref().and_then(|open| {
+            open.manifest
+                .portal_links
+                .iter()
+                .find(|l| l.id == link_id)
+                .cloned()
+        }) {
+            if link.clinic_removed_at_ms.is_some() {
+                return Err(VaultError::Portal(LinkError::DeviceRemoved));
+            }
+            if link.stopped_at_ms.is_some() {
+                return Err(VaultError::Invalid);
+            }
         }
         let result = self.poll_staff_approval(link_id, session);
         let removed =
@@ -2913,7 +3180,7 @@ impl VaultStore {
             Ok(check) => check.issue.as_ref().is_some_and(removed),
             Err(error) => removed(error),
         } {
-            self.mark_link_gone(link_id);
+            self.mark_clinic_removed(link_id);
         }
         result
     }
@@ -3004,6 +3271,147 @@ impl VaultStore {
             crate::notice_key::after_link_removed(link_id);
         }
         Ok(())
+    }
+
+    /// The patient stops checking a clinic (#160): the link stays, with its keys and the custody
+    /// proof of its saved documents, but no check, notice or poll asks the portal about it again.
+    /// Its remote notices are dropped. One commit with one history entry. Idempotent, and the
+    /// same refusals as `remove_portal_link`. Only a finished link can be stopped: an incomplete
+    /// attempt is removed instead.
+    pub fn stop_checking_portal_link(&self, link_id: Uuid, session: u64) -> Result<(), VaultError> {
+        use portal_link::LinkError;
+        let _work = self.start_portal_work()?;
+        let cancelled = || self.portal_session.load(Ordering::Acquire) != session;
+        if cancelled() {
+            return Err(VaultError::Portal(LinkError::Cancelled));
+        }
+        let changed = self.mutate_recorded(|manifest, entries| {
+            if cancelled() {
+                return Err(VaultError::Portal(LinkError::Cancelled));
+            }
+            let Some(link) = manifest.portal_links.iter_mut().find(|l| l.id == link_id) else {
+                return Ok(false);
+            };
+            if link.clinic.is_none() {
+                return Err(VaultError::Invalid);
+            }
+            if link.stopped_at_ms.is_some() {
+                return Ok(false);
+            }
+            // The portal still holds a subscription for this device while a destination is
+            // enrolled or a revocation is queued: stopping would strand it. Refused until the
+            // patient turns notices off, as for a removal.
+            if manifest.remote_notices.has_destination_for(link_id) {
+                return Err(VaultError::Invalid);
+            }
+            let now = crate::now_ms();
+            link.stopped_at_ms = Some(now);
+            let mut entry = HistoryEntry::new(HistoryEvent::PortalLinkStopped, now);
+            entry.portal_link_id = Some(link_id);
+            entry.profile_id = link.profile_id;
+            entry.name = link
+                .clinic
+                .as_ref()
+                .map(|clinic| clinic.clinic_name.clone());
+            manifest.remote_notices.drop_link(link_id);
+            entries.push(entry);
+            Ok(true)
+        })?;
+        if changed {
+            self.forget_link_state(link_id);
+        }
+        Ok(())
+    }
+
+    /// Removes every incomplete attempt (a link that never finished linking, so holds no
+    /// document) in one commit, with one history entry each, and returns how many (#160). Never
+    /// touches a finished link. Same guards as `remove_portal_link`.
+    pub fn remove_incomplete_portal_links(&self, session: u64) -> Result<usize, VaultError> {
+        use portal_link::LinkError;
+        let _work = self.start_portal_work()?;
+        let cancelled = || self.portal_session.load(Ordering::Acquire) != session;
+        if cancelled() {
+            return Err(VaultError::Portal(LinkError::Cancelled));
+        }
+        let mut removed_ids = Vec::new();
+        self.mutate_recorded(|manifest, entries| {
+            if cancelled() {
+                return Err(VaultError::Portal(LinkError::Cancelled));
+            }
+            removed_ids.clear();
+            let ids: Vec<Uuid> = manifest
+                .portal_links
+                .iter()
+                .filter(|l| l.clinic.is_none())
+                .map(|l| l.id)
+                .collect();
+            for id in ids {
+                let Some(index) = manifest.portal_links.iter().position(|l| l.id == id) else {
+                    continue;
+                };
+                let link = manifest.portal_links.remove(index);
+                manifest.refused_deliveries.retain(|r| r.link_id != id);
+                manifest.waiting_aids.retain(|a| a.link_id != id);
+                manifest.remote_notices.drop_link(id);
+                let mut entry = HistoryEntry::new(HistoryEvent::PortalLinkRemoved, crate::now_ms());
+                entry.portal_link_id = Some(id);
+                entry.profile_id = link.profile_id;
+                entries.push(entry);
+                removed_ids.push(id);
+            }
+            Ok(!removed_ids.is_empty())
+        })?;
+        for id in &removed_ids {
+            self.forget_link_state(*id);
+        }
+        Ok(removed_ids.len())
+    }
+
+    /// A check got a real 403 `portal_device_removed` for this device: remember it for the run
+    /// and save it, once, so a restart does not show the clinic as approved (#160). Saving is
+    /// best effort (a locked or recovering vault keeps only the memory); it never fails a check.
+    pub(crate) fn mark_clinic_removed(&self, link_id: Uuid) {
+        self.mark_link_gone(link_id);
+        let _ = self.mutate_recorded(|manifest, entries| {
+            let Some(link) = manifest
+                .portal_links
+                .iter_mut()
+                .find(|l| l.id == link_id && l.clinic.is_some())
+            else {
+                return Ok(false);
+            };
+            if link.clinic_removed_at_ms.is_some() {
+                return Ok(false);
+            }
+            let now = crate::now_ms();
+            link.clinic_removed_at_ms = Some(now);
+            let mut entry = HistoryEntry::new(HistoryEvent::PortalLinkClinicRemoved, now);
+            entry.portal_link_id = Some(link_id);
+            entry.profile_id = link.profile_id;
+            entry.name = link
+                .clinic
+                .as_ref()
+                .map(|clinic| clinic.clinic_name.clone());
+            manifest.remote_notices.drop_link(link_id);
+            entries.push(entry);
+            Ok(true)
+        });
+    }
+
+    /// The clinic answered this device after a removal was saved: the saved removal ends.
+    /// Best effort and silent, like the marker it clears.
+    pub(crate) fn clear_clinic_removed(&self, link_id: Uuid) {
+        let _ = self.mutate_recorded(|manifest, _entries| {
+            let Some(link) = manifest
+                .portal_links
+                .iter_mut()
+                .find(|l| l.id == link_id && l.clinic_removed_at_ms.is_some())
+            else {
+                return Ok(false);
+            };
+            link.clinic_removed_at_ms = None;
+            Ok(true)
+        });
     }
 
     /// Drops what this run remembers about a link that is no longer in the vault.
@@ -3278,6 +3686,7 @@ impl VaultStore {
                 parent_id,
                 name: name.trim().to_owned(),
                 created_at_ms: now_ms,
+                hidden: None,
             });
             Ok(id)
         })
@@ -3436,20 +3845,46 @@ impl VaultStore {
             for profile_id in profile_ids {
                 validate_folder_ids(manifest, profile_id, &assignments)?;
             }
-            // One entry for each document whose folders change.
+            // One entry for each document whose folders change. The entry names only the folders
+            // in reach: a hidden folder the document was also in (#574) is not named in it.
+            let in_reach = manifest.folders_in_reach();
+            let visible_places = |ids: &[Uuid]| -> Vec<Uuid> {
+                ids.iter()
+                    .copied()
+                    .filter(|id| in_reach.contains(id))
+                    .collect()
+            };
             let at_ms = crate::now_ms();
             let to = folders_at_the_time(manifest, &assignments);
             for record in &manifest.records {
-                if unique_record_ids.contains(&record.id) && record.folder_ids != assignments {
-                    entries.push(record_entry(HistoryEvent::Moved, at_ms, record).with_move(
-                        folders_at_the_time(manifest, &record.folder_ids),
-                        to.clone(),
-                    ));
+                if !unique_record_ids.contains(&record.id) {
+                    continue;
+                }
+                let before = visible_places(&record.folder_ids);
+                if before != assignments {
+                    entries.push(
+                        record_entry(HistoryEvent::Moved, at_ms, record)
+                            .with_move(folders_at_the_time(manifest, &before), to.clone()),
+                    );
+                }
+            }
+            // The patient only ever sees, and so only ever chooses, the places in reach: a place
+            // in a hidden folder (a document visible through another folder, #574) is kept, so
+            // that restoring the folder brings back exactly what was there.
+            let mut new_places: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
+            for record in &manifest.records {
+                if unique_record_ids.contains(&record.id) {
+                    // A place out of reach is never one of the assignments (they were validated
+                    // against the person's folders in reach).
+                    new_places.insert(
+                        record.id,
+                        places_after_filing(&assignments, &in_reach, &record.folder_ids)?,
+                    );
                 }
             }
             for record in &mut manifest.records {
-                if unique_record_ids.contains(&record.id) {
-                    record.folder_ids = assignments.clone();
+                if let Some(places) = new_places.remove(&record.id) {
+                    record.folder_ids = places;
                 }
             }
             Ok(())
@@ -3842,14 +4277,23 @@ impl VaultStore {
         }
         let at_ms = crate::now_ms();
         let to = folders_at_the_time(&unlocked.manifest, &folder_ids);
+        // A move to another person leaves the places of this one (a hidden folder of it
+        // included, #574); the entry names only the places in reach, never a hidden folder.
+        let in_reach = unlocked.manifest.folders_in_reach();
         let entries = unlocked
             .manifest
             .records
             .iter()
             .filter(|record| moved.contains_key(&record.id))
             .map(|record| {
+                let visible: Vec<Uuid> = record
+                    .folder_ids
+                    .iter()
+                    .copied()
+                    .filter(|id| in_reach.contains(id))
+                    .collect();
                 let mut entry = record_entry(HistoryEvent::Moved, at_ms, record).with_move(
-                    folders_at_the_time(&unlocked.manifest, &record.folder_ids),
+                    folders_at_the_time(&unlocked.manifest, &visible),
                     to.clone(),
                 );
                 entry.profile_id = Some(profile_id);
@@ -4213,7 +4657,10 @@ impl VaultStore {
 
     /// Records a backup saved, and where (#71). For a backup saved through a
     /// document provider, which `backup_atomic` does not see.
-    pub fn record_backup_saved(&self, place: &str) {
+    pub fn record_backup_saved(&self, place: &str, leave_videos_out: bool, local_day: Option<u32>) {
+        // The reminder remembers a day (the patient's own calendar day when the renderer sent
+        // it, else UTC), and whether the backup was whole.
+        self.note_backup_made(leave_videos_out, local_day);
         let mut guard = self.session();
         if let Some(unlocked) = guard.as_mut() {
             let entry =
@@ -4328,6 +4775,119 @@ impl VaultStore {
         // A video already playing from one of them stops being served, as when a single document is
         // hidden (the session is held, then the tokens: the order the lock takes).
         self.end_playback_for_records(&their_records);
+        Ok(())
+    }
+
+    /// Hides a whole folder as one thing (#574, the folder twin of `hide_profile`): one flag on the
+    /// folder, one manifest commit, one history entry. The folder, every folder below it and every
+    /// document filed in any of them leave the library, the lists, search and the AI helper's reach
+    /// at once if they lose their last visible placement. Return the IDs of those documents so
+    /// the caller can discard their pending AI work. Restoring brings back what the hide covered.
+    ///
+    /// A folder that is out of reach (hidden already, beneath a hidden folder, of a hidden person,
+    /// or not there) is `NotFound`: it is not named to the caller (the screen cannot offer it, and
+    /// hiding under a hidden parent is refused, *default, Ben can change*). Refused while the vault
+    /// is read-only for any reason, as `hide_profile` is.
+    ///
+    /// Hiding is tidiness, not secrecy: anyone with the passphrase can restore the folder.
+    pub fn hide_folder(&self, folder_id: Uuid, now_ms: u64) -> Result<Vec<Uuid>, VaultError> {
+        let mut guard = self.session();
+        let unlocked = guard.as_mut().ok_or(VaultError::Locked)?;
+        if unlocked.recovery.is_some() {
+            return Err(VaultError::RecoveryMode);
+        }
+        let manifest = &unlocked.manifest;
+        if !manifest.folder_in_reach(folder_id) {
+            return Err(VaultError::NotFound);
+        }
+        let folder = manifest
+            .folders
+            .iter()
+            .find(|folder| folder.id == folder_id)
+            .ok_or(VaultError::NotFound)?;
+        let mut entry = HistoryEntry::new(HistoryEvent::FolderHidden, now_ms);
+        entry.profile_id = Some(folder.profile_id);
+        entry.folder_id = Some(folder_id);
+        entry.name = Some(folder.name.clone());
+        // The audit says which folder (id and name), when (the entry's time) and why: the patient
+        // hid it. Security's display only counts the entries it leaves out; this is the record.
+        entry.how = Some("patient".to_owned());
+        // The documents that leave the library, to stop any video playing from them once the hide
+        // is committed (one also filed in a folder that stays visible stays visible, #574).
+        let their_records = manifest.records_hidden_by_folder(folder_id);
+        let mut next = unlocked.manifest.clone();
+        for folder in &mut next.folders {
+            if folder.id == folder_id {
+                folder.hidden = Some(Hidden {
+                    at_ms: now_ms,
+                    reason: HiddenReason::Patient,
+                });
+            }
+        }
+        let redundant = commit_with_history(
+            &self.root,
+            &unlocked.master_key,
+            &mut unlocked.manifest,
+            next,
+            vec![entry],
+        )?;
+        unlocked.recovery = (!redundant).then_some(RecoveryReason::WriteFailed);
+        // A video already playing from one of them stops being served, as when a single document is
+        // hidden (the session is held, then the tokens: the order the lock takes).
+        self.end_playback_for_records(&their_records);
+        Ok(their_records)
+    }
+
+    /// Brings a hidden folder back (#574): exactly what was visible is visible again, since no
+    /// document's own `hidden` and no other folder's flag was touched (a folder hidden on its own
+    /// beneath it stays hidden). Only the TOPMOST hidden folder of a visible person can be
+    /// restored: a folder hidden beneath another hidden folder, or of a hidden person, is
+    /// `NotFound` until the upper one comes back. A visible folder is a no-op, as for a person.
+    /// Refused while the vault is read-only for any reason.
+    pub fn restore_folder(&self, folder_id: Uuid) -> Result<(), VaultError> {
+        let mut guard = self.session();
+        let unlocked = guard.as_mut().ok_or(VaultError::Locked)?;
+        if unlocked.recovery.is_some() {
+            return Err(VaultError::RecoveryMode);
+        }
+        let manifest = &unlocked.manifest;
+        let folder = manifest
+            .folders
+            .iter()
+            .find(|folder| folder.id == folder_id)
+            .ok_or(VaultError::NotFound)?;
+        if folder.hidden.is_none() {
+            return if manifest.folder_in_reach(folder_id) {
+                Ok(())
+            } else {
+                Err(VaultError::NotFound)
+            };
+        }
+        if !manifest.person_in_reach(folder.profile_id)
+            || !manifest.folder_parent_in_reach(folder_id)
+        {
+            return Err(VaultError::NotFound);
+        }
+        let mut entry = HistoryEntry::new(HistoryEvent::FolderRestored, crate::now_ms());
+        entry.profile_id = Some(folder.profile_id);
+        entry.folder_id = Some(folder_id);
+        entry.name = Some(folder.name.clone());
+        // The patient brought it back (the same audit fields as the hide entry).
+        entry.how = Some("patient".to_owned());
+        let mut next = unlocked.manifest.clone();
+        for folder in &mut next.folders {
+            if folder.id == folder_id {
+                folder.hidden = None;
+            }
+        }
+        let redundant = commit_with_history(
+            &self.root,
+            &unlocked.master_key,
+            &mut unlocked.manifest,
+            next,
+            vec![entry],
+        )?;
+        unlocked.recovery = (!redundant).then_some(RecoveryReason::WriteFailed);
         Ok(())
     }
 
@@ -4481,17 +5041,20 @@ impl VaultStore {
         confirmed: &[Uuid],
         now_ms: u64,
     ) -> Result<Vec<Uuid>, VaultError> {
-        self.hide_unavailable_records_covering(confirmed, 0, now_ms)
+        self.hide_unavailable_records_covering(confirmed, 0, 0, now_ms)
     }
 
     /// `hide_unavailable_records`, where the patient's confirmation also covered
     /// `hidden_people_documents` damaged documents of hidden people, who are in no list and so
-    /// are counted, never named (#360). If that count differs from the session's, nothing is
-    /// removed. The ids confirmed are those of people who are shown.
+    /// are counted, never named (#360), and `hidden_folder_documents` damaged documents inside a
+    /// hidden folder of a person who is shown, a separate figure (#574). If either count differs
+    /// from the session's, nothing is removed. The ids confirmed are those the patient was shown:
+    /// a person in reach, and in no hidden folder.
     pub fn hide_unavailable_records_covering(
         &self,
         confirmed: &[Uuid],
         hidden_people_documents: usize,
+        hidden_folder_documents: usize,
         now_ms: u64,
     ) -> Result<Vec<Uuid>, VaultError> {
         let mut guard = self.session();
@@ -4538,19 +5101,35 @@ impl VaultStore {
         }
         // The screen may not have caught up with an earlier refusal.
         let confirmed: HashSet<Uuid> = confirmed.iter().copied().collect();
-        let (of_hidden_people, shown_to_patient): (Vec<Uuid>, Vec<Uuid>) =
-            unlocked.unavailable.iter().copied().partition(|id| {
-                unlocked
-                    .manifest
-                    .records
-                    .iter()
-                    .find(|record| record.id == *id)
-                    // The people's own partition (the screen's confirmation counts hidden
-                    // people's damaged documents separately from a folder's, #574).
-                    .is_some_and(|record| !unlocked.manifest.person_in_reach(record.profile_id))
-            });
+        // Three kinds of damaged document: a hidden person's (counted, never named), one inside a
+        // hidden folder of a shown person (counted separately, never named, #574), and the ones
+        // the patient was shown.
+        let folders_in_reach = unlocked.manifest.folders_in_reach();
+        let (mut of_hidden_people, mut of_hidden_folders, mut shown_to_patient) =
+            (Vec::new(), Vec::new(), Vec::new());
+        for id in unlocked.unavailable.iter().copied() {
+            match unlocked
+                .manifest
+                .records
+                .iter()
+                .find(|record| record.id == id)
+            {
+                Some(record) if !unlocked.manifest.person_in_reach(record.profile_id) => {
+                    of_hidden_people.push(id);
+                }
+                Some(record)
+                    if !unlocked
+                        .manifest
+                        .record_in_reach_given(&folders_in_reach, record) =>
+                {
+                    of_hidden_folders.push(id);
+                }
+                _ => shown_to_patient.push(id),
+            }
+        }
         if confirmed != shown_to_patient.into_iter().collect::<HashSet<Uuid>>()
             || hidden_people_documents != of_hidden_people.len()
+            || hidden_folder_documents != of_hidden_folders.len()
         {
             return Err(VaultError::RemovalChanged);
         }
@@ -5336,7 +5915,7 @@ impl VaultStore {
     /// the whole backup is written.
     #[cfg(test)]
     pub fn backup_atomic(&self, destination: &Path, now_ms: u64) -> Result<(), VaultError> {
-        self.backup_atomic_with(destination, now_ms, false)
+        self.backup_atomic_with(destination, now_ms, false, None)
     }
 
     /// `backup_atomic`, optionally leaving the videos out (#359). The room at the
@@ -5348,6 +5927,7 @@ impl VaultStore {
         destination: &Path,
         now_ms: u64,
         leave_videos_out: bool,
+        local_day: Option<u32>,
     ) -> Result<(), VaultError> {
         let destination_parent = refuse_destination_inside_home(&self.root, destination)?;
         // The videos are found once: the size, the check and the write all use them.
@@ -5383,7 +5963,7 @@ impl VaultStore {
         drop(stage);
         outcome?;
         written.map_err(io::Error::from)?;
-        self.record_backup_saved(&destination.to_string_lossy());
+        self.record_backup_saved(&destination.to_string_lossy(), leave_videos_out, local_day);
         Ok(())
     }
 
@@ -5768,8 +6348,75 @@ impl VaultStore {
         // The restore is in place, and the vault it replaced set aside. How
         // that vault's last session ended is nothing to the restored one.
         self.forget_last_session();
+        // A restored vault is, by definition, one that was backed up: the reminder starts from
+        // today and any snooze of the vault it replaced is gone with that vault. This is true even
+        // when the backup it came from left the videos out: the patient just chose to restore
+        // that backup, so it counts as a whole one on purpose (the videos were left out by choice).
+        self.note_backup_made(false, None);
         drop(session);
         Ok(())
+    }
+
+    /// A restore just counted as a whole backup from the UTC day; this is the same on the patient's
+    /// own calendar day (`YYYY-MM-DD`, as the renderer sends it), so that west of UTC a restore in
+    /// the evening is not dated tomorrow. A text that is not a day leaves the UTC day.
+    pub(crate) fn restart_backup_reminder(&self, local_date: Option<&str>) {
+        self.note_backup_made(false, local_date.and_then(day_of_date_text));
+    }
+
+    /// "Not now" on the backup reminder: it stays away for [`BACKUP_SNOOZE_DAYS`] days from
+    /// `today` (the patient's calendar day, `YYYY-MM-DD`). An error when the pause could not be
+    /// kept, so the page does not promise it.
+    pub fn snooze_backup_reminder(&self, today: &str) -> Result<(), VaultError> {
+        if self.session().is_none() {
+            return Err(VaultError::Locked);
+        }
+        self.snooze_backup_reminder_on(reminder_day(day_of_date_text(today), crate::now_ms()))
+    }
+
+    /// The snooze from a day number already checked by [`reminder_day`].
+    fn snooze_backup_reminder_on(&self, today: u32) -> Result<(), VaultError> {
+        let mut state = self.backup_reminder_state();
+        state.snoozed_until_day = Some(today.saturating_add(BACKUP_SNOOZE_DAYS));
+        if !self.put_backup_reminder(state) {
+            return Err(VaultError::Storage);
+        }
+        Ok(())
+    }
+
+    /// The reminder's state: read once per session, then kept current by every write.
+    fn backup_reminder_state(&self) -> BackupReminderState {
+        let mut cache = self
+            .backup_reminder
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *cache.get_or_insert_with(|| read_backup_reminder(&self.root))
+    }
+
+    /// Writes the state and keeps it as the session's; whether the write succeeded.
+    fn put_backup_reminder(&self, state: BackupReminderState) -> bool {
+        let written = write_backup_reminder(&self.root, &state);
+        *self
+            .backup_reminder
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(state);
+        written
+    }
+
+    /// A backup was saved: a whole one satisfies the reminder and ends a snooze; one that left the
+    /// videos out is remembered apart and satisfies nothing. Best effort: a failure to write only
+    /// means the reminder may show again.
+    fn note_backup_made(&self, leave_videos_out: bool, local_day: Option<u32>) {
+        let mut state = self.backup_reminder_state();
+        let today = reminder_day(local_day, crate::now_ms());
+        if leave_videos_out {
+            state.partial_day = Some(today);
+        } else {
+            state.saved_day = Some(today);
+            state.partial_day = None;
+            state.snoozed_until_day = None;
+        }
+        self.put_backup_reminder(state);
     }
 
     #[cfg(test)]
@@ -6222,6 +6869,21 @@ fn valid_handover_fields_from(
 
 /// Checks everything about a decrypted manifest except whether its objects
 /// are on disk, so a vault with a lost object can still be opened read-only.
+/// Whether a folder's `hidden` flag is one a manifest of `format_version` may hold (#574): none is
+/// always fine; a flag only from `HIDDEN_FOLDERS_FORMAT` on (an older build that accepted a newer
+/// number could otherwise drop what it does not know and list a hidden folder), only for the
+/// patient's own reason (a folder has no file to lose), and never inside Shared with me (a holding
+/// folder that holds no folders). There is deliberately no rule about the flags of a folder's
+/// neighbours: the flag is on one folder, and a subtree is hidden by walking up from it.
+fn valid_folder_hidden(folder: &VaultFolder, format_version: u32, vault_id: Uuid) -> bool {
+    let Some(hidden) = folder.hidden else {
+        return true;
+    };
+    HIDDEN_FOLDERS_FORMAT.is_some_and(|first| format_version >= first)
+        && hidden.reason == HiddenReason::Patient
+        && folder.profile_id != shared_profile_id(vault_id)
+}
+
 fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<(), VaultError> {
     if !(MANIFEST_FORMAT_V1..=VAULT_FORMAT).contains(&manifest.format_version)
         || manifest.vault_id != vault_id
@@ -6300,6 +6962,7 @@ fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<()
             || !profile_ids.contains(&folder.profile_id)
             || folder.parent_id == Some(folder.id)
             || validate_name(&folder.name).is_err()
+            || !valid_folder_hidden(folder, manifest.format_version, vault_id)
         {
             return Err(VaultError::Corrupt);
         }
@@ -6339,6 +7002,8 @@ fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<()
                         .approval
                         .as_ref()
                         .is_some_and(|a| a.status.is_some() || a.reason.is_some())))
+            || ((link.stopped_at_ms.is_some() || link.clinic_removed_at_ms.is_some())
+                && (manifest.format_version < MANIFEST_FORMAT_LINK_STATE || link.clinic.is_none()))
             || !link_ids.insert(link.id)
             || !device_ids.insert(link.keys.device_key_id())
             || link.validate().is_err()
@@ -6349,9 +7014,36 @@ fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<()
             return Err(VaultError::Corrupt);
         }
     }
+    // Device approval contract v2 (#144): format 17. A build that does not know v2 reads its
+    // intent as invalid, so a manifest declaring an older format holds none.
+    if manifest.format_version < MANIFEST_FORMAT_APPROVAL_V2
+        && manifest.portal_links.iter().any(|link| {
+            link.approval
+                .iter()
+                .chain(link.approval_history.iter())
+                .any(crate::portal_approval::uses_contract_v2)
+        })
+    {
+        return Err(VaultError::Corrupt);
+    }
     // Remembered refusals (#143): format 12, for a saved link, one per
     // delivery, and a bounded number per link.
     if manifest.format_version < MANIFEST_FORMAT_REFUSED && !manifest.refused_deliveries.is_empty()
+    {
+        return Err(VaultError::Corrupt);
+    }
+    // The patient's own cloud AI keys (#72): format 19, a bounded number, each well formed, no
+    // key twice.
+    if manifest.format_version < MANIFEST_FORMAT_CLOUD_KEYS && !manifest.cloud_ai_keys.is_empty() {
+        return Err(VaultError::Corrupt);
+    }
+    if manifest.cloud_ai_keys.len() > cloud_keys::MAX_CLOUD_KEYS
+        || manifest.cloud_ai_keys.iter().any(|key| !key.valid())
+        || manifest.cloud_ai_keys.iter().enumerate().any(|(at, key)| {
+            manifest.cloud_ai_keys[..at]
+                .iter()
+                .any(|before| before.same_as(key))
+        })
     {
         return Err(VaultError::Corrupt);
     }
@@ -6714,10 +7406,12 @@ fn lowercase(text: &str) -> Zeroizing<String> {
 }
 
 /// How many times the speed test derives a key.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 pub const KDF_BENCHMARK_SAMPLES: usize = 5;
 
 /// How long this device takes to derive a key from a passphrase, with the
 /// settings every vault uses. See ARGON2_BENCHMARK.md.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KdfBenchmark {
@@ -6728,9 +7422,11 @@ pub struct KdfBenchmark {
     pub samples_ms: Vec<u64>,
     pub median_ms: u64,
     pub max_ms: u64,
-    /// Whether this is a release build. The evaluation builds are not,
-    /// though the key derivation in them is optimized (see the dev profile
-    /// in Cargo.toml).
+    /// Whether this is a release build. Since #579 the speed test is only in
+    /// development and evaluation builds, so this is always false where a report
+    /// is made (the key derivation in them is optimized, see the dev profile in
+    /// Cargo.toml); the field stays so the report's shape, and its line for
+    /// testers, do not change.
     pub release: bool,
     /// Whether this is an iOS Simulator build, whose timings are not a
     /// device's.
@@ -6741,6 +7437,7 @@ pub struct KdfBenchmark {
 /// made-up passphrase and salt, reads no vault and keeps nothing. Before each
 /// derivation it asks `still_open`, and stops with `Locked` once the vault has
 /// been locked.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 fn benchmark_kdf(still_open: &dyn Fn() -> bool) -> Result<KdfBenchmark, VaultError> {
     let config = kdf_config_with_salt([0x5a_u8; 16]);
     let mut samples_ms = Vec::with_capacity(KDF_BENCHMARK_SAMPLES);
@@ -9173,6 +9870,123 @@ fn read_chunk(reader: &mut dyn Read, buffer: &mut [u8]) -> Result<usize, VaultEr
     Ok(used)
 }
 
+/// The backup reminder asks again after this many days (the "Not now" snooze).
+const BACKUP_SNOOZE_DAYS: u32 = 14;
+const BACKUP_REMINDER_FILE: &str = "backup-reminder.json";
+/// A day number above this is not a date (it is about the year 2243): a damaged file.
+const MAX_REMINDER_DAY: u32 = 100_000;
+
+/// What the backup reminder remembers (days since 1970-01-01, UTC; no times, names or counts).
+/// It is kept in a small file inside the vault's own folder, so it is set aside with the vault
+/// on a reset, replaced with it on a restore, and not part of any backup or manifest format.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BackupReminderState {
+    /// The day of the last backup that held everything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_day: Option<u32>,
+    /// The day of a backup that left the videos out: it does not satisfy the reminder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partial_day: Option<u32>,
+    /// The reminder stays away until this day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snoozed_until_day: Option<u32>,
+}
+
+/// The day the reminder keeps: the patient's own calendar day when the renderer sent one, but only
+/// when it is within one day of the UTC day (time zones run from UTC-12 to UTC+14, so a real local
+/// day is never further). Anything else, a garbled or missing value, is the UTC day, so a bad value
+/// cannot push the reminder or the snooze far into the future.
+fn reminder_day(local: Option<u32>, now_ms: u64) -> u32 {
+    let utc = day_of(now_ms);
+    match local {
+        Some(day) if day.abs_diff(utc) <= 1 => day,
+        _ => utc,
+    }
+}
+
+fn day_of(now_ms: u64) -> u32 {
+    u32::try_from(now_ms / 86_400_000).unwrap_or(u32::MAX)
+}
+
+fn read_backup_reminder(root: &Path) -> BackupReminderState {
+    let path = root.join(BACKUP_REMINDER_FILE);
+    let Ok(bytes) = fs::read(path) else {
+        return BackupReminderState::default();
+    };
+    // A few dozen bytes: anything larger is not ours.
+    if bytes.len() > 512 {
+        return BackupReminderState::default();
+    }
+    let Ok(state) = serde_json::from_slice::<BackupReminderState>(&bytes) else {
+        return BackupReminderState::default();
+    };
+    let sane = |day: Option<u32>| day.filter(|day| *day <= MAX_REMINDER_DAY);
+    BackupReminderState {
+        saved_day: sane(state.saved_day),
+        partial_day: sane(state.partial_day),
+        snoozed_until_day: sane(state.snoozed_until_day),
+    }
+}
+
+/// Whether the state was written. A backup's note is best effort (a failure only means the reminder
+/// may show again); "Not now" reports a failure so it does not promise a pause that was not kept.
+fn write_backup_reminder(root: &Path, state: &BackupReminderState) -> bool {
+    let Ok(bytes) = serde_json::to_vec(state) else {
+        return false;
+    };
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    AtomicFile::new(root.join(BACKUP_REMINDER_FILE), AllowOverwrite)
+        .write_with_options(
+            |file| {
+                file.write_all(&bytes)?;
+                file.sync_all()
+            },
+            options,
+        )
+        .is_ok()
+}
+
+/// The day number (days since 1970-01-01) of a `YYYY-MM-DD` text: the patient's own calendar day, as
+/// the renderer sends it (like the birth-date checks' `today`). None for anything else.
+pub(crate) fn day_of_date_text(text: &str) -> Option<u32> {
+    let bytes = text.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return None;
+    }
+    let number = |range: std::ops::Range<usize>| -> Option<i64> {
+        let part = text.get(range)?;
+        part.bytes()
+            .all(|b| b.is_ascii_digit())
+            .then(|| part.parse().ok())
+            .flatten()
+    };
+    let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
+    if !(1970..=2200).contains(&year) || !(1..=12).contains(&month) || day < 1 {
+        return None;
+    }
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let longest = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if day > longest {
+        return None;
+    }
+    // Days from civil (Howard Hinnant).
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    u32::try_from(era * 146_097 + doe - 719_468).ok()
+}
+
 /// The directory that holds the vault and everything the vault manages beside
 /// it: its lock file, a pending reset, a create stage, the export journal.
 /// Nothing else is ever written there, which is what lets an export refuse the
@@ -9781,6 +10595,11 @@ enum Removable {
     RestoreStage,
     /// What the atomic replacement primitive left behind.
     AtomicWriteLeftover,
+    /// The "a check of this delivery is under way" marker (#655): removed when the check ends, or
+    /// when a later pickup finds one a dead process left. It holds no content of the delivery.
+    #[cfg_attr(desktop, allow(dead_code))]
+    // only a phone writes it; the tests build it everywhere
+    DeliveryCheckMarker,
     /// An unfinished recording's tail, journal or superseded object, or a
     /// recording's object that recovery found nothing complete in (#359).
     #[allow(dead_code)] // constructed by the recording core, which has no caller yet
@@ -10225,6 +11044,33 @@ fn validate_folder_ids(
         return Err(VaultError::NotFound);
     }
     Ok(())
+}
+
+/// The places a document has after the patient files it in `chosen` (#574): the chosen ones plus
+/// the places it already has that are out of reach (the screen never saw them, so it cannot send
+/// them back; restoring a hidden folder must bring back exactly what was there). Choosing no folder
+/// at all puts it in none, the hidden places included, or the document would vanish from the
+/// library. **Refused, never cut:** when the chosen and the kept places together would exceed
+/// `MAX_FOLDER_ASSIGNMENTS` (a record with more would not open again), the filing is `Invalid`,
+/// since dropping a hidden place silently would lose what a restore is meant to bring back.
+fn places_after_filing(
+    chosen: &[Uuid],
+    in_reach: &HashSet<Uuid>,
+    current: &[Uuid],
+) -> Result<Vec<Uuid>, VaultError> {
+    let mut places = chosen.to_vec();
+    if !chosen.is_empty() {
+        places.extend(
+            current
+                .iter()
+                .copied()
+                .filter(|id| !in_reach.contains(id) && !chosen.contains(id)),
+        );
+    }
+    if places.len() > MAX_FOLDER_ASSIGNMENTS {
+        return Err(VaultError::Invalid);
+    }
+    Ok(places)
 }
 
 fn unique(values: Vec<Uuid>) -> Vec<Uuid> {
@@ -11865,6 +12711,7 @@ mod tests {
                     parent_id: None,
                     name: "Labs".to_owned(),
                     created_at_ms: 3,
+                    hidden: None,
                 },
                 VaultFolder {
                     id: second_folder,
@@ -11872,6 +12719,7 @@ mod tests {
                     parent_id: None,
                     name: "Imaging".to_owned(),
                     created_at_ms: 4,
+                    hidden: None,
                 },
             ],
             records: vec![
@@ -11919,6 +12767,7 @@ mod tests {
             waiting_aids: Vec::new(),
             remote_notices: Default::default(),
             refused_deliveries: Vec::new(),
+            cloud_ai_keys: Vec::new(),
         };
         (vault_id, manifest)
     }
@@ -17651,6 +18500,7 @@ mod tests {
             waiting_aids: Vec::new(),
             remote_notices: Default::default(),
             refused_deliveries: Vec::new(),
+            cloud_ai_keys: Vec::new(),
         }
     }
 
@@ -18655,6 +19505,236 @@ mod tests {
         ));
     }
 
+    /// The backup reminder's state (days only, beside the vault): a whole backup satisfies it and
+    /// ends a snooze; one that left the videos out is remembered apart and satisfies nothing; the
+    /// snooze lasts 14 days from the patient's own calendar day; a damaged or foreign file reads as
+    /// nothing; the snapshot carries it and is not re-read from disk within a session.
+    #[test]
+    fn the_backup_reminder_remembers_days_and_only_a_whole_backup_satisfies_it() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("home").join("vault");
+        let out = temp.path().join("backups");
+        fs::create_dir(&out).unwrap();
+        let (store, _, _) = vault_with_records(&root, &["first.pdf"]);
+        store.unlock(PASSWORD).unwrap();
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder,
+            BackupReminderState::default()
+        );
+        // Late evening in Toronto is already the next day in UTC: the patient's own day (the one
+        // before the UTC day) is the one that is kept.
+        let utc = day_of(crate::now_ms());
+        let local = utc - 1;
+        let late_evening_utc = crate::now_ms();
+        // A backup that leaves the videos out is not a backup of everything.
+        store
+            .backup_atomic_with(
+                &out.join("partial.mcbak"),
+                late_evening_utc,
+                true,
+                Some(local),
+            )
+            .unwrap();
+        let state = store.snapshot().unwrap().backup_reminder;
+        assert_eq!((state.saved_day, state.partial_day), (None, Some(local)));
+        // "Not now": 14 days from the day it was said, and a whole backup ends it.
+        store.snooze_backup_reminder_on(local).unwrap();
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder.snoozed_until_day,
+            Some(local + 14)
+        );
+        store
+            .backup_atomic_with(&out.join("whole.mcbak"), late_evening_utc, false, Some(utc))
+            .unwrap();
+        let state = store.snapshot().unwrap().backup_reminder;
+        assert_eq!(state.saved_day, Some(utc));
+        assert_eq!((state.partial_day, state.snoozed_until_day), (None, None));
+        // Nothing but days is kept: no time, name, place or count.
+        let file = fs::read_to_string(root.join(BACKUP_REMINDER_FILE)).unwrap();
+        assert!(!file.contains("mcbak") && !file.contains("whole"), "{file}");
+        // Read once per session: a change on disk shows at the next unlock, not in a snapshot.
+        fs::write(root.join(BACKUP_REMINDER_FILE), "{\"savedDay\": 5}").unwrap();
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder.saved_day,
+            Some(utc)
+        );
+        store.lock();
+        store.unlock(PASSWORD).unwrap();
+        assert_eq!(store.snapshot().unwrap().backup_reminder.saved_day, Some(5));
+        // A damaged, oversized or foreign file reads as nothing.
+        for damaged in [
+            "not json".to_owned(),
+            "{\"savedDay\": \"soon\"}".to_owned(),
+            "{\"savedDay\": 4000000000}".to_owned(),
+            "{\"unknown\": 1}".to_owned(),
+            " ".repeat(600),
+        ] {
+            fs::write(root.join(BACKUP_REMINDER_FILE), damaged).unwrap();
+            store.lock();
+            store.unlock(PASSWORD).unwrap();
+            assert_eq!(
+                store.snapshot().unwrap().backup_reminder,
+                BackupReminderState::default()
+            );
+        }
+        // A garbled or far-off date is the UTC day, so nothing can push the reminder far ahead.
+        store.snooze_backup_reminder("not-a-date").unwrap();
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder.snoozed_until_day,
+            Some(utc + 14)
+        );
+        store.snooze_backup_reminder("2099-01-01").unwrap();
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder.snoozed_until_day,
+            Some(utc + 14)
+        );
+        store.record_backup_saved("somewhere", false, Some(utc + 400));
+        assert_eq!(
+            store.snapshot().unwrap().backup_reminder.saved_day,
+            Some(utc)
+        );
+        // Locked: no snooze.
+        store.lock();
+        assert!(matches!(
+            store.snooze_backup_reminder("2024-10-04"),
+            Err(VaultError::Locked)
+        ));
+    }
+
+    /// A pause that could not be written is an error, so "Not now" does not promise 14 days.
+    #[test]
+    fn a_snooze_that_cannot_be_written_is_an_error() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("home").join("vault");
+        let (store, _, _) = vault_with_records(&root, &["first.pdf"]);
+        store.unlock(PASSWORD).unwrap();
+        // A directory in the file's place makes every write fail.
+        fs::create_dir(root.join(BACKUP_REMINDER_FILE)).unwrap();
+        assert!(matches!(
+            store.snooze_backup_reminder_on(day_of(crate::now_ms())),
+            Err(VaultError::Storage)
+        ));
+        // A backup's note is best effort: it neither fails nor panics.
+        store.record_backup_saved("somewhere", false, None);
+    }
+
+    /// The provider path (a document picker's file, `record_backup_saved`) records the reminder too,
+    /// and two vaults on one device keep separate files.
+    #[test]
+    fn every_backup_path_records_the_reminder_and_two_vaults_keep_their_own() {
+        let temp = tempfile::tempdir().unwrap();
+        let first_root = temp.path().join("one").join("vault");
+        let second_root = temp.path().join("two").join("vault");
+        let (first, _, _) = vault_with_records(&first_root, &["a.pdf"]);
+        let (second, _, _) = vault_with_records(&second_root, &["b.pdf"]);
+        first.unlock(PASSWORD).unwrap();
+        second.unlock(PASSWORD).unwrap();
+        first.record_backup_saved(
+            "content://provider/file",
+            false,
+            Some(day_of(crate::now_ms())),
+        );
+        assert_eq!(
+            first.snapshot().unwrap().backup_reminder.saved_day,
+            Some(day_of(crate::now_ms()))
+        );
+        assert_eq!(
+            second.snapshot().unwrap().backup_reminder,
+            BackupReminderState::default()
+        );
+        assert!(first_root.join(BACKUP_REMINDER_FILE).exists());
+        assert!(!second_root.join(BACKUP_REMINDER_FILE).exists());
+        // Without the renderer's day, the UTC day is kept.
+        second.record_backup_saved("content://provider/other", true, None);
+        let utc = u32::try_from(crate::now_ms() / 86_400_000).unwrap();
+        assert_eq!(
+            second.snapshot().unwrap().backup_reminder.partial_day,
+            Some(utc)
+        );
+    }
+
+    #[test]
+    fn a_calendar_day_text_becomes_the_day_number_and_nothing_else_does() {
+        assert_eq!(day_of_date_text("1970-01-01"), Some(0));
+        assert_eq!(day_of_date_text("2024-02-29"), Some(19_782));
+        assert_eq!(day_of_date_text("2024-10-04"), Some(20_000));
+        for bad in [
+            "",
+            "2024-2-29",
+            "2023-02-29",
+            "2024-13-01",
+            "2024-00-10",
+            "1969-12-31",
+            "2024/10/04",
+            "2024-10-04 ",
+            "20xx-10-04",
+            "2024-10-32",
+        ] {
+            assert_eq!(day_of_date_text(bad), None, "{bad}");
+        }
+    }
+
+    /// A restored vault starts the reminder from today, and the snooze of the vault it replaced is gone.
+    #[test]
+    fn a_restore_starts_the_backup_reminder_from_today() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("home").join("vault");
+        let out = temp.path().join("backups");
+        fs::create_dir(&out).unwrap();
+        let (store, _, _) = vault_with_records(&root, &["first.pdf"]);
+        store.unlock(PASSWORD).unwrap();
+        let backup = out.join("kept.mcbak");
+        store.backup_atomic(&backup, 3).unwrap();
+        store
+            .snooze_backup_reminder_on(day_of(crate::now_ms()))
+            .unwrap();
+        store.lock();
+        let restored = VaultStore::new(temp.path().join("restored-home").join("vault"));
+        restored
+            .restore(
+                fs::File::open(&backup).unwrap(),
+                RestoreCredential::Passphrase(PASSWORD),
+                false,
+            )
+            .unwrap();
+        restored.unlock(PASSWORD).unwrap();
+        let state = restored.snapshot().unwrap().backup_reminder;
+        assert_eq!(
+            state.saved_day,
+            Some(u32::try_from(crate::now_ms() / 86_400_000).unwrap())
+        );
+        assert_eq!(state.snoozed_until_day, None);
+    }
+
+    /// The restore starts the reminder from the UTC day; the patient's own day replaces it, as for a
+    /// backup saved, but only within a day of UTC (a garbled or far-off day leaves the UTC one).
+    #[test]
+    fn a_restore_restarts_the_reminder_on_the_patients_own_day() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, _, _) = vault_with_records(&temp.path().join("vault"), &["first.pdf"]);
+        store.unlock(PASSWORD).unwrap();
+        let now = crate::now_ms();
+        let utc = day_of(now);
+        let saved = |store: &VaultStore| store.snapshot().unwrap().backup_reminder.saved_day;
+        store.restart_backup_reminder(Some(&utc_date_text(now - 86_400_000)));
+        assert_eq!(saved(&store), Some(utc - 1), "west of UTC, still yesterday");
+        store.restart_backup_reminder(Some(&utc_date_text(now + 86_400_000)));
+        assert_eq!(
+            saved(&store),
+            Some(utc + 1),
+            "east of UTC, already tomorrow"
+        );
+        for bad in [
+            None,
+            Some("not a date"),
+            Some("2001-01-01"),
+            Some("2999-01-01"),
+        ] {
+            store.restart_backup_reminder(bad);
+            assert_eq!(saved(&store), Some(utc), "{bad:?}");
+        }
+    }
+
     #[test]
     fn atomic_backup_preserves_a_restorable_destination_after_source_corruption() {
         let temp = tempfile::tempdir().unwrap();
@@ -19552,6 +20632,8 @@ mod tests {
             MANIFEST_FORMAT_PROFILE_HANDOVER,
             // Hiding a person, format 15: the last before link removal (16, #160).
             MANIFEST_FORMAT_HIDDEN_PROFILES,
+            // Link removal, format 16: the last before device approval contract v2 (17, #418).
+            MANIFEST_FORMAT_LINK_REMOVAL,
         ] {
             let root = temp.path().join(format!("format-{from}"));
             let (store, imported, master_key, vault_id) =
@@ -22720,6 +23802,25 @@ mod tests {
 
 #[cfg(test)]
 mod automatic_collection_tests;
+
+#[cfg(test)]
+mod reminder_day_tests {
+    use super::*;
+
+    #[test]
+    fn the_reminder_keeps_a_local_day_only_within_one_day_of_the_utc_day() {
+        let now = 20_000 * 86_400_000 + 5_000;
+        assert_eq!(reminder_day(Some(20_000), now), 20_000);
+        assert_eq!(reminder_day(Some(19_999), now), 19_999);
+        assert_eq!(reminder_day(Some(20_001), now), 20_001);
+        // Anything further, or nothing, is the UTC day.
+        assert_eq!(reminder_day(Some(20_002), now), 20_000);
+        assert_eq!(reminder_day(Some(19_998), now), 20_000);
+        assert_eq!(reminder_day(Some(u32::MAX), now), 20_000);
+        assert_eq!(reminder_day(Some(0), now), 20_000);
+        assert_eq!(reminder_day(None, now), 20_000);
+    }
+}
 
 #[cfg(test)]
 mod collection_cycle_tests;

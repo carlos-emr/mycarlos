@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The notice's title and its channel name: the app's name, the same in every language. -->
+    <string name="mycarlos_notice_title" translatable="false">myCarlos</string>
+    <!-- The same words as the Fluent message native-tray-waiting (a test keeps them equal). -->
+    <string name="mycarlos_notice_waiting">A new document is waiting. Unlock myCarlos to see it.</string>
+</resources>

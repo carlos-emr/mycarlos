@@ -28,10 +28,43 @@ pub fn init<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("android-trust")
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
-            _api.register_android_plugin("ca.carlos.mycarlos.trust", "PortalTrustPlugin")?;
+            {
+                let handle =
+                    _api.register_android_plugin("ca.carlos.mycarlos.trust", "PortalTrustPlugin")?;
+                // The Keystore commands of the same Kotlin plugin, for the notice wrap key. Kept
+                // as a closure so no runtime type reaches the app's store (`keystore_call`).
+                let _ = KEYSTORE.set(Box::new(move |command, payload| {
+                    handle
+                        .run_mobile_plugin::<serde_json::Value>(command, payload)
+                        .map_err(|_| KeystoreCallFailed)
+                }));
+            }
             Ok(())
         })
         .build()
+}
+
+/// The call into the Kotlin plugin did not complete (the plugin is not there, or the call failed).
+/// Not an answer: an answer of "unavailable" or "damaged" comes back as a value.
+#[derive(Debug, PartialEq, Eq)]
+pub struct KeystoreCallFailed;
+
+type KeystoreBridge =
+    Box<dyn Fn(&str, serde_json::Value) -> Result<serde_json::Value, KeystoreCallFailed> + Send + Sync>;
+
+static KEYSTORE: std::sync::OnceLock<KeystoreBridge> = std::sync::OnceLock::new();
+
+/// Calls one of the Kotlin plugin's notice wrap key commands (`noticeWrapKeyGet`, `noticeWrapKeyPut`,
+/// `noticeWrapKeyDelete`) and returns its reply. Only the app's own native code calls this; the
+/// page cannot. Before the plugin has loaded, and on every host that is not Android, it fails.
+pub fn keystore_call(
+    command: &str,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, KeystoreCallFailed> {
+    match KEYSTORE.get() {
+        Some(call) => call(command, payload),
+        None => Err(KeystoreCallFailed),
+    }
 }
 
 /// The body of the native method `PortalTrustPlugin.nativeInit(context)`: initialises the verifier

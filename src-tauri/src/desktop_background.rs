@@ -1407,6 +1407,70 @@ mod tests {
             "Ouvrir myCarlos"
         );
     }
+
+    #[test]
+    fn turning_it_off_when_the_choice_cannot_be_saved_keeps_the_icon_and_the_choice() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("background-v1.json");
+        let fake = Fake::desktop();
+        let c = Controller::new(Settings::load(path.clone()), &fake);
+        c.set_keep_running(true).unwrap();
+        // The saved file is moved aside and a directory takes its place, so the next save cannot
+        // be written (moved, not removed: #71 keeps removal to the vault's named helpers).
+        fs::rename(&path, dir.path().join("background-v1.moved.json")).unwrap();
+        fs::create_dir(&path).unwrap();
+        assert_eq!(c.set_keep_running(false), Err(Error::Storage));
+        // Still on: the icon is not taken away, so closing the window still keeps the app.
+        assert_eq!(fake.hidden.load(Ordering::SeqCst), 0);
+        assert!(fake.tray_up.load(Ordering::SeqCst));
+        let status = c.status();
+        assert!(status.keep_running && status.tray_ready && status.paused_while_locked);
+        assert_eq!(c.on_close(), CloseAction::LockAndHide);
+    }
+
+    #[test]
+    fn start_at_login_already_as_asked_is_not_written_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Fake::desktop();
+        let c = controller(dir.path(), &fake);
+        // Off already: no login entry is touched and no file is written.
+        assert!(!c.set_start_at_login(false).unwrap().start_at_login);
+        assert!(fake.login.lock().unwrap().is_empty());
+        assert!(!dir.path().join("background-v1.json").exists());
+        // On twice: the entry is written once.
+        assert!(c.set_start_at_login(true).unwrap().start_at_login);
+        assert!(c.set_start_at_login(true).unwrap().start_at_login);
+        assert_eq!(*fake.login.lock().unwrap(), vec![true]);
+    }
+
+    #[test]
+    fn the_controller_gives_the_language_last_reported_and_none_before_any() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Fake::desktop();
+        let c = controller(dir.path(), &fake);
+        assert_eq!(c.locale(), None);
+        c.report_locale(UiLocale::PtBr);
+        assert_eq!(c.locale(), Some(UiLocale::PtBr));
+        // A new start reads the same language from the saved file.
+        let again = controller(dir.path(), &fake);
+        assert_eq!(again.locale(), Some(UiLocale::PtBr));
+    }
+
+    #[test]
+    fn a_login_entry_that_cannot_be_written_or_removed_is_an_error_and_leaves_the_path_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        // A directory where the entry belongs: it is neither replaced by the entry nor removed.
+        let entry = dir.path().join("autostart/ca.carlos.mycarlos.desktop");
+        fs::create_dir_all(entry.join("inside")).unwrap();
+        assert!(apply_login_file(&entry, Some("entry")).is_err());
+        assert!(apply_login_file(&entry, None).is_err());
+        assert!(entry.join("inside").is_dir());
+        // A parent that is a file: the folder for the entry cannot be made.
+        let blocked = dir.path().join("a-file");
+        fs::write(&blocked, b"FAKE").unwrap();
+        assert!(apply_login_file(&blocked.join("entry.desktop"), Some("entry")).is_err());
+        assert_eq!(fs::read(&blocked).unwrap(), b"FAKE");
+    }
 }
 
 #[cfg(test)]

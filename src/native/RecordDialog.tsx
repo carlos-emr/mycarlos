@@ -9,6 +9,7 @@ import { Icon } from "../Icon";
 import { useModalFocus } from "../useModalFocus";
 import {
   vaultErrorMessage,
+  type AudioOutput,
   type RecordingProgress,
   type VaultBridge,
 } from "../vault";
@@ -26,13 +27,23 @@ import {
   devicesInUse,
   listDevices,
   microphoneConstraints,
+  canChooseSpeaker,
   openLevelReader,
   readDeviceChoice,
+  readSpeakerChoice,
   rememberDeviceChoice,
+  rememberSpeakerChoice,
   type DeviceChoice,
+  type DeviceInfo,
   type DeviceLists,
 } from "./mediaDevices";
 import { DevicePick } from "./DevicePick";
+import { RoutePickerButton } from "./RoutePickerButton";
+import {
+  startMicrophoneTest,
+  type MicrophoneTest,
+  type MicrophoneTestPhase,
+} from "./microphoneTest";
 import {
   MAX_UNSENT_BYTES,
   QUALITIES,
@@ -59,6 +70,11 @@ export type RecordBridge = Pick<
   | "videoResume"
   | "videoStop"
   | "videoSpace"
+  // Where the web view cannot route sound to a chosen speaker (WKWebView on a Mac), the app lists
+  // the outputs and plays the microphone test's clip itself (all three optional).
+  | "audioOutputs"
+  | "playTestClip"
+  | "stopTestClip"
 >;
 
 /** How a recording ended: the patient asked, or something else did. */
@@ -83,6 +99,9 @@ type Stage =
 // How often the clock on screen is redrawn. It is not a live region: it is read
 // when it is focused, not every second.
 const CLOCK_TICK_MS = 500;
+// A microphone that captures below CD rate sounds thin (a headset in call mode gives 16 kHz or
+// 8 kHz); the microphone test says so, since a recording will sound the same.
+const LOW_CAPTURE_RATE = 44_100;
 const asked = <T,>(question: Promise<T>) => question;
 
 // Recording a video (#359). The camera and the microphone are asked for only
@@ -147,7 +166,34 @@ export function RecordDialog({
   const [devices, setDevices] = useState<DeviceLists>(NO_DEVICES);
   const [using, setUsing] = useState<DeviceChoice>(NO_CHOICE);
   const [fellBack, setFellBack] = useState(false);
-  const [testing, setTesting] = useState(false);
+  // The microphone test: null when off, else what it is doing now. A test that could not run or
+  // play leaves a note until the next one.
+  const [micTest, setMicTest] = useState<MicrophoneTestPhase | null>(null);
+  const [micFailed, setMicFailed] = useState(false);
+  // The speaker the test plays back on (remembered on this device) and whether the browser moved
+  // the sound to another output during the last test. The list is shown only where the web view can
+  // route the sound and more than one output is connected; the choice is used only while that
+  // output is still connected (a gone one plays on the system's default, quietly).
+  const [speaker, setSpeaker] = useState<string | null>(readSpeakerChoice);
+  const [speakerMoved, setSpeakerMoved] = useState(false);
+  // Where the web view cannot route sound (no `setSinkId`), the app's own list of outputs, from the
+  // bridge, and the app plays the clip: only where the bridge has the native commands.
+  const [nativeOutputs, setNativeOutputs] = useState<AudioOutput[]>([]);
+  const nativeSpeakers = !canChooseSpeaker() && Boolean(bridge.playTestClip);
+  const speakerChoices: DeviceInfo[] = canChooseSpeaker()
+    ? devices.speakers
+    : nativeOutputs.map((output) => ({
+        id: output.id,
+        label: output.name,
+        group: "",
+      }));
+  const speakerInUse =
+    speaker !== null && speakerChoices.some((one) => one.id === speaker)
+      ? speaker
+      : null;
+  // The rate the microphone really captures at, once a test has started: a low one (a headset in
+  // call mode) is said, because a recording will sound the same.
+  const [micRate, setMicRate] = useState<number | null>(null);
   const [level, setLevel] = useState(0);
   // One camera or microphone is being swapped for another on the open stream: Start waits for it.
   // The ref is the flag the handlers read (set at once, so two change events in the same instant
@@ -166,6 +212,47 @@ export function RecordDialog({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const micTestRef = useRef<MicrophoneTest | null>(null);
+  // Ends the microphone test wherever it is: its clip and playback resources are dropped (microphoneTest.ts).
+  // Called on Stop, on a device switch, when a real recording starts, when the preview goes away
+  // and when the dialog closes, so a test never overlaps a recording or outlives the dialog.
+  const stopMicTest = () => {
+    const test = micTestRef.current;
+    micTestRef.current = null;
+    test?.stop();
+    setMicTest(null);
+  };
+  const runMicTest = () => {
+    const stream = streamRef.current;
+    if (stage !== "ready" || !stream || micTestRef.current) return;
+    setMicFailed(false);
+    setSpeakerMoved(false);
+    const test = startMicrophoneTest(
+      stream,
+      {
+        phase: setMicTest,
+        done: (ok) => {
+          micTestRef.current = null;
+          setMicTest(null);
+          if (!ok) setMicFailed(true);
+        },
+        speakerChanged: () => setSpeakerMoved(true),
+      },
+      canChooseSpeaker() ? speakerInUse : null,
+      // No `setSinkId` and a chosen output the app listed: the app plays the clip on it.
+      nativeSpeakers && speakerInUse !== null
+        ? {
+            play: (clip) =>
+              bridge.playTestClip!({ outputId: speakerInUse, ...clip }),
+            stop: () => void bridge.stopTestClip?.().catch(() => undefined),
+          }
+        : null,
+    );
+    if (test) {
+      micTestRef.current = test;
+      setMicRate(test.captureRate ?? null);
+    } else setMicFailed(true);
+  };
   const clock = useRef(new RecordedClock()).current;
   // Each start, and each stop, moves this on, so a camera that answers after
   // the dialog moved on is stopped at once instead of shown.
@@ -272,6 +359,7 @@ export function RecordDialog({
           tries.push(NO_CHOICE);
           let opened: MediaStream | null = null;
           for (const [index, chosen] of tries.entries()) {
+            if (attempt !== attemptRef.current) return;
             try {
               opened = await open(chosen);
               break;
@@ -490,6 +578,7 @@ export function RecordDialog({
   const record = async () => {
     const stream = streamRef.current;
     if (!stream || stage !== "ready" || switchingRef.current) return;
+    stopMicTest();
     const mimeType = pickMp4Type();
     if (!mimeType) {
       setProblem(
@@ -710,7 +799,9 @@ export function RecordDialog({
       return;
     }
     // Also while starting: the camera that was being asked for is turned off the
-    // moment it answers, and a recording the vault had begun is ended.
+    // moment it answers, and a recording the vault had begun is ended. A microphone test's clip is
+    // dropped with it.
+    stopMicTest();
     stopCamera();
     onClose();
   };
@@ -728,6 +819,29 @@ export function RecordDialog({
   useEffect(() => {
     if (confirmStop) keepRef.current?.focus();
   }, [confirmStop]);
+
+  // The app's own list of sound outputs, where the web view cannot route sound itself and the app
+  // plays the test clip (a Mac): read once the preview is open, and again when a device is plugged
+  // or unplugged (the browser's `devicechange` also fires for outputs). A failure leaves the list
+  // as it was: with fewer than two outputs no speaker list is shown, and nothing is said.
+  useEffect(() => {
+    if (!nativeSpeakers || !bridge.audioOutputs || stage !== "ready") return;
+    let live = true;
+    const read = () =>
+      void bridge
+        .audioOutputs?.()
+        .then((outputs) => {
+          if (live) setNativeOutputs(outputs);
+        })
+        .catch(() => undefined);
+    read();
+    const media = navigator.mediaDevices;
+    media?.addEventListener?.("devicechange", read);
+    return () => {
+      live = false;
+      media?.removeEventListener?.("devicechange", read);
+    };
+  }, [bridge, nativeSpeakers, stage]);
 
   // Plugging or unplugging a camera or microphone updates the lists at once. A device that was
   // in use and goes ends its track, which the dialog already handles; a recording keeps the
@@ -753,23 +867,33 @@ export function RecordDialog({
     };
   }, [stage]);
 
-  // The microphone test: a level meter on the microphone already open, only while the preview
-  // is up and nothing is being recorded. Nothing is recorded, kept or sent.
+  // The microphone test: the level meter on the microphone already open while the clip is being
+  // taken (the clip itself is microphoneTest.ts: memory only, played back once, then dropped).
   useEffect(() => {
-    if (!testing) return;
+    if (micTest !== "recording") return;
     const stream = streamRef.current;
-    const reader = stage === "ready" && stream ? openLevelReader(stream) : null;
-    if (!reader) {
-      setTesting(false);
-      return;
-    }
+    const reader = stream ? openLevelReader(stream) : null;
+    if (!reader) return;
     const timer = window.setInterval(() => setLevel(reader.read()), 100);
     return () => {
       window.clearInterval(timer);
       reader.close();
       setLevel(0);
     };
-  }, [testing, stage, using]);
+  }, [micTest, using]);
+  // The test is only for the open preview with nothing recorded: it ends with it, and with the
+  // dialog.
+  useEffect(() => {
+    if (stage !== "ready") stopMicTest();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- stopMicTest only reads refs and setters
+  }, [stage]);
+  useEffect(
+    () => () => {
+      micTestRef.current?.stop();
+      micTestRef.current = null;
+    },
+    [],
+  );
 
   // Switching changes only the device that was chosen: the other keeps running, so the picture does
   // not blink when the microphone is changed and the sound does not drop when the camera is. The new
@@ -789,11 +913,11 @@ export function RecordDialog({
     const attempt = attemptRef.current;
     switchingRef.current = true;
     setSwitching(true);
-    // The microphone test listens to the microphone track being replaced, so it is let go of for
-    // the switch and takes up again after it, on the new microphone or, if that did not open, the
-    // old one (a camera switch does not touch it).
-    const resumeTest = kind === "microphone" && testing;
-    if (resumeTest) setTesting(false);
+    if (kind === "microphone") {
+      stopMicTest();
+      setMicFailed(false);
+      setMicRate(null);
+    }
     setProblem(null);
     try {
       const opened = await whileAsking(
@@ -850,9 +974,6 @@ export function RecordDialog({
     } finally {
       switchingRef.current = false;
       setSwitching(false);
-      // Only if the dialog is still the one the switch began in: after a camera that stopped, a
-      // close or a retry the test is not switched on again behind the patient's back.
-      if (resumeTest && attempt === attemptRef.current) setTesting(true);
     }
   };
 
@@ -1165,39 +1286,104 @@ export function RecordDialog({
                     disabled={stage !== "ready"}
                     onChange={(kind, id) => void switchDevice(kind, id)}
                   />
-                  {stage === "ready" && typeof AudioContext !== "undefined" && (
-                    <div className="record-mic-test">
-                      <button
-                        className="button"
-                        type="button"
-                        aria-pressed={testing}
-                        onClick={() => setTesting((on) => !on)}
-                      >
-                        {translateNow(
-                          testing
-                            ? "interface.RecordDialog.stopTestingMicrophone"
-                            : "interface.RecordDialog.testMicrophone",
+                  {/* The output the test plays on. Nothing at all (no box, no explanation) where the
+                      web view cannot route sound, or there is only one output to choose. */}
+                  {typeof MediaRecorder !== "undefined" &&
+                    speakerChoices.length > 1 && (
+                      <DevicePick
+                        kind="speaker"
+                        label={translateNow("interface.RecordDialog.speaker")}
+                        unnamed="interface.RecordDialog.unnamedSpeaker"
+                        devices={speakerChoices}
+                        current={speakerInUse}
+                        // Not while a test is under way: a change would only apply to the next one,
+                        // so the list stays as it is until the test ends.
+                        disabled={stage !== "ready" || micTest !== null}
+                        onChange={(_kind, id) => {
+                          setSpeaker(id);
+                          rememberSpeakerChoice(id);
+                        }}
+                      />
+                    )}
+                  {/* iPhone only (nothing elsewhere): Apple's sheet for where the sound plays. The
+                      speaker list above is not shown in WebKit (no `setSinkId`), so on an iPhone this
+                      is the one way to choose an output. */}
+                  <RoutePickerButton
+                    disabled={stage !== "ready" || micTest !== null}
+                  />
+                  {stage === "ready" &&
+                    typeof MediaRecorder !== "undefined" && (
+                      <div className="record-mic-test">
+                        <button
+                          className="button"
+                          type="button"
+                          disabled={switching && !micTest}
+                          onClick={micTest ? stopMicTest : runMicTest}
+                        >
+                          {translateNow(
+                            micTest
+                              ? "interface.RecordDialog.stopTestingMicrophone"
+                              : "interface.RecordDialog.testMicrophone",
+                          )}
+                        </button>
+                        {micTest === "recording" && (
+                          <>
+                            <meter
+                              min={0}
+                              max={1}
+                              value={level}
+                              aria-label={translateNow(
+                                "interface.RecordDialog.microphoneLevel",
+                              )}
+                            />
+                            <p className="record-mic-hint">
+                              {translateNow(
+                                "interface.RecordDialog.saySomething",
+                              )}
+                            </p>
+                          </>
                         )}
-                      </button>
-                      {testing && (
-                        <>
-                          <meter
-                            min={0}
-                            max={1}
-                            value={level}
-                            aria-label={translateNow(
-                              "interface.RecordDialog.microphoneLevel",
-                            )}
-                          />
-                          <p className="record-mic-hint">
+                        {/* What the test is doing, said as it changes. */}
+                        <p className="record-mic-test-state" role="status">
+                          {micTest === "recording"
+                            ? translateNow(
+                                "interface.RecordDialog.microphoneTestRecording",
+                              )
+                            : micTest === "playing"
+                              ? translateNow(
+                                  "interface.RecordDialog.microphoneTestPlaying",
+                                )
+                              : ""}
+                        </p>
+                        {micRate !== null && micRate < LOW_CAPTURE_RATE && (
+                          <p className="record-mic-test-note" role="note">
                             {translateNow(
-                              "interface.RecordDialog.saySomething",
+                              "interface.RecordDialog.microphoneTestLowRate",
+                              { khz: Math.round(micRate / 100) / 10 },
                             )}
                           </p>
-                        </>
-                      )}
-                    </div>
-                  )}
+                        )}
+                        {speakerMoved && (
+                          <p className="record-mic-test-note" role="note">
+                            {translateNow(
+                              "interface.RecordDialog.microphoneTestSpeakerChanged",
+                            )}
+                          </p>
+                        )}
+                        {micFailed && (
+                          <p className="camera-failure" role="alert">
+                            {translateNow(
+                              "interface.RecordDialog.microphoneTestFailed",
+                            )}
+                          </p>
+                        )}
+                        <p className="record-mic-test-note">
+                          {translateNow(
+                            "interface.RecordDialog.microphoneTestHeadphones",
+                          )}
+                        </p>
+                      </div>
+                    )}
                 </fieldset>
               )}
               {stage === "ready" && (

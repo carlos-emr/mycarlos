@@ -4,6 +4,82 @@ use crate::portal_delivery::{self as wire, Receipt};
 use crate::portal_delivery::{Custody, ReceiptOutcome};
 use crate::portal_link::KeyStatus;
 
+/// The marker file of a delivery whose signed-PDF check is under way (#655). It is named from a hash
+/// of the delivery id (an id from the wire is never part of a file name) and holds no content of the
+/// delivery.
+#[cfg(any(not(desktop), test))]
+pub(super) fn delivery_check_marker(root: &Path, delivery_id: &str) -> PathBuf {
+    let digest = wire::sha256(delivery_id.as_bytes());
+    root.join(format!("checking-delivery-{}", &digest[..32]))
+}
+
+/// A random token for this run of the app. With the process id it tells this process's own marker from one that a
+/// dead process left, even when the system gave a new process the same id.
+#[cfg(not(desktop))]
+fn process_token() -> &'static str {
+    static TOKEN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TOKEN.get_or_init(|| Uuid::new_v4().to_string())
+}
+
+/// How many dead checks of one delivery are tolerated before it is refused for good. The first may only be the
+/// system ending the app (memory pressure) while the check ran, so that delivery is checked once more; two in a
+/// row are taken for a file that aborts the PDF reader.
+#[cfg(any(not(desktop), test))]
+const DEAD_CHECKS_BEFORE_REFUSAL: u32 = 2;
+
+/// What the marker says about starting a check of one delivery.
+#[cfg(any(not(desktop), test))]
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum DeliveryCheckStart {
+    /// Go ahead: the marker is written; remove it when the check is over.
+    Go(PathBuf),
+    /// Two checks of this delivery died: refuse it for good (the marker is removed).
+    GiveUp,
+    /// A check of this delivery is still running in this process: decide nothing.
+    HereNow,
+    /// The marker could not be written: decide nothing, try later.
+    CannotMark,
+}
+
+/// Looks at the marker of a delivery, and writes one for the check about to start (only on a phone, where the
+/// PDF reader runs in the app's own process and a panic in a release build ends the app; a computer's check runs
+/// in a confined child that cannot). The portal keeps its copy until our receipt, so without this a file that
+/// aborts the reader would end the app again at every unlock until the delivery expires.
+#[cfg(not(desktop))]
+pub(super) fn begin_delivery_check(root: &Path, delivery_id: &str) -> DeliveryCheckStart {
+    let me = format!("process={}:{}", std::process::id(), process_token());
+    begin_delivery_check_as(root, delivery_id, &me)
+}
+
+/// `begin_delivery_check` for a named process, so the tests can act as two.
+#[cfg(any(not(desktop), test))]
+fn begin_delivery_check_as(root: &Path, delivery_id: &str, me: &str) -> DeliveryCheckStart {
+    let marker = delivery_check_marker(root, delivery_id);
+    let mut attempts = 1;
+    if fs::symlink_metadata(&marker).is_ok() {
+        let text = fs::read_to_string(&marker).unwrap_or_default();
+        if text.lines().any(|line| line == me) {
+            return DeliveryCheckStart::HereNow;
+        }
+        // Left by a process that died inside the check. A marker that cannot be read counts as one dead check.
+        let dead = text
+            .lines()
+            .find_map(|line| line.strip_prefix("attempts="))
+            .and_then(|n| n.parse::<u32>().ok())
+            .unwrap_or(1);
+        if dead >= DEAD_CHECKS_BEFORE_REFUSAL {
+            let _ = remove_owned_file(&marker, Removable::DeliveryCheckMarker);
+            return DeliveryCheckStart::GiveUp;
+        }
+        attempts = dead + 1;
+    }
+    let content = format!("checking delivery\n{me}\nattempts={attempts}\n");
+    match atomic_bytes(&marker, content.as_bytes()) {
+        Ok(()) => DeliveryCheckStart::Go(marker),
+        Err(_) => DeliveryCheckStart::CannotMark,
+    }
+}
+
 #[cfg(desktop)]
 impl VaultStore {
     /// Only a freshly committed local custody record, never a renderer count or remote hint.
@@ -29,7 +105,7 @@ impl VaultStore {
             let open = guard.as_ref()?;
             if self.portal_link_ticket() != session
                 || open.recovery.is_some()
-                || !open.manifest.portal_links.contains(link)
+                || !link.is_held_in(&open.manifest.portal_links)
             {
                 return None;
             }
@@ -495,7 +571,7 @@ impl VaultStore {
         if self.portal_link_ticket() != session {
             return Err(VaultError::Cancelled);
         }
-        if !open.manifest.portal_links.contains(link) {
+        if !link.is_held_in(&open.manifest.portal_links) {
             return Err(VaultError::Invalid);
         }
         let head = wire::head_bytes(&open.manifest.history.head).ok_or(VaultError::Corrupt)?;
@@ -529,7 +605,7 @@ impl VaultStore {
         if open.recovery.is_some() {
             return Err(VaultError::RecoveryMode);
         }
-        if !open.manifest.portal_links.contains(link) {
+        if !link.is_held_in(&open.manifest.portal_links) {
             return Err(VaultError::Invalid);
         }
         let keys = derive_keys(open.manifest.vault_id, &open.master_key)?;
@@ -596,7 +672,7 @@ impl VaultStore {
         if open.recovery.is_some() {
             return Err(VaultError::RecoveryMode);
         }
-        if !open.manifest.portal_links.contains(link) {
+        if !link.is_held_in(&open.manifest.portal_links) {
             return Err(VaultError::Invalid);
         }
         let keys = derive_keys(open.manifest.vault_id, &open.master_key)?;
@@ -687,7 +763,7 @@ impl VaultStore {
             if stop() || self.portal_link_ticket() != session {
                 return Err(VaultError::Cancelled);
             }
-            if !manifest.portal_links.contains(link) {
+            if !link.is_held_in(&manifest.portal_links) {
                 return Err(VaultError::Invalid);
             }
             let record = manifest
@@ -774,7 +850,7 @@ impl VaultStore {
         if self.portal_link_ticket() != session {
             return Err(VaultError::Cancelled);
         }
-        if !unlocked.manifest.portal_links.contains(link) {
+        if !link.is_held_in(&unlocked.manifest.portal_links) {
             return Err(VaultError::Invalid);
         }
         Ok(crate::reading_aid::listed(
@@ -815,7 +891,7 @@ impl VaultStore {
         if unlocked.recovery.is_some() {
             return Err(VaultError::RecoveryMode);
         }
-        if !unlocked.manifest.portal_links.contains(link) {
+        if !link.is_held_in(&unlocked.manifest.portal_links) {
             return Err(VaultError::Invalid);
         }
         let others = unlocked
@@ -958,7 +1034,7 @@ impl VaultStore {
         if unlocked.recovery.is_some() {
             return Err(VaultError::RecoveryMode);
         }
-        if !unlocked.manifest.portal_links.contains(link) {
+        if !link.is_held_in(&unlocked.manifest.portal_links) {
             return Err(VaultError::Invalid);
         }
         let mut out = WaitingRecheck::default();
@@ -1186,7 +1262,7 @@ impl VaultStore {
             if self.portal_link_ticket() != session {
                 return Err(VaultError::Cancelled);
             }
-            if !manifest.portal_links.contains(link) {
+            if !link.is_held_in(&manifest.portal_links) {
                 return Err(VaultError::Invalid);
             }
             let record = manifest
@@ -1459,20 +1535,42 @@ impl VaultStore {
         };
         // Only the helper's own verdict on the PDF is definite; a helper that
         // is missing, failed or was stopped decides nothing.
-        let checked = crate::signed_pdf_helper::verify(&opened.pdf, "", &[pins], &cancelled)
-            .map_err(|failure| {
-                if cancelled() {
-                    Received::Failed(VaultError::Cancelled)
-                } else {
-                    Received::Refused {
-                        definite: matches!(
-                            failure,
-                            crate::signed_pdf_helper::Failure::Refused(_)
-                                | crate::signed_pdf_helper::Failure::TooLarge
-                        ),
-                    }
+        //
+        // On a phone the reader runs in this process, and a release build aborts the app when it
+        // panics: a marker, written before the check and removed when the check's thread ends,
+        // lets a later pickup refuse for good a delivery whose checks keep killing the app (#655).
+        // A computer's check runs in a confined child process and needs none.
+        #[cfg(not(desktop))]
+        let verdict = match begin_delivery_check(&self.root, &outer.delivery_id) {
+            DeliveryCheckStart::Go(marker) => crate::signed_pdf_helper::verify_then(
+                &opened.pdf,
+                "",
+                &[pins],
+                &cancelled,
+                move || {
+                    let _ = remove_owned_file(&marker, Removable::DeliveryCheckMarker);
+                },
+            ),
+            DeliveryCheckStart::GiveUp => return Err(Received::Refused { definite: true }),
+            DeliveryCheckStart::HereNow | DeliveryCheckStart::CannotMark => {
+                return Err(Received::Refused { definite: false })
+            }
+        };
+        #[cfg(desktop)]
+        let verdict = crate::signed_pdf_helper::verify(&opened.pdf, "", &[pins], &cancelled);
+        let checked = verdict.map_err(|failure| {
+            if cancelled() {
+                Received::Failed(VaultError::Cancelled)
+            } else {
+                Received::Refused {
+                    definite: matches!(
+                        failure,
+                        crate::signed_pdf_helper::Failure::Refused(_)
+                            | crate::signed_pdf_helper::Failure::TooLarge
+                    ),
                 }
-            })?;
+            }
+        })?;
         if cancelled() {
             return Err(Received::Failed(VaultError::Cancelled));
         }
@@ -1562,7 +1660,7 @@ impl VaultStore {
         if unlocked.recovery.is_some() {
             return Err(VaultError::RecoveryMode);
         }
-        if !unlocked.manifest.portal_links.contains(link) {
+        if !link.is_held_in(&unlocked.manifest.portal_links) {
             return Err(VaultError::Invalid);
         }
         if let Some(record) = unlocked.manifest.records.iter().find(|r| {
@@ -2923,11 +3021,26 @@ impl VaultStore {
             }
             let mut next = link.clone();
             next.approval_history.push(prior.clone());
-            next.approval = Some(crate::portal_approval::create(&link, now)?);
+            let version = http.contract_version(&link, &|| self.portal_link_ticket() != session);
+            // A v2 request no challenge ever answered (the clinic's CARLOS may not take v2 yet)
+            // is not repeated: the next one goes back to v1, which every clinic takes.
+            let version = if crate::portal_approval::stay_on_v1(&link) {
+                crate::portal_approval::CONTRACT_V1
+            } else {
+                version
+            };
+            next.approval = Some(crate::portal_approval::create(&link, now, version)?);
             link = self.save_approval_state(&link, next, session, true)?;
         } else if link.approval.is_none() {
             let mut next = link.clone();
-            next.approval = Some(crate::portal_approval::create(&link, now)?);
+            let version = http.contract_version(&link, &|| self.portal_link_ticket() != session);
+            // The same rule as a restart (nothing earlier here, so v2 when the portal lists it).
+            let version = if crate::portal_approval::stay_on_v1(&link) {
+                crate::portal_approval::CONTRACT_V1
+            } else {
+                version
+            };
+            next.approval = Some(crate::portal_approval::create(&link, now, version)?);
             link = self.save_approval_state(&link, next, session, false)?;
         } else {
             Self::approval_error(&link, false)?;
@@ -4445,12 +4558,20 @@ mod approval_recovery_tests {
     fn connect_with_request_made_at(
         made_at: u64,
     ) -> (tempfile::TempDir, VaultStore, StoredLink, Attempt) {
+        connect_with_request_of(made_at, portal_approval::CONTRACT_V1)
+    }
+
+    /// A linked store with a saved request made at `made_at` under contract `version`.
+    fn connect_with_request_of(
+        made_at: u64,
+        version: u8,
+    ) -> (tempfile::TempDir, VaultStore, StoredLink, Attempt) {
         let (temp, store) = new_connect_store();
         let session = store.portal_link_ticket();
         let linked = finish_connect_link(&store, session).unwrap();
         let link = saved(&store);
         assert_eq!(link.id, linked.id);
-        let attempt = portal_approval::create(&link, made_at).unwrap();
+        let attempt = portal_approval::create(&link, made_at, version).unwrap();
         store
             .mutate_recorded(|m, _| {
                 m.portal_links[0].approval = Some(attempt.clone());
@@ -4557,11 +4678,16 @@ mod approval_recovery_tests {
         let (temp, store, link, old) = setup(true);
         let now = crate::now_ms() / 1000;
         let mut history: Vec<_> = (0..count)
-            .map(|i| portal_approval::create(&link, now - 900 - i as u64).unwrap())
+            .map(|i| {
+                portal_approval::create(&link, now - 900 - i as u64, portal_approval::CONTRACT_V1)
+                    .unwrap()
+            })
             .collect();
         history[count - 1] = old.clone();
         let mut current = link;
-        current.approval = Some(portal_approval::create(&current, now - 700).unwrap());
+        current.approval = Some(
+            portal_approval::create(&current, now - 700, portal_approval::CONTRACT_V1).unwrap(),
+        );
         current.approval_history = history;
         store
             .mutate_recorded(|m, _| {
@@ -5239,6 +5365,35 @@ mod approval_recovery_tests {
             )))
         ));
         assert_eq!(only_gets(&http), vec![new_id, attempt.request_id]);
+    }
+
+    #[test]
+    fn a_v2_staff_request_gives_its_time_left_in_hours_by_the_portals_clock() {
+        let now = crate::now_ms() / 1000;
+        let (_temp, store, link, attempt) =
+            connect_with_request_of(now, portal_approval::CONTRACT_V2);
+        let session = store.portal_link_ticket();
+        assert_eq!(attempt.expires_at, now + 86_400);
+        // The clinic's staff challenge lasts the day, as the portal's v2 contract has it.
+        let challenge = portal_approval::signed_challenge(&link, &attempt, now, now + 86_400);
+        let mut http = Script::new(vec![Reply::ChallengeReady(challenge.clone())], vec![]);
+        http.portal_time = Some(now + 100);
+        let check = store
+            .poll_staff_approval_using(link.id, session, &http)
+            .unwrap();
+        assert!(check.issue.is_none());
+        assert_eq!(check.link.approval_status, Some(State::ChallengeReady));
+        // Hours, not minutes: well over the hour the v1 bound allowed.
+        assert_eq!(check.expires_in_ms, Some((86_400 - 100) * 1000));
+        assert!(check.expires_in_ms.unwrap() > 3_600_000);
+        assert!(!check.link.approval_can_restart);
+        // A portal clock 280 s behind this device's (within the allowed 300) still counts.
+        let mut http = Script::new(vec![Reply::ChallengeReady(challenge)], vec![]);
+        http.portal_time = Some(now - 280);
+        let check = store
+            .poll_staff_approval_using(link.id, session, &http)
+            .unwrap();
+        assert_eq!(check.expires_in_ms, Some((86_400 + 280) * 1000));
     }
 
     #[test]
@@ -6010,7 +6165,12 @@ mod approval_recovery_tests {
             // A second clinic's device, with a request in `state`.
             let (mut other, _, _, _) = signed_delivery();
             if let Some(state) = state {
-                let mut attempt = portal_approval::create(&other, crate::now_ms() / 1000).unwrap();
+                let mut attempt = portal_approval::create(
+                    &other,
+                    crate::now_ms() / 1000,
+                    portal_approval::CONTRACT_V1,
+                )
+                .unwrap();
                 attempt.status = Some(state);
                 other.approval = Some(attempt);
             }
@@ -6060,7 +6220,9 @@ mod approval_recovery_tests {
         }
         // A request the clinic has picked up is still open.
         let (mut other, _, _, _) = signed_delivery();
-        let mut attempt = portal_approval::create(&other, crate::now_ms() / 1000).unwrap();
+        let mut attempt =
+            portal_approval::create(&other, crate::now_ms() / 1000, portal_approval::CONTRACT_V1)
+                .unwrap();
         attempt.status = Some(State::ChallengeReady);
         other.approval = Some(attempt);
         assert!(crate::portal_pickup::worth_asking(&other));
@@ -6090,7 +6252,9 @@ mod approval_recovery_tests {
         let (mut gone, _, _, _) = signed_delivery();
         // Same portal first: the request it signs names it.
         gone.portal_base = working.portal_base.clone();
-        let mut attempt = portal_approval::create(&gone, crate::now_ms() / 1000).unwrap();
+        let mut attempt =
+            portal_approval::create(&gone, crate::now_ms() / 1000, portal_approval::CONTRACT_V1)
+                .unwrap();
         attempt.status = Some(State::Pending);
         gone.approval = Some(attempt);
         let store = VaultStore::new(temp.path().join("vault"));
@@ -6242,7 +6406,9 @@ mod approval_recovery_tests {
             .unwrap();
         let mut link = approved.clone();
         link.approval_history.push(link.approval.take().unwrap());
-        let mut current = portal_approval::create(&link, crate::now_ms() / 1000).unwrap();
+        let mut current =
+            portal_approval::create(&link, crate::now_ms() / 1000, portal_approval::CONTRACT_V1)
+                .unwrap();
         current.status = Some(State::Refused);
         current.reason = Some(Reason::StaffRequired);
         link.approval = Some(current);
@@ -6336,8 +6502,14 @@ mod approval_recovery_tests {
                         .unwrap(),
                     AidFiling::Filed
                 ));
-                link.approval =
-                    Some(portal_approval::create(&link, crate::now_ms() / 1000).unwrap());
+                link.approval = Some(
+                    portal_approval::create(
+                        &link,
+                        crate::now_ms() / 1000,
+                        portal_approval::CONTRACT_V1,
+                    )
+                    .unwrap(),
+                );
                 store
                     .mutate_recorded(|m, _| {
                         m.portal_links[0] = link.clone();
@@ -6462,7 +6634,10 @@ mod approval_recovery_tests {
                 session,
             )
             .unwrap();
-        link.approval = Some(portal_approval::create(&link, crate::now_ms() / 1000).unwrap());
+        link.approval = Some(
+            portal_approval::create(&link, crate::now_ms() / 1000, portal_approval::CONTRACT_V1)
+                .unwrap(),
+        );
         store
             .mutate_recorded(|m, _| {
                 m.portal_links[0] = link.clone();
@@ -6651,7 +6826,8 @@ mod approval_recovery_tests {
                 .unwrap();
             assert_eq!(waiting_aids(&store).len(), 1);
         }
-        link.approval = Some(portal_approval::create(&link, now).unwrap());
+        link.approval =
+            Some(portal_approval::create(&link, now, portal_approval::CONTRACT_V1).unwrap());
         store
             .mutate_recorded(|m, _| {
                 m.portal_links[0] = link.clone();
@@ -7867,8 +8043,14 @@ mod approval_recovery_tests {
     fn with_archives(store: &VaultStore, count: usize) -> StoredLink {
         let mut link = saved(store);
         for _ in 0..count {
-            link.approval_history
-                .push(portal_approval::create(&link, crate::now_ms() / 1000).unwrap());
+            link.approval_history.push(
+                portal_approval::create(
+                    &link,
+                    crate::now_ms() / 1000,
+                    portal_approval::CONTRACT_V1,
+                )
+                .unwrap(),
+            );
         }
         store
             .mutate_recorded(|m, _| {
@@ -8266,6 +8448,254 @@ mod approval_recovery_tests {
         assert!(snapshot_link(&store, other.id).is_some());
         assert_eq!(history_count(&store, HistoryEvent::PortalLinkRemoved), 1);
     }
+    /// #160 stage 3: stopping a clinic that holds documents keeps its link and custody, asks the
+    /// portal nothing more, is idempotent, refuses an incomplete attempt, and survives a restart.
+    #[test]
+    fn should_stop_checking_a_clinic_and_keep_its_documents() {
+        let (_temp, store, other, _) = setup(false);
+        let (link, _, _) = add_signed_pending_delivery(&store);
+        let session = store.portal_link_ticket();
+        store.stop_checking_portal_link(link.id, session).unwrap();
+        // The link stays, with its keys: a stopped clinic is never asked again.
+        assert!(store
+            .delivery_links(session)
+            .unwrap()
+            .iter()
+            .any(|l| l.id == link.id && l.stopped_at_ms.is_some()));
+        assert!(matches!(
+            store.refresh_device_approval(link.id, session),
+            Err(VaultError::Invalid)
+        ));
+        assert!(store
+            .delivery_links(session)
+            .unwrap()
+            .iter()
+            .any(|l| l.id == other.id && l.stopped_at_ms.is_none()));
+        assert_eq!(history_count(&store, HistoryEvent::PortalLinkStopped), 1);
+        let history = crate::vault::history_events_for_test(&store).len();
+        store.stop_checking_portal_link(link.id, session).unwrap();
+        store
+            .stop_checking_portal_link(Uuid::new_v4(), session)
+            .unwrap();
+        assert_eq!(crate::vault::history_events_for_test(&store).len(), history);
+        let store = restart(store);
+        let shown = store.snapshot().unwrap();
+        let summary = shown.portal_links.iter().find(|l| l.id == link.id).unwrap();
+        assert!(summary.stopped_at_ms.is_some() && summary.has_documents);
+        assert_eq!(shown.records.len(), 1);
+        // The saved stop is a format 20 field: a manifest that declares an older format (one a build
+        // without this change would write and read) and carries it is damaged, and at the new
+        // format it is accepted. (Format numbers are taken at merge: this uses the constant.)
+        let manifest = store.session().as_ref().unwrap().manifest.clone();
+        assert_eq!(manifest.format_version, VAULT_FORMAT);
+        assert!(validate_manifest_structure(&manifest, manifest.vault_id).is_ok());
+        for older in [
+            MANIFEST_FORMAT_LINK_STATE - 1,
+            MANIFEST_FORMAT_HIDDEN_FOLDERS,
+            MANIFEST_FORMAT_LINK_REMOVAL,
+        ] {
+            let mut changed = manifest.clone();
+            changed.format_version = older;
+            assert!(
+                matches!(
+                    validate_manifest_structure(&changed, changed.vault_id),
+                    Err(VaultError::Corrupt)
+                ),
+                "a stopped link at format {older}"
+            );
+        }
+        // The same for a saved clinic removal.
+        let mut removed = manifest.clone();
+        for link in removed.portal_links.iter_mut() {
+            link.stopped_at_ms = None;
+            if link.clinic.is_some() {
+                link.clinic_removed_at_ms = Some(1);
+            }
+        }
+        assert!(validate_manifest_structure(&removed, removed.vault_id).is_ok());
+        removed.format_version = MANIFEST_FORMAT_LINK_STATE - 1;
+        assert!(matches!(
+            validate_manifest_structure(&removed, removed.vault_id),
+            Err(VaultError::Corrupt)
+        ));
+        // Still not asked, and its documents' custody still verifies at unlock.
+        let session = store.portal_link_ticket();
+        assert!(matches!(
+            store.refresh_device_approval(link.id, session),
+            Err(VaultError::Invalid)
+        ));
+        // An incomplete attempt cannot be stopped: it is removed instead.
+        let pending = crate::portal_link::StoredLink::pending(
+            "https://portal.example.test",
+            "myCarlos on Windows",
+            None,
+            1,
+        )
+        .unwrap();
+        add_link(&store, &pending);
+        assert!(matches!(
+            store.stop_checking_portal_link(pending.id, session),
+            Err(VaultError::Invalid)
+        ));
+    }
+    /// #160 stage 3: a real 403 is saved once and survives a restart; the session-only memory
+    /// (a 404 that a portal does not know the device) saves nothing.
+    #[test]
+    fn should_save_a_clinic_removal_only_from_a_real_403() {
+        let (_temp, store, _, _) = setup(false);
+        let (link, _, _, _) = fixture_package();
+        add_link(&store, &link);
+        let flag = |store: &VaultStore| {
+            store
+                .snapshot()
+                .unwrap()
+                .portal_links
+                .into_iter()
+                .find(|l| l.id == link.id)
+                .unwrap()
+                .clinic_removed
+        };
+        store.mark_link_gone(link.id);
+        assert!(!flag(&store));
+        assert_eq!(
+            history_count(&store, HistoryEvent::PortalLinkClinicRemoved),
+            0
+        );
+        store.mark_clinic_removed(link.id);
+        store.mark_clinic_removed(link.id);
+        assert!(flag(&store));
+        assert_eq!(
+            history_count(&store, HistoryEvent::PortalLinkClinicRemoved),
+            1
+        );
+        let store = restart(store);
+        assert!(flag(&store));
+        let session = store.portal_link_ticket();
+        // Not asked again after a restart, and said as removed.
+        assert!(matches!(
+            store.refresh_device_approval(link.id, session),
+            Err(VaultError::Portal(portal_link::LinkError::DeviceRemoved))
+        ));
+    }
+    /// #160 stage 3: only a real 403 `device_removed` from a check is saved as a clinic removal;
+    /// a 404 (the portal does not know the device) saves nothing, so a restart asks again.
+    #[test]
+    fn should_save_a_removal_from_a_checks_403_and_not_from_its_404() {
+        let flag = |store: &VaultStore| saved(store).clinic_removed_at_ms.is_some();
+        let (_temp, store, _, _) = setup(false);
+        crate::portal_pickup::check_using(
+            &store,
+            store.portal_link_ticket(),
+            &Script::new(vec![], vec![]),
+            |_, _, _, _, _, _, _| Ok(reply(404, b"{}")),
+        )
+        .unwrap();
+        assert!(!flag(&store));
+        assert_eq!(
+            history_count(&store, HistoryEvent::PortalLinkClinicRemoved),
+            0
+        );
+        crate::portal_pickup::check_using(
+            &store,
+            store.portal_link_ticket(),
+            &Script::new(vec![], vec![]),
+            |_, _, _, _, _, _, _| Ok(refusal("device_removed")),
+        )
+        .unwrap();
+        assert!(flag(&store));
+        assert_eq!(
+            history_count(&store, HistoryEvent::PortalLinkClinicRemoved),
+            1
+        );
+    }
+    /// #160 stage 3 review: the notice-key sync enrols a key with a live clinic, and neither
+    /// enrols one with, nor contacts, a clinic whose checks were stopped; a key it already held
+    /// is given up and wiped.
+    #[test]
+    fn should_not_contact_a_stopped_clinic_to_sync_its_notice_key() {
+        use crate::notice_key::{FakeWrapKeyStore, NoticeKeys};
+        let (_temp, store, _, _) = setup(false);
+        let (link, _, _, _) = fixture_package();
+        add_link(&store, &link);
+        let keys_dir = tempfile::tempdir().unwrap();
+        let keys = NoticeKeys::new(keys_dir.path(), FakeWrapKeyStore::default());
+        let posts = std::cell::Cell::new(0usize);
+        let exchange = |sent: &StoredLink,
+                        method: &str,
+                        _: &str,
+                        _: Vec<u8>,
+                        _: Option<&str>,
+                        _: usize,
+                        _: &dyn Fn() -> bool| {
+            assert_eq!(method, "POST");
+            if sent.id == link.id {
+                posts.set(posts.get() + 1);
+            }
+            Ok(reply(201, b"{}"))
+        };
+        let held = || {
+            keys.entries()
+                .unwrap()
+                .iter()
+                .filter(|entry| entry.link_id == link.id)
+                .count()
+        };
+        let session = store.portal_link_ticket();
+        let mut given_up = 0usize;
+        store
+            .sync_notice_keys_with(&keys, true, session, &exchange, &mut |_| given_up += 1)
+            .unwrap();
+        assert_eq!(posts.get(), 1);
+        assert_eq!(held(), 1);
+        store.stop_checking_portal_link(link.id, session).unwrap();
+        store
+            .sync_notice_keys_with(&keys, true, session, &exchange, &mut |_| given_up += 1)
+            .unwrap();
+        assert_eq!(posts.get(), 1, "a stopped clinic is sent nothing");
+        assert_eq!(given_up, 1);
+        assert_eq!(held(), 0);
+        // And no new key is made for it on a later sync either.
+        store
+            .sync_notice_keys_with(&keys, true, session, &exchange, &mut |_| given_up += 1)
+            .unwrap();
+        assert_eq!(posts.get(), 1);
+        assert_eq!(held(), 0);
+    }
+    /// #160 stage 3: the bulk button removes every incomplete attempt and nothing else.
+    #[test]
+    fn should_remove_all_incomplete_attempts_and_only_those() {
+        let (_temp, store, other, _) = setup(false);
+        let (link, _, _, _) = fixture_package();
+        add_link(&store, &link);
+        for _ in 0..2 {
+            let pending = crate::portal_link::StoredLink::pending(
+                "https://portal.example.test",
+                "myCarlos on Windows",
+                None,
+                1,
+            )
+            .unwrap();
+            add_link(&store, &pending);
+        }
+        let session = store.portal_link_ticket();
+        assert_eq!(store.remove_incomplete_portal_links(session).unwrap(), 2);
+        assert_eq!(history_count(&store, HistoryEvent::PortalLinkRemoved), 2);
+        let ids: Vec<_> = store
+            .snapshot()
+            .unwrap()
+            .portal_links
+            .iter()
+            .map(|l| l.id)
+            .collect();
+        assert!(ids.contains(&link.id) && ids.contains(&other.id));
+        assert!(store
+            .snapshot()
+            .unwrap()
+            .portal_links
+            .iter()
+            .all(|l| !l.incomplete));
+        assert_eq!(store.remove_incomplete_portal_links(session).unwrap(), 0);
+    }
     /// #160 review: a link with a push destination enrolled (or a revocation queued) is not
     /// removed: the portal still holds a subscription for the device. Already gone is not a write.
     #[test]
@@ -8629,6 +9059,158 @@ mod approval_recovery_tests {
         ));
         assert!(refused_saved(&store).is_empty());
     }
+    /// A vault holding a deliverable FAKE package's link, and that package, for the "a check is under
+    /// way" marker tests (#655).
+    #[cfg(desktop)]
+    fn marker_case() -> (
+        tempfile::TempDir,
+        VaultStore,
+        StoredLink,
+        wire::Outer,
+        Vec<u8>,
+    ) {
+        let (temp, store, _, _) = setup(false);
+        let packet: serde_json::Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/java-delivery-interop-v1.json"
+        ))
+        .unwrap();
+        let now = crate::now_ms() / 1000;
+        let (mut outer, sealed, link, _) = wire::tests::mutated_packet(&packet, |m| {
+            m["created_at"] = serde_json::json!(now);
+            m["expires_at"] = serde_json::json!(now + 3600);
+        });
+        outer.created_at = now;
+        outer.expires_at = now + 3600;
+        assert!(wire::open(&outer, &sealed, &link, &[], now).is_ok());
+        add_link(&store, &link);
+        store
+            .mutate_manifest(|m| {
+                m.portal_links.retain(|l| l.id == link.id);
+                Ok(())
+            })
+            .unwrap();
+        (temp, store, link, outer, sealed)
+    }
+
+    /// The marker rules, for two named processes (the phone's check path itself is not built on a computer).
+    const DEAD: &str = "process=1:dead-token";
+    const LIVE: &str = "process=2:live-token";
+
+    fn marker_root() -> (tempfile::TempDir, std::path::PathBuf) {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().to_path_buf();
+        (temp, root)
+    }
+
+    #[test]
+    fn should_write_attempt_one_for_a_delivery_never_checked_and_leave_nothing_once_it_ends() {
+        let (_temp, root) = marker_root();
+        let start = begin_delivery_check_as(&root, "delivery-1", LIVE);
+        let DeliveryCheckStart::Go(marker) = start else {
+            panic!("expected Go, got {start:?}");
+        };
+        assert_eq!(marker, delivery_check_marker(&root, "delivery-1"));
+        let text = std::fs::read_to_string(&marker).unwrap();
+        assert!(text.lines().any(|l| l == LIVE) && text.lines().any(|l| l == "attempts=1"));
+        // The check ends: the caller's cleanup removes it, and the next pickup starts clean.
+        remove_owned_file(&marker, Removable::DeliveryCheckMarker).unwrap();
+        assert!(matches!(
+            begin_delivery_check_as(&root, "delivery-1", LIVE),
+            DeliveryCheckStart::Go(_)
+        ));
+    }
+
+    #[test]
+    fn should_check_once_more_after_one_dead_check_and_refuse_for_good_after_two() {
+        let (_temp, root) = marker_root();
+        let marker = delivery_check_marker(&root, "delivery-2");
+        std::fs::write(&marker, format!("checking delivery\n{DEAD}\nattempts=1\n")).unwrap();
+        // One dead check: the delivery is checked again, and the marker now counts two.
+        assert!(matches!(
+            begin_delivery_check_as(&root, "delivery-2", LIVE),
+            DeliveryCheckStart::Go(_)
+        ));
+        let text = std::fs::read_to_string(&marker).unwrap();
+        assert!(text.lines().any(|l| l == LIVE) && text.lines().any(|l| l == "attempts=2"));
+        // That check died too (a new process finds the marker of the old one): refused for good.
+        std::fs::write(&marker, format!("checking delivery\n{DEAD}\nattempts=2\n")).unwrap();
+        assert_eq!(
+            begin_delivery_check_as(&root, "delivery-2", LIVE),
+            DeliveryCheckStart::GiveUp
+        );
+        assert!(!marker.exists());
+    }
+
+    #[test]
+    fn should_decide_nothing_while_this_process_is_still_checking_the_same_delivery() {
+        let (_temp, root) = marker_root();
+        assert!(matches!(
+            begin_delivery_check_as(&root, "delivery-3", LIVE),
+            DeliveryCheckStart::Go(_)
+        ));
+        let marker = delivery_check_marker(&root, "delivery-3");
+        let before = std::fs::read_to_string(&marker).unwrap();
+        assert_eq!(
+            begin_delivery_check_as(&root, "delivery-3", LIVE),
+            DeliveryCheckStart::HereNow
+        );
+        assert_eq!(std::fs::read_to_string(&marker).unwrap(), before);
+    }
+
+    #[test]
+    fn should_not_take_a_reused_process_id_for_the_check_still_running_here() {
+        let (_temp, root) = marker_root();
+        let marker = delivery_check_marker(&root, "delivery-4");
+        // The same process id with another token: the system gave a new process the old one's number.
+        std::fs::write(
+            &marker,
+            "checking delivery\nprocess=2:an-older-token\nattempts=2\n",
+        )
+        .unwrap();
+        assert_eq!(
+            begin_delivery_check_as(&root, "delivery-4", LIVE),
+            DeliveryCheckStart::GiveUp
+        );
+    }
+
+    #[test]
+    fn should_count_an_unreadable_marker_as_one_dead_check() {
+        let (_temp, root) = marker_root();
+        let marker = delivery_check_marker(&root, "delivery-5");
+        std::fs::write(&marker, b"\xff\xfe not a marker").unwrap();
+        assert!(matches!(
+            begin_delivery_check_as(&root, "delivery-5", LIVE),
+            DeliveryCheckStart::Go(_)
+        ));
+        let text = std::fs::read_to_string(&marker).unwrap();
+        assert!(text.lines().any(|l| l == "attempts=2"));
+    }
+
+    #[test]
+    fn should_decide_nothing_when_the_marker_cannot_be_written() {
+        let (_temp, root) = marker_root();
+        let missing = root.join("no-such-folder");
+        assert_eq!(
+            begin_delivery_check_as(&missing, "delivery-6", LIVE),
+            DeliveryCheckStart::CannotMark
+        );
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn should_ignore_a_check_marker_on_a_computer() {
+        // A computer's check runs in a confined child process that cannot end the app, so no marker is
+        // read or written there: even one that would refuse the delivery on a phone changes nothing.
+        let (_temp, store, link, outer, sealed) = marker_case();
+        let marker = delivery_check_marker(&store.root, &outer.delivery_id);
+        std::fs::write(&marker, format!("checking delivery\n{DEAD}\nattempts=5\n")).unwrap();
+        let before = std::fs::read_to_string(&marker).unwrap();
+        let _ = check_listing(&store, &link, &[(outer, sealed)]);
+        assert!(refused_saved(&store).is_empty());
+        assert_eq!(history_count(&store, HistoryEvent::DeliveryRefused), 0);
+        assert_eq!(std::fs::read_to_string(&marker).unwrap(), before);
+    }
+
     /// #143: a format 7 vault opens with no remembered refusals and is
     /// upgraded to format 12 at the writable unlock, after which a refusal is
     /// remembered. A manifest is refused as damaged when it holds refusals

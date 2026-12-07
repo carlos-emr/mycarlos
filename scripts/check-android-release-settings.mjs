@@ -122,6 +122,12 @@ export async function run(argv, root = ROOT) {
   if (plugin === null)
     problems.push("the android-pdf plugin's build.gradle.kts not found");
   else problems.push(...checkPluginGradle(plugin));
+  // The QR scanner plugin (#639) has the same two numbers; a checkout without it has nothing to check.
+  const scanner = await read(
+    join(root, "src-tauri/android-scanner/android/build.gradle.kts"),
+  );
+  if (scanner !== null)
+    problems.push(...checkPluginGradle(scanner, "android-scanner"));
   if (argv.includes("--generated")) {
     const app = await read(
       join(root, "src-tauri/gen/android/app/build.gradle.kts"),

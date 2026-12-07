@@ -141,6 +141,10 @@ for (const width of [1280, 360])
     await expect(dialog).toBeVisible();
     await expect(dialog.getByLabel("Portal HTTPS address")).toBeFocused();
     await expect(dialog).toHaveAttribute("aria-modal", "true");
+    // How to unlink, in the dialog that makes the link (pilot decision 3).
+    await expect(
+      dialog.getByText(translate("en", "portal.unlinkNotice"), { exact: true }),
+    ).toBeVisible();
     await page.screenshot({
       path: testInfo.outputPath(`after-dialog-top-${width}.png`),
     });

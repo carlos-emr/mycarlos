@@ -79,6 +79,12 @@ pub enum HistoryEvent {
     /// keys, remembered refusals, waiting reading aids and push registration went with it. No
     /// clinic is told: the clinic may still list the device.
     PortalLinkRemoved,
+    /// The patient stopped checking a clinic that holds saved documents (#160): no more checks,
+    /// notices or polling for it. The link, its keys and the documents' custody proof stay.
+    PortalLinkStopped,
+    /// A check found this device removed by its clinic (a 403 `portal_device_removed`), saved so
+    /// a restart does not show the clinic as approved again (#160).
+    PortalLinkClinicRemoved,
     DeviceApprovalRequested,
     DeviceApprovalVerified,
     DeviceApprovalStatusChanged,
@@ -105,6 +111,19 @@ pub enum HistoryEvent {
     /// A person was made from a handover file (#360). The file's id is on the
     /// profile, not here.
     ProfileImported,
+    /// The patient's own cloud AI key was added (#72): `how` is the provider. Never the key.
+    CloudKeyAdded,
+    /// A cloud AI key was removed from the vault; `how` is the provider. Older backups still
+    /// hold it.
+    CloudKeyRemoved,
+    /// A whole folder was hidden (#574): one entry, whatever it holds. It carries the folder's id,
+    /// its person and the name the history keeps for folders (inside the encrypted vault; the
+    /// Security screen leaves the entry out while the folder is hidden and says only how many it
+    /// left out). An older build cannot read this event, so the vault format that adds it refuses
+    /// the vault as newer.
+    FolderHidden,
+    /// A hidden folder was restored (#574).
+    FolderRestored,
 }
 
 /// A folder as it was named at the time of the event.
