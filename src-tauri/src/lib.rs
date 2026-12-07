@@ -3680,6 +3680,7 @@ fn lock_vault_for_close<R: tauri::Runtime>(
     vaults: &StoreHandle,
     picks: &PendingPicks,
 ) {
+    let vaults = vaults.pin();
     lock_vault_now(vaults.arc(), picks);
     // A locked screen starts on the default vault, as after `vault_lock` and the idle lock (#357,
     // #562 review): otherwise a window closed to the tray on another vault reopens on that vault's
@@ -8573,9 +8574,10 @@ async fn refuse_moved_unlock_closed_meanwhile(
     received: &Arc<ReceivedFiles>,
     started: u64,
 ) -> CommandResult<()> {
+    let vaults = vaults.pin();
     let refused = refuse_unlock_closed_meanwhile(opened, picks, started).await;
     if refused.is_err() {
-        send_screen_to_default(vaults, picks, received).await;
+        send_screen_to_default(&vaults, picks, received).await;
     }
     refused
 }
@@ -8588,7 +8590,7 @@ async fn send_screen_to_default(
     picks: &Arc<PendingPicks>,
     received: &Arc<ReceivedFiles>,
 ) {
-    let vaults = vaults.clone();
+    let vaults = vaults.pin();
     let picks = Arc::clone(picks);
     let received = Arc::clone(received);
     let _ = tauri::async_runtime::spawn_blocking(move || {
@@ -10947,7 +10949,9 @@ mod tests {
         let started = code.find("desktop_background::close_locks()").unwrap();
         let work = code.find("spawn_blocking").unwrap();
         let refused = code
-            .find("refuse_unlock_closed_meanwhile(&opened, &relock, started).await?")
+            .find(
+                "refuse_moved_unlock_closed_meanwhile(&opened, &store, &relock, &back_received, started).await?",
+            )
             .unwrap();
         let shown = code.find("after_open(&opened,").unwrap();
         assert!(started < work && work < refused && refused < shown);
