@@ -152,8 +152,32 @@ async function reset(page: Page) {
     video.volume = 0.5;
     if (document.fullscreenElement) await document.exitFullscreen();
     video.currentTime = 15;
+    // A seek is finished at "seeked", not when the property is set; and a key that played (K, Space) may leave a
+    // play still starting in WebKit, so the element is paused once more after the seek and then left alone.
+    await new Promise<void>((resolve) => {
+      if (!video.seeking) return resolve();
+      video.addEventListener("seeked", () => resolve(), { once: true });
+      setTimeout(resolve, 2000);
+    });
+    video.pause();
   });
-  await expect.poll(async () => (await seen(page)).t).toBeCloseTo(15, 1);
+  // Settled: paused, and the same time twice a moment apart, near 15 (the cases compare with where it started,
+  // so a frame of difference in where WebKit lands the seek does not matter, but a clock still running does).
+  await expect
+    .poll(
+      async () => {
+        const first = await seen(page);
+        await page.waitForTimeout(80);
+        const second = await seen(page);
+        return {
+          paused: first.paused && second.paused,
+          still: second.t === first.t,
+          near: Math.abs(second.t - 15) < 0.25,
+        };
+      },
+      { timeout: 5000, message: "the player did not settle paused at 15 s" },
+    )
+    .toEqual({ paused: true, still: true, near: true });
 }
 
 /** Where the focus is when the key is pressed. */
@@ -346,7 +370,23 @@ for (const place of PLACES) {
           )
           .toBe(true);
       } catch {
-        failed.push(`${keyCase.key} (${keyCase.what})`);
+        // What the page looked like when the key did not work (WebKit-only failures cannot be reproduced on
+        // every machine, so the failure says where the focus was and where the video ended up a moment later).
+        const where = await page.evaluate(() => {
+          const el = document.activeElement as HTMLElement | null;
+          const dialog = document.querySelector("[role=dialog]");
+          return `${el?.tagName ?? "none"}${el?.id ? "#" + el.id : ""}${
+            el?.getAttribute?.("aria-label")
+              ? ` "${el.getAttribute("aria-label")}"`
+              : ""
+          }, inside the dialog: ${Boolean(dialog && el && dialog.contains(el))}`;
+        });
+        await page.waitForTimeout(800);
+        failed.push(
+          `${keyCase.key} (${keyCase.what}): before ${JSON.stringify(before)}, later ${JSON.stringify(
+            await seen(page),
+          )}, focus ${where}`,
+        );
       }
     }
     expect(failed, `keys that did not work ${place}`).toEqual([]);
