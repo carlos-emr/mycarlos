@@ -168,6 +168,13 @@ export interface VaultRecord {
   /** The separate exact incoming PDF, retained independently of display bytes. */
   originalPdfAvailable?: boolean;
   verifiedClinicName?: string;
+  /** The clinic this document came from, by the id and name of the link of this vault that checked
+   * it (#88). Present whether or not the document is Verified now; absent for a manual import. */
+  clinicId?: string;
+  clinicName?: string;
+  /** True when the clinic has revoked the key that signed this document. It then is not shown as
+   * Verified. A revoked key is not proof that the document is false. */
+  signatureKeyRevoked?: boolean;
   /** What the clinic wrote as the patient, on a clinic document waiting in Shared with me, so
    * that the patient sees why it did not file itself (#340). Never a hidden person's. */
   clinicPatient?: ClinicPatient;
@@ -221,6 +228,22 @@ export interface HiddenProfile {
   documents: number;
 }
 
+/** A hidden folder as Security's Hidden folders list shows it (#574): the topmost hidden folder of
+ * a person who is shown, with how much it holds. */
+export interface HiddenFolder {
+  id: string;
+  /** The person the folder belongs to. */
+  profileId: string;
+  /** The parent is visible if this folder has one. */
+  parentId: string | null;
+  name: string;
+  hiddenAtMs: number;
+  /** Every document filed in it or in any folder below it, those hidden one by one included. */
+  documents: number;
+  /** The folders below it, those hidden on their own included. */
+  subfolders: number;
+}
+
 /** A document that arrived for a person while they were hidden and waits in Shared with
  * me (#360). */
 export interface ArrivedWhileHidden {
@@ -238,6 +261,11 @@ export interface VaultSnapshot {
    * is read-only until they are dealt with, so the confirmation to hide the damaged
    * documents says so. */
   hiddenPeopleDamaged?: number;
+  /** The hidden folders of the people shown (#574); absent in a fake that has none. */
+  hiddenFolders?: HiddenFolder[];
+  /** Documents inside a hidden folder whose file is missing (#574): counted, never named, and a
+   * separate figure from the hidden people's. */
+  hiddenFoldersDamaged?: number;
   folders: VaultFolder[];
   records: VaultRecord[];
   /** Native compile capability; absent/false keeps the linking flow hidden. */
@@ -249,10 +277,37 @@ export interface VaultSnapshot {
   recoveryKeySetAtMs?: number | null;
   /** Its short label, which its kit shows (not secret), if it has one. */
   recoveryKeyLabel?: string | null;
+  /** What the backup reminder remembers: days only, kept natively beside the vault. */
+  backupReminder?: {
+    savedDay?: number;
+    partialDay?: number;
+    snoozedUntilDay?: number;
+  };
   /** The reserved profile that files shared to myCarlos wait in (#61): shown
    * as the "Shared with me" folder, never as a person. In `profiles` once the
    * first file has arrived. */
   sharedProfileId?: string;
+}
+
+/** The words of the scan window, in the language in use: its title, the line saying what the camera looks
+ * for, and the button that closes it. */
+export interface ScanLabels {
+  title: string;
+  hint: string;
+  cancel: string;
+}
+
+/** What the camera gave back: the text of a QR code (not yet checked), a refused permission, or nothing. */
+export type LinkQrScan =
+  | { status: "text"; text: string }
+  | { status: "denied" }
+  | { status: "cancelled" };
+
+/** What a valid link QR fills into the Connect form: the canonical address and the code as the portal
+ * shows it (`FAKE0001-FAKE7-Q2M4K`). */
+export interface ScannedLink {
+  portalUrl: string;
+  code: string;
 }
 
 export interface PortalLinkSummary {
@@ -295,6 +350,12 @@ export interface PortalLinkSummary {
   /** A document or reading aid from this clinic is saved in the vault: its custody
    * proof needs this link's keys, so the link cannot be removed (#160). */
   hasDocuments?: boolean;
+  /** When the patient stopped checking this clinic (#160): no more checks, notices or polling.
+   * Absent for a link that was never stopped. Builds before #675 sent null instead, so read it
+   * with `stoppedAt()` (PortalDocuments), never `!== undefined`. */
+  stoppedAtMs?: number | null;
+  /** A check found this device removed by its clinic, and saved it (#160). */
+  clinicRemoved?: boolean;
   /** Document notices are on for this clinic: the link cannot be removed until they are off (#160). */
   noticesEnrolled?: boolean;
   approvalRequestLimitReached?: boolean;
@@ -366,6 +427,9 @@ export interface ProfileExportSummary {
   withClinicEvidence: number;
   /** Hidden as damaged: their file cannot be read, so they are not in it. */
   leftOutDamaged: number;
+  /** Of the folders, those the patient hid: they arrive hidden, with their documents (#574).
+   * Absent in a fake that has none. */
+  hiddenFolders?: number;
   /** Clinic evidence that would not stand up alone: the document goes without it. */
   evidenceLeftOut: number;
   historyEntries: number;
@@ -562,7 +626,8 @@ export interface SpeedTestReport {
   medianMs: number;
   maxMs: number;
   /** False for an evaluation build, in which the key derivation is
-   * optimized and the rest is not. */
+   * optimized and the rest is not. Always false since #579: a release build has no speed test;
+   * the field stays so the report keeps its shape. */
   release: boolean;
   /** An iOS Simulator build: its timings are not a device's. */
   simulator: boolean;
@@ -623,6 +688,8 @@ export interface AuditHistoryEntry {
     | "portalLinkStarted"
     | "portalLinked"
     | "portalLinkRemoved"
+    | "portalLinkStopped"
+    | "portalLinkClinicRemoved"
     | "deviceApprovalRequested"
     | "deviceApprovalVerified"
     | "deviceApprovalStatusChanged"
@@ -634,7 +701,11 @@ export interface AuditHistoryEntry {
     | "profileExported"
     | "profileHidden"
     | "profileRestored"
-    | "profileImported";
+    | "profileImported"
+    | "cloudKeyAdded"
+    | "cloudKeyRemoved"
+    | "folderHidden"
+    | "folderRestored";
   name: string | null;
   oldName: string | null;
   from: string[] | null;
@@ -682,6 +753,12 @@ export interface AndroidReaderLabels {
   pageFailed: string;
 }
 
+/** One sound output as the native speaker list gives it: `id` is opaque, to be handed back. */
+export interface AudioOutput {
+  id: string;
+  name: string;
+}
+
 export interface VaultBridge {
   readonly native: boolean;
   status(): Promise<VaultStatus>;
@@ -702,10 +779,38 @@ export interface VaultBridge {
   setAutoLock(minutes: number): Promise<void>;
   /** The operating system, such as "windows", "macos", "android" or "ios". */
   platform(): Promise<string>;
+  /** Whether this build of the app has the passphrase speed test (#579): only a development or
+   * evaluation build does, a release build has no such command. `null`: the app did not say. A
+   * bridge without this method is a browser run, which decides by its build flags instead. */
+  speedTestInBuild?(): Promise<boolean | null>;
+  /** The computer's sound outputs, for the microphone test's speaker list where the web view cannot
+   * route sound itself (a Mac's: WKWebView has no `AudioContext.setSinkId`, #636). Empty on any
+   * platform without a native backend. */
+  audioOutputs?(): Promise<AudioOutput[]>;
+  /** Plays the microphone test's clip once on that output (`outputId` as `audioOutputs` gave it),
+   * returning when it ended, was stopped or failed. The clip is 16-bit little-endian PCM, interleaved,
+   * in base64; the native side keeps it in memory only. */
+  playTestClip?(clip: {
+    outputId: string;
+    sampleRate: number;
+    channels: number;
+    pcm: string;
+  }): Promise<void>;
+  /** Ends the clip that is playing now, if any. */
+  stopTestClip?(): Promise<void>;
   snapshot(): Promise<VaultSnapshot>;
   /** Reads the audit history as far as its encrypted chain checks out. */
   history(): Promise<AuditHistoryView>;
   linkPortal?(request: PortalLinkInput): Promise<PortalLinkSummary>;
+  /** Reads what a camera scan returned (#639). Native validates it (the five-member link QR, an https
+   * address, the link-code alphabet) and gives back only the two form fields; anything else is one
+   * refusal. Nothing is sent, opened or saved: the patient still taps Connect. */
+  parseLinkQr?(payload: string): Promise<ScannedLink>;
+  /** Opens the camera, on a phone or tablet only, and gives back the text of the first QR code it
+   * reads (#639). The camera opens from this call alone, so only from the patient's tap. `denied` is a
+   * refused camera permission (typing the address and code still works); `cancelled` is a closed
+   * camera. Absent on a computer, and in a build with no scanner. */
+  scanLinkQr?(labels: ScanLabels): Promise<LinkQrScan>;
   /** One explicit action, under one native session ticket; a failed approval
    * step returns the durable original link rather than creating another one. */
   connectPortal?(request: PortalLinkInput): Promise<{
@@ -731,6 +836,10 @@ export interface VaultBridge {
   forgetRefusedDeliveries?(linkId: string): Promise<void>;
   /** Removes a link that has delivered nothing (#160); refused when documents are saved. */
   removePortalLink?(linkId: string): Promise<void>;
+  /** Stops checking a clinic whose documents stay saved (#160); its link and keys stay. */
+  stopCheckingPortalLink?(linkId: string): Promise<void>;
+  /** Removes every incomplete attempt (#160); resolves with how many. */
+  removeIncompletePortalLinks?(): Promise<number>;
   /** Reads one linked device's approval status from its portal and saves the
    * clinic's answer (#131). It only reads: no request is sent or started. */
   refreshDeviceApproval?(linkId: string): Promise<PortalApprovalCheck>;
@@ -769,6 +878,8 @@ export interface VaultBridge {
   ): Promise<SavedBackup>;
   /** How big a backup would be, with or without the videos (#359). */
   backupSize(): Promise<BackupSize>;
+  /** "Not now" on the backup reminder: it stays away for 14 days. */
+  snoozeBackupReminder?(): Promise<void>;
   /** The records a backup was made without the file of (ids). */
   leftOutRecords(): Promise<string[]>;
   /** Prepares one person's export (#360): says what it holds and makes the key. Nothing is
@@ -929,6 +1040,8 @@ export interface VaultBridge {
   /** Brings a hidden person back; says which documents arrived for them while they were
    * hidden and wait in Shared with me. */
   restoreProfile?(profileId: string): Promise<ArrivedWhileHidden[]>;
+  hideFolder?(folderId: string): Promise<void>;
+  restoreFolder?(folderId: string): Promise<void>;
   hideRecord(recordId: string): Promise<void>;
   /** Puts a hidden document back. One hidden as damaged only once its file
    * is back. */
@@ -940,6 +1053,7 @@ export interface VaultBridge {
   hideUnavailableRecords(
     confirmed: string[],
     hiddenPeopleDocuments?: number,
+    hiddenFolderDocuments?: number,
   ): Promise<string[]>;
   /** Whether a stored PDF may be locked with a password (#54): a scan of its
    * names only, so the details can offer Unlock. */
@@ -1205,6 +1319,7 @@ export function vaultErrorMessage(error: unknown, boxes?: BoxKey[]): string {
     portal_refused: "portal.approvalUnanswered",
     portal_link_address: "portal.errorAddress",
     portal_link_code: "portal.errorCode",
+    portal_link_qr: "portal.errorQr",
     portal_link_device_name: "portal.errorDeviceName",
     portal_link_code_rejected: "portal.errorCodeRejected",
     portal_link_keys_missing: "portal.errorKeys",
@@ -1417,6 +1532,13 @@ export function createVaultBridge(): VaultBridge {
       invoke<{ platform: string }>("runtime_info").then(
         (info) => info.platform,
       ),
+    speedTestInBuild: () =>
+      invoke<{ speedTest?: unknown }>("runtime_info").then((info) =>
+        typeof info.speedTest === "boolean" ? info.speedTest : null,
+      ),
+    audioOutputs: () => invoke<AudioOutput[]>("audio_outputs"),
+    playTestClip: (clip) => invoke<void>("audio_play_clip", { request: clip }),
+    stopTestClip: () => invoke<void>("audio_stop_clip"),
     snapshot: () => invoke<VaultSnapshot>("vault_snapshot"),
     history: () => invoke<AuditHistoryView>("vault_history"),
     checkDocuments: () => invoke("vault_check_documents"),
@@ -1426,6 +1548,10 @@ export function createVaultBridge(): VaultBridge {
       invoke("vault_forget_refused_deliveries", { linkId }),
     removePortalLink: (linkId) =>
       invoke("vault_portal_remove_link", { linkId }),
+    stopCheckingPortalLink: (linkId) =>
+      invoke("vault_portal_stop_checking_link", { linkId }),
+    removeIncompletePortalLinks: () =>
+      invoke("vault_portal_remove_incomplete_links"),
     requestDeviceApproval: (linkId) =>
       invoke("vault_request_device_approval", { linkId }),
     submitApprovalCode: (linkId, code) =>
@@ -1434,6 +1560,10 @@ export function createVaultBridge(): VaultBridge {
       invoke<PortalApprovalCheck>("vault_refresh_device_approval", { linkId }),
     linkPortal: (request) =>
       invoke<PortalLinkSummary>("vault_portal_link", { request }),
+    parseLinkQr: (payload) =>
+      invoke<ScannedLink>("vault_portal_parse_link_qr", { payload }),
+    scanLinkQr: (labels) =>
+      invoke<LinkQrScan>("vault_scan_link_qr", { labels }),
     connectPortal: (request) => invoke("vault_portal_connect", { request }),
     changePassphrase: (currentPassphrase, newPassphrase) =>
       invoke<void>("vault_change_passphrase", {
@@ -1459,9 +1589,19 @@ export function createVaultBridge(): VaultBridge {
       invoke<string | null>("vault_backup_pick", { request: { localDate } }),
     saveBackupToPicked: (pickId, leaveVideosOut = false) =>
       invoke<SavedBackup>("vault_backup_picked", {
-        request: { pickId, leaveVideosOut },
+        // The patient's own calendar day, for the backup reminder (a UTC day
+        // would call an 8 pm backup tomorrow's).
+        request: {
+          pickId,
+          leaveVideosOut,
+          localDate: localDateText(new Date()),
+        },
       }),
     backupSize: () => invoke<BackupSize>("vault_backup_size"),
+    snoozeBackupReminder: () =>
+      invoke<void>("vault_backup_reminder_snooze", {
+        localDate: localDateText(new Date()),
+      }),
     leftOutRecords: () => invoke<string[]>("vault_left_out_records"),
     prepareProfileExport: (request) =>
       invoke<ProfileExportPrepared>("vault_profile_export_prepare", {
@@ -1494,7 +1634,12 @@ export function createVaultBridge(): VaultBridge {
     restore: (pickId, credential, replace) =>
       invoke<boolean>("vault_restore", {
         locale: getLocale(),
-        request: { pickId, ...credential, replace },
+        request: {
+          pickId,
+          ...credential,
+          replace,
+          localDate: localDateText(new Date()),
+        },
       }),
     createProfile: (displayName, details = {}) =>
       invoke<string>("vault_create_profile", {
@@ -1803,13 +1948,25 @@ export function createVaultBridge(): VaultBridge {
       invoke<ArrivedWhileHidden[]>("vault_restore_profile", {
         request: { profileId },
       }),
+    hideFolder: (folderId) =>
+      invoke<void>("vault_hide_folder", { request: { folderId } }),
+    restoreFolder: (folderId) =>
+      invoke<void>("vault_restore_folder", { request: { folderId } }),
     hideRecord: (recordId) =>
       invoke<void>("vault_hide_record", { request: { recordId } }),
     unhideRecord: (recordId) =>
       invoke<void>("vault_unhide_record", { request: { recordId } }),
-    hideUnavailableRecords: (confirmed, hiddenPeopleDocuments = 0) =>
+    hideUnavailableRecords: (
+      confirmed,
+      hiddenPeopleDocuments = 0,
+      hiddenFolderDocuments = 0,
+    ) =>
       invoke<string[]>("vault_hide_unavailable_records", {
-        request: { confirmed, hiddenPeopleDocuments },
+        request: {
+          confirmed,
+          hiddenPeopleDocuments,
+          ...(hiddenFolderDocuments > 0 ? { hiddenFolderDocuments } : {}),
+        },
       }),
     reset: (confirmation) =>
       invoke<boolean>("vault_reset", {

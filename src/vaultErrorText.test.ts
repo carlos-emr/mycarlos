@@ -1,6 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UiError, deferredText, setLocaleOverride, t } from "./i18n";
-import { vaultErrorMessage, vaultErrorNote } from "./vault";
+import {
+  hasVaultErrorCode,
+  isCancelledError,
+  isLockedError,
+  isMissingVaultError,
+  isRecoveryKeyTypo,
+  isRecoveryModeError,
+  isRestoreUnfinished,
+  isWrongPdfPassword,
+  vaultErrorMessage,
+  vaultErrorNote,
+} from "./vault";
 
 // What a failed vault operation says, for the two shapes that were not yet exercised: an error the
 // screen made itself (plain or deferred text), and the note a refusal carries. FAKE values only.
@@ -50,5 +61,46 @@ describe("the note a failure carries", () => {
       "FAKE: kept",
     );
     expect(vaultErrorNote({ noteKey: "no.such.key" })).toBeNull();
+  });
+});
+
+describe("the refusal codes the screens act on", () => {
+  // Each check answers for its own native code only: a screen that took one refusal for another
+  // would, for example, offer "try the password again" for a damaged file.
+  const checks: [(error: unknown) => boolean, string][] = [
+    [isLockedError, "locked"],
+    [isRecoveryModeError, "recovery_mode"],
+    [isWrongPdfPassword, "pdf_wrong_password"],
+    [isCancelledError, "cancelled"],
+    [isRecoveryKeyTypo, "recovery_key_typo"],
+    [isRestoreUnfinished, "restore_unfinished"],
+    [isMissingVaultError, "missing"],
+  ];
+
+  it("is true for its own code and false for every other one", () => {
+    for (const [check, own] of checks) {
+      for (const [, code] of checks) {
+        expect(check({ code, message: "FAKE" }), `${own} vs ${code}`).toBe(
+          code === own,
+        );
+      }
+    }
+  });
+
+  it("is false for anything that is not an object carrying the code", () => {
+    for (const [check, own] of checks) {
+      for (const error of [null, undefined, own, 0, {}, { code: null }]) {
+        expect(check(error), `${own} vs ${String(error)}`).toBe(false);
+      }
+      // The code itself must match exactly: no case folding, no prefix.
+      expect(check({ code: own.toUpperCase() })).toBe(false);
+      expect(check({ code: `${own}_more` })).toBe(false);
+    }
+  });
+
+  it("answers for any code asked about, through hasVaultErrorCode", () => {
+    expect(hasVaultErrorCode({ code: "FAKE_code" }, "FAKE_code")).toBe(true);
+    expect(hasVaultErrorCode({ code: "FAKE_code" }, "FAKE_other")).toBe(false);
+    expect(hasVaultErrorCode(new Error("FAKE_code"), "FAKE_code")).toBe(false);
   });
 });

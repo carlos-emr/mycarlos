@@ -395,11 +395,11 @@ fn read_response(input: &mut io::PipeReader) -> Option<Result<Report, Refusal>> 
 #[serde(rename_all = "snake_case")]
 pub enum Failure {
     Refused(Refusal),
-    #[cfg_attr(desktop, allow(dead_code))]
+    /// Kept for the wire shape; no build returns it since phones verify in process (#654).
+    #[allow(dead_code)]
     Unavailable,
-    #[cfg_attr(mobile, allow(dead_code))] // Computers only: phones cannot start the helper.
+    /// The helper child failed (computers), or the in-process check on a phone ran out of time or panicked.
     HelperFailed,
-    #[cfg_attr(mobile, allow(dead_code))]
     Cancelled,
     TooLarge,
 }
@@ -532,14 +532,214 @@ pub(crate) fn verify(
     }
     #[cfg(not(desktop))]
     {
-        let _ = (pdf, password, links, cancelled);
-        Err(Failure::Unavailable)
+        verify_in_process(
+            pdf,
+            password,
+            links,
+            cancelled,
+            IN_PROCESS_TIME_LIMIT,
+            &IN_FLIGHT,
+            None,
+        )
+    }
+}
+
+/// `verify`, and `finished` once the check is really over: when it answered, was refused, cancelled or never
+/// started, but for a check that ran out of time only when its thread has ended (it may still be inside the PDF
+/// reader). A delivery's "check under way" marker is removed by it (#655).
+#[cfg(not(desktop))]
+pub(crate) fn verify_then(
+    pdf: &[u8],
+    password: &str,
+    links: &[PinnedLink],
+    cancelled: &dyn Fn() -> bool,
+    finished: impl FnOnce() + Send + 'static,
+) -> Result<Verdict, Failure> {
+    verify_in_process(
+        pdf,
+        password,
+        links,
+        cancelled,
+        IN_PROCESS_TIME_LIMIT,
+        &IN_FLIGHT,
+        Some(Box::new(finished)),
+    )
+}
+
+/// How long the in-process check may take on a phone before it is given up (the helper's own limit on a computer).
+#[cfg(not(desktop))]
+pub(crate) const IN_PROCESS_TIME_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// The largest document the in-process check reads: a delivery's sealed copy is at most this large, so a clinic's
+/// document is never refused for size here; anything larger is refused before a byte of it is parsed.
+#[cfg(any(not(desktop), test))]
+pub(crate) const IN_PROCESS_MAX_PDF_BYTES: usize = crate::portal_delivery::MAX_SEALED;
+
+/// Phones cannot start the confined helper child (no second process of the app), so the same two stages run in
+/// this process (#654): `preflight` (a conservative byte scan; no PDF object is parsed), then the CMS signature and the
+/// pinned clinic key (`authenticate`), and only for a file that already carries a valid signature by a pinned
+/// clinic key the `lopdf` reading of its manifest attachment (`extract`). The verdicts and refusal reasons are
+/// those of the helper, because the same `verify_with` gate decides them. What is lost against the child process is
+/// confinement, so the check is bounded instead: a size cap, a time limit on its own thread (a result that comes
+/// after the limit is dropped and the stage stops at its next boundary), no password (an encrypted PDF is refused
+/// as on a computer without one), and a panic is a failed check, not a verdict. In a release build `panic = "abort"`
+/// ends the app on a panic inside the PDF reader instead: the vault stays locked and nothing is lost, and the caller
+/// (`check_and_file_delivery`) leaves a marker for the delivery whose check was under way, so the next pickup refuses
+/// that delivery for good instead of crashing the app again (#655). The in-flight flag is a parameter so the tests,
+/// which run in parallel, do not share the production one.
+#[cfg(any(not(desktop), test))]
+pub(crate) fn verify_in_process(
+    pdf: &[u8],
+    password: &str,
+    links: &[PinnedLink],
+    cancelled: &dyn Fn() -> bool,
+    limit: std::time::Duration,
+    in_flight: &'static std::sync::atomic::AtomicBool,
+    finished: Option<Finished>,
+) -> Result<Verdict, Failure> {
+    run_bounded(
+        pdf,
+        password,
+        links,
+        cancelled,
+        limit,
+        in_flight,
+        finished,
+        |pdf, stage, password| match stage {
+            0 => preflight(pdf)
+                .map(|layout| Report {
+                    layout,
+                    manifest: None,
+                })
+                .map_err(Failure::Refused),
+            1 => extract(pdf, password).map_err(Failure::Refused),
+            _ => Err(Failure::HelperFailed),
+        },
+    )
+}
+
+/// Whether a check's thread is still running. A check that ran out of time cannot be stopped inside the PDF reader
+/// (only at a stage boundary), and running out of time decides nothing, so the next pickup would start another
+/// thread on top of it: at most one runs, and a call that finds it busy decides nothing too (#655).
+#[cfg(not(desktop))]
+static IN_FLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// What the caller wants done once the check is over: for a delivery, removing its "a check is under way" marker.
+#[cfg(any(not(desktop), test))]
+type Finished = Box<dyn FnOnce() + Send + 'static>;
+
+/// What a check holds while it runs. It is dropped when the check's thread ends, however it ends, and also when the
+/// call never gets as far as a thread (too large, cancelled, busy, or the thread could not be started: the closure
+/// holding this is then dropped unrun). It runs the caller's `finished` first and then frees the in-flight slot, so a
+/// marker is never left behind by a check that is over, and one is left by a check that is still inside the reader
+/// after the caller gave up waiting (the process may yet abort there).
+#[cfg(any(not(desktop), test))]
+struct CheckRelease {
+    slot: Option<&'static std::sync::atomic::AtomicBool>,
+    finished: Option<Finished>,
+}
+
+#[cfg(any(not(desktop), test))]
+impl Drop for CheckRelease {
+    fn drop(&mut self) {
+        if let Some(finished) = self.finished.take() {
+            finished();
+        }
+        if let Some(slot) = self.slot {
+            slot.store(false, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+}
+
+/// The bounded runner behind `verify_in_process`, with the two stages as a parameter so the tests can make them slow
+/// or panic, and the in-flight flag as one so parallel tests do not share it.
+// Each argument is a different thing a test must be able to choose (input, pins, cancel, limit, slot, finish step, stages).
+#[allow(clippy::too_many_arguments)]
+#[cfg(any(not(desktop), test))]
+fn run_bounded<F>(
+    pdf: &[u8],
+    password: &str,
+    links: &[PinnedLink],
+    cancelled: &dyn Fn() -> bool,
+    limit: std::time::Duration,
+    in_flight: &'static std::sync::atomic::AtomicBool,
+    finished: Option<Finished>,
+    work: F,
+) -> Result<Verdict, Failure>
+where
+    F: Fn(&[u8], u8, &str) -> Result<Report, Failure> + Send + 'static,
+{
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{mpsc, Arc};
+    use std::time::Instant;
+    use zeroize::Zeroizing;
+
+    // From here on, however this call ends, `finished` runs once the check is over (see `CheckRelease`).
+    let mut release = CheckRelease {
+        slot: None,
+        finished,
+    };
+    if pdf.len() > IN_PROCESS_MAX_PDF_BYTES
+        || password.len() > crate::pdf_unlock::MAX_PASSWORD_BYTES
+    {
+        return Err(Failure::TooLarge);
+    }
+    if cancelled() {
+        return Err(Failure::Cancelled);
+    }
+    // A thread of an earlier check that ran out of time may still be inside the reader: wait for it, decide nothing.
+    if in_flight.swap(true, Ordering::SeqCst) {
+        return Err(Failure::HelperFailed);
+    }
+    release.slot = Some(in_flight);
+    let bytes = Zeroizing::new(pdf.to_vec());
+    let secret = Zeroizing::new(password.to_owned());
+    let pins = links.to_vec();
+    let stop = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&stop);
+    let (send, receive) = mpsc::channel();
+    let spawned = std::thread::Builder::new()
+        .name("signed-pdf-check".to_owned())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                verify_with(
+                    &bytes,
+                    &secret,
+                    &pins,
+                    &|| seen.load(Ordering::SeqCst),
+                    |stage, password| work(&bytes, stage, password),
+                )
+            }))
+            .unwrap_or(Err(Failure::HelperFailed));
+            // Clear the marker and free the slot before the answer is sent, so a caller that gets it can start the next check.
+            drop(release);
+            let _ = send.send(outcome);
+        });
+    if spawned.is_err() {
+        return Err(Failure::HelperFailed);
+    }
+    let deadline = Instant::now() + limit;
+    loop {
+        match receive.recv_timeout(std::time::Duration::from_millis(25)) {
+            Ok(outcome) => return outcome,
+            Err(mpsc::RecvTimeoutError::Disconnected) => return Err(Failure::HelperFailed),
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                if cancelled() {
+                    stop.store(true, Ordering::SeqCst);
+                    return Err(Failure::Cancelled);
+                }
+                if Instant::now() >= deadline {
+                    stop.store(true, Ordering::SeqCst);
+                    return Err(Failure::HelperFailed);
+                }
+            }
+        }
     }
 }
 
 /// The production parent gate, shared with tests that count actual stage and
 /// password dispatch. A helper transport cannot bypass these checks.
-#[cfg(any(desktop, test))]
 fn verify_with(
     pdf: &[u8],
     password: &str,
@@ -576,6 +776,9 @@ fn verify_with(
 
 #[cfg(test)]
 mod refusal_tests;
+
+#[cfg(test)]
+mod in_process_tests;
 
 #[cfg(test)]
 mod tests {

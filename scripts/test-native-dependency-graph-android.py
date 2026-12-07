@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The dependency graph check accepts the reviewed first-party Android plugin and nothing else."""
+"""The dependency graph check accepts the reviewed first-party Android and iPhone plugins and nothing else."""
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 import unittest
@@ -37,6 +37,17 @@ def metadata(**changes):
         "tauri-plugin-android-trust": package(
             "tauri-plugin-android-trust", ROOT / "src-tauri/android-trust/Cargo.toml", None
         ),
+        "tauri-plugin-android-scanner": package(
+            "tauri-plugin-android-scanner", ROOT / "src-tauri/android-scanner/Cargo.toml", None
+        ),
+        "tauri-plugin-ios-push": package(
+            "tauri-plugin-ios-push", ROOT / "src-tauri/ios-push/Cargo.toml", None
+        ),
+        "tauri-plugin-ios-audio-route": package(
+            "tauri-plugin-ios-audio-route",
+            ROOT / "src-tauri/ios-audio-route/Cargo.toml",
+            None,
+        ),
     }
     packages.update(changes)
     return {
@@ -60,6 +71,13 @@ class DependencyGraph(unittest.TestCase):
             check.validate_metadata(metadata(**{"tauri-plugin-android-trust": wrong}))
         with self.assertRaises(ValueError):
             check.validate_metadata(metadata(**{"tauri-plugin-android-trust": None}))
+
+    def test_the_scanner_plugin_from_anywhere_else_or_missing_is_refused(self):
+        wrong = package("tauri-plugin-android-scanner", "/elsewhere/Cargo.toml", None)
+        with self.assertRaises(ValueError):
+            check.validate_metadata(metadata(**{"tauri-plugin-android-scanner": wrong}))
+        with self.assertRaises(ValueError):
+            check.validate_metadata(metadata(**{"tauri-plugin-android-scanner": None}))
 
     def test_a_missing_plugin_or_another_path_package_is_refused(self):
         with self.assertRaises(ValueError):

@@ -3,12 +3,14 @@ import {
   CHECK_DELAYS_MS,
   DEFAULT_WAIT_MS,
   PortalWaits,
+  isAwaitingApproval,
   isRateLimited,
   nextCheckDelay,
   timeLeft,
   waitingNow,
   type LiveApproval,
 } from "./useApprovalPolling";
+import type { PortalLinkSummary } from "../vault";
 
 // The pure parts of the approval checks: the waits a portal asked for, the backoff and the time a
 // request has left. The polling hook itself is exercised through the clinic view's tests.
@@ -138,5 +140,53 @@ describe("the check schedule", () => {
     expect(isRateLimited(new Error("portal_rate_limited"))).toBe(false);
     expect(isRateLimited(null)).toBe(false);
     expect(isRateLimited("portal_rate_limited")).toBe(false);
+  });
+});
+
+describe("isAwaitingApproval", () => {
+  // Which links the automatic checks watch: a finished link that asked the clinic, was not yet
+  // approved, and whose request is still open. Any other link is not polled.
+  const link = (extra: Partial<PortalLinkSummary> = {}): PortalLinkSummary => ({
+    id: "link-1",
+    portalBase: "https://portal.fake.example",
+    deviceName: "FAKE Kitchen laptop",
+    profileId: "p1",
+    clinicName: "FAKE Example Clinic",
+    fingerprints: [],
+    incomplete: false,
+    deviceKeyId: "k1",
+    deviceFingerprint: "f1",
+    approvalRequested: true,
+    clinicApproved: false,
+    ...extra,
+  });
+
+  it("watches a request that is pending or has a challenge ready, and one with no status yet", () => {
+    expect(isAwaitingApproval(link({ approvalStatus: "pending" }))).toBe(true);
+    expect(
+      isAwaitingApproval(link({ approvalStatus: "challenge_ready" })),
+    ).toBe(true);
+    // An older link with no status counts as pending.
+    expect(isAwaitingApproval(link())).toBe(true);
+    expect(isAwaitingApproval(link({ approvalStatus: null }))).toBe(true);
+  });
+
+  it("stops watching a request the clinic has answered or that has ended", () => {
+    for (const approvalStatus of [
+      "accepted",
+      "refused",
+      "expired",
+      "cancelled",
+    ] as const) {
+      expect(isAwaitingApproval(link({ approvalStatus })), approvalStatus).toBe(
+        false,
+      );
+    }
+  });
+
+  it("does not watch an unfinished link, one that never asked, or one already approved", () => {
+    expect(isAwaitingApproval(link({ incomplete: true }))).toBe(false);
+    expect(isAwaitingApproval(link({ approvalRequested: false }))).toBe(false);
+    expect(isAwaitingApproval(link({ clinicApproved: true }))).toBe(false);
   });
 });
