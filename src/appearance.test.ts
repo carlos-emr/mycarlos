@@ -1,5 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { APPEARANCE_STORAGE_KEY, startAppearance } from "./appearance";
+import {
+  APPEARANCE_STORAGE_KEY,
+  appearanceMode,
+  startAppearance,
+} from "./appearance";
+
+describe("appearanceMode", () => {
+  it("keeps the three chosen appearances and reads anything else as following the device", () => {
+    expect(appearanceMode("light")).toBe("light");
+    expect(appearanceMode("dark")).toBe("dark");
+    expect(appearanceMode("high-contrast")).toBe("high-contrast");
+    for (const value of [
+      "system",
+      null,
+      undefined,
+      "",
+      "Dark",
+      " dark",
+      "high contrast",
+      1,
+      {},
+    ]) {
+      expect(appearanceMode(value), String(value)).toBe("system");
+    }
+  });
+});
 
 describe("device appearance", () => {
   let dark: boolean;

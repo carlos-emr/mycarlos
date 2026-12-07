@@ -320,6 +320,9 @@ for (const [fit, locale] of [
           "native-reader-zoom",
         );
         for (const group of at.groups) {
+          // Issue #48: on a touch screen (these narrow contexts have touch) the size buttons are
+          // out of the way, 1px, until one has the focus; tests/reader-pinch.spec.ts covers that.
+          if (fit.width < 600 && group.name === "native-reader-zoom") continue;
           expect(
             Math.abs((group.left + group.right) / 2 - centre),
             `${group.name} centred`,

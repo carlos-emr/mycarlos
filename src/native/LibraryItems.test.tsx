@@ -321,6 +321,18 @@ describe.each(["list", "grid"] as const)(
       expect(dragged.className).not.toContain("native-dragging");
     });
 
+    // Carried over from #554, which tested a document only as what it stands for: a
+    // document is dragged, but is never a place to drop (here a folder is dragged onto it).
+    it("a document is dragged as what it stands for and is not a place to drop", () => {
+      const onMove = vi.fn();
+      render(<Items view={view} onMove={onMove} />);
+      const document = documentArticle("FAKE Blood test.pdf");
+      expect(document).toHaveAttribute("draggable", "true");
+      drag(folderArticle("FAKE Letters"), document);
+      expect(onMove).not.toHaveBeenCalled();
+      expect(document.className).not.toContain("native-drop-target");
+    });
+
     it("cannot be dragged, or dropped on, while the library is busy or read-only", () => {
       const onMove = vi.fn();
       render(<Items view={view} disabled onMove={onMove} />);

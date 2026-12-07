@@ -14,6 +14,7 @@ import {
 import type {
   ArrivedWhileHidden,
   BackupSize,
+  HiddenFolder,
   PatientProfile,
   PendingRecording,
   PersonDetails,
@@ -63,10 +64,11 @@ import {
 import { ProfileExportDialog, ProfileImportDialog } from "./ProfileHandover";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { PreferencesSettings } from "./PreferencesSettings";
+import { OpenSourceNotices } from "./OpenSourceNotices";
 import { AiSettings } from "./AiSettings";
 import { PortalDocuments } from "./PortalDocuments";
 import type { PollApproval, PortalWaits } from "./useApprovalPolling";
-import { SecuritySettings } from "./SecuritySettings";
+import { SecuritySettings, speedTestShownByBuild } from "./SecuritySettings";
 import { ArrivedWhileHiddenDialog } from "./HiddenPeople";
 import { FileUnderDialog, fileUnderPlan } from "./FileUnder";
 import { RecordDetails } from "./RecordDetails";
@@ -86,9 +88,12 @@ import { VideoHelp } from "./VideoHelp";
 import { RecordingRecovery } from "./RecordingRecovery";
 import { isNoSpace, videoRecordingAvailable } from "./video";
 import { namedAsPdf, photoName } from "./photo";
+import { BackupReminderNote, type BackupDevice } from "./BackupReminderNote";
+import { dueBackupReminder, SNOOZE_DAYS } from "./backupReminder";
 import { LibraryItems } from "./LibraryItems";
 import {
   NAME_INPUT_MAX_LENGTH,
+  clinicsOf,
   nameTooLong,
   searchKey,
 } from "./recordPresentation";
@@ -113,6 +118,7 @@ type NativeSection =
   | "history"
   | "security"
   | "preferences"
+  | "notices"
   | "ai";
 /** The phone's tabs. Records holds the people and Shared with me, as the
  * sidebar's top-level folders do on a computer (Ben, 21 Oct). */
@@ -260,6 +266,27 @@ export function VaultLibrary({
     () => peopleOf(snapshot)[0]?.id ?? "",
   );
   const [section, setSection] = useState<NativeSection>("records");
+  // Whether the app's build has the passphrase speed test (#579): its answer when it can be asked
+  // (the Security row stays hidden until it says yes, and for a release build always), the build
+  // flags of a browser run when there is no app to ask.
+  const [speedTestInBuild, setSpeedTestInBuild] = useState<boolean>(() =>
+    bridge.speedTestInBuild ? false : speedTestShownByBuild(),
+  );
+  useEffect(() => {
+    if (!bridge.speedTestInBuild) return;
+    let live = true;
+    bridge
+      .speedTestInBuild()
+      .then((answer) => {
+        if (live) setSpeedTestInBuild(answer ?? speedTestShownByBuild());
+      })
+      .catch(() => {
+        // Not told: the row stays hidden.
+      });
+    return () => {
+      live = false;
+    };
+  }, [bridge]);
   useEffect(() => {
     if (section === "security") void onSecurityEntry?.();
   }, [section, onSecurityEntry]);
@@ -286,6 +313,7 @@ export function VaultLibrary({
     };
   }, []);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
+  const [folderToHide, setFolderToHide] = useState<VaultFolder | null>(null);
   const [query, setQuery] = useState("");
   // Only a change made in the search box requests an announcement. Folder
   // and person changes also clear the query, but must not announce that reset.
@@ -297,6 +325,8 @@ export function VaultLibrary({
   const announcedSearchRef = useRef(searchRequest);
   const [view, setView] = useState<NativeView>("list");
   const [sort, setSort] = useState<NativeSort>("newest");
+  // The clinic filter (#88): the id of one clinic ("" for all) and the place it was chosen in.
+  const [clinicFilter, setClinicFilter] = useState({ place: "", id: "" });
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [moveFolderId, setMoveFolderId] = useState("");
   // Where the selected documents in Shared with me go: "<person>|<folder>".
@@ -560,6 +590,12 @@ export function VaultLibrary({
   }, [section]);
   // People whose reminder was put off until the vault next opens.
   const [detailsNotNow, setDetailsNotNow] = useState<string[]>([]);
+  // "Make an encrypted backup" on the backup reminder opens Security with the Save backup
+  // button focused, once; leaving Security forgets the request.
+  const [focusBackup, setFocusBackup] = useState(false);
+  useEffect(() => {
+    if (section !== "security") setFocusBackup(false);
+  }, [section]);
   const sharedProfileId = snapshot.sharedProfileId;
   // Everything the people hold, for the sidebar's tree: not Shared with me's.
   const peopleFolders = useMemo(
@@ -642,6 +678,21 @@ export function VaultLibrary({
       ),
     [snapshot.records, hiddenLocationProfileId],
   );
+  // The folders hidden in the same place the Hidden screen is about (#574): listed with the hidden
+  // documents, each with where it was.
+  const hiddenFoldersHere = useMemo(
+    () =>
+      (snapshot.hiddenFolders ?? []).filter(
+        (folder) => folder.profileId === hiddenLocationProfileId,
+      ),
+    [snapshot.hiddenFolders, hiddenLocationProfileId],
+  );
+  const hiddenFolderLocation = (folder: HiddenFolder) =>
+    folderPath(
+      new Map(snapshot.folders.map((visible) => [visible.id, visible])),
+      folder.parentId,
+      hiddenScopeName,
+    );
   // Where a document can go: each person's records and folders.
   const moveTargets = useMemo(
     () =>
@@ -665,19 +716,38 @@ export function VaultLibrary({
     [folders],
   );
   const normalizedQuery = searchKey(query.trim());
-  // A search covers the open folder and every folder beneath it; from the top
-  // level (null), the whole profile. Without one, only what is directly in
+  // The clinics the documents in view came from, one entry per clinic id (#88). Two clinics with
+  // the same name are told apart by a number, in id order.
+  const clinicChoices = useMemo(() => clinicsOf(records), [records]);
+  // The chosen clinic counts only where it was chosen (this person or Shared with me), and only
+  // while it still has a document there: otherwise the list is shown whole, and coming back to
+  // the place does not bring the choice back by itself.
+  const clinicPlace = `${inShared ? "shared" : "person"}:${locationProfileId ?? ""}`;
+  const activeClinicId =
+    clinicFilter.place === clinicPlace &&
+    clinicChoices.some((choice) => choice.id === clinicFilter.id)
+      ? clinicFilter.id
+      : "";
+  useEffect(() => {
+    setClinicFilter((current) =>
+      current.place === clinicPlace ? current : { place: clinicPlace, id: "" },
+    );
+  }, [clinicPlace]);
+  // A search, or a clinic chosen in the filter, covers the open folder and every folder beneath
+  // it; from the top level (null), the whole profile. Without either, only what is directly in
   // the open folder is shown.
   const searchScope = useMemo(
     () =>
-      !inShared && normalizedQuery && currentFolderId
+      !inShared && (normalizedQuery || activeClinicId) && currentFolderId
         ? folderSubtree(folders, currentFolderId)
         : null,
-    [currentFolderId, folders, inShared, normalizedQuery],
+    [activeClinicId, currentFolderId, folders, inShared, normalizedQuery],
   );
   const visibleFolders = useMemo(
     () =>
-      (inShared ? [] : folders)
+      // No folder rows while a clinic is chosen without a search: the list is that clinic's
+      // documents wherever they are filed.
+      (inShared || (activeClinicId && !normalizedQuery) ? [] : folders)
         .filter((folder) =>
           normalizedQuery
             ? folder.id !== currentFolderId &&
@@ -693,6 +763,7 @@ export function VaultLibrary({
             ),
         ),
     [
+      activeClinicId,
       currentFolderId,
       folderById,
       folders,
@@ -704,12 +775,19 @@ export function VaultLibrary({
   // One entry per document, however many folders it is filed in.
   const visibleRecords = useMemo(() => {
     const matching = records.filter((record) => {
+      if (activeClinicId && record.clinicId !== activeClinicId) return false;
+      const inScope =
+        !searchScope || record.folderIds.some((id) => searchScope.has(id));
       if (normalizedQuery)
         return (
-          (!searchScope ||
-            record.folderIds.some((id) => searchScope.has(id))) &&
-          searchKey(record.displayName).includes(normalizedQuery)
+          inScope &&
+          (searchKey(record.displayName).includes(normalizedQuery) ||
+            (record.clinicName !== undefined &&
+              searchKey(record.clinicName).includes(normalizedQuery)))
         );
+      // A clinic chosen without a search shows all of that clinic's documents in this place,
+      // whichever folder holds them.
+      if (activeClinicId) return inScope;
       return currentFolderId
         ? record.folderIds.includes(currentFolderId)
         : record.folderIds.length === 0;
@@ -719,7 +797,14 @@ export function VaultLibrary({
         ? left.displayName.localeCompare(right.displayName)
         : right.importedAtMs - left.importedAtMs,
     );
-  }, [currentFolderId, normalizedQuery, records, searchScope, sort]);
+  }, [
+    activeClinicId,
+    currentFolderId,
+    normalizedQuery,
+    records,
+    searchScope,
+    sort,
+  ]);
   const selectedRecords = records.filter((record) =>
     selectedIds.includes(record.id),
   );
@@ -749,6 +834,21 @@ export function VaultLibrary({
           (person) =>
             missingDetails(person) && !detailsNotNow.includes(person.id),
         ));
+  // What the backup reminder remembers comes with the snapshot, from the native side (days only),
+  // so another vault or slot, a restore or a backup made anywhere changes it at once.
+  const backupReminder = readOnly
+    ? null
+    : dueBackupReminder(
+        snapshot.records.map((record) => record.importedAtMs),
+        snapshot.backupReminder ?? {},
+        Date.now(),
+      );
+  const backupDevice: BackupDevice =
+    cameraPlatform === "ios"
+      ? "ios"
+      : cameraPlatform === "android"
+        ? "android"
+        : "computer";
   const sharedRecords = useMemo(
     () =>
       snapshot.records.filter(
@@ -776,6 +876,7 @@ export function VaultLibrary({
       renameTarget ||
       cameraOpen ||
       videoUiOpen ||
+      folderToHide ||
       confirmHideDamaged ||
       hidePersonAsk ||
       recoverySetup ||
@@ -1044,6 +1145,7 @@ export function VaultLibrary({
   // Rename keeps the whole page behind it from a screen reader: the parts
   // inert for every dialog, and the banner as well (#121).
   const renaming = Boolean(renameTarget);
+  const clinicLabelId = useId();
   const libraryRef = useRef<HTMLDivElement | null>(null);
   // Library actions put focus back only after keyboard use. The recovery key
   // setup asks for it however it was closed, as its opener may be gone.
@@ -1060,6 +1162,7 @@ export function VaultLibrary({
         cameraOpen ||
         videoUiOpen ||
         confirmation ||
+        folderToHide ||
         confirmHideDamaged ||
         hidePersonAsk ||
         recoverySetup ||
@@ -1098,6 +1201,7 @@ export function VaultLibrary({
       videoUiOpen ||
       shownPhoto ||
       confirmation ||
+      folderToHide ||
       confirmHideDamaged ||
       hidePersonAsk ||
       recoverySetup ||
@@ -1130,6 +1234,7 @@ export function VaultLibrary({
     activeRecordId,
     busy,
     confirmation,
+    folderToHide,
     confirmHideDamaged,
     hidePersonAsk,
     notice,
@@ -1673,6 +1778,9 @@ export function VaultLibrary({
           setOldBackupsGuide({ step: "save" });
         throw namedDamage(error, snapshot);
       }
+      // The backup reminder is kept natively and comes with the snapshot: read it again, so the
+      // note goes (or says what is left out) now. The backup itself is saved either way.
+      await refresh().catch(() => undefined);
       // After a key replacement, the file written last is the one to keep,
       // named, or when the platform gives no name, by when it was saved.
       // Its size tells it from an empty or partial file.
@@ -1718,15 +1826,16 @@ export function VaultLibrary({
     });
   };
 
-  // Every damaged document in the vault, not only those in view: removal
-  // takes them all, so the confirmation names them all.
+  // The confirmation names damaged documents the patient can see. The native
+  // snapshot supplies separate counts for hidden people and hidden folders.
   const damaged = snapshot.records.filter(
     (record) => !record.available && record.hidden?.reason !== "damaged",
   );
   const damagedIds = damaged.map((record) => record.id);
-  // Damaged documents of hidden people are in no list: counted, never named (#360).
   const hiddenPeopleDamaged = snapshot.hiddenPeopleDamaged ?? 0;
-  const damagedCount = damagedIds.length + hiddenPeopleDamaged;
+  const hiddenFoldersDamaged = snapshot.hiddenFoldersDamaged ?? 0;
+  const damagedCount =
+    damagedIds.length + hiddenPeopleDamaged + hiddenFoldersDamaged;
   const profileName = (id: string) =>
     id === sharedProfileId
       ? translateNow("interface.LibrarySidebar.sharedWithMe")
@@ -1741,6 +1850,7 @@ export function VaultLibrary({
         removed = await bridge.hideUnavailableRecords(
           damagedIds,
           hiddenPeopleDamaged,
+          hiddenFoldersDamaged,
         );
       } catch (error) {
         // A refusal can change what the vault reports (more documents
@@ -1831,6 +1941,34 @@ export function VaultLibrary({
           translateNow("interface.notice.restored", {
             name: record.displayName,
           }),
+        ),
+      );
+    });
+  };
+
+  const hideFolder = (folder: VaultFolder) => {
+    setFolderToHide(null);
+    void run(async () => {
+      await bridge.hideFolder!(folder.id);
+      setActiveRecordId(null);
+      await refresh();
+      // The folder's row is gone, and so is the button that opened the question: the focus goes
+      // to the heading of the place the folder was in.
+      requestAnimationFrame(() => pageHeadingRef.current?.focus());
+      setSharedAnnouncement(
+        deferredText(() =>
+          translateNow("interface.history.event.folderHidden"),
+        ),
+      );
+    });
+  };
+  const restoreFolder = (folderId: string) => {
+    void run(async () => {
+      await bridge.restoreFolder!(folderId);
+      await refresh();
+      setNotice(
+        deferredText(() =>
+          translateNow("interface.history.event.folderRestored"),
         ),
       );
     });
@@ -2316,6 +2454,20 @@ export function VaultLibrary({
         }),
         documents: documentCount,
       });
+  // The page behind a dialog (the title bar, the section tabs and the body) is inert while any of
+  // these is open: one list for the three, so that a new dialog is added once.
+  const behindDialog = Boolean(
+    activeRecord ||
+      renameTarget ||
+      cameraOpen ||
+      videoUiOpen ||
+      profileDialogOpen ||
+      clinicDialogOpen ||
+      folderToHide ||
+      confirmHideDamaged ||
+      hidePersonAsk ||
+      recoverySetup,
+  );
   const searchLabel = inShared
     ? translateNow("interface.VaultLibrary.searchSharedWithMe")
     : currentFolder
@@ -2357,17 +2509,7 @@ export function VaultLibrary({
           <header
             className="titlebar"
             aria-hidden={renaming || undefined}
-            inert={Boolean(
-              activeRecord ||
-                renameTarget ||
-                cameraOpen ||
-                videoUiOpen ||
-                profileDialogOpen ||
-                clinicDialogOpen ||
-                confirmHideDamaged ||
-                hidePersonAsk ||
-                recoverySetup,
-            )}
+            inert={behindDialog}
           >
             <span className="window-title">
               {/* The logo is decoration: the name beside it says what it is. */}
@@ -2406,17 +2548,7 @@ export function VaultLibrary({
             className="mobile-section-picker native-section-tabs"
             aria-label={translateNow("interface.VaultLibrary.section")}
             aria-hidden={renaming || undefined}
-            inert={Boolean(
-              activeRecord ||
-                renameTarget ||
-                cameraOpen ||
-                videoUiOpen ||
-                profileDialogOpen ||
-                clinicDialogOpen ||
-                confirmHideDamaged ||
-                hidePersonAsk ||
-                recoverySetup,
-            )}
+            inert={behindDialog}
           >
             {(computer ? [...PHONE_TABS, AI_TAB] : PHONE_TABS).map(
               ([value, label]) => (
@@ -2427,7 +2559,8 @@ export function VaultLibrary({
                     section === value ||
                     (value === "records" && inShared) ||
                     (value === "security" &&
-                      (section === "hidden" || section === "history"))
+                      (section === "hidden" || section === "history")) ||
+                    (value === "preferences" && section === "notices")
                       ? "page"
                       : undefined
                   }
@@ -2457,17 +2590,7 @@ export function VaultLibrary({
           <div
             className="app-body"
             aria-hidden={renaming || undefined}
-            inert={Boolean(
-              activeRecord ||
-                renameTarget ||
-                cameraOpen ||
-                videoUiOpen ||
-                profileDialogOpen ||
-                clinicDialogOpen ||
-                confirmHideDamaged ||
-                hidePersonAsk ||
-                recoverySetup,
-            )}
+            inert={behindDialog}
           >
             <LibrarySidebar
               people={people}
@@ -2559,6 +2682,32 @@ export function VaultLibrary({
                       {translateNow("personDetails.notNow")}
                     </button>
                   </div>
+                )}
+                {backupReminder && (
+                  <BackupReminderNote
+                    reminder={backupReminder}
+                    device={backupDevice}
+                    busy={busy}
+                    onMake={() => {
+                      setFocusBackup(true);
+                      openSecurity();
+                    }}
+                    onNotNow={() =>
+                      void run(async () => {
+                        await bridge.snoozeBackupReminder?.();
+                        await refresh();
+                        // The note is gone: say so, and keep the place.
+                        setNotice(
+                          deferredText(() =>
+                            translateNow("backupReminder.postponed", {
+                              days: SNOOZE_DAYS,
+                            }),
+                          ),
+                        );
+                        pageHeadingRef.current?.focus();
+                      })
+                    }
+                  />
                 )}
                 <div className="native-profile-row">
                   {/* Shared with me is no one's: no person's path above it. */}
@@ -2927,6 +3076,32 @@ export function VaultLibrary({
                     </span>
                     <span aria-hidden="true">▾</span>
                   </MenuButton>
+                  {clinicChoices.length > 0 && (
+                    <div className="native-clinic-filter">
+                      <span className="native-sort-label" id={clinicLabelId}>
+                        {translateNow("library.filter.clinicLabel")}
+                      </span>
+                      <select
+                        aria-labelledby={clinicLabelId}
+                        value={activeClinicId}
+                        onChange={(event) =>
+                          setClinicFilter({
+                            place: clinicPlace,
+                            id: event.target.value,
+                          })
+                        }
+                      >
+                        <option value="">
+                          {translateNow("library.filter.allClinics")}
+                        </option>
+                        {clinicChoices.map((choice) => (
+                          <option value={choice.id} key={choice.id}>
+                            {choice.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                   <button
                     className="button help-button"
                     type="button"
@@ -3064,6 +3239,7 @@ export function VaultLibrary({
                     setActiveRecordId(recordId);
                   }}
                   onRenameFolder={renameFolder}
+                  onHideFolder={bridge.hideFolder ? setFolderToHide : undefined}
                   onToggleSelected={toggleSelected}
                 />
               </main>
@@ -3081,6 +3257,11 @@ export function VaultLibrary({
                 readOnly={readOnly}
                 notice={notice}
                 onRestore={unhideRecord}
+                hiddenFolders={hiddenFoldersHere}
+                folderLocation={hiddenFolderLocation}
+                onRestoreFolder={
+                  bridge.restoreFolder ? restoreFolder : undefined
+                }
               />
             )}
 
@@ -3092,7 +3273,15 @@ export function VaultLibrary({
               />
             )}
 
-            {section === "preferences" && <PreferencesSettings />}
+            {section === "preferences" && (
+              <PreferencesSettings
+                onOpenNotices={() => setSection("notices")}
+              />
+            )}
+
+            {section === "notices" && (
+              <OpenSourceNotices onBack={() => setSection("preferences")} />
+            )}
 
             {section === "ai" && computer && (
               <AiSettings
@@ -3131,7 +3320,7 @@ export function VaultLibrary({
                 onCreateProfile={createProfile}
                 dialogHost={profileDialogHost}
                 onDialogChange={setProfileDialogOpen}
-                hiddenCount={hiddenRecords.length}
+                hiddenCount={hiddenRecords.length + hiddenFoldersHere.length}
                 focusHiddenEntry={returnFocusToHidden}
                 focusAuditEntry={returnFocusToHistory}
                 hiddenScopeName={hiddenScopeName}
@@ -3145,6 +3334,7 @@ export function VaultLibrary({
                   bridge.updateProfileDetails ? updateProfileDetails : undefined
                 }
                 detailsFor={detailsFor}
+                focusBackup={focusBackup}
                 recoveryKeySetAtMs={snapshot.recoveryKeySetAtMs ?? null}
                 recoveryKeyLabel={snapshot.recoveryKeyLabel ?? null}
                 oldBackupsGuide={oldBackupsGuide}
@@ -3169,6 +3359,7 @@ export function VaultLibrary({
                 }}
                 onBackupSize={backupSize}
                 onSpeedTest={() => bridge.benchmarkKdf()}
+                showSpeedTest={speedTestInBuild}
                 onSetUpRecoveryKey={() => setRecoverySetup({ required: false })}
               />
             )}
@@ -3393,6 +3584,7 @@ export function VaultLibrary({
                 platform={cameraPlatform}
                 bridge={bridge}
                 profileId={profileId}
+                profileName={profile?.displayName}
                 folderIds={currentFolderId ? [currentFolderId] : []}
                 whileAsking={cameraAsking}
                 holdLock={holdMedia}
@@ -3727,6 +3919,16 @@ export function VaultLibrary({
               })}
             </ConfirmDialog>
           )}
+          {folderToHide && (
+            <ConfirmDialog
+              title={t("hiddenFolders.confirm", { name: folderToHide.name })}
+              confirmLabel={t("hiddenFolders.hide")}
+              onConfirm={() => hideFolder(folderToHide)}
+              onCancel={() => setFolderToHide(null)}
+            >
+              <p>{t("hiddenFolders.confirmBody")}</p>
+            </ConfirmDialog>
+          )}
           {confirmHideDamaged && (
             <ConfirmDialog
               title={translateNow("interface.hideDamaged.title", {
@@ -3736,30 +3938,39 @@ export function VaultLibrary({
               onConfirm={hideDamaged}
               onCancel={() => setConfirmHideDamaged(false)}
               details={
-                // It scrolls when it is long, so it takes focus, to be
-                // scrolled with the keyboard. It is not read out with the
-                // dialog: the title counts the documents.
-                <ul
-                  className="native-confirm-list"
-                  aria-label={translateNow(
-                    "interface.VaultLibrary.documentsToHide",
-                  )}
-                  tabIndex={0}
-                >
-                  {damaged.map((record) => (
-                    <li key={record.id}>
-                      {record.displayName}
-                      {snapshot.profiles.length > 1 &&
-                        ` (${profileName(record.profileId)})`}
-                    </li>
-                  ))}
-                </ul>
+                damaged.length > 0 && (
+                  // It scrolls when it is long, so it takes focus, to be
+                  // scrolled with the keyboard. It is not read out with the
+                  // dialog: the title counts the documents.
+                  <ul
+                    className="native-confirm-list"
+                    aria-label={translateNow(
+                      "interface.VaultLibrary.documentsToHide",
+                    )}
+                    tabIndex={0}
+                  >
+                    {damaged.map((record) => (
+                      <li key={record.id}>
+                        {record.displayName}
+                        {snapshot.profiles.length > 1 &&
+                          ` (${profileName(record.profileId)})`}
+                      </li>
+                    ))}
+                  </ul>
+                )
               }
             >
               {hiddenPeopleDamaged > 0 && (
                 <p>
                   {translateNow("hiddenPeople.damagedToo", {
                     count: hiddenPeopleDamaged,
+                  })}
+                </p>
+              )}
+              {hiddenFoldersDamaged > 0 && (
+                <p>
+                  {t("hiddenFolders.damagedToo", {
+                    count: hiddenFoldersDamaged,
                   })}
                 </p>
               )}

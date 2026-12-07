@@ -18,6 +18,7 @@ import {
 import type { ComponentProps } from "react";
 import { ANNOUNCE_DELAY_MS } from "./announce";
 import type { AddVideoApi } from "./AddVideo";
+import { dayOf } from "./backupReminder";
 import userEvent from "@testing-library/user-event";
 import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -418,6 +419,237 @@ const openFolder = (name: RegExp) =>
       screen.getByRole("navigation", { name: humanText("Record library") }),
     ).getByRole("button", { name: humanText(name) }),
   );
+
+describe("search and filter by the clinic a document came from (#88)", () => {
+  const withClinic = (
+    id: string,
+    name: string,
+    clinicId: string | undefined,
+    clinicName: string | undefined,
+  ) => ({
+    ...record(id, name, []),
+    ...(clinicId ? { clinicId, clinicName } : {}),
+  });
+  const clinics: VaultSnapshot = {
+    ...snapshot,
+    folders: [],
+    records: [
+      withClinic(
+        "a1",
+        "FAKE Blood test.pdf",
+        "clinic-a",
+        "FAKE Riverside Clinic",
+      ),
+      withClinic("b1", "FAKE Referral.pdf", "clinic-b", "FAKE Lakeside Clinic"),
+      withClinic("n1", "FAKE Scan.pdf", undefined, undefined),
+      withClinic("a2", "FAKE Letter.pdf", "clinic-a", "FAKE Riverside Clinic"),
+    ],
+  };
+  const names = () => humanValue(shownDocuments()).map(([name]) => name);
+  const clinicSelect = () =>
+    screen.getByRole("combobox", { name: humanText("Clinic") });
+
+  it("finds a document by its clinic's name as well as its own name", () => {
+    renderLibrary(clinics);
+    search("Search everything in My records", "riverside");
+    expect(names().sort()).toEqual(["FAKE Blood test.pdf", "FAKE Letter.pdf"]);
+    // The document's own name still matches, and a clinic name matches in any case.
+    search("Search everything in My records", "SCAN");
+    expect(names()).toEqual(["FAKE Scan.pdf"]);
+    search("Search everything in My records", "lakeside");
+    expect(names()).toEqual(["FAKE Referral.pdf"]);
+    search("Search everything in My records", "no such clinic");
+    expect(names()).toEqual([]);
+  });
+
+  it("narrows the list to one clinic and goes back to all", () => {
+    renderLibrary(clinics);
+    const select = clinicSelect();
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["All clinics", "FAKE Lakeside Clinic", "FAKE Riverside Clinic"]);
+    expect(names()).toHaveLength(4);
+    fireEvent.change(select, { target: { value: "clinic-a" } });
+    expect(names().sort()).toEqual(["FAKE Blood test.pdf", "FAKE Letter.pdf"]);
+    // The filter and the search both apply.
+    search("Search everything in My records", "blood");
+    expect(names()).toEqual(["FAKE Blood test.pdf"]);
+    search("Search everything in My records", "");
+    fireEvent.change(clinicSelect(), { target: { value: "" } });
+    expect(names()).toHaveLength(4);
+  });
+
+  it("shows every document of the chosen clinic, filed in a folder or not, and no folder rows", () => {
+    renderLibrary({
+      ...clinics,
+      folders: [folder("letters", "FAKE Letters", null)],
+      records: [
+        ...clinics.records,
+        {
+          ...withClinic(
+            "a3",
+            "FAKE Filed letter.pdf",
+            "clinic-a",
+            "FAKE Riverside Clinic",
+          ),
+          folderIds: ["letters"],
+        },
+        {
+          ...withClinic(
+            "b3",
+            "FAKE Other filed letter.pdf",
+            "clinic-b",
+            "FAKE Lakeside Clinic",
+          ),
+          folderIds: ["letters"],
+        },
+      ],
+    });
+    // Before the choice, the top level shows the unfiled documents and the folder.
+    expect(names()).not.toContain("FAKE Filed letter.pdf");
+    expect(
+      screen.queryAllByRole("article", { name: humanText(/ folder$/) }),
+    ).toHaveLength(1);
+    fireEvent.change(clinicSelect(), { target: { value: "clinic-a" } });
+    expect(names().sort()).toEqual([
+      "FAKE Blood test.pdf",
+      "FAKE Filed letter.pdf",
+      "FAKE Letter.pdf",
+    ]);
+    expect(
+      screen.queryAllByRole("article", { name: humanText(/ folder$/) }),
+    ).toHaveLength(0);
+    fireEvent.change(clinicSelect(), { target: { value: "" } });
+    expect(
+      screen.queryAllByRole("article", { name: humanText(/ folder$/) }),
+    ).toHaveLength(1);
+  });
+
+  it("inside a folder, a chosen clinic shows only that clinic's documents in the folder's subtree", () => {
+    renderLibrary({
+      ...clinics,
+      folders: [
+        folder("letters", "FAKE Letters", null),
+        folder("letters-2025", "FAKE 2025 Letters", "letters"),
+      ],
+      records: [
+        ...clinics.records,
+        {
+          ...withClinic(
+            "a3",
+            "FAKE Filed letter.pdf",
+            "clinic-a",
+            "FAKE Riverside Clinic",
+          ),
+          folderIds: ["letters"],
+        },
+        {
+          ...withClinic(
+            "a4",
+            "FAKE Deep letter.pdf",
+            "clinic-a",
+            "FAKE Riverside Clinic",
+          ),
+          folderIds: ["letters-2025"],
+        },
+        {
+          ...withClinic(
+            "b3",
+            "FAKE Other clinic letter.pdf",
+            "clinic-b",
+            "FAKE Lakeside Clinic",
+          ),
+          folderIds: ["letters"],
+        },
+      ],
+    });
+    openFolder(/^FAKE Letters/);
+    fireEvent.change(clinicSelect(), { target: { value: "clinic-a" } });
+    // This clinic's documents in the folder and below it; not the ones at the top level, not
+    // another clinic's.
+    expect(names().sort()).toEqual([
+      "FAKE Deep letter.pdf",
+      "FAKE Filed letter.pdf",
+    ]);
+  });
+
+  it("forgets the chosen clinic when the person changes, and does not bring it back", () => {
+    renderLibrary({
+      ...clinics,
+      profiles: [
+        ...clinics.profiles,
+        { id: "profile-2", displayName: "FAKE Blake", createdAtMs: 2 },
+      ],
+      records: [
+        ...clinics.records,
+        {
+          ...withClinic(
+            "k1",
+            "FAKE Blake letter.pdf",
+            "clinic-a",
+            "FAKE Riverside Clinic",
+          ),
+          profileId: "profile-2",
+        },
+        {
+          ...withClinic(
+            "k2",
+            "FAKE Blake note.pdf",
+            "clinic-b",
+            "FAKE Lakeside Clinic",
+          ),
+          profileId: "profile-2",
+        },
+      ],
+    });
+    fireEvent.change(clinicSelect(), { target: { value: "clinic-a" } });
+    expect(names().sort()).toEqual(["FAKE Blood test.pdf", "FAKE Letter.pdf"]);
+    const sidebar = screen.getByRole("navigation", {
+      name: humanText("Record library"),
+    });
+    fireEvent.click(
+      within(sidebar).getByRole("button", { name: humanText(/^FAKE Blake/) }),
+    );
+    // The other person, both clinics have a document there: the choice did not follow.
+    expect(clinicSelect()).toHaveValue("");
+    expect(names().sort()).toEqual([
+      "FAKE Blake letter.pdf",
+      "FAKE Blake note.pdf",
+    ]);
+    fireEvent.click(
+      within(sidebar).getByRole("button", { name: humanText(/^FAKE Avery/) }),
+    );
+    expect(clinicSelect()).toHaveValue("");
+    expect(names()).toHaveLength(4);
+  });
+
+  it("offers no clinic filter when no document has a clinic", () => {
+    renderLibrary({ ...clinics, records: [clinics.records[2]] });
+    expect(
+      screen.queryByRole("combobox", { name: humanText("Clinic") }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("tells two clinics with the same name apart, keyed on the id", () => {
+    renderLibrary({
+      ...clinics,
+      records: [
+        withClinic("x1", "FAKE One.pdf", "clinic-1", "FAKE Same Name"),
+        withClinic("x2", "FAKE Two.pdf", "clinic-2", "FAKE Same Name"),
+      ],
+    });
+    const options = within(clinicSelect()).getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual([
+      "All clinics",
+      "FAKE Same Name (1)",
+      "FAKE Same Name (2)",
+    ]);
+    fireEvent.change(clinicSelect(), { target: { value: "clinic-2" } });
+    expect(names()).toEqual(["FAKE Two.pdf"]);
+  });
+});
 
 describe("VaultLibrary search", () => {
   const separateScopes: VaultSnapshot = {
@@ -2497,6 +2729,119 @@ describe("the AI helper's notice before the reader's first Summary", () => {
   });
 });
 
+describe("backup reminder", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const withDocuments = (
+    count = 1,
+    backupReminder?: VaultSnapshot["backupReminder"],
+    importedAtMs = 1,
+  ): VaultSnapshot => ({
+    ...snapshot,
+    sharedProfileId: "FAKE-shared-for-backup-reminder",
+    ...(backupReminder ? { backupReminder } : {}),
+    records: Array.from({ length: count }, (_, index) => ({
+      ...record(`FAKE-doc-${index}`, `FAKE Letter ${index}`, []),
+      importedAtMs,
+    })),
+  });
+  const note = () =>
+    screen.queryByRole("note", { name: humanText("Backup reminder") });
+  // The patient's own calendar day, as the native side keeps the backup and snooze days.
+  const today = dayOf(Date.now());
+  // Noon of a local day, in the device's own zone.
+  const noonOf = (day: number) =>
+    day * DAY + new Date(day * DAY).getTimezoneOffset() * 60_000 + DAY / 2;
+
+  it("does not greet the first import with the warning: one new document shows nothing, a week later or three documents show it", () => {
+    renderLibrary(withDocuments(1, undefined, Date.now()));
+    expect(note()).toBeNull();
+    cleanup();
+    renderLibrary(withDocuments(3, undefined, Date.now()));
+    expect(note()).not.toBeNull();
+    cleanup();
+    renderLibrary(withDocuments(1, undefined, noonOf(today - 8)));
+    expect(note()).not.toBeNull();
+  });
+
+  it("shows for a vault with documents and no backup, says plainly what a lost computer means, and offers the backup", () => {
+    renderLibrary(withDocuments());
+    expect(note()).toHaveHumanTextContent(
+      "You have not made a myCarlos backup of this vault yet.",
+    );
+    expect(note()).toHaveHumanTextContent("you lose your vault");
+    expect(
+      within(note()!).getByRole("button", {
+        name: humanText("Make an encrypted backup"),
+      }),
+    ).toBeVisible();
+  });
+
+  it("is not shown for an empty vault, or a recent whole backup", () => {
+    renderLibrary(snapshot);
+    expect(note()).toBeNull();
+    cleanup();
+    renderLibrary(withDocuments(1, { savedDay: today - 1 }));
+    expect(note()).toBeNull();
+  });
+
+  it("Not now asks the native side to snooze it, refreshes, and keeps focus on the page heading", async () => {
+    const snooze = vi.fn().mockResolvedValue(undefined);
+    const { setNotice } = renderLibrary(withDocuments(), 0, {
+      snoozeBackupReminder: snooze,
+    });
+    fireEvent.click(
+      within(note()!).getByRole("button", { name: humanText("Not now") }),
+    );
+    await waitFor(() => expect(snooze).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(setNotice).toHaveBeenCalled());
+    expect(document.activeElement?.tagName).toBe("H1");
+  });
+
+  it("follows what the snapshot says: a snooze, an old backup, another vault or slot", () => {
+    const view = renderLibrary(
+      withDocuments(1, { snoozedUntilDay: today + 5 }),
+    );
+    expect(note()).toBeNull();
+    // Another vault (or slot) has no backup: the note is back with no page reload.
+    view.rerenderSnapshot(withDocuments(1, { savedDay: today - 40 }));
+    expect(note()).toHaveHumanTextContent("Your last myCarlos backup was on");
+    view.rerenderSnapshot(withDocuments(1, { savedDay: today - 1 }));
+    expect(note()).toBeNull();
+  });
+
+  it("counts documents added after the backup's day, from their own dates", () => {
+    renderLibrary(
+      withDocuments(20, { savedDay: today - 2 }, noonOf(today - 1)),
+    );
+    expect(note()).toHaveHumanTextContent("20 documents have been added");
+  });
+
+  it("a backup that left the videos out does not satisfy it", () => {
+    renderLibrary(withDocuments(1, { partialDay: today }));
+    expect(note()).toHaveHumanTextContent("left your videos out");
+  });
+
+  it("Make an encrypted backup opens Security with the Save backup button focused", async () => {
+    renderLibrary(withDocuments(), 0, {
+      backupSize: vi.fn().mockResolvedValue({
+        totalBytes: 10,
+        withoutVideosBytes: 10,
+        videoBytes: 0,
+        videoCount: 0,
+      }),
+    });
+    fireEvent.click(
+      within(note()!).getByRole("button", {
+        name: humanText("Make an encrypted backup"),
+      }),
+    );
+    const save = await screen.findByRole("button", {
+      name: humanText("Save encrypted backup…"),
+    });
+    await waitFor(() => expect(save).toHaveFocus());
+  });
+});
+
 describe("VaultLibrary folder tools that are not a drag", () => {
   const keyboardMove = () => {
     // In the overhaul the keyboard move sits in the panel the "?" button opens under the search
@@ -2705,5 +3050,69 @@ describe("VaultLibrary Add a video, an item of the Add document menu (#490)", ()
     extra.addVideo = addApi({ working: false });
     rerenderSnapshot(snapshot);
     expect(search).toHaveFocus();
+  });
+});
+
+// #579: the passphrase speed test is in development and evaluation builds only; the app says whether
+// its build has it (runtime_info.speedTest), and Security shows the row only when it does. A browser
+// run (no app to ask) goes by the build flags: DEV is on in these tests.
+describe("VaultLibrary passphrase speed test row", () => {
+  const speedButton = () =>
+    screen.queryByRole("button", { name: humanText("Run speed test") });
+  const openSecurity = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Security" }));
+
+  it("hides the row in a release build, which says it has no speed test, even where the build flags would show it", async () => {
+    const { bridge } = renderLibrary(snapshot, 0, {
+      speedTestInBuild: vi.fn().mockResolvedValue(false),
+    });
+    openSecurity();
+    await vi.waitFor(() => expect(bridge.speedTestInBuild).toHaveBeenCalled());
+    expect(speedButton()).toBeNull();
+  });
+
+  it("shows the row once a development or evaluation build says it has the speed test", async () => {
+    renderLibrary(snapshot, 0, {
+      speedTestInBuild: vi.fn().mockResolvedValue(true),
+    });
+    openSecurity();
+    await vi.waitFor(() => expect(speedButton()).not.toBeNull());
+  });
+
+  it("keeps the row hidden until the app has answered, and when it cannot be asked", async () => {
+    let answer!: (value: boolean) => void;
+    renderLibrary(snapshot, 0, {
+      speedTestInBuild: vi.fn(
+        () => new Promise<boolean>((resolve) => (answer = resolve)),
+      ),
+    });
+    openSecurity();
+    expect(speedButton()).toBeNull();
+    answer(true);
+    await vi.waitFor(() => expect(speedButton()).not.toBeNull());
+    cleanup();
+    let refuse!: (error: Error) => void;
+    const speedTestInBuild = vi.fn(
+      () => new Promise<boolean>((_, reject) => (refuse = reject)),
+    );
+    renderLibrary(snapshot, 0, { speedTestInBuild });
+    openSecurity();
+    expect(speedTestInBuild).toHaveBeenCalled();
+    await act(async () => refuse(new Error("no app")));
+    expect(speedButton()).toBeNull();
+  });
+
+  it("goes by the build flags when there is no app to ask (a browser run)", () => {
+    renderLibrary();
+    openSecurity();
+    expect(speedButton()).not.toBeNull();
+  });
+
+  it("treats an app that does not say as the build flags do", async () => {
+    renderLibrary(snapshot, 0, {
+      speedTestInBuild: vi.fn().mockResolvedValue(null),
+    });
+    openSecurity();
+    await vi.waitFor(() => expect(speedButton()).not.toBeNull());
   });
 });
