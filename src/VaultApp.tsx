@@ -49,6 +49,7 @@ import { VaultLibrary } from "./native/VaultLibrary";
 import type { OpeningRecoverySetup } from "./native/RecoveryKeySetup";
 import { recordRecoveryOffer, recoveryOfferDue } from "./native/recoveryOffer";
 import { TransferHold } from "./native/transferHold";
+import { SystemWindowHoldContext } from "./native/systemWindowHold";
 import {
   isAwaitingApproval,
   PortalWaits,
@@ -920,6 +921,13 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
       pickProfileImportSource: () => track(bridge.pickProfileImportSource()),
       importProfile: (request) => transfer(() => bridge.importProfile(request)),
       pickRestoreSource: () => track(bridge.pickRestoreSource()),
+      // The link QR's camera (#639) is held as a picker is. On a fresh install Android asks for the
+      // camera first, in a window of its own that hides the page: left bare, the first scan locked
+      // the vault under that question and the scanned code was lost with the Connect form. If the
+      // app really goes to the background the scanner closes as cancelled, and the page, still
+      // hidden, is locked as soon as the scan ends.
+      scanLinkQr:
+        bridge.scanLinkQr && ((labels) => track(bridge.scanLinkQr!(labels))),
       restore: async (pickId, credential, replace) => {
         try {
           return await bridge.restore(pickId, credential, replace);
@@ -2131,7 +2139,9 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
   }
 
   return (
-    <>
+    // A native call that is not on the bridge but opens a system question (the notices switch:
+    // Android 13+ asks for notification permission) holds the lock through the same `track`.
+    <SystemWindowHoldContext.Provider value={track}>
       {confirmReceived && status === "unlocked" && (
         <ConfirmDialog
           title={
@@ -2271,6 +2281,6 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
           onKeepOpen={() => keepOpenRef.current()}
         />
       )}
-    </>
+    </SystemWindowHoldContext.Provider>
   );
 }

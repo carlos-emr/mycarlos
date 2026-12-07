@@ -135,22 +135,25 @@ pub(crate) struct InboxPublic {
     bytes: [u8; 32],
 }
 
-/// The operating system's random numbers, for HPKE's random-number traits (its `rand_core` is not
-/// the one `rand` uses).
+/// The operating system's random numbers, for HPKE's random-number traits. hpke 0.14 takes a
+/// `rand_core` 0.10 generator; the app's own `rand` is still 0.8, so this hands HPKE the system
+/// generator through the 0.8 trait (the same shim `portal_delivery`'s tests use).
 struct OsRng;
 
-impl hpke::rand_core::RngCore for OsRng {
-    fn next_u32(&mut self) -> u32 {
-        rand::RngCore::next_u32(&mut rand::rngs::OsRng)
+impl hpke::rand_core::TryRng for OsRng {
+    type Error = hpke::rand_core::Infallible;
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+        Ok(rand::RngCore::next_u32(&mut rand::rngs::OsRng))
     }
-    fn next_u64(&mut self) -> u64 {
-        rand::RngCore::next_u64(&mut rand::rngs::OsRng)
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+        Ok(rand::RngCore::next_u64(&mut rand::rngs::OsRng))
     }
-    fn fill_bytes(&mut self, bytes: &mut [u8]) {
+    fn try_fill_bytes(&mut self, bytes: &mut [u8]) -> Result<(), Self::Error> {
         rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, bytes);
+        Ok(())
     }
 }
-impl hpke::rand_core::CryptoRng for OsRng {}
+impl hpke::rand_core::TryCryptoRng for OsRng {}
 
 impl InboxPublic {
     /// The key as read from `inbox.pub` or derived: exactly 32 bytes, not all zero, and not a
@@ -162,7 +165,7 @@ impl InboxPublic {
         }
         let key = Self { bytes };
         // Sealing to it must work: that is what a low-order point cannot do.
-        hpke::setup_sender::<ChaCha20Poly1305, HkdfSha256, K, _>(
+        hpke::setup_sender_with_rng::<ChaCha20Poly1305, HkdfSha256, K>(
             &OpModeS::Base,
             &key.hpke_key()?,
             HPKE_INFO,
@@ -476,7 +479,7 @@ fn seal_with_trailer<R: Read, W: Write>(
     make_trailer: &mut dyn FnMut(u64) -> Zeroizing<Vec<u8>>,
 ) -> Result<(), InboxError> {
     let max_bytes = max_bytes.min(MAX_FILE_BYTES);
-    let (enc, context) = hpke::setup_sender::<ChaCha20Poly1305, HkdfSha256, K, _>(
+    let (enc, context) = hpke::setup_sender_with_rng::<ChaCha20Poly1305, HkdfSha256, K>(
         &OpModeS::Base,
         &public.hpke_key()?,
         HPKE_INFO,
@@ -1452,18 +1455,20 @@ mod tests {
     #[test]
     fn the_hpke_suite_matches_the_rfc_9180_appendix_a_2_vector() {
         struct Fixed(Vec<u8>);
-        impl hpke::rand_core::RngCore for Fixed {
-            fn next_u32(&mut self) -> u32 {
+        impl hpke::rand_core::TryRng for Fixed {
+            type Error = hpke::rand_core::Infallible;
+            fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
                 unreachable!("the ephemeral key needs bytes only")
             }
-            fn next_u64(&mut self) -> u64 {
+            fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
                 unreachable!("the ephemeral key needs bytes only")
             }
-            fn fill_bytes(&mut self, bytes: &mut [u8]) {
+            fn try_fill_bytes(&mut self, bytes: &mut [u8]) -> Result<(), Self::Error> {
                 bytes.copy_from_slice(&self.0[..bytes.len()]);
+                Ok(())
             }
         }
-        impl hpke::rand_core::CryptoRng for Fixed {}
+        impl hpke::rand_core::TryCryptoRng for Fixed {}
         let unhex = |text: &str| -> Vec<u8> {
             (0..text.len() / 2)
                 .map(|at| u8::from_str_radix(&text[at * 2..at * 2 + 2], 16).unwrap())
@@ -1496,7 +1501,7 @@ mod tests {
         assert_eq!(public.to_bytes().as_slice(), pk_r.as_slice());
 
         // The sender with the vector's ephemeral key material.
-        let (sent, sender) = hpke::setup_sender::<ChaCha20Poly1305, HkdfSha256, K, _>(
+        let (sent, sender) = hpke::setup_sender_with_rng::<ChaCha20Poly1305, HkdfSha256, K>(
             &OpModeS::Base,
             &public,
             &info,
