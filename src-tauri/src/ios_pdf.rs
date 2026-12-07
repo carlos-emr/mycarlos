@@ -185,6 +185,111 @@ mod tests {
         assert_eq!(&shown[..], &bytes[..]);
     }
 
+    /// A vault of two FAKE people; the first holds one FAKE PDF filed in `folders` (named, created
+    /// under that person, the second one inside the first). Returns the people, the folders and
+    /// the document, so a test can hide whichever it needs.
+    struct Reach {
+        _temp: tempfile::TempDir,
+        store: VaultStore,
+        first: uuid::Uuid,
+        folders: Vec<uuid::Uuid>,
+        document: uuid::Uuid,
+    }
+
+    fn reach(folder_count: usize, filed_in: &[usize]) -> Reach {
+        let temp = tempfile::tempdir().unwrap();
+        let store = VaultStore::new(temp.path().join("vault"));
+        store
+            .create("river-azimuth-cobalt-sparrow-934", "FAKE Patient", 1)
+            .unwrap();
+        let first = store.snapshot().unwrap().profiles[0].id;
+        // A second visible person, so that hiding the first is allowed.
+        store.create_profile("FAKE Other", 2).unwrap();
+        let mut folders = Vec::new();
+        for index in 0..folder_count {
+            let parent = folders.last().copied();
+            folders.push(
+                store
+                    .create_folder(
+                        first,
+                        parent,
+                        &format!("FAKE Folder {index}"),
+                        3 + index as u64,
+                    )
+                    .unwrap(),
+            );
+        }
+        let bytes = include_bytes!("../../dev-data/FAKE_Avery_Patient_Bloodwork.pdf");
+        let imported = store
+            .import(
+                first,
+                filed_in.iter().map(|index| folders[*index]).collect(),
+                vec![ImportSource {
+                    display_name: "FAKE Letter.pdf".to_owned(),
+                    reader: Box::new(Cursor::new(bytes.to_vec())),
+                }],
+                20,
+            )
+            .unwrap();
+        Reach {
+            _temp: temp,
+            store,
+            first,
+            folders,
+            document: imported.imported[0],
+        }
+    }
+
+    #[test]
+    fn refuses_the_pdf_of_a_hidden_person_and_shows_it_again_once_restored() {
+        let vault = reach(0, &[]);
+        assert!(prepare(&vault.store, vault.document).is_ok());
+        vault.store.hide_profile(vault.first, 30).unwrap();
+        assert!(matches!(
+            prepare(&vault.store, vault.document),
+            Err(VaultError::NotFound)
+        ));
+        vault.store.restore_profile(vault.first).unwrap();
+        assert!(prepare(&vault.store, vault.document).is_ok());
+    }
+
+    #[test]
+    fn refuses_the_pdf_filed_only_in_a_hidden_folder_and_shows_it_again_once_restored() {
+        let vault = reach(1, &[0]);
+        assert!(prepare(&vault.store, vault.document).is_ok());
+        vault.store.hide_folder(vault.folders[0], 30).unwrap();
+        assert!(matches!(
+            prepare(&vault.store, vault.document),
+            Err(VaultError::NotFound)
+        ));
+        vault.store.restore_folder(vault.folders[0]).unwrap();
+        assert!(prepare(&vault.store, vault.document).is_ok());
+    }
+
+    #[test]
+    fn refuses_the_pdf_in_a_folder_below_a_hidden_folder() {
+        // Folder 1 is inside folder 0; hiding the parent hides every folder below it.
+        let vault = reach(2, &[1]);
+        vault.store.hide_folder(vault.folders[0], 30).unwrap();
+        assert!(matches!(
+            prepare(&vault.store, vault.document),
+            Err(VaultError::NotFound)
+        ));
+    }
+
+    #[test]
+    fn a_pdf_filed_in_two_folders_stays_readable_while_one_of_them_is_visible() {
+        // Ben's #574 rule: out of reach only when ALL its folders are hidden.
+        let vault = reach(2, &[0, 1]);
+        vault.store.hide_folder(vault.folders[1], 30).unwrap();
+        assert!(prepare(&vault.store, vault.document).is_ok());
+        vault.store.hide_folder(vault.folders[0], 31).unwrap();
+        assert!(matches!(
+            prepare(&vault.store, vault.document),
+            Err(VaultError::NotFound)
+        ));
+    }
+
     #[test]
     fn the_prepared_buffer_is_one_allocation_of_the_documents_exact_size() {
         // Read the function's own source, as the vault's source-scan tests do: a buffer that grows
