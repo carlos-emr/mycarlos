@@ -156,10 +156,34 @@ try {
         original,
         "Home must return to the existing app activity and task",
       );
+      // The app locks on hiding only when the page is still hidden once the picker has closed
+      // (UI-03). Returning through the launcher makes Android finish the picker, so it closes
+      // after the page is visible again: from the page that is a Back press, and an ordinary pick
+      // goes through the same hidden-then-visible steps, so the app cannot lock on it. Either
+      // outcome is therefore recorded; what must never happen is a record appearing, or a state
+      // that is neither locked nor the cancelled picker with the page visible.
+      const locked = await lockHeading
+        .waitFor({ state: "visible", timeout: 30_000 })
+        .then(
+          () => true,
+          () => false,
+        );
       try {
-        await expect(lockHeading).toBeVisible({ timeout: 30_000 });
-        assert.equal(await vaultStatus(), "locked");
         await expect(row).toHaveCount(0);
+        if (locked) {
+          assert.equal(await vaultStatus(), "locked");
+        } else {
+          assert.equal(await vaultStatus(), "unlocked");
+          assert.equal(
+            await page.evaluate(() => document.visibilityState),
+            "visible",
+          );
+          await expect(
+            page.getByText("No files selected. Nothing changed.", {
+              exact: true,
+            }),
+          ).toBeVisible();
+        }
       } finally {
         // This vault and the record are synthetic. Record states, not file names.
         const observe = (result) => result.catch(() => "unavailable");
@@ -188,7 +212,11 @@ try {
           }),
         );
       }
-      console.log("PASS Home with the picker open returned to a locked vault");
+      console.log(
+        locked
+          ? "PASS Home with the picker open returned to a locked vault"
+          : "PASS Home with the picker open returned with the picker cancelled and the page visible; the vault stays unlocked by design, no record was added",
+      );
     }
   } finally {
     await device.shell(`rm -f ${directory}/${source} ${directory}/${copy}`);

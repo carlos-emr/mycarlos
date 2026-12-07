@@ -984,8 +984,12 @@ What it checks:
 - The picker journey requires a fresh emulator and the installed debug APK. It creates a
   synthetic vault with a one-minute lock, waits 65 seconds in the Android picker, imports a
   FAKE PDF from Downloads, and compares the saved copy's SHA-256 with the fixture. It then
-  presses Home with the picker open. A return to myCarlos must show a locked vault. If the
+  presses Home with the picker open and returns through the launcher. If that leaves the page
+  hidden when the picker closes, the vault must be locked. If the launcher finishes the picker with
+  the page already visible, the vault stays unlocked by design (the app cannot tell that from
+  Back), and the run then checks that the picker was cancelled and nothing was added. If the
   launcher restores DocumentsUI, the artifact records the outstanding Home check as pending.
+  Whether a phone should lock on that return is a product decision, not a result of this run.
 - A screenshot of the first screen, the log and the check output are kept as the
   `myCarlos-Android-Emulator-Smoke` artifact for 14 days.
 
