@@ -253,7 +253,7 @@ test("chooses the camera for a photo, remembers it, and takes the photo with it"
   await page.addInitScript(TWO_CAMERAS);
   await fakeVaultWith(page, { start: "unlocked" });
   await page.goto("/");
-  await page.getByRole("button", { name: "Take a photo" }).click();
+  await chooseAdd(page, "Take a photo");
   const camera = page.getByRole("dialog", { name: "Take a photo" });
   await camera.getByRole("button", { name: "Use the camera" }).click();
   const shutter = camera.getByRole("button", { name: "Take photo" });
@@ -307,7 +307,7 @@ test("chooses the camera for a photo, remembers it, and takes the photo with it"
   await expect(details).toBeHidden();
 
   // The choice is remembered: the next photo opens the second camera at once.
-  await page.getByRole("button", { name: "Take a photo" }).click();
+  await chooseAdd(page, "Take a photo");
   const again = page.getByRole("dialog", { name: "Take a photo" });
   await expect(again.getByRole("button", { name: "Take photo" })).toBeEnabled();
   await expect(again.getByRole("combobox", { name: "Camera" })).toHaveValue(
@@ -333,7 +333,7 @@ test("a remembered camera that is gone is replaced by the system's default, and 
   });
   await fakeVaultWith(page, { start: "unlocked" });
   await page.goto("/");
-  await page.getByRole("button", { name: "Take a photo" }).click();
+  await chooseAdd(page, "Take a photo");
   const camera = page.getByRole("dialog", { name: "Take a photo" });
   await expect(
     camera.getByRole("button", { name: "Take photo" }),
