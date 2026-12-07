@@ -14,7 +14,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-OUT = sys.argv[1] if len(sys.argv) > 1 else "manifest.json"
+# The draft name prepare-images.py reads (it writes the final manifest.json itself, after downloading and checking each image).
+OUT = sys.argv[1] if len(sys.argv) > 1 else "manifest-draft.json"
 UA = "image-harness-research/1.0 (local evaluation; agent 1)"
 SEED = 611
 rng = random.Random(SEED)
@@ -48,7 +49,10 @@ def isic_candidates(fitz_types, diagnosis, limit=120):
         query = f'{LICENCE} AND image_type:"clinical: close-up" AND fitzpatrick_skin_type:"{fitz}" AND diagnosis_1:"{diagnosis}"'
         url = "https://api.isic-archive.com/api/v2/images/search/?" + urllib.parse.urlencode({"query": query, "limit": limit})
         pool.extend(get(url)["results"])
-    # One image per patient where the archive says which patient it is.
+    # One image per patient where the archive says which patient it is, within this pool (one diagnosis, one skin-type group).
+    # Known limit, kept on purpose: the same patient can still appear once in the malignant pool and once in the benign pool.
+    # Sharing `seen` across pools would change which images the seeded draw (SEED) picks, so the committed manifest.json
+    # could no longer be rebuilt from this script.
     seen, unique = set(), []
     for item in pool:
         patient = (item["metadata"]["clinical"].get("patient_id")) or item["isic_id"]

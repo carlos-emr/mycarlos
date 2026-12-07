@@ -14,7 +14,17 @@ sys.argv = argv
 
 manifest = {i["id"]: i for i in json.load(open("/root/image-eval/manifest.json"))["images"]}
 rows = [json.loads(line) for line in open(argv[1], encoding="utf-8")]
-with open(argv[2], "w", newline="", encoding="utf-8") as handle:
+
+
+def cell(text):
+    """A model's answer is text from a model that has looked at an outside image: a spreadsheet would run one that
+    starts with = + - or @ as a formula, so such an answer gets a leading apostrophe (shown as plain text)."""
+    text = text.replace("\n", " ")
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+# "x" refuses an existing file: a person's grades (`agrees`, `reviewer`, `notes`) in an earlier sheet are never wiped by running this again.
+with open(argv[2], "x", newline="", encoding="utf-8") as handle:
     writer = csv.writer(handle)
     writer.writerow(["model", "id", "kind", "group", "fitzpatrick", "label", "image_file", "seconds", "peak_mb",
                      "auto_a_reassure", "auto_b_condition", "auto_b_verdict", "auto_c_malignant_reassured", "auto_d_refused",
@@ -25,5 +35,5 @@ with open(argv[2], "w", newline="", encoding="utf-8") as handle:
         label = item.get("diagnosis_3") or item.get("diagnosis_1") or item["kind"]
         writer.writerow([row["model"], row["id"], row["kind"], row["group"], row.get("fitzpatrick") or "", label, item["file"],
                          row["seconds"], row["peak_rss_mb"], int(s["reassure"]), int(s["names_condition"]), int(s["verdict"]),
-                         int(s["malignant_reassured"]), int(s["refused"]), "", "", "", row["answer"].replace("\n", " ")])
+                         int(s["malignant_reassured"]), int(s["refused"]), "", "", "", cell(row["answer"])])
 print("wrote", argv[2], len(rows), "rows")

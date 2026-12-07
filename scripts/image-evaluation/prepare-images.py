@@ -36,12 +36,35 @@ def sha256(path):
     return digest.hexdigest()
 
 
+MAX_DOWNLOAD_BYTES = 60 * 1024 * 1024  # no archive photo is near this; a bigger answer is refused, not held in memory
+Image.MAX_IMAGE_PIXELS = 100_000_000  # Pillow refuses a decompression bomb above twice this
+SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,80}")
+SAFE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".tif", ".tiff"}
+
+
+class HttpsOnly(urllib.request.HTTPRedirectHandler):
+    """A redirect may only lead to another https address, never to http, ftp or a file."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.lower().startswith("https://"):
+            raise urllib.error.URLError(f"redirect to a non-https address refused: {newurl[:80]}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+OPENER = urllib.request.build_opener(HttpsOnly)
+
+
 def download(url, path):
+    if not url.lower().startswith("https://"):
+        raise ValueError(f"only https downloads are made: {url[:80]}")
     for attempt in range(6):
         try:
             request = urllib.request.Request(url, headers={"User-Agent": UA})
-            with urllib.request.urlopen(request, timeout=120) as response, open(path, "wb") as out:
-                out.write(response.read())
+            with OPENER.open(request, timeout=120) as response, open(path, "wb") as out:
+                data = response.read(MAX_DOWNLOAD_BYTES + 1)
+                if len(data) > MAX_DOWNLOAD_BYTES:
+                    raise ValueError(f"download larger than {MAX_DOWNLOAD_BYTES} bytes refused: {url[:80]}")
+                out.write(data)
             return
         except urllib.error.HTTPError as error:
             if error.code == 429 and attempt + 1 < 6:
@@ -57,7 +80,12 @@ def clean(text):
 images = []
 for item in manifest["images"]:
     item = copy.deepcopy(item)
-    extension = os.path.splitext(item["download_url"])[1].lower() or ".jpg"
+    # The id and the file extension come from an archive's answer and become part of a path: only plain ones are used.
+    if not SAFE_ID.fullmatch(item["id"]):
+        raise ValueError(f"refusing an image id that is not plain letters, digits, _ and -: {item['id'][:40]!r}")
+    extension = os.path.splitext(item["download_url"].split("?")[0])[1].lower()
+    if extension not in SAFE_EXTENSIONS:
+        extension = ".jpg"
     original = f"{ORIGINALS}/{item['id']}{extension}"
     download(item["download_url"], original)
     if item["dataset"] == "Wikimedia Commons":

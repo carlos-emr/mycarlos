@@ -7,6 +7,7 @@ and the PEAK resident memory of that one process come from wait4's rusage. Nothi
 import argparse
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -36,7 +37,22 @@ if args.limit:
     images = images[: args.limit]
 done = set()
 if os.path.exists(args.out):
-    done = {json.loads(line)["id"] for line in open(args.out)}
+    # Resume: only a finished, successful row of THIS model counts as done. A failed or timed-out row is dropped and its image
+    # is run again; a torn last line (a write cut short) is dropped too; rows of another model make this the wrong file.
+    kept = []
+    for line in open(args.out, encoding="utf-8"):
+        try:
+            earlier = json.loads(line)
+        except ValueError:
+            continue
+        if earlier.get("model") != record["name"]:
+            sys.exit(f"{args.out} holds rows of another model ({earlier.get('model')}): use a new output file")
+        if earlier.get("exit") == 0 and not earlier.get("timed_out"):
+            kept.append(line.rstrip("\n"))
+            done.add(earlier["id"])
+    with open(args.out + ".resume.tmp", "w", encoding="utf-8") as handle:
+        handle.write("".join(line + "\n" for line in kept))
+    os.replace(args.out + ".resume.tmp", args.out)
 
 for item in images:
     if item["id"] in done:
@@ -50,14 +66,22 @@ for item in images:
         command += ["--chat-template", open(nothink, encoding="utf-8").read()]
     started = time.monotonic()
     with open(stdout_path, "wb") as out, open(stderr_path, "wb") as err:
-        process = subprocess.Popen(command, stdout=out, stderr=err, stdin=subprocess.DEVNULL)
+        # `command` is a list (no shell is involved) made only of constants, the person's own command-line arguments, the local
+        # model.json written by download-model.py and the manifest's own resized copies under /root/image-eval/images: no
+        # network or file content becomes an argument, and every path starts with a directory, never with "-".
+        process = subprocess.Popen(command, stdout=out, stderr=err, stdin=subprocess.DEVNULL)  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args
         timed_out = False
         while True:
             pid, status, usage = os.wait4(process.pid, os.WNOHANG)
             if pid:
                 break
             if time.monotonic() - started > args.timeout:
-                process.kill()
+                # os.kill, not process.kill(): Popen.kill() polls first and can reap an already exited child, so the wait4
+                # above would then fail with ChildProcessError and lose the row (and its peak-memory figure).
+                try:
+                    os.kill(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
                 timed_out = True
             time.sleep(0.5)
     seconds = round(time.monotonic() - started, 1)
