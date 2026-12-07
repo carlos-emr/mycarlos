@@ -222,6 +222,16 @@ export interface FakeVaultSetup {
       | "timedOut"
       | "needsAttention";
   };
+  /** An Android phone with the notices check connected (#643): the setting is shown, off. `permission`
+   * is what the phone's question gets answered ("grant" by default); `blockedLater` makes the phone's
+   * Settings block notices after the switch is on; `checkNow` is a test build (the button shows).
+   * Default: not an Android phone. */
+  androidNotices?: {
+    permission?: "grant" | "refuse";
+    blockedLater?: boolean;
+    scheduleFails?: boolean;
+    checkNow?: boolean;
+  };
   /** The backup file a restore would choose: what it replaces on this
    * device, whether the vault here differs, the documents it holds (FAKE
    * names), and the passphrase it was made with (the vault's by default). */
@@ -263,6 +273,10 @@ export interface FakeVaultSetup {
    * evaluation build, false in a release build. Left out: the answer is not given, and the
    * browser's build flags decide, as they do for a browser run. */
   speedTest?: boolean;
+  /** The sound outputs the app's native speaker list gives (a Mac: `audio_outputs`, #636 follow-up),
+   * by name; each has the id `FAKE-output-<n>`. Left out: none, as on a platform with no native
+   * backend. `audio_play_clip` records its call and plays nothing (the fake has no sound hardware). */
+  audioOutputs?: string[];
   /** Pages drawn as a FAKE letter (#292), one entry per page: a letterhead
    * drawn as shapes, then `lines` from `top` (a fraction of the page's
    * height) down. A line ending in a space runs on into the next one in the
@@ -1113,6 +1127,22 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       };
       // The iPhone push switch, in memory for the page's life.
       let iphonePushEnabled = false;
+      // The Android notices switch and why the last turn-on failed, in memory for the page's life.
+      let androidNoticesEnabled = false;
+      let androidNoticesFailure: "refused" | "unavailable" | null = null;
+      const androidNoticesStatus = () => {
+        const phone = setup.androidNotices;
+        return {
+          supported: phone != null,
+          enabled: androidNoticesEnabled,
+          state: androidNoticesEnabled
+            ? phone?.blockedLater
+              ? "systemOff"
+              : "ok"
+            : (androidNoticesFailure ?? "ok"),
+          checkNow: Boolean(phone?.checkNow),
+        };
+      };
       const sharedProfile = () => {
         const snapshot = state.snapshot;
         if (!snapshot.sharedProfileId) {
@@ -1149,6 +1179,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
 
       // Promises and command guards belong to this window, not sessionStorage.
       const pendingViews = new Set<(reason: unknown) => void>();
+      // The clip the app is "playing" (`audio_play_clip`): it ends when a test says so
+      // (__fakeVault.endClip) or on `audio_stop_clip`, so a test can see the playing phase.
+      let endPlayingClip: (() => void) | null = null;
       // Scripted answers still pending, oldest first, for __fakeVault.settle.
       // One cancelled by cancelViews() is marked settled, so a later settle
       // skips it instead of resolving a dead promise silently.
@@ -1284,6 +1317,22 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             return typeof setup.speedTest === "boolean"
               ? { platform: setup.platform, speedTest: setup.speedTest }
               : { platform: setup.platform };
+          // The Mac's sound outputs, and the microphone test's clip played on one (#636 follow-up).
+          case "audio_outputs":
+            return (setup.audioOutputs ?? []).map((name, index) => ({
+              id: `FAKE-output-${index + 1}`,
+              name,
+            }));
+          case "audio_play_clip":
+            // Plays nothing: the call is in the log for the test to read. The clip "plays" until the
+            // test ends it (__fakeVault.endClip) or the page stops it.
+            return new Promise<void>((resolve) => {
+              endPlayingClip = resolve;
+            });
+          case "audio_stop_clip":
+            endPlayingClip?.();
+            endPlayingClip = null;
+            return;
           // Preferences on a computer asks whether an AI model is installed (#72).
           case "ai_model_status":
             return { state: "notInstalled" };
@@ -1350,6 +1399,34 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               enabled: iphonePushEnabled,
               state: setup.iphonePush?.state ?? "ok",
             };
+          // The Android notices setting: not an Android phone unless the setup says so. Turning it on
+          // asks the phone (answered by `permission`); a refusal leaves it off and says why.
+          case "android_notices_status":
+            return androidNoticesStatus();
+          case "android_notices_set": {
+            const phone = setup.androidNotices;
+            if (!phone) throw new Error("FAKE: not an Android phone");
+            if (!args.enabled) {
+              androidNoticesEnabled = false;
+              androidNoticesFailure = null;
+            } else if (phone.permission === "refuse") {
+              androidNoticesEnabled = false;
+              androidNoticesFailure = "refused";
+            } else if (phone.scheduleFails) {
+              androidNoticesEnabled = false;
+              androidNoticesFailure = "unavailable";
+            } else {
+              androidNoticesEnabled = true;
+              androidNoticesFailure = null;
+            }
+            return androidNoticesStatus();
+          }
+          case "android_notices_check_now":
+            if (!setup.androidNotices?.checkNow || !androidNoticesEnabled)
+              throw new Error(
+                "FAKE: no check without a test build and the switch on",
+              );
+            return null;
           // The Record dialog's sound-route button (#641): as the platform answers off an iPhone,
           // so the dialog shows no button. Nothing here pretends to be an iPhone.
           case "iphone_route_picker_probe":
@@ -2374,6 +2451,10 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       Reflect.set(window, "__unexpectedIpc", state.unexpected);
       Reflect.set(window, "__fakeVault", {
         calls: () => copy(state.calls),
+        endClip: () => {
+          endPlayingClip?.();
+          endPlayingClip = null;
+        },
         viewDraws: () => ({
           pending: pendingViews.size,
           cancelled: cancelledViews,
@@ -2543,6 +2624,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       approval: setup.approval ?? null,
       backup: setup.backup ?? null,
       iphonePush: setup.iphonePush ?? null,
+      androidNotices: setup.androidNotices ?? null,
       missingFiles: setup.missingFiles ?? [],
       people: setup.people ?? [],
       hiddenPeople: setup.hiddenPeople ?? [],
@@ -2555,6 +2637,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       videos: setup.videos ?? [],
       platform: setup.platform ?? "windows",
       speedTest: setup.speedTest ?? null,
+      audioOutputs: setup.audioOutputs ?? [],
       drawnPages: setup.drawnPages ?? null,
       boxesAbsent: setup.boxesAbsent ?? null,
       clinic: FAKE_CLINIC,
@@ -2583,6 +2666,13 @@ async function allCalls(page: Page) {
         calls: () => { command: string; args: FakeArgs }[];
       }
     ).calls(),
+  );
+}
+
+/** Ends the clip the fake app is "playing" for `audio_play_clip`, as the end of the sound does. */
+export async function fakeEndClip(page: Page) {
+  await page.evaluate(() =>
+    (Reflect.get(window, "__fakeVault") as { endClip: () => void }).endClip(),
   );
 }
 

@@ -678,6 +678,12 @@ export const MESSAGE_KEYS = [
   "portal.errorAddress",
   "portal.errorCancelled",
   "portal.errorCode",
+  "portal.errorQr",
+  "portal.scan",
+  "portal.scanHelp",
+  "portal.scanWindowHint",
+  "portal.scanFilled",
+  "portal.scanDenied",
   "portal.errorCodeRejected",
   "portal.errorDamaged",
   "portal.errorDeviceName",
@@ -795,6 +801,7 @@ export const MESSAGE_KEYS = [
   "interface.history.to",
   "portal.connectConsent",
   "portal.connected",
+  "portal.unlinkNotice",
   "portal.connecting",
   "portal.errorBusy",
   "portal.linkedApprovalIssue",
@@ -1158,6 +1165,7 @@ export const MESSAGE_KEYS = [
   "native.tray.quit",
   "native.tray.tooltip",
   "native.tray.waiting",
+  "native.cameraScanUsage",
   "personDetails.previousTitle",
   "personDetails.previousHelp",
   "personDetails.previousEntry",
@@ -1571,6 +1579,17 @@ export const MESSAGE_KEYS = [
   "iphonePush.timedOut",
   "iphonePush.needsAttention",
   "iphonePush.error",
+  "androidNotices.title",
+  "androidNotices.help",
+  "androidNotices.timing",
+  "androidNotices.allow",
+  "androidNotices.refused",
+  "androidNotices.systemOff",
+  "androidNotices.unavailable",
+  "androidNotices.error",
+  "androidNotices.checkNow",
+  "androidNotices.checkAsked",
+  "androidNotices.checkFailed",
   "notification.android.newDocument",
 ] as const;
 
@@ -2362,6 +2381,12 @@ const FLUENT_IDS_BY_KEY = {
   "portal.errorAddress": "portal-errorAddress",
   "portal.errorCancelled": "portal-errorCancelled",
   "portal.errorCode": "portal-errorCode",
+  "portal.errorQr": "portal-errorQr",
+  "portal.scan": "portal-scan",
+  "portal.scanHelp": "portal-scanHelp",
+  "portal.scanWindowHint": "portal-scanWindowHint",
+  "portal.scanFilled": "portal-scanFilled",
+  "portal.scanDenied": "portal-scanDenied",
   "portal.errorCodeRejected": "portal-errorCodeRejected",
   "portal.errorDamaged": "portal-errorDamaged",
   "portal.errorDeviceName": "portal-errorDeviceName",
@@ -2511,6 +2536,7 @@ const FLUENT_IDS_BY_KEY = {
   "interface.history.to": "interface-history-to",
   "portal.connectConsent": "portal-connectConsent",
   "portal.connected": "portal-connected",
+  "portal.unlinkNotice": "portal-unlinkNotice",
   "portal.connecting": "portal-connecting",
   "portal.errorBusy": "portal-errorBusy",
   "portal.linkedApprovalIssue": "portal-linkedApprovalIssue",
@@ -2966,6 +2992,7 @@ const FLUENT_IDS_BY_KEY = {
   "native.tray.quit": "native-tray-quit",
   "native.tray.tooltip": "native-tray-tooltip",
   "native.tray.waiting": "native-tray-waiting",
+  "native.cameraScanUsage": "native-cameraScanUsage",
   "personDetails.previousTitle": "personDetails-previousTitle",
   "personDetails.previousHelp": "personDetails-previousHelp",
   "personDetails.previousEntry": "personDetails-previousEntry",
@@ -3442,6 +3469,17 @@ const FLUENT_IDS_BY_KEY = {
   "iphonePush.timedOut": "iphonePush-timedOut",
   "iphonePush.needsAttention": "iphonePush-needsAttention",
   "iphonePush.error": "iphonePush-error",
+  "androidNotices.title": "androidNotices-title",
+  "androidNotices.help": "androidNotices-help",
+  "androidNotices.timing": "androidNotices-timing",
+  "androidNotices.allow": "androidNotices-allow",
+  "androidNotices.refused": "androidNotices-refused",
+  "androidNotices.systemOff": "androidNotices-systemOff",
+  "androidNotices.unavailable": "androidNotices-unavailable",
+  "androidNotices.error": "androidNotices-error",
+  "androidNotices.checkNow": "androidNotices-checkNow",
+  "androidNotices.checkAsked": "androidNotices-checkAsked",
+  "androidNotices.checkFailed": "androidNotices-checkFailed",
   "notification.android.newDocument": "notification-android-newDocument",
 } as const satisfies Record<MessageKey, string>;
 export const fluentId = (key: MessageKey) => FLUENT_IDS_BY_KEY[key];
@@ -4222,6 +4260,12 @@ export interface MessageArgsByKey {
   "portal.errorAddress": undefined;
   "portal.errorCancelled": undefined;
   "portal.errorCode": undefined;
+  "portal.errorQr": undefined;
+  "portal.scan": undefined;
+  "portal.scanHelp": undefined;
+  "portal.scanWindowHint": undefined;
+  "portal.scanFilled": undefined;
+  "portal.scanDenied": undefined;
   "portal.errorCodeRejected": undefined;
   "portal.errorDamaged": undefined;
   "portal.errorDeviceName": undefined;
@@ -4342,6 +4386,7 @@ export interface MessageArgsByKey {
   "interface.history.to": undefined;
   "portal.connectConsent": undefined;
   "portal.connected": undefined;
+  "portal.unlinkNotice": undefined;
   "portal.connecting": undefined;
   "portal.errorBusy": undefined;
   "portal.linkedApprovalIssue": undefined;
@@ -4743,6 +4788,7 @@ export interface MessageArgsByKey {
   "native.tray.quit": undefined;
   "native.tray.tooltip": undefined;
   "native.tray.waiting": undefined;
+  "native.cameraScanUsage": undefined;
   "personDetails.previousTitle": undefined;
   "personDetails.previousHelp": undefined;
   "personDetails.previousEntry": { number: FluentArgument };
@@ -5172,6 +5218,17 @@ export interface MessageArgsByKey {
   "iphonePush.timedOut": undefined;
   "iphonePush.needsAttention": undefined;
   "iphonePush.error": undefined;
+  "androidNotices.title": undefined;
+  "androidNotices.help": undefined;
+  "androidNotices.timing": undefined;
+  "androidNotices.allow": undefined;
+  "androidNotices.refused": undefined;
+  "androidNotices.systemOff": undefined;
+  "androidNotices.unavailable": undefined;
+  "androidNotices.error": undefined;
+  "androidNotices.checkNow": undefined;
+  "androidNotices.checkAsked": undefined;
+  "androidNotices.checkFailed": undefined;
   "notification.android.newDocument": undefined;
 }
 

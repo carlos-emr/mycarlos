@@ -1008,6 +1008,55 @@ mod tests {
         ));
     }
 
+    /// What the page reads is one plain code for each kind of runner error: a start that failed, a
+    /// helper that is gone, a late answer, a reply off the contract and the model's own refusal all
+    /// look the same to it (`AiError::Failed` carries no text, so nothing the helper said can reach
+    /// the page), while a cancel, a summary too large for the save and a memory shortfall keep their own.
+    #[test]
+    fn every_runner_error_becomes_the_one_error_the_page_reads_for_it() {
+        let words = "FAKE helper words that must never reach the page";
+        let failed = [
+            RunnerError::Start(words.to_owned()),
+            RunnerError::NotRunning,
+            RunnerError::Timeout,
+            RunnerError::Protocol(words.to_owned()),
+            RunnerError::Model(words.to_owned()),
+        ];
+        for error in &failed {
+            assert_eq!(from_runner(error), AiError::Failed, "{}", error.code());
+            assert_eq!(from_runner(error).code(), "aiFailed", "{}", error.code());
+        }
+
+        assert_eq!(from_runner(&RunnerError::Cancelled), AiError::Cancelled);
+        assert_eq!(from_runner(&RunnerError::Cancelled).code(), "aiCancelled");
+        assert_eq!(
+            from_runner(&RunnerError::SummaryTooLarge),
+            AiError::SummaryTooLarge
+        );
+
+        // The budget's two numbers go through as they are, and an unknown free amount stays unknown.
+        for available_bytes in [None, Some(0), Some(5_000_000_000)] {
+            assert_eq!(
+                from_runner(&RunnerError::Budget {
+                    needed_bytes: 7_000_000_000,
+                    available_bytes,
+                }),
+                AiError::Memory(Some(MemoryShortfall {
+                    needed_bytes: 7_000_000_000,
+                    available_bytes,
+                }))
+            );
+        }
+        assert_eq!(
+            from_runner(&RunnerError::Budget {
+                needed_bytes: 1,
+                available_bytes: None,
+            })
+            .code(),
+            "aiMemory"
+        );
+    }
+
     #[test]
     fn a_summary_request_must_be_pages_the_reader_could_have_read() {
         assert_eq!(

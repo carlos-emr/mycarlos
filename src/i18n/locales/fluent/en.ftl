@@ -1506,6 +1506,12 @@ portal-errorAddress = Enter the portal HTTPS address without a username, passwor
 portal-errorCancelled = Linking stopped because the vault locked. Check Linked devices in the portal before trying again.
 
 portal-errorCode = Enter the complete linking code shown in your patient portal.
+portal-errorQr = That is not a myCarlos link code. Scan the QR code on your patient portal's Link myCarlos page, or type the address and code.
+portal-scan = Scan the QR code
+portal-scanHelp = The camera opens only when you tap this, and it only reads the QR code on your patient portal's Link myCarlos page. Nothing is sent until you tap Connect and request approval. You can type the address and code instead.
+portal-scanWindowHint = Point the camera at the QR code on your patient portal's Link myCarlos page.
+portal-scanFilled = The address and code were filled in from the QR code. Check that the address is your clinic's, choose a device name, then tap Connect and request approval.
+portal-scanDenied = The camera is off for myCarlos. Allow it in your phone's settings to scan, or type the address and code instead.
 
 portal-errorCodeRejected = The portal did not accept that code. Make a new linking code in your patient portal.
 
@@ -1568,6 +1574,8 @@ rename-title-profile = Rename person's folder
 portal-connectConsent = This connects this device and sends an approval request. Your clinic must approve the device before it can receive documents.
 
 portal-connected = Device linked. Its approval status is shown in Security, under Connected clinics.
+
+portal-unlinkNotice = To stop receiving a clinic's documents on this device, you can unlink it at any time: in Security, under Connected clinics, choose “Remove this link”, or “Stop checking this clinic” once documents from it are saved here. If document notices are on for that clinic, turn them off first. The clinic is not told when you unlink: it may still list this device and keep sending documents. To stop the clinic sending them, tell the clinic.
 
 portal-connecting = Connecting and requesting clinic approval…
 
@@ -2478,6 +2486,7 @@ native-tray-quit = Quit myCarlos
 native-tray-tooltip = myCarlos
 
 native-tray-waiting = A new document is waiting. Unlock myCarlos to see it.
+native-cameraScanUsage = myCarlos opens the camera only when you tap Scan the QR code, to read the QR code on your patient portal's Link myCarlos page. Nothing is saved or sent.
 
 ai-summary-again = Summarize again
 
@@ -3130,6 +3139,28 @@ iphonePush-timedOut = Apple did not answer in time. Turn this off and on again t
 iphonePush-needsAttention = Notices could not be set up with your clinic. Turn this off and on again. If it still does not work, tell your clinic.
 
 iphonePush-error = The setting could not be saved. Try again.
+
+androidNotices-title = Notices when myCarlos is closed
+
+androidNotices-help = When myCarlos is closed and your vault is locked, your phone can ask your clinics whether a new document is waiting. It then shows one notice: “A new document is waiting. Unlock myCarlos to see it.” The notice never names a clinic, a person or a document.
+
+androidNotices-timing = Checks about every hour. Your phone may delay it to save battery. It never opens your records.
+
+androidNotices-allow = Tell me when a new document is waiting
+
+androidNotices-refused = The phone’s permission for notices was not given, so this stays off. To allow notices, open your phone’s Settings, choose Apps, then myCarlos, then Notifications, and turn them on. Then turn this on again.
+
+androidNotices-systemOff = Notices are turned off for myCarlos in your phone’s Settings, so none will show. To allow them, open Settings, choose Apps, then myCarlos, then Notifications.
+
+androidNotices-unavailable = Checking in the background is not available on this phone, so this stays off.
+
+androidNotices-error = This setting could not be changed. It stays as it was.
+
+androidNotices-checkNow = Check now (test builds only)
+
+androidNotices-checkAsked = A check was started. A notice shows only if a document is waiting.
+
+androidNotices-checkFailed = The check could not be started.
 
 native-backupExclusionFailed = This phone could not keep the vault out of device backups. Try again.
 

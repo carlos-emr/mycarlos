@@ -1538,6 +1538,12 @@ portal-errorAddress = Digite o endereço HTTPS do portal sem nome de usuário, s
 portal-errorCancelled = A vinculação foi interrompida porque o cofre foi bloqueado. Confira os dispositivos vinculados no portal antes de tentar novamente.
 
 portal-errorCode = Digite o código completo de vinculação exibido no portal do paciente.
+portal-errorQr = Este não é um código de vinculação do myCarlos. Leia o QR code da página Vincular myCarlos do portal do paciente ou digite o endereço e o código.
+portal-scan = Ler o QR code
+portal-scanHelp = A câmera só abre quando você toca neste botão e lê apenas o QR code da página Vincular myCarlos do portal do paciente. Nada é enviado até você tocar em Conectar e solicitar aprovação. Você também pode digitar o endereço e o código.
+portal-scanWindowHint = Aponte a câmera para o QR code da página Vincular myCarlos do portal do paciente.
+portal-scanFilled = O endereço e o código foram preenchidos a partir do QR code. Confira se o endereço é o da sua clínica, escolha um nome de dispositivo e toque em Conectar e solicitar aprovação.
+portal-scanDenied = A câmera está desativada para o myCarlos. Permita-a nas configurações do telefone para ler, ou digite o endereço e o código.
 
 portal-errorCodeRejected = O portal não aceitou esse código. Crie outro código de vinculação no portal do paciente.
 
@@ -1600,6 +1606,8 @@ rename-title-profile = Renomear a pasta da pessoa
 portal-connectConsent = Esta ação vincula este dispositivo e envia uma solicitação de aprovação. Sua clínica precisa aprovar o dispositivo antes que ele possa receber documentos.
 
 portal-connected = Dispositivo vinculado. O status de aprovação do dispositivo aparece na página Segurança, seção Clínicas conectadas.
+
+portal-unlinkNotice = Para parar de receber neste dispositivo os documentos de uma clínica, você pode desvinculá-la a qualquer momento: na página Segurança, seção Clínicas conectadas, escolha “Remover este vínculo” ou “Parar de verificar esta clínica” quando já houver documentos dessa clínica salvos aqui. Se os avisos de documentos estiverem ativados para essa clínica, desative-os primeiro. A clínica não é informada quando você desvincula: ela ainda pode mostrar este dispositivo na lista e continuar enviando documentos. Para que a clínica pare de enviá-los, avise a clínica.
 
 portal-connecting = Conectando e solicitando a aprovação da clínica…
 
@@ -2513,6 +2521,7 @@ native-tray-open = Abrir o myCarlos
 native-tray-quit = Sair do myCarlos
 native-tray-tooltip = myCarlos
 
+native-cameraScanUsage = O myCarlos abre a câmera apenas quando você toca em Ler o QR code, para ler o QR code da página Vincular myCarlos do portal do paciente. Nada é salvo ou enviado.
 native-tray-waiting = Há um novo documento esperando. Desbloqueie o myCarlos para vê-lo.
 
 ai-summary-again = Resumir de novo
@@ -3166,6 +3175,28 @@ iphonePush-timedOut = A Apple não respondeu a tempo. Desative e ative isto nova
 iphonePush-needsAttention = Não foi possível configurar os avisos com a sua clínica. Desative e ative esta opção novamente. Se ainda não funcionar, avise a sua clínica.
 
 iphonePush-error = Não foi possível salvar o ajuste. Tente novamente.
+
+androidNotices-title = Avisos quando o myCarlos está fechado
+
+androidNotices-help = Quando o myCarlos está fechado e o seu cofre está bloqueado, o seu telefone pode perguntar às suas clínicas se há um novo documento esperando. Ele então mostra um único aviso: “Há um novo documento esperando. Desbloqueie o myCarlos para vê-lo.” O aviso nunca cita uma clínica, uma pessoa ou um documento.
+
+androidNotices-timing = Verifica cerca de uma vez por hora. O seu telefone pode atrasar a verificação para economizar bateria. Ela nunca abre os seus registros.
+
+androidNotices-allow = Avisar-me quando houver um novo documento esperando
+
+androidNotices-refused = A permissão de avisos não foi dada ao telefone, então esta opção continua desligada. Para permitir os avisos, abra os Ajustes do telefone, escolha Apps, depois myCarlos, depois Notificações, e ative-as. Depois ative esta opção de novo.
+
+androidNotices-systemOff = Os avisos do myCarlos estão desligados nos Ajustes do seu telefone, então nenhum aparecerá. Para permiti-los, abra os Ajustes, escolha Apps, depois myCarlos, depois Notificações.
+
+androidNotices-unavailable = A verificação em segundo plano não está disponível neste telefone, então esta opção continua desligada.
+
+androidNotices-error = Não foi possível alterar este ajuste. Ele continua como estava.
+
+androidNotices-checkNow = Verificar agora (apenas versões de teste)
+
+androidNotices-checkAsked = Uma verificação foi iniciada. Um aviso só aparece se houver um documento esperando.
+
+androidNotices-checkFailed = Não foi possível iniciar a verificação.
 
 native-backupExclusionFailed = Este telefone não conseguiu manter o cofre fora dos backups do dispositivo. Tente novamente.
 

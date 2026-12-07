@@ -1374,6 +1374,12 @@ portal-errorAddress = 请输入门户网站的 HTTPS 网址，不要包含用户
 portal-errorCancelled = 保险库已锁定，因此关联已停止。请先在门户网站的「Linked devices」（已关联的设备）页面查看，再重试。
 
 portal-errorCode = 请输入患者门户网站上显示的完整关联码。
+portal-errorQr = 这不是 myCarlos 关联码。请扫描患者门户网站“关联 myCarlos”页面上的二维码，或手动输入地址和关联码。
+portal-scan = 扫描二维码
+portal-scanHelp = 只有在您点按此按钮时才会打开相机，并且只读取患者门户网站“关联 myCarlos”页面上的二维码。在您点按“连接并申请批准”之前不会发送任何内容。您也可以手动输入地址和关联码。
+portal-scanWindowHint = 请将相机对准患者门户网站“关联 myCarlos”页面上的二维码。
+portal-scanFilled = 已根据二维码填写地址和关联码。请确认该地址是您诊所的地址，选择设备名称，然后点按“连接并申请批准”。
+portal-scanDenied = myCarlos 的相机权限已关闭。请在手机设置中允许使用相机以进行扫描，或手动输入地址和关联码。
 
 portal-errorCodeRejected = 门户网站不接受该代码。请在患者门户网站创建新的关联码。
 
@@ -1436,6 +1442,8 @@ rename-title-profile = 重命名此人的文件夹
 portal-connectConsent = 此操作会连接此设备并发送批准请求。诊所必须先批准此设备，设备才能接收文档。
 
 portal-connected = 设备已关联。可在「安全」的「已连接的诊所」下查看其批准状态。
+
+portal-unlinkNotice = 如需让此设备不再接收某家诊所的文档，可以随时取消关联：在「安全」的「已连接的诊所」下，选择「移除此关联」；如果此处已保存了该诊所的文档，则选择「不再检查这家诊所」。如果已为该诊所开启文件通知，请先关闭。取消关联不会告知诊所：诊所可能仍会列出此设备，并继续发送文档。如需诊所停止发送，请告知诊所。
 
 portal-connecting = 正在连接并申请诊所批准…
 
@@ -2255,6 +2263,7 @@ native-tray-open = 打开 myCarlos
 native-tray-quit = 退出 myCarlos
 native-tray-tooltip = myCarlos
 
+native-cameraScanUsage = 只有在您点按“扫描二维码”时，myCarlos 才会打开相机，用来读取患者门户网站“关联 myCarlos”页面上的二维码。不会保存或发送任何内容。
 native-tray-waiting = 有一份新文档在等待。请解锁 myCarlos 查看。
 
 ai-summary-again = 重新生成摘要
@@ -2849,6 +2858,28 @@ iphonePush-timedOut = Apple 没有及时响应。请先关闭再重新打开此�
 iphonePush-needsAttention = 无法与您的诊所设置通知。请关闭后再打开此选项。如果仍然不行，请告知您的诊所。
 
 iphonePush-error = 无法保存此设置。请重试。
+
+androidNotices-title = myCarlos 关闭时的通知
+
+androidNotices-help = 当 myCarlos 关闭且您的保险库已锁定时，您的手机可以向您的诊所询问是否有新文档在等待，然后显示一条通知：“有一份新文档在等待。请解锁 myCarlos 查看。”通知绝不会提到诊所、人员或文档。
+
+androidNotices-timing = 大约每小时检查一次。手机可能会为节省电量而推迟检查。它从不打开您的记录。
+
+androidNotices-allow = 有新文档在等待时通知我
+
+androidNotices-refused = 手机的通知权限未被允许，因此此选项保持关闭。要允许通知，请打开手机的“设置”，选择“应用”，再选择 myCarlos，然后选择“通知”并打开。之后再次打开此选项。
+
+androidNotices-systemOff = myCarlos 的通知在手机的“设置”中已关闭，因此不会显示任何通知。要允许，请打开“设置”，选择“应用”，再选择 myCarlos，然后选择“通知”。
+
+androidNotices-unavailable = 此手机不支持后台检查，因此此选项保持关闭。
+
+androidNotices-error = 无法更改此设置。它保持原样。
+
+androidNotices-checkNow = 立即检查（仅限测试版本）
+
+androidNotices-checkAsked = 已开始检查。仅当有文档在等待时才会显示通知。
+
+androidNotices-checkFailed = 无法开始检查。
 
 native-backupExclusionFailed = 这部手机无法让保险库不被设备备份。请重试。
 

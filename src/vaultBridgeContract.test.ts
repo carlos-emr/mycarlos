@@ -90,6 +90,29 @@ const CASES: [string, (bridge: Bridge) => unknown, string, unknown?][] = [
     },
   ],
   [
+    "parseLinkQr",
+    (b) => b.parseLinkQr!("FAKE-SCAN-PAYLOAD"),
+    "vault_portal_parse_link_qr",
+    { payload: "FAKE-SCAN-PAYLOAD" },
+  ],
+  [
+    "scanLinkQr",
+    (b) =>
+      b.scanLinkQr!({
+        title: "FAKE scan",
+        hint: "FAKE point the camera",
+        cancel: "FAKE cancel",
+      }),
+    "vault_scan_link_qr",
+    {
+      labels: {
+        title: "FAKE scan",
+        hint: "FAKE point the camera",
+        cancel: "FAKE cancel",
+      },
+    },
+  ],
+  [
     "connectPortal (a link not tied to a person)",
     (b) =>
       b.connectPortal({

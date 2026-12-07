@@ -1572,6 +1572,12 @@ portal-errorAddress = Proszę wpisać adres HTTPS portalu bez nazwy użytkownika
 portal-errorCancelled = Łączenie zostało przerwane, ponieważ sejf został zablokowany. Proszę sprawdzić połączone urządzenia w portalu przed kolejną próbą.
 
 portal-errorCode = Proszę wpisać pełny kod połączenia wyświetlany w portalu pacjenta.
+portal-errorQr = To nie jest kod połączenia myCarlos. Proszę zeskanować kod QR ze strony Połącz myCarlos w portalu pacjenta albo wpisać adres i kod.
+portal-scan = Zeskanuj kod QR
+portal-scanHelp = Aparat otwiera się tylko po dotknięciu tego przycisku i odczytuje wyłącznie kod QR ze strony Połącz myCarlos w portalu pacjenta. Nic nie jest wysyłane, dopóki nie dotknie Pani/Pan Połącz i poproś o zatwierdzenie. Można też wpisać adres i kod.
+portal-scanWindowHint = Proszę skierować aparat na kod QR ze strony Połącz myCarlos w portalu pacjenta.
+portal-scanFilled = Adres i kod zostały wypełnione z kodu QR. Proszę sprawdzić, czy adres jest adresem Państwa kliniki, wybrać nazwę urządzenia i dotknąć Połącz i poproś o zatwierdzenie.
+portal-scanDenied = Aparat jest wyłączony dla myCarlos. Proszę zezwolić na jego użycie w ustawieniach telefonu, aby skanować, albo wpisać adres i kod.
 
 portal-errorCodeRejected = Portal nie zaakceptował kodu. Proszę utworzyć nowy kod połączenia w portalu pacjenta.
 
@@ -1634,6 +1640,8 @@ rename-title-profile = Zmień nazwę folderu osoby
 portal-connectConsent = Ta czynność łączy to urządzenie i wysyła prośbę o zatwierdzenie. Przychodnia musi zatwierdzić urządzenie, zanim będzie ono mogło odbierać dokumenty.
 
 portal-connected = Urządzenie zostało połączone. Stan jego zatwierdzenia znajdziesz na stronie Bezpieczeństwo, w sekcji Połączone przychodnie.
+
+portal-unlinkNotice = Aby przestać otrzymywać na tym urządzeniu dokumenty z przychodni, możesz ją w każdej chwili odłączyć: na stronie Bezpieczeństwo, w sekcji Połączone przychodnie, wybierz „Usuń to powiązanie” albo „Przestań sprawdzać tę przychodnię”, gdy dokumenty z tej przychodni są już tu zapisane. Jeśli powiadomienia o dokumentach są włączone dla tej przychodni, najpierw je wyłącz. Przychodnia nie dowiaduje się o odłączeniu: może nadal mieć to urządzenie na swojej liście i wysyłać dokumenty. Aby przestała je wysyłać, powiedz o tym przychodni.
 
 portal-connecting = Łączenie i wysyłanie prośby o zatwierdzenie przez przychodnię…
 
@@ -2594,6 +2602,7 @@ native-tray-open = Otwórz myCarlos
 native-tray-quit = Zakończ myCarlos
 native-tray-tooltip = myCarlos
 
+native-cameraScanUsage = myCarlos otwiera aparat tylko po dotknięciu Zeskanuj kod QR, aby odczytać kod QR ze strony Połącz myCarlos w portalu pacjenta. Nic nie jest zapisywane ani wysyłane.
 native-tray-waiting = Czeka nowy dokument. Odblokuj myCarlos, aby go zobaczyć.
 
 ai-summary-again = Podsumuj ponownie
@@ -3262,6 +3271,28 @@ iphonePush-timedOut = Apple nie odpowiedziało na czas. Proszę wyłączyć i po
 iphonePush-needsAttention = Nie udało się skonfigurować powiadomień z Twoją kliniką. Wyłącz i włącz tę opcję ponownie. Jeśli nadal nie działa, powiadom swoją klinikę.
 
 iphonePush-error = Nie udało się zapisać ustawienia. Proszę spróbować ponownie.
+
+androidNotices-title = Powiadomienia, gdy myCarlos jest zamknięty
+
+androidNotices-help = Gdy myCarlos jest zamknięty, a Twój sejf zablokowany, telefon może zapytać Twoje przychodnie, czy czeka nowy dokument. Wtedy pokazuje jedno powiadomienie: „Czeka nowy dokument. Odblokuj myCarlos, aby go zobaczyć.” Powiadomienie nigdy nie wymienia przychodni, osoby ani dokumentu.
+
+androidNotices-timing = Sprawdza mniej więcej co godzinę. Telefon może opóźnić sprawdzenie, aby oszczędzać baterię. Nigdy nie otwiera Twoich dokumentów.
+
+androidNotices-allow = Powiadom mnie, gdy czeka nowy dokument
+
+androidNotices-refused = Nie przyznano telefonowi uprawnienia do powiadomień, więc ta opcja pozostaje wyłączona. Aby zezwolić na powiadomienia, otwórz Ustawienia telefonu, wybierz Aplikacje, potem myCarlos, potem Powiadomienia i włącz je. Następnie włącz tę opcję ponownie.
+
+androidNotices-systemOff = Powiadomienia myCarlos są wyłączone w Ustawieniach telefonu, więc żadne się nie pokaże. Aby na nie zezwolić, otwórz Ustawienia, wybierz Aplikacje, potem myCarlos, potem Powiadomienia.
+
+androidNotices-unavailable = Sprawdzanie w tle nie jest dostępne na tym telefonie, więc ta opcja pozostaje wyłączona.
+
+androidNotices-error = Nie udało się zmienić tego ustawienia. Pozostaje bez zmian.
+
+androidNotices-checkNow = Sprawdź teraz (tylko wersje testowe)
+
+androidNotices-checkAsked = Rozpoczęto sprawdzanie. Powiadomienie pojawi się tylko wtedy, gdy czeka dokument.
+
+androidNotices-checkFailed = Nie udało się rozpocząć sprawdzania.
 
 native-backupExclusionFailed = Ten telefon nie zdołał wyłączyć skarbca z kopii zapasowych urządzenia. Spróbuj ponownie.
 

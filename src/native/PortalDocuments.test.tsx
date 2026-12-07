@@ -53,6 +53,7 @@ const snapshot: VaultSnapshot = {
 };
 function fixture(
   overrides: Partial<Parameters<typeof PortalDocuments>[0]> = {},
+  bridgeExtra: Record<string, unknown> = {},
 ) {
   const bridge = {
     platform: vi.fn().mockResolvedValue("windows"),
@@ -69,6 +70,7 @@ function fixture(
     restartDeviceApproval: vi.fn().mockResolvedValue(undefined),
     submitApprovalCode: vi.fn().mockResolvedValue(undefined),
     removePortalLink: vi.fn().mockResolvedValue(undefined),
+    ...bridgeExtra,
     stopCheckingPortalLink: vi.fn().mockResolvedValue(undefined),
     removeIncompletePortalLinks: vi.fn().mockResolvedValue(2),
   } as unknown as VaultBridge;
@@ -2017,6 +2019,98 @@ describe("automatic approval status checks (#131)", () => {
     expect(poll).toHaveBeenCalledTimes(17);
   });
 
+  // Not covered: (1) the `>=` that sets `pastWindow` and the `>=` in the first
+  // guard of `tick` are not pinned at exactly 900_000 ms. That needs a check
+  // landing on that instant for a request still open, and the plain schedule
+  // has none (850 s, then 910 s). (2) Whether the check kept for a request's
+  // end, once the window is over, still asks the portal is left open on
+  // purpose (the first guard of `tick` stops it today); no case freezes it.
+  describe("the edges of the 15-minute window of checks", () => {
+    // The page's steady clock starts at 0 when the view opens, so the window
+    // ends at 900_000 ms. Checks of the plain schedule fall at 10, 30, 70,
+    // 130 s and then every 60 s: the 16th is at 850 s, the next would be at 910 s.
+    const WINDOW = 15 * 60_000;
+    const left = (end: number) => ({
+      expiresInMs: Math.max(end - performance.now(), 0),
+    });
+
+    it.each<[number, number, boolean]>([
+      // The first check is at 10 s and the portal asks for a wait of
+      // `retry`: the next one lands at 10 s + retry.
+      [WINDOW - 10_000 - 1, 2, false],
+      [WINDOW - 10_000, 1, true],
+    ])(
+      "a wait of %i ms asked at the first check: %i check(s) in all, and stopped: %s",
+      async (retryAfterMs, checks, stopped) => {
+        const { poll } = checked(() =>
+          reply(pending, {
+            issue: { code: "portal_rate_limited", retryAfterMs },
+          }),
+        );
+        await pass(10_000);
+        expect(poll).toHaveBeenCalledOnce();
+        // Decided when the wait is asked, not when its time comes: a check that
+        // would land on the end of the window is not scheduled at all.
+        if (stopped) expect(screen.getByText(humanText(STOPPED))).toBeVisible();
+        else expect(screen.queryByText(humanText(STOPPED))).toBeNull();
+        await pass(retryAfterMs - 1);
+        expect(poll).toHaveBeenCalledTimes(1);
+        await pass(1);
+        expect(poll).toHaveBeenCalledTimes(checks);
+        await pass(30 * 60_000);
+        expect(poll).toHaveBeenCalledTimes(checks);
+        expect(screen.getByText(humanText(STOPPED))).toBeVisible();
+      },
+    );
+
+    it("checks a request the portal keeps open every 5 minutes after the window, to the millisecond", async () => {
+      const END = 3 * 60 * 60_000;
+      const { poll } = checked(() => reply(pending, left(END)));
+      // The 16th check of the plain schedule is at 850 s; the next one is
+      // still on the 60 s step, at 910 s, because it began inside the window.
+      await pass(909_999);
+      expect(poll).toHaveBeenCalledTimes(16);
+      await pass(1);
+      expect(poll).toHaveBeenCalledTimes(17);
+      // From there the portal says the request is open: 5 minutes, not 60 s.
+      await pass(299_999);
+      expect(poll).toHaveBeenCalledTimes(17);
+      await pass(1);
+      expect(poll).toHaveBeenCalledTimes(18);
+      await pass(299_999);
+      expect(poll).toHaveBeenCalledTimes(18);
+      await pass(1);
+      expect(poll).toHaveBeenCalledTimes(19);
+      expect(screen.queryByText(humanText(STOPPED))).toBeNull();
+    });
+
+    it.each<[number, boolean]>([
+      // At 910 s the next check would be 5 minutes later, at 1_210_000 ms.
+      // It is kept while that is no later than 2 s after the request's end.
+      [1_208_000, true],
+      [1_207_999, false],
+    ])(
+      "a request the portal ends at %i ms: the checks go on to its end only if they can reach it (%s)",
+      async (end, goesOn) => {
+        const { poll } = checked(() => reply(pending, left(end)));
+        await pass(910_000);
+        expect(poll).toHaveBeenCalledTimes(17);
+        if (goesOn) {
+          expect(screen.queryByText(humanText(STOPPED))).toBeNull();
+          expect(screen.getByText(AUTO)).toBeVisible();
+        } else {
+          expect(screen.getByText(humanText(STOPPED))).toBeVisible();
+          expect(screen.queryByText(AUTO)).not.toBeInTheDocument();
+        }
+        // Whether the check kept for the request's end still asks is left open
+        // on purpose; only that the checks have stopped by then is pinned.
+        await pass(60 * 60_000);
+        expect(screen.getByText(humanText(STOPPED))).toBeVisible();
+        if (!goesOn) expect(poll).toHaveBeenCalledTimes(17);
+      },
+    );
+  });
+
   it("keeps a wait asked with a refusal, as during maintenance", async () => {
     const answers: ApprovalPoll[] = [
       reply(pending, {
@@ -3304,6 +3398,236 @@ describe("Remove this link (#160)", () => {
   });
 });
 
+describe("scanning the portal's link QR (#639)", () => {
+  const scanned = {
+    portalUrl: "https://portal.example.test/patient",
+    code: "FAKE0001-FAKE7-Q2M4K",
+  };
+  /** A phone with a stubbed scanner and a stubbed native reader: nothing opens a camera. */
+  function phone(
+    platform: string,
+    scan: unknown = { status: "text", text: "FAKE-PAYLOAD" },
+    parse: unknown = scanned,
+  ) {
+    const scanLinkQr = vi.fn().mockResolvedValue(scan);
+    const parseLinkQr =
+      parse instanceof Error
+        ? vi.fn().mockRejectedValue(parse)
+        : vi.fn().mockResolvedValue(parse);
+    const made = fixture(
+      { snapshot: unlinkedSnapshot },
+      {
+        platform: vi.fn().mockResolvedValue(platform),
+        scanLinkQr,
+        parseLinkQr,
+      },
+    );
+    return { ...made, scanLinkQr, parseLinkQr };
+  }
+  const scanButton = () =>
+    screen.getByRole("button", { name: "Scan the QR code" });
+
+  // Android only: the iPhone scanner is not in this build (see the iPhone test below).
+  it.each(["android"])(
+    "fills the address and the code on %s, opens the camera only on the tap and sends nothing until Connect",
+    async (platform) => {
+      const { bridge, scanLinkQr, parseLinkQr } = phone(platform);
+      const user = userEvent.setup();
+      const button = await screen.findByRole("button", {
+        name: "Scan the QR code",
+      });
+      // The camera is not opened by showing the form, only by the tap.
+      expect(scanLinkQr).not.toHaveBeenCalled();
+      expect(
+        screen.getByText(/The camera opens only when you tap this/),
+      ).toBeInTheDocument();
+      await user.click(button);
+      await waitFor(() =>
+        expect(screen.getByLabelText("Portal HTTPS address")).toHaveValue(
+          scanned.portalUrl,
+        ),
+      );
+      expect(screen.getByLabelText("Linking code")).toHaveValue(scanned.code);
+      // The scanned text went to native to be read, once, and nothing else was called.
+      expect(scanLinkQr).toHaveBeenCalledTimes(1);
+      expect(parseLinkQr).toHaveBeenCalledWith("FAKE-PAYLOAD");
+      expect(bridge.connectPortal).not.toHaveBeenCalled();
+      expect(bridge.linkPortal).not.toHaveBeenCalled();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "The address and code were filled in from the QR code.",
+      );
+      // A scan skips the step where the patient reads and types the address, so the line says to check it.
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Check that the address is your clinic's",
+      );
+      // The patient still chooses the name and taps Connect.
+      await user.click(
+        screen.getByRole("button", { name: "Connect and request approval" }),
+      );
+      await waitFor(() =>
+        expect(bridge.connectPortal).toHaveBeenCalledWith({
+          portalBase: scanned.portalUrl,
+          code: scanned.code,
+          deviceName: expect.stringContaining("myCarlos on"),
+          profileId: null,
+        }),
+      );
+      expect(bridge.connectPortal).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(["windows", "macos", "linux"])(
+    "shows no scan button on %s, where the address and code are typed",
+    async (platform) => {
+      phone(platform);
+      await screen.findByLabelText("Name for this device");
+      expect(
+        screen.queryByRole("button", { name: "Scan the QR code" }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("shows no scan button when the build has no scanner", async () => {
+    fixture(
+      { snapshot: unlinkedSnapshot },
+      { platform: vi.fn().mockResolvedValue("android") },
+    );
+    await screen.findByLabelText("Name for this device");
+    expect(
+      screen.queryByRole("button", { name: "Scan the QR code" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps typed entry working when the camera permission is refused", async () => {
+    const { bridge, parseLinkQr } = phone("android", { status: "denied" });
+    const user = userEvent.setup();
+    await user.type(
+      await screen.findByLabelText("Portal HTTPS address"),
+      "https://portal.example.test/typed",
+    );
+    await user.click(scanButton());
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "The camera is off for myCarlos.",
+      ),
+    );
+    // What was typed stays, nothing was read, and the form still works by hand.
+    expect(screen.getByLabelText("Portal HTTPS address")).toHaveValue(
+      "https://portal.example.test/typed",
+    );
+    expect(parseLinkQr).not.toHaveBeenCalled();
+    await user.type(
+      screen.getByLabelText("Linking code"),
+      "01234567-89ABCDEFGH",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Connect and request approval" }),
+    );
+    await waitFor(() =>
+      expect(bridge.connectPortal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          portalBase: "https://portal.example.test/typed",
+          code: "01234567-89ABCDEFGH",
+        }),
+      ),
+    );
+  });
+
+  it("shows no Scan button on an iPhone, whose scanner is not in this build, and the typed form stays", async () => {
+    const { bridge, scanLinkQr } = phone("ios");
+    // The platform answer arrives after the first render: wait for it before looking for the button.
+    await waitFor(() => expect(bridge.platform).toHaveBeenCalled());
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(
+      screen.queryByRole("button", { name: "Scan the QR code" }),
+    ).toBeNull();
+    expect(
+      screen.queryByText(/The camera opens only when you tap this/),
+    ).toBeNull();
+    expect(screen.getByLabelText("Portal HTTPS address")).toBeInTheDocument();
+    expect(screen.getByLabelText("Linking code")).toBeInTheDocument();
+    expect(scanLinkQr).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing when the camera is closed without a scan", async () => {
+    const { bridge, parseLinkQr } = phone("android", { status: "cancelled" });
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Scan the QR code" }),
+    );
+    await waitFor(() => expect(scanButton()).toBeEnabled());
+    expect(screen.getByLabelText("Portal HTTPS address")).toHaveValue("");
+    expect(screen.getByLabelText("Linking code")).toHaveValue("");
+    expect(parseLinkQr).not.toHaveBeenCalled();
+    expect(bridge.connectPortal).not.toHaveBeenCalled();
+  });
+
+  it("says one plain thing for a QR code that is not the portal's, and fills nothing", async () => {
+    const refusal = Object.assign(new Error("refused"), {
+      code: "portal_link_qr",
+      messageKey: "portal.errorQr",
+    });
+    const { bridge } = phone("android", undefined, refusal);
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Scan the QR code" }),
+    );
+    await waitFor(() => expect(scanButton()).toBeEnabled());
+    expect(screen.getByLabelText("Portal HTTPS address")).toHaveValue("");
+    expect(screen.getByLabelText("Linking code")).toHaveValue("");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "That is not a myCarlos link code.",
+    );
+    expect(bridge.connectPortal).not.toHaveBeenCalled();
+    expect(bridge.linkPortal).not.toHaveBeenCalled();
+  });
+
+  it("turns the button off while a scan is open, so a second tap cannot open a second camera", async () => {
+    let finish!: (value: unknown) => void;
+    const pending = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const scanLinkQr = vi.fn().mockReturnValue(pending);
+    fixture(
+      { snapshot: unlinkedSnapshot },
+      {
+        platform: vi.fn().mockResolvedValue("android"),
+        scanLinkQr,
+        parseLinkQr: vi.fn().mockResolvedValue(scanned),
+      },
+    );
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: "Scan the QR code" }),
+    );
+    expect(scanButton()).toBeDisabled();
+    await user.click(scanButton());
+    expect(scanLinkQr).toHaveBeenCalledTimes(1);
+    finish({ status: "cancelled" });
+    await waitFor(() => expect(scanButton()).toBeEnabled());
+  });
+
+  it("has the scan wording in every language", () => {
+    for (const locale of LOCALES) {
+      for (const key of [
+        "portal.scan",
+        "portal.scanHelp",
+        "portal.scanFilled",
+        "portal.scanDenied",
+        "portal.errorQr",
+      ] as const) {
+        const text = translate(locale, key);
+        expect(text.trim(), `${locale} ${key}`).not.toBe("");
+      }
+      expect(translate(locale, "portal.scan")).not.toBe(
+        translate(locale === "en" ? "es" : "en", "portal.scan"),
+      );
+    }
+  });
+});
+
 describe("Stop checking and remove all attempts (#160)", () => {
   const kept = { ...link, hasDocuments: true, clinicApproved: true };
   const withLinks = (...links: PortalLinkSummary[]): VaultSnapshot => ({
@@ -3348,6 +3672,20 @@ describe("Stop checking and remove all attempts (#160)", () => {
     expect(screen.getByText(/^Stopped on /)).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Stop checking this clinic" }),
+    ).toBeNull();
+  });
+
+  // #675: the app sent `stoppedAtMs: null` for a link that was never stopped (the fakes left it
+  // out, so no test saw it), and the card said "Stopped on 1969-12-31" and left the working list.
+  it("keeps a link whose stopped time is null working, with no stopped date", () => {
+    fixture({ snapshot: withLinks({ ...kept, stoppedAtMs: null }) });
+    expect(
+      screen.getByRole("button", { name: "Stop checking this clinic" }),
+    ).toBeVisible();
+    expect(screen.queryByText(/^Stopped on /)).toBeNull();
+    expect(screen.queryByText(/1969|1970/)).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /earlier attempt/ }),
     ).toBeNull();
   });
 
@@ -3398,5 +3736,68 @@ describe("Stop checking and remove all attempts (#160)", () => {
     expect(
       screen.queryByRole("button", { name: "Stop checking this clinic" }),
     ).toBeNull();
+  });
+});
+
+// Consent to receive a clinic's documents is implied by linking (Ben, 3 Dec 2026,
+// pilot decision 3), so the patient is told how to unlink where the link is made.
+describe("how to unlink, shown where a clinic is linked (pilot decision 3)", () => {
+  const unlinkNotice =
+    "To stop receiving a clinic's documents on this device, you can unlink it at any time: in Security, under Connected clinics, choose “Remove this link”, or “Stop checking this clinic” once documents from it are saved here. If document notices are on for that clinic, turn them off first. The clinic is not told when you unlink: it may still list this device and keep sending documents. To stop the clinic sending them, tell the clinic.";
+
+  it("shows the notice beside the first link form, before anything is connected", () => {
+    const { bridge } = fixture({ snapshot: unlinkedSnapshot });
+    const notice = screen.getByText(unlinkNotice);
+    expect(notice).toBeVisible();
+    // Read before the button that makes the link.
+    const connect = screen.getByRole("button", {
+      name: "Connect and request approval",
+    });
+    expect(
+      notice.compareDocumentPosition(connect) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(bridge.connectPortal).not.toHaveBeenCalled();
+  });
+
+  it("shows it in the Link another clinic dialog and keeps it beside the linked clinic's controls", async () => {
+    fixture();
+    // The panel of a linked clinic still says it, next to the control it names.
+    expect(screen.getByText(unlinkNotice)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Remove this link" }),
+    ).toBeVisible();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Link another clinic" }));
+    const dialog = screen.getByRole("dialog", { name: "Link another clinic" });
+    expect(within(dialog).getByText(unlinkNotice)).toBeVisible();
+  });
+
+  it("names the real page, section and button labels in every language", () => {
+    for (const locale of LOCALES) {
+      const notice = translate(locale, "portal.unlinkNotice");
+      for (const key of [
+        "security.title",
+        "portal.title",
+        "portal.removeLink",
+        "portal.stopLink",
+      ] as const)
+        expect(notice, `${locale}: ${key}`).toContain(translate(locale, key));
+    }
+  });
+
+  // Unlinking is local to this device (#662 review, M1): the clinic is never told, so the
+  // notice must not promise that the clinic stops; and both controls are hidden while
+  // document notices are on (S1), so it says to turn those off first.
+  it("says the clinic is not told and that notices must be turned off first", () => {
+    const notice = translate("en", "portal.unlinkNotice");
+    expect(notice).toContain("The clinic is not told when you unlink");
+    expect(notice).toContain(
+      "To stop the clinic sending them, tell the clinic.",
+    );
+    expect(notice).toContain(
+      "If document notices are on for that clinic, turn them off first.",
+    );
   });
 });

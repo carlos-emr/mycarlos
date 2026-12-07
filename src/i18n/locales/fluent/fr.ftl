@@ -1538,6 +1538,12 @@ portal-errorAddress = Saisissez l’adresse HTTPS du portail sans nom d’utilis
 portal-errorCancelled = L’association s’est arrêtée parce que le coffre-fort s’est verrouillé. Consultez les appareils associés dans le portail avant de réessayer.
 
 portal-errorCode = Saisissez le code d’association complet affiché dans votre portail patient.
+portal-errorQr = Ce n’est pas un code d’association myCarlos. Scannez le code QR de la page Associer myCarlos de votre portail patient, ou saisissez l’adresse et le code.
+portal-scan = Scanner le code QR
+portal-scanHelp = L’appareil photo ne s’ouvre que lorsque vous touchez ce bouton et ne lit que le code QR de la page Associer myCarlos de votre portail patient. Rien n’est envoyé avant que vous touchiez Connecter et demander l’approbation. Vous pouvez aussi saisir l’adresse et le code.
+portal-scanWindowHint = Pointez l’appareil photo vers le code QR de la page Associer myCarlos de votre portail patient.
+portal-scanFilled = L’adresse et le code ont été remplis à partir du code QR. Vérifiez que l’adresse est bien celle de votre clinique, choisissez un nom d’appareil, puis touchez Connecter et demander l’approbation.
+portal-scanDenied = L’appareil photo est désactivé pour myCarlos. Autorisez-le dans les réglages du téléphone pour scanner, ou saisissez l’adresse et le code.
 
 portal-errorCodeRejected = Le portail a refusé ce code. Créez un nouveau code d’association dans votre portail patient.
 
@@ -1600,6 +1606,8 @@ rename-title-profile = Renommer le dossier de la personne
 portal-connectConsent = Cette action associe cet appareil à votre clinique et envoie une demande d’approbation. Votre clinique doit approuver l’appareil avant qu’il puisse recevoir des documents.
 
 portal-connected = Appareil associé. Son état d’approbation est indiqué sur la page Sécurité, section Cliniques connectées.
+
+portal-unlinkNotice = Pour ne plus recevoir sur cet appareil les documents d’une clinique, vous pouvez la dissocier à tout moment : sur la page Sécurité, section Cliniques connectées, choisissez « Supprimer ce lien », ou « Ne plus vérifier cette clinique » une fois que des documents de cette clinique sont enregistrés ici. Si les avis de documents sont activés pour cette clinique, désactivez-les d’abord. La clinique n’est pas prévenue quand vous la dissociez : elle peut encore afficher cet appareil et continuer à envoyer des documents. Pour qu’elle arrête de les envoyer, prévenez la clinique.
 
 portal-connecting = Connexion et demande d’approbation à la clinique en cours…
 
@@ -2513,6 +2521,7 @@ native-tray-open = Ouvrir myCarlos
 native-tray-quit = Quitter myCarlos
 native-tray-tooltip = myCarlos
 
+native-cameraScanUsage = myCarlos n’ouvre l’appareil photo que lorsque vous touchez Scanner le code QR, pour lire le code QR de la page Associer myCarlos de votre portail patient. Rien n’est enregistré ni envoyé.
 native-tray-waiting = Un nouveau document est en attente. Déverrouillez myCarlos pour le voir.
 
 ai-summary-again = Résumer à nouveau
@@ -3166,6 +3175,28 @@ iphonePush-timedOut = Apple n’a pas répondu à temps. Désactivez puis réact
 iphonePush-needsAttention = Les avis n’ont pas pu être mis en place auprès de votre clinique. Désactivez puis réactivez cette option. Si cela ne fonctionne toujours pas, prévenez votre clinique.
 
 iphonePush-error = Le paramètre n’a pas pu être enregistré. Réessayez.
+
+androidNotices-title = Avis lorsque myCarlos est fermé
+
+androidNotices-help = Lorsque myCarlos est fermé et que votre coffre est verrouillé, votre téléphone peut demander à vos cliniques si un nouveau document est en attente. Il affiche alors un seul avis : « Un nouveau document est en attente. Déverrouillez myCarlos pour le voir. » L’avis ne nomme jamais une clinique, une personne ou un document.
+
+androidNotices-timing = Vérifie environ toutes les heures. Votre téléphone peut retarder la vérification pour économiser la batterie. Elle n’ouvre jamais vos dossiers.
+
+androidNotices-allow = M’avertir lorsqu’un nouveau document est en attente
+
+androidNotices-refused = L’autorisation d’afficher des avis n’a pas été accordée au téléphone, donc cette option reste désactivée. Pour autoriser les avis, ouvrez les Paramètres de votre téléphone, choisissez Applications, puis myCarlos, puis Notifications, et activez-les. Activez ensuite cette option de nouveau.
+
+androidNotices-systemOff = Les avis de myCarlos sont désactivés dans les Paramètres de votre téléphone, donc aucun ne s’affichera. Pour les autoriser, ouvrez les Paramètres, choisissez Applications, puis myCarlos, puis Notifications.
+
+androidNotices-unavailable = La vérification en arrière-plan n’est pas disponible sur ce téléphone, donc cette option reste désactivée.
+
+androidNotices-error = Ce paramètre n’a pas pu être modifié. Il reste tel qu’il était.
+
+androidNotices-checkNow = Vérifier maintenant (versions de test seulement)
+
+androidNotices-checkAsked = Une vérification a été lancée. Un avis ne s’affiche que si un document est en attente.
+
+androidNotices-checkFailed = La vérification n’a pas pu être lancée.
 
 native-backupExclusionFailed = Ce téléphone n’a pas pu garder le coffre-fort hors des sauvegardes de l’appareil. Veuillez réessayer.
 

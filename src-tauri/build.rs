@@ -150,6 +150,9 @@ fn main() {
     tauri_build::try_build(
         attributes.app_manifest(tauri_build::AppManifest::new().commands(&[
             "runtime_info",
+            "audio_outputs",
+            "audio_play_clip",
+            "audio_stop_clip",
             "background_status",
             "background_set_keep_running",
             "background_set_start_at_login",
@@ -198,6 +201,8 @@ fn main() {
             "vault_snapshot",
             "vault_history",
             "vault_portal_link",
+            "vault_portal_parse_link_qr",
+            "vault_scan_link_qr",
             "vault_portal_connect",
             "vault_check_documents",
             "vault_portal_remove_link",
@@ -210,6 +215,9 @@ fn main() {
             "vault_set_automatic_document_checks",
             "vault_iphone_push_status",
             "vault_iphone_push_set",
+            "android_notices_status",
+            "android_notices_set",
+            "android_notices_check_now",
             "iphone_route_picker_probe",
             "iphone_route_picker_show",
             "vault_request_device_approval",

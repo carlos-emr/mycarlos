@@ -146,6 +146,29 @@ describe("each bridge method invokes its native command with its arguments", () 
       },
     ],
     [
+      "parseLinkQr",
+      (b) => b.parseLinkQr!("FAKE-SCAN-PAYLOAD"),
+      "vault_portal_parse_link_qr",
+      { payload: "FAKE-SCAN-PAYLOAD" },
+    ],
+    [
+      "scanLinkQr",
+      (b) =>
+        b.scanLinkQr!({
+          title: "FAKE scan",
+          hint: "FAKE point the camera",
+          cancel: "FAKE cancel",
+        }),
+      "vault_scan_link_qr",
+      {
+        labels: {
+          title: "FAKE scan",
+          hint: "FAKE point the camera",
+          cancel: "FAKE cancel",
+        },
+      },
+    ],
+    [
       "connectPortal",
       (b) => b.connectPortal({ linkId: "link-1" } as never),
       "vault_portal_connect",
@@ -781,6 +804,9 @@ describe("each bridge method invokes its native command with its arguments", () 
   const testedBelow = new Set([
     "platform",
     "speedTestInBuild",
+    "audioOutputs",
+    "playTestClip",
+    "stopTestClip",
     "videoAppend",
     "videoOpen",
     "savePhoto",
@@ -807,6 +833,32 @@ describe("each bridge method invokes its native command with its arguments", () 
     const have = new Set(methods);
     expect([...rowed].filter((name) => !have.has(name))).toEqual([]);
     expect([...testedBelow].filter((name) => !have.has(name))).toEqual([]);
+  });
+
+  it("lists the app's sound outputs with no arguments, and gives their ids and names as they are", async () => {
+    const outputs = [
+      { id: "FAKE:speakers", name: "FAKE Built-in speakers" },
+      { id: "FAKE:headphones", name: "FAKE Headphones" },
+    ];
+    invoke.mockResolvedValue(outputs);
+    await expect(full().audioOutputs!()).resolves.toEqual(outputs);
+    expect(invoke).toHaveBeenLastCalledWith("audio_outputs");
+  });
+
+  it("sends the microphone test's clip under `request` with exactly its four camelCase fields, and a stop with none", async () => {
+    invoke.mockResolvedValue(undefined);
+    const clip = {
+      outputId: "FAKE:headphones",
+      sampleRate: 48_000,
+      channels: 1,
+      pcm: "AAAA",
+    };
+    await full().playTestClip!(clip);
+    expect(invoke).toHaveBeenLastCalledWith("audio_play_clip", {
+      request: clip,
+    });
+    await full().stopTestClip!();
+    expect(invoke).toHaveBeenLastCalledWith("audio_stop_clip");
   });
 
   it("reports the platform the native side names", async () => {

@@ -289,6 +289,27 @@ export interface VaultSnapshot {
   sharedProfileId?: string;
 }
 
+/** The words of the scan window, in the language in use: its title, the line saying what the camera looks
+ * for, and the button that closes it. */
+export interface ScanLabels {
+  title: string;
+  hint: string;
+  cancel: string;
+}
+
+/** What the camera gave back: the text of a QR code (not yet checked), a refused permission, or nothing. */
+export type LinkQrScan =
+  | { status: "text"; text: string }
+  | { status: "denied" }
+  | { status: "cancelled" };
+
+/** What a valid link QR fills into the Connect form: the canonical address and the code as the portal
+ * shows it (`FAKE0001-FAKE7-Q2M4K`). */
+export interface ScannedLink {
+  portalUrl: string;
+  code: string;
+}
+
 export interface PortalLinkSummary {
   id: string;
   portalBase: string;
@@ -329,8 +350,10 @@ export interface PortalLinkSummary {
   /** A document or reading aid from this clinic is saved in the vault: its custody
    * proof needs this link's keys, so the link cannot be removed (#160). */
   hasDocuments?: boolean;
-  /** When the patient stopped checking this clinic (#160): no more checks, notices or polling. */
-  stoppedAtMs?: number;
+  /** When the patient stopped checking this clinic (#160): no more checks, notices or polling.
+   * Absent for a link that was never stopped. Builds before #675 sent null instead, so read it
+   * with `stoppedAt()` (PortalDocuments), never `!== undefined`. */
+  stoppedAtMs?: number | null;
   /** A check found this device removed by its clinic, and saved it (#160). */
   clinicRemoved?: boolean;
   /** Document notices are on for this clinic: the link cannot be removed until they are off (#160). */
@@ -725,6 +748,12 @@ export interface AndroidReaderLabels {
   pageFailed: string;
 }
 
+/** One sound output as the native speaker list gives it: `id` is opaque, to be handed back. */
+export interface AudioOutput {
+  id: string;
+  name: string;
+}
+
 export interface VaultBridge {
   readonly native: boolean;
   status(): Promise<VaultStatus>;
@@ -749,10 +778,34 @@ export interface VaultBridge {
    * evaluation build does, a release build has no such command. `null`: the app did not say. A
    * bridge without this method is a browser run, which decides by its build flags instead. */
   speedTestInBuild?(): Promise<boolean | null>;
+  /** The computer's sound outputs, for the microphone test's speaker list where the web view cannot
+   * route sound itself (a Mac's: WKWebView has no `AudioContext.setSinkId`, #636). Empty on any
+   * platform without a native backend. */
+  audioOutputs?(): Promise<AudioOutput[]>;
+  /** Plays the microphone test's clip once on that output (`outputId` as `audioOutputs` gave it),
+   * returning when it ended, was stopped or failed. The clip is 16-bit little-endian PCM, interleaved,
+   * in base64; the native side keeps it in memory only. */
+  playTestClip?(clip: {
+    outputId: string;
+    sampleRate: number;
+    channels: number;
+    pcm: string;
+  }): Promise<void>;
+  /** Ends the clip that is playing now, if any. */
+  stopTestClip?(): Promise<void>;
   snapshot(): Promise<VaultSnapshot>;
   /** Reads the audit history as far as its encrypted chain checks out. */
   history(): Promise<AuditHistoryView>;
   linkPortal?(request: PortalLinkInput): Promise<PortalLinkSummary>;
+  /** Reads what a camera scan returned (#639). Native validates it (the five-member link QR, an https
+   * address, the link-code alphabet) and gives back only the two form fields; anything else is one
+   * refusal. Nothing is sent, opened or saved: the patient still taps Connect. */
+  parseLinkQr?(payload: string): Promise<ScannedLink>;
+  /** Opens the camera, on a phone or tablet only, and gives back the text of the first QR code it
+   * reads (#639). The camera opens from this call alone, so only from the patient's tap. `denied` is a
+   * refused camera permission (typing the address and code still works); `cancelled` is a closed
+   * camera. Absent on a computer, and in a build with no scanner. */
+  scanLinkQr?(labels: ScanLabels): Promise<LinkQrScan>;
   /** One explicit action, under one native session ticket; a failed approval
    * step returns the durable original link rather than creating another one. */
   connectPortal?(request: PortalLinkInput): Promise<{
@@ -1259,6 +1312,7 @@ export function vaultErrorMessage(error: unknown, boxes?: BoxKey[]): string {
     portal_refused: "portal.approvalUnanswered",
     portal_link_address: "portal.errorAddress",
     portal_link_code: "portal.errorCode",
+    portal_link_qr: "portal.errorQr",
     portal_link_device_name: "portal.errorDeviceName",
     portal_link_code_rejected: "portal.errorCodeRejected",
     portal_link_keys_missing: "portal.errorKeys",
@@ -1475,6 +1529,9 @@ export function createVaultBridge(): VaultBridge {
       invoke<{ speedTest?: unknown }>("runtime_info").then((info) =>
         typeof info.speedTest === "boolean" ? info.speedTest : null,
       ),
+    audioOutputs: () => invoke<AudioOutput[]>("audio_outputs"),
+    playTestClip: (clip) => invoke<void>("audio_play_clip", { request: clip }),
+    stopTestClip: () => invoke<void>("audio_stop_clip"),
     snapshot: () => invoke<VaultSnapshot>("vault_snapshot"),
     history: () => invoke<AuditHistoryView>("vault_history"),
     checkDocuments: () => invoke("vault_check_documents"),
@@ -1496,6 +1553,10 @@ export function createVaultBridge(): VaultBridge {
       invoke<PortalApprovalCheck>("vault_refresh_device_approval", { linkId }),
     linkPortal: (request) =>
       invoke<PortalLinkSummary>("vault_portal_link", { request }),
+    parseLinkQr: (payload) =>
+      invoke<ScannedLink>("vault_portal_parse_link_qr", { payload }),
+    scanLinkQr: (labels) =>
+      invoke<LinkQrScan>("vault_scan_link_qr", { labels }),
     connectPortal: (request) => invoke("vault_portal_connect", { request }),
     changePassphrase: (currentPassphrase, newPassphrase) =>
       invoke<void>("vault_change_passphrase", {

@@ -95,7 +95,7 @@ jobs:
   web:
     name: Web UI and browser tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     container:
       # Match package-lock.json so the preinstalled browsers match Playwright.
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
@@ -259,6 +259,13 @@ jobs:
           --component llvm-tools-preview
       - name: Test the coverage floor gate
         run: python3 -m unittest scripts/test_coverage_rust.py
+      # coverage-rust.py builds with `--offline --locked`, so the crates must already be on this
+      # fresh runner. Without this step every run so far (24 Nov, 30 Nov, 2 Dec) failed in under a
+      # second with cargo's exit 101 at dependency resolution, and no report was ever written.
+      - name: Fetch the locked crates for the offline coverage build
+        run: >-
+          cargo +1.98.0 fetch --locked --manifest-path src-tauri/Cargo.toml
+          --target x86_64-unknown-linux-gnu
       - name: Measure Rust coverage and hold the floor
         run: >-
           python3 scripts/coverage-rust.py --jobs 2 --timeout-seconds 12600
@@ -273,6 +280,7 @@ jobs:
             coverage/rust/*/report/coverage.json
             coverage/rust/*/report/lcov.info
             coverage/rust/*/run.json
+            coverage/rust/*/logs/build.stderr
           if-no-files-found: warn
           retention-days: 14
 
@@ -282,7 +290,7 @@ jobs:
     name: Windows native build
     runs-on: windows-2025
     # The model helper's llama.cpp is a C++ build of several minutes (#72).
-    timeout-minutes: 55
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -43,6 +43,8 @@ mod ui_text;
 mod ui_text_ids;
 use ui_text::UiLocale;
 use ui_text_ids::MessageId;
+mod android_notices;
+mod audio_output;
 mod backup_exclusion;
 #[cfg(any(target_os = "linux", windows))]
 mod camera_permission;
@@ -108,6 +110,7 @@ mod ios_push_native;
 #[allow(dead_code)]
 mod mp4_stream;
 mod notice_key;
+mod notice_store_android;
 #[cfg(windows)]
 mod notice_store_windows;
 mod page_boxes;
@@ -139,8 +142,10 @@ mod vault_registry;
 mod vault_slots;
 mod vault_source;
 mod video_import;
+mod waiting_check;
 #[cfg(windows)]
 mod windows_navigation;
+mod worker_check;
 
 /// For `main`: the first argument that starts this executable as the AI helper's model
 /// process, and that process itself (see `model_helper`).
@@ -478,6 +483,10 @@ impl From<VaultError> for PublicText {
                     LinkError::InvalidCode => Self {
                         code: "portal_link_code",
                         message_key: "portal.errorCode",
+                    },
+                    LinkError::InvalidQr => Self {
+                        code: "portal_link_qr",
+                        message_key: "portal.errorQr",
                     },
                     LinkError::InvalidDeviceName => Self {
                         code: "portal_link_device_name",
@@ -2388,6 +2397,38 @@ fn runtime_info() -> RuntimeInfo {
     current_runtime_info()
 }
 
+/// The sound outputs the microphone test's speaker list shows where the web view cannot route sound
+/// itself (WKWebView on a Mac, #636 follow-up): a Mac's outputs, and none on any other platform (the
+/// page routes sound itself there, or cannot). Memory only; no output name is logged.
+#[tauri::command]
+async fn audio_outputs() -> CommandResult<Vec<audio_output::AudioOutput>> {
+    tauri::async_runtime::spawn_blocking(|| {
+        audio_output::list_outputs(&audio_output::PlatformOutputs)
+    })
+    .await
+    .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Plays the microphone test's recorded clip once on the output the patient chose, and returns when
+/// it ended, was stopped (`audio_stop_clip`) or failed. The clip arrives as PCM in the argument and
+/// is dropped when this returns: it is never written anywhere. Any failure answers the same way,
+/// because the page says only that the test did not work.
+#[tauri::command]
+async fn audio_play_clip(request: audio_output::PlayClipRequest) -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        audio_output::play_clip(&audio_output::PlatformOutputs, &request)
+    })
+    .await
+    .map_err(|_| PublicError::from(VaultError::Storage))?
+    .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Ends the clip that is playing now, if there is one: the test's Stop, a closed dialog.
+#[tauri::command]
+fn audio_stop_clip() {
+    audio_output::stop_clip();
+}
+
 /// The models the row shows: name, size, licence, notices, and where to get
 /// the file (text only; nothing is opened). Only the listed entries: a backup
 /// that is not listed is still accepted by "Add a model file…".
@@ -3693,6 +3734,48 @@ fn background_state(
         .ok_or_else(|| PublicError::from(VaultError::Storage))
 }
 
+/// The Android notices setting's phone (#643): the Kotlin plugin's host on an Android phone once
+/// `android_notices::connect` has run at startup, `NotConnected` everywhere else (every platform
+/// answers "not supported", so the screen shows nothing and no permission is asked).
+fn android_notices() -> &'static android_notices::Notices<Box<dyn android_notices::Host>> {
+    android_notices::notices()
+}
+
+/// The Android notices switch, as it stands (supported on an Android phone with the check connected,
+/// the patient's choice, why notices are not coming). Asks the phone nothing (the permission is read,
+/// never requested). One function for every platform; anything else answers "not supported". It
+/// reads the phone through the plugin, so it runs off the async runtime like the others.
+#[tauri::command]
+async fn android_notices_status() -> CommandResult<android_notices::Status> {
+    tauri::async_runtime::spawn_blocking(|| android_notices().status())
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Turns the Android notices check on or off. The phone's notification permission is asked for only
+/// when it is turned on, never before; a refusal turns the switch off again and the status says why.
+#[tauri::command]
+async fn android_notices_set(enabled: bool) -> CommandResult<android_notices::Status> {
+    tauri::async_runtime::spawn_blocking(move || android_notices().set(enabled))
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))?
+        .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Test builds only: runs the one check now, the same call the hourly job makes. A release build
+/// neither contains this command nor registers it (`#[cfg(debug_assertions)]` here and on its entry
+/// in the handler list); the setting's `checkNow` flag comes from the same condition. The permission
+/// that `build.rs` and the capability file name for it stays in every build, as for `kdf_benchmark`.
+/// `the_android_check_now_is_not_in_a_release_build` pins all of this.
+#[cfg(debug_assertions)]
+#[tauri::command]
+async fn android_notices_check_now() -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(|| android_notices().check_now())
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))?
+        .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
 #[tauri::command]
 async fn background_status(
     app: tauri::AppHandle,
@@ -4218,6 +4301,84 @@ impl Drop for PortalLinkRequest {
     fn drop(&mut self) {
         self.code.zeroize();
     }
+}
+
+/// The words of the scan window, from the page (it knows the language in use): three short texts.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ScanLabelsRequest {
+    title: String,
+    hint: String,
+    cancel: String,
+}
+
+impl ScanLabelsRequest {
+    /// Short, not empty, and no control characters: they are drawn in a native window.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    fn valid(&self) -> bool {
+        [&self.title, &self.hint, &self.cancel].iter().all(|text| {
+            !text.trim().is_empty() && text.len() <= 400 && !text.chars().any(char::is_control)
+        })
+    }
+}
+
+/// What a camera scan gave back to the page (#639): the text of a QR code (not yet checked: the page
+/// hands it to `vault_portal_parse_link_qr`), a refused permission, or nothing.
+// Only the Android build constructs these (an iPhone scans from the page, a computer has no camera
+// window), so every other target would warn that they are never built.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+enum LinkQrScan {
+    Text { text: String },
+    Denied,
+    Cancelled,
+}
+
+/// Opens the phone's own camera window, only from the patient's tap, and returns what it read. Android
+/// uses a first-party scanner (CameraX and ZXing, bundled: no Google Play services); iPhone uses
+/// Tauri's barcode plugin from the page. Nothing is saved or sent, and no frame leaves the window.
+#[tauri::command]
+async fn vault_scan_link_qr(
+    app: tauri::AppHandle,
+    labels: ScanLabelsRequest,
+) -> CommandResult<LinkQrScan> {
+    #[cfg(target_os = "android")]
+    {
+        if !labels.valid() {
+            return Err(VaultError::Invalid.into());
+        }
+        let outcome = tauri_plugin_android_scanner::scan(
+            &app,
+            tauri_plugin_android_scanner::Labels {
+                title: &labels.title,
+                hint: &labels.hint,
+                cancel: &labels.cancel,
+            },
+        )
+        .await
+        .ok_or_else(|| PublicError::from(VaultError::Cancelled))?;
+        Ok(match outcome {
+            tauri_plugin_android_scanner::Outcome::Text { text } => LinkQrScan::Text { text },
+            tauri_plugin_android_scanner::Outcome::Denied => LinkQrScan::Denied,
+            tauri_plugin_android_scanner::Outcome::Cancelled => LinkQrScan::Cancelled,
+        })
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, labels);
+        Err(VaultError::Portal(portal_link::LinkError::Unavailable).into())
+    }
+}
+
+/// Reads what a camera scanner returned (#639) and gives back the two things the Connect form is
+/// filled with: the portal address and the link code, as the portal shows it. Nothing is sent, opened
+/// or saved, and no vault is needed: a scan that is not the portal's link QR is one plain refusal.
+#[tauri::command]
+fn vault_portal_parse_link_qr(payload: String) -> CommandResult<portal_link::qr::ScannedLink> {
+    portal_link::qr::parse_link_qr(payload.as_bytes())
+        .map_err(|refused| VaultError::Portal(portal_link::LinkError::from(refused)).into())
 }
 
 #[tauri::command]
@@ -8936,6 +9097,8 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_android_pdf::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_android_trust::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_android_scanner::init());
     #[cfg(target_os = "ios")]
     let builder = builder.plugin(tauri_plugin_ios_push::init());
     #[cfg(target_os = "ios")]
@@ -9062,6 +9225,10 @@ pub fn run() {
             // Notice keys (#230) live beside `vault-home` too, so no vault
             // backup holds them.
             notice_key::install(&data_dir);
+            // The Android notices setting (#643): the phone's side of "tell me when a document is
+            // waiting", given the same folder the periodic worker opens `notice-keys.v1` in.
+            #[cfg(target_os = "android")]
+            android_notices::connect(&data_dir);
             // Models live in `models/` beside `vault-home`, never inside it,
             // so a backup of the vault folder never holds one. A half-copied
             // file from an earlier run is removed now.
@@ -9157,6 +9324,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             runtime_info,
+            audio_outputs,
+            audio_play_clip,
+            audio_stop_clip,
             background_status,
             background_set_keep_running,
             background_set_start_at_login,
@@ -9212,6 +9382,8 @@ pub fn run() {
             vault_snapshot,
             vault_history,
             vault_portal_link,
+            vault_portal_parse_link_qr,
+            vault_scan_link_qr,
             vault_portal_connect,
             vault_check_documents,
             vault_portal_remove_link,
@@ -9222,6 +9394,10 @@ pub fn run() {
             vault_set_notifications,
             vault_iphone_push_status,
             vault_iphone_push_set,
+            android_notices_status,
+            android_notices_set,
+            #[cfg(debug_assertions)]
+            android_notices_check_now,
             iphone_route_picker_probe,
             iphone_route_picker_show,
             vault_send_test_notice,
@@ -9773,6 +9949,57 @@ mod tests {
         assert!(
             production.contains("speed_test: cfg!(debug_assertions),"),
             "runtime_info reports speedTest from debug assertions"
+        );
+    }
+    /// The Android "Check now" button is for test builds (#643). Like the speed test above: the command
+    /// and its handler entry are behind `cfg(debug_assertions)`, nothing else names it, and the
+    /// setting's `checkNow` flag comes from the same condition.
+    #[test]
+    fn the_android_check_now_is_not_in_a_release_build() {
+        let source = include_str!("lib.rs");
+        let production = source.split("\n#[cfg(test)]\nmod tests {").next().unwrap();
+        let code: Vec<&str> = production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect();
+        let definition = code
+            .iter()
+            .position(|line| line.starts_with("async fn android_notices_check_now("))
+            .expect("android_notices_check_now is defined");
+        let attributes: Vec<&str> = code[..definition]
+            .iter()
+            .rev()
+            .take_while(|line| line.trim_start().starts_with("#["))
+            .copied()
+            .collect();
+        assert!(
+            attributes
+                .iter()
+                .any(|line| line.trim() == "#[cfg(debug_assertions)]"),
+            "android_notices_check_now must be #[cfg(debug_assertions)]: {attributes:?}"
+        );
+        let list_start = code
+            .iter()
+            .position(|line| line.contains("tauri::generate_handler!["))
+            .expect("the handler list");
+        let entry = code[list_start..]
+            .iter()
+            .position(|line| line.trim() == "android_notices_check_now,")
+            .expect("android_notices_check_now is registered")
+            + list_start;
+        assert_eq!(
+            code[entry - 1].trim(),
+            "#[cfg(debug_assertions)]",
+            "the handler entry must be behind the same cfg"
+        );
+        let mentions = code
+            .iter()
+            .filter(|line| line.contains("android_notices_check_now"))
+            .count();
+        assert_eq!(mentions, 2, "only the definition and its handler entry");
+        assert!(
+            include_str!("android_notices.rs").contains("check_now: cfg!(debug_assertions),"),
+            "the setting reports checkNow from debug assertions"
         );
     }
     #[test]
@@ -16091,6 +16318,7 @@ mod native_localization_tests {
             VaultError::Portal(LinkError::Unavailable),
             VaultError::Portal(LinkError::InvalidPortal),
             VaultError::Portal(LinkError::InvalidCode),
+            VaultError::Portal(LinkError::InvalidQr),
             VaultError::Portal(LinkError::InvalidDeviceName),
             VaultError::Portal(LinkError::InvalidResponse),
             VaultError::Portal(LinkError::Network),

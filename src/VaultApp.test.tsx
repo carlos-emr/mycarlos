@@ -7666,6 +7666,10 @@ describe("durable vault UI", () => {
    *   screen). */
   const BRIDGE_CLASS: Record<keyof VaultBridge, "write" | "allowed"> = {
     native: "allowed",
+    // The microphone test's speaker: lists outputs and plays or stops a clip in memory; touches no record.
+    audioOutputs: "allowed",
+    playTestClip: "allowed",
+    stopTestClip: "allowed",
     status: "allowed",
     passphraseRules: "allowed",
     create: "write",
@@ -7681,6 +7685,9 @@ describe("durable vault UI", () => {
     snapshot: "allowed",
     history: "allowed",
     linkPortal: "write",
+    // Reading a scan and opening the camera compute and pick: nothing is saved or sent (#639).
+    parseLinkQr: "allowed",
+    scanLinkQr: "allowed",
     stopCheckingPortalLink: "write",
     removeIncompletePortalLinks: "write",
     connectPortal: "write",
@@ -7841,6 +7848,8 @@ describe("durable vault UI", () => {
       restoreProfile: vi.fn().mockResolvedValue([]),
       updateProfileDetails: vi.fn().mockResolvedValue(undefined),
       linkPortal: vi.fn().mockResolvedValue(undefined),
+      parseLinkQr: vi.fn().mockResolvedValue(undefined),
+      scanLinkQr: vi.fn().mockResolvedValue({ status: "cancelled" }),
       connectPortal: vi.fn().mockResolvedValue(undefined),
       checkDocuments: vi
         .fn()
@@ -8229,6 +8238,9 @@ describe("durable vault UI", () => {
     // The confirmation for removing a clinic link (main's #476): a dialog of the clinic view, gone
     // with the library when the vault locks.
     "native/PortalDocuments.tsx portal.removeBody": "unmounted",
+    // The confirmation for stopping checks on a clinic (#160 stage 3): the same dialog of the clinic
+    // view, gone with the library when the vault locks.
+    "native/PortalDocuments.tsx portal.stopBody": "unmounted",
     "native/ProfileHandover.tsx handover.export.done": "unmounted",
     "native/ProfileHandover.tsx handover.export.hideOffer": "unmounted",
     "native/ProfileHandover.tsx handover.export.summary": "unmounted",
