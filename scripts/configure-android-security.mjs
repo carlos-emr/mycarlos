@@ -439,10 +439,14 @@ export function keepPageClearOfSystemBars(source) {
 
 // Home pressed while a picker is open. A system picker hides the page on every ordinary pick, so
 // hiding cannot tell "left the app" from "choosing a file"; Android's "close system dialogs"
-// broadcast, which only the system may send, carries the reason "homekey" for the Home button, and
-// that is what the page needs (src/androidHomeKey.ts). Measured on the emulator before this was
-// written: one such broadcast, reason homekey, 10 ms before the activity restarted, and none for a
-// plain pick, Save a copy or the second picker.
+// broadcast carries the reason "homekey" for the Home button, and that is what the page needs
+// (src/androidHomeKey.ts). Measured on the emulator with the Home key before this was written: one
+// such broadcast, reason homekey, 10 ms before the activity restarted, and none for a plain pick,
+// Save a copy or the second picker. Gesture-navigation Home is not measured.
+//
+// Who can send it: it is not a protected broadcast. Android 12 and later drop it from ordinary apps
+// (with exceptions such as instrumentation); on older versions another app may send it. The worst
+// that does here is an unwanted lock while a picker is open.
 //
 // The page arms the notice when a picker opens and takes it when the picker settles. The receiver
 // keeps a press only while armed, so a Home press at any other time, or a late signal, is dropped.
@@ -495,7 +499,8 @@ const HOME_KEY_METHOD = `    // ${HOME_KEY_MARKER}
 
     private fun listenForHomeKey(webView: WebView) {
         webView.addJavascriptInterface(homeKeyNotice, "MyCarlosHomeKey")
-        // Exported so the system can deliver it; the action is protected, so no other app can send it.
+        // Exported so the system can deliver it. Another app may be able to send it on older Android;
+        // that only causes a lock while a picker is open.
         ContextCompat.registerReceiver(
             this, homeKeyReceiver, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), ContextCompat.RECEIVER_EXPORTED
         )

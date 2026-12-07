@@ -142,7 +142,8 @@ try {
       .poll(
         async () => {
           const now = (await foreground())?.packageName;
-          if (now !== app) await device.input.press("Back");
+          // Only while the system picker is in front: a Back during a transition would go to the app.
+          if (now?.endsWith(".documentsui")) await device.input.press("Back");
           return now;
         },
         { timeout: 20_000, intervals: [1_000] },
@@ -219,6 +220,11 @@ try {
         await expect(lockHeading).toBeVisible({ timeout: 30_000 });
         assert.equal(await vaultStatus(), "locked");
         await expect(row).toHaveCount(0);
+        // The lock must come from the Home press, not from the older hidden-page rule.
+        assert.match(
+          (await device.shell("logcat -d -s MyCarlosHomeKey")).toString(),
+          /Home pressed, picker open=true/,
+        );
       } finally {
         // This vault and the record are synthetic. Record states, not file names.
         const observe = (result) => result.catch(() => "unavailable");

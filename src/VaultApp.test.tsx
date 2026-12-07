@@ -9714,18 +9714,76 @@ describe("durable vault UI", () => {
     });
 
     it("keeps a press for the one session it came in, not the next unlock", async () => {
+      // A picker opened from the lock screen (restore), Home pressed, the picker cancelled: the
+      // press is not held back for the vault that is opened afterwards.
+      const user = userEvent.setup();
+      const notice = homeKey(true);
+      let finishPick!: (pickId: string | null) => void;
+      const pickRestoreSource = vi.fn(
+        () =>
+          new Promise<string | null>((resolve) => {
+            finishPick = resolve;
+          }),
+      );
+      const bridge = nativeBridge({
+        status: vi.fn().mockResolvedValue("locked"),
+        pickRestoreSource,
+      });
+      render(<VaultApp bridge={bridge} />);
+      await user.click(
+        await screen.findByText(humanText("Restore from a backup")),
+      );
+      await user.click(
+        screen.getByRole("button", { name: humanText("Choose backup file…") }),
+      );
+      await waitFor(() => expect(pickRestoreSource).toHaveBeenCalled());
+      await act(async () => finishPick(null));
+      expect(notice.take).toHaveBeenCalledOnce();
+
+      await user.type(
+        screen.getByLabelText(humanText("Passphrase")),
+        "river-azimuth-cobalt-sparrow-934",
+      );
+      await user.click(
+        screen.getByRole("button", { name: humanText("Unlock") }),
+      );
+      expect(
+        await screen.findByRole("heading", { name: humanText("My records") }),
+      ).toBeVisible();
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(bridge.lock).not.toHaveBeenCalled();
+    });
+
+    it("drops a press for a picker whose session was locked while it was open", async () => {
+      const user = userEvent.setup();
       const notice = homeKey(true);
       const { bridge, finish } = await openPicker();
-      await act(async () => finish(null));
-      await waitFor(() => expect(bridge.lock).toHaveBeenCalledOnce());
-      // Locked: the press was used. Nothing is left over for the vault that is opened next.
-      expect(notice.take).toHaveBeenCalledOnce();
+      await user.click(
+        screen.getByRole("button", { name: humanText(/Lock now/) }),
+      );
+      await user.type(
+        await screen.findByLabelText(humanText("Passphrase")),
+        "river-azimuth-cobalt-sparrow-934",
+      );
+      await user.click(
+        screen.getByRole("button", { name: humanText("Unlock") }),
+      );
       expect(
-        await screen.findByRole("heading", {
-          name: humanText("Unlock your vault"),
-        }),
+        await screen.findByRole("heading", { name: humanText("My records") }),
       ).toBeVisible();
-      expect(bridge.lock).toHaveBeenCalledOnce();
+      const locks = vi.mocked(bridge.lock).mock.calls.length;
+
+      await act(async () => finish(null));
+      await waitFor(() => expect(notice.take).toHaveBeenCalledOnce());
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(bridge.lock).toHaveBeenCalledTimes(locks);
+      expect(
+        screen.getByRole("heading", { name: humanText("My records") }),
+      ).toBeVisible();
     });
   });
 

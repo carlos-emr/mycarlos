@@ -723,9 +723,15 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
   // may be visible again by the time the picker settles, because returning through the launcher makes
   // Android finish the picker after the page is back, so the hidden-page rule alone would not lock.
   const homeDuringPickerRef = useRef(false);
+  // The unlocked session a picker was opened in, or null when it was opened with the vault not open
+  // (restore on the lock screen): a press counts only for the session that is still on screen when the
+  // picker settles, so it never locks the next one.
+  const pickerSessionRef = useRef<number | null>(null);
   const track = useCallback(async <T,>(picker: Promise<T>): Promise<T> => {
     if (pickersOpenRef.current === 0) {
       pickerOpenedAtRef.current = Date.now();
+      pickerSessionRef.current =
+        statusRef.current === "unlocked" ? answerEpochRef.current : null;
       armHomeKey();
     }
     pickersOpenRef.current += 1;
@@ -733,7 +739,13 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
       return await picker;
     } finally {
       pickersOpenRef.current -= 1;
-      if (pickersOpenRef.current === 0 && takeHomeKey()) {
+      // Taken whatever the state, so the activity stops listening.
+      if (
+        pickersOpenRef.current === 0 &&
+        takeHomeKey() &&
+        statusRef.current === "unlocked" &&
+        pickerSessionRef.current === answerEpochRef.current
+      ) {
         homeDuringPickerRef.current = true;
       }
       // Restart the inactivity deadline: the recheck only sees a picker that
