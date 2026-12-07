@@ -1958,6 +1958,19 @@ mod tests {
         // The control, without the sandbox: every attempt works, so none fails by mistake.
         let (code, output) = run_unsandboxed("escape_child", orders("none").as_bytes());
         assert_eq!(code, Some(0), "{output}");
+        // `scripts/coverage-rust.py` builds this test binary with `-C instrument-coverage` and runs
+        // it with LLVM_PROFILE_FILE set. An instrumented child writes its profile when it exits,
+        // and the sandbox (seccomp kills a forbidden write) rightly will not let it, so the child
+        // dies by signal instead of exiting 0. That is the sandbox working, not a failure, and the
+        // sandboxed half of this test cannot be measured that way: the ordinary `cargo test` run
+        // (every PR's CI) still runs it.
+        if std::env::var_os("LLVM_PROFILE_FILE").is_some() {
+            eprintln!(
+                "skipping the sandboxed half of a_sandboxed_helper_can_read_write_connect_to_or_start_nothing: \
+                 LLVM_PROFILE_FILE is set (an instrumented coverage run), and a sandboxed child cannot write its profile"
+            );
+            return;
+        }
         // Sandboxed as myCarlos's helper is, started as myCarlos starts it.
         let (code, output) = run_as_helper("escape_child", orders("helper").as_bytes());
         assert_eq!(code, Some(0), "{output}");

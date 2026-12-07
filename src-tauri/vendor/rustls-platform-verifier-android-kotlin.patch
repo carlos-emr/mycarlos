@@ -1,0 +1,63 @@
+diff --git a/android/rustls-platform-verifier/src/main/java/org/rustls/platformverifier/CertificateVerifier.kt b/android/rustls-platform-verifier/src/main/java/org/rustls/platformverifier/CertificateVerifier.kt
+index 95f0e40..0c57a48 100644
+--- a/android/rustls-platform-verifier/src/main/java/org/rustls/platformverifier/CertificateVerifier.kt
++++ b/android/rustls-platform-verifier/src/main/java/org/rustls/platformverifier/CertificateVerifier.kt
+@@ -168,15 +168,26 @@ internal object CertificateVerifier {
+     }
+ 
+     @get:Synchronized
++    // myCarlos: loaded here. Upstream loaded it while making the system trust manager from it, which
++    // now takes `null`, so nothing else would: an unloaded key store throws "Uninitialized keystore" at
++    // `getCertificateAlias` below, after the chain was already trusted, and that exception (not a
++    // CertificateException) left the verifier as a failed native call. A key store that cannot be
++    // loaded is `null`, which the check below answers as `Unavailable` (fail closed).
+     private val systemKeystore: KeyStore? = try {
+-        KeyStore.getInstance("AndroidCAStore")
+-    } catch (_: KeyStoreException) {
++        KeyStore.getInstance("AndroidCAStore").also { it.load(null) }
++    } catch (e: Exception) {
++        Log.w(TAG, "could not load the system key store: $e")
+         null
+     }
+ 
++    // myCarlos: `null`, not `systemKeystore`. Android's TrustManagerFactory, when it is given a key
++    // store, trusts exactly that key store and ignores the app's network security configuration; with
++    // `null` it is the platform's default trust manager, which applies that configuration: the
++    // system authorities only in a release build (no authority a person installed in Settings), and
++    // in a debug build whatever `debug-overrides` adds (the FAKE test root).
+     @get:Synchronized
+     private val systemTrustManager: Lazy<X509TrustManagerExtensions?> =
+-        makeLazyTrustManager(systemKeystore)
++        makeLazyTrustManager(null)
+ 
+     @JvmStatic
+     private fun verifyCertificateChain(
+@@ -263,6 +274,17 @@ internal object CertificateVerifier {
+             return VerificationResult(StatusCode.Ok)
+         }
+ 
++        // myCarlos: revocation is checked only for a chain that ends at a system authority, the
++        // authorities that publish revocation information. A chain that ends at an authority the app's
++        // network security configuration added (the debug build's FAKE test root) has none, and the
++        // check below would refuse it; no key store without the system store may reach this point.
++        if (keystore == null) {
++            return VerificationResult(StatusCode.Unavailable)
++        }
++        if (validChain.none { keystore.getCertificateAlias(it) != null }) {
++            return VerificationResult(StatusCode.Ok)
++        }
++
+         // Try to check the revocation status of the cert, if it is supported.
+         //
+         // This is supported at >= API 24, but we're supporting 22 (Android 5) for the best
+@@ -363,3 +385,10 @@ internal object CertificateVerifier {
+         return String(hexChars)
+     }
+ }
++
++// myCarlos: upstream's Gradle build generates `BuildConfig` with TEST true only for its own
++// instrumented tests. This file is compiled into the app's trust plugin instead, with no such build
++// flag, and a shipped build is never a test build: the mock roots and the test short cuts are dead code.
++private object BuildConfig {
++    const val TEST = false
++}

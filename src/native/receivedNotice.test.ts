@@ -1,6 +1,22 @@
 import { humanValue } from "../test/humanText";
 import { describe, expect, it } from "vitest";
-import { receiveNoticeText } from "./receivedNotice";
+import { receiveNoticeText, sharedAddedText } from "./receivedNotice";
+
+describe("what the patient is told about files added from a share", () => {
+  it("says nothing when none was added", () => {
+    expect(sharedAddedText(0)).toBe("");
+    expect(sharedAddedText(-1)).toBe("");
+  });
+
+  it("counts the files added, one in words and more in figures", () => {
+    expect(humanValue(sharedAddedText(1))).toBe(
+      "A shared file was added to Shared with me.",
+    );
+    expect(humanValue(sharedAddedText(3))).toBe(
+      "3 shared files were added to Shared with me.",
+    );
+  });
+});
 
 describe("what the patient is told about shared files", () => {
   it("says nothing when everything shared was received", () => {

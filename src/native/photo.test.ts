@@ -14,8 +14,34 @@ import {
   namedAsPdf,
   photoName,
   encodePhoto,
+  photoExtension,
   photoSize,
 } from "./photo";
+
+describe("a picture's suffix, kept through a rename", () => {
+  it("is the JPEG or PNG suffix, in the case it was stored in", () => {
+    expect(photoExtension("Photo, 17 Oct 2026.jpg")).toBe(".jpg");
+    expect(photoExtension("FAKE scan.JPEG")).toBe(".JPEG");
+    expect(photoExtension("FAKE chart.Png")).toBe(".Png");
+    // The name before it may hold anything, a line break included.
+    expect(photoExtension("FAKE\nwound.jpeg")).toBe(".jpeg");
+  });
+
+  it("is nothing without a name before it, or for any other ending", () => {
+    for (const name of [
+      ".jpg",
+      "",
+      "FAKE scan.gif",
+      "FAKE scan.pdf",
+      "FAKE scan.jpg.pdf",
+      "FAKE scan.jpgx",
+      "FAKE scan.jpg ",
+      "FAKE scanjpg",
+    ]) {
+      expect(photoExtension(name)).toBe("");
+    }
+  });
+});
 
 describe("photo names", () => {
   it.each([

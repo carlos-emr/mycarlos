@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Asked for at run time, only when the patient taps Scan the QR code (#639). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- A phone without a camera can still install myCarlos and type the address and code. -->
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+</manifest>

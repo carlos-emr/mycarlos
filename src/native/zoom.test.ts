@@ -14,6 +14,7 @@ import {
   readTypedZoom,
   readZoom,
   startZoom,
+  wheelTurn,
   zoomAfter,
   zoomPercent,
   zoomRequestOfKey,
@@ -534,6 +535,32 @@ describe("zoom", () => {
     expect(press("+").defaultPrevented).toBe(false);
     expect(wheel(-100).defaultPrevented).toBe(false);
     expect(setZoom).not.toHaveBeenCalled();
+  });
+});
+
+describe("how far one wheel event turns", () => {
+  const PIXEL = 0;
+  const LINE = 1;
+  const PAGE = 2;
+
+  it("counts pixels in the screen's, so a notch is the same at every size", () => {
+    expect(wheelTurn({ deltaY: 100, deltaMode: PIXEL }, 1)).toBe(100);
+    expect(wheelTurn({ deltaY: 100, deltaMode: PIXEL }, 1.5)).toBe(150);
+    expect(wheelTurn({ deltaY: -40, deltaMode: PIXEL }, 0.5)).toBe(-20);
+    expect(wheelTurn({ deltaY: 0, deltaMode: PIXEL }, 2)).toBe(0);
+  });
+
+  it("counts three lines as one step, whatever the size", () => {
+    expect(wheelTurn({ deltaY: 3, deltaMode: LINE }, 1)).toBe(100);
+    expect(wheelTurn({ deltaY: 3, deltaMode: LINE }, 2)).toBe(100);
+    expect(wheelTurn({ deltaY: -6, deltaMode: LINE }, 1)).toBe(-200);
+  });
+
+  it("counts a page as one step in its direction, however far it says", () => {
+    expect(wheelTurn({ deltaY: 1, deltaMode: PAGE }, 1)).toBe(100);
+    expect(wheelTurn({ deltaY: 5, deltaMode: PAGE }, 2)).toBe(100);
+    expect(wheelTurn({ deltaY: -2, deltaMode: PAGE }, 1)).toBe(-100);
+    expect(wheelTurn({ deltaY: 0, deltaMode: PAGE }, 1)).toBe(0);
   });
 });
 
