@@ -1416,6 +1416,12 @@ portal-errorAddress = 請輸入入口網站的 HTTPS 網址，不要包含使用
 portal-errorCancelled = 保險庫已鎖定，因此連結已停止。請先在入口網站的「Linked devices」（已連結的裝置）頁面查看，再重試。
 
 portal-errorCode = 請輸入病患入口網站上顯示的完整連結碼。
+portal-errorQr = 這不是 myCarlos 連結碼。請掃描病患入口網站「連結 myCarlos」頁面上的 QR 碼，或手動輸入網址和連結碼。
+portal-scan = 掃描 QR 碼
+portal-scanHelp = 只有在您點按此按鈕時才會開啟相機，而且只讀取病患入口網站「連結 myCarlos」頁面上的 QR 碼。在您點按「連線並申請核准」之前不會傳送任何內容。您也可以手動輸入網址和連結碼。
+portal-scanWindowHint = 請將相機對準病患入口網站「連結 myCarlos」頁面上的 QR 碼。
+portal-scanFilled = 已根據 QR 碼填入網址和連結碼。請確認該網址是您診所的網址，選擇裝置名稱，然後點按「連線並申請核准」。
+portal-scanDenied = myCarlos 的相機權限已關閉。請在手機設定中允許使用相機以進行掃描，或手動輸入網址和連結碼。
 
 portal-errorCodeRejected = 入口網站不接受該代碼。請在病患入口網站建立新的連結碼。
 
@@ -1478,6 +1484,8 @@ rename-title-profile = 重新命名此人的資料夾
 portal-connectConsent = 此操作會連線此裝置並傳送核准請求。診所必須先核准此裝置，裝置才能接收文件。
 
 portal-connected = 裝置已連結。可在「安全性」的「已連線的診所」下查看其核准狀態。
+
+portal-unlinkNotice = 如需讓此裝置不再接收某間診所的文件，可以隨時取消連結：在「安全性」的「已連線的診所」下，選擇「移除此連結」；如果此處已儲存了該診所的文件，則選擇「不再檢查這間診所」。如果已為該診所開啟文件通知，請先關閉。取消連結不會告知診所：診所可能仍會列出此裝置，並繼續傳送文件。如需診所停止傳送，請告知診所。
 
 portal-connecting = 正在連線並申請診所核准…
 
@@ -1553,6 +1561,8 @@ interface-history-empty = 沒有任何紀錄事件。
 interface-history-error-unverified = 無法讀取並驗證紀錄，因此不顯示任何事件。
 
 interface-history-event-aiResultSaved = AI 回答已保存
+interface-history-event-cloudKeyAdded = 已新增雲端 AI 金鑰
+interface-history-event-cloudKeyRemoved = 已移除雲端 AI 金鑰
 
 interface-history-event-backupRestored = 備份已還原
 
@@ -1601,6 +1611,10 @@ interface-history-event-portalLinkStarted = 已開始連結診所
 interface-history-event-portalLinked = 已連結診所
 
 interface-history-event-portalLinkRemoved = 已移除診所連結
+
+interface-history-event-portalLinkStopped = 已停止檢查一間診所
+
+interface-history-event-portalLinkClinicRemoved = 診所已移除此裝置
 
 interface-history-event-profileCreated = 病患檔案已新增
 
@@ -1767,6 +1781,28 @@ portal-removeKept = 此診所的文件已儲存在您的保管庫中，因此保
 portal-removeNotices = 已為這間診所開啟文件通知。請先關閉，再移除連結。
 
 portal-removed = 連結已移除。
+
+portal-stopLink = 不再檢查這間診所
+
+portal-stopTitle = 不再檢查這間診所？
+
+portal-stopBody = { $clinic }。myCarlos 將不再向這間診所查詢新文件，也不再向它索取通知。已儲存的文件仍留在您的保險庫中，其證明仍可檢驗。診所仍可能列出此裝置。
+
+portal-stopConfirm = 不再檢查
+
+portal-stopped = 已於 { $date } 停止。
+
+portal-stoppedDone = 不再檢查這間診所。
+
+portal-removeAll = 移除所有未完成的嘗試（{ $count }）
+
+portal-removeAllTitle = 移除所有未完成的嘗試？
+
+portal-removeAllBody = { $count } 次從未完成的連結嘗試將從這部電腦移除，其已儲存的裝置金鑰也會一併清除。已連結的診所和已儲存的文件不受影響。
+
+portal-removeAllConfirm = 移除嘗試
+
+portal-removedAll = 未完成的嘗試已移除。
 
 
 ai-summary-button = 摘要
@@ -2260,6 +2296,7 @@ native-tray-open = 開啟 myCarlos
 native-tray-quit = 結束 myCarlos
 native-tray-tooltip = myCarlos
 
+native-cameraScanUsage = 只有在您點按「掃描 QR 碼」時，myCarlos 才會開啟相機，用來讀取病患入口網站「連結 myCarlos」頁面上的 QR 碼。不會儲存或傳送任何內容。
 native-tray-waiting = 有一份新文件正在等待。請解鎖 myCarlos 查看。
 
 ai-summary-again = 重新產生摘要
@@ -2374,6 +2411,7 @@ interface-RecordDialog-microphoneTestFailed = 此裝置上的麥克風測試未�
 interface-RecordDialog-microphoneTestSpeakerChanged = 測試期間聲音切換到另一個喇叭。
 interface-RecordDialog-microphoneTestLowRate = 此麥克風以 { $khz } kHz 錄音，聲音會偏單薄（通話模式的耳機就是這樣）。錄製的影片聲音也會如此。
 interface-RecordDialog-microphoneTestHeadphones = 請戴耳機測試，或調低音量：喇叭的聲音可能會被麥克風再次收錄。測試內容僅保存在記憶體中，結束後即捨棄。
+interface-RecordDialog-chooseSoundRoute = 選擇聲音的播放位置
 interface-RecordDialog-standard = 標準（720p）
 interface-RecordDialog-high = 高（1080p）
 interface-RecordDialog-aboutStandardPerHour = 每小時約 1.1 GB
@@ -2414,6 +2452,10 @@ interface-VideoViewer-mute = 靜音 (m)
 interface-VideoViewer-unmute = 取消靜音 (m)
 interface-VideoViewer-start = 回到開頭 (Home)
 interface-VideoViewer-end = 跳到結尾 (End)
+interface-VideoViewer-position = 位置
+interface-VideoViewer-positionText = { $now } / { $total }
+interface-VideoViewer-fullscreen = 全螢幕 (f)
+interface-VideoViewer-moreControls = 快轉、跳轉與音量
 interface-VideoViewer-playVideo = 播放影片
 interface-VideoHelp-title = 為什麼我無法在此錄製影片？
 interface-VideoHelp-engine = 錄製影片需要此裝置內建的網頁引擎能夠錄製含聲音的 MP4 影片，而此裝置的引擎不支援。
@@ -2722,6 +2764,13 @@ hiddenPeople-restore = 還原
 
 hiddenPeople-restoreFor = 還原 { $name }
 
+hiddenFolders-hide = 隱藏資料夾
+hiddenFolders-confirm = 要隱藏 { $name } 嗎？
+hiddenFolders-confirmBody = 此資料夾及其子資料夾將不再顯示在資料庫中。也存放在其他可見資料夾中的文件仍可在那裡查看。知道密語的人可以在「安全性」的「已隱藏」中還原此資料夾。
+hiddenFolders-restoreFor = 還原 { $location } 中的 { $name }
+hiddenFolders-damagedToo = 其中有 { $count } 份文件來自已隱藏的資料夾。
+hiddenFolders-handover = 匯入後，已隱藏的資料夾仍會保持隱藏（包含 { $count } 個）。
+
 hiddenPeople-handOver = 移交…
 
 hiddenPeople-handOverFor = 移交 { $name } 的記錄
@@ -2840,6 +2889,28 @@ iphonePush-timedOut = Apple 沒有及時回應。請先關閉再重新開啟此�
 iphonePush-needsAttention = 無法與您的診所設定通知。請關閉後再開啟此選項。如果仍然無法使用，請告知您的診所。
 
 iphonePush-error = 無法儲存此設定。請重試。
+
+androidNotices-title = myCarlos 關閉時的通知
+
+androidNotices-help = 當 myCarlos 關閉且您的保險庫已鎖定時，您的手機可以向您的診所詢問是否有新文件正在等待，然後顯示一則通知：「有一份新文件正在等待。請解鎖 myCarlos 查看。」通知絕不會提及診所、人員或文件。
+
+androidNotices-timing = 大約每小時檢查一次。手機可能會為節省電量而延後檢查。它從不開啟您的記錄。
+
+androidNotices-allow = 有新文件正在等待時通知我
+
+androidNotices-refused = 手機的通知權限未被允許，因此此選項保持關閉。若要允許通知，請開啟手機的「設定」，選擇「應用程式」，再選擇 myCarlos，然後選擇「通知」並開啟。之後再次開啟此選項。
+
+androidNotices-systemOff = myCarlos 的通知在手機的「設定」中已關閉，因此不會顯示任何通知。若要允許，請開啟「設定」，選擇「應用程式」，再選擇 myCarlos，然後選擇「通知」。
+
+androidNotices-unavailable = 此手機不支援背景檢查，因此此選項保持關閉。
+
+androidNotices-error = 無法變更此設定。它保持原樣。
+
+androidNotices-checkNow = 立即檢查（僅限測試版本）
+
+androidNotices-checkAsked = 已開始檢查。僅當有文件正在等待時才會顯示通知。
+
+androidNotices-checkFailed = 無法開始檢查。
 
 native-backupExclusionFailed = 這支手機無法讓保險庫不被裝置備份。請再試一次。
 

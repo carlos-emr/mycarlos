@@ -1614,6 +1614,12 @@ portal-errorAddress = Proszę wpisać adres HTTPS portalu bez nazwy użytkownika
 portal-errorCancelled = Łączenie zostało przerwane, ponieważ sejf został zablokowany. Proszę sprawdzić połączone urządzenia w portalu przed kolejną próbą.
 
 portal-errorCode = Proszę wpisać pełny kod połączenia wyświetlany w portalu pacjenta.
+portal-errorQr = To nie jest kod połączenia myCarlos. Proszę zeskanować kod QR ze strony Połącz myCarlos w portalu pacjenta albo wpisać adres i kod.
+portal-scan = Zeskanuj kod QR
+portal-scanHelp = Aparat otwiera się tylko po dotknięciu tego przycisku i odczytuje wyłącznie kod QR ze strony Połącz myCarlos w portalu pacjenta. Nic nie jest wysyłane, dopóki nie dotknie Pani/Pan Połącz i poproś o zatwierdzenie. Można też wpisać adres i kod.
+portal-scanWindowHint = Proszę skierować aparat na kod QR ze strony Połącz myCarlos w portalu pacjenta.
+portal-scanFilled = Adres i kod zostały wypełnione z kodu QR. Proszę sprawdzić, czy adres jest adresem Państwa kliniki, wybrać nazwę urządzenia i dotknąć Połącz i poproś o zatwierdzenie.
+portal-scanDenied = Aparat jest wyłączony dla myCarlos. Proszę zezwolić na jego użycie w ustawieniach telefonu, aby skanować, albo wpisać adres i kod.
 
 portal-errorCodeRejected = Portal nie zaakceptował kodu. Proszę utworzyć nowy kod połączenia w portalu pacjenta.
 
@@ -1676,6 +1682,8 @@ rename-title-profile = Zmień nazwę folderu osoby
 portal-connectConsent = Ta czynność łączy to urządzenie i wysyła prośbę o zatwierdzenie. Przychodnia musi zatwierdzić urządzenie, zanim będzie ono mogło odbierać dokumenty.
 
 portal-connected = Urządzenie zostało połączone. Stan jego zatwierdzenia znajdziesz na stronie Bezpieczeństwo, w sekcji Połączone przychodnie.
+
+portal-unlinkNotice = Aby przestać otrzymywać na tym urządzeniu dokumenty z przychodni, możesz ją w każdej chwili odłączyć: na stronie Bezpieczeństwo, w sekcji Połączone przychodnie, wybierz „Usuń to powiązanie” albo „Przestań sprawdzać tę przychodnię”, gdy dokumenty z tej przychodni są już tu zapisane. Jeśli powiadomienia o dokumentach są włączone dla tej przychodni, najpierw je wyłącz. Przychodnia nie dowiaduje się o odłączeniu: może nadal mieć to urządzenie na swojej liście i wysyłać dokumenty. Aby przestała je wysyłać, powiedz o tym przychodni.
 
 portal-connecting = Łączenie i wysyłanie prośby o zatwierdzenie przez przychodnię…
 
@@ -1763,6 +1771,8 @@ interface-history-empty = Brak zdarzeń w historii.
 interface-history-error-unverified = Nie udało się odczytać ani zweryfikować historii. Nie wyświetlono żadnych zdarzeń.
 
 interface-history-event-aiResultSaved = Zachowano odpowiedź AI
+interface-history-event-cloudKeyAdded = Dodano klucz AI w chmurze
+interface-history-event-cloudKeyRemoved = Usunięto klucz AI w chmurze
 
 interface-history-event-backupRestored = Przywrócono kopię zapasową
 
@@ -1811,6 +1821,10 @@ interface-history-event-portalLinkStarted = Rozpoczęto łączenie z przychodni�
 interface-history-event-portalLinked = Połączono z przychodnią
 
 interface-history-event-portalLinkRemoved = Usunięto powiązanie z przychodnią
+
+interface-history-event-portalLinkStopped = Przestano sprawdzać przychodnię
+
+interface-history-event-portalLinkClinicRemoved = Przychodnia usunęła to urządzenie
 
 interface-history-event-profileCreated = Dodano profil pacjenta
 
@@ -2001,6 +2015,28 @@ portal-removeKept = Dokumenty z tej przychodni są zapisane w Twoim sejfie, wię
 portal-removeNotices = Powiadomienia o dokumentach są włączone dla tej przychodni. Najpierw je wyłącz, potem usuń powiązanie.
 
 portal-removed = Powiązanie usunięte.
+
+portal-stopLink = Przestań sprawdzać tę przychodnię
+
+portal-stopTitle = Przestać sprawdzać tę przychodnię?
+
+portal-stopBody = { $clinic }. myCarlos przestanie sprawdzać, czy ta przychodnia ma nowe dokumenty, i nie będzie już prosić jej o powiadomienia. Zapisane już dokumenty zostają w Twoim sejfie, a ich dowód nadal można sprawdzić. Przychodnia może nadal wyświetlać to urządzenie.
+
+portal-stopConfirm = Przestań sprawdzać
+
+portal-stopped = Zatrzymano { $date }.
+
+portal-stoppedDone = Ta przychodnia nie jest już sprawdzana.
+
+portal-removeAll = Usuń wszystkie niedokończone próby ({ $count })
+
+portal-removeAllTitle = Usunąć wszystkie niedokończone próby?
+
+portal-removeAllBody = Niedokończone próby powiązania ({ $count }) zostaną usunięte z tego komputera razem z zapisanymi kluczami urządzenia. Powiązane przychodnie i zapisane dokumenty pozostają nietknięte.
+
+portal-removeAllConfirm = Usuń próby
+
+portal-removedAll = Niedokończone próby usunięte.
 
 
 ai-summary-button = Podsumowanie
@@ -2599,6 +2635,7 @@ native-tray-open = Otwórz myCarlos
 native-tray-quit = Zakończ myCarlos
 native-tray-tooltip = myCarlos
 
+native-cameraScanUsage = myCarlos otwiera aparat tylko po dotknięciu Zeskanuj kod QR, aby odczytać kod QR ze strony Połącz myCarlos w portalu pacjenta. Nic nie jest zapisywane ani wysyłane.
 native-tray-waiting = Czeka nowy dokument. Odblokuj myCarlos, aby go zobaczyć.
 
 ai-summary-again = Podsumuj ponownie
@@ -2713,6 +2750,7 @@ interface-RecordDialog-microphoneTestFailed = Sprawdzanie mikrofonu nie powiodł
 interface-RecordDialog-microphoneTestSpeakerChanged = Podczas sprawdzania dźwięk przeszedł na inny głośnik.
 interface-RecordDialog-microphoneTestLowRate = Ten mikrofon nagrywa z częstotliwością { $khz } kHz, co brzmi słabo (tak robi zestaw słuchawkowy w trybie rozmowy). Nagranie zabrzmi tak samo.
 interface-RecordDialog-microphoneTestHeadphones = Sprawdzaj w słuchawkach lub zmniejsz głośność: głośnik może sprzęgać się z mikrofonem. Nagranie testowe jest tylko w pamięci i znika po zakończeniu.
+interface-RecordDialog-chooseSoundRoute = Wybierz, gdzie odtwarzać dźwięk
 interface-RecordDialog-standard = Standardowa (720p)
 interface-RecordDialog-high = Wysoka (1080p)
 interface-RecordDialog-aboutStandardPerHour = Około 1,1 GB na godzinę
@@ -2753,6 +2791,10 @@ interface-VideoViewer-mute = Wycisz (m)
 interface-VideoViewer-unmute = Włącz dźwięk (m)
 interface-VideoViewer-start = Na początek (Home)
 interface-VideoViewer-end = Na koniec (End)
+interface-VideoViewer-position = Pozycja
+interface-VideoViewer-positionText = { $now } z { $total }
+interface-VideoViewer-fullscreen = Pełny ekran (f)
+interface-VideoViewer-moreControls = Przewijanie, początek, koniec i głośność
 interface-VideoViewer-playVideo = Odtwórz film
 interface-VideoHelp-title = Dlaczego nie mogę tu nagrać filmu?
 interface-VideoHelp-engine = Nagrywanie filmu wymaga, aby wbudowany silnik internetowy urządzenia potrafił nagrywać wideo MP4 z dźwiękiem. Silnik tego urządzenia tego nie umożliwia.
@@ -3105,6 +3147,13 @@ hiddenPeople-restore = Przywróć
 
 hiddenPeople-restoreFor = Przywróć: { $name }
 
+hiddenFolders-hide = Ukryj folder
+hiddenFolders-confirm = Ukryć folder { $name }?
+hiddenFolders-confirmBody = Folder i jego podfoldery znikną z biblioteki. Dokumenty znajdujące się także w innym widocznym folderze pozostaną tam dostępne. Każda osoba znająca hasło główne może przywrócić folder w sekcji Bezpieczeństwo, w części Ukryte.
+hiddenFolders-restoreFor = Przywróć folder { $name } w { $location }
+hiddenFolders-damagedToo = W tym dokumenty z ukrytych folderów: { $count }.
+hiddenFolders-handover = Ukryte foldery pozostają ukryte po zaimportowaniu. Liczba dołączonych ukrytych folderów: { $count }.
+
 hiddenPeople-handOver = Przekaż…
 
 hiddenPeople-handOverFor = Przekaż dokumenty osoby { $name }
@@ -3253,6 +3302,28 @@ iphonePush-timedOut = Apple nie odpowiedziało na czas. Proszę wyłączyć i po
 iphonePush-needsAttention = Nie udało się skonfigurować powiadomień z Twoją kliniką. Wyłącz i włącz tę opcję ponownie. Jeśli nadal nie działa, powiadom swoją klinikę.
 
 iphonePush-error = Nie udało się zapisać ustawienia. Proszę spróbować ponownie.
+
+androidNotices-title = Powiadomienia, gdy myCarlos jest zamknięty
+
+androidNotices-help = Gdy myCarlos jest zamknięty, a Twój sejf zablokowany, telefon może zapytać Twoje przychodnie, czy czeka nowy dokument. Wtedy pokazuje jedno powiadomienie: „Czeka nowy dokument. Odblokuj myCarlos, aby go zobaczyć.” Powiadomienie nigdy nie wymienia przychodni, osoby ani dokumentu.
+
+androidNotices-timing = Sprawdza mniej więcej co godzinę. Telefon może opóźnić sprawdzenie, aby oszczędzać baterię. Nigdy nie otwiera Twoich dokumentów.
+
+androidNotices-allow = Powiadom mnie, gdy czeka nowy dokument
+
+androidNotices-refused = Nie przyznano telefonowi uprawnienia do powiadomień, więc ta opcja pozostaje wyłączona. Aby zezwolić na powiadomienia, otwórz Ustawienia telefonu, wybierz Aplikacje, potem myCarlos, potem Powiadomienia i włącz je. Następnie włącz tę opcję ponownie.
+
+androidNotices-systemOff = Powiadomienia myCarlos są wyłączone w Ustawieniach telefonu, więc żadne się nie pokaże. Aby na nie zezwolić, otwórz Ustawienia, wybierz Aplikacje, potem myCarlos, potem Powiadomienia.
+
+androidNotices-unavailable = Sprawdzanie w tle nie jest dostępne na tym telefonie, więc ta opcja pozostaje wyłączona.
+
+androidNotices-error = Nie udało się zmienić tego ustawienia. Pozostaje bez zmian.
+
+androidNotices-checkNow = Sprawdź teraz (tylko wersje testowe)
+
+androidNotices-checkAsked = Rozpoczęto sprawdzanie. Powiadomienie pojawi się tylko wtedy, gdy czeka dokument.
+
+androidNotices-checkFailed = Nie udało się rozpocząć sprawdzania.
 
 native-backupExclusionFailed = Ten telefon nie zdołał wyłączyć skarbca z kopii zapasowych urządzenia. Spróbuj ponownie.
 

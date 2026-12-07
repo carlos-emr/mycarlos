@@ -37,6 +37,10 @@ use zxcvbn::{zxcvbn, Score};
 
 mod ai_results;
 mod carried;
+// The storage is in every build (the manifest field is part of the format); what reads and writes
+// it is compiled for tests and the `cloud-ai` feature only, so the rest is unused otherwise.
+#[allow(dead_code)]
+mod cloud_keys;
 mod delivery;
 // Notice keys (#230): enrolled and wiped by the commands and the tray (tray_notices.rs).
 mod notice_keys;
@@ -95,6 +99,11 @@ mod picked_video;
 
 use ai_results::StoredAiResult;
 pub use ai_results::{check_answer as check_ai_answer, AiResultInfo, AiResultInput, AiTool};
+use cloud_keys::StoredCloudKey;
+// The API the commands of a later change use; unused until then.
+#[cfg(any(feature = "cloud-ai", test))]
+#[allow(unused_imports)]
+pub use cloud_keys::{CloudKeyError, CloudKeyInfo};
 
 /// Manifest format 2 (#71) adds hidden documents and pads the manifest to a
 /// size class; format 3 adds the history; format 4 adds profile identity details;
@@ -119,8 +128,8 @@ const MANIFEST_FORMAT_PREVIOUS_FULL_NAMES: u32 = 13;
 /// the handover file it came from and carry the excerpt of its old history, and a record can
 /// carry the clinic evidence of a delivery whose link did not come along. Its number is taken
 /// at merge, with no gap (VAULT_FORMAT.md, "Format numbers are taken at merge"); the cloud
-/// AI key draft (#389) once held 14 provisionally too and must take 19 or later at its own merge. A
-/// renumber changes this line, the section in VAULT_FORMAT.md and the gates that name it.
+/// AI key (#389) took 19, after hiding a folder's 18 (#574). A renumber changes this line, the
+/// section in VAULT_FORMAT.md and the gates that name it.
 const MANIFEST_FORMAT_PROFILE_HANDOVER: u32 = 14;
 /// Format 15 (provisional, #360 PR 7) lets a whole person be hidden: `hidden` on a profile.
 /// It has a number of its own, after the handover's 14, because a build that does not honour
@@ -135,8 +144,7 @@ const HIDDEN_PROFILES_FORMAT: Option<u32> = Some(MANIFEST_FORMAT_HIDDEN_PROFILES
 /// Format 16 (removing a clinic link, #160) adds the `portalLinkRemoved` history event. No
 /// manifest field changed; an older build refuses the vault because it cannot read the event.
 /// The number is taken at merge, after the profile handover's 14 and hiding a person's 15.
-// Named so the upgrade ladder test starts from it; nothing outside tests reads it since
-// `VAULT_FORMAT` moved on to 17 (#418).
+// Only the upgrade tests name 16 now that the current format is 20.
 #[cfg(test)]
 const MANIFEST_FORMAT_LINK_REMOVAL: u32 = 16;
 /// Format 17 (device approval contract v2, mycarlos#144, PR #418): a saved approval request may
@@ -158,7 +166,21 @@ const MANIFEST_FORMAT_HIDDEN_FOLDERS: u32 = 18;
 /// The first format that can hold a hidden folder. The library, the lists, search, the AI helper,
 /// the history, the exports and delivery filing all honour `hidden` on a folder from here.
 const HIDDEN_FOLDERS_FORMAT: Option<u32> = Some(MANIFEST_FORMAT_HIDDEN_FOLDERS);
-const VAULT_FORMAT: u32 = MANIFEST_FORMAT_HIDDEN_FOLDERS;
+/// Format 19 (#72, the patient's own cloud AI key) adds `cloudAiKeys`. Its number is taken at merge,
+/// with no gap (VAULT_FORMAT.md, "Format numbers are taken at merge"): after device approval v2's 17
+/// (#418) and hiding a folder's 18 (#574), which merged first; it was 17 and then 18 while drafted. A
+/// renumber changes this line, the format's section in VAULT_FORMAT.md and the tests that name it.
+const MANIFEST_FORMAT_CLOUD_KEYS: u32 = 19;
+/// Format 20 (provisional, #160 stage 3): a link may carry `stoppedAtMs` (the patient stopped checking
+/// this clinic) and `clinicRemovedAtMs` (a check got a real 403 `portal_device_removed`), and the
+/// history has the events `portalLinkStopped` and `portalLinkClinicRemoved`. **Its number is taken at
+/// merge, with no gap** (VAULT_FORMAT.md, "Format numbers are taken at merge"): 19 is the cloud AI key's
+/// (#389, merged), so this is the next free number; it becomes a later one if another bump merges first. An
+/// older build refuses the vault as newer, so none reads the fields as damage (a link refuses unknown
+/// fields) or the events as a corrupt history. A renumber changes this line, the section in
+/// VAULT_FORMAT.md and the tests that name it (they use the constant).
+const MANIFEST_FORMAT_LINK_STATE: u32 = 20;
+const VAULT_FORMAT: u32 = MANIFEST_FORMAT_LINK_STATE;
 /// At most this many entries of a person's old history are kept on an imported profile.
 const MAX_IMPORTED_HISTORY: usize = 2_000;
 /// And at most this many across every imported profile of a vault, so that handing over many
@@ -910,6 +932,10 @@ struct Manifest {
     /// the link, so that the link a check is working from stays as saved.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     refused_deliveries: Vec<RefusedDelivery>,
+    /// The patient's own API keys for a cloud AI provider (#72), encrypted with the rest of the
+    /// manifest and so in every backup. Format 19. Never given to the page (cloud_keys.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    cloud_ai_keys: Vec<StoredCloudKey>,
 }
 
 impl Manifest {
@@ -1068,6 +1094,7 @@ impl Manifest {
                 Some(HiddenFolder {
                     id: folder.id,
                     profile_id: folder.profile_id,
+                    parent_id: folder.parent_id,
                     name: folder.name.clone(),
                     hidden_at_ms: hidden.at_ms,
                     documents: self
@@ -1341,12 +1368,15 @@ redact_debug!(HiddenProfile);
 /// A hidden folder as Security's Hidden folders list shows it (#574): the topmost hidden folder of
 /// a person who is in reach, with how much it holds. Its documents and subfolders are in no other
 /// list.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HiddenFolder {
     pub id: Uuid,
     /// The person the folder belongs to, so that the list can say whose it is.
     pub profile_id: Uuid,
+    /// The parent of a topmost hidden folder is visible.
+    pub parent_id: Option<Uuid>,
     pub name: String,
     pub hidden_at_ms: u64,
     /// Every document filed in the folder or in any folder below it, those hidden one by one
@@ -1355,6 +1385,7 @@ pub struct HiddenFolder {
     /// The folders below it (not counting itself), those hidden on their own included.
     pub subfolders: usize,
 }
+redact_debug!(HiddenFolder);
 
 /// Why an unlocked session refuses changes. Each reason has its own way out.
 /// What the vault knows about a document's patient (#72 part B). Names and
@@ -2169,6 +2200,7 @@ impl VaultStore {
                 waiting_aids: Vec::new(),
                 remote_notices: Default::default(),
                 refused_deliveries: Vec::new(),
+                cloud_ai_keys: Vec::new(),
             };
             // The history's first entry (#71), in the stage like the rest. A
             // vault made after this run set one aside names where it went.
@@ -3137,9 +3169,24 @@ impl VaultStore {
         session: u64,
     ) -> Result<delivery::ApprovalCheck, VaultError> {
         use portal_link::LinkError;
-        // A device already found gone is not asked about again.
+        // A device already found gone is not asked about again, nor one the patient stopped
+        // checking (#160): both are read from the vault, so a restart does not forget them.
         if self.link_gone(link_id) {
             return Err(VaultError::Portal(LinkError::DeviceRemoved));
+        }
+        if let Some(link) = self.session().as_ref().and_then(|open| {
+            open.manifest
+                .portal_links
+                .iter()
+                .find(|l| l.id == link_id)
+                .cloned()
+        }) {
+            if link.clinic_removed_at_ms.is_some() {
+                return Err(VaultError::Portal(LinkError::DeviceRemoved));
+            }
+            if link.stopped_at_ms.is_some() {
+                return Err(VaultError::Invalid);
+            }
         }
         let result = self.poll_staff_approval(link_id, session);
         let removed =
@@ -3148,7 +3195,7 @@ impl VaultStore {
             Ok(check) => check.issue.as_ref().is_some_and(removed),
             Err(error) => removed(error),
         } {
-            self.mark_link_gone(link_id);
+            self.mark_clinic_removed(link_id);
         }
         result
     }
@@ -3239,6 +3286,147 @@ impl VaultStore {
             crate::notice_key::after_link_removed(link_id);
         }
         Ok(())
+    }
+
+    /// The patient stops checking a clinic (#160): the link stays, with its keys and the custody
+    /// proof of its saved documents, but no check, notice or poll asks the portal about it again.
+    /// Its remote notices are dropped. One commit with one history entry. Idempotent, and the
+    /// same refusals as `remove_portal_link`. Only a finished link can be stopped: an incomplete
+    /// attempt is removed instead.
+    pub fn stop_checking_portal_link(&self, link_id: Uuid, session: u64) -> Result<(), VaultError> {
+        use portal_link::LinkError;
+        let _work = self.start_portal_work()?;
+        let cancelled = || self.portal_session.load(Ordering::Acquire) != session;
+        if cancelled() {
+            return Err(VaultError::Portal(LinkError::Cancelled));
+        }
+        let changed = self.mutate_recorded(|manifest, entries| {
+            if cancelled() {
+                return Err(VaultError::Portal(LinkError::Cancelled));
+            }
+            let Some(link) = manifest.portal_links.iter_mut().find(|l| l.id == link_id) else {
+                return Ok(false);
+            };
+            if link.clinic.is_none() {
+                return Err(VaultError::Invalid);
+            }
+            if link.stopped_at_ms.is_some() {
+                return Ok(false);
+            }
+            // The portal still holds a subscription for this device while a destination is
+            // enrolled or a revocation is queued: stopping would strand it. Refused until the
+            // patient turns notices off, as for a removal.
+            if manifest.remote_notices.has_destination_for(link_id) {
+                return Err(VaultError::Invalid);
+            }
+            let now = crate::now_ms();
+            link.stopped_at_ms = Some(now);
+            let mut entry = HistoryEntry::new(HistoryEvent::PortalLinkStopped, now);
+            entry.portal_link_id = Some(link_id);
+            entry.profile_id = link.profile_id;
+            entry.name = link
+                .clinic
+                .as_ref()
+                .map(|clinic| clinic.clinic_name.clone());
+            manifest.remote_notices.drop_link(link_id);
+            entries.push(entry);
+            Ok(true)
+        })?;
+        if changed {
+            self.forget_link_state(link_id);
+        }
+        Ok(())
+    }
+
+    /// Removes every incomplete attempt (a link that never finished linking, so holds no
+    /// document) in one commit, with one history entry each, and returns how many (#160). Never
+    /// touches a finished link. Same guards as `remove_portal_link`.
+    pub fn remove_incomplete_portal_links(&self, session: u64) -> Result<usize, VaultError> {
+        use portal_link::LinkError;
+        let _work = self.start_portal_work()?;
+        let cancelled = || self.portal_session.load(Ordering::Acquire) != session;
+        if cancelled() {
+            return Err(VaultError::Portal(LinkError::Cancelled));
+        }
+        let mut removed_ids = Vec::new();
+        self.mutate_recorded(|manifest, entries| {
+            if cancelled() {
+                return Err(VaultError::Portal(LinkError::Cancelled));
+            }
+            removed_ids.clear();
+            let ids: Vec<Uuid> = manifest
+                .portal_links
+                .iter()
+                .filter(|l| l.clinic.is_none())
+                .map(|l| l.id)
+                .collect();
+            for id in ids {
+                let Some(index) = manifest.portal_links.iter().position(|l| l.id == id) else {
+                    continue;
+                };
+                let link = manifest.portal_links.remove(index);
+                manifest.refused_deliveries.retain(|r| r.link_id != id);
+                manifest.waiting_aids.retain(|a| a.link_id != id);
+                manifest.remote_notices.drop_link(id);
+                let mut entry = HistoryEntry::new(HistoryEvent::PortalLinkRemoved, crate::now_ms());
+                entry.portal_link_id = Some(id);
+                entry.profile_id = link.profile_id;
+                entries.push(entry);
+                removed_ids.push(id);
+            }
+            Ok(!removed_ids.is_empty())
+        })?;
+        for id in &removed_ids {
+            self.forget_link_state(*id);
+        }
+        Ok(removed_ids.len())
+    }
+
+    /// A check got a real 403 `portal_device_removed` for this device: remember it for the run
+    /// and save it, once, so a restart does not show the clinic as approved (#160). Saving is
+    /// best effort (a locked or recovering vault keeps only the memory); it never fails a check.
+    pub(crate) fn mark_clinic_removed(&self, link_id: Uuid) {
+        self.mark_link_gone(link_id);
+        let _ = self.mutate_recorded(|manifest, entries| {
+            let Some(link) = manifest
+                .portal_links
+                .iter_mut()
+                .find(|l| l.id == link_id && l.clinic.is_some())
+            else {
+                return Ok(false);
+            };
+            if link.clinic_removed_at_ms.is_some() {
+                return Ok(false);
+            }
+            let now = crate::now_ms();
+            link.clinic_removed_at_ms = Some(now);
+            let mut entry = HistoryEntry::new(HistoryEvent::PortalLinkClinicRemoved, now);
+            entry.portal_link_id = Some(link_id);
+            entry.profile_id = link.profile_id;
+            entry.name = link
+                .clinic
+                .as_ref()
+                .map(|clinic| clinic.clinic_name.clone());
+            manifest.remote_notices.drop_link(link_id);
+            entries.push(entry);
+            Ok(true)
+        });
+    }
+
+    /// The clinic answered this device after a removal was saved: the saved removal ends.
+    /// Best effort and silent, like the marker it clears.
+    pub(crate) fn clear_clinic_removed(&self, link_id: Uuid) {
+        let _ = self.mutate_recorded(|manifest, _entries| {
+            let Some(link) = manifest
+                .portal_links
+                .iter_mut()
+                .find(|l| l.id == link_id && l.clinic_removed_at_ms.is_some())
+            else {
+                return Ok(false);
+            };
+            link.clinic_removed_at_ms = None;
+            Ok(true)
+        });
     }
 
     /// Drops what this run remembers about a link that is no longer in the vault.
@@ -6829,6 +7017,8 @@ fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<()
                         .approval
                         .as_ref()
                         .is_some_and(|a| a.status.is_some() || a.reason.is_some())))
+            || ((link.stopped_at_ms.is_some() || link.clinic_removed_at_ms.is_some())
+                && (manifest.format_version < MANIFEST_FORMAT_LINK_STATE || link.clinic.is_none()))
             || !link_ids.insert(link.id)
             || !device_ids.insert(link.keys.device_key_id())
             || link.validate().is_err()
@@ -6854,6 +7044,21 @@ fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<()
     // Remembered refusals (#143): format 12, for a saved link, one per
     // delivery, and a bounded number per link.
     if manifest.format_version < MANIFEST_FORMAT_REFUSED && !manifest.refused_deliveries.is_empty()
+    {
+        return Err(VaultError::Corrupt);
+    }
+    // The patient's own cloud AI keys (#72): format 19, a bounded number, each well formed, no
+    // key twice.
+    if manifest.format_version < MANIFEST_FORMAT_CLOUD_KEYS && !manifest.cloud_ai_keys.is_empty() {
+        return Err(VaultError::Corrupt);
+    }
+    if manifest.cloud_ai_keys.len() > cloud_keys::MAX_CLOUD_KEYS
+        || manifest.cloud_ai_keys.iter().any(|key| !key.valid())
+        || manifest.cloud_ai_keys.iter().enumerate().any(|(at, key)| {
+            manifest.cloud_ai_keys[..at]
+                .iter()
+                .any(|before| before.same_as(key))
+        })
     {
         return Err(VaultError::Corrupt);
     }
@@ -10405,6 +10610,11 @@ enum Removable {
     RestoreStage,
     /// What the atomic replacement primitive left behind.
     AtomicWriteLeftover,
+    /// The "a check of this delivery is under way" marker (#655): removed when the check ends, or
+    /// when a later pickup finds one a dead process left. It holds no content of the delivery.
+    #[cfg_attr(desktop, allow(dead_code))]
+    // only a phone writes it; the tests build it everywhere
+    DeliveryCheckMarker,
     /// An unfinished recording's tail, journal or superseded object, or a
     /// recording's object that recovery found nothing complete in (#359).
     #[allow(dead_code)] // constructed by the recording core, which has no caller yet
@@ -12591,6 +12801,7 @@ mod tests {
             waiting_aids: Vec::new(),
             remote_notices: Default::default(),
             refused_deliveries: Vec::new(),
+            cloud_ai_keys: Vec::new(),
         };
         (vault_id, manifest)
     }
@@ -18323,6 +18534,7 @@ mod tests {
             waiting_aids: Vec::new(),
             remote_notices: Default::default(),
             refused_deliveries: Vec::new(),
+            cloud_ai_keys: Vec::new(),
         }
     }
 

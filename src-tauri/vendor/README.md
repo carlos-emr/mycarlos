@@ -75,7 +75,10 @@ package names are unchanged, so its JNI calls find the patched class.
   exactly that store and does not read the app's network security configuration (`RootTrustManagerFactorySpi.engineInit`
   with `KeyStoreConfigSource`). The patch passes `null`, the platform's default trust manager, so the configuration the app
   already writes (`scripts/configure-android-security.mjs`) is what decides: a release build trusts the system
-  authorities and nothing else, a debug build also trusts the FAKE test root (`debug-overrides`).
+  authorities and nothing else, a debug build also trusts the FAKE test root (`debug-overrides`). Upstream loaded the key
+  store in the same helper; with `null` nothing does, so the patch loads `systemKeystore` itself (an unloaded one threw
+  "Uninitialized keystore" in the revocation step after the chain was trusted, and every portal handshake failed with
+  `handshake_failure`); one that cannot be loaded is `null`, answered as `Unavailable` (fail closed).
 - **Revocation is checked only for a chain that ends at a system authority.** The check that follows uses the system key
   store as its trust anchors and refuses a chain that ends at any authority outside it; the debug build's test root has no
   revocation information to check either way.

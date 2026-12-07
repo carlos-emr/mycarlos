@@ -174,6 +174,40 @@
       },
       "raw": false
     },
+    "android_notices_check_now": {
+      "arguments": {},
+      "raw": false
+    },
+    "android_notices_set": {
+      "arguments": {
+        "enabled": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "raw": false
+    },
+    "android_notices_status": {
+      "arguments": {},
+      "raw": false
+    },
+    "audio_outputs": {
+      "arguments": {},
+      "raw": false
+    },
+    "audio_play_clip": {
+      "arguments": {
+        "request": {
+          "optional": false,
+          "struct": "PlayClipRequest"
+        }
+      },
+      "raw": false
+    },
+    "audio_stop_clip": {
+      "arguments": {},
+      "raw": false
+    },
     "background_report_locale": {
       "arguments": {
         "locale": {
@@ -208,6 +242,14 @@
           "struct": null
         }
       },
+      "raw": false
+    },
+    "iphone_route_picker_probe": {
+      "arguments": {},
+      "raw": false
+    },
+    "iphone_route_picker_show": {
+      "arguments": {},
       "raw": false
     },
     "kdf_benchmark": {
@@ -674,7 +716,29 @@
       },
       "raw": false
     },
+    "vault_portal_parse_link_qr": {
+      "arguments": {
+        "payload": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "raw": false
+    },
+    "vault_portal_remove_incomplete_links": {
+      "arguments": {},
+      "raw": false
+    },
     "vault_portal_remove_link": {
+      "arguments": {
+        "linkId": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "raw": false
+    },
+    "vault_portal_stop_checking_link": {
       "arguments": {
         "linkId": {
           "optional": false,
@@ -921,6 +985,15 @@
     "vault_save_photo": {
       "arguments": {},
       "raw": true
+    },
+    "vault_scan_link_qr": {
+      "arguments": {
+        "labels": {
+          "optional": false,
+          "struct": "ScanLabelsRequest"
+        }
+      },
+      "raw": false
     },
     "vault_send_test_notice": {
       "arguments": {},
@@ -1699,6 +1772,29 @@
       },
       "open": false
     },
+    "PlayClipRequest": {
+      "ambiguous": false,
+      "denyUnknown": true,
+      "fields": {
+        "channels": {
+          "optional": false,
+          "struct": null
+        },
+        "outputId": {
+          "optional": false,
+          "struct": null
+        },
+        "pcm": {
+          "optional": false,
+          "struct": null
+        },
+        "sampleRate": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "open": false
+    },
     "PortalLinkRequest": {
       "ambiguous": false,
       "denyUnknown": true,
@@ -2019,6 +2115,25 @@
         "sources": {
           "optional": true,
           "struct": "SourceSpan"
+        }
+      },
+      "open": false
+    },
+    "ScanLabelsRequest": {
+      "ambiguous": false,
+      "denyUnknown": true,
+      "fields": {
+        "cancel": {
+          "optional": false,
+          "struct": null
+        },
+        "hint": {
+          "optional": false,
+          "struct": null
+        },
+        "title": {
+          "optional": false,
+          "struct": null
         }
       },
       "open": false

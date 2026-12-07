@@ -1580,6 +1580,12 @@ portal-errorAddress = Saisissez l’adresse HTTPS du portail sans nom d’utilis
 portal-errorCancelled = L’association s’est arrêtée parce que le coffre-fort s’est verrouillé. Consultez les appareils associés dans le portail avant de réessayer.
 
 portal-errorCode = Saisissez le code d’association complet affiché dans votre portail patient.
+portal-errorQr = Ce n’est pas un code d’association myCarlos. Scannez le code QR de la page Associer myCarlos de votre portail patient, ou saisissez l’adresse et le code.
+portal-scan = Scanner le code QR
+portal-scanHelp = L’appareil photo ne s’ouvre que lorsque vous touchez ce bouton et ne lit que le code QR de la page Associer myCarlos de votre portail patient. Rien n’est envoyé avant que vous touchiez Connecter et demander l’approbation. Vous pouvez aussi saisir l’adresse et le code.
+portal-scanWindowHint = Pointez l’appareil photo vers le code QR de la page Associer myCarlos de votre portail patient.
+portal-scanFilled = L’adresse et le code ont été remplis à partir du code QR. Vérifiez que l’adresse est bien celle de votre clinique, choisissez un nom d’appareil, puis touchez Connecter et demander l’approbation.
+portal-scanDenied = L’appareil photo est désactivé pour myCarlos. Autorisez-le dans les réglages du téléphone pour scanner, ou saisissez l’adresse et le code.
 
 portal-errorCodeRejected = Le portail a refusé ce code. Créez un nouveau code d’association dans votre portail patient.
 
@@ -1642,6 +1648,8 @@ rename-title-profile = Renommer le dossier de la personne
 portal-connectConsent = Cette action associe cet appareil à votre clinique et envoie une demande d’approbation. Votre clinique doit approuver l’appareil avant qu’il puisse recevoir des documents.
 
 portal-connected = Appareil associé. Son état d’approbation est indiqué sur la page Sécurité, section Cliniques connectées.
+
+portal-unlinkNotice = Pour ne plus recevoir sur cet appareil les documents d’une clinique, vous pouvez la dissocier à tout moment : sur la page Sécurité, section Cliniques connectées, choisissez « Supprimer ce lien », ou « Ne plus vérifier cette clinique » une fois que des documents de cette clinique sont enregistrés ici. Si les avis de documents sont activés pour cette clinique, désactivez-les d’abord. La clinique n’est pas prévenue quand vous la dissociez : elle peut encore afficher cet appareil et continuer à envoyer des documents. Pour qu’elle arrête de les envoyer, prévenez la clinique.
 
 portal-connecting = Connexion et demande d’approbation à la clinique en cours…
 
@@ -1727,6 +1735,8 @@ interface-history-empty = Aucun événement dans l’historique.
 interface-history-error-unverified = L’historique n’a pas pu être lu et vérifié. Aucun événement ne s’affiche.
 
 interface-history-event-aiResultSaved = Réponse de l’IA conservée
+interface-history-event-cloudKeyAdded = Clé d'IA infonuagique ajoutée
+interface-history-event-cloudKeyRemoved = Clé d'IA infonuagique retirée
 
 interface-history-event-backupRestored = Sauvegarde restaurée
 
@@ -1775,6 +1785,10 @@ interface-history-event-portalLinkStarted = Liaison avec la clinique commencée
 interface-history-event-portalLinked = Clinique liée
 
 interface-history-event-portalLinkRemoved = Lien avec la clinique supprimé
+
+interface-history-event-portalLinkStopped = Vérification d’une clinique arrêtée
+
+interface-history-event-portalLinkClinicRemoved = La clinique a retiré cet appareil
 
 interface-history-event-profileCreated = Profil patient ajouté
 
@@ -1960,6 +1974,28 @@ portal-removeKept = Des documents de cette clinique sont enregistrés dans votre
 portal-removeNotices = Les avis de documents sont activés pour cette clinique. Désactivez-les d’abord, puis supprimez le lien.
 
 portal-removed = Lien supprimé.
+
+portal-stopLink = Ne plus vérifier cette clinique
+
+portal-stopTitle = Ne plus vérifier cette clinique ?
+
+portal-stopBody = { $clinic }. myCarlos cessera de chercher de nouveaux documents auprès de cette clinique et de lui demander des avis. Les documents déjà enregistrés restent dans votre coffre et leur preuve reste vérifiable. La clinique peut encore afficher cet appareil.
+
+portal-stopConfirm = Ne plus vérifier
+
+portal-stopped = Arrêtée le { $date }.
+
+portal-stoppedDone = Cette clinique n’est plus vérifiée.
+
+portal-removeAll = Supprimer toutes les tentatives incomplètes ({ $count })
+
+portal-removeAllTitle = Supprimer toutes les tentatives incomplètes ?
+
+portal-removeAllBody = { $count } tentatives de liaison jamais terminées seront supprimées de cet ordinateur, avec leurs clés d’appareil enregistrées. Les cliniques liées et les documents enregistrés ne sont pas touchés.
+
+portal-removeAllConfirm = Supprimer les tentatives
+
+portal-removedAll = Tentatives incomplètes supprimées.
 
 
 ai-summary-button = Résumé
@@ -2518,6 +2554,7 @@ native-tray-open = Ouvrir myCarlos
 native-tray-quit = Quitter myCarlos
 native-tray-tooltip = myCarlos
 
+native-cameraScanUsage = myCarlos n’ouvre l’appareil photo que lorsque vous touchez Scanner le code QR, pour lire le code QR de la page Associer myCarlos de votre portail patient. Rien n’est enregistré ni envoyé.
 native-tray-waiting = Un nouveau document est en attente. Déverrouillez myCarlos pour le voir.
 
 ai-summary-again = Résumer à nouveau
@@ -2632,6 +2669,7 @@ interface-RecordDialog-microphoneTestFailed = Le test du microphone n’a pas fo
 interface-RecordDialog-microphoneTestSpeakerChanged = Le son est passé à un autre haut-parleur pendant le test.
 interface-RecordDialog-microphoneTestLowRate = Ce microphone enregistre à { $khz } kHz, ce qui sonne mince (un casque en mode appel le fait). Un enregistrement sonnera pareil.
 interface-RecordDialog-microphoneTestHeadphones = Faites le test avec un casque ou baissez le volume : le haut-parleur peut se reprendre dans le microphone. Le test reste en mémoire seulement et est effacé à la fin.
+interface-RecordDialog-chooseSoundRoute = Choisir où le son est diffusé
 interface-RecordDialog-standard = Standard (720p)
 interface-RecordDialog-high = Élevée (1080p)
 interface-RecordDialog-aboutStandardPerHour = Environ 1,1 Go par heure
@@ -2672,6 +2710,10 @@ interface-VideoViewer-mute = Couper le son (m)
 interface-VideoViewer-unmute = Rétablir le son (m)
 interface-VideoViewer-start = Au début (Origine)
 interface-VideoViewer-end = À la fin (Fin)
+interface-VideoViewer-position = Position
+interface-VideoViewer-positionText = { $now } sur { $total }
+interface-VideoViewer-fullscreen = Plein écran (f)
+interface-VideoViewer-moreControls = Sauts, début, fin et volume
 interface-VideoViewer-playVideo = Lire la vidéo
 interface-VideoHelp-title = Pourquoi ne puis-je pas enregistrer de vidéo ici ?
 interface-VideoHelp-engine = Pour enregistrer une vidéo, le moteur web intégré à cet appareil doit pouvoir enregistrer de la vidéo MP4 avec le son. Le moteur de cet appareil ne le permet pas.
@@ -3015,6 +3057,13 @@ hiddenPeople-restore = Rétablir
 
 hiddenPeople-restoreFor = Rétablir { $name }
 
+hiddenFolders-hide = Masquer le dossier
+hiddenFolders-confirm = Masquer { $name } ?
+hiddenFolders-confirmBody = Le dossier et ses sous-dossiers disparaîtront de la bibliothèque. Les documents qui se trouvent aussi dans un autre dossier visible y resteront. Toute personne connaissant la phrase secrète peut restaurer le dossier dans Sécurité, sous Masqués.
+hiddenFolders-restoreFor = Rétablir le dossier { $name } dans { $location }
+hiddenFolders-damagedToo = Ce total comprend { $count } provenant de dossiers masqués.
+hiddenFolders-handover = Les dossiers masqués restent masqués après l’importation ({ $count } inclus).
+
 hiddenPeople-handOver = Transmettre…
 
 hiddenPeople-handOverFor = Transmettre les dossiers de { $name }
@@ -3157,6 +3206,28 @@ iphonePush-timedOut = Apple n’a pas répondu à temps. Désactivez puis réact
 iphonePush-needsAttention = Les avis n’ont pas pu être mis en place auprès de votre clinique. Désactivez puis réactivez cette option. Si cela ne fonctionne toujours pas, prévenez votre clinique.
 
 iphonePush-error = Le paramètre n’a pas pu être enregistré. Réessayez.
+
+androidNotices-title = Avis lorsque myCarlos est fermé
+
+androidNotices-help = Lorsque myCarlos est fermé et que votre coffre est verrouillé, votre téléphone peut demander à vos cliniques si un nouveau document est en attente. Il affiche alors un seul avis : « Un nouveau document est en attente. Déverrouillez myCarlos pour le voir. » L’avis ne nomme jamais une clinique, une personne ou un document.
+
+androidNotices-timing = Vérifie environ toutes les heures. Votre téléphone peut retarder la vérification pour économiser la batterie. Elle n’ouvre jamais vos dossiers.
+
+androidNotices-allow = M’avertir lorsqu’un nouveau document est en attente
+
+androidNotices-refused = L’autorisation d’afficher des avis n’a pas été accordée au téléphone, donc cette option reste désactivée. Pour autoriser les avis, ouvrez les Paramètres de votre téléphone, choisissez Applications, puis myCarlos, puis Notifications, et activez-les. Activez ensuite cette option de nouveau.
+
+androidNotices-systemOff = Les avis de myCarlos sont désactivés dans les Paramètres de votre téléphone, donc aucun ne s’affichera. Pour les autoriser, ouvrez les Paramètres, choisissez Applications, puis myCarlos, puis Notifications.
+
+androidNotices-unavailable = La vérification en arrière-plan n’est pas disponible sur ce téléphone, donc cette option reste désactivée.
+
+androidNotices-error = Ce paramètre n’a pas pu être modifié. Il reste tel qu’il était.
+
+androidNotices-checkNow = Vérifier maintenant (versions de test seulement)
+
+androidNotices-checkAsked = Une vérification a été lancée. Un avis ne s’affiche que si un document est en attente.
+
+androidNotices-checkFailed = La vérification n’a pas pu être lancée.
 
 native-backupExclusionFailed = Ce téléphone n’a pas pu garder le coffre-fort hors des sauvegardes de l’appareil. Veuillez réessayer.
 

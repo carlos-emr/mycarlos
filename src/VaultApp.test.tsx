@@ -7666,6 +7666,10 @@ describe("durable vault UI", () => {
    *   screen). */
   const BRIDGE_CLASS: Record<keyof VaultBridge, "write" | "allowed"> = {
     native: "allowed",
+    // The microphone test's speaker: lists outputs and plays or stops a clip in memory; touches no record.
+    audioOutputs: "allowed",
+    playTestClip: "allowed",
+    stopTestClip: "allowed",
     status: "allowed",
     passphraseRules: "allowed",
     create: "write",
@@ -7685,6 +7689,11 @@ describe("durable vault UI", () => {
     snapshot: "allowed",
     history: "allowed",
     linkPortal: "write",
+    // Reading a scan and opening the camera compute and pick: nothing is saved or sent (#639).
+    parseLinkQr: "allowed",
+    scanLinkQr: "allowed",
+    stopCheckingPortalLink: "write",
+    removeIncompletePortalLinks: "write",
     connectPortal: "write",
     // Removes a link that has delivered nothing: a change to the vault (main's #476 added it).
     removePortalLink: "write",
@@ -7752,6 +7761,8 @@ describe("durable vault UI", () => {
     viewPhoto: "allowed",
     hideProfile: "write",
     restoreProfile: "write",
+    hideFolder: "write",
+    restoreFolder: "write",
     hideRecord: "write",
     unhideRecord: "write",
     hideUnavailableRecords: "write",
@@ -7841,6 +7852,8 @@ describe("durable vault UI", () => {
       restoreProfile: vi.fn().mockResolvedValue([]),
       updateProfileDetails: vi.fn().mockResolvedValue(undefined),
       linkPortal: vi.fn().mockResolvedValue(undefined),
+      parseLinkQr: vi.fn().mockResolvedValue(undefined),
+      scanLinkQr: vi.fn().mockResolvedValue({ status: "cancelled" }),
       connectPortal: vi.fn().mockResolvedValue(undefined),
       checkDocuments: vi
         .fn()
@@ -8198,8 +8211,10 @@ describe("durable vault UI", () => {
     "native/FileUnder.tsx fileUnder.saveDetailsOnly": "unmounted",
     "native/FileUnder.tsx fileUnder.what.both": "unmounted",
     "native/FileUnder.tsx fileUnder.what.name": "unmounted",
+    "native/HiddenDocuments.tsx hiddenFolders.restoreFor": "unmounted",
     "native/HiddenDocuments.tsx interface.hidden.record": "unmounted",
     "native/HiddenDocuments.tsx interface.hidden.restore": "unmounted",
+    "native/HiddenDocuments.tsx library.folder.label": "unmounted",
     "native/HiddenPeople.tsx hiddenPeople.arrived.body": "unmounted",
     "native/HiddenPeople.tsx hiddenPeople.arrived.move": "unmounted",
     "native/HiddenPeople.tsx hiddenPeople.arrived.title": "unmounted",
@@ -8211,6 +8226,7 @@ describe("durable vault UI", () => {
     "native/HiddenPeople.tsx hiddenPeople.restoreFor": "unmounted",
     "native/LibraryItems.tsx library.document.details": "unmounted",
     "native/LibraryItems.tsx library.document.label": "unmounted",
+    "native/LibraryItems.tsx hiddenPeople.hideFor": "unmounted",
     "native/LibraryItems.tsx library.folder.label": "unmounted",
     "native/LibraryItems.tsx library.folder.open": "unmounted",
     "native/LibraryItems.tsx library.folder.rename": "unmounted",
@@ -8227,6 +8243,9 @@ describe("durable vault UI", () => {
     // The confirmation for removing a clinic link (main's #476): a dialog of the clinic view, gone
     // with the library when the vault locks.
     "native/PortalDocuments.tsx portal.removeBody": "unmounted",
+    // The confirmation for stopping checks on a clinic (#160 stage 3): the same dialog of the clinic
+    // view, gone with the library when the vault locks.
+    "native/PortalDocuments.tsx portal.stopBody": "unmounted",
     "native/ProfileHandover.tsx handover.export.done": "unmounted",
     "native/ProfileHandover.tsx handover.export.hideOffer": "unmounted",
     "native/ProfileHandover.tsx handover.export.summary": "unmounted",
@@ -8269,6 +8288,8 @@ describe("durable vault UI", () => {
     // The library's polite announcement line: library state, unmounted by the lock.
     "native/VaultLibrary.tsx hiddenPeople.hidden": "unmounted",
     "native/VaultLibrary.tsx hiddenPeople.restored": "unmounted",
+    // The hide-a-folder confirmation is the library's own dialog (`folderToHide` is its state).
+    "native/VaultLibrary.tsx hiddenFolders.confirm": "unmounted",
     "native/VaultLibrary.tsx interface.RecordDetails.encryptedDocument":
       "fixed",
     "native/VaultLibrary.tsx interface.person.records": "unmounted",
@@ -13483,6 +13504,7 @@ describe("durable vault UI", () => {
       expect(bridge.hideUnavailableRecords).toHaveBeenCalledExactlyOnceWith(
         ["patient-hidden"],
         0,
+        0,
       ),
     );
     await screen.findByText(
@@ -13608,8 +13630,8 @@ describe("durable vault UI", () => {
     expect(remove).not.toHaveClass("danger");
     await user.click(remove);
     await waitFor(() => expect(hideUnavailableRecords).toHaveBeenCalledOnce());
-    // It names the documents that were shown as damaged.
-    expect(hideUnavailableRecords).toHaveBeenCalledWith(["record-lost"], 0);
+    // It names the documents that were shown as damaged and confirms no hidden groups.
+    expect(hideUnavailableRecords).toHaveBeenCalledWith(["record-lost"], 0, 0);
     expect(
       await screen.findByText(
         humanText(
@@ -13832,7 +13854,7 @@ describe("durable vault UI", () => {
     ).toBeVisible();
     // The refusal itself made the screen ask the vault again.
     expect(vi.mocked(bridge.snapshot).mock.calls.length).toBeGreaterThan(asked);
-    expect(bridge.hideUnavailableRecords).toHaveBeenCalledWith(["a"], 0);
+    expect(bridge.hideUnavailableRecords).toHaveBeenCalledWith(["a"], 0, 0);
     // The next confirmation counts what is damaged now.
     await user.click(
       screen.getByRole("button", { name: humanText("Hide damaged documents") }),

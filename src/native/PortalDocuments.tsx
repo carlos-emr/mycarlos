@@ -111,6 +111,8 @@ function LinkClinicDialog({
           <div className="native-rename-fields">
             <p id="portal-link-dialog-intro">{t("portal.intro")}</p>
             <p>{t("portal.connectConsent")}</p>
+            {/* Implied consent (pilot decision 3): how to stop, before linking. */}
+            <p className="portal-unlink-notice">{t("portal.unlinkNotice")}</p>
             {children}
           </div>
           <footer className="dialog-actions">
@@ -136,6 +138,12 @@ function LinkClinicDialog({
  * still counts, so live state alone never makes a vault look newly linked. */
 const workingLink = (links: PortalLinkSummary[] | undefined) =>
   (links ?? []).find((link) => !link.incomplete) ?? null;
+/** When the patient stopped checking this clinic, or undefined for a link
+ * that was never stopped. The app leaves the field out for such a link; a
+ * null (as the app sent before #675) means the same, never "stopped at 0",
+ * which showed a working link as "Stopped on 1969-12-31". */
+const stoppedAt = (link: PortalLinkSummary): number | undefined =>
+  typeof link.stoppedAtMs === "number" ? link.stoppedAtMs : undefined;
 /** What a device's card says about its approval: a message, or the error
  * an automatic check failed with. Only the saved, verified state says the
  * clinic approved it; what the latest automatic check found (`live`) only
@@ -226,6 +234,10 @@ export function PortalDocuments({
   // `device` is the default in the language in use ("myCarlos on Windows").
   const [typedDevice, setDevice] = useState<string | null>(null);
   const [platformName, setPlatformName] = useState<string | null>(null);
+  // An Android phone or tablet: the Scan the QR code button is shown only there (#639), and only when the
+  // build has a scanner. A computer, and for now an iPhone, types the address and code.
+  const [phone, setPhone] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const device =
     typedDevice ??
     (platformName ? formatDeviceName(locale, platformName) : "myCarlos");
@@ -286,6 +298,9 @@ export function PortalDocuments({
   // "Remove this link" (#160): the link being confirmed, and the heading to
   // focus once it is gone (the card that was there is not).
   const [removing, setRemoving] = useState<PortalLinkSummary | null>(null);
+  // "Stop checking this clinic" and "Remove all incomplete attempts" (#160).
+  const [stopping, setStopping] = useState<PortalLinkSummary | null>(null);
+  const [removingAll, setRemovingAll] = useState(false);
   const [focusAfterRemove, setFocusAfterRemove] = useState<string | null>(null);
   useEffect(() => {
     if (!focusAfterRetry || busy || working) return;
@@ -367,6 +382,10 @@ export function PortalDocuments({
           ios: "iOS",
         };
         if (shown.current && os[platform]) setPlatformName(os[platform]);
+        if (shown.current)
+          // Android only: the iPhone scanner is not in this build, so an iPhone would show a button that
+          // always fails. Widen this to "ios" in the change that adds the iPhone scanner.
+          setPhone(platform === "android");
       })
       .catch(() => {});
     return () => {
@@ -580,6 +599,8 @@ export function PortalDocuments({
   const removedNow = (link: PortalLinkSummary) => {
     const live = polling.live[link.id];
     return (
+      link.clinicRemoved === true ||
+      stoppedAt(link) !== undefined ||
       waits?.isRemoved(link.id) === true ||
       (live?.kind === "failed" &&
         hasVaultErrorCode(live.error, "portal_device_removed"))
@@ -591,6 +612,7 @@ export function PortalDocuments({
   const earlierLinks = links.filter(
     (link) => link.incomplete || removedNow(link),
   );
+  const incompleteCount = links.filter((link) => link.incomplete).length;
   // The link form is on the panel until a clinic is linked: an attempt left incomplete is not
   // one, and neither is a device a check found removed from its portal (#293), which cannot
   // work until it is connected again. After a working link, the clinics come first and the form
@@ -660,6 +682,29 @@ export function PortalDocuments({
       setFocusAfterRemove(next);
       await refresh();
       setStatusLine({ text: message("portal.removed") });
+    });
+  };
+  /** Stops asking a clinic that holds saved documents; the card then sits with the earlier attempts. */
+  const stopChecking = (link: PortalLinkSummary) => {
+    setStopping(null);
+    const ids = [...workingLinks, ...earlierLinks].map((l) => l.id);
+    const at = ids.indexOf(link.id);
+    const next = ids[at + 1] ?? ids[at - 1] ?? "";
+    void run(async () => {
+      await bridge.stopCheckingPortalLink!(link.id);
+      // Only a change that happened moves focus.
+      setFocusAfterRemove(next);
+      await refresh();
+      setStatusLine({ text: message("portal.stoppedDone") });
+    });
+  };
+  const removeAll = () => {
+    setRemovingAll(false);
+    void run(async () => {
+      await bridge.removeIncompletePortalLinks!();
+      setFocusAfterRemove("");
+      await refresh();
+      setStatusLine({ text: message("portal.removedAll") });
     });
   };
   const checkButton = (
@@ -846,10 +891,59 @@ export function PortalDocuments({
       polling.restart({ [link.id]: known });
     });
   };
+  // Scan the portal's link QR (#639). The camera opens only from this tap. What it reads goes to
+  // native, which checks it is the portal's link QR (five members, an https address, the link-code
+  // alphabet) and gives back only the address and the code: they fill the two fields and nothing is
+  // sent until the patient taps Connect. A refused permission or a QR that is not the portal's
+  // leaves the typed fields as they were.
+  const canScan = phone && Boolean(bridge.scanLinkQr && bridge.parseLinkQr);
+  const scan = () => {
+    if (disabled || scanning || !canScan) return;
+    setScanning(true);
+    void (async () => {
+      try {
+        const scanned = await bridge.scanLinkQr!({
+          title: t("portal.scan"),
+          hint: t("portal.scanWindowHint"),
+          cancel: t("common.cancel"),
+        });
+        if (!shown.current) return;
+        if (scanned.status === "text") {
+          const filled = await bridge.parseLinkQr!(scanned.text);
+          if (!shown.current) return;
+          // A new code, so a repeated tap on Connect is not mistaken for the last attempt's.
+          codeRevision.current += 1;
+          setAddress(filled.portalUrl);
+          setCode(filled.code);
+          setStatusLine({ text: message("portal.scanFilled") });
+        } else if (scanned.status === "denied") {
+          setStatusLine({ text: message("portal.scanDenied") });
+        }
+      } catch (error) {
+        if (shown.current)
+          setStatusLine({ text: deferredText(() => vaultErrorMessage(error)) });
+      } finally {
+        if (shown.current) setScanning(false);
+      }
+    })();
+  };
   // The link form's fields: on the panel before a clinic is linked, in the
   // "Link another clinic" dialog after (#145).
   const linkFields = (
     <>
+      {canScan && (
+        <>
+          <button
+            className="button"
+            type="button"
+            onClick={scan}
+            disabled={disabled || scanning}
+          >
+            {t("portal.scan")}
+          </button>
+          <p>{t("portal.scanHelp")}</p>
+        </>
+      )}
       <label>
         {t("portal.address")}
         <input
@@ -930,9 +1024,13 @@ export function PortalDocuments({
     const left = isAwaitingApproval(link) ? timeLeft(live, polling.now) : null;
     // The latest check says the portal removed this device: neither a
     // retry nor a new request can work until it is connected again.
+    const stoppedAtMs = stoppedAt(link);
+    const stopped = stoppedAtMs !== undefined;
     const removed =
-      live?.kind === "failed" &&
-      hasVaultErrorCode(live.error, "portal_device_removed");
+      link.clinicRemoved === true ||
+      stopped ||
+      (live?.kind === "failed" &&
+        hasVaultErrorCode(live.error, "portal_device_removed"));
     // Each card has the same buttons and fields: each says whose clinic
     // it is for, by the card's heading, as its description.
     const whose = `portal-link-title-${link.id}`;
@@ -1125,6 +1223,37 @@ export function PortalDocuments({
             />
           </label>
         </details>
+        {stoppedAtMs !== undefined && (
+          <p>
+            {t("portal.stopped", {
+              date: new Date(stoppedAtMs).toLocaleDateString(),
+            })}
+          </p>
+        )}
+        {link.clinicRemoved && !stopped && <p>{t("portal.deviceRemoved")}</p>}
+        {!readOnly &&
+          link.hasDocuments &&
+          link.noticesEnrolled &&
+          !link.incomplete && (
+            <p className="portal-remove-kept">{t("portal.removeNotices")}</p>
+          )}
+        {!readOnly &&
+          bridge.stopCheckingPortalLink &&
+          link.hasDocuments &&
+          !link.noticesEnrolled &&
+          !link.incomplete &&
+          !removed && (
+            <button
+              id={`portal-stop-${link.id}`}
+              className="button"
+              type="button"
+              aria-describedby={whose}
+              disabled={disabled}
+              onClick={() => setStopping(link)}
+            >
+              {t("portal.stopLink")}
+            </button>
+          )}
         {!readOnly &&
           bridge.removePortalLink &&
           (link.hasDocuments ? (
@@ -1201,6 +1330,10 @@ export function PortalDocuments({
       </h2>
       {!linked && <p className="section-intro">{t("portal.intro")}</p>}
       {!linked && <p>{t("portal.connectConsent")}</p>}
+      {/* Consent to receive documents is implied by linking (Ben, 3 Dec 2026,
+          pilot decision 3), so how to stop is said where the link is made and
+          stays beside the clinics, whose rows hold the controls it names. */}
+      <p className="portal-unlink-notice">{t("portal.unlinkNotice")}</p>
       <p>{t("portal.unlockCheckConsent")}</p>
       {!linked && (
         <form
@@ -1243,6 +1376,19 @@ export function PortalDocuments({
           </button>
           <div id="portal-earlier" hidden={!showEarlier}>
             {showEarlier && earlierLinks.map(card)}
+            {showEarlier &&
+              !readOnly &&
+              bridge.removeIncompletePortalLinks &&
+              incompleteCount > 0 && (
+                <button
+                  className="button"
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => setRemovingAll(true)}
+                >
+                  {t("portal.removeAll", { count: incompleteCount })}
+                </button>
+              )}
           </div>
         </>
       )}
@@ -1258,6 +1404,43 @@ export function PortalDocuments({
         )}
       </p>
       {showCheck && checkButton}
+      {stopping && (
+        <ConfirmDialog
+          title={t("portal.stopTitle")}
+          confirmLabel={t("portal.stopConfirm")}
+          onCancel={() => {
+            const id = stopping.id;
+            setStopping(null);
+            requestAnimationFrame(() =>
+              (
+                document.getElementById(`portal-stop-${id}`) ??
+                document.getElementById(`portal-link-title-${id}`)
+              )?.focus(),
+            );
+          }}
+          onConfirm={() => stopChecking(stopping)}
+        >
+          {t("portal.stopBody", {
+            clinic: stopping.clinicName ?? stopping.portalBase,
+          })}
+        </ConfirmDialog>
+      )}
+      {removingAll && (
+        <ConfirmDialog
+          title={t("portal.removeAllTitle")}
+          confirmLabel={t("portal.removeAllConfirm")}
+          danger
+          onCancel={() => {
+            setRemovingAll(false);
+            requestAnimationFrame(() =>
+              document.getElementById("portal-earlier-toggle")?.focus(),
+            );
+          }}
+          onConfirm={removeAll}
+        >
+          {t("portal.removeAllBody", { count: incompleteCount })}
+        </ConfirmDialog>
+      )}
       {removing && (
         <ConfirmDialog
           title={t("portal.removeTitle")}

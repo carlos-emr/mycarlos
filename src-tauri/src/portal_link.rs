@@ -11,6 +11,8 @@ use tauri::Url;
 use uuid::Uuid;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
+pub mod qr;
+
 pub const MAX_LINKS: usize = 16;
 pub const MAX_PORTAL_UTF8_BYTES: usize = 1024;
 // Android fails closed before any link request (portal_client), so it never reads a reply.
@@ -24,6 +26,8 @@ pub enum LinkError {
     Unavailable,
     InvalidPortal,
     InvalidCode,
+    /// A scanned QR code is not the portal's link QR (#639): one plain refusal, whatever rule it broke.
+    InvalidQr,
     InvalidDeviceName,
     InvalidResponse,
     Network,
@@ -232,6 +236,14 @@ pub struct StoredLink {
     pub approval: Option<crate::portal_approval::Attempt>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub approval_history: Vec<crate::portal_approval::Attempt>,
+    /// When the patient stopped checking this clinic (#160, format 20). The link and its keys
+    /// stay for the custody of saved documents; nothing is asked of the portal for it again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped_at_ms: Option<u64>,
+    /// When a check first got a real 403 `portal_device_removed` for this device (#160,
+    /// format 20). A 404 never sets it: that stays in memory for the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clinic_removed_at_ms: Option<u64>,
 }
 
 #[derive(Clone, Serialize)]
@@ -271,12 +283,34 @@ pub struct LinkSummary {
     /// A document or reading aid from this clinic is filed in the vault. Its custody proof needs
     /// this link's private keys, so such a link cannot be removed (#160). The snapshot adds it.
     pub has_documents: bool,
+    /// When the patient stopped checking this clinic (#160). Left out, not sent as null, for a
+    /// link that was never stopped: the renderer's type is `stoppedAtMs?: number`, and a null
+    /// there showed a working link as "Stopped on 1969-12-31" (#675).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped_at_ms: Option<u64>,
+    /// A check found this device removed by its clinic, and saved it (#160).
+    pub clinic_removed: bool,
     /// Document notices are on for this clinic (a push destination is enrolled, or its revocation
     /// is queued): the link cannot be removed until they are turned off (#160). The snapshot adds it.
     pub notices_enrolled: bool,
 }
 
 impl StoredLink {
+    /// Whether this link, as a caller read it, is still among `links`. The two saved flags (checks
+    /// stopped, clinic removed) are changed by the app itself while a check is under way, so a
+    /// copy read before that change still counts; any other difference (a replaced link, other
+    /// keys) does not.
+    pub fn is_held_in(&self, links: &[StoredLink]) -> bool {
+        links.iter().any(|held| {
+            held.id == self.id && {
+                let mut held = held.clone();
+                held.stopped_at_ms = self.stopped_at_ms;
+                held.clinic_removed_at_ms = self.clinic_removed_at_ms;
+                held == *self
+            }
+        })
+    }
+
     pub fn pending(
         portal: &str,
         device_name: &str,
@@ -297,7 +331,14 @@ impl StoredLink {
             clinic: None,
             approval: None,
             approval_history: Vec::new(),
+            stopped_at_ms: None,
+            clinic_removed_at_ms: None,
         })
+    }
+
+    /// Whether no check, notice or poll may ask a portal about this link any more.
+    pub fn checks_stopped(&self) -> bool {
+        self.stopped_at_ms.is_some() || self.clinic_removed_at_ms.is_some()
     }
 
     pub fn validate(&self) -> Result<(), LinkError> {
@@ -372,6 +413,8 @@ impl StoredLink {
             approval_code_locked: false,
             refused_deliveries: 0,
             has_documents: false,
+            stopped_at_ms: self.stopped_at_ms,
+            clinic_removed: self.clinic_removed_at_ms.is_some(),
             notices_enrolled: false,
             device_key_id: self.keys.device_key_id(),
             device_fingerprint: hex(&B64
@@ -950,6 +993,22 @@ mod tests {
         assert!(summary.get("recipientId").is_none());
         assert!(summary.get("clinic").is_none());
         assert_eq!(summary["incomplete"], true);
+    }
+
+    // #675: the renderer reads `stoppedAtMs?: number`. A null for a link that was never stopped
+    // showed it as "Stopped on 1969-12-31" and hid it from the working links.
+    #[test]
+    fn a_link_never_stopped_sends_no_stopped_time_and_a_stopped_one_sends_its_time() {
+        let mut link = StoredLink::pending("https://fake.example", "myCarlos", None, 1).unwrap();
+        let summary = serde_json::to_value(link.summary()).unwrap();
+        let fields = summary.as_object().unwrap();
+        assert!(!fields.contains_key("stoppedAtMs"), "{summary}");
+        // The flag beside it is still always sent.
+        assert_eq!(summary["clinicRemoved"], false);
+
+        link.stopped_at_ms = Some(1_764_806_400_000);
+        let summary = serde_json::to_value(link.summary()).unwrap();
+        assert_eq!(summary["stoppedAtMs"], 1_764_806_400_000_u64);
     }
 
     // The portal adds `replaces_kid` and `replacement_signature` to a key that replaces another
