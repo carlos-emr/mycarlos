@@ -8575,15 +8575,26 @@ async fn refuse_moved_unlock_closed_meanwhile(
 ) -> CommandResult<()> {
     let refused = refuse_unlock_closed_meanwhile(opened, picks, started).await;
     if refused.is_err() {
-        let vaults = vaults.clone();
-        let picks = Arc::clone(picks);
-        let received = Arc::clone(received);
-        let _ = tauri::async_runtime::spawn_blocking(move || {
-            vaults.return_to_default(|| stop_work_for_switch(&picks, &received))
-        })
-        .await;
+        send_screen_to_default(vaults, picks, received).await;
     }
     refused
+}
+
+/// Moves the screen back to the default vault if it is on a locked one (a vault that is open is
+/// never left: the move is refused), on the blocking pool. Safe to call whenever a command that
+/// may have locked the screen's vault ends without opening another (#562 review).
+async fn send_screen_to_default(
+    vaults: &StoreHandle,
+    picks: &Arc<PendingPicks>,
+    received: &Arc<ReceivedFiles>,
+) {
+    let vaults = vaults.clone();
+    let picks = Arc::clone(picks);
+    let received = Arc::clone(received);
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        vaults.return_to_default(|| stop_work_for_switch(&picks, &received))
+    })
+    .await;
 }
 
 /// When the last vault add began (milliseconds, 0 when none has since the app started): the one add
@@ -8732,6 +8743,10 @@ async fn vault_add_vault(
     let opened = match added {
         Ok(Ok(opened)) => opened,
         Ok(Err(error)) => {
+            // An add from an open vault locks it first (natively): whatever then refused, the lock
+            // screen must not stay on that vault while the name field says Main, with "Forgot your
+            // passphrase?" acting on it (#562 review).
+            send_screen_to_default(&store, &relock, &back_received).await;
             if store.vaults_made() == made_before {
                 if matches!(error, VaultError::Cancelled) {
                     // The dialog was shown and declined: a short cooldown, not the whole place
@@ -8749,6 +8764,7 @@ async fn vault_add_vault(
             return Err(PublicError::from(error));
         }
         Err(_) => {
+            send_screen_to_default(&store, &relock, &back_received).await;
             if store.vaults_made() == made_before {
                 release_add(&LAST_ADD_MS, now, reserved);
             }
@@ -14055,6 +14071,34 @@ mod tests {
                 "{command} must call backup_exclusion::ensure() before it opens or makes a vault"
             );
         }
+    }
+
+    #[test]
+    fn a_refused_add_sends_the_screen_back_to_the_default_vault_in_both_error_arms() {
+        // An add from an open vault locks it natively before it creates anything. Whatever then
+        // refuses (the create, the registry, a busy vault) must not leave the lock screen on that
+        // vault (#562 review).
+        let library = include_str!("lib.rs");
+        let production = library.split_once("\n#[cfg(test)]\nmod tests {").unwrap().0;
+        let body = production
+            .split_once("async fn vault_add_vault(")
+            .unwrap()
+            .1
+            .split_once("/// \"Find my other vaults\"")
+            .unwrap()
+            .0;
+        let code: String = body
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let failed = code.find("Ok(Err(error)) =>").unwrap();
+        let panicked = code.find("Err(_) =>").unwrap();
+        let first = code[failed..].find("send_screen_to_default(").unwrap() + failed;
+        let second = code[panicked..].find("send_screen_to_default(").unwrap() + panicked;
+        // Each arm sends the screen back before it returns its refusal.
+        assert!(first < code[failed..].find("return Err(").unwrap() + failed);
+        assert!(second < code[panicked..].find("return Err(").unwrap() + panicked);
     }
 
     #[test]
