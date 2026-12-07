@@ -1,0 +1,12 @@
+{
+  "name": "rustls-platform-verifier-android-kotlin",
+  "version": "0.2.0",
+  "upstreamTag": "v/0.2.0",
+  "upstreamRevision": "9188474a9c2ca04abc9acaac32b9c160661788f2",
+  "baseUrl": "https://raw.githubusercontent.com/rustls/rustls-platform-verifier/9188474a9c2ca04abc9acaac32b9c160661788f2/",
+  "files": {
+    "LICENSE-APACHE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "LICENSE-MIT": "1c7cf76689c837a68ed8d704994e52a0f2940c087958f860d17f3186afbdcc0c",
+    "android/rustls-platform-verifier/src/main/java/org/rustls/platformverifier/CertificateVerifier.kt": "31ae4ec3b0ec173cac1e6c745178ab5052c2d7f07a3f65eec9afbdf5bb5ea7b9"
+  }
+}

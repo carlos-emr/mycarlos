@@ -53,6 +53,26 @@ class PageSizeTest {
     }
 
     @Test
+    fun theZoomLimitIsTheWidthTheCapAllowsOverTheViewWidth() {
+        // A Letter page on a 1080 px phone cannot reach 4: the cap stops it short, and asking for
+        // exactly the limit draws a bitmap of that width, so the zoom shown is the zoom asked.
+        val limit = PageSize.zoomLimit(1080, 612, 792, cap, 4f)
+        assertTrue("$limit", limit > 2.5f && limit < 3.1f)
+        val (w, h) = PageSize.of(1080, limit, 612, 792, cap)!!
+        assertTrue(Math.abs(w - 1080 * limit) <= 1.5f)
+        assertTrue(w.toLong() * h <= cap)
+        // A small page reaches the zoom wanted; the limit is never above it.
+        assertEquals(4f, PageSize.zoomLimit(360, 612, 792, cap, 4f), 0f)
+        assertEquals(3f, PageSize.zoomLimit(360, 612, 792, cap, 3f), 0f)
+    }
+
+    @Test
+    fun theZoomLimitOfAPageNotDrawnIsTheFittedSize() {
+        assertEquals(1f, PageSize.zoomLimit(1080, 1, 2_000_000_000, cap, 4f), 0f)
+        assertEquals(1f, PageSize.zoomLimit(0, 612, 792, cap, 4f), 0f)
+    }
+
+    @Test
     fun noSideIsLongerThanTheTextureLimit() {
         for (pageWidth in listOf(1, 10, 612, 5000)) {
             for (pageHeight in listOf(10, 792, 5000, 100_000)) {

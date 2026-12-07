@@ -211,3 +211,68 @@ fn month_words_are_read_in_english_and_french_in_full_and_short() {
         assert_eq!(month_number(word), None, "{word:?}");
     }
 }
+
+#[test]
+fn month_words_are_read_in_spanish_portuguese_and_polish_too() {
+    for (word, number) in [
+        ("enero", 1),
+        ("marzo", 3),
+        ("septiembre", 9),
+        ("setiembre", 9),
+        ("diciembre", 12),
+        ("janeiro", 1),
+        ("marco", 3),
+        ("dezembro", 12),
+        ("stycznia", 1),
+        ("kwietnia", 4),
+        ("wrzesnia", 9),
+        ("grudnia", 12),
+        ("styczen", 1),
+        ("pazdziernik", 10),
+        ("grudzien", 12),
+    ] {
+        assert_eq!(month_number(word), Some(number), "{word}");
+    }
+    // The empty slots of the short table are never a month.
+    assert_eq!(month_number(""), None);
+}
+
+#[test]
+fn a_date_in_spanish_portuguese_or_polish_is_a_date_for_the_remover() {
+    // What the page's remover replaces: the native side reads the same forms.
+    for text in [
+        "Nació el 17 de abril de 1961.",
+        "Nasceu em 17 de março de 1961.",
+        "Urodzony 17 kwietnia 1961.",
+        "Fecha: 3 de septiembre del 1961.",
+    ] {
+        assert!(!date_hits(text).is_empty(), "{text}");
+    }
+}
+
+#[test]
+fn a_birth_date_written_in_spanish_portuguese_or_polish_is_still_found() {
+    // The vault's own birth date must be refused in any language the app is shown in, not only in
+    // English and French: this is the native backstop for a page that missed it.
+    for (text, expected) in [
+        ("Nació el 17 de abril de 1961.", "17 de abril de 1961"),
+        ("Nasceu em 17 de abril de 1961.", "17 de abril de 1961"),
+        ("Nació el 17 abril 1961.", "17 abril 1961"),
+        ("Urodzony 17 kwietnia 1961.", "17 kwietnia 1961"),
+    ] {
+        assert_eq!(
+            one_hit(text, &[], &["1961-04-17"]).as_deref(),
+            Some(expected),
+            "{text}"
+        );
+    }
+    assert_eq!(
+        one_hit("Nasceu em 17 de março de 1961.", &[], &["1961-03-17"]).as_deref(),
+        Some("17 de março de 1961")
+    );
+    // Another day or month of the same words is not this patient's date.
+    assert_eq!(
+        one_hit("Nació el 18 de abril de 1961.", &[], &["1961-04-17"]),
+        None
+    );
+}
