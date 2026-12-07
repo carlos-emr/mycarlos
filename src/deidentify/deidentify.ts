@@ -1307,6 +1307,34 @@ const FRENCH_STREET_TYPE = `(?:${[
 ]
   .map(either)
   .join("|")})`;
+// Spanish and Portuguese street types, in lower case or capitalized: "Calle Falsa 12", "Rua de Teste
+// 12", "Av. de Teste 5, 3º B". A street here is read with its house number and nothing else, so it
+// does not depend on a postal code or a town after it (a gazetteer town is replaced first and the
+// street must still go).
+const IBERIAN_STREET_TYPE = `(?:${[
+  "calle",
+  "avenida",
+  "avda.",
+  "av.",
+  "paseo",
+  "plaza",
+  "pza.",
+  "camino",
+  "carretera",
+  "ronda",
+  "travesía",
+  "rúa",
+  "rua",
+  "travessa",
+  "praça",
+  "largo",
+  "alameda",
+  "estrada",
+  "rodovia",
+]
+  .map(either)
+  .join("|")})`;
+const IBERIAN_LINK = "(?:de|del|da|do|dos|das|la|las|los|el|o|a)";
 // The town after a street address's comma: "77 Placeholder Crescent, Sampletown". Not a title or a
 // unit word.
 const TOWN_AFTER = `(?:,[ \\t]*(?!(?:Dr|Dre|Mr|Mrs|Ms|Mme|Mlle|Suite|Unit|Apt|App|Bureau|Local)\\b)${NAME_WORD}(?:[ -]${NAME_WORD}){0,3}(?:,?[ \\t]+${PROVINCES}\\b)?)?`;
@@ -3278,6 +3306,16 @@ const RULES: Rule[] = [
     pattern: new RegExp(
       `(?<=,[ \\t]*|^[ \\t]*|\\n[ \\t]*)(?:\\d{4}-\\d{3}|\\d{2}-\\d{3})[ \\t]+${POSTAL_TOWN}|(?<=,[ \\t]*)\\d{5}[ \\t]+${POSTAL_TOWN}|(?<=^[ \\t]*|\\n[ \\t]*)\\d{5}[ \\t]+${POSTAL_TOWN}(?=[ \\t]*(?:,|\\r?$))`,
       "gmu",
+    ),
+  },
+  // A Spanish or Portuguese street with its house number: "Calle Falsa 12", "Rua de Teste 12", "Av.
+  // de Teste 5, 3º B", "Paseo del Prado 8". The house number is what makes it an address ("Rua de
+  // Teste" alone is a name), and it is read with no postal code or town beside it.
+  {
+    kind: "address",
+    pattern: new RegExp(
+      `(?<![\\p{L}])${IBERIAN_STREET_TYPE}[ \\t]+(?:${IBERIAN_LINK}[ \\t]+){0,2}${NAME_WORD}(?:[ \\t]+(?:${IBERIAN_LINK}[ \\t]+)?${NAME_WORD}){0,3},?[ \\t]*(?:n\\.?[º°o]?[ \\t]*)?\\d{1,5}[A-Za-z]?(?:[-/]\\d{1,4})?(?:,?[ \\t]*\\d{1,2}[º°ª](?:[ \\t]*[A-Za-z]\\b)?)?`,
+      "gu",
     ),
   },
   {

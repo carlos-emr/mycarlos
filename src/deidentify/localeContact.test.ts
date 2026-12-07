@@ -91,6 +91,11 @@ describe("addresses and postal codes in the forms of zh-CN, zh-TW, es, pt and pl
     ["Kod pocztowy: 31-001", "31-001"],
     ["Adres zamieszkania: ul. Polna 3, 00-950 Warszawa", "Polna"],
     ["Zamieszkała: Testowo 14, 62-020 Swarzędz", "62-020"],
+    // A street and its house number with no postal code or town beside it.
+    ["Vive en la Calle Falsa 12.", "Falsa"],
+    ["Av. de Teste 5, 3º B", "Teste"],
+    ["Paseo del Prado 8", "Prado"],
+    ["Mora na rua Teste 7.", "Teste"],
   ])("%s", (text, secret) => {
     const sent = run(text);
     expect(sent).not.toBe(text);
@@ -98,9 +103,15 @@ describe("addresses and postal codes in the forms of zh-CN, zh-TW, es, pt and pl
     expect(sent).toMatch(/\[(?:ADDRESS|POSTAL CODE)(?: \d+)?\]/);
     // The whole value is gone, not only the part the case names: no digit, and no place word of a
     // Chinese address, is left once the placeholders are taken out.
-    expect(sent.replace(/\[[^\]]*\]/g, "")).not.toMatch(
-      /\d|[区區市路街号號巷弄]/,
-    );
+    // The field label that stays ("郵遞區號" has 區 in it) is not a place word of the address.
+    expect(
+      sent
+        .replace(/\[[^\]]*\]/g, "")
+        .replace(
+          /邮政编码|邮政编号|邮编|郵遞區號|郵遞區碼|郵政編碼|郵政編號|郵區號碼|郵編/g,
+          "",
+        ),
+    ).not.toMatch(/\d|[区區市路街号號巷弄]/);
   });
 
   it.each([
@@ -116,6 +127,8 @@ describe("addresses and postal codes in the forms of zh-CN, zh-TW, es, pt and pl
     "Dosis 1000-500 KGS diaria.",
     "Wartość 10-300 MG.",
     "Kod próbki 31-001 zarejestrowano.",
+    "A Rua de Teste fica perto do hospital.",
+    "Calle Falsa sin número.",
   ])("leaves %s alone", (text) => {
     expect(run(text)).toBe(text);
   });
