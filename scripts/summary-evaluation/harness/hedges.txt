@@ -1,0 +1,98 @@
+# Words and phrases that make a quoted line a hedge, not a firm plan: a "must" or "should" in a summary
+# sentence whose quote holds one of them says more than the document did.
+#
+# One phrase per line, lower case, no accents (a quote is folded the same way before it is read:
+# case, accents and "ł" folded, every run of characters other than letters, digits and an apostrophe is
+# a space). A phrase matches whole words. "may" does not count before a number ("May 12"); "can't",
+# "cannot" and the like are words of their own and are not hedges. Read by compare.py (the scorer)
+# and by src-tauri/src/obligation.rs (the report-only check); keep it the only list.
+#
+# English
+as needed
+if needed
+when needed
+as required
+if required
+if necessary
+as necessary
+when necessary
+prn
+p r n
+may
+might
+can
+could
+consider
+considered
+optional
+optionally
+if you wish
+if desired
+if you want
+if you need
+at your discretion
+when appropriate
+as appropriate
+possible
+possibly
+perhaps
+sometimes
+occasionally
+suggest
+suggested
+as tolerated
+# French
+si besoin
+au besoin
+en cas de besoin
+si necessaire
+selon besoin
+selon le besoin
+peut
+peuvent
+pourrait
+pourra
+eventuel
+eventuelle
+eventuellement
+envisager
+facultatif
+a la demande
+si souhaite
+# Spanish
+si es necesario
+si fuera necesario
+si necesario
+si precisa
+segun necesidad
+segun sea necesario
+en caso necesario
+puede
+pueden
+podria
+opcional
+considerar
+a demanda
+si lo desea
+# Portuguese
+se necessario
+caso necessario
+quando necessario
+se precisar
+conforme necessidade
+pode
+podem
+poderia
+se desejar
+a criterio
+# Polish
+w razie potrzeby
+w razie koniecznosci
+doraznie
+mozna
+moze
+mozesz
+ewentualnie
+opcjonalnie
+rozwazyc
+jesli potrzeba
