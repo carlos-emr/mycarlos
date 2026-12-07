@@ -169,16 +169,19 @@ impl VaultSlots {
         }
     }
 
-    /// How many slot folders the registry does not list hold (or began to hold) a vault: made by an
-    /// add whose name was not written, or left by a registry that was lost. Each is a vault the
-    /// device has, so it counts toward the device's cap and keeps a right passphrase from clearing
-    /// the wrong-try counts (#562 review). A registry that is newer or cannot be read at all is a
-    /// doubt, counted as one.
+    /// How many slot folders the registry does not list hold a vault: made by an add whose name was
+    /// not written, or left by a registry that was lost. Each is a vault the device has, so it keeps
+    /// a right passphrase from clearing the wrong-try counts (#562 review). A folder counts only if
+    /// it holds a vault's header (`VaultStore::holds_vault_header`): a store root a failed create
+    /// left behind (no room) is not a vault, and must not stop the owner's typos being forgiven for
+    /// good. A registry that is newer or cannot be read at all is a doubt, counted as one.
     pub(crate) fn unlisted_vault_count(&self) -> usize {
         match self.unlisted_slots() {
             Ok(slots) => slots
                 .iter()
-                .filter(|slot| slot_store_root(&self.data_dir, **slot).exists())
+                .filter(|slot| {
+                    VaultStore::new(slot_store_root(&self.data_dir, **slot)).holds_vault_header()
+                })
                 .count(),
             Err(_) => 1,
         }
@@ -2483,6 +2486,18 @@ mod tests {
 
         assert!(matches!(outcome, Err(VaultError::Locked)));
         assert_eq!(tree(temp.path()), before);
+    }
+
+    #[test]
+    fn given_a_store_root_with_no_header_when_asked_then_it_is_not_counted_as_a_vault() {
+        // A create that failed before writing a header (no room) leaves a folder, not a vault: it
+        // must not stop a right passphrase clearing the owner's typos for good (#562 review).
+        let temp = tempfile::tempdir().unwrap();
+        let slots = slots_in(temp.path());
+        let stray = SlotId::new_extra();
+        fs::create_dir_all(slot_store_root(temp.path(), stray)).unwrap();
+
+        assert_eq!(slots.unlisted_vault_count(), 0);
     }
 
     #[test]

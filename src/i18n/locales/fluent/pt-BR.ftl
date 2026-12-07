@@ -1400,6 +1400,8 @@ unlock-vaultName = Nome do cofre
 
 unlock-vaultName-hint = O nome que você deu ao seu cofre. O primeiro cofre deste dispositivo se chama Main. Um nome não é uma senha. O myCarlos não guarda uma lista de cofres, então não pode mostrar os nomes deles.
 
+unlock-forgot-mainOnly = Aqui, recuperar com uma chave, apagar e restaurar um backup se referem ao cofre chamado Main. Apague o nome acima, ou digite Main, para vê-los.
+
 newVault-title = Configurar um novo cofre
 
 newVault-intro = Um novo cofre neste dispositivo tem sua própria frase secreta, chave de recuperação e pessoas. Este cofre é bloqueado primeiro.

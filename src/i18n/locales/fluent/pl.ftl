@@ -1431,6 +1431,8 @@ unlock-vaultName = Nazwa sejfu
 
 unlock-vaultName-hint = Nazwa, którą nadano Twojemu sejfowi. Pierwszy sejf na tym urządzeniu nazywa się Main. Nazwa nie jest hasłem. myCarlos nie przechowuje listy sejfów, więc nie może pokazać ich nazw.
 
+unlock-forgot-mainOnly = Odzyskiwanie kluczem, usuwanie i przywracanie kopii zapasowej dotyczą tutaj sejfu o nazwie Main. Wyczyść nazwę powyżej lub wpisz Main, aby je zobaczyć.
+
 newVault-title = Utwórz nowy sejf
 
 newVault-intro = Nowy sejf na tym urządzeniu ma własne hasło główne, klucz odzyskiwania i własne osoby. Ten sejf zostanie najpierw zablokowany.

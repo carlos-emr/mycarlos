@@ -71,7 +71,7 @@ describe("the unlock screen with several vaults", () => {
     ).toBeNull();
   });
 
-  it("unlocks the vault called Main with the pre-filled name, and starts the next screen as Main again", async () => {
+  it("unlocks the vault called Main with the pre-filled name and clears the passphrase", async () => {
     const user = userEvent.setup();
     const { onUnlock } = unlockScreen();
     await user.type(passphrase(), PASS);
@@ -81,7 +81,7 @@ describe("the unlock screen with several vaults", () => {
     expect(nameBox()).toHaveValue("Main");
   });
 
-  it("unlocks the vault of the name typed, without its spaces, and clears both boxes", async () => {
+  it("unlocks the vault of the name typed, without its spaces, clears the passphrase and keeps the name for another try", async () => {
     const user = userEvent.setup();
     const { onUnlock } = unlockScreen();
     await user.clear(nameBox());
@@ -90,8 +90,8 @@ describe("the unlock screen with several vaults", () => {
     await user.click(unlock());
     expect(onUnlock).toHaveBeenCalledExactlyOnceWith(PASS, "FAKE Garden");
     expect(passphrase()).toHaveValue("");
-    // Nothing remembers a name typed here: the field starts as Main again.
-    expect(nameBox()).toHaveValue("Main");
+    // After a wrong passphrase only the passphrase has to be typed again.
+    expect(nameBox()).toHaveValue("  FAKE Garden  ");
   });
 
   it("opens the device's own vault, with no name at all, when the name box is emptied", async () => {
@@ -102,6 +102,42 @@ describe("the unlock screen with several vaults", () => {
     await user.click(unlock());
     // Exactly one argument: no name, not even an empty one.
     expect(onUnlock.mock.calls[0]).toEqual([PASS]);
+  });
+
+  it("shows recovery, erasing and restoring only while the name says Main or is empty, since they act on the screen's own vault", async () => {
+    const user = userEvent.setup();
+    unlockScreen();
+    const forgot = () =>
+      screen.queryByText(humanText("Forgot your passphrase?"));
+    const note = () =>
+      screen.queryByText(humanText(/are for the vault called Main/));
+    // Main, as pre-filled: the controls are there.
+    expect(forgot()).toBeVisible();
+    expect(note()).toBeNull();
+    // Another vault's name: they are not offered, and the screen says what they are for.
+    await user.clear(nameBox());
+    await user.type(nameBox(), "FAKE Garden");
+    expect(forgot()).toBeNull();
+    expect(screen.queryByText(humanText("Restore from a backup"))).toBeNull();
+    expect(note()).toBeVisible();
+    // Main in any case or with spaces, or an emptied name (the device's own vault): back.
+    await user.clear(nameBox());
+    await user.type(nameBox(), "  main ");
+    expect(forgot()).toBeVisible();
+    await user.clear(nameBox());
+    expect(forgot()).toBeVisible();
+    expect(note()).toBeNull();
+  });
+
+  it("keeps the name typed after a submit so only the passphrase has to be typed again", async () => {
+    const user = userEvent.setup();
+    unlockScreen();
+    await user.clear(nameBox());
+    await user.type(nameBox(), "FAKE Garden");
+    await user.type(passphrase(), PASS);
+    await user.click(unlock());
+    expect(nameBox()).toHaveValue("FAKE Garden");
+    expect(passphrase()).toHaveValue("");
   });
 
   it("offers 'Set up a new vault' on the lock screen, and nothing to find or name other vaults", async () => {

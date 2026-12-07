@@ -472,14 +472,21 @@ export function UnlockVault({
 }) {
   const { t } = useI18n();
   const [passphrase, setPassphrase] = useState("");
-  // The vault name, "Main" at first (the first vault's name). Back to "Main" as soon as it is
-  // sent, and with the screen: nothing remembers a name typed here.
+  // The vault name, "Main" at first (the first vault's name). It stays as typed after a wrong
+  // passphrase, so only the passphrase has to be typed again (#562 review); the screen's own state
+  // is all there is, and it starts as "Main" with every new lock screen: nothing else keeps it.
   const [vaultName, setVaultName] = useState(DEFAULT_VAULT_NAME);
   // Messages go next to the part of the screen they answer: the Unlock form,
   // or the recovery key and erase controls under "Forgot your passphrase?".
   const [source, setSource] = useState<"unlock" | "forgot">("unlock");
   const passphraseRef = useRef<HTMLInputElement | null>(null);
   const unlockNotice = source === "unlock" ? notice : "";
+  // The controls under the form are about the screen's own vault, the one called Main.
+  const typedName = vaultName.trim().toLowerCase();
+  const forDefaultVault =
+    !severalVaults ||
+    typedName === "" ||
+    typedName === DEFAULT_VAULT_NAME.toLowerCase();
   // No vault passphrase can be longer, so say so instead of sending it to a
   // native refusal that can only report invalid input.
   const tooLong = utf8Length(passphrase) > MAX_PASSPHRASE_BYTES;
@@ -489,7 +496,6 @@ export function UnlockVault({
     const secret = passphrase;
     const named = severalVaults ? vaultName.trim() : "";
     setPassphrase("");
-    setVaultName(DEFAULT_VAULT_NAME);
     setSource("unlock");
     // An emptied name field is the device's own vault, as it always was.
     if (named) void onUnlock(secret, named);
@@ -569,40 +575,52 @@ export function UnlockVault({
             </button>
           )}
         </form>
-        <details className="vault-reset">
-          <summary>{t("unlock.forgot.summary")}</summary>
-          <RecoverWithKey
-            busy={busy}
-            notice={source === "forgot" ? notice : ""}
-            onRecover={(recoveryKey, newPassphrase) => {
-              setSource("forgot");
-              return onRecover(recoveryKey, newPassphrase);
-            }}
-          />
-          <h2 className="vault-reset-heading">{t("unlock.noKey.heading")}</h2>
-          <p>{t("unlock.noKey.body")}</p>
-          <ResetConfirmation
-            busy={busy}
-            actionLabel={t("reset.submit")}
-            onReset={(confirmation) => {
-              setSource("forgot");
-              return onReset(confirmation);
-            }}
-          />
-        </details>
-        <details className="vault-reset">
-          <summary>{t("restore.summary")}</summary>
-          <RestoreBackup
-            bridge={restoreBridge}
-            onRestored={() => {
-              // Its message belongs by the Passphrase field, which is next,
-              // and the button that had focus is gone.
-              setSource("unlock");
-              onRestored();
-              passphraseRef.current?.focus();
-            }}
-          />
-        </details>
+        {/* Recovering, erasing and restoring a backup act on the vault the lock screen is on, which is
+            the one called Main (a lock returns the screen to it). With another name typed above, they
+            would read as being about that vault, so they are not shown until the field is empty or
+            says Main (#562 review). */}
+        {forDefaultVault ? (
+          <>
+            <details className="vault-reset">
+              <summary>{t("unlock.forgot.summary")}</summary>
+              <RecoverWithKey
+                busy={busy}
+                notice={source === "forgot" ? notice : ""}
+                onRecover={(recoveryKey, newPassphrase) => {
+                  setSource("forgot");
+                  return onRecover(recoveryKey, newPassphrase);
+                }}
+              />
+              <h2 className="vault-reset-heading">
+                {t("unlock.noKey.heading")}
+              </h2>
+              <p>{t("unlock.noKey.body")}</p>
+              <ResetConfirmation
+                busy={busy}
+                actionLabel={t("reset.submit")}
+                onReset={(confirmation) => {
+                  setSource("forgot");
+                  return onReset(confirmation);
+                }}
+              />
+            </details>
+            <details className="vault-reset">
+              <summary>{t("restore.summary")}</summary>
+              <RestoreBackup
+                bridge={restoreBridge}
+                onRestored={() => {
+                  // Its message belongs by the Passphrase field, which is next,
+                  // and the button that had focus is gone.
+                  setSource("unlock");
+                  onRestored();
+                  passphraseRef.current?.focus();
+                }}
+              />
+            </details>
+          </>
+        ) : (
+          <p className="vault-reset-note">{t("unlock.forgot.mainOnly")}</p>
+        )}
       </section>
     </VaultAuthFrame>
   );

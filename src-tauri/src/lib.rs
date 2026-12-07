@@ -3655,7 +3655,7 @@ fn close_lock<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Arc<dyn Fn() + Se
     let picks = Arc::clone(app.state::<Arc<PendingPicks>>().inner());
     let app = app.clone();
     // The vault the screen is on when the window closes, not the one at start-up (#357).
-    Arc::new(move || lock_vault_for_close(&app, vaults.arc(), &picks))
+    Arc::new(move || lock_vault_for_close(&app, &vaults, &picks))
 }
 
 /// One turn of the idle-lock thread, as `run` spawns it: lock every vault that is due (each has its
@@ -3677,10 +3677,19 @@ fn idle_step<R: tauri::Runtime>(
 /// Closing the window to the tray, and Quit: everything lets go natively, then the screen is told.
 fn lock_vault_for_close<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    store: &VaultStore,
+    vaults: &StoreHandle,
     picks: &PendingPicks,
 ) {
-    lock_vault_now(store, picks);
+    lock_vault_now(vaults.arc(), picks);
+    // A locked screen starts on the default vault, as after `vault_lock` and the idle lock (#357,
+    // #562 review): otherwise a window closed to the tray on another vault reopens on that vault's
+    // lock screen, and "Forgot your passphrase?" there acts on it, not on the vault the name field
+    // shows. Done before the screen is told, so what it then reads is already the default.
+    let received = app.try_state::<Arc<ReceivedFiles>>();
+    vaults.return_to_default(|| match &received {
+        Some(received) => stop_work_for_switch(picks, received),
+        None => stop_work_for_lock(picks),
+    });
     tell_screen_vault_locked(app, LockedBy::Closed);
 }
 
@@ -8606,8 +8615,9 @@ fn hold_add_after_decline(last: &AtomicU64, taken_at_ms: u64, declined_at_ms: u6
 /// never opened, switched to or changed by it) or OPEN (then the vault is locked first, natively, as
 /// before, and the dialog is asked too, so a page in an open vault cannot add one without a human
 /// click). A refused dialog is `cancelled` and nothing was written. Besides the dialog: at most one
-/// add every five minutes, locked adds included, and at most sixteen vaults. A locked add answers a
-/// full device and a taken name alike (`Invalid`), after the dialog. A refusal after the vault was
+/// add every five minutes, locked adds included, and no cap on the number of vaults. A taken name
+/// keeps its words (`already_exists`) before the dialog, locked screen or open vault alike, and
+/// keeps the add's place taken, so names can be tested once every five minutes. A refusal after the vault was
 /// made (the window was closed to the tray meanwhile, or the old vault began something while the
 /// new one was made) leaves the new vault registered and locked: the screen must say it was already
 /// added, not offer to add it again.
@@ -8690,6 +8700,11 @@ async fn vault_add_vault(
                     // The dialog was shown and declined: a short cooldown, not the whole place
                     // back, so the dialogs themselves are metered (#562 re-review F-A).
                     hold_add_after_decline(&LAST_ADD_MS, now, now_ms());
+                } else if matches!(error, VaultError::AlreadyExists) {
+                    // "That name is taken" is answered before the dialog, with every vault locked
+                    // too, so it is a way to test whether a name exists. The place stays taken:
+                    // one such answer every five minutes (#562 review), and no wrong-try is
+                    // counted.
                 } else {
                     release_add(&LAST_ADD_MS, now, reserved);
                 }
@@ -10672,6 +10687,39 @@ mod tests {
         assert!(
             decline < hold && hold < release,
             "the decline holds, then the rest give back"
+        );
+    }
+
+    #[test]
+    fn a_taken_name_keeps_the_add_place_taken_like_a_decline() {
+        // "That name is taken" is answered before the dialog, with every vault locked too: if it
+        // gave the place back, a page on the lock screen could test names one after another
+        // (#562 review). Its branch sits between the decline's hold and the give-back.
+        let source = include_str!("lib.rs");
+        let body = source.split("async fn vault_add_vault(").nth(1).unwrap();
+        let body = body.split("/// \"Find my other vaults\"").next().unwrap();
+        let code: String = body
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let hold = code
+            .find("hold_add_after_decline(&LAST_ADD_MS, now, now_ms())")
+            .unwrap();
+        let taken = code
+            .find("matches!(error, VaultError::AlreadyExists)")
+            .expect("a taken name has a branch of its own");
+        let release = code
+            .find("release_add(&LAST_ADD_MS, now, reserved)")
+            .unwrap();
+        assert!(
+            hold < taken && taken < release,
+            "the taken-name branch comes before the give-back"
+        );
+        let branch = &code[taken..release];
+        assert!(
+            !branch.contains("release_add("),
+            "a taken name does not give the place back"
         );
     }
 

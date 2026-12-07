@@ -1245,6 +1245,8 @@ unlock-vaultName = 保險庫名稱
 
 unlock-vaultName-hint = 您為保險庫取的名稱。此裝置上的第一個保險庫名為 Main。名稱不是密碼。myCarlos 不保存保險庫清單，因此無法向您顯示它們的名稱。
 
+unlock-forgot-mainOnly = 在此以金鑰復原、清除和還原備份僅針對名為 Main 的保險庫。清除上方的名稱或輸入 Main 即可看到它們。
+
 newVault-title = 設定新保險庫
 
 newVault-intro = 此裝置上的新保險庫有自己的密語、復原金鑰和人員。此保險庫會先被鎖定。

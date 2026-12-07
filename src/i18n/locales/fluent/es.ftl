@@ -1400,6 +1400,8 @@ unlock-vaultName = Nombre de la bóveda
 
 unlock-vaultName-hint = El nombre que le dio a su bóveda. La primera bóveda de este dispositivo se llama Main. Un nombre no es una contraseña. myCarlos no guarda una lista de bóvedas, así que no puede mostrarle sus nombres.
 
+unlock-forgot-mainOnly = Aquí, recuperar con una clave, borrar y restaurar una copia de seguridad se refieren a la bóveda llamada Main. Borre el nombre de arriba, o escriba Main, para verlos.
+
 newVault-title = Crear una bóveda nueva
 
 newVault-intro = Una bóveda nueva en este dispositivo tiene su propia frase de contraseña, clave de recuperación y personas. Esta bóveda se bloquea primero.

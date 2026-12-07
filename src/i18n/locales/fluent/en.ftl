@@ -1369,6 +1369,8 @@ unlock-vaultName = Vault name
 
 unlock-vaultName-hint = The name you gave your vault. The first vault on this device is called Main. A name is not a password. myCarlos keeps no list of vaults, so it cannot show you their names.
 
+unlock-forgot-mainOnly = Recovering with a key, erasing and restoring a backup here are for the vault called Main. Clear the name above, or type Main, to see them.
+
 newVault-title = Set up a new vault
 
 newVault-intro = A new vault on this device has its own passphrase, recovery key and people. This vault is locked first.

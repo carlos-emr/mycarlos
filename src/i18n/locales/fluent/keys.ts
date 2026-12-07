@@ -618,6 +618,7 @@ export const MESSAGE_KEYS = [
   "unlock.title",
   "unlock.vaultName",
   "unlock.vaultName.hint",
+  "unlock.forgot.mainOnly",
   "newVault.title",
   "newVault.intro",
   "newVault.others",
@@ -2287,6 +2288,7 @@ const FLUENT_IDS_BY_KEY = {
   "unlock.title": "unlock-title",
   "unlock.vaultName": "unlock-vaultName",
   "unlock.vaultName.hint": "unlock-vaultName-hint",
+  "unlock.forgot.mainOnly": "unlock-forgot-mainOnly",
   "newVault.title": "newVault-title",
   "newVault.intro": "newVault-intro",
   "newVault.others": "newVault-others",
@@ -4118,6 +4120,7 @@ export interface MessageArgsByKey {
   "unlock.title": undefined;
   "unlock.vaultName": undefined;
   "unlock.vaultName.hint": undefined;
+  "unlock.forgot.mainOnly": undefined;
   "newVault.title": undefined;
   "newVault.intro": undefined;
   "newVault.others": undefined;

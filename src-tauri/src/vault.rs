@@ -2291,6 +2291,15 @@ impl VaultStore {
         read_header_for_passphrase(&self.root, passphrase).map(drop)
     }
 
+    /// Whether this folder holds the header of a vault: a valid one, or one that cannot be read or
+    /// comes from a newer build (a doubt counts as a vault). A store root alone, left by a create that
+    /// failed before it wrote a header (no room), is not one (#562 review). Reads the header files
+    /// and nothing else; opens nothing and takes no lock.
+    pub(crate) fn holds_vault_header(&self) -> bool {
+        let files = read_header_files(&self.root);
+        !files.candidates.is_empty() || files.slot_unreadable || files.file_unreadable
+    }
+
     /// Everything on disk an unlock by NAME reads from this vault, read in one place and BEFORE any
     /// derivation (#357, PR 4b): the storage lock is taken and a half-done reset finished, as
     /// `unlock` does, and the header files are read. An unlock by name does this for EVERY slot of
