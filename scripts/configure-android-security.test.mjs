@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import {
+  addHomeKeyNotice,
   configureAndroidSecurity,
   copyLauncherIcons,
   declareCamera,
@@ -693,4 +694,76 @@ test("the FAKE test root, whose key is public, is name-constrained and short-liv
   }
   const other = new X509Certificate(await read(`${fixtures}other.der.b64`));
   assert.equal(other.subjectAltName, "DNS:other.test");
+});
+
+const PATCHED_ACTIVITY = () =>
+  keepPageClearOfSystemBars(
+    "package ca.carlos.mycarlos\n\nclass MainActivity : TauriActivity() {\n  val a = 1\n}\n\nprivate fun later() {}\n",
+  );
+
+test("the Home key notice is added once, inside the class, and only a Home press while armed is kept", () => {
+  const once = addHomeKeyNotice(PATCHED_ACTIVITY());
+  assert.equal(addHomeKeyNotice(once), once);
+  // Listening starts from the web view, under the name the page looks for.
+  assert.match(
+    once,
+    /super\.onWebViewCreate\(webView\)\n {8}listenForHomeKey\(webView\)/,
+  );
+  assert.match(
+    once,
+    /addJavascriptInterface\(homeKeyNotice, "MyCarlosHomeKey"\)/,
+  );
+  // The one signal: the system's close-system-dialogs broadcast, and of it only reason "homekey".
+  assert.match(once, /IntentFilter\(Intent\.ACTION_CLOSE_SYSTEM_DIALOGS\)/);
+  assert.match(
+    once,
+    /if \(intent\?\.getStringExtra\("reason"\) == "homekey"\) homeKeyNotice\.onHomeKey\(\)/,
+  );
+  assert.equal((once.match(/"homekey"/g) ?? []).length, 1);
+  assert.doesNotMatch(once, /recentapps|"assist"/);
+  // A press counts only after the page armed the notice, and taking it stops listening.
+  assert.match(
+    once,
+    /fun onHomeKey\(\) \{[^}]*if \(listening\) pressed = true/s,
+  );
+  assert.match(
+    once,
+    /fun arm\(\) \{\s*pressed = false\s*listening = true\s*\}/,
+  );
+  assert.match(
+    once,
+    /fun take\(\): Boolean \{\s*val was = pressed\s*listening = false\s*pressed = false\s*return was\s*\}/,
+  );
+  // The page may call only those two, and the receiver is let go with the activity.
+  assert.equal((once.match(/@JavascriptInterface/g) ?? []).length, 3);
+  assert.match(once, /unregisterReceiver\(homeKeyReceiver\)/);
+  // Inside the class, before what is declared after it.
+  assert.ok(once.indexOf("HomeKeyNotice") < once.indexOf("private fun later"));
+  assert.ok(once.indexOf("val a = 1") < once.indexOf("HomeKeyNotice"));
+  for (const needed of [
+    "import android.content.BroadcastReceiver",
+    "import android.content.IntentFilter",
+    "import androidx.core.content.ContextCompat",
+    "import android.util.Log",
+  ]) {
+    assert.equal(once.split(needed).length - 1, 1, needed);
+  }
+});
+
+test("the Home key notice stops the configuration when it cannot be placed or would clash", () => {
+  assert.throws(
+    () =>
+      addHomeKeyNotice("package a\nclass MainActivity : TauriActivity() {}\n"),
+    /onWebViewCreate not found/,
+  );
+  assert.throws(
+    () =>
+      addHomeKeyNotice(
+        PATCHED_ACTIVITY().replace(
+          "val a = 1",
+          "override fun onDestroy() { super.onDestroy() }",
+        ),
+      ),
+    /already overrides onDestroy/,
+  );
 });

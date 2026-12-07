@@ -437,67 +437,111 @@ export function keepPageClearOfSystemBars(source) {
   return patched;
 }
 
-// SPIKE (throwaway, not for merge): logs the activity's lifecycle and the system's
-// CLOSE_SYSTEM_DIALOGS broadcast (its `reason` is "homekey" for the Home button) under the tag
-// MCSPIKE, to learn whether Android tells the app that Home was pressed while a picker was open.
-const SPIKE_MARKER = "mycarlos spike: picker lifecycle log";
-const SPIKE_IMPORTS = [
+// Home pressed while a picker is open. A system picker hides the page on every ordinary pick, so
+// hiding cannot tell "left the app" from "choosing a file"; Android's "close system dialogs"
+// broadcast, which only the system may send, carries the reason "homekey" for the Home button, and
+// that is what the page needs (src/androidHomeKey.ts). Measured on the emulator before this was
+// written: one such broadcast, reason homekey, 10 ms before the activity restarted, and none for a
+// plain pick, Save a copy or the second picker.
+//
+// The page arms the notice when a picker opens and takes it when the picker settles. The receiver
+// keeps a press only while armed, so a Home press at any other time, or a late signal, is dropped.
+const HOME_KEY_MARKER = "mycarlos: Home pressed while a picker is open";
+const HOME_KEY_IMPORTS = [
   "import android.content.BroadcastReceiver",
   "import android.content.Context",
   "import android.content.Intent",
   "import android.content.IntentFilter",
   "import android.util.Log",
+  "import android.webkit.JavascriptInterface",
+  "import android.webkit.WebView",
   "import androidx.core.content.ContextCompat",
 ];
-const SPIKE_METHOD = `    // ${SPIKE_MARKER}
-    private val spikeReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            Log.i("MCSPIKE", "broadcast action=" + intent?.action + " reason=" + intent?.getStringExtra("reason"))
+const HOME_KEY_METHOD = `    // ${HOME_KEY_MARKER}
+    // What the page may ask: to start listening for Home, and whether it was pressed. Nothing else.
+    inner class HomeKeyNotice {
+        @Volatile private var listening = false
+        @Volatile private var pressed = false
+
+        fun onHomeKey() {
+            // The only trace: that Home was pressed and whether a picker was open. No names, no content.
+            Log.i("MyCarlosHomeKey", "Home pressed, picker open=" + listening)
+            if (listening) pressed = true
+        }
+
+        @JavascriptInterface
+        fun arm() {
+            pressed = false
+            listening = true
+        }
+
+        @JavascriptInterface
+        fun take(): Boolean {
+            val was = pressed
+            listening = false
+            pressed = false
+            return was
         }
     }
 
-    private fun spike(what: String) {
-        Log.i("MCSPIKE", what)
+    private val homeKeyNotice = HomeKeyNotice()
+
+    private val homeKeyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            // Only the Home button: the system also sends this for the recent-apps key and others.
+            if (intent?.getStringExtra("reason") == "homekey") homeKeyNotice.onHomeKey()
+        }
     }
 
-    override fun onStart() { super.onStart(); spike("onStart") }
-    override fun onRestart() { super.onRestart(); spike("onRestart") }
-    override fun onResume() { super.onResume(); spike("onResume") }
-    override fun onPause() { super.onPause(); spike("onPause") }
-    override fun onStop() { super.onStop(); spike("onStop") }
-    override fun onUserLeaveHint() { super.onUserLeaveHint(); spike("onUserLeaveHint") }
-    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
-        super.onTopResumedActivityChanged(isTopResumedActivity)
-        spike("onTopResumedActivityChanged top=" + isTopResumedActivity)
-    }
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        spike("onWindowFocusChanged focus=" + hasFocus)
-    }
-    override fun onDestroy() {
-        spike("onDestroy")
-        try { unregisterReceiver(spikeReceiver) } catch (e: Exception) { }
-        super.onDestroy()
-    }
-
-    private fun spikeRegister() {
+    private fun listenForHomeKey(webView: WebView) {
+        webView.addJavascriptInterface(homeKeyNotice, "MyCarlosHomeKey")
+        // Exported so the system can deliver it; the action is protected, so no other app can send it.
         ContextCompat.registerReceiver(
-            this, spikeReceiver, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), ContextCompat.RECEIVER_EXPORTED
+            this, homeKeyReceiver, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), ContextCompat.RECEIVER_EXPORTED
         )
-        spike("receiver registered")
+    }
+
+    override fun onDestroy() {
+        try { unregisterReceiver(homeKeyReceiver) } catch (e: IllegalArgumentException) { }
+        super.onDestroy()
     }
 `;
 
-/** SPIKE: the generated MainActivity with the lifecycle log added, once. */
-export function addPickerSpike(source) {
-  if (source.includes(SPIKE_MARKER)) return source;
+/** The generated MainActivity with the Home-key notice added, once. */
+export function addHomeKeyNotice(source) {
+  if (source.includes(HOME_KEY_MARKER)) return source;
   const call = "        super.onWebViewCreate(webView)\n";
   if (!source.includes(call))
-    throw new Error("spike: onWebViewCreate not found");
-  let patched = source.replace(call, `${call}        spikeRegister()\n`);
-  const close = patched.lastIndexOf("}");
-  patched = `${patched.slice(0, close).replace(/\s*$/, "")}\n\n${SPIKE_METHOD}${patched.slice(close)}`;
-  const missing = SPIKE_IMPORTS.filter((line) => !patched.includes(line));
+    throw new Error("Home key notice: onWebViewCreate not found");
+  if (/override\s+fun\s+onDestroy\b/.test(source)) {
+    throw new Error(
+      "MainActivity already overrides onDestroy; review it before patching",
+    );
+  }
+  let patched = source.replace(
+    call,
+    `${call}        listenForHomeKey(webView)\n`,
+  );
+  // Before the class's own closing brace (found by counting braces), so anything declared after the
+  // class stays where it is.
+  const classMatch = /class\s+MainActivity\b[^{\n]*\{/.exec(patched);
+  if (!classMatch) throw new Error("MainActivity class body not found");
+  let depth = 0;
+  let close = -1;
+  for (
+    let i = classMatch.index + classMatch[0].length - 1;
+    i < patched.length;
+    i++
+  ) {
+    if (patched[i] === "{") depth++;
+    if (patched[i] === "}" && --depth === 0) {
+      close = i;
+      break;
+    }
+  }
+  if (close < 0) throw new Error("MainActivity class body is not closed");
+  patched = `${patched.slice(0, close).replace(/\s*$/, "")}\n\n${HOME_KEY_METHOD}${patched.slice(close)}`;
+  const missing = HOME_KEY_IMPORTS.filter((line) => !patched.includes(line));
   if (missing.length > 0) {
     patched = patched.replace(
       /^(package\s+[\w.]+[^\n]*\n)/m,
@@ -626,7 +670,9 @@ export async function configureAndroidSecurity(
   }
   await writeFile(
     activity,
-    addPickerSpike(keepPageClearOfSystemBars(await readFile(activity, "utf8"))),
+    addHomeKeyNotice(
+      keepPageClearOfSystemBars(await readFile(activity, "utf8")),
+    ),
     "utf8",
   );
 }

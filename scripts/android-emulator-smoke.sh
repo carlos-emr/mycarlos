@@ -69,11 +69,12 @@ echo "SMOKE OK: $package installed, open, no crash; screenshot $out/first-screen
 
 # Only Playwright's two UI Automator driver APKs; the emulator and SDK already exist.
 ./node_modules/.bin/playwright install android
-# SPIKE: keep the log of the whole journey (the lifecycle lines under MCSPIKE), pass or fail.
+# Keep the log of the whole journey, pass or fail: the Home-key lines say whether the app was told that
+# Home was pressed with a picker open.
 set +e
 node scripts/android-picker-journey.mjs 2>&1 | tee "$out/picker-journey.txt"
 journey_status=${PIPESTATUS[0]}
 device_adb logcat -d > "$out/logcat-after-journey.txt"
-grep -E "MCSPIKE|ActivityTaskManager|ActivityRecord" "$out/logcat-after-journey.txt" > "$out/spike-lifecycle.txt"
+grep -E "MyCarlosHomeKey" "$out/logcat-after-journey.txt" > "$out/home-key.txt"
 set -e
 exit "$journey_status"

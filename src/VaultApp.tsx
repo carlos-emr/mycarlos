@@ -18,6 +18,7 @@ import {
   useState,
 } from "react";
 import App from "./App";
+import { armHomeKey, takeHomeKey } from "./androidHomeKey";
 import {
   boxesWithControlCharacters,
   createVaultBridge,
@@ -717,13 +718,23 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
   const pickerOpenedAtRef = useRef(0);
   // True only while the settled picker re-dispatches visibilitychange below.
   const pickerSettlingRef = useRef(false);
+  // Home was pressed while a picker was open (Android tells the app so: androidHomeKey.ts). The page
+  // may be visible again by the time the picker settles, because returning through the launcher makes
+  // Android finish the picker after the page is back, so the hidden-page rule alone would not lock.
+  const homeDuringPickerRef = useRef(false);
   const track = useCallback(async <T,>(picker: Promise<T>): Promise<T> => {
-    if (pickersOpenRef.current === 0) pickerOpenedAtRef.current = Date.now();
+    if (pickersOpenRef.current === 0) {
+      pickerOpenedAtRef.current = Date.now();
+      armHomeKey();
+    }
     pickersOpenRef.current += 1;
     try {
       return await picker;
     } finally {
       pickersOpenRef.current -= 1;
+      if (pickersOpenRef.current === 0 && takeHomeKey()) {
+        homeDuringPickerRef.current = true;
+      }
       // Restart the inactivity deadline: the recheck only sees a picker that
       // is open when it runs, and it cannot run while the page is suspended
       // under Android's picker activity.
@@ -1067,13 +1078,17 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
     };
     const onVisibility = () => {
       if (sessionRef.current !== session) return;
-      if (document.visibilityState !== "hidden") return;
+      const leftWithPickerOpen = homeDuringPickerRef.current;
+      if (document.visibilityState !== "hidden" && !leftWithPickerOpen) return;
       // On Android the system picker is a separate activity, so the page is
       // hidden while a picker this app opened is in the foreground. Locking then
       // would drop the session the chosen files are about to be imported into.
       // The picker's settlement re-dispatches this event, so a page still
       // hidden once it closes is treated as backgrounded and locked then.
       if (pickersOpenRef.current > 0) return;
+      // A Home press with the picker open is the patient leaving, whether or not the page is already
+      // visible again: it is used once, here, and the lock below is owed like any other.
+      homeDuringPickerRef.current = false;
       // The lock is owed from here on, exactly as if the delay had elapsed:
       // activity cannot postpone it, and the recheck retries it if it fails.
       deadline = 0;
@@ -1088,6 +1103,8 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
     document.addEventListener("visibilitychange", onVisibility);
     onVisibility();
     return () => {
+      // A press noted for this session never reaches the next one.
+      homeDuringPickerRef.current = false;
       window.clearTimeout(timer);
       keepOpenRef.current = () => undefined;
       setLockWarning(null);
