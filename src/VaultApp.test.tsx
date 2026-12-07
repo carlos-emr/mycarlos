@@ -8370,6 +8370,14 @@ describe("durable vault UI", () => {
     "native/VaultLibrary.tsx interface.RecordDetails.encryptedDocument":
       "fixed",
     "native/VaultLibrary.tsx interface.person.records": "unmounted",
+    // The decluttered toolbar's labels and the hide-a-person confirmation sit in the library,
+    // which the lock removes; the sidebar's "folders of" is a label of the same kind.
+    "native/LibrarySidebar.tsx sidebar.foldersOf": "unmounted",
+    "native/VaultLibrary.tsx hiddenPeople.confirm.body": "unmounted",
+    "native/VaultLibrary.tsx hiddenPeople.confirm.hide": "unmounted",
+    "native/VaultLibrary.tsx hiddenPeople.confirm.title": "unmounted",
+    "native/VaultLibrary.tsx hiddenPeople.hideFor": "unmounted",
+    "native/VaultLibrary.tsx interface.VaultLibrary.moreFor": "unmounted",
     "native/VaultLibrary.tsx personDetails.reminder": "unmounted",
     "native/VaultLibrary.tsx rename.profile.action": "unmounted",
     "native/VaultLibrary.tsx sidebar.myRecords": "fixed",
@@ -8666,11 +8674,7 @@ describe("durable vault UI", () => {
           };
         },
         run: async (user) => {
-          await user.click(
-            await screen.findByRole("button", {
-              name: humanText("New folder"),
-            }),
-          );
+          await chooseAdd(user, "New folder");
           const field = await screen.findByLabelText(humanText("Folder name"));
           await user.type(field, "FAKE Leak Folder");
           fireEvent.submit(field.closest("form")!);
