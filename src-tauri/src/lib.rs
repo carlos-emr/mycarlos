@@ -8524,8 +8524,16 @@ async fn vault_unlock_named(
     mut request: NamedPassphraseRequest,
 ) -> CommandResult<VaultSnapshot> {
     let store = store.pin();
+    // As `vault_unlock`, which the lock screen no longer calls for a sign-in: iOS opens no vault
+    // while the data folder cannot be kept out of device backups (backup_exclusion.rs), and an
+    // unlock that finishes after the window was closed to the tray is closed again and refused
+    // (#206), or the vault would stay open in a window nobody sees (#562 review).
+    backup_exclusion::ensure().map_err(PublicError::from)?;
+    let started = desktop_background::close_locks();
+    let relock = Arc::clone(picks.inner());
     let picks = Arc::clone(picks.inner());
     let received = Arc::clone(received.inner());
+    let back_received = Arc::clone(&received);
     let vaults = store.clone();
     let opened = tried(
         throttle.inner(),
@@ -8549,8 +8557,33 @@ async fn vault_unlock_named(
         },
     )
     .await?;
+    refuse_moved_unlock_closed_meanwhile(&opened, &store, &relock, &back_received, started).await?;
     after_open(&opened, &store.all());
     run_blocking(&opened, VaultStore::snapshot).await
+}
+
+/// `refuse_unlock_closed_meanwhile` for a command that moved the screen to another vault (a
+/// named unlock, an add): when it refuses, the vault it locked again is not left on the lock
+/// screen as the vault "Forgot your passphrase?" would act on, so the screen goes back to the
+/// default vault, as every other lock does (#562 review).
+async fn refuse_moved_unlock_closed_meanwhile(
+    opened: &Arc<VaultStore>,
+    vaults: &StoreHandle,
+    picks: &Arc<PendingPicks>,
+    received: &Arc<ReceivedFiles>,
+    started: u64,
+) -> CommandResult<()> {
+    let refused = refuse_unlock_closed_meanwhile(opened, picks, started).await;
+    if refused.is_err() {
+        let vaults = vaults.clone();
+        let picks = Arc::clone(picks);
+        let received = Arc::clone(received);
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            vaults.return_to_default(|| stop_work_for_switch(&picks, &received))
+        })
+        .await;
+    }
+    refused
 }
 
 /// When the last vault add began (milliseconds, 0 when none has since the app started): the one add
@@ -8632,6 +8665,9 @@ async fn vault_add_vault(
     locale: Option<UiLocale>,
 ) -> CommandResult<VaultSnapshot> {
     let store = store.pin();
+    // iOS: no vault is created while the data folder cannot be kept out of device backups
+    // (backup_exclusion.rs), as for `vault_create` (#562 review).
+    backup_exclusion::ensure().map_err(PublicError::from)?;
     // The trusted native confirmation (an OS message box the page can neither draw nor click),
     // asked by `add_vault_confirmed` before anything is created, with the screen's vault locked or
     // open: a new person can set a vault up from the lock screen, and a page in an open vault
@@ -8649,6 +8685,7 @@ async fn vault_add_vault(
     let relock = Arc::clone(picks.inner());
     let picks = Arc::clone(picks.inner());
     let received = Arc::clone(received.inner());
+    let back_received = Arc::clone(&received);
     let now = now_ms();
     if let Some(left) = on_throttle(throttle.inner(), move |throttle| {
         throttle.wait(Attempt::Unlock, now)
@@ -8719,7 +8756,7 @@ async fn vault_add_vault(
         }
     };
     // The vault is made and stays registered; it is locked again and the screen is told no.
-    refuse_unlock_closed_meanwhile(&opened, &relock, started).await?;
+    refuse_moved_unlock_closed_meanwhile(&opened, &store, &relock, &back_received, started).await?;
     after_open(&opened, &store.all());
     run_blocking(&opened, VaultStore::snapshot).await
 }
@@ -13982,6 +14019,63 @@ mod tests {
         );
         assert!(include_str!("../build.rs").contains("\"vault_unlock_named\""));
         assert!(include_str!("lib.rs").contains("async fn vault_unlock_named("));
+    }
+
+    #[test]
+    fn every_command_that_opens_or_makes_a_vault_asks_the_backup_exclusion_first() {
+        // iOS keeps the data folder out of device backups, and no vault may be created or opened
+        // while that cannot be set (#422). The lock screen's sign-in is `vault_unlock_named`, so it
+        // is on the list with the others (#562 review).
+        let library = include_str!("lib.rs");
+        let production = library.split_once("\n#[cfg(test)]\nmod tests {").unwrap().0;
+        for command in [
+            "vault_create",
+            "vault_unlock",
+            "vault_unlock_named",
+            "vault_recover",
+            "vault_restore",
+            "vault_add_vault",
+        ] {
+            let start = format!("async fn {command}(");
+            let body = production
+                .split_once(start.as_str())
+                .unwrap_or_else(|| panic!("{command} exists"))
+                .1
+                // Built here so that this text is not itself counted as a command.
+                .split_once(["#[tauri", "::command]"].concat().as_str())
+                .unwrap_or_else(|| panic!("a command follows {command}"))
+                .0;
+            let code: String = body
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(
+                code.contains("backup_exclusion::ensure()"),
+                "{command} must call backup_exclusion::ensure() before it opens or makes a vault"
+            );
+        }
+    }
+
+    #[test]
+    fn a_named_unlock_and_an_add_refuse_what_finishes_after_the_window_closed() {
+        let library = include_str!("lib.rs");
+        let production = library.split_once("\n#[cfg(test)]\nmod tests {").unwrap().0;
+        for command in ["vault_unlock_named", "vault_add_vault"] {
+            let start = format!("async fn {command}(");
+            let body = production
+                .split_once(start.as_str())
+                .unwrap()
+                .1
+                .split_once(["#[tauri", "::command]"].concat().as_str())
+                .unwrap()
+                .0;
+            assert!(
+                body.contains("desktop_background::close_locks()")
+                    && body.contains("refuse_moved_unlock_closed_meanwhile("),
+                "{command} must close a late unlock (#206) and send the screen back to the default"
+            );
+        }
     }
 
     #[test]
