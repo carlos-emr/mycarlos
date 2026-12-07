@@ -132,6 +132,8 @@ mod throttle;
 mod tray_notices;
 mod tray_poller;
 mod unicode_cleaning_table;
+#[cfg(test)]
+mod unicode_cleaning_table_tests;
 mod unlock_plan;
 mod vault;
 mod vault_registry;
