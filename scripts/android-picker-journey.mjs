@@ -243,22 +243,34 @@ try {
 
       // The recent-apps key with the picker open: recorded, not asserted. The notice keeps only the
       // Home button's reason, and what this key leaves is not yet known.
-      await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
-      await button("Unlock").click();
-      await expect(row).toBeVisible({ timeout: 30_000 });
-      await button("New").click();
-      await device.wait(native({ desc: "Show roots" }));
-      await device.input.press("AppSwitch");
-      await delay(3_000);
-      console.log(await launchFromHome(device, original.component));
-      await delay(10_000);
-      console.log(
-        "RECENTS observation:",
-        JSON.stringify({
-          foreground: (await foreground())?.packageName ?? null,
-          vault: await vaultStatus().catch(() => "unavailable"),
-        }),
-      );
+      // Being a record only, a step that cannot be driven is reported and does not fail the run.
+      try {
+        await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
+        await button("Unlock").click();
+        await expect(row).toBeVisible({ timeout: 30_000 });
+        // This unlock offers the recovery key that first setup left out, over the whole page.
+        await button("Set up later")
+          .click({ timeout: 15_000 })
+          .catch(() => {});
+        await button("New").click();
+        await device.wait(native({ desc: "Show roots" }));
+        await device.input.press("AppSwitch");
+        await delay(3_000);
+        console.log(await launchFromHome(device, original.component));
+        await delay(10_000);
+        console.log(
+          "RECENTS observation:",
+          JSON.stringify({
+            foreground: (await foreground())?.packageName ?? null,
+            vault: await vaultStatus().catch(() => "unavailable"),
+          }),
+        );
+      } catch (error) {
+        console.log(
+          "RECENTS observation unavailable:",
+          String(error?.message ?? error).split("\n")[0],
+        );
+      }
     }
   } finally {
     await device.shell(`rm -f ${directory}/${source} ${directory}/${copy}`);
