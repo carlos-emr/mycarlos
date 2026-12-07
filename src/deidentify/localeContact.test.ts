@@ -170,3 +170,35 @@ describe("ages of 90 and over in the forms of pl, zh-CN and zh-TW", () => {
     expect(run(text)).toBe(text);
   });
 });
+
+describe("an address field with a telephone number or postal code written inside it", () => {
+  it.each([
+    [
+      "Endereço: Bairro de Teste, Bloco B, CEP 01310100",
+      /Bairro|Bloco|01310100/,
+    ],
+    ["Dirección: Barrio Teste s/n, Código postal: 28001", /Barrio|s\/n|28001/],
+    ["Adres: Osiedle Testowe, kod pocztowy 31-001", /Osiedle|Testowe|31-001/],
+    ["Endereço: Sítio Teste, Contato: 11 91234 5678", /Sítio|91234|5678/],
+    ["地址：北京市朝阳区测试小区，邮编 100020", /北京|测试小区|100020/],
+  ])("removes all of %s", (text, secret) => {
+    const sent = run(text);
+    expect(sent).toMatch(/\[ADDRESS \d+\]/);
+    expect(sent).not.toMatch(secret);
+  });
+
+  it("keeps the next line of the document", () => {
+    const sent = run(
+      "Adres: Osiedle Testowe, kod pocztowy 31-001\nRozpoznanie: cukrzyca.",
+    );
+    expect(sent).toContain("Rozpoznanie: cukrzyca.");
+  });
+
+  it.each([
+    ["C/ Mayor 5", /Mayor/],
+    ["Vive en C/Mayor 5.", /Mayor/],
+    ["28001 Madrid.", /28001|Madrid/],
+  ])("reads the address in %s", (text, secret) => {
+    expect(run(text)).not.toMatch(secret);
+  });
+});

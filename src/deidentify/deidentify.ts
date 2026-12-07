@@ -3304,7 +3304,7 @@ const RULES: Rule[] = [
     // The town: a capitalised or all-capitals word (not a unit such as MCG or KGS: three capitals
     // or fewer), after a short article ("A Coruña", "El Puerto"), with up to two more words.
     pattern: new RegExp(
-      `(?<=,[ \\t]*|^[ \\t]*|\\n[ \\t]*)(?:\\d{4}-\\d{3}|\\d{2}-\\d{3})[ \\t]+${POSTAL_TOWN}|(?<=,[ \\t]*)\\d{5}[ \\t]+${POSTAL_TOWN}|(?<=^[ \\t]*|\\n[ \\t]*)\\d{5}[ \\t]+${POSTAL_TOWN}(?=[ \\t]*(?:,|\\r?$))`,
+      `(?<=,[ \\t]*|^[ \\t]*|\\n[ \\t]*)(?:\\d{4}-\\d{3}|\\d{2}-\\d{3})[ \\t]+${POSTAL_TOWN}|(?<=,[ \\t]*)\\d{5}[ \\t]+${POSTAL_TOWN}|(?<=^[ \\t]*|\\n[ \\t]*)\\d{5}[ \\t]+${POSTAL_TOWN}(?=[ \\t]*(?:,|\\.?[ \\t]*\\r?$))`,
       "gmu",
     ),
   },
@@ -3314,7 +3314,7 @@ const RULES: Rule[] = [
   {
     kind: "address",
     pattern: new RegExp(
-      `(?<![\\p{L}])${IBERIAN_STREET_TYPE}[ \\t]+(?:${IBERIAN_LINK}[ \\t]+){0,2}${NAME_WORD}(?:[ \\t]+(?:${IBERIAN_LINK}[ \\t]+)?${NAME_WORD}){0,3},?[ \\t]*(?:n\\.?[º°o]?[ \\t]*)?\\d{1,5}[A-Za-z]?(?:[-/]\\d{1,4})?(?:,?[ \\t]*\\d{1,2}[º°ª](?:[ \\t]*[A-Za-z]\\b)?)?`,
+      `(?<![\\p{L}])(?:${IBERIAN_STREET_TYPE}[ \\t]+|[Cc]/[ \\t]*)(?:${IBERIAN_LINK}[ \\t]+){0,2}${NAME_WORD}(?:[ \\t]+(?:${IBERIAN_LINK}[ \\t]+)?${NAME_WORD}){0,3},?[ \\t]*(?:n\\.?[º°o]?[ \\t]*)?\\d{1,5}[A-Za-z]?(?:[-/]\\d{1,4})?(?:,?[ \\t]*\\d{1,2}[º°ª](?:[ \\t]*[A-Za-z]\\b)?)?`,
       "gu",
     ),
   },
@@ -5346,12 +5346,23 @@ function resolve(findings: Finding[]): Finding[] {
   const kept: Finding[] = [];
   for (const finding of ranked) {
     if (finding.end <= finding.start) continue;
-    if (
-      kept.some(
-        (other) => finding.start < other.end && other.start < finding.end,
-      )
-    )
-      continue;
+    const overlapping = kept.filter(
+      (other) => finding.start < other.end && other.start < finding.end,
+    );
+    if (overlapping.length) {
+      // A telephone number or postal code outranks an address, but one written inside a whole
+      // address must not leave the rest of that address in the text: the address takes its place.
+      const holdsThemAll =
+        finding.kind === "address" &&
+        overlapping.every(
+          (other) =>
+            (other.kind === "phone" || other.kind === "postalCode") &&
+            finding.start <= other.start &&
+            other.end <= finding.end,
+        );
+      if (!holdsThemAll) continue;
+      for (const other of overlapping) kept.splice(kept.indexOf(other), 1);
+    }
     kept.push(finding);
   }
   return kept.sort((a, b) => a.start - b.start);
