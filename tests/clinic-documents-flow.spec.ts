@@ -74,6 +74,12 @@ test("links this device to a clinic and asks for approval in one action: a refus
   await expect(
     page.getByRole("heading", { name: en("portal.title"), exact: true }),
   ).toBeVisible();
+  // Linking implies consent to receive documents (pilot decision 3): how to
+  // unlink is on screen before the patient links.
+  const unlinkNotice = page.getByText(en("portal.unlinkNotice"), {
+    exact: true,
+  });
+  await expect(unlinkNotice).toBeVisible();
   const address = page.getByLabel(en("portal.address"), { exact: true });
   const code = page.getByLabel(en("portal.code"), { exact: true });
   const device = page.getByLabel(en("portal.deviceName"), { exact: true });
@@ -117,6 +123,12 @@ test("links this device to a clinic and asks for approval in one action: a refus
   await expect(code).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: en("portal.linkAnother"), exact: true }),
+  ).toBeVisible();
+  // Once linked, the notice stays beside the clinic, whose row has the
+  // control it names.
+  await expect(unlinkNotice).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: en("portal.removeLink"), exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText(en("portal.errorCodeRejected"), { exact: true }),

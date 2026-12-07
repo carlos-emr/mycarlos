@@ -1,0 +1,126 @@
+[
+  {
+    "name": "llama.cpp and ggml",
+    "version": "0.1.160 (vendored by llama-cpp-sys-2, built into the AI helper on computers)",
+    "license": "MIT",
+    "source": "https://github.com/ggml-org/llama.cpp",
+    "textFrom": [
+      {
+        "package": "llama-cpp-sys-2@0.1.160",
+        "file": "llama.cpp/LICENSE"
+      }
+    ]
+  },
+  {
+    "name": "Foxit standard PDF fonts (from PDFium)",
+    "version": "embedded by hayro-interpret 0.8.0 (the `embed-fonts` feature)",
+    "license": "BSD-3-Clause",
+    "source": "https://pdfium.googlesource.com/pdfium",
+    "textFrom": [
+      {
+        "package": "hayro-interpret@0.8.0",
+        "file": "assets/LICENSE_FOXIT"
+      }
+    ]
+  },
+  {
+    "name": "CGATS001Compat, ProPhoto and Lab colour profiles",
+    "version": "embedded by hayro-interpret 0.8.0 and hayro-jpeg2000 0.4.1",
+    "license": "CC0-1.0",
+    "source": "https://github.com/LaurenzV/hayro",
+    "textFrom": [
+      {
+        "package": "hayro-interpret@0.8.0",
+        "file": "assets/CGATS_LICENSE.txt"
+      }
+    ]
+  },
+  {
+    "name": "nlohmann/json",
+    "version": "3.12.0 (vendored by llama-cpp-sys-2 0.1.160; compiled in because that crate's default `common` feature is on)",
+    "license": "MIT",
+    "source": "https://github.com/nlohmann/json",
+    "standardHolder": "2013-2025 Niels Lohmann <https://nlohmann.me>"
+  },
+  {
+    "name": "cpp-httplib",
+    "version": "vendored by llama-cpp-sys-2 0.1.160; compiled in because that crate's default `common` feature is on",
+    "license": "MIT",
+    "source": "https://github.com/yhirose/cpp-httplib",
+    "textFrom": [
+      {
+        "package": "llama-cpp-sys-2@0.1.160",
+        "file": "llama.cpp/vendor/cpp-httplib/LICENSE"
+      }
+    ]
+  },
+  {
+    "name": "subprocess.h",
+    "version": "vendored by llama-cpp-sys-2 0.1.160; compiled in because that crate's default `common` feature is on",
+    "license": "Unlicense",
+    "source": "https://github.com/sheredom/subprocess.h"
+  },
+  {
+    "name": "xxHash",
+    "version": "vendored by llama-cpp-sys-2 0.1.160; compiled in because that crate's default `common` feature is on",
+    "license": "BSD-2-Clause",
+    "source": "https://github.com/Cyan4973/xxHash",
+    "textFrom": [
+      {
+        "package": "llama-cpp-sys-2@0.1.160",
+        "file": "llama.cpp/vendor/hash/xxhash/LICENSE"
+      }
+    ]
+  },
+  {
+    "name": "rotate-bits",
+    "version": "vendored by llama-cpp-sys-2 0.1.160; compiled in because that crate's default `common` feature is on",
+    "license": "MIT",
+    "source": "https://github.com/jb55/rotate-bits",
+    "textFrom": [
+      {
+        "package": "llama-cpp-sys-2@0.1.160",
+        "file": "llama.cpp/vendor/hash/rotate-bits/LICENSE.md"
+      }
+    ]
+  },
+  {
+    "name": "SHA-256 (Igor Pavlov)",
+    "version": "vendored by llama-cpp-sys-2 0.1.160; compiled in because that crate's default `common` feature is on",
+    "license": "LicenseRef-PublicDomain",
+    "source": "https://www.7-zip.org/sdk.html",
+    "textFrom": [
+      {
+        "package": "llama-cpp-sys-2@0.1.160",
+        "file": "llama.cpp/vendor/hash/sha256/LICENSE"
+      }
+    ]
+  },
+  {
+    "name": "SHA-1 (Steve Reid)",
+    "version": "vendored by llama-cpp-sys-2 0.1.160; compiled in because that crate's default `common` feature is on",
+    "license": "LicenseRef-PublicDomain",
+    "source": "https://github.com/ggml-org/llama.cpp/tree/master/vendor/hash/sha1"
+  },
+  {
+    "name": "ZXing core",
+    "version": "3.5.4 (the Android QR scanner, a Gradle dependency of src-tauri/android-scanner)",
+    "license": "Apache-2.0",
+    "source": "https://github.com/zxing/zxing",
+    "standardHolder": "ZXing authors"
+  },
+  {
+    "name": "AndroidX CameraX",
+    "version": "1.5.1 (camera-core, camera-camera2, camera-lifecycle and camera-view; the Android QR scanner's camera preview, a Gradle dependency of src-tauri/android-scanner)",
+    "license": "Apache-2.0",
+    "source": "https://developer.android.com/jetpack/androidx/releases/camera",
+    "standardHolder": "The Android Open Source Project"
+  },
+  {
+    "name": "libyuv (inside CameraX's camera-core)",
+    "version": "as built into androidx.camera:camera-core 1.5.1",
+    "license": "BSD-3-Clause",
+    "source": "https://chromium.googlesource.com/libyuv/libyuv",
+    "standardHolder": "2011 The LibYuv Project Authors"
+  }
+]

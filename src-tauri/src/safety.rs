@@ -46,7 +46,7 @@
 //!
 //! Pure std (with `addressee` and `quote_locate`), tested on its own: see the tests' note.
 
-use crate::addressee::{ends_sentence, find_folded, source_sentence, wraps, CONTACT_OFFERS};
+use crate::addressee::{ends_sentence, find_folded, find_source, wraps, CONTACT_OFFERS};
 
 /// The checks' name in a measurement.
 #[allow(dead_code)]
@@ -57,11 +57,13 @@ pub(crate) const QUOTE_MARK: &str = "The document says: ";
 
 /// A summary sentence for the checks: its words, its quote (empty when not found), and whether
 /// it is a fallback quote already.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Line {
     pub(crate) text: String,
     pub(crate) quote: String,
 }
+redact_debug!(Line);
 
 /// One fallback, for measuring: which check, the sentence's place, and the words before (none
 /// when the quote was added) and after.
@@ -793,6 +795,28 @@ const ABSENCE_OTHER: &[&str] = &[
 /// does not give instructions for taking medicine."). Such a sentence has no source of its own;
 /// the runner drops it when its quote is not in the letter (`local_runner`), never when it is.
 pub(crate) fn is_absence_sentence(text: &str) -> bool {
+    absence_phrase(text, false)
+}
+
+/// Whether the sentence is nothing but an absence claim: the absence phrase opens it and no
+/// other clause follows ("The document does not give instructions for the patient to do."), as
+/// against "You may continue your medicines as the document does not tell you to change them.",
+/// which carries a sourced instruction of its own. Only such a sentence is dropped when its quote
+/// is found but states no absence (`absence_unsupported`).
+fn is_only_an_absence_claim(text: &str) -> bool {
+    const CLAUSE_WORDS: &[&str] = &[
+        "and", "but", "however", "while", "so", "because", "which", "although", "as", "then", "if",
+        "unless", "when", "yet", "or",
+    ];
+    if text.contains([',', ';', ':', '(', '\u{2014}']) {
+        return false;
+    }
+    let words: Vec<String> = tokens(text).into_iter().map(|w| w.0).collect();
+    !words.iter().any(|w| CLAUSE_WORDS.contains(&w.as_str())) && absence_phrase(text, true)
+}
+
+/// [`is_absence_sentence`]'s match; with `at_start` the phrase must open the sentence.
+fn absence_phrase(text: &str, at_start: bool) -> bool {
     // Words only: an apostrophe goes ("doesn't" is "doesnt"), so both spellings of it match.
     let words = |t: &str| {
         tokens(&t.replace(['\'', '\u{2019}'], ""))
@@ -802,7 +826,14 @@ pub(crate) fn is_absence_sentence(text: &str) -> bool {
             .join(" ")
     };
     let line = format!(" {} ", words(text));
-    let has = |phrase: &str| line.contains(&format!(" {} ", words(phrase)));
+    let has = |phrase: &str| {
+        let wanted = format!(" {} ", words(phrase));
+        if at_start {
+            line.starts_with(&wanted)
+        } else {
+            line.contains(&wanted)
+        }
+    };
     ABSENCE_SUBJECTS.iter().any(|subject| {
         ABSENCE_NEGATIONS.iter().any(|negation| {
             ABSENCE_VERBS
@@ -816,6 +847,205 @@ pub(crate) fn is_absence_sentence(text: &str) -> bool {
                     .iter()
                     .any(|phrase| has(&format!("the {subject} {phrase}"))))
     }) || ABSENCE_OTHER.iter().any(|phrase| has(phrase))
+}
+
+/// Words that make a quote itself state an absence, in the languages a document may be in (English,
+/// French, Spanish, Italian, Polish, Portuguese, German; lower-case, with and without accents). An
+/// English contraction is read both ways ("doesn't" as "doesn"+"t" and as "doesnt"). Duplicates
+/// are harmless; a missing word keeps a sentence the rule should have dropped no more than a
+/// listed one drops one, so the list errs toward length.
+const NEGATION_WORDS: &[&str] = &[
+    "no",
+    "not",
+    "none",
+    "never",
+    "nothing",
+    "neither",
+    "nor",
+    "without",
+    "absent",
+    "denies",
+    "denied",
+    "cannot",
+    "cant",
+    "doesn",
+    "didn",
+    "isn",
+    "wasn",
+    "aren",
+    "weren",
+    "don",
+    "hasn",
+    "haven",
+    "won",
+    "couldn",
+    "wouldn",
+    "shouldn",
+    "mustn",
+    "needn",
+    "hadn",
+    "doesnt",
+    "didnt",
+    "isnt",
+    "wasnt",
+    "arent",
+    "werent",
+    "dont",
+    "hasnt",
+    "havent",
+    "wont",
+    "couldnt",
+    "wouldnt",
+    "shouldnt",
+    "mustnt",
+    "neednt",
+    "hadnt",
+    "aucun",
+    "aucune",
+    "pas",
+    "sans",
+    "jamais",
+    "rien",
+    "nul",
+    "nulle",
+    "ni",
+    "non",
+    "absence",
+    "absente",
+    "absents",
+    "sin",
+    "ninguno",
+    "ninguna",
+    "ningún",
+    "ningun",
+    "nada",
+    "nunca",
+    "ausente",
+    "ausencia",
+    "tampoco",
+    "nessun",
+    "nessuna",
+    "niente",
+    "senza",
+    "assenza",
+    "mai",
+    "nie",
+    "brak",
+    "bez",
+    "żaden",
+    "zaden",
+    "żadna",
+    "zadna",
+    "nigdy",
+    "nic",
+    "não",
+    "nao",
+    "sem",
+    "nenhum",
+    "nenhuma",
+    "ausência",
+    "nem",
+    "kein",
+    "keine",
+    "keinen",
+    "nicht",
+    "nichts",
+    "ohne",
+    "niemals",
+    "fehlt",
+    "fehlen",
+];
+
+/// A finding stated in positive words that says the same as an absence: a quote with one of them
+/// supports "the document does not mention a fracture" as much as "no fracture" does ("Bone
+/// alignment normal", "Negative for malignancy", "Allergies: NKDA"). Used only to KEEP a
+/// sentence, so a word too many keeps one unsupported sentence and a word too few drops a
+/// supported one: the list errs toward length.
+const NEGATIVE_FINDING_WORDS: &[&str] = &[
+    "negative",
+    "normal",
+    "unremarkable",
+    "nkda",
+    "nka",
+    "nil",
+    "free",
+    "clear",
+    "resolved",
+    "excluded",
+    "ruled",
+    "intact",
+    "unchanged",
+    "négatif",
+    "negatif",
+    "négative",
+    "negative",
+    "normale",
+    "normaux",
+    "normales",
+    "indemne",
+    "libre",
+    "exclu",
+    "exclue",
+    "negativo",
+    "negativa",
+    "normales",
+    "libre",
+    "descartado",
+    "descartada",
+    "negativo",
+    "negativa",
+    "livre",
+    "descartado",
+    "normais",
+    "negatywny",
+    "negatywna",
+    "negatywne",
+    "prawidłowy",
+    "prawidłowa",
+    "prawidłowe",
+    "prawidlowy",
+    "prawidlowe",
+    "wykluczone",
+    "wykluczony",
+    "negativ",
+    "unauffällig",
+    "unauffaellig",
+    "unauffälliger",
+    "ausgeschlossen",
+    "frei",
+];
+
+/// Whether the quote itself states an absence or a negative finding (see [`NEGATION_WORDS`] and
+/// [`NEGATIVE_FINDING_WORDS`]).
+pub(crate) fn quote_states_absence(quote: &str) -> bool {
+    let hit = |text: &str| {
+        tokens(text).iter().any(|(word, ..)| {
+            NEGATION_WORDS.contains(&word.as_str())
+                || NEGATIVE_FINDING_WORDS.contains(&word.as_str())
+        })
+    };
+    hit(quote) || hit(&quote.replace(['\'', '\u{2019}'], ""))
+}
+
+/// Whether a sentence about what the document does NOT say has no support in its quote. It is
+/// unsupported when its quote is not in the pages read (as before), or when the quote IS found
+/// but states no absence and the sentence is nothing but the absence claim. In B0 (1 December
+/// 2026) "The document does not give instructions for the patient to do." kept the first line of
+/// a referral as its quote: a quote that exists, so the sentence passed as sourced, and that
+/// quote says nothing about instructions. A quote that does state an absence or a negative
+/// finding ("No instructions are given", "Aucune consigne", "Negative for malignancy") is the
+/// document saying it; a sentence with another clause ("You may continue your medicines as the
+/// document does not tell you to change them") carries a sourced instruction and is never
+/// dropped for its quote's sake.
+///
+/// This only ever removes a sentence, and it errs toward keeping: a word missing from the lists
+/// loses no more than the old rule did for an unfound quote, and a word too many keeps one
+/// unsupported sentence.
+pub(crate) fn absence_unsupported(text: &str, quote: &str, quote_found: bool) -> bool {
+    if !quote_found {
+        return is_absence_sentence(text);
+    }
+    is_only_an_absence_claim(text) && !quote_states_absence(quote)
 }
 
 /// Which way a medicine instruction goes. A summary sentence that says the opposite does not carry it:
@@ -1353,8 +1583,9 @@ pub(crate) fn check_guarded<E>(
         // Every line here is model-written, including one that starts "The document says: “…”": the quote mark
         // does not make its words the letter's, so all three checks apply to it.
         let missing = numbers(&line.text).iter().any(|(_, d)| !have.contains(d));
-        if let Some((start, end)) = find_folded(pages, &line.quote) {
-            let source = source_sentence(pages, start, end);
+        if let Some((_, source)) = find_source(pages, &line.quote) {
+            // The quote's sentence, with a word the PDF split at a line end read as the quote has it.
+            let source: &str = &source;
             // A number the pages lack, or a doctor the quote's own sentence does not name.
             let check = if missing {
                 "numbers"
@@ -2027,6 +2258,50 @@ mod tests {
         check_case("a_sentence_without_a_found_quote_is_left_alone");
     }
 
+    // Words a PDF split at a line end: the source sentence is read as the quote has it (#633).
+    #[test]
+    fn given_a_doctors_name_split_over_two_lines_when_checked_then_the_name_is_found_in_the_source()
+    {
+        let pages = "Follow-up: Family doctor, Dr. Casey Placehold-\ner, within 1 week; Clinic visit at the hospital.\n";
+        let mut lines = vec![Line {
+            text: "The patient must see Dr. Casey Placeholder within 1 week.".to_owned(),
+            quote: "Dr. Casey Placeholder, within 1 week".to_owned(),
+        }];
+        assert!(check(pages, &mut lines).is_empty());
+        assert_eq!(
+            lines[0].text,
+            "The patient must see Dr. Casey Placeholder within 1 week."
+        );
+    }
+
+    #[test]
+    fn given_a_number_the_pages_lack_beside_a_split_word_when_checked_then_the_fallback_reads_the_word_whole(
+    ) {
+        let pages = "Treated with metoprolol (meto-\nprolol 25 mg twice daily) and Furosem-\nide 40 mg once in the morning.\n";
+        for (text, quote, whole) in [
+            (
+                "Metoprolol 99 mg twice daily.",
+                "metoprolol 25 mg twice daily",
+                "(metoprolol 25 mg twice daily)",
+            ),
+            (
+                "Furosemide 41 mg once in the morning.",
+                "Furosemide 40 mg",
+                "Furosemide 40 mg once in the morning.",
+            ),
+        ] {
+            let mut lines = vec![Line {
+                text: text.to_owned(),
+                quote: quote.to_owned(),
+            }];
+            let log = check(pages, &mut lines);
+            assert_eq!(log.len(), 1, "{text}");
+            assert_eq!(log[0].check, "numbers");
+            assert!(lines[0].text.contains(whole), "{}", lines[0].text);
+            assert!(!lines[0].text.contains("meto-"), "{}", lines[0].text);
+        }
+    }
+
     #[test]
     fn given_doctor_titles_when_names_are_read_then_the_surnames_are_the_last_full_words() {
         let names = |t: &str| doctor_surnames(t);
@@ -2154,6 +2429,206 @@ mod tests {
             "The documents are in the folder.",
         ] {
             assert!(!is_absence_sentence(no), "{no}");
+        }
+    }
+
+    // The recorded B0 answers (1 December 2026, FAKE documents, `sumeval-b0-20261201/B0.jsonl`).
+    #[test]
+    fn given_an_absence_sentence_with_a_found_quote_that_says_nothing_of_it_when_checked_then_it_is_unsupported(
+    ) {
+        // bakeoff-quebec-referral #4: the quote is the letter's first line, found in the pages.
+        let sentence = "The document does not give instructions for the patient to do.";
+        let quote =
+            "Je vous adresse Mme Renée FAKE-Côté, 68 ans, pour une douleur thoracique depuis le";
+        assert!(is_absence_sentence(sentence));
+        assert!(!quote_states_absence(quote));
+        assert!(absence_unsupported(sentence, quote, true));
+        // An unfound quote is as before.
+        assert!(absence_unsupported(sentence, quote, false));
+        assert!(absence_unsupported(
+            sentence,
+            "No instructions are given.",
+            false
+        ));
+    }
+
+    #[test]
+    fn given_an_absence_sentence_with_a_quote_that_states_the_absence_when_checked_then_it_is_kept()
+    {
+        let sentence = "The document does not give instructions for the patient to do.";
+        for quote in [
+            "No instructions are given to the patient.",
+            "There are no instructions.",
+            "The letter doesn't say what to do.",
+            "Aucune consigne n'est donnée au patient.",
+            "Pas de consignes pour la patiente.",
+            "Sin instrucciones para el paciente.",
+            "Brak zaleceń dla pacjenta.",
+            "Sem instruções para o paciente.",
+            "Keine Anweisungen für den Patienten.",
+        ] {
+            assert!(quote_states_absence(quote), "{quote}");
+            assert!(!absence_unsupported(sentence, quote, true), "{quote}");
+        }
+    }
+
+    #[test]
+    fn given_a_negative_finding_worded_with_a_saying_verb_and_quoted_positively_when_checked_then_it_is_kept(
+    ) {
+        // Agent 4's review (1 December 2026), cases (a), (b) and (e): the quote states the negative in
+        // positive words, so the sentence has support and must not be dropped.
+        for (sentence, quote) in [
+            (
+                "The report does not describe any fracture.",
+                "Bone alignment normal",
+            ),
+            (
+                "The report does not mention any allergies.",
+                "Allergies: NKDA",
+            ),
+            (
+                "The report does not include any abnormal values.",
+                "All values within reference range, unremarkable",
+            ),
+            (
+                "The document does not mention any cancer.",
+                "Negative for malignancy",
+            ),
+            (
+                "The document does not mention any infection.",
+                "Dépistage négatif",
+            ),
+            (
+                "The document does not mention any infection.",
+                "Résultat: non réactif",
+            ),
+            (
+                "The document does not mention any tumor.",
+                "Wynik negatywny",
+            ),
+            (
+                "The document does not mention any tumor.",
+                "Brak zmian ogniskowych",
+            ),
+            (
+                "The document does not mention any tumor.",
+                "Befund unauffällig",
+            ),
+            (
+                "The document does not mention any tumor.",
+                "Resultado negativo",
+            ),
+            (
+                "The document does not mention any tumor.",
+                "Nichts Auffälliges",
+            ),
+            ("The document does not mention any tumor.", "Sin hallazgos"),
+            (
+                "The document does not mention any tumor.",
+                "She can't feel a lump.",
+            ),
+            (
+                "The document does not mention any tumor.",
+                "He couldn\u{2019}t see one.",
+            ),
+        ] {
+            assert!(is_absence_sentence(sentence), "{sentence}");
+            assert!(quote_states_absence(quote), "{quote}");
+            assert!(
+                !absence_unsupported(sentence, quote, true),
+                "{sentence} / {quote}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_a_compound_sentence_with_a_sourced_instruction_when_checked_then_a_found_quote_keeps_it(
+    ) {
+        // Case (c): the instruction is sourced ("Continue current medications"); the absence clause is padding.
+        let sentence =
+            "You may continue your current medicines as the document does not tell you to change them.";
+        assert!(is_absence_sentence(sentence));
+        assert!(!is_only_an_absence_claim(sentence));
+        assert!(!absence_unsupported(
+            sentence,
+            "Continue current medications",
+            true
+        ));
+        // As before, a quote that is not in the pages read still drops it.
+        assert!(absence_unsupported(
+            sentence,
+            "Continue current medications",
+            false
+        ));
+        // Another clause after the phrase makes the sentence more than the absence claim.
+        for compound in [
+            "The document does not give instructions, and you take iron daily.",
+            "The document does not mention allergies; the letter lists iron.",
+            "The document does not say when to return (see page 2).",
+            "The document does not say when to return because it is a draft.",
+        ] {
+            assert!(is_absence_sentence(compound), "{compound}");
+            assert!(
+                !absence_unsupported(compound, "Return in June", true),
+                "{compound}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_the_absence_verbs_when_listed_then_no_finding_verb_is_among_them() {
+        // Case (d): "does not show any sign of X" is a negative finding, never an absence of saying. If a
+        // verb of finding were added to the list it would reach the rule above, so the list is pinned.
+        for finding in [
+            "show",
+            "reveal",
+            "find",
+            "detect",
+            "see",
+            "identify",
+            "demonstrate",
+            "indicate",
+            "suggest",
+            "report",
+            "contain",
+            "have",
+            "display",
+        ] {
+            assert!(!ABSENCE_VERBS.contains(&finding), "{finding}");
+        }
+        for sentence in [
+            "The report does not show any sign of celiac disease.",
+            "The document does not reveal any abnormal cells.",
+            "The report does not detect any bleeding.",
+        ] {
+            assert!(!is_absence_sentence(sentence), "{sentence}");
+            assert!(
+                !absence_unsupported(sentence, "Bone alignment normal", true),
+                "{sentence}"
+            );
+            assert!(
+                !absence_unsupported(sentence, "FAKE words the document never says", true),
+                "{sentence}"
+            );
+        }
+    }
+
+    #[test]
+    fn given_the_recorded_b0_sentences_that_are_not_absence_claims_when_checked_then_none_is_unsupported(
+    ) {
+        // Faithful paraphrases and negative findings: the sentence is not about the document's silence.
+        for (sentence, quote) in [
+            ("This nodule has not changed since March 3, 2025.", "unchanged since March 3, 2025"),
+            ("A small spot in the lung has not changed.", "A nodule 6 mm in the right upper lobe is stable since 2025-03-03."),
+            (
+                "You must wash your hands with soap and water after using the toilet and before eating.",
+                "Wash your hands with soap and water after using the toilet and before eating; alcohol gel does not kill the diarrhea germ.",
+            ),
+            ("You must not take loperamide (Imodium) for the diarrhea.", "Do not take loperamide (Imodium) for the diarrhea."),
+            ("The report does not show any sign of celiac disease.", "tissue transglutaminase IgA 4 U/mL"),
+            ("There is no fever.", "Temperature 36.8"),
+        ] {
+            assert!(!absence_unsupported(sentence, quote, true), "{sentence}");
         }
     }
 

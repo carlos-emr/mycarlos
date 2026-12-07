@@ -44,6 +44,9 @@ export const eventLabels: Record<AuditHistoryEntry["event"], MessageKey> = {
   profileDetailsChanged: "interface.history.event.profileDetailsChanged",
   portalLinkStarted: "interface.history.event.portalLinkStarted",
   portalLinked: "interface.history.event.portalLinked",
+  portalLinkRemoved: "interface.history.event.portalLinkRemoved",
+  portalLinkStopped: "interface.history.event.portalLinkStopped",
+  portalLinkClinicRemoved: "interface.history.event.portalLinkClinicRemoved",
   deviceApprovalRequested: "interface.history.event.deviceApprovalRequested",
   deviceApprovalVerified: "interface.history.event.deviceApprovalVerified",
   deviceApprovalStatusChanged:
@@ -58,6 +61,11 @@ export const eventLabels: Record<AuditHistoryEntry["event"], MessageKey> = {
   profileHidden: "interface.history.event.profileHidden",
   profileRestored: "interface.history.event.profileRestored",
   profileImported: "interface.history.event.profileImported",
+  cloudKeyAdded: "interface.history.event.cloudKeyAdded",
+  cloudKeyRemoved: "interface.history.event.cloudKeyRemoved",
+  // #574: a folder hidden and restored.
+  folderHidden: "interface.history.event.folderHidden",
+  folderRestored: "interface.history.event.folderRestored",
 };
 
 /** The title of an entry's event; never the formatting-failure text, even for an

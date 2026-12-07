@@ -14,7 +14,8 @@
 use crate::notice_key::{NoticeKeyEntry, NoticeKeys, WrapKeyStore};
 use crate::ui_text::UiLocale;
 use crate::ui_text_ids::MessageId;
-use std::collections::HashMap;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use uuid::Uuid;
@@ -121,12 +122,76 @@ pub(crate) fn jittered(base: Duration, unit: f64) -> Duration {
     Duration::from_secs_f64(moved.max(0.0)).max(FLOOR)
 }
 
+/// What a poller remembers, in a form that can be kept between two runs of a process that does not
+/// stay alive (the Android worker, `waiting_check`): the time each Portal is next due (seconds on
+/// the clock the caller uses, the Unix clock there), its run of failures, and whether the patient
+/// has been told since they last unlocked. Link ids only: no key, no address, no answer.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(crate) struct PollerState {
+    announced: bool,
+    waiting: bool,
+    slots: BTreeMap<Uuid, SlotState>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct SlotState {
+    next_at_secs: u64,
+    failures: u32,
+}
+
 impl Poller {
     pub(crate) fn new() -> Self {
         Self {
             slots: HashMap::new(),
             announced: false,
             waiting: false,
+        }
+    }
+
+    /// A poller as it was left (`state`), at `now` on the same clock. A due time further away than
+    /// the longest wait can come from nothing but a clock that moved back or a file that was changed:
+    /// it is pulled in to the ceiling, so a bad value never silences the check for long.
+    pub(crate) fn from_state(state: &PollerState, now: Duration) -> Self {
+        let latest = now + CEILING;
+        Self {
+            slots: state
+                .slots
+                .iter()
+                .map(|(link, slot)| {
+                    (
+                        *link,
+                        Slot {
+                            next_at: Duration::from_secs(slot.next_at_secs).min(latest),
+                            failures: slot.failures,
+                        },
+                    )
+                })
+                .collect(),
+            announced: state.announced,
+            waiting: state.waiting,
+        }
+    }
+
+    /// What to keep until the next run.
+    pub(crate) fn state(&self) -> PollerState {
+        PollerState {
+            announced: self.announced,
+            waiting: self.waiting,
+            slots: self
+                .slots
+                .iter()
+                .map(|(link, slot)| {
+                    (
+                        *link,
+                        SlotState {
+                            next_at_secs: slot.next_at.as_secs(),
+                            failures: slot.failures,
+                        },
+                    )
+                })
+                .collect(),
         }
     }
 
@@ -140,6 +205,23 @@ impl Poller {
     /// Whether the last answers said something is waiting (the tooltip and the unlock screen).
     pub(crate) fn waiting(&self) -> bool {
         self.waiting
+    }
+
+    /// The keys whose Portal is due at `now` (one with no schedule yet is due), in the order given:
+    /// what `tick` would ask, without asking.
+    pub(crate) fn due<'a>(
+        &self,
+        now: Duration,
+        entries: &'a [NoticeKeyEntry],
+    ) -> Vec<&'a NoticeKeyEntry> {
+        entries
+            .iter()
+            .filter(|entry| {
+                self.slots
+                    .get(&entry.link_id)
+                    .is_none_or(|slot| slot.next_at <= now)
+            })
+            .collect()
     }
 
     /// When the next check is due, from `now`, or `None` with nothing to ask.
@@ -321,7 +403,27 @@ pub(crate) mod driver {
         let _ = toaster.accept(text, &|| true);
     }
 
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    fn toast(_app: &AppHandle, text: &str) {
+        use crate::document_notification_runtime::active::Backend as _;
+        // The freedesktop service, when there is one: it never blocks (three seconds at most) and
+        // a refusal or a missing service is not an error; the tooltip and the unlock screen still
+        // say it.
+        let _ = crate::document_notification_linux::LinuxBackend::new().accept(text, &|| true);
+    }
+
+    /// On a Mac only when macOS already allows it: a tray toast never raises the "Allow
+    /// notifications?" prompt, which belongs to the moment the patient turns notices on.
+    #[cfg(target_os = "macos")]
+    fn toast(_app: &AppHandle, text: &str) {
+        use crate::document_notification_runtime::{active::Backend as _, Permission};
+        let toaster = crate::document_notification_macos::MacBackend::new();
+        if toaster.permission() == Permission::Allowed {
+            let _ = toaster.accept(text, &|| true);
+        }
+    }
+
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     fn toast(_app: &AppHandle, _text: &str) {}
 
     /// A number in `[-1.0, 1.0]` for the jitter.

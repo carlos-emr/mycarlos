@@ -315,6 +315,12 @@ where
         // A device this run of the app already found gone from its portal is
         // not asked again (in memory only): said as removed, with no request,
         // and its receipts, which that portal can never take, are not counted.
+        // A clinic the patient stopped checking (#160) is not asked, and not mentioned.
+        if original.stopped_at_ms.is_some() {
+            continue;
+        }
+        // A saved removal (#160) is shown without a request, but a check still asks once per run:
+        // the clinic may have taken the device back, and the receipts it owes are retried.
         if store.link_gone(original.id) {
             add_issue(
                 &mut result,
@@ -481,11 +487,11 @@ where
                                         .unwrap_or_default(),
                                 );
                             }
-                            #[cfg(windows)]
+                            #[cfg(desktop)]
                             if added {
                                 store.notify_local_arrival(record_id, &link, session);
                             }
-                            #[cfg(not(windows))]
+                            #[cfg(not(desktop))]
                             let _ = record_id;
                             send_pending(&link)?;
                         }
@@ -578,6 +584,8 @@ where
         })();
         match outcome {
             Ok(()) => {
+                // The clinic answered this device: a removal saved earlier no longer holds.
+                store.clear_clinic_removed(original.id);
                 answered.insert(original.portal_base.clone());
             }
             Err(error) => {
@@ -585,7 +593,7 @@ where
                     return Err(error);
                 }
                 if matches!(error, VaultError::Portal(LinkError::DeviceRemoved)) {
-                    store.mark_link_gone(original.id);
+                    store.mark_clinic_removed(original.id);
                 } else if not_found.get() {
                     unknown.push(original.clone());
                 }
@@ -620,4 +628,91 @@ where
         }
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod refusal_tests;
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        portal_approval::{ApprovalReason, ApprovalState},
+        portal_link::LinkError,
+        vault::VaultError,
+    };
+
+    #[test]
+    fn a_failure_of_one_link_is_told_apart_from_one_that_ends_the_whole_check() {
+        // Ending the check: the vault locked, or the portal is not reachable at all.
+        for error in [
+            VaultError::Portal(LinkError::Cancelled),
+            VaultError::Portal(LinkError::Unavailable),
+        ] {
+            assert!(!is_per_link_failure(&error));
+        }
+        // One link's own failure: the others are still asked.
+        for error in [
+            VaultError::Portal(LinkError::Network),
+            VaultError::Portal(LinkError::DeviceRemoved),
+            VaultError::Portal(LinkError::Busy),
+            VaultError::Portal(LinkError::HttpRefused(503, Some(30))),
+            VaultError::ApprovalTerminal(
+                ApprovalState::Refused,
+                Some(ApprovalReason::StaffRequired),
+            ),
+            VaultError::ApprovalTerminal(ApprovalState::Expired, None),
+            VaultError::ApprovalRequestMissing,
+            VaultError::ApprovalNeedsClinic,
+            VaultError::NotFound,
+            VaultError::Invalid,
+        ] {
+            assert!(is_per_link_failure(&error), "{error:?}");
+        }
+        // Anything else is not a link's own failure.
+        assert!(!is_per_link_failure(&VaultError::PickupRefused));
+    }
+
+    #[test]
+    fn only_a_request_that_can_still_be_approved_is_open() {
+        for state in [ApprovalState::Pending, ApprovalState::ChallengeReady] {
+            assert!(still_open(state), "{state:?}");
+        }
+        for state in [
+            ApprovalState::Accepted,
+            ApprovalState::Refused,
+            ApprovalState::Expired,
+            ApprovalState::Cancelled,
+        ] {
+            assert!(!still_open(state), "{state:?}");
+        }
+    }
+
+    fn response(status: u16, body: &[u8]) -> crate::portal_client::ApiResponse {
+        crate::portal_client::ApiResponse {
+            status,
+            body: zeroize::Zeroizing::new(body.to_vec()),
+            date: None,
+            retry_after: None,
+        }
+    }
+
+    #[test]
+    fn a_portal_from_before_reading_aids_is_known_by_its_one_answer() {
+        assert!(refuses_unknown_query(&response(
+            400,
+            br#"{"code":"invalid_cursor"}"#
+        )));
+        // Another status, another code, a body that is not JSON, or no code at all: not that portal.
+        assert!(!refuses_unknown_query(&response(
+            500,
+            br#"{"code":"invalid_cursor"}"#
+        )));
+        assert!(!refuses_unknown_query(&response(
+            400,
+            br#"{"code":"invalid_request"}"#
+        )));
+        assert!(!refuses_unknown_query(&response(400, b"not json")));
+        assert!(!refuses_unknown_query(&response(400, br#"{"code":7}"#)));
+        assert!(!refuses_unknown_query(&response(400, br#"{}"#)));
+    }
 }

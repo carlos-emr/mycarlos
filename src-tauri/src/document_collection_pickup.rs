@@ -353,7 +353,7 @@ where
     // after-unlock, status or earlier background check found it) is not asked
     // again. Left out before the rotation, so it spends none of the cycle's
     // link visits.
-    links.retain(|link| !store.link_gone(link.id));
+    links.retain(|link| !store.link_gone(link.id) && !link.checks_stopped());
     let deferred = cache
         .retry_first
         .take()
@@ -579,11 +579,11 @@ where
                 ) {
                     Ok((record, added)) => {
                         result.added += usize::from(added);
-                        #[cfg(windows)]
+                        #[cfg(desktop)]
                         if added {
                             store.notify_local_arrival_controlled(record, &link, session, &stopped);
                         }
-                        #[cfg(not(windows))]
+                        #[cfg(not(desktop))]
                         let _ = record;
                         // Receipt verification and settlement is bounded on the
                         // next scan/cycle; custody already committed truthfully.
@@ -607,7 +607,7 @@ where
                 error,
                 VaultError::Portal(crate::portal_link::LinkError::DeviceRemoved)
             ) {
-                store.mark_link_gone(original.id);
+                store.mark_clinic_removed(original.id);
             }
         }
     }

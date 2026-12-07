@@ -18,6 +18,14 @@ import type { DocumentText, SourceSpan } from "./types";
  * this file (`quote_locate.rs`, used by the runner's gate, the addressee step
  * and the safety checks); a change here needs the same change there.
  *
+ * A word a PDF breaks at the end of a line ("meto-" then "prolol") is matched both
+ * ways: a quote of the whole word ("metoprolol") finds it with the hyphen and
+ * the break left out, and a quote of a compound ("amoxicillin-clavulanate")
+ * with only the break left out. The page's text is only compared this way, never
+ * changed, and a hyphen that is not at a line end ("blood-pressure" on one
+ * line, a range, a hyphen before a capital or a blank line) is never dropped.
+ * A soft hyphen is never part of a word.
+ *
  * It is an exact match after that, never a guess: a quote that is not in the
  * document gives `null`, and the sentence then shows without a link. The
  * first match wins.
@@ -41,11 +49,39 @@ export function locateQuote(
   if (parts.length === 0 || !parts.every(substantial)) return null;
   for (const page of document.pages) {
     if (!page.text) continue;
-    const folded = fold(page.text);
-    const span = matchParts(folded, parts);
-    if (span) return { page: page.index, start: span.start, end: span.end };
+    // The page as it stands first (so what was found before is found at the same place), then, when
+    // it has a word broken at a line end, with the hyphen and the break left out ("metoprolol")
+    // and with only the break left out ("amoxicillin-clavulanate").
+    const breaks = lineEndHyphens(page.text);
+    const modes: Break[] =
+      breaks.length > 0 ? ["plain", "drop", "keep"] : ["plain"];
+    for (const mode of modes) {
+      const span = matchParts(fold(page.text, mode, breaks), parts);
+      if (span) return { page: page.index, start: span.start, end: span.end };
+    }
   }
   return null;
+}
+
+/** How a word broken at a line end is folded: as it stands, with the hyphen and the line break left
+ * out, or with only the line break left out. Only a page's text is folded the last two ways; the
+ * text itself is never changed (`quote_locate.rs` does the same). */
+type Break = "plain" | "drop" | "keep";
+
+/** A letter, a hyphen, optional spaces, ONE line break, optional spaces and a lowercase letter: a
+ * word split over two lines. A blank line or a capital after the break is no split word, nor is a
+ * digit before the hyphen (a range). No look-behind: older WebViews have none. */
+const LINE_END_HYPHEN =
+  /\p{Alphabetic}([-‐])[ \t]*\r?\n[ \t]*(?=\p{Lowercase})/gu;
+
+/** Where each such hyphen is and where the next word starts, as UTF-16 offsets `[hyphen, resume)`. */
+function lineEndHyphens(text: string): Array<[number, number]> {
+  const found: Array<[number, number]> = [];
+  for (const match of text.matchAll(LINE_END_HYPHEN)) {
+    const letter = match[0].codePointAt(0)! > 0xffff ? 2 : 1;
+    found.push([match.index! + letter, match.index! + match[0].length]);
+  }
+  return found;
 }
 
 const MIN_CHARACTERS = 12;
@@ -83,13 +119,36 @@ const QUOTES: Record<string, string> = {
   "」": '"',
 };
 
-function fold(original: string): Folded {
+function fold(
+  original: string,
+  mode: Break = "plain",
+  breaks: Array<[number, number]> = [],
+): Folded {
   let text = "";
   const starts: number[] = [];
   const ends: number[] = [];
   let at = 0;
+  let next = 0;
   for (const char of original) {
     const end = at + char.length;
+    if (mode !== "plain") {
+      while (next < breaks.length && breaks[next][1] <= at) next++;
+      const split = breaks[next];
+      if (
+        split &&
+        at >= split[0] &&
+        at < split[1] &&
+        (mode === "drop" || at > split[0])
+      ) {
+        at = end;
+        continue;
+      }
+    }
+    // A soft hyphen only marks where a word may break: it is never part of a word.
+    if (char === "­") {
+      at = end;
+      continue;
+    }
     let out = /\s/.test(char)
       ? " "
       : (QUOTES[char] ??

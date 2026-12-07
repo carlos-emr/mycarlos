@@ -140,6 +140,9 @@ pub(crate) enum PackageError {
     /// A typed passphrase that breaks the vault's rules for a new one.
     #[error("the passphrase is too weak")]
     WeakPassphrase,
+    /// A typed passphrase with a line break, tab or other control character in it.
+    #[error("the passphrase holds a control character")]
+    PassphraseControlCharacter,
     /// A size, count or length past what a package may hold.
     #[error("the package is too large")]
     TooLarge,
@@ -165,6 +168,7 @@ impl From<VaultError> for PackageError {
     fn from(error: VaultError) -> Self {
         match error {
             VaultError::WeakPassphrase => Self::WeakPassphrase,
+            VaultError::PassphraseControlCharacter => Self::PassphraseControlCharacter,
             VaultError::Invalid => Self::Invalid,
             VaultError::Cancelled | VaultError::Locked => Self::Cancelled,
             _ => Self::Storage,
@@ -213,6 +217,14 @@ pub(crate) struct PackageFolder {
     pub parent_id: Option<Uuid>,
     pub name: String,
     pub created_at_ms: u64,
+    /// When the patient hid this folder (#574, Ben's decision: an export keeps a hidden folder's
+    /// documents, carried hidden, as a hidden document carries `hidden_at_ms`). Only the folder
+    /// that was hidden carries it; the folders below it are hidden by it on arrival, as here. An
+    /// import restores the folder hidden. Absent for a visible folder, so a package with no hidden
+    /// folder is byte for byte what it was; an older build refuses one that has it (the struct
+    /// denies unknown fields) rather than reading the folder as visible.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden_at_ms: Option<u64>,
 }
 
 /// One encrypted object in the package: its id (also its entry name) and its
@@ -249,7 +261,8 @@ pub(crate) struct PackageRecord {
     pub carried: Option<serde_json::Value>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct PackageAiAnswer {
     pub object: PackageObject,
@@ -263,6 +276,7 @@ pub(crate) struct PackageAiAnswer {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub superseded: bool,
 }
+redact_debug!(PackageAiAnswer);
 
 // A manifest holds names, birth dates and clinic evidence. A `{:?}` of one (an
 // `unwrap` message, a log line, a failed assertion) must never print them, so its
@@ -543,6 +557,14 @@ const PACKAGE_KEY_CHECK_LABEL: &[u8] = b"mycarlos-profile-package-key-check-v1:"
 
 /// Reads a key as typed: case, spaces and dashes do not matter, and the check
 /// characters catch a typo before anything is tried.
+///
+/// The check is 10 bits, so it is a net, not a proof. A typo of a package key reads as a
+/// recovery key about 1 time in 1,024 (the typo's check happens to fit the recovery label), and
+/// about as often passes as a key. The second is harmless: a key that is not the file's fails to
+/// open it as `WrongKey`, and nothing is exposed. The first only words the message wrongly. The
+/// package label is tried first, so a real recovery key typed here reads as one almost always
+/// (about 1,023 times in 1,024); the rest fits the package label too, is read as a package key, and
+/// fails to open the file as `WrongKey`.
 pub(crate) fn parse_package_key(
     text: &str,
 ) -> Result<Zeroizing<[u8; RECOVERY_KEY_BYTES]>, PackageError> {

@@ -1,3 +1,5 @@
+#[path = "android_push_profile.rs"]
+mod android_push_profile;
 // Every storage domain, excluded from both cloud backup and device-to-device
 // transfer. Keep in step with DOMAINS in scripts/configure-android-security.mjs.
 const EXCLUDED_DOMAINS: &[&str] = &[
@@ -54,6 +56,13 @@ fn declares_camera_and_microphone(manifest: &str) -> bool {
 }
 
 fn main() {
+    // The build profile, for the cloud AI gate (`src/cloud_ai/gate.rs`): the release profile sets
+    // `mycarlos_release_profile`, and a build with the `cloud-ai` feature does not compile with it,
+    // whatever `debug_assertions` says (a RUSTFLAGS flip cannot sneak a release build through).
+    println!("cargo:rustc-check-cfg=cfg(mycarlos_release_profile)");
+    if std::env::var("PROFILE").is_ok_and(|profile| profile == "release") {
+        println!("cargo:rustc-cfg=mycarlos_release_profile");
+    }
     if std::env::var("TARGET").is_ok_and(|target| target.contains("android")) {
         let manifest = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap())
             .join("gen/android/app/src/main/AndroidManifest.xml");
@@ -64,6 +73,34 @@ fn main() {
         println!("cargo:rerun-if-changed={}", rules.display());
         let contents = std::fs::read_to_string(&manifest)
             .unwrap_or_else(|_| panic!("Android manifest missing at {}", manifest.display()));
+        let main = manifest.parent().unwrap();
+        let app_gradle = main.join("../../build.gradle.kts");
+        let generated_sources = main.join("java/ca/carlos/mycarlos/push");
+        let canonical = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap())
+            .join("android-push/kotlin");
+        let names = [
+            "PushPlugin.kt",
+            "PushState.kt",
+            "ReadyMessagingService.kt",
+            "ScopedCredentialStore.kt",
+        ];
+        let config = main.join("res/values/mycarlos_firebase.xml");
+        let icon = main.join("res/drawable/mycarlos_push.xml");
+        for path in [&app_gradle, &generated_sources, &canonical, &config, &icon] {
+            println!("cargo:rerun-if-changed={}", path.display());
+        }
+        let any_source = names.iter().any(|n| generated_sources.join(n).exists());
+        let sources_match = names.iter().all(|n| {
+            std::fs::read(generated_sources.join(n))
+                .ok()
+                .zip(std::fs::read(canonical.join(n)).ok())
+                .is_some_and(|(generated, source)| generated == source)
+        });
+        assert!(android_push_profile::consistent(
+            std::env::var_os("CARGO_FEATURE_ANDROID_PUSH").is_some(), &contents,
+            &std::fs::read_to_string(&app_gradle).unwrap_or_default(),
+            android_push_profile::Files { any_source, sources_match, client_config:config.is_file(), icon:icon.is_file() }),
+            "Android push profile mismatch: feature OFF requires a clean generated project; feature ON requires the reviewed android:push hook and matching sources/config/dependency. Regenerate Android packaging when switching profiles");
         // Android 12 and later ignore the first two for device-to-device
         // transfer, which only the data extraction rules exclude.
         assert!(
@@ -83,7 +120,23 @@ fn main() {
     }
     let windows_msvc = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
         && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc");
-    let mut attributes = tauri_build::Attributes::new();
+    // Explicit manifest makes every native push command deny by default for renderer IPC.
+    // No capability grants android-push permissions; Rust PluginHandle calls remain native.
+    let mut attributes = tauri_build::Attributes::new().plugin(
+        "android-push",
+        tauri_build::InlinedPlugin::new().commands(&[
+            "listen",
+            "receiveAllowed",
+            "snapshot",
+            "requestPermission",
+            "enableTransport",
+            "disableTransport",
+            "storeCredential",
+            "loadCredential",
+            "removeCredential",
+            "showGeneric",
+        ]),
+    );
     if windows_msvc {
         // The linker supplies the manifest for both the app and lib-unit tests.
         // Keep Tauri's icon/version resource without a second RT_MANIFEST.
@@ -97,6 +150,9 @@ fn main() {
     tauri_build::try_build(
         attributes.app_manifest(tauri_build::AppManifest::new().commands(&[
             "runtime_info",
+            "audio_outputs",
+            "audio_play_clip",
+            "audio_stop_clip",
             "background_status",
             "background_set_keep_running",
             "background_set_start_at_login",
@@ -133,13 +189,25 @@ fn main() {
             "vault_snapshot",
             "vault_history",
             "vault_portal_link",
+            "vault_portal_parse_link_qr",
+            "vault_scan_link_qr",
             "vault_portal_connect",
             "vault_check_documents",
+            "vault_portal_remove_link",
+            "vault_portal_stop_checking_link",
+            "vault_portal_remove_incomplete_links",
             "vault_forget_refused_deliveries",
             "vault_notification_status",
             "vault_set_notifications",
             "vault_send_test_notice",
             "vault_set_automatic_document_checks",
+            "vault_iphone_push_status",
+            "vault_iphone_push_set",
+            "android_notices_status",
+            "android_notices_set",
+            "android_notices_check_now",
+            "iphone_route_picker_probe",
+            "iphone_route_picker_show",
             "vault_request_device_approval",
             "vault_restart_device_approval",
             "vault_refresh_device_approval",
@@ -153,6 +221,7 @@ fn main() {
             "vault_recover",
             "vault_backup_pick",
             "vault_backup_size",
+            "vault_backup_reminder_snooze",
             "vault_left_out_records",
             "vault_backup_picked",
             "vault_profile_export_prepare",
@@ -176,6 +245,11 @@ fn main() {
             "vault_assign_folders_batch",
             "vault_import_pick",
             "vault_import_picked",
+            "vault_import_any_pick",
+            "vault_import_video_pick",
+            "vault_import_video_picked",
+            "vault_video_import_progress",
+            "vault_video_import_cancel",
             "received_list",
             "received_accept",
             "received_discard",
@@ -212,6 +286,8 @@ fn main() {
             "vault_unhide_record",
             "vault_hide_profile",
             "vault_restore_profile",
+            "vault_hide_folder",
+            "vault_restore_folder",
             "vault_ai_result_save",
             "vault_ai_results",
             "vault_ai_result_read",

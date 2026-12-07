@@ -159,6 +159,24 @@ impl RemoteNotices {
         &self.revocations
     }
 
+    /// Whether a push destination is enrolled for this link or a revocation is still queued for
+    /// it. Removing the link then would strand a subscription the portal still holds, so the
+    /// caller refuses until the notices are turned off and their revocation has gone out (#160).
+    pub fn has_destination_for(&self, link_id: Uuid) -> bool {
+        self.active
+            .iter()
+            .chain(self.revocations.iter())
+            .any(|d| d.owner.link_id == link_id)
+    }
+
+    /// Drops this link's destination and queued revocation from the manifest. Only for a link
+    /// that has none (`has_destination_for` is false): this clears nothing the portal holds, so a
+    /// caller that has not checked would strand a subscription.
+    pub fn drop_link(&mut self, link_id: Uuid) {
+        self.active.retain(|d| d.owner.link_id != link_id);
+        self.revocations.retain(|d| d.owner.link_id != link_id);
+    }
+
     pub fn is_empty(&self) -> bool {
         !self.opted_in && self.active.is_empty() && self.revocations.is_empty()
     }
@@ -377,6 +395,15 @@ impl Policy {
     /// It leaves the active list without a revocation: there is nothing to stop.
     pub fn forget_destination(&mut self, id: Uuid) {
         self.saved.active.retain(|d| d.id != id);
+    }
+
+    /// The destination is no longer used (the portal did not know it twice): it leaves the active
+    /// list and waits for its revocation, so that no place is left behind at the portal.
+    pub fn revoke_destination(&mut self, id: Uuid) {
+        if let Some(index) = self.saved.active.iter().position(|d| d.id == id) {
+            let old = self.saved.active.remove(index);
+            self.saved.revocations.push(old);
+        }
     }
 
     /// The link is gone from this vault: its destination waits for its revocation.

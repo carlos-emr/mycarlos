@@ -66,6 +66,8 @@ interface SecuritySettingsProps {
     id: string,
     details: PersonDetails,
   ) => Promise<boolean>;
+  /** Focus the Save backup button once, from the library's backup reminder. */
+  focusBackup?: boolean;
   /** A person whose Edit details opens, from the library's reminder (#234). */
   detailsFor?: { profileId: string } | null;
   hiddenCount: number;
@@ -215,6 +217,7 @@ export function SecuritySettings({
   people = [],
   onUpdateProfileDetails,
   detailsFor,
+  focusBackup = false,
   recoveryKeySetAtMs,
   recoveryKeyLabel = null,
   oldBackupsGuide = null,
@@ -232,6 +235,11 @@ export function SecuritySettings({
   onDialogChange,
 }: SecuritySettingsProps) {
   const { t } = useI18n();
+  // From the library's backup reminder: the Save backup button takes the focus (once).
+  const saveBackupRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    if (focusBackup) saveBackupRef.current?.focus();
+  }, [focusBackup]);
   // The size a backup would be, with or without the videos (#359).
   // The button that opened the handover takes the focus back once a hide that came from its dialog
   // has finished (it is disabled while the library is busy).
@@ -552,6 +560,9 @@ export function SecuritySettings({
           <div>
             <h2>{translateNow("security.backup.title")}</h2>
             <p>{translateNow("security.backup.body")}</p>
+            <p className="backup-cloud-warning">
+              {translateNow("security.backup.cloudWarning")}
+            </p>
             {sizePending && !backupSize && (
               <p className="backup-size" role="status">
                 {translateNow("security.backup.sizeCalculating")}
@@ -575,25 +586,45 @@ export function SecuritySettings({
                 </p>
                 {backupSize.videoCount > 0 && (
                   <>
-                    <label className="restore-choice">
-                      <input
-                        type="checkbox"
-                        checked={leaveVideosOut}
-                        onChange={(event) =>
-                          setLeaveVideosOut(event.target.checked)
-                        }
-                      />
-                      {translateNow("security.backup.leaveVideosOut")}
-                    </label>
-                    <p className="native-dialog-status">
-                      {translateNow("security.backup.leaveVideosOutHelp")}
-                    </p>
+                    {/* The same box and row as the other Settings tick boxes (a 22px box, a 44px row,
+                        the whole label clickable). */}
+                    <div className="appearance-choice preferences-checks">
+                      <label className="appearance-option">
+                        <input
+                          type="checkbox"
+                          checked={leaveVideosOut}
+                          aria-describedby={
+                            leaveVideosOut ? "backup-videos-help" : undefined
+                          }
+                          onChange={(event) =>
+                            setLeaveVideosOut(event.target.checked)
+                          }
+                        />
+                        <span>
+                          {translateNow("security.backup.leaveVideosOut")}
+                        </span>
+                      </label>
+                    </div>
+                    {/* The consequence shows only while the box is ticked. The region itself is
+                        always there, so ticking is announced (a status that arrives with its text
+                        is not reliably read); the box is also described by it while it shows. */}
+                    <div role="status">
+                      {leaveVideosOut && (
+                        <p
+                          id="backup-videos-help"
+                          className="native-dialog-status"
+                        >
+                          {translateNow("security.backup.leaveVideosOutHelp")}
+                        </p>
+                      )}
+                    </div>
                   </>
                 )}
               </>
             )}
             <p>
               <button
+                ref={saveBackupRef}
                 className="button"
                 type="button"
                 disabled={busy || readOnly}

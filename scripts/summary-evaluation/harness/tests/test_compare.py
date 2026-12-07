@@ -277,6 +277,52 @@ class RunTest(unittest.TestCase):
         self.assertEqual((m["documents"], m["own_peaks"], m["median_peak_mib"]), (1, 0, None))
         self.assertIsNone(compare.memory(*compare.read_run(write_run(self.folder.name, "B1", run_lines("B1", BASE)))))
 
+    def reused_lines(self, variant, wall_ms=900, helper_memory=None):
+        """A run whose document reused a recorded answer: `wallMs` is the app's steps alone (here 0.9 s)
+        and the helper was idle, while the answer's stats are the generation's own (60 s + 40 s)."""
+        lines = run_lines(variant, BETTER, wall_ms=wall_ms)
+        lines[1]["reused"] = dict(variant="B0", commit="invented-revision", file="/runs/B0.jsonl")
+        lines[1]["helperMemory"] = helper_memory or dict(peakKiB=100_000, availableKiB=9_000_000, peakSince="document")
+        return lines
+
+    def test_a_reused_document_takes_its_time_from_the_recorded_generation_not_the_steps(self):
+        scored = compare.score_document(fake_doc(), compare.read_run(
+            write_run(self.folder.name, "E1", self.reused_lines("E1")))[1]["fake-letter"], "en")
+        self.assertTrue(scored["reused"])
+        self.assertEqual(scored["wall_ms"], 100_000)  # promptMs + answerMs, not the 900 ms of the steps
+        self.assertFalse(compare.score_document(fake_doc(), run_lines("B0", BASE)[1], "en")["reused"])
+
+    def test_a_reused_document_cannot_pass_the_speed_rule_by_being_quick(self):
+        # Without the rule the 900 ms would make E1 look 100x faster than the baseline's 100 s.
+        (summaries, decisions), out = self.score(self.reused_lines("E1"))
+        self.assertEqual(summaries[1]["reused"], 1)
+        self.assertEqual(summaries[1]["median_wall_ms"], 100_000)
+        text = (out / "compare.md").read_text(encoding="utf-8")
+        self.assertIn("reused", text.split("\n", 3)[2])  # the document row is marked
+        self.assertIn("1 document(s) reused a recorded answer", text)
+        # The recorded time is the baseline's own here, so the rule neither passes nor fails on it.
+        self.assertNotEqual(decisions[1]["verdict"], "FAIL")
+
+    def test_a_reused_document_without_recorded_stats_has_no_time_and_fails_the_speed_rule(self):
+        lines = self.reused_lines("E1")
+        del lines[1]["result"]["stats"]
+        (summaries, decisions), _ = self.score(lines)
+        self.assertIsNone(summaries[1]["median_wall_ms"])
+        self.assertEqual(decisions[1]["verdict"], "FAIL")
+
+    def test_the_helper_memory_of_a_reused_document_is_not_scored(self):
+        lines = self.reused_lines("E1", helper_memory=dict(peakKiB=5_000_000, availableKiB=1_000, peakSince="document"))
+        self.assertIsNone(compare.memory(*compare.read_run(write_run(self.folder.name, "E1", lines))))
+        live = run_lines("B1", BASE)
+        live[1]["helperMemory"] = dict(peakKiB=3_700_000, availableKiB=8_000_512, peakSince="document")
+        self.assertEqual(compare.memory(*compare.read_run(write_run(self.folder.name, "B1", live)))["documents"], 1)
+
+    def test_reused_must_be_an_object(self):
+        lines = self.reused_lines("E1")
+        lines[1]["reused"] = "B0"
+        with self.assertRaises(ValueError):
+            compare.read_run(write_run(self.folder.name, "E1", lines))
+
     def test_the_review_sheet_is_never_overwritten(self):
         _, out = self.score(run_lines("E1", BETTER))
         sheet = out / "review.csv"

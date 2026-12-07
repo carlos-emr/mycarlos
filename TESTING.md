@@ -36,7 +36,7 @@ welcome as pull requests.
 | Android | Android debug build | `myCarlos-Android-Evaluation` | Android phones (arm64) and emulators on a PC or Mac |
 | iOS | iOS simulator debug build | `myCarlos-iOS-Simulator-Evaluation` | The iOS Simulator on an Apple silicon Mac with Xcode |
 
-Each download is a ZIP holding the app, a `sample-files` folder of FAKE PDFs, and `BUILD.txt`,
+Each download is a ZIP holding the app, a `sample-files` folder of FAKE PDFs, two FAKE pictures (with FAKE GPS and details) and a short FAKE video, and `BUILD.txt`,
 which records the source it was built from; include it in bug reports. (It is not a safety
 check: the run page in step 2 is.) Downloads expire after 30 days, so use the newest run.
 These are unoptimized debug builds, so they are large: the Android APK is about 320 MB.
@@ -357,6 +357,22 @@ On every platform:
       choose **Cancel**, or the vault locks.
     - **TalkBack or VoiceOver:** the shutter is read as "Take photo", and after a photo the focus
       is on **Use photo**. At the largest text size, every button can be reached.
+12a. **Pictures from files.** Take a FAKE JPEG that carries a place and time (a phone photo with Location on,
+    or one made with `exiftool -GPSLatitude=1 -GPSLongitude=1 -DateTimeOriginal=...`) and choose **New** and that
+    file: it is added, and a note under the buttons says place, time and camera details are removed. Open it:
+    it is shown upright (try a portrait photo a phone stored sideways). Run `exiftool` on the original: unchanged.
+    **Export** it (or use a readable export) and run `exiftool` on that copy: no GPS, time, make or model, no
+    thumbnail. Then choose a **HEIC** and a text file renamed `.pdf`: each is refused with a plain
+    message that names the file, and the others in the same choice are still added.
+    Choose a **PNG** (a screenshot; for one with text chunks, `exiftool -Comment=FAKE x.png`): it is added and
+    shown as it looks, `exiftool` on an export shows only the picture's own fields (size, depth), and an
+    animated PNG is refused as not a photo. An iPhone screenshot (Display P3) keeps its colours: the stored copy shows no shift against the original. A PNG whose picture data is damaged (flip a byte in the middle of the file, then fix its checksum, or use a deliberately truncated stream with correct chunk checksums) is added and then does not show; hide it from its details. This is expected: the picture data is checked for its header, not decoded. Choose a JPEG renamed
+    `.pdf`: it is cleaned as a picture, not kept as it came.
+    Try **real phone files**: one from a Pixel and one from a Samsung (they append an Ultra HDR gain map
+    after the picture) and one JPEG exported from an iPhone (Photos, Options, Most Compatible). Each must be
+    added, shown upright, and have no place or time left (`exiftool` on the export); the brightness may look
+    slightly flatter (the gain map is not kept).
+
 13. Import a large PDF, 200 MB or more (on a fast computer, import it from a USB stick or network
     drive so it takes several seconds). While it is still importing, send the app to the
     background, then come back within a minute. If the import is still running, the screen should
@@ -450,6 +466,11 @@ and point the camera at something harmless. Sound is recorded: anyone talking ne
 4. **Stop and save.** The video appears in the list; open it and choose **Play video**. Seek by the bar
    and with the arrow keys; check that it neither starts by itself nor repeats, that sound plays, and that
    the time shown is the time you recorded **without** the pause.
+   **Before a release,** do this with a real piece from each recorder: record in Chromium's
+   `MediaRecorder` (Windows, Linux, Android) **and** on an iPhone (WebKit), and check that it saves,
+   plays with sound and shows the right length. The tests build their MP4 boxes by hand; the repo has
+   no real camera MP4, so "a real file is never refused for being malformed" rests on box-size
+   reasoning (every field is read only from inside its own box) until this is done.
 5. Close the player, then **Lock now** while a video is open: the player goes and nothing plays.
 6. **Idle lock.** Set the automatic lock to 1 minute. Record for 2 minutes without touching the screen:
    it must **not** lock. Pause and wait: it **must** lock about a minute later, and after unlocking the
@@ -520,6 +541,36 @@ work there).
 
 If any of 1 to 3 fails, the patch is wrong for that system: the delegate method is the only place to look
 (`src-tauri/vendor/wry/src/wkwebview/class/wry_web_view_ui_delegate.rs`).
+
+### Where the microphone test is heard on an iPhone (the "Choose where the sound plays" button)
+
+On an iPhone the Record dialog shows one extra button, **Choose where the sound plays**, beside the microphone test.
+It opens Apple's own sheet (the iPhone, its speaker, AirPods and other Bluetooth, AirPlay). Nothing is shown on a
+Mac, on Android, on Windows or on Linux, and none of the app's sound settings change: the app never sets an audio
+category, WebKit does. **Only a real iPhone can check this**: the iOS Simulator has no AirPods, and WebKit does not
+even use the recording category there, so CI proves only that the code builds. Use an iPhone build, with AirPods
+(or another Bluetooth speaker) paired, and note the iOS version in your report.
+
+1. **Check this first: it should already follow the iPhone's own choice.** Do not use the button yet. Open
+   **Record a video**, play something with the AirPods in, then in **Control Center** pick the AirPods as the
+   sound output, and tap **Test microphone**. The test's playback should be heard in the AirPods. Then pick the
+   iPhone in Control Center and run it again: it should be heard from the iPhone. Say in your report whether it
+   followed. If it did not, the button is not enough and the audio session needs a change scoped to this dialog:
+   report that first.
+2. **The button is there.** The button appears under the microphone list, greyed out until the camera and
+   microphone are on. It must not appear in the photo dialog.
+3. **Pick AirPods with the button.** Tap **Choose where the sound plays**. Apple's sheet opens. Choose the AirPods,
+   close the sheet, tap **Test microphone**, and say something: the playback is heard in the AirPods.
+4. **Pick the iPhone.** Open the sheet again, choose the iPhone (or its speaker), test again: it is heard there.
+   If the playback is very quiet, it is coming from the earpiece: choose the speaker in the sheet and say so.
+5. **While a test runs** the button is greyed out. After the dialog closes and opens again, the button is still
+   there and works.
+6. **Never a dead button.** If the sheet does not open when you tap the button, the button must disappear on its
+   own (this is the plugin finding that Apple's view has no button it can press). Report the iOS version.
+
+The button presses a button inside Apple's picker view, which Apple does not document. If a later iOS stops
+this working, the page's button disappears (step 6); the documented alternative is to lay Apple's view over the
+page at the button's place.
 
 ## Accessibility checks
 
@@ -629,6 +680,36 @@ Then turn the screen reader off and check app zoom (and, on a phone, the device'
 
 When you report a problem, name the screen reader and its version, and say what it read out and
 what you expected it to read.
+
+## Nothing about a document in the device log (by hand, release build)
+
+The app writes nothing about a document to a log: its native code, its plugins and its pages have no
+logging call that names a file, a person, document text, a portal id or a token, and its errors are fixed
+codes. This check shows it on a real device, because the system and the libraries underneath (the web view,
+the document picker, the push service) write logs the app does not control. Use a **release** build (not a
+debug one: it logs more) and **FAKE data only**.
+
+1. Make a FAKE PDF with distinctive words that appear nowhere else: name it `FAKE-LOGCHECK-Zyxwv Patient.pdf`
+   and put a line of text in it such as `Zyxwv Patient, health number LOGCHECK-7731`.
+2. Install the release build on an Android phone or emulator, and on an iPhone if one is available, and
+   create a FAKE vault. On Android clear the log first: `adb logcat -c`.
+3. Do the things that handle documents: **import** the FAKE PDF, open it (**Read**), **Save a copy**
+   (export), link a FAKE clinic portal and receive a FAKE document if a test portal is at hand, turn on
+   iPhone notices and receive one on an iPhone, run the **AI helper** on a computer build, then lock and unlock.
+4. Capture the log straight afterwards. Android: `adb logcat -b all -d > logcat.txt`. iPhone: the Console
+   app on a Mac with the device selected (or `idevicesyslog`), saved to a file.
+5. Search it for the FAKE file name, the FAKE person's name, the FAKE health number, the portal's host name,
+   the document, link and clinic ids the screens show, the push token's first characters as the portal shows
+   them, and the passphrase you typed. For example:
+   `grep -n -i -E "zyxwv|logcheck|7731|<portal host>|<document id>" logcat.txt`. **Expect no hit.** Also
+   look at lines tagged `chromium` (the web view's console): a release build's page writes none.
+6. A hit is a finding: write down the line and its tag (the app's, or the system's), and say whether it
+   came from the app or from something it uses. Do not paste a log into an issue before checking it holds
+   only FAKE data.
+
+Related, recorded decision: neither the app window nor the Android reader sets `FLAG_SECURE` (owner decision of
+20 Nov 2026, see "Android PDF reader" above), so a screenshot or the recent-apps picture of an open document
+is allowed; this check is about logs, not about screenshots.
 
 ## Start over
 
@@ -829,6 +910,60 @@ en-GB). Camera browser checks fix the computer locale (en-US and en-GB), timezon
 status text uses Fluent isolation; the stored filename contains no formatter
 controls.
 
+## Playtests: every user path gets a journey
+
+**Ben's rules (27 Nov), quoted from his messages:**
+
+- "Make a PR with playtests for all the gaps and then all future PRs should add playtests to their
+  own gaps where useful"
+- "If you find things are broken [put] them in the same playtest PR" (his own typo, corrected in
+  brackets). A playtest that exposes a bug is fixed in that PR, as its own commit next to the test
+  that shows it, not in a separate fix PR.
+
+**What that means for a PR:** one that changes something a patient does adds or extends a playtest
+journey for that path, where a journey is useful. A journey is either a browser journey
+(`tests/*.spec.ts`, the fake vault: fast, runs on every PR) or, for what the fake cannot see (real
+files, real Windows dialogs, the real Rust, a real second vault), a native-windows journey
+(`tests/native-windows/`). Say in the PR which one you added. **Exceptions**, each with a stated
+reason in the PR: a documentation-only change, or a pure refactor with no change a patient can see.
+
+**Reviewers:** ask "where's the playtest?" before any LGTM, and accept the stated exception or ask
+for the journey.
+
+**A convention of this repository (not one of Ben's rules):** a journey that cannot run yet, because
+the feature it needs is not merged, is written and marked `test.fixme` with the PR it waits for, so
+the gap stays visible.
+
+**The native-windows journeys** (`tests/native-windows/playtests.spec.ts`) attach to the INSTALLED
+app and use these helpers, in `tests/native-windows/`: `appSession.ts` (`openInstalledApp`: start the
+app, attach, `session.call(command, args)`, `session.withDialog(command, args, title, action, value)`
+for a command that opens a real Windows dialog), `vault.ts` (`createFakeVault`, `createPerson`,
+`importSample`, `relock`, `eraseFakeVault`, `snapshot`), and `safety.ts`.
+
+**Safety (read before you run them):** the app has no data-home override, so these journeys make
+and erase a vault in the Windows account's own myCarlos folder. They refuse to start unless the
+account is disposable: a GitHub-HOSTED runner (`GITHUB_ACTIONS=true` and
+`RUNNER_ENVIRONMENT=github-hosted`; a self-hosted runner is not accepted), or
+`MYCARLOS_PLAYTEST_DISPOSABLE_ACCOUNT=1` on a throw-away account that holds no real vault. Never set
+that on an account with a real vault. They also refuse an unset or relative `LOCALAPPDATA`, refuse
+a relative `MYCARLOS_WINDOWS_WEBVIEW_PROFILE`, and refuse when a vault already exists. At the end
+they erase a vault only after proving it is their own (it opens with the FAKE passphrase and holds
+the FAKE first person), and only if they created it; cleanup deletes only directories the run made
+with `mkdtemp`. `tests/native-windows/safety.spec.ts` tests the guard and the proof and runs anywhere.
+
+**Run them** (Windows, an installed build, an empty disposable account):
+
+```
+$env:MYCARLOS_PLAYTEST_DISPOSABLE_ACCOUNT = '1'
+$env:MYCARLOS_WINDOWS_PLAYTESTS = '1'
+$env:MYCARLOS_WINDOWS_APP = 'C:\path\to\mycarlos-tauri-poc.exe'
+npm run test:windows-playtests
+```
+
+Add `MYCARLOS_WINDOWS_FAKE_MEDIA=1` for the fake camera and microphone check. The samples are the
+FAKE files in `dev-data/` (change with `MYCARLOS_PLAYTEST_SAMPLES`). The CI Windows job runs only the
+navigation spec until its workflow line is added (the diff is in the playtests PR).
+
 ## Automated Android emulator smoke test
 
 The workflow `mycarlos-android-emulator.yml` builds the Android debug app for an x86_64
@@ -856,6 +991,197 @@ What it does not check yet:
 
 A red run is a real failure: nothing is retried. Emulator boot is the likeliest cause of a
 false alarm; read the log in the artifact before changing the app.
+
+## The loopback portal for trust checks (FAKE data)
+
+`scripts/android-portal-fixture.py` is a small HTTPS "portal" for checking how the app trusts one,
+on a computer or from an Android emulator (`adb reverse`). It answers every POST with a fixed
+refusal, never a real portal answer, so a run proves the handshake and the HTTP exchange only:
+
+| Mode | What the app should do |
+| --- | --- |
+| `trusted` (certificate for `127.0.0.1` and `localhost` under the test root of `src-tauri/tests/fixtures/portal-test-pki`) | A build that trusts the test root (a debug Android build, #478) reads `403 link_code_invalid` as "The portal did not accept that code." A build that does not trust it says "The portal request could not be completed." and the fixture logs no request. |
+| `other` (certificate for `other.test` only) | Refused even by a build that trusts the root (wrong name): "could not be completed", no request logged. |
+| `redirect` | A `302` is not followed: one request logged, never the target. |
+| `--plain-port` | A clear-text listener that only logs a connection: a `http://` address is refused before any connection (the log stays empty). |
+
+The log (`--log`, JSON lines) holds the method, path and body length, never a body or header. Run it
+by hand with `python3 scripts/android-portal-fixture.py --mode trusted --port 8443 --log out.jsonl`;
+its own tests are `npm run test:android-portal-fixture`. It uses throwaway test keys that are never
+added to a trust store. The emulator test that drives the app against it is a proposed workflow
+change (not applied; see `for-ben/android-portal-trust-emulator-README-20261126.md`).
+
+## Linking a clinic on Android (portal connection, piece 3)
+
+myCarlos on Android can now link a clinic's portal. It uses the same HTTPS client as the computer
+builds, with Android's own certificate trust (the system's trust manager through the platform
+verifier), so a certificate the phone does not trust is refused, and a release build trusts the
+system's authorities only.
+
+1. On an Android phone or the emulator, open **Security**, under **Connected clinics**. Enter a FAKE
+   test portal's address and link code and choose **Connect and request approval**. The device is
+   linked and its approval status is shown there. (Before this piece Android showed "Portal linking
+   is not available on this device yet.")
+2. **Which certificates are trusted.** *Requires #478 (merged before this piece), and #621 for the debug build's FAKE
+   test root: before #621 the portal connection did not read the network security configuration, so a debug build did
+   not trust that root.* Without #478,
+   Android's own default for an app that targets API 24 or later (this one does: its target SDK
+   is 36, pinned by #423, and its minimum is 24) already ignores certificate authorities a person installed in the phone's settings; what only
+   #478 adds is the written configuration, the gate that refuses a release build that weakens it,
+   and the debug FAKE test root. A **release** build trusts only the phone's system
+   certificate store, and no certificate authority a person installed in the phone's own settings
+   (the network security configuration of #478 refuses user-installed authorities, and the release
+   safety gate refuses a build that allows them). A **debug** build trusts the system store plus
+   one extra authority, the bundled FAKE test root (`src/debug/res/raw`, #478's `debug-overrides`,
+   which exists only in the debug source set), and still no user-installed one. So with a test
+   portal whose certificate comes from a user-installed or any other unknown authority, linking
+   fails on both builds, and only the FAKE test portal works in a debug build. The patient sees
+   the sentence **"The portal request could not be completed. Check your connection and device
+   clock, then try again."** (`LinkError::Network`, code `portal_link_incomplete`, message
+   `portal.errorIncomplete`), the same sentence as on a computer, and nothing is saved.
+3. With the phone offline, the same sentence appears and the attempt can be tried again. Nothing
+   retries by itself: Android has no background checker, a check runs when the patient asks (or
+   once after unlocking when a notice is owed), and one check stops after three download failures
+   in a row.
+4. If the app was just started, the Connected clinics section can be missing for a moment: linking
+   is offered only once the platform certificate check has been set up, and not at all if that
+   failed (the old "not available on this device yet" message), never as a choice that then fails.
+
+## Linking a phone to a test portal on your computer
+
+For developers and testers: link a **real phone** to a **FAKE test portal that runs on your own computer**,
+over your home or office network. A **debug** Android build bundles one extra certificate authority, the FAKE test
+root, and lists it in its network security configuration under `debug-overrides` (see "Linking a clinic on
+Android" above); the root's key is in [`test-pki/`](test-pki/README.md), so you can make a certificate for your
+computer's address. **FAKE data only:** a release build has no such root, and nothing real may sit behind a
+certificate from it.
+
+> **Needs #621.** The portal connection uses the app's network security configuration from #621 on (the platform
+> verifier's Android half is built from reviewed source in `src-tauri/vendor/`, and its system trust manager is the
+> platform's default one), which is what lets a debug build trust the FAKE root through `debug-overrides` and a release
+> build trust the system's authorities only. An APK built before #621 does not trust the FAKE root, and step 7 then ends
+> with "The portal request could not be completed". **The downloadable APK has the fix only from the first green
+> "myCarlos evaluation" run on `main` after #621 is merged**: before that, download nothing for this section, or build
+> your own from a checkout that has #621. The debug build job passes with #621; the emulator check
+> (`scripts/android-portal-trust-check.mjs`) is meant to show the trust behaviour on a device but **has never been run
+> on an emulator yet**, so a phone test of this section is what confirms it end to end. (Once #621 is merged, drop the
+> words "Needs #621." and keep the rest.)
+
+You need: the phone and the computer on the **same Wi-Fi or LAN** (some routers isolate wireless devices from each
+other; guest networks usually do), a debug Android build, and a test portal that serves HTTPS.
+
+1. **Get a debug APK that contains the test root.** Either download it, or build it.
+   - *Download.* Run the workflow **myCarlos evaluation** (it runs on every push to `main`; **Actions → myCarlos
+     evaluation → a green run → Artifacts**) and take **`myCarlos-Android-Evaluation`** (kept 30 days): inside it
+     `myCarlos-Evaluation-Android.apk`, a debug APK for phones (arm64) and emulators (x86_64). The same root is in
+     **`myCarlos-Android-Push-Test`** from the workflow **Android notification test** (14 days; a separate test
+     package with its own push set-up, not the normal app). On the phone, allow installing from the source you
+     used (the browser or the Files app) and open the APK.
+   - *Build.* `npm ci`, `npm run tauri android init -- --ci`, `npm run android:secure` (this puts the test root in
+     the debug source set), then `npm run tauri android build -- --debug --apk --target aarch64 --ci`.
+2. **Find your computer's LAN address** (Windows PowerShell): `Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | ForEach-Object { $_.IPv4Address.IPAddress }`.
+   On macOS or Linux, `ipconfig getifaddr en0` or `hostname -I`. Use that address below (`192.168.1.20` is an example).
+3. **Make the portal's certificate** from the FAKE root:
+
+   ```bash
+   test-pki/issue-portal-test-cert.sh --out ~/portal-test-tls 192.168.1.20
+   ```
+
+   It writes `server.key`, `server.pem`, `chain.pem` (what the portal sends) and `ca.pem` (the root). The address
+   you type is the one the phone will use, so it goes into the certificate; if it changes (DHCP), issue a new one.
+4. **Run a FAKE test portal over HTTPS on the LAN.** Start carlos-portal as in its README ("Five-minute standalone
+   demo": development mode, SQLite, FAKE data), and in addition:
+
+   ```bash
+   export PATIENT_PORTAL_MYCARLOS_DELIVERY_ENABLED=true
+   export PATIENT_PORTAL_MYCARLOS_MAILBOX_ENABLED=true
+   export PATIENT_PORTAL_MYCARLOS_APPROVAL_ENABLED=true
+   export PATIENT_PORTAL_PUBLIC_BASE_URL=https://192.168.1.20:8493
+   python -m uvicorn carlos_patient_portal.main:create_app --factory --host 0.0.0.0 --port 8493 \
+     --ssl-keyfile ~/portal-test-tls/server.key --ssl-certfile ~/portal-test-tls/chain.pem
+   ```
+
+   **All three `MYCARLOS_*_ENABLED` switches are needed for the intended end of step 7.** They are off by default.
+   With only the delivery switch on, **the link itself succeeds** (the portal answers 200) and the app then asks for
+   device approval, whose routes **do not exist** on a portal with approval off, so that request answers **404**.
+   The portal refuses to start with approval on unless delivery **and** the mailbox are on too ("myCarlos approval
+   requires delivery and mailbox to be enabled"), and with approval on it needs a valid `PATIENT_PORTAL_PUBLIC_BASE_URL`
+   (the https address above). A switch is read at start-up: restart the portal after changing one.
+   `PATIENT_PORTAL_MYCARLOS_APPROVAL_CONTRACT_V2_ENABLED` is **not** needed: turn it on only if the clinic's CARLOS
+   uses contract v2 (an app signs v2 when the portal lists it, and an older CARLOS cannot approve a v2 request).
+
+   **With only these switches the approval request is accepted (201) and stays pending: "waiting for clinic
+   approval" is the expected end of step 7.** Finishing the approval needs the clinic's CARLOS. For testing without
+   one, the portal's internal API has to be set up as well: `PATIENT_PORTAL_INTERNAL_API_TOKEN`,
+   `PATIENT_PORTAL_INTERNAL_STAFF_ASSERTION_PUBLIC_KEY` (the staff public key itself) and
+   `PATIENT_PORTAL_INTERNAL_JOB_ASSERTION_PUBLIC_KEYRING` (a JSON keyring, `{"<job>":{"<key id>":"<public key>"}}`,
+   with a different key id for each job).
+
+   Linking also needs the clinic's signing key to be **published** (otherwise the portal answers `409
+   clinic_keys_missing`) and a **link code** (made on the portal's "Link myCarlos" page after signing in, or by a
+   helper). A standalone portal has no CARLOS to publish the key; the portal's own tests show the rows
+   (`tests/test_mycarlos_link_route.py`: `publish_active_clinic_key`, `new_code`). A code lives **10 minutes** and
+   works **once**.
+5. **Open the port to the phone.**
+   - *Computer running the portal directly (Windows, macOS, Linux):* allow the port in the firewall. Windows, in an
+     **administrator** PowerShell, for a **Private** network only:
+     `New-NetFirewallRule -DisplayName "myCarlos FAKE test portal 8493" -Direction Inbound -Protocol TCP -LocalPort 8493 -Action Allow -Profile Private`
+   - *Portal inside a Dev Container or WSL 2 on Windows:* the phone cannot reach the container's own address. Forward
+     the port to Windows and let Windows answer on the LAN: in VS Code, set `"remote.localPortHost": "allInterfaces"`
+     and forward port 8493 (**Ports** tab), then add the firewall rule above. Or leave VS Code on its default and use a
+     port proxy from a *different* port to the forwarded one (start the portal with `PATIENT_PORTAL_PUBLIC_BASE_URL`
+     using the proxy's port, for example 18493):
+     `netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=18493 connectaddress=127.0.0.1 connectport=8493`
+     plus a firewall rule for 18493. Take them away afterwards:
+     `netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=18493` and `Remove-NetFirewallRule -DisplayName "myCarlos FAKE test portal 8493"`.
+6. **Check the road before you check the app.** On the computer: `Test-NetConnection 192.168.1.20 -Port 8493`. On the
+   phone's browser open `https://192.168.1.20:8493/health`: a certificate warning means the road works (the browser
+   does not trust the test root, which is right; do **not** install the root on the phone for this).
+7. **Link.** Open the debug app → **Security** → **Connected clinics**, enter `https://192.168.1.20:8493` and the link
+   code, choose **Connect and request approval**. Linked, with the approval pending (there is no CARLOS to approve),
+   is the intended end. Do not install the root on the phone: a debug build already trusts it.
+8. **Scan the QR code instead of typing (#639; a phone or tablet, a build that has the scanner).** The portal's
+   **Link myCarlos** page shows a QR code, labelled "Scan in myCarlos", beside the code (it is drawn only when the
+   portal knows its public address: `PATIENT_PORTAL_PUBLIC_BASE_URL=https://192.168.1.20:8493`, as in step 4). In the app
+   choose **Scan the QR code** (Security → Connected clinics), allow the camera when the phone asks, and point it at
+   the QR on the computer's screen. The **address and the link code fill in**; **nothing is sent yet**. Choose a device
+   name and **Connect and request approval**, as in step 7. Check each of these:
+   - the camera opens only after the tap, never when the page opens;
+   - **refuse the camera permission** (or turn it off for the app in the phone's settings): the app says the camera is
+     off, and the address and code can still be typed, and Connect works;
+   - **scan something that is not the portal's QR** (a web page's QR, a shop's barcode): one plain sentence, "That is
+     not a myCarlos link code", and no field changes;
+   - the code lives 10 minutes and works once, so a second scan of a used code fills the fields and the portal then
+     answers `link_code_invalid`, as when typed.
+   There is no scan button on a Windows, macOS or Linux computer: type the address and code there.
+
+If it fails: the sentence **"The portal request could not be completed. Check your connection and device clock, then
+try again."** means the phone did not trust the certificate or could not connect. Check, in order: the phone and the
+computer share a network; step 6; the address in the certificate equals the address you typed (`openssl x509 -in
+~/portal-test-tls/server.pem -noout -ext subjectAltName`); the certificate is not expired (90 days); the phone's date
+is right; and the app is a **debug** build with the root (a release build can never link to this portal) made from
+a commit that contains #621 (an older APK does not trust the root).
+`clinic_keys_missing` or `link_code_invalid` come from the portal itself, so the road and the trust are fine.
+**A 404 after the link succeeded** (the portal's log shows the link answered 200, then a request for a device-approval
+route answered 404) means the portal runs with `PATIENT_PORTAL_MYCARLOS_APPROVAL_ENABLED` off, its default: set the
+three switches in step 4 and restart the portal.
+
+**iPhone or iPad.** There is no debug-only root on iOS. If the iOS build you installed offers **Connected clinics**,
+iOS uses its system trust, so the test root has to be installed on that phone and fully trusted: send yourself
+`ca.pem` as a file (name it `fake-test-root.crt`), open it, **Settings → General → VPN & Device Management →
+Downloaded Profile → Install**, then **Settings → General → About → Certificate Trust Settings** and switch on full
+trust for **FAKE myCarlos loopback test root**. Do this **only on a device used for nothing else**, and remove the
+profile when you finish. The root's key is public, so anyone can make a certificate under it; the root is limited to
+`localhost`, `.local` and `.test` names and to loopback, private (10/8, 172.16/12, 192.168/16) and link-local
+addresses, which keeps it from vouching for a public site (a client that enforces name constraints, as iOS does, refuses
+anything else), and it expires after 5 years. (Whether the current iOS builds link a portal is not covered by this section.)
+
+**Windows, macOS or Linux app.** The computer builds trust the operating system's certificate store, not the debug
+root. Install `ca.pem` **only on a computer or virtual machine used for nothing else** (Windows: `certutil -user -addstore Root ca.pem`; macOS: `security
+add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db ca.pem`; Linux: your distribution's
+`update-ca-certificates` for a system store, or the app's own store) and **remove it afterwards**; a root in the store
+makes every build, release included, trust a certificate from this root for the names above. A virtual machine is safer
+than your own account.
 
 ## Password-protected PDFs
 
@@ -1099,3 +1425,20 @@ private_native_producer_null_manifest_is_signed_but_never_matched -- --ignored
 `unknown_signer` with no pins. Private captures, metadata and certificates are not committed
 or published, and the public fixture is not regenerated. This opt-in check is separate from
 the public fixture tests and does not establish a production authenticated clinic link.
+
+### Adding a video from the device's files (#500 and the playback and page changes)
+
+Not run on a real device by the authors; the Rust and component tests use small FAKE files. By hand:
+
+1. On a computer, **Add a video** with a short H.264 + AAC MP4 from a phone that has a place set. The
+   video is added, plays, and its details show no place or device (`ffprobe` on a *Save a copy* shows no
+   `©xyz` or `com.apple.quicktime.*` keys; creation times may remain, as the threat model says).
+2. The same with an HEVC (H.265) video, an M4A voice memo and a HEIC photo renamed `.mp4`: each is refused
+   with its own words and nothing is added.
+3. A file near the limit (about 1.9 GiB on a computer; about 0.9 GiB on an Android phone): the progress
+   bar moves, Cancel stops it within a second or two, and nothing is left (library, the vault's
+   `objects/` and `staging/` folders).
+4. With little free space (under the file's size plus 256 MiB): the video is refused with the no-space words
+   before any copy.
+5. Leave the app idle during a long copy: it does not lock while the bar moves.
+6. Make a backup with **Leave videos out** ticked: the added video is left out and the size shown counts it.

@@ -24,8 +24,9 @@ record held by the patient, not a clinic system.
 It cannot show a document yet. To read one, the patient saves a readable copy outside the app and
 opens it in another app (see section 6).
 
-Today it is **not connected to anything**: not to CARLOS (the clinic's electronic medical
-record), not to a clinic portal, not to any server. It has no accounts, no sign-in and no
+Until the patient links a clinic's portal it is **not connected to anything**: not to CARLOS (the
+clinic's electronic medical record), not to a clinic portal, not to any server. Once a patient links
+a clinic, it contacts that clinic's portal and only that (section 7, "The clinic portal"). It has no accounts, no sign-in and no
 analytics. The planned link with CARLOS (a clinic sends an encrypted document, and the patient
 adds it to myCarlos) is not built.
 
@@ -166,7 +167,16 @@ name):
 - on a computer, the text size chosen for the app (`mycarlos.zoom.v1`). A large size kept on a
   shared computer could suggest that someone who uses it has poor sight;
 - the appearance choice, System, Light or Dark (`mycarlos.appearance.v1`). This preference
-  names no vault, patient or document and is not copied into an encrypted backup.
+  names no vault, patient or document and is not copied into an encrypted backup;
+- the camera and the microphone the patient chose for a recording (`mycarlos.videoDevices.v1`):
+  the webview's opaque device identifiers only (at most a short, checked string each), never a
+  device name, a person or a recording. They can tell which hardware this device's user prefers
+  and, as the browser derives them, they are specific to this app on this device. Not copied into
+  an encrypted backup;
+- the speaker the patient chose for the microphone test (`mycarlos.testSpeaker.v1`): one opaque
+  output identifier, at most a short, checked string, never an output name, a person or a
+  recording. The same kind of device preference as the camera and microphone above, kept on this
+  device and not copied into an encrypted backup.
 
 Beside the vault, the app also keeps a small file counting wrong passphrase or recovery-key tries
 in a row, and when the last one was, to make the next try wait after several. It holds no secret.
@@ -184,8 +194,10 @@ The vault lives in the app's own data folder on the device, on that device only:
 
 - **Windows:** the user's own application data folder that stays on this computer, so on a work
   network it does not follow the user to other computers.
-- **macOS and iPhone/iPad:** the app's own data folder. Normal device backups (for example to a
-  computer or iCloud) carry the encrypted files; restoring them still needs the passphrase.
+- **macOS** keeps the vault in the app's own data folder. A computer backup can include its
+  encrypted files.
+- **iPhone and iPad** mark the app's data folder for exclusion from device backups. Vault creation,
+  unlock and recovery require the exclusion to succeed. Confirmation on a physical device is pending.
 - **Android:** the app's private storage. Android's own cloud backup and phone-to-phone transfer
   are switched off for the app, and the app cannot be built without that setting. Whether phone
   makers' own transfer tools respect it has not been tested on a phone.
@@ -250,6 +262,13 @@ document. The patient can type any other name.
   the patient to agree, and asks again in a separate system window (see section 8) before it does
   anything.
 - Deleting a document in myCarlos does not delete it from backups made before.
+- **What the file shows to someone without the key** (audit of 26 Nov 2026, read from the source and
+  not run on macOS or Windows: `out-of-vault-files-audit-20261126.md`): the number of records and each
+  document's exact size; a vault id that is the same in every backup of that vault; the time it was
+  saved, to the millisecond; roughly how many changes the vault has had; which videos were left
+  out; and, in the suggested file name, the recovery key's short label (which links the backup to
+  the kits). No name, title or text. Rounding the time, padding the sizes and leaving the label out
+  of the name are not done: today, and an open question (question 21).
 
 ## 6. The recovery key, and readable copies
 
@@ -259,7 +278,14 @@ prints a "kit": a plain text file or page holding the key, a short label and a d
 names. **Anyone who finds the kit can open the vault** with it, so it must be kept like a house
 key. Printing sends the key through the computer's print system, which may keep a copy for a
 while. The patient can replace the key; the old one then stops opening the vault, but still opens
-backups saved before (the app tells the patient what to do about them).
+backups saved before (the app tells the patient what to do about them). The last 2 of the 28
+characters are a **check** (10 bits made from the key, a hash with a label that differs for a
+recovery key and a hand-over key): a typed-back key whose check does not fit is called a typo
+before anything is tried. It is not secret and does not weaken the key (the protection is the
+128-bit key). A mistyped key passes the check by chance 1 time in 1,024: it is then tried and
+fails, and at unlock that counts as one wrong try. A longer check would be a format change; the
+note recommends against it (`key-check-rates-20261126.md`): today, and an open question
+(question 22).
 
 **Readable copies ("Save a copy").** Because the app cannot show a document yet, saving a readable
 (unencrypted) copy, to a place the patient chooses, is the only way to read one, send it to
@@ -280,13 +306,44 @@ leaves depends on the system:
   not been confirmed that the app may create that folder; if it may not, saving a readable copy
   fails there.
 
+**Other files the app writes outside the vault** (audit of 26 Nov 2026, from the source:
+`out-of-vault-files-audit-20261126.md`). What each shows to someone who has the file but not the
+key, today:
+
+- **Recovery kit (`.txt`):** the key itself, by design. Nothing keeps it out of search indexes or
+  cloud-synced folders: no code sets an operating-system "not indexed" or "do not sync" mark on
+  any file the app writes (#533, in review, sets the "not indexed" mark on Windows for the kit).
+- **Single-document export:** the suggested file name is the document's own name, which can be a
+  person's, a clinic's or a test's name.
+- **Hand-over package (`.mycarlosprofile`):** the number of objects and their exact sizes, whether a
+  key or a passphrase protects it (and the passphrase's salt and cost), and the date in the
+  name. No time, vault id, person or device.
+- **Export stage folder (`.mycarlos-export-<id>`):** shows that myCarlos saved here, and when; it
+  stays after a crash until the next start (above). The readable copy and the text export write
+  their temporary file inside it. The temporary file carries neither the document's name nor the
+  destination's.
+- **A kit, a backup or a hand-over package is not in the stage folder.** These three saves write
+  through a hidden `.atomicwrite…` folder beside the chosen place. A crash during one leaves that
+  folder with a partly written file, and **nothing removes it**: for a kit that is part of the
+  key's text; for a backup or a hand-over package, part of an encrypted file. #533 (in review)
+  moves those temporary files into the journaled stage, so the next start removes them.
+- **De-identified text export:** a fixed, localised name ("Anonymized text.txt"), so it shows the
+  app's language, and the text's length.
+- **`attempts.json` (the app's own folder, 0600 on Unix):** how many wrong tries of each kind, the
+  time of the last one, and how often a count was cleared. No vault id.
+
+On Unix these files are created with mode 0600; on Windows the mode is not set, so they take the
+folder's permissions (not verified). Whether to add the marks, change the default names or clear
+the stage folders sooner is not decided: today, and an open question (question 21).
+
 ## 7. What leaves the device
 
 **The app itself sends nothing.** It:
 
-- makes no network connections: its own code makes none, and its security settings let its
-  screens talk only to the app itself (the AI helper's model download, #219, is
-  the exception: one public file, only when the patient clicks it; see below);
+- makes no network connections until the patient links a clinic or clicks the AI helper's model
+  download (#219): its security settings let its screens talk only to the app itself, and its own
+  code reaches only the portal the patient linked (see "The clinic portal" below) and, on the
+  patient's click, the one public model file;
 - has no analytics, telemetry or crash reporting;
 - has no automatic updates yet (updates are planned through app stores and a signed desktop
   updater);
@@ -302,7 +359,7 @@ a developer works on the phone versions; an installed app loads its screens from
   (for example iCloud Drive, Google Drive or OneDrive), the system or that drive's app moves the
   file over the network, not myCarlos: a readable copy then goes to that service unencrypted, and
   a backup encrypted.
-- Apple device backups can carry the encrypted vault to iCloud (section 3).
+- Computer backup software can copy the encrypted vault. Section 3 describes the platform controls.
 - The Windows installer may, without asking, download WebView2 (the Microsoft component that
   draws the app's screens) if the computer lacks it (open question 9).
 - Parts of the system the app does not control have not been checked: for example the operating
@@ -316,6 +373,23 @@ where the patient puts it.
 model download (#219), only when the patient clicks it: the download site sees the
 computer's IP address, the time and which public file was fetched, and nothing else is sent
 (`SECURITY_OPERATIONS.md`). Its text export is a file the patient saves, like a readable copy.
+
+**The clinic portal (after the patient links a clinic: computers, iPhone and, from the Android
+connection pieces #493, #478 and #503, Android; *requires #478, merged before this piece*).** The
+lines above describe an app that is not linked. When a patient links a clinic the app contacts that clinic's portal and only it (NET-01):
+the address the patient typed or scanned, over HTTPS (clear text is refused on every platform), with
+the device's own certificate trust. On Android that is the phone's system authorities only: an
+authority a person, a piece of malware or a device manager installed is not trusted (NET-06), and a debug
+build trusts one more, a FAKE test authority that exists only in debug builds, which is a property
+of test builds and not of a build for patients. The portal and anyone watching the network learn
+what any such request shows, the IP address the phone is reached from and the time, plus the fields
+the app sends: the opaque ids and the per-link device key id listed in `SECURITY_OPERATIONS.md`
+("Portal pickup", NET-03), signed by the link's device key. Documents arrive sealed to the device and
+are opened only inside the vault. On Android there is no background checker yet: the app contacts
+the portal when the patient asks (links a clinic, or checks for documents), and once after unlocking
+when a notice is owed; a request still running when the app goes to the background or the vault locks is
+dropped (NET-08). **Not yet verified on a phone:** a real connection from an Android phone has not
+been run (TESTING.md, "Linking a clinic on Android").
 
 **Tray notices (built in #230, after the tray #206; Portal contract merged in carlos-portal#88).**
 With the tray, closing the window locks the vault. While unlocked and tray notices are wanted (tray mode and notices both on: at link time, at unlock, or when a switch turns on), the device
@@ -339,6 +413,40 @@ backups. Portal revocation may wait while the device is offline, as explained in
 guide. Where the app has no supported OS credential-store adapter, there are no tray notices.
 The Windows adapter is described in #270; Linux and macOS adapters remain future work. Details:
 `VAULT_FORMAT.md` ("Settings kept outside the vault"), `SECURITY_OPERATIONS.md` ("Tray notices").
+
+**What a clinic portal receives (audit of 26 Nov 2026, from the source; no traffic was captured:
+`portal-send-audit-20261126.md`).** One HTTPS client makes every request to a portal (HTTPS only,
+no redirect, retry, proxy or referrer; the only other client is the AI model download, a plain GET
+to the model host). Each request carries a `Content-Type` and one signed
+assertion header, and nothing else: **no User-Agent**, `Authorization`, cookie or `Accept-Encoding`
+(a test pins this: #532, in review). No error report is sent back anywhere. The bodies hold keys, random ids,
+hashes and times: the link request (the one-use code, split into two fields: its first 8 characters
+as the link id and the rest as the code; the two public keys; the device's name),
+the approval request and its 6-digit clinic code (the check digits never leave), delivery
+receipts (the document's and the sealed copy's SHA-256, the pick-up time), the push destination's
+random id (**no** Apple or Google token), and the waiting key. **No person's name, document title,
+file name, recovery key, hand-over key or passphrase is sent.** Three things are worth knowing:
+
+- **The device name is free text** the patient types ("Name for this device", at most 64
+  characters), sent to the clinic being linked and kept by its portal. A patient could type a
+  person's name. The link form's help line asks for a device name, not a person's (#532, in
+  review): today, and an open question whether more is needed.
+- The portal learns **when** a document was picked up, its **hashes**, when the device is online and
+  its IP address, as any HTTPS server does. This is the delivery protocol's own evidence.
+- `vault_head_link` is an HMAC of the vault's history head under a key from the device key: the
+  portal can see **that** the vault changed between two requests, never what changed.
+
+**What an operating-system notice says.** Every text the app can post to the operating system (the
+arrival notice, the test notice, the tray's menu, tooltip and waiting notice, and the Windows toast
+the tray poller makes) is **one fixed sentence from the app's own message catalogue**, never a
+person's name, a document title, a clinic name or a file name; guard tests pin the catalogue, every
+place that hands text to the system, and the tray's call sites (#525, in review). The Windows
+toast's first line is the constant "myCarlos" (the Linux and macOS notices, #488 and #495, in
+review, do the same with their title or summary line, and will need the same guard tests when they
+merge). On an iPhone (the notice stack in #479 and #480, in
+review) the push carries only a message key, and the phone looks the sentence up in **its own
+system language**: a patient who set myCarlos to French on an English phone gets the English
+sentence. That is today, and an open question (question 24).
 
 ## 8. How it is protected
 
@@ -395,7 +503,7 @@ These are stated in the repository's own documents (`THREAT_MODEL.md`, `VAULT_FO
   recovery key the backup was made with. The screen and the system window say so before the
   patient agrees.
 - **A kit and backups kept together.** A recovery kit is a plain-text key. A kit and backups in the
-  same cloud account (or a kit in iCloud and an iCloud device backup) together open everything,
+  same cloud account (for example a kit and an encrypted myCarlos backup in iCloud Drive) together open everything,
   for whoever gets into that account.
 - **Originals.** The file a document was added from stays where it was (section 2).
 - **PDF safety.** There is no viewer, safe or otherwise: documents are read in other apps. A
@@ -411,6 +519,13 @@ These are stated in the repository's own documents (`THREAT_MODEL.md`, `VAULT_FO
   up to a minute). It slows guessing only through the app on the device, not against a copied
   vault or backup, and whoever can change or delete the file where the app counts wrong tries, or
   set the device clock forward, can undo it.
+- **A copied de-identified text stays on the clipboard after the vault locks.** The AI helper's
+  "Copy text" puts the approved text on the system clipboard, with a warning that a copy can stay on
+  the device (Windows clipboard history, clipboard sync) and that the app cannot take it back.
+  Nothing clears it when the vault locks or after a while, unlike a copied hand-over key, which the
+  app takes off the clipboard after a minute or when the dialog ends. The remover has run on that text, but removing details is never perfect
+  (THREAT_MODEL.md, AI-01), and it is still health text. Whether to clear it after a while is
+  today, and an open question (question 23).
 - **Not yet checked:** system logs, crash files, the app-switcher preview images, "recent files"
   lists, memory the system writes to disk, notifications, the clipboard (including clipboards that
   sync between devices, such as Windows' cloud clipboard and Apple's Universal Clipboard) and
@@ -441,8 +556,8 @@ These are stated in the repository's own documents (`THREAT_MODEL.md`, `VAULT_FO
    advice about where to keep them needed?
 9. **Windows installer:** it can download Microsoft's WebView2 component during installation,
    without asking, if the computer lacks it. Is that acceptable, or should the installer carry it?
-10. **Device backups on Apple devices:** these carry the encrypted vault by design. Should that
-    change?
+10. **iPhone and iPad backups** need a physical-device test confirming that a system backup and
+    restore omit the vault. On macOS, is inclusion of the encrypted vault in computer backups acceptable?
 11. **Screenshots:** the app allows them, as a recorded product decision. Is that acceptable?
 12. **Retention:** how long should backups and deleted documents be kept, if any rule applies?
 13. **The planned link with CARLOS:** consent, and what the clinic's systems would see (for example
@@ -481,6 +596,20 @@ These are stated in the repository's own documents (`THREAT_MODEL.md`, `VAULT_FO
 20. **Turning the export on:** #72 asked for a Settings switch that turns the cloud way on. The
     design has none: each export is chosen for one document, after a preview and a save dialog.
     Is that enough, or should it also be switched on first?
+21. **Files outside the vault (section 6) and the backup's trailer (section 5):** should the app
+    round a backup's save time to the day, drop the key's label from its suggested name, mark the
+    recovery kit "not indexed" (Windows) and warn against synced folders, suggest a neutral name
+    for a single-document export, and clear leftover stage folders sooner? Padding object sizes is
+    a format change that the audit's author would not make. Not decided.
+22. **The 10-bit check on recovery and hand-over keys (section 6):** a mistyped key passes it 1 time
+    in 1,024. Lengthening it would be a format change for printed kits already handed out; the
+    note recommends no change and a gentler message when a hand-over box gets a recovery key. Not
+    decided.
+23. **The clipboard (section 9):** should "Copy text" of a de-identified text be cleared after a
+    while, or when the vault locks, as a copied hand-over key is?
+24. **Notice language on an iPhone (section 7):** the phone shows the notice in its own system
+    language, not the one set in myCarlos. Acceptable, or should the app ask for a
+    language-matched sentence?
 
 ### Reading a stored PDF on Android (#358)
 
@@ -583,9 +712,16 @@ document, and answers are in backups like the rest of the vault (question 17). E
 - **A signed-in AI service knows the patient.** Removing details then mainly protects the other
   people named in the document, and limits what the service keeps.
 - **The AI can be wrong.** It is not meant to diagnose or to advise on treatment or medicines. Each
-  sentence of a summary links to the words of the document it quotes, when they are really there;
-  one with no valid source is marked "No source found". A link shows where a sentence came from,
-  not that it is right.
+  sentence of a summary links to the words of the document it quotes, when they are really there.
+  A point that still has no valid source after the safety checks is not dropped (it may be a
+  real finding the model misquoted): it is shown after the sourced points, under the fixed
+  heading "General points (not tied to one line)", without a link and in a softer style (#581).
+  A summary with no sourced points still uses this heading. The one exception (Ben, 30 November
+  2026): an English sentence that only says what the document does NOT say ("The document does
+  not give instructions for taking medicine."), whose quote is not in the pages read, is
+  dropped, as it was before #581, because it can be wrong (the letter may list the very thing).
+  It is never the last point left, and a sentence whose quote is found is never dropped. A link
+  shows where a sentence came from, not that it is right.
 - **Scanned pages** have no text, so the helper cannot work on them until on-device text
   recognition exists.
 - **Phones:** the PDF helper does not run on phones (`THREAT_MODEL.md` IMP-02), so a phone can
