@@ -225,5 +225,13 @@ try {
     await device.shell(`rm -f ${directory}/${source} ${directory}/${copy}`);
   }
 } finally {
-  await Promise.all(devices.map((device) => device.close()));
+  // Bounded: a close that never settles must not hold the job.
+  await Promise.race([
+    Promise.all(devices.map((device) => device.close())),
+    delay(20_000),
+  ]);
 }
+// Something in the Android connection can keep Node alive after every step has passed, which held
+// the job until its time limit. A failed step has already ended the process with its own status.
+console.log("DONE The picker journey ran to its end");
+process.exit(0);
