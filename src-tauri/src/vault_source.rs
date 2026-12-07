@@ -29,6 +29,12 @@ pub(crate) trait VaultSource: Send + Sync + 'static {
     /// document collection when the app exits.
     fn all(&self) -> Vec<Arc<VaultStore>>;
 
+    /// Whether the disk holds, or may hold, a vault that [`VaultSource::all`] does not give: one the
+    /// registry does not list (#357). True also when that cannot be told. The one vault has none.
+    fn may_hold_unlisted(&self) -> bool {
+        false
+    }
+
     /// Called once a vault has locked: a source with several vaults moves the screen back to its
     /// default vault, running `stop_work` first if it does move (what the app was doing for the old
     /// vault, and what the OS offered the app, must not follow the owner into another vault). A
@@ -216,6 +222,11 @@ impl StoreHandle {
     /// Every store the source has made (see [`VaultSource::all`]).
     pub(crate) fn all(&self) -> Vec<Arc<VaultStore>> {
         self.source.all()
+    }
+
+    /// See [`VaultSource::may_hold_unlisted`].
+    pub(crate) fn may_hold_unlisted(&self) -> bool {
+        self.source.may_hold_unlisted()
     }
 }
 

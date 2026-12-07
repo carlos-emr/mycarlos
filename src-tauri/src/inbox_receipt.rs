@@ -36,8 +36,9 @@ pub(crate) enum LockScreen {
     NotSingle,
 }
 
-/// The device's lock screen as the sealer may use it (see [`LockScreen`]). A vault the registry
-/// does not list (one found later, #357) is not counted: it has no slot to seal for.
+/// The device's lock screen as the sealer may use it (see [`LockScreen`]). A vault folder the
+/// registry does not list (left by a crashed add, #357) counts too: its owner's share must not go
+/// to the listed vault, so the device is then not a one-vault device.
 pub(crate) fn lock_screen_of(handle: &StoreHandle) -> LockScreen {
     let handle = handle.pin();
     // One pinned handle (the pin scan wants this line first): the lock state, the vault count and
@@ -47,7 +48,7 @@ pub(crate) fn lock_screen_of(handle: &StoreHandle) -> LockScreen {
         return LockScreen::NotSingle;
     }
     let all = handle.all();
-    if all.len() != 1 || !std::sync::Arc::ptr_eq(&all[0], store) {
+    if all.len() != 1 || !std::sync::Arc::ptr_eq(&all[0], store) || handle.may_hold_unlisted() {
         return LockScreen::NotSingle;
     }
     store
