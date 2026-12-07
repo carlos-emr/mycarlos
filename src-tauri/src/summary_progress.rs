@@ -357,6 +357,13 @@ mod tests {
         // A later impossible run does not replace what was kept.
         assert!(!speeds.record(SHA, &stats(1000, 50)));
         assert_eq!(speeds.kept(SHA).unwrap().answer_tokens, [900]);
+        // The limit itself, 10,000 tokens a second, is the most that is believed; a little more
+        // is not (900 tokens in 90 ms, and in 89 ms).
+        let at_limit = format!("{:064x}", 0xB0_u64);
+        assert!(speeds.record(&at_limit, &stats(900, 90)));
+        let past_limit = format!("{:064x}", 0xB1_u64);
+        assert!(!speeds.record(&past_limit, &stats(900, 89)));
+        assert_eq!(speeds.kept(&past_limit), None);
     }
 
     #[test]

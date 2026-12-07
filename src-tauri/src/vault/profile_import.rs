@@ -708,6 +708,13 @@ fn plan_import(
             parent_id: folder.parent_id.map(|parent| folder_map[&parent]),
             name: folder_name,
             created_at_ms: folder.created_at_ms.min(now_ms),
+            // A folder the patient hid arrives hidden, with its documents and the folders below it
+            // (#574): the flag is the patient's own, time capped at now like the folder's, and
+            // only ever the patient's reason. The imported PERSON still arrives visible.
+            hidden: folder.hidden_at_ms.map(|at_ms| Hidden {
+                at_ms: at_ms.min(now_ms),
+                reason: HiddenReason::Patient,
+            }),
         });
     }
     let records = package
@@ -1737,6 +1744,7 @@ mod tests {
                 parent_id: None,
                 name: "F".repeat(200),
                 created_at_ms: u64::MAX / 2,
+                hidden_at_ms: None,
             }],
         );
         let bytes = crafted(manifest, &[vec![7_u8; 10]], &key);
@@ -1775,6 +1783,7 @@ mod tests {
                 parent_id: parent,
                 name: format!("FAKE Level {level}"),
                 created_at_ms: 1,
+                hidden_at_ms: None,
             });
             parent = Some(id);
         }
@@ -2097,6 +2106,147 @@ mod tests {
             created_at_ms: at,
             superseded,
         }
+    }
+
+    // `plan_answers` decides from the file's metadata alone which answers are taken, and which
+    // of them are shown or kept hidden, before anything is staged. The import tests count what
+    // arrives; these pin which answer each decision falls on.
+
+    fn answer(tool: &str, lang: &str, term: Option<&str>, at: u64) -> PackageAiAnswer {
+        PackageAiAnswer {
+            tool: tool.to_owned(),
+            lang: lang.to_owned(),
+            term: term.map(str::to_owned),
+            ..explain_answer("FAKE term", false, b"FAKE", at)
+        }
+    }
+
+    /// For each answer: (taken, hidden, tool).
+    fn planned(answers: &[PackageAiAnswer]) -> Vec<(bool, bool, Option<ai_results::AiTool>)> {
+        plan_answers(answers)
+            .into_iter()
+            .map(|plan| (plan.keep, plan.superseded, plan.tool))
+            .collect()
+    }
+
+    const SUMMARY: Option<ai_results::AiTool> = Some(ai_results::AiTool::Summary);
+    const EXPLAIN: Option<ai_results::AiTool> = Some(ai_results::AiTool::Explain);
+
+    #[test]
+    fn the_newest_answer_to_a_question_is_shown_wherever_it_stands_in_the_file() {
+        // No answer says it is hidden, and the file lists them out of order: the times decide.
+        let answers = [
+            answer("summary", "en", None, 1),
+            answer("summary", "en", None, 3),
+            answer("summary", "en", None, 2),
+        ];
+        assert_eq!(
+            planned(&answers),
+            vec![
+                (true, true, SUMMARY),
+                (true, false, SUMMARY),
+                (true, true, SUMMARY)
+            ]
+        );
+    }
+
+    #[test]
+    fn of_two_answers_to_a_question_given_at_the_same_time_the_first_listed_is_shown() {
+        let answers = [
+            answer("summary", "en", None, 5),
+            answer("summary", "en", None, 5),
+        ];
+        assert_eq!(
+            planned(&answers),
+            vec![(true, false, SUMMARY), (true, true, SUMMARY)]
+        );
+    }
+
+    #[test]
+    fn a_question_is_its_tool_language_and_term_so_answers_differing_in_one_are_all_shown() {
+        let answers = [
+            answer("summary", "en", None, 1),
+            answer("summary", "fr", None, 2),
+            answer("explain", "en", Some("FAKE eGFR"), 3),
+            answer("explain", "en", Some("FAKE ferritin"), 4),
+            answer("explain", "fr", Some("FAKE eGFR"), 5),
+        ];
+        assert!(planned(&answers)
+            .iter()
+            .all(|&(taken, hidden, _)| taken && !hidden));
+    }
+
+    #[test]
+    fn an_answer_the_file_marks_hidden_stays_hidden_and_the_newest_unmarked_one_is_shown() {
+        let mut marked = answer("summary", "en", None, 9);
+        marked.superseded = true;
+        let answers = [marked, answer("summary", "en", None, 1)];
+        assert_eq!(
+            planned(&answers),
+            vec![(true, true, SUMMARY), (true, false, SUMMARY)]
+        );
+    }
+
+    #[test]
+    fn an_answer_of_a_tool_this_vault_does_not_know_is_left_and_takes_no_place_under_the_caps() {
+        let shown = ai_results::MAX_SHOWN_AI_RESULTS_PER_RECORD;
+        let mut answers: Vec<_> = (0..shown)
+            .map(|n| {
+                answer(
+                    "explain",
+                    "en",
+                    Some(&format!("FAKE term {n}")),
+                    10 + n as u64,
+                )
+            })
+            .collect();
+        // The newest of all, so it is decided first.
+        answers.push(answer("FAKE tool", "en", None, 1_000));
+        let plan = planned(&answers);
+        assert_eq!(plan[shown], (false, false, None));
+        assert!(plan[..shown]
+            .iter()
+            .all(|&plan| plan == (true, false, EXPLAIN)));
+        // The same on the hidden side (agent 1's review): one question answered so often that a
+        // document keeps exactly the hidden cap, then the newest answer of all, of an unknown tool
+        // and marked hidden. It is left and takes none of the hidden places.
+        let hidden = ai_results::MAX_HIDDEN_AI_RESULTS_PER_RECORD;
+        let mut answers: Vec<_> = (0..=hidden)
+            .map(|n| answer("summary", "en", None, n as u64))
+            .collect();
+        let mut unknown = answer("FAKE tool", "en", None, 1_000);
+        unknown.superseded = true;
+        answers.push(unknown);
+        let plan = planned(&answers);
+        assert_eq!(plan[hidden + 1], (false, true, None));
+        assert!(plan[..hidden]
+            .iter()
+            .all(|&plan| plan == (true, true, SUMMARY)));
+        assert_eq!(plan[hidden], (true, false, SUMMARY));
+    }
+
+    #[test]
+    fn past_either_cap_the_oldest_answers_are_the_ones_left() {
+        // One question more than a document shows: the oldest question is left.
+        let shown = ai_results::MAX_SHOWN_AI_RESULTS_PER_RECORD;
+        let questions: Vec<_> = (0..=shown)
+            .map(|n| answer("explain", "en", Some(&format!("FAKE term {n}")), n as u64))
+            .collect();
+        let plan = planned(&questions);
+        assert_eq!(plan[0], (false, false, EXPLAIN));
+        assert!(plan[1..].iter().all(|&(taken, hidden, _)| taken && !hidden));
+        // One question asked again and again: the newest is shown, and one hidden answer more
+        // than a document keeps means the oldest hidden one is left.
+        let hidden = ai_results::MAX_HIDDEN_AI_RESULTS_PER_RECORD;
+        let asked: Vec<_> = (0..=hidden + 1)
+            .map(|n| answer("summary", "en", None, n as u64))
+            .collect();
+        let plan = planned(&asked);
+        assert_eq!(plan[0], (false, true, SUMMARY));
+        assert!(plan[1..=hidden]
+            .iter()
+            .all(|&plan| plan == (true, true, SUMMARY)));
+        assert_eq!(plan[hidden + 1], (true, false, SUMMARY));
     }
 
     /// The preview says which previous names the file lists, since once imported they count as

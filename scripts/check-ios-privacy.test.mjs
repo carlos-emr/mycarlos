@@ -307,6 +307,8 @@ const REVIEWED_WEBVIEW_STORAGE = {
   "mycarlos.cameraExplained.v1": "whether the camera notice was shown",
   "mycarlos.videoDevices.v1":
     "the camera and microphone chosen last for a recording, by the device's own opaque id (no name, no recording); in the privacy notice's settings sentence",
+  "mycarlos.testSpeaker.v1":
+    "the speaker chosen last for the microphone test, by the device's own opaque id (no name, no recording); a device setting, never in the vault or in backups of it",
   "mycarlos.recoveryOfferHour.v1":
     "when the recovery-key offer was last made (a time)",
   "mycarlos.unfinishedRecoveryKey.v1":

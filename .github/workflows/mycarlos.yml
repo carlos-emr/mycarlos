@@ -55,6 +55,8 @@ jobs:
         run: cargo install cargo-audit --version 0.22.2 --locked
       - name: Verify native dependency sources and reviewed patches
         run: python3 scripts/verify-native-vendor.py
+      - name: Test the native vendor verifier
+        run: python3 -m unittest scripts/test_verify_native_vendor.py
       - name: Verify upstream Tauri and the glib backport are selected
         run: python3 scripts/check-native-dependency-graph.py
       - name: Reject known Rust vulnerabilities, including upstream patch identities
@@ -93,7 +95,7 @@ jobs:
   web:
     name: Web UI and browser tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     container:
       # Match package-lock.json so the preinstalled browsers match Playwright.
       image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
@@ -116,6 +118,7 @@ jobs:
       - run: npm test
       - run: npm run test:dev-hmr
       - run: npm run test:dev-data
+      - run: npm run test:android-push
       - run: npm run test:android-security
       # Playwright's webServer builds dist/ before starting the preview.
       - run: npm run test:e2e
@@ -189,7 +192,7 @@ jobs:
         env:
           CARGO_BUILD_JOBS: "2"
         run: cargo test --manifest-path security-tests/glib-variant/Cargo.toml --release --locked
-      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --features ai-helper-stub -- --test-threads=1
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --features ai-helper-stub,android-push -- --test-threads=1
       - run: npm run tauri build -- --debug --bundles deb
       - name: Save the llama.cpp build (main only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.llama-restore.outputs.cache-hit != 'true'
@@ -256,6 +259,13 @@ jobs:
           --component llvm-tools-preview
       - name: Test the coverage floor gate
         run: python3 -m unittest scripts/test_coverage_rust.py
+      # coverage-rust.py builds with `--offline --locked`, so the crates must already be on this
+      # fresh runner. Without this step every run so far (24 Nov, 30 Nov, 2 Dec) failed in under a
+      # second with cargo's exit 101 at dependency resolution, and no report was ever written.
+      - name: Fetch the locked crates for the offline coverage build
+        run: >-
+          cargo +1.98.0 fetch --locked --manifest-path src-tauri/Cargo.toml
+          --target x86_64-unknown-linux-gnu
       - name: Measure Rust coverage and hold the floor
         run: >-
           python3 scripts/coverage-rust.py --jobs 2 --timeout-seconds 12600
@@ -270,6 +280,7 @@ jobs:
             coverage/rust/*/report/coverage.json
             coverage/rust/*/report/lcov.info
             coverage/rust/*/run.json
+            coverage/rust/*/logs/build.stderr
           if-no-files-found: warn
           retention-days: 14
 
@@ -279,7 +290,7 @@ jobs:
     name: Windows native build
     runs-on: windows-2025
     # The model helper's llama.cpp is a C++ build of several minutes (#72).
-    timeout-minutes: 55
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -312,10 +323,86 @@ jobs:
         # Sets, then removes, a machine-wide Windows Error Reporting entry for the test binary (#72).
         shell: pwsh
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked --features ai-helper-stub --test model_helper -- --ignored --test-threads=1 crash_dump
+      # The bundler inside the pinned Tauri CLI (tauri-bundler 2.9.4 for @tauri-apps/cli 2.11.4) downloads its
+      # NSIS toolset into %LOCALAPPDATA%\tauri\NSIS when that folder is missing, and fails the whole build with
+      # "hash mismatch of downloaded file" when GitHub answers with an error or rate-limit page. It skips the
+      # download when the folder holds every file it needs (and re-checks nsis_tauri_utils.dll's SHA-1). So the
+      # folder is cached, and on a cache miss it is filled here, with retries, from the same two files and the
+      # same SHA-1 values the bundler checks. A mismatch fails the step with the bytes it got; nothing is skipped.
+      - name: Key for the NSIS toolset cache
+        id: nsis-key
+        shell: pwsh
+        run: |
+          $cli = node -p "require('@tauri-apps/cli/package.json').version"
+          "key=nsis-toolset-v1-${{ runner.os }}-tauri-cli-$cli" >> $env:GITHUB_OUTPUT
+          "path=$env:LOCALAPPDATA\tauri\NSIS" >> $env:GITHUB_OUTPUT
+          "cli=$cli" >> $env:GITHUB_OUTPUT
+      - name: Restore the NSIS toolset
+        id: nsis-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.nsis-key.outputs.path }}
+          key: ${{ steps.nsis-key.outputs.key }}
+      - name: Fetch the NSIS toolset, verified, with retries (cache miss only)
+        # The URLs and SHA-1 values are tauri-bundler 2.9.4's (crates/tauri-bundler/src/bundle/windows/nsis/mod.rs:
+        # NSIS_URL/NSIS_SHA1 and NSIS_TAURI_UTILS_URL/NSIS_TAURI_UTILS_SHA1), which @tauri-apps/cli 2.11.4 carries.
+        # For any other CLI version this step does nothing and the bundler downloads for itself, as before; when
+        # the CLI is upgraded, copy the new values from that version's nsis/mod.rs and change the version here.
+        if: steps.nsis-restore.outputs.cache-hit != 'true' && steps.nsis-key.outputs.cli == '2.11.4'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tools = Join-Path $env:LOCALAPPDATA 'tauri'
+          $nsis = Join-Path $tools 'NSIS'
+          $items = @{
+            zip = @{
+              Url  = 'https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.11/nsis-3.11.zip'
+              Sha1 = 'EF7FF767E5CBD9EDD22ADD3A32C9B8F4500BB10D'
+            }
+            dll = @{
+              Url  = 'https://github.com/tauri-apps/nsis-tauri-utils/releases/download/nsis_tauri_utils-v0.5.3/nsis_tauri_utils.dll'
+              Sha1 = '75197FEE3C6A814FE035788D1C34EAD39349B860'
+            }
+          }
+          function Get-Verified($item) {
+            $file = Join-Path $env:RUNNER_TEMP ([IO.Path]::GetFileName($item.Url))
+            foreach ($try in 1..3) {
+              try {
+                Invoke-WebRequest -Uri $item.Url -OutFile $file -UseBasicParsing
+                $actual = (Get-FileHash -Algorithm SHA1 -Path $file).Hash
+                if ($actual -eq $item.Sha1) { return $file }
+                $bytes = [IO.File]::ReadAllBytes($file)
+                $head = [Text.Encoding]::ASCII.GetString($bytes, 0, [Math]::Min(120, $bytes.Length)) -replace '[^\x20-\x7e]', '.'
+                Write-Warning "Try ${try}: $($item.Url) has SHA-1 $actual, expected $($item.Sha1) ($($bytes.Length) bytes, starts: $head)"
+              } catch {
+                Write-Warning "Try ${try}: $($item.Url) failed: $($_.Exception.Message)"
+              }
+              if ($try -lt 3) { Start-Sleep -Seconds (10 * $try * $try) }
+            }
+            throw "Could not download $($item.Url) with the SHA-1 the bundler expects ($($item.Sha1)) in 3 tries; not using it."
+          }
+          $zip = Get-Verified $items.zip
+          $dll = Get-Verified $items.dll
+          # The layout the bundler makes itself (get_and_extract_nsis): the zip is unpacked beside NSIS and its
+          # nsis-3.11 folder becomes NSIS, then the plugin goes under Plugins\x86-unicode\additional.
+          New-Item -ItemType Directory -Force $tools | Out-Null
+          if (Test-Path $nsis) { Remove-Item -Recurse -Force $nsis }
+          Expand-Archive -Path $zip -DestinationPath $tools -Force
+          Move-Item -Path (Join-Path $tools 'nsis-3.11') -Destination $nsis
+          $additional = Join-Path $nsis 'Plugins\x86-unicode\additional'
+          New-Item -ItemType Directory -Force $additional | Out-Null
+          Copy-Item -Path $dll -Destination (Join-Path $additional 'nsis_tauri_utils.dll')
       - name: Build Windows evaluation installer
         # Invoke the pinned CLI directly: npm/PowerShell can consume the build flags.
         shell: pwsh
         run: node node_modules/@tauri-apps/cli/tauri.js build --debug --bundles nsis
+      - name: Save the NSIS toolset (main only)
+        # After a build that used it, so only a toolset the bundler accepted is cached.
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.nsis-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.nsis-key.outputs.path }}
+          key: ${{ steps.nsis-key.outputs.key }}
       - name: Save the llama.cpp build (main only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.llama-restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

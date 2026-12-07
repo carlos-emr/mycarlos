@@ -542,6 +542,36 @@ work there).
 If any of 1 to 3 fails, the patch is wrong for that system: the delegate method is the only place to look
 (`src-tauri/vendor/wry/src/wkwebview/class/wry_web_view_ui_delegate.rs`).
 
+### Where the microphone test is heard on an iPhone (the "Choose where the sound plays" button)
+
+On an iPhone the Record dialog shows one extra button, **Choose where the sound plays**, beside the microphone test.
+It opens Apple's own sheet (the iPhone, its speaker, AirPods and other Bluetooth, AirPlay). Nothing is shown on a
+Mac, on Android, on Windows or on Linux, and none of the app's sound settings change: the app never sets an audio
+category, WebKit does. **Only a real iPhone can check this**: the iOS Simulator has no AirPods, and WebKit does not
+even use the recording category there, so CI proves only that the code builds. Use an iPhone build, with AirPods
+(or another Bluetooth speaker) paired, and note the iOS version in your report.
+
+1. **Check this first: it should already follow the iPhone's own choice.** Do not use the button yet. Open
+   **Record a video**, play something with the AirPods in, then in **Control Center** pick the AirPods as the
+   sound output, and tap **Test microphone**. The test's playback should be heard in the AirPods. Then pick the
+   iPhone in Control Center and run it again: it should be heard from the iPhone. Say in your report whether it
+   followed. If it did not, the button is not enough and the audio session needs a change scoped to this dialog:
+   report that first.
+2. **The button is there.** The button appears under the microphone list, greyed out until the camera and
+   microphone are on. It must not appear in the photo dialog.
+3. **Pick AirPods with the button.** Tap **Choose where the sound plays**. Apple's sheet opens. Choose the AirPods,
+   close the sheet, tap **Test microphone**, and say something: the playback is heard in the AirPods.
+4. **Pick the iPhone.** Open the sheet again, choose the iPhone (or its speaker), test again: it is heard there.
+   If the playback is very quiet, it is coming from the earpiece: choose the speaker in the sheet and say so.
+5. **While a test runs** the button is greyed out. After the dialog closes and opens again, the button is still
+   there and works.
+6. **Never a dead button.** If the sheet does not open when you tap the button, the button must disappear on its
+   own (this is the plugin finding that Apple's view has no button it can press). Report the iOS version.
+
+The button presses a button inside Apple's picker view, which Apple does not document. If a later iOS stops
+this working, the page's button disappears (step 6); the documented alternative is to lay Apple's view over the
+page at the button's place.
+
 ## Accessibility checks
 
 The automated tests catch missing labels and low contrast, but not whether the app makes sense to
@@ -880,6 +910,60 @@ en-GB). Camera browser checks fix the computer locale (en-US and en-GB), timezon
 status text uses Fluent isolation; the stored filename contains no formatter
 controls.
 
+## Playtests: every user path gets a journey
+
+**Ben's rules (27 Nov), quoted from his messages:**
+
+- "Make a PR with playtests for all the gaps and then all future PRs should add playtests to their
+  own gaps where useful"
+- "If you find things are broken [put] them in the same playtest PR" (his own typo, corrected in
+  brackets). A playtest that exposes a bug is fixed in that PR, as its own commit next to the test
+  that shows it, not in a separate fix PR.
+
+**What that means for a PR:** one that changes something a patient does adds or extends a playtest
+journey for that path, where a journey is useful. A journey is either a browser journey
+(`tests/*.spec.ts`, the fake vault: fast, runs on every PR) or, for what the fake cannot see (real
+files, real Windows dialogs, the real Rust, a real second vault), a native-windows journey
+(`tests/native-windows/`). Say in the PR which one you added. **Exceptions**, each with a stated
+reason in the PR: a documentation-only change, or a pure refactor with no change a patient can see.
+
+**Reviewers:** ask "where's the playtest?" before any LGTM, and accept the stated exception or ask
+for the journey.
+
+**A convention of this repository (not one of Ben's rules):** a journey that cannot run yet, because
+the feature it needs is not merged, is written and marked `test.fixme` with the PR it waits for, so
+the gap stays visible.
+
+**The native-windows journeys** (`tests/native-windows/playtests.spec.ts`) attach to the INSTALLED
+app and use these helpers, in `tests/native-windows/`: `appSession.ts` (`openInstalledApp`: start the
+app, attach, `session.call(command, args)`, `session.withDialog(command, args, title, action, value)`
+for a command that opens a real Windows dialog), `vault.ts` (`createFakeVault`, `createPerson`,
+`importSample`, `relock`, `eraseFakeVault`, `snapshot`), and `safety.ts`.
+
+**Safety (read before you run them):** the app has no data-home override, so these journeys make
+and erase a vault in the Windows account's own myCarlos folder. They refuse to start unless the
+account is disposable: a GitHub-HOSTED runner (`GITHUB_ACTIONS=true` and
+`RUNNER_ENVIRONMENT=github-hosted`; a self-hosted runner is not accepted), or
+`MYCARLOS_PLAYTEST_DISPOSABLE_ACCOUNT=1` on a throw-away account that holds no real vault. Never set
+that on an account with a real vault. They also refuse an unset or relative `LOCALAPPDATA`, refuse
+a relative `MYCARLOS_WINDOWS_WEBVIEW_PROFILE`, and refuse when a vault already exists. At the end
+they erase a vault only after proving it is their own (it opens with the FAKE passphrase and holds
+the FAKE first person), and only if they created it; cleanup deletes only directories the run made
+with `mkdtemp`. `tests/native-windows/safety.spec.ts` tests the guard and the proof and runs anywhere.
+
+**Run them** (Windows, an installed build, an empty disposable account):
+
+```
+$env:MYCARLOS_PLAYTEST_DISPOSABLE_ACCOUNT = '1'
+$env:MYCARLOS_WINDOWS_PLAYTESTS = '1'
+$env:MYCARLOS_WINDOWS_APP = 'C:\path\to\mycarlos-tauri-poc.exe'
+npm run test:windows-playtests
+```
+
+Add `MYCARLOS_WINDOWS_FAKE_MEDIA=1` for the fake camera and microphone check. The samples are the
+FAKE files in `dev-data/` (change with `MYCARLOS_PLAYTEST_SAMPLES`). The CI Windows job runs only the
+navigation spec until its workflow line is added (the diff is in the playtests PR).
+
 ## Automated Android emulator smoke test
 
 The workflow `mycarlos-android-emulator.yml` builds the Android debug app for an x86_64
@@ -925,7 +1009,7 @@ refusal, never a real portal answer, so a run proves the handshake and the HTTP 
 | Mode | What the app should do |
 | --- | --- |
 | `trusted` (certificate for `127.0.0.1` and `localhost` under the test root of `src-tauri/tests/fixtures/portal-test-pki`) | A build that trusts the test root (a debug Android build, #478) reads `403 link_code_invalid` as "The portal did not accept that code." A build that does not trust it says "The portal request could not be completed." and the fixture logs no request. |
-| `other` (certificate for `other.example` only) | Refused even by a build that trusts the root (wrong name): "could not be completed", no request logged. |
+| `other` (certificate for `other.test` only) | Refused even by a build that trusts the root (wrong name): "could not be completed", no request logged. |
 | `redirect` | A `302` is not followed: one request logged, never the target. |
 | `--plain-port` | A clear-text listener that only logs a connection: a `http://` address is refused before any connection (the log stays empty). |
 
@@ -946,7 +1030,9 @@ system's authorities only.
    test portal's address and link code and choose **Connect and request approval**. The device is
    linked and its approval status is shown there. (Before this piece Android showed "Portal linking
    is not available on this device yet.")
-2. **Which certificates are trusted.** *Requires #478 (merged before this piece).* Without #478,
+2. **Which certificates are trusted.** *Requires #478 (merged before this piece), and #621 for the debug build's FAKE
+   test root: before #621 the portal connection did not read the network security configuration, so a debug build did
+   not trust that root.* Without #478,
    Android's own default for an app that targets API 24 or later (this one does: its target SDK
    is 36, pinned by #423, and its minimum is 24) already ignores certificate authorities a person installed in the phone's settings; what only
    #478 adds is the written configuration, the gate that refuses a release build that weakens it,
@@ -968,6 +1054,142 @@ system's authorities only.
 4. If the app was just started, the Connected clinics section can be missing for a moment: linking
    is offered only once the platform certificate check has been set up, and not at all if that
    failed (the old "not available on this device yet" message), never as a choice that then fails.
+
+## Linking a phone to a test portal on your computer
+
+For developers and testers: link a **real phone** to a **FAKE test portal that runs on your own computer**,
+over your home or office network. A **debug** Android build bundles one extra certificate authority, the FAKE test
+root, and lists it in its network security configuration under `debug-overrides` (see "Linking a clinic on
+Android" above); the root's key is in [`test-pki/`](test-pki/README.md), so you can make a certificate for your
+computer's address. **FAKE data only:** a release build has no such root, and nothing real may sit behind a
+certificate from it.
+
+> **Needs #621.** The portal connection uses the app's network security configuration from #621 on (the platform
+> verifier's Android half is built from reviewed source in `src-tauri/vendor/`, and its system trust manager is the
+> platform's default one), which is what lets a debug build trust the FAKE root through `debug-overrides` and a release
+> build trust the system's authorities only. An APK built before #621 does not trust the FAKE root, and step 7 then ends
+> with "The portal request could not be completed". **The downloadable APK has the fix only from the first green
+> "myCarlos evaluation" run on `main` after #621 is merged**: before that, download nothing for this section, or build
+> your own from a checkout that has #621. The debug build job passes with #621; the emulator check
+> (`scripts/android-portal-trust-check.mjs`) is meant to show the trust behaviour on a device but **has never been run
+> on an emulator yet**, so a phone test of this section is what confirms it end to end. (Once #621 is merged, drop the
+> words "Needs #621." and keep the rest.)
+
+You need: the phone and the computer on the **same Wi-Fi or LAN** (some routers isolate wireless devices from each
+other; guest networks usually do), a debug Android build, and a test portal that serves HTTPS.
+
+1. **Get a debug APK that contains the test root.** Either download it, or build it.
+   - *Download.* Run the workflow **myCarlos evaluation** (it runs on every push to `main`; **Actions → myCarlos
+     evaluation → a green run → Artifacts**) and take **`myCarlos-Android-Evaluation`** (kept 30 days): inside it
+     `myCarlos-Evaluation-Android.apk`, a debug APK for phones (arm64) and emulators (x86_64). The same root is in
+     **`myCarlos-Android-Push-Test`** from the workflow **Android notification test** (14 days; a separate test
+     package with its own push set-up, not the normal app). On the phone, allow installing from the source you
+     used (the browser or the Files app) and open the APK.
+   - *Build.* `npm ci`, `npm run tauri android init -- --ci`, `npm run android:secure` (this puts the test root in
+     the debug source set), then `npm run tauri android build -- --debug --apk --target aarch64 --ci`.
+2. **Find your computer's LAN address** (Windows PowerShell): `Get-NetIPConfiguration | Where-Object IPv4DefaultGateway | ForEach-Object { $_.IPv4Address.IPAddress }`.
+   On macOS or Linux, `ipconfig getifaddr en0` or `hostname -I`. Use that address below (`192.168.1.20` is an example).
+3. **Make the portal's certificate** from the FAKE root:
+
+   ```bash
+   test-pki/issue-portal-test-cert.sh --out ~/portal-test-tls 192.168.1.20
+   ```
+
+   It writes `server.key`, `server.pem`, `chain.pem` (what the portal sends) and `ca.pem` (the root). The address
+   you type is the one the phone will use, so it goes into the certificate; if it changes (DHCP), issue a new one.
+4. **Run a FAKE test portal over HTTPS on the LAN.** Start carlos-portal as in its README ("Five-minute standalone
+   demo": development mode, SQLite, FAKE data), and in addition:
+
+   ```bash
+   export PATIENT_PORTAL_MYCARLOS_DELIVERY_ENABLED=true
+   export PATIENT_PORTAL_MYCARLOS_MAILBOX_ENABLED=true
+   export PATIENT_PORTAL_MYCARLOS_APPROVAL_ENABLED=true
+   export PATIENT_PORTAL_PUBLIC_BASE_URL=https://192.168.1.20:8493
+   python -m uvicorn carlos_patient_portal.main:create_app --factory --host 0.0.0.0 --port 8493 \
+     --ssl-keyfile ~/portal-test-tls/server.key --ssl-certfile ~/portal-test-tls/chain.pem
+   ```
+
+   **All three `MYCARLOS_*_ENABLED` switches are needed for the intended end of step 7.** They are off by default.
+   With only the delivery switch on, **the link itself succeeds** (the portal answers 200) and the app then asks for
+   device approval, whose routes **do not exist** on a portal with approval off, so that request answers **404**.
+   The portal refuses to start with approval on unless delivery **and** the mailbox are on too ("myCarlos approval
+   requires delivery and mailbox to be enabled"), and with approval on it needs a valid `PATIENT_PORTAL_PUBLIC_BASE_URL`
+   (the https address above). A switch is read at start-up: restart the portal after changing one.
+   `PATIENT_PORTAL_MYCARLOS_APPROVAL_CONTRACT_V2_ENABLED` is **not** needed: turn it on only if the clinic's CARLOS
+   uses contract v2 (an app signs v2 when the portal lists it, and an older CARLOS cannot approve a v2 request).
+
+   **With only these switches the approval request is accepted (201) and stays pending: "waiting for clinic
+   approval" is the expected end of step 7.** Finishing the approval needs the clinic's CARLOS. For testing without
+   one, the portal's internal API has to be set up as well: `PATIENT_PORTAL_INTERNAL_API_TOKEN`,
+   `PATIENT_PORTAL_INTERNAL_STAFF_ASSERTION_PUBLIC_KEY` (the staff public key itself) and
+   `PATIENT_PORTAL_INTERNAL_JOB_ASSERTION_PUBLIC_KEYRING` (a JSON keyring, `{"<job>":{"<key id>":"<public key>"}}`,
+   with a different key id for each job).
+
+   Linking also needs the clinic's signing key to be **published** (otherwise the portal answers `409
+   clinic_keys_missing`) and a **link code** (made on the portal's "Link myCarlos" page after signing in, or by a
+   helper). A standalone portal has no CARLOS to publish the key; the portal's own tests show the rows
+   (`tests/test_mycarlos_link_route.py`: `publish_active_clinic_key`, `new_code`). A code lives **10 minutes** and
+   works **once**.
+5. **Open the port to the phone.**
+   - *Computer running the portal directly (Windows, macOS, Linux):* allow the port in the firewall. Windows, in an
+     **administrator** PowerShell, for a **Private** network only:
+     `New-NetFirewallRule -DisplayName "myCarlos FAKE test portal 8493" -Direction Inbound -Protocol TCP -LocalPort 8493 -Action Allow -Profile Private`
+   - *Portal inside a Dev Container or WSL 2 on Windows:* the phone cannot reach the container's own address. Forward
+     the port to Windows and let Windows answer on the LAN: in VS Code, set `"remote.localPortHost": "allInterfaces"`
+     and forward port 8493 (**Ports** tab), then add the firewall rule above. Or leave VS Code on its default and use a
+     port proxy from a *different* port to the forwarded one (start the portal with `PATIENT_PORTAL_PUBLIC_BASE_URL`
+     using the proxy's port, for example 18493):
+     `netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=18493 connectaddress=127.0.0.1 connectport=8493`
+     plus a firewall rule for 18493. Take them away afterwards:
+     `netsh interface portproxy delete v4tov4 listenaddress=0.0.0.0 listenport=18493` and `Remove-NetFirewallRule -DisplayName "myCarlos FAKE test portal 8493"`.
+6. **Check the road before you check the app.** On the computer: `Test-NetConnection 192.168.1.20 -Port 8493`. On the
+   phone's browser open `https://192.168.1.20:8493/health`: a certificate warning means the road works (the browser
+   does not trust the test root, which is right; do **not** install the root on the phone for this).
+7. **Link.** Open the debug app → **Security** → **Connected clinics**, enter `https://192.168.1.20:8493` and the link
+   code, choose **Connect and request approval**. Linked, with the approval pending (there is no CARLOS to approve),
+   is the intended end. Do not install the root on the phone: a debug build already trusts it.
+8. **Scan the QR code instead of typing (#639; a phone or tablet, a build that has the scanner).** The portal's
+   **Link myCarlos** page shows a QR code, labelled "Scan in myCarlos", beside the code (it is drawn only when the
+   portal knows its public address: `PATIENT_PORTAL_PUBLIC_BASE_URL=https://192.168.1.20:8493`, as in step 4). In the app
+   choose **Scan the QR code** (Security → Connected clinics), allow the camera when the phone asks, and point it at
+   the QR on the computer's screen. The **address and the link code fill in**; **nothing is sent yet**. Choose a device
+   name and **Connect and request approval**, as in step 7. Check each of these:
+   - the camera opens only after the tap, never when the page opens;
+   - **refuse the camera permission** (or turn it off for the app in the phone's settings): the app says the camera is
+     off, and the address and code can still be typed, and Connect works;
+   - **scan something that is not the portal's QR** (a web page's QR, a shop's barcode): one plain sentence, "That is
+     not a myCarlos link code", and no field changes;
+   - the code lives 10 minutes and works once, so a second scan of a used code fills the fields and the portal then
+     answers `link_code_invalid`, as when typed.
+   There is no scan button on a Windows, macOS or Linux computer: type the address and code there.
+
+If it fails: the sentence **"The portal request could not be completed. Check your connection and device clock, then
+try again."** means the phone did not trust the certificate or could not connect. Check, in order: the phone and the
+computer share a network; step 6; the address in the certificate equals the address you typed (`openssl x509 -in
+~/portal-test-tls/server.pem -noout -ext subjectAltName`); the certificate is not expired (90 days); the phone's date
+is right; and the app is a **debug** build with the root (a release build can never link to this portal) made from
+a commit that contains #621 (an older APK does not trust the root).
+`clinic_keys_missing` or `link_code_invalid` come from the portal itself, so the road and the trust are fine.
+**A 404 after the link succeeded** (the portal's log shows the link answered 200, then a request for a device-approval
+route answered 404) means the portal runs with `PATIENT_PORTAL_MYCARLOS_APPROVAL_ENABLED` off, its default: set the
+three switches in step 4 and restart the portal.
+
+**iPhone or iPad.** There is no debug-only root on iOS. If the iOS build you installed offers **Connected clinics**,
+iOS uses its system trust, so the test root has to be installed on that phone and fully trusted: send yourself
+`ca.pem` as a file (name it `fake-test-root.crt`), open it, **Settings → General → VPN & Device Management →
+Downloaded Profile → Install**, then **Settings → General → About → Certificate Trust Settings** and switch on full
+trust for **FAKE myCarlos loopback test root**. Do this **only on a device used for nothing else**, and remove the
+profile when you finish. The root's key is public, so anyone can make a certificate under it; the root is limited to
+`localhost`, `.local` and `.test` names and to loopback, private (10/8, 172.16/12, 192.168/16) and link-local
+addresses, which keeps it from vouching for a public site (a client that enforces name constraints, as iOS does, refuses
+anything else), and it expires after 5 years. (Whether the current iOS builds link a portal is not covered by this section.)
+
+**Windows, macOS or Linux app.** The computer builds trust the operating system's certificate store, not the debug
+root. Install `ca.pem` **only on a computer or virtual machine used for nothing else** (Windows: `certutil -user -addstore Root ca.pem`; macOS: `security
+add-trusted-cert -r trustRoot -k ~/Library/Keychains/login.keychain-db ca.pem`; Linux: your distribution's
+`update-ca-certificates` for a system store, or the app's own store) and **remove it afterwards**; a root in the store
+makes every build, release included, trust a certificate from this root for the names above. A virtual machine is safer
+than your own account.
 
 ## Password-protected PDFs
 
