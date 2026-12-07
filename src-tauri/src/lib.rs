@@ -82,6 +82,7 @@ mod glossary;
 mod local_runner;
 #[cfg(windows)]
 mod model_acl;
+mod obligation;
 // Where a model's quote is in the pages: the one rule the runner, addressee and safety share
 // with the reader's `src/ai/locateQuote.ts`.
 mod quote_locate;
@@ -98,6 +99,10 @@ mod model_helper;
 mod model_limits;
 mod model_runtime;
 mod video_scheme;
+
+// The clinic key inventory check (the clinic-key refresh design, M1): nothing calls it yet.
+mod clinic_key_proofs;
+
 // The recording core (#359) and, in the next step, the playback address use it.
 mod ios_push;
 mod ios_push_handles;
@@ -132,6 +137,8 @@ mod throttle;
 mod tray_notices;
 mod tray_poller;
 mod unicode_cleaning_table;
+#[cfg(test)]
+mod unicode_cleaning_table_tests;
 mod unlock_plan;
 mod vault;
 mod vault_registry;
@@ -16666,3 +16673,7 @@ mod page_boxes_command_tests {
 
 #[cfg(all(test, target_os = "linux"))]
 mod extraction_acceptance_tests;
+
+// The demo letters' route, first half (manual, ignored): real FAKE PDFs through the document-text command.
+#[cfg(all(test, target_os = "linux"))]
+mod demo_pdf_route_tests;

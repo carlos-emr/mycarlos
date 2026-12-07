@@ -30,8 +30,8 @@ or MIT OR Apache-2.0, compatible with AGPL-3.0-or-later.
 Vendor reconstruction verifies both patches against their checksum-pinned
 archives. The graph check allows only these two local dependency identities;
 the audit helper restores both registry identities in a temporary lockfile so
-upstream advisories remain visible. It ignores one advisory only, RUSTSEC-2026-0620,
-reviewed under "Reviewed advisory: RUSTSEC-2026-0620" below.
+upstream advisories remain visible. It ignores no advisory; RUSTSEC-2026-0620 is cleared
+by the dalek 3 upgrade (see "Dalek 3 and HPKE 0.14" below).
 Host codec tests and cross-compilation do not replace real Windows IPC and
 two-process lifecycle acceptance, or the remaining installer/Explorer checks.
 
@@ -422,28 +422,44 @@ not itself enforce that ownership requirement in callers. Source inspection foun
 no application `AsyncFd` use; this is not proof of exploitability or its absence.
 Other advisory warnings remain visible through the existing native audit command.
 
-### Reviewed advisory: RUSTSEC-2026-0620 (curve25519-dalek AVX-512 backend)
+### Dalek 3 and HPKE 0.14 (RUSTSEC-2026-0620, 30 November 2026)
 
-| Package | Locked version | Advisory | Decision |
+[RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html) (a scalar multiplication
+bug in curve25519-dalek's AVX-512 backend, affecting 1.1.0 to 5.0.0, patched in `>=5.1.0`, no 4.x
+backport) is cleared by selection, not by an ignore. `ed25519-dalek` 3.0.0, `x25519-dalek` 3.0.0
+and `hpke` 0.14.0, all exact-pinned in `src-tauri/Cargo.toml`, resolve `curve25519-dalek` 5.1.0 (one
+copy in the lock). Licences are unchanged (BSD-3-Clause for the dalek crates, MIT OR Apache-2.0 for
+`hpke`).
+
+| Package | Before | After | Note |
 |---|---|---|---|
-| curve25519-dalek | 4.1.3 | [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html), issued 29 November 2026: scalar multiplication can give wrong results in the AVX-512 backend | Ignored by `scripts/audit-native-dependencies.py` (`--ignore`), not by the other audit steps |
+| curve25519-dalek | 4.1.3 | 5.1.0 | the patched release; MSRV 1.85, below the pinned toolchain |
+| ed25519-dalek | 2.2.0 | 3.0.0 | features now `zeroize` only: the `std` feature no longer exists |
+| x25519-dalek | 2.0.1 | 3.0.0 | features now `static_secrets`, `zeroize`: the `alloc` feature no longer exists |
+| hpke | 0.13.0 | 0.14.0 | features now `alloc`, `x25519`, `chacha`: no `std` feature; ChaCha20-Poly1305 is behind `chacha`, and `seal`/`open` need `alloc`; defaults stay off, so post-quantum KEMs, the P-256 KEM and AES-GCM are not selected |
 
-Reason. The advisory covers curve25519-dalek 1.1.0 to 5.0.0 and lists `>=5.1.0` as the only
-patched release. For 4.0.0 to 4.1.3, the affected backend is selected at run time only on a
-nightly build, on a CPU with `avx512ifma` and `avx512vl`; the advisory's workaround is to compile
-on stable or force the serial backend. myCarlos builds on the pinned stable Rust and sets no
-backend flag. The package reaches us through `ed25519-dalek` 2.2.0, `x25519-dalek` 2.0.1 and
-`hpke` 0.13.0, all exact-pinned in `src-tauri/Cargo.toml`. The advisory states that x-only
-multiplication, which `x25519-dalek` uses, is unaffected. The separate glib regression lock
-does not contain the package, so its `cargo audit` step is unchanged.
+The lock also gains `aead` 0.6.1, `chacha20poly1305` 0.11.0, `hkdf` 0.13.0, `poly1305` 0.9.1 and
+`universal-hash` 0.6.1 (the RustCrypto 0.11 generation that `hpke` 0.14 uses), and updates `ed25519`
+3.0.0 and `fiat-crypto` 0.3.0. It drops `aes` 0.8.4, `aes-gcm`, `ctr`, `ghash`, `polyval`,
+`pkcs8` 0.10.2 and `signature` 2.2.0 entirely as versions; `aes` 0.9.3 (used by `lopdf`),
+`pkcs8` 0.11.0 and `signature` 3.0.0 were already locked and stay. So the AES-GCM stack that
+`hpke` 0.13 carried even though only ChaCha20-Poly1305 is used is gone. `hpke` is pinned at 0.14.0,
+the release whose source and tests were read and compiled against here; 0.14.1 (5 September 2026)
+only improves zeroization in the KEMs and is a candidate follow-up bump, not a known requirement. The application's own `chacha20poly1305` 0.10, `hkdf` 0.12 and
+`rand` 0.8 stay; the dalek crates and `hpke` now use `rand_core` 0.10 beside the 0.6 line, so the
+two RNG generations coexist.
 
-This is a risk acceptance on cryptographic code, based on build configuration and source of the
-advisory, not on a test that exercises the backend. Remove the ignore, and this entry, when the
-dalek 3 line is adopted: `ed25519-dalek` 3.0.0, `x25519-dalek` 3.0.0 and `hpke` 0.14.x (0.14.0 or
-0.14.1; `hpke` has its own exact pin and reaches `x25519-dalek`), which resolve
-`curve25519-dalek` 5.1.0. Those releases have API changes (removed `std` and `alloc` features,
-renamed RNG-taking `hpke` functions), so the upgrade is its own reviewed dependency PR. A draft
-upgrade is open (#597); it is not reviewed or merged.
+Wire and storage formats are unchanged: Ed25519 (RFC 8032), X25519 (RFC 7748) and HPKE (RFC 9180)
+are fixed by their specifications, and the app stores seeds and bytes, not library types. The RFC
+9180 A.2.1 vector test and the delivery fixtures run unchanged. The only source change is test
+code: the test sender's RNG shim in `portal_delivery.rs` and `hpke::setup_sender_with_rng`.
+
+This selection needs no ignore: the audit helper ignores no advisory. Until #594, the audit script
+carried a reasoned risk acceptance instead (the affected backend is selected only on nightly or by
+a backend flag, and this build uses stable with neither). This change removes that ignore
+(`IGNORED_ADVISORIES` in `scripts/audit-native-dependencies.py`) and its "Reviewed advisory:
+RUSTSEC-2026-0620" entry, as that entry said to do when the dalek 3 line was adopted. Source metadata and lock resolution are not a build or an advisory clearance:
+the native audit job and the platform builds are what establish it.
 
 ### Previous removal validation (historical)
 
@@ -487,9 +503,10 @@ recipient can become Verified. This changes no outer portal delivery schema or v
 
 ## Future native linking dependency selection (#55)
 
-This separate evaluation branch selects exact `ed25519-dalek` 2.2.0 and
-`x25519-dalek` 2.0.1 (BSD-3-Clause). Their 2.x APIs share the existing rand_core
-0.6 / rand 0.8 and SHA-256 0.10 lines. Signing uses a seed-derived public key;
+(Superseded on 30 November 2026: both are now 3.0.0, see "Dalek 3 and HPKE 0.14"; the next
+sentences describe the 2.x selection.) This separate evaluation branch selects exact
+`ed25519-dalek` 2.2.0 and `x25519-dalek` 2.0.1 (BSD-3-Clause). Their 2.x APIs share the existing
+rand_core 0.6 / rand 0.8 and SHA-256 0.10 lines. Signing uses a seed-derived public key;
 `hazmat`, legacy compatibility and batch verification are not enabled. Zeroize
 is explicit on both libraries. RustSec RUSTSEC-2022-0093 is fixed from Ed25519
 2.0; this selection does not assert the dependency graph has no other advisories.
@@ -537,6 +554,8 @@ scan. No independent final dependency approval or feature build has passed yet.
 
 ### Gated native pickup and first-device approval (26 October 2026)
 
+(Superseded on 30 November 2026: `hpke` is now 0.14.0 with `alloc,x25519,chacha`, see "Dalek 3
+and HPKE 0.14"; the rest of this paragraph describes 0.13.0.)
 The `portal-linking` feature now also selects pinned `hpke = 0.13.0`
 (MIT OR Apache-2.0), with defaults disabled and only `std,x25519`. The frozen
 suite is DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305, base mode,
