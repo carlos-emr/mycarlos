@@ -160,7 +160,7 @@ try {
       // (UI-03). Returning through the launcher makes Android finish the picker, so it closes
       // after the page is visible again: from the page that is a Back press, and an ordinary pick
       // goes through the same hidden-then-visible steps, so the app cannot lock on it. Either
-      // outcome is therefore recorded; what must never happen is a record appearing, or a state
+      // outcome is therefore recorded; what must never happen is a second record appearing, or a state
       // that is neither locked nor the cancelled picker with the page visible.
       const locked = await lockHeading
         .waitFor({ state: "visible", timeout: 30_000 })
@@ -169,11 +169,14 @@ try {
           () => false,
         );
       try {
-        await expect(row).toHaveCount(0);
         if (locked) {
           assert.equal(await vaultStatus(), "locked");
+          await expect(row).toHaveCount(0);
         } else {
           assert.equal(await vaultStatus(), "unlocked");
+          // The library is on screen, so it still lists the document imported earlier in this
+          // journey (`row`): one row, the same one, and nothing new from the cancelled pick.
+          await expect(row).toHaveCount(1);
           assert.equal(
             await page.evaluate(() => document.visibilityState),
             "visible",
