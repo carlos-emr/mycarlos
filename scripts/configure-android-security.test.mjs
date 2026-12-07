@@ -7,6 +7,11 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
+import {
+  createPrivateKey,
+  createPublicKey,
+  X509Certificate,
+} from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -451,6 +456,75 @@ test("the manifest names the network security config and turns cleartext off, on
   assert.throws(() => setNetworkSecurityConfig("<manifest />"), /application/);
 });
 
+test("the manifest replaces the network security config of the platform certificate verifier's manifest, once", () => {
+  const tools = 'xmlns:tools="http://schemas.android.com/tools"';
+  // No tools namespace and no tools:replace yet: both are added, once, and a second run is a no-op.
+  const bare =
+    '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:label="myCarlos" /></manifest>';
+  const once = setNetworkSecurityConfig(bare);
+  assert.equal(setNetworkSecurityConfig(once), once);
+  assert.equal((once.match(/xmlns:tools=/g) ?? []).length, 1);
+  assert.ok(once.includes(tools));
+  assert.equal((once.match(/tools:replace=/g) ?? []).length, 1);
+  assert.match(
+    once,
+    /<application[^>]*tools:replace="android:networkSecurityConfig"/,
+  );
+  // The namespace is on <manifest>, the replace on <application>.
+  assert.match(once, /<manifest[^>]*xmlns:tools=/);
+  // An existing namespace and an existing list are kept and added to, never doubled.
+  const listed = `<manifest xmlns:android="http://schemas.android.com/apk/res/android" ${tools}><application tools:replace="android:label" android:label="myCarlos" /></manifest>`;
+  const merged = setNetworkSecurityConfig(listed);
+  assert.equal(setNetworkSecurityConfig(merged), merged);
+  assert.equal((merged.match(/xmlns:tools=/g) ?? []).length, 1);
+  assert.match(
+    merged,
+    /tools:replace="android:label,android:networkSecurityConfig"/,
+  );
+  // Single-quoted attributes are the same XML: nothing is doubled, and the quote style of an
+  // existing list is kept.
+  const single = `<manifest xmlns:android='http://schemas.android.com/apk/res/android' ${tools}><application android:networkSecurityConfig='@xml/other' android:usesCleartextTraffic='true' tools:replace='android:label' android:label='myCarlos' /></manifest>`;
+  const fromSingle = setNetworkSecurityConfig(single);
+  assert.equal(setNetworkSecurityConfig(fromSingle), fromSingle);
+  assert.match(
+    fromSingle,
+    /tools:replace='android:label,android:networkSecurityConfig'/,
+  );
+  assert.equal((fromSingle.match(/tools:replace=/g) ?? []).length, 1);
+  assert.equal(
+    (fromSingle.match(/android:networkSecurityConfig=/g) ?? []).length,
+    1,
+  );
+  assert.equal(
+    (fromSingle.match(/android:usesCleartextTraffic=/g) ?? []).length,
+    1,
+  );
+  assert.doesNotMatch(fromSingle, /@xml\/other|usesCleartextTraffic='true'/);
+  // A form it cannot make sense of stops the build rather than writes a doubled attribute.
+  assert.throws(
+    () =>
+      setNetworkSecurityConfig(
+        `<manifest ${tools}><application tools:replace="android:label" tools:replace="android:icon" /></manifest>`,
+      ),
+    /2 tools:replace attributes/,
+  );
+  // The values that decide the security are still this app's own, and exactly one each.
+  for (const manifest of [once, merged, fromSingle]) {
+    assert.equal(
+      (
+        manifest.match(
+          /android:networkSecurityConfig="@xml\/mycarlos_network_security_config"/g,
+        ) ?? []
+      ).length,
+      1,
+    );
+    assert.equal(
+      (manifest.match(/android:usesCleartextTraffic="false"/g) ?? []).length,
+      1,
+    );
+  }
+});
+
 test("the release config trusts the system's authorities only; the test root is in the debug source set alone", async () => {
   const directory = await mkdtemp(join(tmpdir(), "mycarlos-android-nsc-"));
   try {
@@ -472,6 +546,18 @@ test("the release config trusts the system's authorities only; the test root is 
       /src="user"|debug-overrides|@raw|mycarlos_test_ca/,
     );
     assert.equal((release.match(/<certificates /g) ?? []).length, 1);
+    // The app also owns the resource name the platform verifier's AAR uses for its own file (which
+    // allows cleartext to a list of CRL hosts): the same system-only config, so the merged APK has
+    // no other `network_security_config` for the release gate to find.
+    const overrides = await readFile(
+      join(res, "xml", "network_security_config.xml"),
+      "utf8",
+    );
+    assert.equal(overrides, release);
+    assert.doesNotMatch(
+      overrides,
+      /domain-config|cleartextTrafficPermitted="true"/,
+    );
 
     const debugConfig = await readFile(
       join(debug, "res", "xml", "mycarlos_network_security_config.xml"),
@@ -506,8 +592,10 @@ test("the release config trusts the system's authorities only; the test root is 
     assert.deepEqual(raw, Buffer.from(fixture.trim(), "base64"));
     assert.equal(raw[0], 0x30);
     assert.deepEqual(await readdir(join(res)), ["xml"]);
+    // The app's configuration, and the same one under the name the platform verifier's AAR uses.
     assert.deepEqual(await readdir(join(res, "xml")), [
       "mycarlos_network_security_config.xml",
+      "network_security_config.xml",
     ]);
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -535,4 +623,74 @@ test("a missing or damaged test root stops the configuration, loudly", async () 
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test("the committed FAKE test key belongs to the debug test root, and the root says it is not to be trusted", async () => {
+  const read = (name) =>
+    readFile(new URL(name, import.meta.url), "utf8").then((text) =>
+      Buffer.from(text.replace(/\s+/g, ""), "base64"),
+    );
+  const root = new X509Certificate(
+    await read("../src-tauri/tests/fixtures/portal-test-pki/ca.der.b64"),
+  );
+  const key = createPrivateKey({
+    key: await read("../test-pki/ca.pkcs8.b64"),
+    format: "der",
+    type: "pkcs8",
+  });
+  const spki = (value) => value.export({ type: "spki", format: "der" });
+  assert.deepEqual(spki(createPublicKey(key)), spki(root.publicKey));
+  assert.match(
+    root.subject,
+    /FAKE myCarlos loopback test root \(never trust\)/,
+  );
+  assert.equal(root.ca, true);
+});
+
+test("the FAKE test root, whose key is public, is name-constrained and short-lived, and the fixtures chain to it", async () => {
+  const read = (name) =>
+    readFile(new URL(name, import.meta.url), "utf8").then((text) =>
+      Buffer.from(text.replace(/\s+/g, ""), "base64"),
+    );
+  const fixtures = "../src-tauri/tests/fixtures/portal-test-pki/";
+  const root = new X509Certificate(await read(`${fixtures}ca.der.b64`));
+  const der = root.raw;
+  // A critical NameConstraints extension (OID 2.5.29.30, critical TRUE) that permits only local names and
+  // private or loopback addresses: the extension's bytes are searched, since Node does not print it.
+  const extension = der.indexOf(Buffer.from([0x06, 0x03, 0x55, 0x1d, 0x1e]));
+  assert.ok(extension > 0, "no NameConstraints extension");
+  assert.deepEqual(
+    [...der.subarray(extension + 5, extension + 8)],
+    [0x01, 0x01, 0xff],
+    "the extension is not critical",
+  );
+  const constraints = der.subarray(extension);
+  for (const name of ["localhost", "local", "test"]) {
+    assert.ok(constraints.includes(Buffer.from(name, "ascii")), name);
+  }
+  // Each permitted IPv4 range as address then mask (RFC 5280); nothing outside them is named.
+  for (const range of [
+    [127, 0, 0, 0, 255, 0, 0, 0],
+    [10, 0, 0, 0, 255, 0, 0, 0],
+    [172, 16, 0, 0, 255, 240, 0, 0],
+    [192, 168, 0, 0, 255, 255, 0, 0],
+    [169, 254, 0, 0, 255, 255, 0, 0],
+  ]) {
+    assert.ok(constraints.includes(Buffer.from(range)), range.join("."));
+  }
+  assert.ok(!constraints.includes(Buffer.from("example", "ascii")));
+  // Five years, not a hundred: the key is public.
+  const days =
+    (Date.parse(root.validTo) - Date.parse(root.validFrom)) / 86_400_000;
+  assert.ok(days > 1000 && days <= 1830, `${days} days`);
+  // The server fixtures are issued by it, and the `other` one is for a name the root permits.
+  for (const name of ["leaf", "other"]) {
+    const certificate = new X509Certificate(
+      await read(`${fixtures}${name}.der.b64`),
+    );
+    assert.ok(certificate.checkIssued(root), name);
+    assert.ok(certificate.verify(root.publicKey), name);
+  }
+  const other = new X509Certificate(await read(`${fixtures}other.der.b64`));
+  assert.equal(other.subjectAltName, "DNS:other.test");
 });

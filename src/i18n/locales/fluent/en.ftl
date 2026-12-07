@@ -114,6 +114,7 @@ frame-window-label = myCarlos private vault
 
 interface-camera-denied = myCarlos can't use the camera. { $help } Then choose Try again.
 
+interface-CameraDialog-cameraFellBack = The camera you used last is not connected, so the system's default camera is in use.
 interface-CameraDialog-cameraReady = Camera ready.
 
 interface-CameraDialog-cameraView = Camera view
@@ -466,8 +467,6 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = This document is l
 
 interface-UnlockPdfDialog-unlocking = Unlocking…
 
-interface-VaultApp-chooseFilesToImport = Choose files to import
-
 interface-VaultLibrary-picturesNote = Place, time and camera details are removed from pictures you add.
 
 interface-VaultApp-finishingTheTransfer = Finishing the transfer
@@ -555,8 +554,6 @@ interface-VaultLibrary-myCarlosCouldNotSaveAChangeTo = myCarlos could not save a
 interface-VaultLibrary-myCarlosEncryptedRecordLibrary = myCarlos encrypted record library
 
 interface-VaultLibrary-nameAZ = Name A–Z
-
-interface-VaultLibrary-new = New
 
 interface-VaultLibrary-newestFirst = Newest first
 
@@ -687,6 +684,10 @@ library-noMatch-help = Try another search.
 library-noMatch-title = No matching records
 
 library-rename = Rename
+
+library-filter-allClinics = All clinics
+
+library-filter-clinicLabel = Clinic
 
 library-search-cleared = Search cleared. Folders in this location: { $folders }. Documents: { $documents }.
 
@@ -822,6 +823,8 @@ native-filter-video = Videos (MP4 or MOV)
 native-filter-pictures = JPEG and PNG pictures
 
 native-filter-pdfAndPictures = PDF documents and JPEG and PNG pictures
+
+native-filter-pdfPicturesAndVideos = PDF documents, JPEG and PNG pictures and videos (MP4 or MOV)
 
 native-kit-text =
     myCarlos recovery kit
@@ -1050,6 +1053,8 @@ recoveryKey-reason-legend = Why are you replacing it?
 
 recoveryKey-reason-routine = I just want a new key: its kit is safe
 
+recoveryKey-kitCloudWarning = This file is not encrypted. A folder that syncs to the cloud (OneDrive, iCloud Drive, Dropbox, Google Drive) uploads it, so save it somewhere that does not sync.
+
 recoveryKey-saveKit = Save recovery kit…
 
 recoveryKey-threeMisses = That did not match three times. Look at your recovery key again, then check it.
@@ -1186,6 +1191,8 @@ security-autoLock-title = Lock automatically
 
 security-backup-body = One file holding your whole vault, still encrypted. Keep it somewhere other than this device, such as a USB drive. It opens with the passphrase or recovery key you have when you save it, and keeps opening with them even after you change them here. To restore one, lock the vault and choose Restore from a backup.
 
+security-backup-cloudWarning = This file is encrypted, but it shows how many documents it holds and how large each one is. A folder that syncs to the cloud (OneDrive, iCloud Drive, Dropbox, Google Drive) uploads it.
+
 security-backup-save = Save encrypted backup…
 
 security-backup-title = Encrypted backup
@@ -1201,14 +1208,6 @@ security-encryption-body = Files, names, folders, and record details are encrypt
 security-encryption-state = On — always
 
 security-encryption-title = Encryption
-
-security-erase-body = Permanently deletes every encrypted document, profile, and folder. This cannot be undone.
-
-security-erase-show = Show reset controls
-
-security-erase-submit = Erase entire vault
-
-security-erase-title = Erase entire vault
 
 security-lockNow = Lock now
 
@@ -1490,6 +1489,8 @@ portal-deviceCode = Device code
 
 portal-deviceName = Name for this device
 
+portal-deviceNameHelp = The clinic sees this name. Use something like “Kitchen laptop”, not a person’s name.
+
 portal-deviceLine = Device: { $device }
 
 portal-deviceLineLinked = Device: { $device }, linked { $date }
@@ -1511,6 +1512,12 @@ portal-errorAddress = Enter the portal HTTPS address without a username, passwor
 portal-errorCancelled = Linking stopped because the vault locked. Check Linked devices in the portal before trying again.
 
 portal-errorCode = Enter the complete linking code shown in your patient portal.
+portal-errorQr = That is not a myCarlos link code. Scan the QR code on your patient portal's Link myCarlos page, or type the address and code.
+portal-scan = Scan the QR code
+portal-scanHelp = The camera opens only when you tap this, and it only reads the QR code on your patient portal's Link myCarlos page. Nothing is sent until you tap Connect and request approval. You can type the address and code instead.
+portal-scanWindowHint = Point the camera at the QR code on your patient portal's Link myCarlos page.
+portal-scanFilled = The address and code were filled in from the QR code. Check that the address is your clinic's, choose a device name, then tap Connect and request approval.
+portal-scanDenied = The camera is off for myCarlos. Allow it in your phone's settings to scan, or type the address and code instead.
 
 portal-errorCodeRejected = The portal did not accept that code. Make a new linking code in your patient portal.
 
@@ -1574,6 +1581,8 @@ portal-connectConsent = This connects this device and sends an approval request.
 
 portal-connected = Device linked. Its approval status is shown in Security, under Connected clinics.
 
+portal-unlinkNotice = To stop receiving a clinic's documents on this device, you can unlink it at any time: in Security, under Connected clinics, choose “Remove this link”, or “Stop checking this clinic” once documents from it are saved here. If document notices are on for that clinic, turn them off first. The clinic is not told when you unlink: it may still list this device and keep sending documents. To stop the clinic sending them, tell the clinic.
+
 portal-connecting = Connecting and requesting clinic approval…
 
 portal-errorBusy = Another clinic operation is running. Wait for it to finish, then try again.
@@ -1591,6 +1600,12 @@ portal-approvalPickedUp = Your clinic's records system has picked up this reques
 portal-approvalReplyInvalid = The clinic portal's answer about this request could not be verified, so it was not used. Contact your clinic.
 
 portal-approvalStillOpen = This approval request is still open on the clinic portal. Wait until it ends before starting a new one.
+
+portal-approvalStaffOpen =
+    { $count ->
+    [one] This request stays open for about { $count } more hour. Clinic staff can approve this device until then, and myCarlos checks again each time you unlock.
+    *[other] This request stays open for about { $count } more hours. Clinic staff can approve this device until then, and myCarlos checks again each time you unlock.
+    }
 
 portal-approvalTimeLeft =
     { $count ->
@@ -1650,6 +1665,8 @@ interface-history-empty = There are no history events.
 interface-history-error-unverified = The history could not be read and verified. No events are shown.
 
 interface-history-event-aiResultSaved = AI answer kept
+interface-history-event-cloudKeyAdded = Cloud AI key added
+interface-history-event-cloudKeyRemoved = Cloud AI key removed
 
 interface-history-event-backupRestored = Backup restored
 
@@ -1699,6 +1716,10 @@ interface-history-event-portalLinked = Clinic linked
 
 interface-history-event-portalLinkRemoved = Clinic link removed
 
+interface-history-event-portalLinkStopped = Stopped checking a clinic
+
+interface-history-event-portalLinkClinicRemoved = Clinic removed this device
+
 interface-history-event-profileCreated = Patient profile added
 
 interface-history-event-profileDetailsChanged = Personal details changed
@@ -1710,6 +1731,10 @@ interface-history-event-profileHidden = Patient profile hidden
 interface-history-event-profileRestored = Patient profile restored
 
 interface-history-event-profileImported = Patient profile added from a handover file
+
+interface-history-event-folderHidden = Folder hidden
+
+interface-history-event-folderRestored = Folder restored
 
 interface-history-event-readingAidFiled = Reading aid saved
 
@@ -1823,6 +1848,8 @@ library-source-clinic = From { $clinic }
 
 library-source-manualImport = Manual import
 
+library-status-keyRevoked = Signature key revoked by the clinic
+
 library-status-unverified = Unverified
 
 library-status-verified = Verified
@@ -1874,6 +1901,28 @@ portal-removeKept = Documents from this clinic are saved in your vault, so this 
 portal-removeNotices = Document notices are on for this clinic. Turn them off first, then remove the link.
 
 portal-removed = Link removed.
+
+portal-stopLink = Stop checking this clinic
+
+portal-stopTitle = Stop checking this clinic?
+
+portal-stopBody = { $clinic }. myCarlos will stop checking this clinic for new documents and will no longer ask it for notices. Documents already saved stay in your vault, and their proof stays checkable. The clinic may still list this device.
+
+portal-stopConfirm = Stop checking
+
+portal-stopped = Stopped on { $date }.
+
+portal-stoppedDone = No longer checking this clinic.
+
+portal-removeAll = Remove all incomplete attempts ({ $count })
+
+portal-removeAllTitle = Remove all incomplete attempts?
+
+portal-removeAllBody = { $count } linking attempts that never finished will be removed from this computer, with their saved device keys. Linked clinics and saved documents are not touched.
+
+portal-removeAllConfirm = Remove attempts
+
+portal-removedAll = Incomplete attempts removed.
 
 
 ai-summary-button = Summary
@@ -2073,6 +2122,8 @@ ai-error-storage = The AI helper's model could not be read from this device. Try
 ai-summary-pagesMissing = Some pages could not be read in full, so this summary may leave parts out.
 
 ai-summary-noSource = No source found
+
+ai-summary-generalPoints = General points (not tied to one line)
 
 ai-summary-englishOnly = For now, summaries are written in English. myCarlos checks numbers and “when to get help” rules only in English, so check those in the document itself.
 
@@ -2419,6 +2470,7 @@ notifications-checkBusy = A document check is stopping. Choose Check for new doc
 noticesStep-title = Documents from your clinic
 noticesStep-intro = Your clinic is linked. myCarlos can check for new documents for you, and show a notice when one arrives on a computer that can. Nothing is turned on unless you tick it.
 noticesStep-later = You can change these any time in { $settings }, under { $preferences }: { $notices }.
+noticesStep-laterBackground = You can change the background choices any time in { $settings }, under { $preferences }: { $background }.
 noticesStep-done = Done
 noticesStep-notNow = Not now
 
@@ -2435,6 +2487,7 @@ native-tray-quit = Quit myCarlos
 native-tray-tooltip = myCarlos
 
 native-tray-waiting = A new document is waiting. Unlock myCarlos to see it.
+native-cameraScanUsage = myCarlos opens the camera only when you tap Scan the QR code, to read the QR code on your patient portal's Link myCarlos page. Nothing is saved or sent.
 
 ai-summary-again = Summarize again
 
@@ -2517,6 +2570,8 @@ reader-android-zoomOut = Zoom out
 
 interface-video-name = Video, { $date }, { $time }.mp4
 interface-RecordDialog-recordAVideo = Record a video
+interface-RecordDialog-recordAVideoFor = Record a video for { $name }
+interface-RecordDialog-recordingSettings = Recording settings
 interface-RecordDialog-unavailable = Video recording isn't available on this device.
 interface-RecordDialog-why = Why?
 interface-RecordDialog-startingTheCameraAndMicrophone = Starting the camera and microphone…
@@ -2530,11 +2585,23 @@ interface-RecordDialog-camera = Camera
 interface-RecordDialog-microphone = Microphone
 interface-RecordDialog-unnamedCamera = Camera { $number }
 interface-RecordDialog-unnamedMicrophone = Microphone { $number }
+interface-RecordDialog-speaker = Speaker
+interface-RecordDialog-unnamedSpeaker = Speaker { $number }
 interface-RecordDialog-systemDefaultDevice = System default
 interface-RecordDialog-deviceFellBack = The camera or microphone you used last is not connected, so the system's default is in use.
+interface-RecordDialog-deviceNotSwitched = The camera or microphone you chose could not be opened, so the one in use is still on.
+interface-RecordDialog-saySomething = Say something: the bar should move.
+interface-RecordDialog-settingsNote = The video is saved encrypted. myCarlos remembers these choices on this device.
 interface-RecordDialog-testMicrophone = Test microphone
 interface-RecordDialog-stopTestingMicrophone = Stop testing
 interface-RecordDialog-microphoneLevel = Microphone level
+interface-RecordDialog-microphoneTestRecording = Recording…
+interface-RecordDialog-microphoneTestPlaying = Playing back…
+interface-RecordDialog-microphoneTestFailed = The microphone test did not work on this device.
+interface-RecordDialog-microphoneTestSpeakerChanged = The sound moved to another speaker during the test.
+interface-RecordDialog-microphoneTestLowRate = This microphone records at { $khz } kHz, which sounds thin (a headset used for calls does). A recording will sound the same.
+interface-RecordDialog-microphoneTestHeadphones = Test with headphones on, or turn the volume down: the speaker can feed back into the microphone. The test is kept in memory only and dropped when it ends.
+interface-RecordDialog-chooseSoundRoute = Choose where the sound plays
 interface-RecordDialog-standard = Standard (720p)
 interface-RecordDialog-high = High (1080p)
 interface-RecordDialog-aboutStandardPerHour = About 1.1 GB an hour
@@ -2566,8 +2633,7 @@ interface-VideoViewer-player = Video player: { $name }
 interface-VideoViewer-thisVideoCouldNotBePlayed = This video could not be played.
 interface-VideoViewer-controls = Player controls
 interface-VideoViewer-playPause = Play/Pause (k)
-interface-VideoViewer-back = Back { $seconds } s (←)
-interface-VideoViewer-forward = Forward { $seconds } s (→)
+interface-VideoViewer-arrowKeys = The ← and → keys skip { $seconds } s
 interface-VideoViewer-backBig = Back { $seconds } s (j)
 interface-VideoViewer-forwardBig = Forward { $seconds } s (l)
 interface-VideoViewer-volumeUp = Volume up (↑)
@@ -2576,6 +2642,10 @@ interface-VideoViewer-mute = Mute (m)
 interface-VideoViewer-unmute = Unmute (m)
 interface-VideoViewer-start = To the start (Home)
 interface-VideoViewer-end = To the end (End)
+interface-VideoViewer-position = Position
+interface-VideoViewer-positionText = { $now } of { $total }
+interface-VideoViewer-fullscreen = Full screen (f)
+interface-VideoViewer-moreControls = Skip, jump and volume
 interface-VideoViewer-playVideo = Play video
 interface-VideoHelp-title = Why can't I record video here?
 interface-VideoHelp-engine = Recording a video needs this device's built-in web engine to record MP4 video with sound. This device's engine does not offer that.
@@ -2610,6 +2680,84 @@ restore-leftOut = This backup was made without videos. Restoring it brings back 
 security-backup-sizeCalculating = Working out how big the backup will be…
 interface-hidden-videoLeftOut = Video left out of the backup
 
+notices-about-title = About myCarlos
+
+notices-about-body = The libraries myCarlos is built with, the licence it is shared under, and where to get its source code.
+
+notices-open = Open-source notices
+
+notices-title = Open-source notices
+
+notices-back = Back to Preferences
+
+notices-intro = myCarlos is free software, built with open-source libraries. Each library is shared under its own licence. Their notices and licence texts are listed here.
+
+notices-own-title = myCarlos’s own licence
+
+notices-own-body = myCarlos is free software under the GNU Affero General Public License, version 3 or (at your option) any later version. You may use, study, share and change it under those terms.
+
+notices-own-show = Show the full licence text
+
+notices-source-title = Get the source code
+
+notices-source-body = This is the Corresponding Source of this version of myCarlos ({ $version }): the complete source code, with the instructions to build it, is available at the address below. Type it into a web browser. If you cannot reach it, ask whoever gave you myCarlos for the source.
+
+notices-list-title = Libraries and tools
+
+notices-loading = Loading the notices…
+
+notices-failed = The notices could not be loaded. Close and reopen this page to try again.
+
+notices-search = Search the libraries by name or licence
+
+notices-count-all = { $total } libraries and tools
+
+notices-count-filtered = { $count } of { $total } libraries and tools
+
+notices-none = No library matches your search.
+
+notices-noText = This library’s licence does not ask for a text to be included.
+
+notices-kind-javascript = JavaScript library
+
+notices-kind-rust = Rust library
+
+notices-kind-bundled = Bundled with myCarlos
+
+notices-copy = Copy the address
+
+notices-copied = Address copied.
+
+notices-copyFailed = Select the whole address and copy it.
+
+notices-usedUnder = Used under { $license }
+
+notices-repository = Source code: { $address }
+
+backupReminder-label = Backup reminder
+
+backupReminder-never = You have not made a myCarlos backup of this vault yet.
+
+backupReminder-old = Your last myCarlos backup was on { $date }.
+
+backupReminder-many = { $count ->
+        [one] { $count } document has been added since your last myCarlos backup.
+       *[other] { $count } documents have been added since your last myCarlos backup.
+    }
+
+backupReminder-partial = Your last myCarlos backup left your videos out, so it does not hold everything.
+
+backupReminder-ios = On an iPhone or iPad, your vault is not part of iCloud or the device’s own backups. If you lose or replace this device without a myCarlos backup, you lose your vault.
+
+backupReminder-android = On an Android phone or tablet, your vault is not part of the device’s own backups. If you lose or replace this device without a myCarlos backup, you lose your vault.
+
+backupReminder-computer = Your vault is kept only on this computer. If this computer is lost, replaced or reset without a myCarlos backup, and your own computer backups do not include myCarlos’s folder, you lose your vault.
+
+backupReminder-make = Make an encrypted backup
+
+backupReminder-notNow = Not now
+
+backupReminder-postponed = We will remind you again in { $days } days.
 handover-section-title = Hand a person's records over
 
 handover-section-body = Copy one person's documents into a file for another device, for example to give a child their own records. The file has its own key and does not change your vault. You can also add a person from a file someone gave you.
@@ -2734,7 +2882,7 @@ handover-import-opening = Opening…
 
 handover-import-error-typo = That key does not look right. Check it against what you were given.
 
-handover-import-error-recovery = That is a recovery key, not the key for this file. Ask for the key made for the file.
+handover-import-error-recovery = That looks like a recovery key, not the key for this file. Check the key you were given for the file, and check for a typo. If you were not given one, ask for the key made for the file.
 
 handover-import-error-wrong = That does not open this file.
 
@@ -2817,6 +2965,12 @@ native-error-49 = This unlocked session has already tried the most passphrases i
 
 native-error-50 = At least one person has to stay in the library, so the last one cannot be hidden. Add another person first.
 
+native-error-51 = That folder belongs to myCarlos, so nothing can be saved there. Choose a folder outside the myCarlos folder, such as Documents or Desktop.
+
+native-error-52 = The file was written but could not be checked afterwards, so it was not kept. Nothing was changed. Try again, and if it keeps happening, choose a different folder.
+
+native-error-53 = The passphrase contains a line break or a tab. Remove it (a paste often adds one at the end) and try again.
+
 hiddenPeople-title = Hidden people
 
 hiddenPeople-body = People you have hidden are out of the library, search and the AI helper. Nothing is deleted: they stay in this vault and in your backups. Anyone who knows your passphrase can bring them back.
@@ -2834,6 +2988,13 @@ hiddenPeople-documents =
 hiddenPeople-restore = Restore
 
 hiddenPeople-restoreFor = Restore { $name }
+
+hiddenFolders-hide = Hide folder
+hiddenFolders-confirm = Hide { $name }?
+hiddenFolders-confirmBody = The folder and its subfolders will leave the library. Documents in another visible folder stay there. Anyone with the passphrase can restore the folder in Security, under Hidden.
+hiddenFolders-restoreFor = Restore { $name } in { $location }
+hiddenFolders-damagedToo = This includes { $count } from hidden folders.
+hiddenFolders-handover = Hidden folders stay hidden after import ({ $count } included).
 
 hiddenPeople-handOver = Hand over…
 
@@ -2883,8 +3044,8 @@ hiddenPeople-damagedToo =
 
 interface-history-aboutHiddenPeople =
     { $count ->
-        [one] { $count } entry about a hidden person is not shown. It is kept, and shown again when the person is restored.
-       *[other] { $count } entries about hidden people are not shown. They are kept, and shown again when the people are restored.
+        [one] { $count } entry about something hidden (a person or a folder) is not shown. It is kept, and shown again when it is restored.
+       *[other] { $count } entries about hidden people or folders are not shown. They are kept, and shown again when they are restored.
     }
 
 interface-history-how-personHidden = Filed in Shared with me while the person was hidden
@@ -2974,6 +3135,48 @@ interface-VaultLibrary-help = Help
 
 interface-VaultLibrary-helpButtonName = Help: this screen
 
+iphonePush-title = Notices when myCarlos is closed
+
+iphonePush-allow = Show notices when myCarlos is closed (iPhone)
+
+iphonePush-help = When a clinic has a document for you, Apple’s push service shows a notice on this iPhone even when myCarlos is closed. The notice only says that a document is waiting. Apple sees when a push is sent, never what is in it. This is off until you turn it on, and the iPhone asks for your permission then.
+
+iphonePush-refused = You did not allow notices when the iPhone asked. To allow them, open Settings on your iPhone, choose Notifications, then myCarlos, and turn on Allow Notifications. Then turn this on again.
+
+iphonePush-iosOff = Notices are turned off for myCarlos in your iPhone’s Settings. To allow them, open Settings, choose Notifications, then myCarlos, and turn on Allow Notifications.
+
+iphonePush-unavailable = Apple’s notice service could not be reached from this iPhone. Try again later.
+
+iphonePush-timedOut = Apple did not answer in time. Turn this off and on again to try again.
+
+iphonePush-needsAttention = Notices could not be set up with your clinic. Turn this off and on again. If it still does not work, tell your clinic.
+
+iphonePush-error = The setting could not be saved. Try again.
+
+androidNotices-title = Notices when myCarlos is closed
+
+androidNotices-help = When myCarlos is closed and your vault is locked, your phone can ask your clinics whether a new document is waiting. It then shows one notice: “A new document is waiting. Unlock myCarlos to see it.” The notice never names a clinic, a person or a document.
+
+androidNotices-timing = Checks about every hour. Your phone may delay it to save battery. It never opens your records.
+
+androidNotices-allow = Tell me when a new document is waiting
+
+androidNotices-refused = The phone’s permission for notices was not given, so this stays off. To allow notices, open your phone’s Settings, choose Apps, then myCarlos, then Notifications, and turn them on. Then turn this on again.
+
+androidNotices-systemOff = Notices are turned off for myCarlos in your phone’s Settings, so none will show. To allow them, open Settings, choose Apps, then myCarlos, then Notifications.
+
+androidNotices-unavailable = Checking in the background is not available on this phone, so this stays off.
+
+androidNotices-error = This setting could not be changed. It stays as it was.
+
+androidNotices-checkNow = Check now (test builds only)
+
+androidNotices-checkAsked = A check was started. A notice shows only if a document is waiting.
+
+androidNotices-checkFailed = The check could not be started.
+
+native-backupExclusionFailed = This phone could not keep the vault out of device backups. Try again.
+
 interface-clinicNew-fromClinic = { $count } new from your clinic
 
 interface-clinicNew-fromClinics = { $count } new from your clinics
@@ -3012,6 +3215,8 @@ interface-AddVideo-cancelled = Cancelled. Nothing was added.
 
 interface-AddVideo-notVideo = This file is not a video myCarlos can add. Choose an MP4 or MOV video.
 
+interface-AddVideo-videoAlone = A video is added on its own. Choose one video, or choose documents and pictures, but not both together. Nothing was added.
+
 interface-AddVideo-hevc = This video uses H.265 (HEVC), which many computers cannot play. Save it as an H.264 MP4 and add it again.
 
 interface-AddVideo-videoCodec = This video uses a picture format myCarlos cannot play. Save it as an H.264 MP4 and add it again.
@@ -3033,3 +3238,5 @@ interface-AddVideo-tooLarge = This video is larger than myCarlos can add on this
 interface-AddVideo-damaged = This video is damaged or cut short, so it cannot be added. Copy it again from where it came from and try again.
 
 interface-AddVideo-adding = Adding the video…
+
+notification-android-newDocument = A new document is available in myCarlos.

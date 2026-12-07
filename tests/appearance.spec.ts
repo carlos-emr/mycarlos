@@ -35,6 +35,16 @@ async function fakeVault(
               automaticChecksPaused: false,
               lastOutcome: null,
             };
+          if (command === "vault_iphone_push_status")
+            return { supported: false, enabled: false, state: "ok" };
+          // Not an Android phone: nothing to show (the Android notices setting, #643).
+          if (command === "android_notices_status")
+            return {
+              supported: false,
+              enabled: false,
+              state: "ok",
+              checkNow: false,
+            };
           if (command === "vault_snapshot")
             return {
               capture: { epoch: captureEpoch, sequence: ++captureSequence },
@@ -393,6 +403,7 @@ test("remembers appearance and follows live system changes without vault mutatio
         ![
           "vault_status",
           "vault_notification_status",
+          "vault_iphone_push_status",
           "vault_snapshot",
           "vault_touch",
           "vault_set_auto_lock",

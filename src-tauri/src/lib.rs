@@ -1,11 +1,50 @@
+/// A `Debug` that prints only a type's name, for a type that holds names, document text, an answer,
+/// a token or a code, so that a panic, a `{:?}` or an error chain can never carry them out. Use
+/// `redact_debug!` (below), not this, in the code.
+macro_rules! redact_debug_impl {
+    ($($type:ident),+ $(,)?) => {$(
+        impl ::std::fmt::Debug for $type {
+            fn fmt(&self, formatter: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+                formatter.write_str(concat!(stringify!($type), " { .. }"))
+            }
+        }
+    )+};
+}
+
+/// The redaction for a release build: a test build derives `Debug` instead (an assertion failure
+/// then shows the values), so write `#[cfg_attr(test, derive(Debug))]` in place of `Debug` in the
+/// type's derive list and `redact_debug!(Type);` after the type. `redact_debug_impl!` is the same
+/// impl with no `cfg`, which a unit test applies to a probe type to show what it prints.
+macro_rules! redact_debug {
+    ($($type:ident),+ $(,)?) => {
+        #[cfg(not(test))]
+        redact_debug_impl!($($type),+);
+    };
+}
+
+#[cfg(all(target_os = "android", feature = "android-push"))]
+pub mod android_push;
+#[cfg(feature = "android-push")]
+pub mod android_push_owner;
+#[cfg(test)]
+#[path = "../android_push_profile.rs"]
+mod android_push_profile;
+#[cfg(all(feature = "android-push", any(target_os = "android", test)))]
+mod android_push_queue;
 #[cfg(target_os = "macos")]
 mod native_confirmation_macos;
+#[cfg(test)]
+mod redact_debug_tests;
 mod ui_text;
 mod ui_text_ids;
 use ui_text::UiLocale;
 use ui_text_ids::MessageId;
+mod android_notices;
+mod audio_output;
+mod backup_exclusion;
 #[cfg(any(target_os = "linux", windows))]
 mod camera_permission;
+mod data_home;
 mod desktop_background;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod document_collection;
@@ -26,6 +65,8 @@ pub mod document_notifications;
 // Its tests need the Linux memfd and /proc, so they run on the Linux host only.
 #[cfg(any(target_os = "android", all(test, target_os = "linux")))]
 mod android_pdf;
+#[cfg(target_os = "android")]
+mod android_trust;
 #[cfg_attr(not(test), allow(dead_code))]
 mod document_push;
 mod history;
@@ -58,10 +99,15 @@ mod model_limits;
 mod model_runtime;
 mod video_scheme;
 // The recording core (#359) and, in the next step, the playback address use it.
+mod ios_push;
+mod ios_push_handles;
+#[cfg(target_os = "ios")]
+mod ios_push_native;
 #[allow(dead_code)]
 mod mp4_stream;
 mod new_marker;
 mod notice_key;
+mod notice_store_android;
 #[cfg(windows)]
 mod notice_store_windows;
 mod page_boxes;
@@ -77,6 +123,7 @@ mod portal_pickup;
 mod process_flags;
 mod reading_aid;
 mod received;
+mod route_picker;
 #[allow(dead_code)] // Production authenticated clinic linking remains a later step (#55).
 mod signed_pdf;
 mod signed_pdf_helper;
@@ -92,8 +139,10 @@ mod vault_registry;
 mod vault_slots;
 mod vault_source;
 mod video_import;
+mod waiting_check;
 #[cfg(windows)]
 mod windows_navigation;
+mod worker_check;
 
 /// For `main`: the first argument that starts this executable as the AI helper's model
 /// process, and that process itself (see `model_helper`).
@@ -168,6 +217,15 @@ struct RuntimeInfo {
     architecture: String,
     app_version: String,
     message: String,
+    /// Whether this build has the passphrase speed test (`kdf_benchmark`): only a build with debug
+    /// assertions (development and the evaluation builds, made with `--debug`) has the command, so
+    /// the renderer shows the Security row only when this is true (#579). A release build says false.
+    speed_test: bool,
+    /// True only when a DEBUG build is using `MYCARLOS_TEST_DATA_DIR` (data_home.rs); absent
+    /// otherwise, so a release build never carries the field. A test reads it to prove the override
+    /// took effect before it creates a vault.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    test_data_home: bool,
 }
 
 struct PublicError {
@@ -423,6 +481,10 @@ impl From<VaultError> for PublicText {
                         code: "portal_link_code",
                         message_key: "portal.errorCode",
                     },
+                    LinkError::InvalidQr => Self {
+                        code: "portal_link_qr",
+                        message_key: "portal.errorQr",
+                    },
                     LinkError::InvalidDeviceName => Self {
                         code: "portal_link_device_name",
                         message_key: "portal.errorDeviceName",
@@ -521,6 +583,22 @@ impl From<VaultError> for PublicText {
                 code: "package_passphrase_tries_used",
                 message_key: "native.error.49",
             },
+            // A save dialog that opened in the folder that holds the vault: choose another folder
+            // (an export, a backup and a recovery kit all say it).
+            VaultError::SaveLocationInsideVault => Self {
+                code: "save_location_inside_vault",
+                message_key: "native.error.51",
+            },
+            // The file was written and could not be read back and checked: not a typing mistake.
+            VaultError::PackageNotVerified => Self {
+                code: "package_not_verified",
+                message_key: "native.error.52",
+            },
+            // A line break or tab inside a typed passphrase (a paste can add one the field hides).
+            VaultError::PassphraseControlCharacter => Self {
+                code: "passphrase_control_character",
+                message_key: "native.error.53",
+            },
             // Security says it beside the person's Hide: someone has to stay in the library.
             VaultError::LastVisibleProfile => Self {
                 code: "last_visible_profile",
@@ -582,6 +660,10 @@ impl From<VaultError> for PublicText {
             VaultError::PdfViewNoSandbox => Self {
                 code: "pdf_view_no_sandbox",
                 message_key: "native.error.33",
+            },
+            VaultError::BackupExclusionFailed => Self {
+                code: "backup_exclusion_failed",
+                message_key: "native.backupExclusionFailed",
             },
             VaultError::NoSpace => Self {
                 code: "no_space",
@@ -718,6 +800,10 @@ struct HideUnavailableRequest {
     /// How many damaged documents of hidden people the patient was told of (#360).
     #[serde(default)]
     hidden_people_documents: usize,
+    /// How many damaged documents inside a hidden folder (of a person who is shown) the patient
+    /// was told of (#574): a separate figure from the hidden people's.
+    #[serde(default)]
+    hidden_folder_documents: usize,
 }
 
 #[derive(Deserialize)]
@@ -819,6 +905,9 @@ struct BackupWriteRequest {
     pick_id: Uuid,
     #[serde(default)]
     leave_videos_out: bool,
+    /// The patient's own calendar day, `YYYY-MM-DD`, for the backup reminder.
+    #[serde(default)]
+    local_date: Option<String>,
 }
 
 /// The passphrase a backup was made with, or its recovery key: exactly one.
@@ -830,6 +919,10 @@ struct RestoreRequest {
     recovery_key: Option<String>,
     #[serde(default)]
     replace: bool,
+    /// Today on the patient's calendar (`YYYY-MM-DD`): the backup reminder starts from it, as it
+    /// does for a backup saved (a restore counts as one).
+    #[serde(default)]
+    local_date: Option<String>,
 }
 
 impl RestoreRequest {
@@ -983,6 +1076,10 @@ struct ImportRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ExportRequest {
     record_id: Uuid,
+    /// Today's date on the patient's own calendar, `YYYY-MM-DD`, for the name the save dialog
+    /// suggests. Optional: an older caller that sends none gets the UTC date.
+    #[serde(default)]
+    local_date: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -995,13 +1092,15 @@ struct PhotoRequest {
 /// photo request's body (see `split_photo_request`), as JSON
 /// `{"profileId", "folderIds", "name"}`. Custom headers do not reach the app
 /// on Windows (WebView2), so nothing rides in them.
-#[derive(Debug, PartialEq, Deserialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct PhotoTarget {
     profile_id: Uuid,
     folder_ids: Vec<Uuid>,
     name: String,
 }
+redact_debug!(PhotoTarget);
 
 /// The most a photo request's target may take, before the JPEG.
 const MAX_PHOTO_TARGET_BYTES: usize = 4096;
@@ -1300,12 +1399,14 @@ fn locked_original_name(name: &str) -> String {
 }
 
 /// What unlocking a PDF did: the unlocked copy, and the original's new name.
-#[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct UnlockedPdf {
     record_id: Uuid,
     original_name: String,
 }
+redact_debug!(UnlockedPdf);
 
 /// Unlocks a stored PDF with the password the patient typed (#54). The
 /// document is opened by the PDF helper (`unlock`, `pdf_unlock::unlock_in_helper`
@@ -2024,6 +2125,12 @@ struct ProfileIdRequest {
     profile_id: Uuid,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct FolderIdRequest {
+    folder_id: Uuid,
+}
+
 /// An AI answer to keep with a document (#72): its document and the id `ai_summarize` /
 /// `ai_explain` kept it under, and for a summary the reader's place for each sentence. The
 /// words, the model, the tool, the language and the flags are never page code's.
@@ -2066,6 +2173,8 @@ fn current_runtime_info() -> RuntimeInfo {
         architecture: std::env::consts::ARCH.to_owned(),
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
         message: "Hello from the Tauri Rust boundary".to_owned(),
+        speed_test: cfg!(debug_assertions),
+        test_data_home: data_home::override_in_use(),
     }
 }
 
@@ -2086,7 +2195,12 @@ fn now_ms() -> u64 {
 /// The name given to a picked document whose Android id holds no file name.
 const IMPORTED_DOCUMENT_NAME: &str = "Imported document.pdf";
 
-fn import_display_name(path: &tauri_plugin_fs::FilePath) -> String {
+/// What a picked file is called before any stand-in is chosen: a desktop path as it is, a file
+/// URL's decoded final segment, and for an Android document the tail of its id
+/// ("primary:Movies/clip.mp4" gives "clip.mp4"; an opaque id such as "msf:31" gives "31").
+/// Only the first colon of a document id separates the root from the path; a later one belongs
+/// to the file name ("primary:Documents/Scan 10:30.pdf").
+fn picked_name_tail(path: &tauri_plugin_fs::FilePath) -> String {
     let tauri_plugin_fs::FilePath::Url(url) = path else {
         return path.to_string();
     };
@@ -2100,13 +2214,140 @@ fn import_display_name(path: &tauri_plugin_fs::FilePath) -> String {
         // colon ("Scan 10:30.pdf") and need not have an extension.
         return decoded.into_owned();
     }
+    let path = decoded.split_once(':').map_or(&*decoded, |(_, path)| path);
+    path.rsplit('/').next().unwrap_or_default().to_owned()
+}
+
+/// The longest display name an Android provider is believed (characters). A longer one is
+/// not used: the id's own tail is, as before.
+const MAX_PROVIDED_NAME_CHARS: usize = 255;
+
+/// The name a pick is routed and stored under: the one the document provider reported
+/// (`OpenableColumns.DISPLAY_NAME`) when it is a plain file name, otherwise the tail of the id
+/// (`picked_name_tail`). An opaque Android id (`msf:31`) says nothing about the file, while the
+/// provider's name ("clip.mp4") does. The provider's name is another app's text, so it is used
+/// only when it is one path-free line with a stem and an extension, of a bounded length; anything
+/// else is as if the provider had given none. "Plain" is the vault's own rule for what a stored
+/// name keeps: no character `vault::is_hidden_name_char` names (controls, zero-width and direction
+/// characters, line and paragraph separators, the word joiner, the byte order mark), the same
+/// predicate `sanitize_basename` drops, so nothing the routing accepts is later changed by the store.
+fn routing_name(tail: &str, provided: Option<&str>) -> String {
+    let usable = provided.map(str::trim).filter(|name| {
+        has_stem_and_extension(name)
+            && name.chars().count() <= MAX_PROVIDED_NAME_CHARS
+            && !name
+                .chars()
+                .any(|c| vault::is_hidden_name_char(c) || c == '/' || c == '\\')
+    });
+    usable.unwrap_or(tail).to_owned()
+}
+
+/// Whether `name` ends in `.extension` after a stem (`clip.mp4`, not `31`, `.pdf` or `name.`). A
+/// tail of an Android document id that does not is **opaque** (`msf:31`): it says nothing about the
+/// file, so only then is the provider asked what it calls it.
+fn has_stem_and_extension(name: &str) -> bool {
+    name.rsplit_once('.')
+        .is_some_and(|(stem, extension)| !stem.is_empty() && !extension.is_empty())
+}
+
+/// How long one file's provider is given to say its name (Android). Asking only reads a column,
+/// but a provider backed by a cloud service may fetch first.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+const PROVIDER_NAME_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// How long a whole pick may spend asking providers, however many files it holds: a slow provider
+/// is given at most this much in all, not 3 seconds for each of up to 100 files. Once it is spent
+/// the rest are not asked and keep the tail of their ids, as if the provider had given no name.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+const PROVIDER_NAMES_BUDGET: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Asks for the names of the files `askable` says to ask about, one after another, within ONE
+/// time budget: each question gets at most `each`, and at most what is left of `budget`; when
+/// nothing is left a file is not asked. An unanswered, late or refused question is `None`. The
+/// asking itself is `ask` (the Android plugin call), so the rule is the same, and testable, on
+/// every platform.
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+async fn ask_names_within<F, Fut>(
+    count: usize,
+    askable: impl Fn(usize) -> bool,
+    budget: std::time::Duration,
+    each: std::time::Duration,
+    mut ask: F,
+) -> Vec<Option<String>>
+where
+    F: FnMut(usize) -> Fut,
+    Fut: std::future::Future<Output = Option<String>>,
+{
+    let deadline = std::time::Instant::now() + budget;
+    let mut names = Vec::with_capacity(count);
+    for index in 0..count {
+        if !askable(index) {
+            names.push(None);
+            continue;
+        }
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() {
+            names.push(None);
+            continue;
+        }
+        names.push(
+            tokio::time::timeout(left.min(each), ask(index))
+                .await
+                .ok()
+                .flatten(),
+        );
+    }
+    names
+}
+
+/// What each picked file's provider calls it. Only an Android `content://` pick is asked
+/// (`ContentResolver`, through the plugin); every other pick, and any answer that is missing or
+/// fails, is `None`, which `routing_name` treats as "use the tail of the id".
+async fn provider_display_names(
+    _app: &tauri::AppHandle,
+    paths: &[tauri_plugin_fs::FilePath],
+) -> Vec<Option<String>> {
+    #[cfg(target_os = "android")]
+    {
+        // Only an opaque `content://` id is asked (a tail that already names a file needs no
+        // question), and the whole pick shares one time budget.
+        let tails: Vec<String> = paths.iter().map(picked_name_tail).collect();
+        let urls: Vec<Option<String>> = paths
+            .iter()
+            .map(|path| match path {
+                tauri_plugin_fs::FilePath::Url(url) if url.scheme() == "content" => {
+                    Some(url.as_str().to_owned())
+                }
+                _ => None,
+            })
+            .collect();
+        ask_names_within(
+            paths.len(),
+            |index| urls[index].is_some() && !has_stem_and_extension(&tails[index]),
+            PROVIDER_NAMES_BUDGET,
+            PROVIDER_NAME_TIMEOUT,
+            |index| {
+                let url = urls[index].clone().unwrap_or_default();
+                async move { tauri_plugin_android_pdf::display_name(_app, &url).await }
+            },
+        )
+        .await
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        vec![None; paths.len()]
+    }
+}
+
+fn import_display_name(path: &tauri_plugin_fs::FilePath, provided: Option<&str>) -> String {
+    let name = routing_name(&picked_name_tail(path), provided);
+    if !matches!(path, tauri_plugin_fs::FilePath::Url(url) if url.scheme() == "content") {
+        return name;
+    }
     // The picker offers only PDFs and pictures, so a tail that does not end in
     // ".pdf", ".jpg", ".jpeg" or ".png" is part of an opaque id rather than a name. The fallback keeps the extension
     // so that an export still suggests a file the platform can open.
-    // A document id is "<root>:<path>". Only the first colon separates them; a
-    // later one belongs to the file name ("primary:Documents/Scan 10:30.pdf").
-    let path = decoded.split_once(':').map_or(&*decoded, |(_, path)| path);
-    let name = path.rsplit('/').next().unwrap_or_default();
+    let name = name.as_str();
     let is_file_name = name.rsplit_once('.').is_some_and(|(stem, extension)| {
         !stem.is_empty()
             && ["pdf", "jpg", "jpeg", "png"]
@@ -2117,6 +2358,22 @@ fn import_display_name(path: &tauri_plugin_fs::FilePath) -> String {
         name.to_owned()
     } else {
         IMPORTED_DOCUMENT_NAME.to_owned()
+    }
+}
+
+/// The name given to a picked video whose Android id holds no file name.
+const IMPORTED_VIDEO_NAME: &str = "Imported video.mp4";
+
+/// Name recorded for an imported video: the name it came with, or for an Android document id that
+/// holds none (`msf:31`) a stand-in that says what it is. `import_display_name` would call it
+/// "Imported document.pdf", which a video must never be named.
+fn video_import_display_name(path: &tauri_plugin_fs::FilePath, provided: Option<&str>) -> String {
+    let name = routing_name(&picked_name_tail(path), provided);
+    let content = matches!(path, tauri_plugin_fs::FilePath::Url(url) if url.scheme() == "content");
+    if content && !is_video_name(&name) {
+        IMPORTED_VIDEO_NAME.to_owned()
+    } else {
+        name
     }
 }
 
@@ -2141,6 +2398,38 @@ fn picture_import_name(name: String, kind: Option<photo::PictureKind>) -> String
 #[tauri::command]
 fn runtime_info() -> RuntimeInfo {
     current_runtime_info()
+}
+
+/// The sound outputs the microphone test's speaker list shows where the web view cannot route sound
+/// itself (WKWebView on a Mac, #636 follow-up): a Mac's outputs, and none on any other platform (the
+/// page routes sound itself there, or cannot). Memory only; no output name is logged.
+#[tauri::command]
+async fn audio_outputs() -> CommandResult<Vec<audio_output::AudioOutput>> {
+    tauri::async_runtime::spawn_blocking(|| {
+        audio_output::list_outputs(&audio_output::PlatformOutputs)
+    })
+    .await
+    .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Plays the microphone test's recorded clip once on the output the patient chose, and returns when
+/// it ended, was stopped (`audio_stop_clip`) or failed. The clip arrives as PCM in the argument and
+/// is dropped when this returns: it is never written anywhere. Any failure answers the same way,
+/// because the page says only that the test did not work.
+#[tauri::command]
+async fn audio_play_clip(request: audio_output::PlayClipRequest) -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        audio_output::play_clip(&audio_output::PlatformOutputs, &request)
+    })
+    .await
+    .map_err(|_| PublicError::from(VaultError::Storage))?
+    .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Ends the clip that is playing now, if there is one: the test's Stop, a closed dialog.
+#[tauri::command]
+fn audio_stop_clip() {
+    audio_output::stop_clip();
 }
 
 /// The models the row shows: name, size, licence, notices, and where to get
@@ -3090,6 +3379,8 @@ fn ai_error(error: model_runtime::AiError) -> PublicError {
     }
 }
 
+// Only the debug-assertions `kdf_benchmark` makes one (#579); a release build has no use for it.
+#[cfg_attr(not(debug_assertions), allow(dead_code))]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SpeedTestReport {
@@ -3188,11 +3479,16 @@ impl From<history::HistoryEntry> for AuditHistoryEntry {
 /// ARGON2_BENCHMARK.md. It uses a made-up passphrase, reads no vault and
 /// changes nothing.
 ///
-/// For testers, in the evaluation builds: to be taken out, with its section
-/// in Security, before a release to patients.
+/// For testers: **only in a build with debug assertions** (development and the evaluation builds,
+/// which are made with `--debug`). A release build neither contains this command nor registers it
+/// (`#[cfg(debug_assertions)]` here and on its entry in the handler list), and the Security row is
+/// hidden when `runtime_info` says `speedTest: false` (#579). The permission that `build.rs` and the
+/// capability file name for it stays in every build: a permission for a command that does not exist
+/// allows nothing. `the_passphrase_speed_test_is_not_in_a_release_build` pins all of this.
 ///
 /// Admission shares the vault's KDF guard, so a speed test cannot overlap
 /// another passphrase operation. Locking remains available throughout.
+#[cfg(debug_assertions)]
 #[tauri::command]
 async fn kdf_benchmark(store: State<'_, StoreHandle>) -> CommandResult<SpeedTestReport> {
     let store = store.pin();
@@ -3250,6 +3546,9 @@ async fn vault_create(
     mut request: CreateVaultRequest,
 ) -> CommandResult<VaultSnapshot> {
     let store = store.pin();
+    // iOS: no vault is created or opened while the data folder cannot be kept out of device
+    // backups; the flag is set again on every attempt (backup_exclusion.rs).
+    backup_exclusion::ensure().map_err(PublicError::from)?;
     let started = desktop_background::close_locks();
     let relock = Arc::clone(picks.inner());
     let picks = Arc::clone(picks.inner());
@@ -3278,6 +3577,9 @@ async fn vault_unlock(
     mut request: PassphraseRequest,
 ) -> CommandResult<VaultSnapshot> {
     let store = store.pin();
+    // iOS: no vault is created or opened while the data folder cannot be kept out of device
+    // backups; the flag is set again on every attempt (backup_exclusion.rs).
+    backup_exclusion::ensure().map_err(PublicError::from)?;
     let started = desktop_background::close_locks();
     let relock = Arc::clone(picks.inner());
     let picks = Arc::clone(picks.inner());
@@ -3297,7 +3599,7 @@ async fn vault_unlock(
     )
     .await?;
     refuse_unlock_closed_meanwhile(store.arc(), &relock, started).await?;
-    after_open(store.arc());
+    after_open(store.arc(), &store.all());
     run_blocking(store.arc(), VaultStore::snapshot).await
 }
 
@@ -3429,6 +3731,48 @@ fn background_state(
         .ok_or_else(|| PublicError::from(VaultError::Storage))
 }
 
+/// The Android notices setting's phone (#643): the Kotlin plugin's host on an Android phone once
+/// `android_notices::connect` has run at startup, `NotConnected` everywhere else (every platform
+/// answers "not supported", so the screen shows nothing and no permission is asked).
+fn android_notices() -> &'static android_notices::Notices<Box<dyn android_notices::Host>> {
+    android_notices::notices()
+}
+
+/// The Android notices switch, as it stands (supported on an Android phone with the check connected,
+/// the patient's choice, why notices are not coming). Asks the phone nothing (the permission is read,
+/// never requested). One function for every platform; anything else answers "not supported". It
+/// reads the phone through the plugin, so it runs off the async runtime like the others.
+#[tauri::command]
+async fn android_notices_status() -> CommandResult<android_notices::Status> {
+    tauri::async_runtime::spawn_blocking(|| android_notices().status())
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Turns the Android notices check on or off. The phone's notification permission is asked for only
+/// when it is turned on, never before; a refusal turns the switch off again and the status says why.
+#[tauri::command]
+async fn android_notices_set(enabled: bool) -> CommandResult<android_notices::Status> {
+    tauri::async_runtime::spawn_blocking(move || android_notices().set(enabled))
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))?
+        .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Test builds only: runs the one check now, the same call the hourly job makes. A release build
+/// neither contains this command nor registers it (`#[cfg(debug_assertions)]` here and on its entry
+/// in the handler list); the setting's `checkNow` flag comes from the same condition. The permission
+/// that `build.rs` and the capability file name for it stays in every build, as for `kdf_benchmark`.
+/// `the_android_check_now_is_not_in_a_release_build` pins all of this.
+#[cfg(debug_assertions)]
+#[tauri::command]
+async fn android_notices_check_now() -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(|| android_notices().check_now())
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))?
+        .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
 #[tauri::command]
 async fn background_status(
     app: tauri::AppHandle,
@@ -3515,14 +3859,63 @@ async fn background_report_locale(app: tauri::AppHandle, locale: UiLocale) -> Co
     Ok(())
 }
 
+/// The ids of the vaults on this device other than `store`'s, as their notice keys carry them (an
+/// open vault's own, a locked one's from its header), or `None` when one of them cannot be read:
+/// the caller then wipes nothing, because a key is kept rather than guessed about (#357).
+fn other_vault_ids(
+    store: &Arc<VaultStore>,
+    vaults: &[Arc<VaultStore>],
+) -> Option<std::collections::HashSet<Uuid>> {
+    let mut ids = std::collections::HashSet::new();
+    for other in vaults.iter().filter(|other| !Arc::ptr_eq(other, store)) {
+        match other.notice_key_vault() {
+            vault::NoticeKeyVault::Id(id) => {
+                ids.insert(id);
+            }
+            // A slot with no vault made in it holds no keys.
+            vault::NoticeKeyVault::None => {}
+            vault::NoticeKeyVault::Unknown => return None,
+        }
+    }
+    Some(ids)
+}
+
+/// After a vault is reset: its notice keys go, and every key of a vault the device does not hold;
+/// another vault's keys stay (#357). On a device with the one vault, that is every key.
+/// `reset_id` is the id the vault had before the reset (`NoticeKeyVault::id`), so its own keys go
+/// even when another vault's id cannot be read.
+async fn wipe_notice_keys_of_reset_vault(
+    store: &Arc<VaultStore>,
+    vaults: Vec<Arc<VaultStore>>,
+    reset_id: Option<Uuid>,
+) {
+    let store = Arc::clone(store);
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        notice_key::after_reset(reset_id, other_vault_ids(&store, &vaults).as_ref());
+    })
+    .await;
+}
+
 /// After the vault opens: remote-notice work owed from before (a revocation, a check a push
 /// asked for) runs in the background, so opening never waits on the network.
-fn after_open(store: &Arc<VaultStore>) {
+fn after_open(store: &Arc<VaultStore>, vaults: &[Arc<VaultStore>]) {
+    #[cfg(target_os = "ios")]
+    let for_push = Arc::clone(store);
+    #[cfg(target_os = "ios")]
+    let push_session = store.portal_link_ticket();
     let store = Arc::clone(store);
-    tauri::async_runtime::spawn_blocking(move || {
-        // Notice keys of any other vault go (#230).
+    let vaults = vaults.to_vec();
+    let opened = tauri::async_runtime::spawn_blocking(move || {
+        // Notice keys of a vault this device no longer holds go (#230); another vault's stay, so
+        // switching between vaults keeps each one's keys (#357). With the one vault, `held` is just
+        // it and every other key goes, as before. If another vault's id cannot be read, nothing is
+        // wiped now.
         if let Some(vault_id) = store.open_vault_id() {
-            notice_key::after_open(vault_id);
+            if let Some(held) =
+                notice_key::held_with_open(vault_id, other_vault_ids(&store, &vaults))
+            {
+                notice_key::after_open(&held);
+            }
         }
         // Keys whose link was removed before their wipe finished (#160). One read of the vault id
         // and its links under one guard: a vault that locked meanwhile is skipped, never swept with
@@ -3534,6 +3927,148 @@ fn after_open(store: &Arc<VaultStore>) {
         tray_notices::set_notices(store.notification_status(None).enabled);
         let _ = store.sync_notice_keys();
     });
+    // iPhone: the push token is asked for again and bound if it changed, after the work above so
+    // that two syncs never run side by side. Also in the background, and never an unlock error.
+    #[cfg(target_os = "ios")]
+    refresh_iphone_push_soon(for_push, push_session, opened);
+    #[cfg(not(target_os = "ios"))]
+    drop(opened);
+}
+
+/// The app handle the opening-time push refresh needs: `after_open` is called from commands that
+/// are not given one, and the handle is the same for the life of the process. Set once at setup.
+#[cfg(target_os = "ios")]
+static IPHONE_APP: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "ios")]
+struct IphonePushOpening {
+    store: Arc<VaultStore>,
+    session: u64,
+    after_open: tauri::async_runtime::JoinHandle<()>,
+}
+
+#[cfg(target_os = "ios")]
+static IPHONE_OPENINGS: std::sync::Mutex<ios_push_handles::OpeningRefreshQueue<IphonePushOpening>> =
+    std::sync::Mutex::new(ios_push_handles::OpeningRefreshQueue::new());
+
+/// After the vault opens, while iPhone notices are on (the iPhone push refresh, #494's follow-up):
+/// ask Apple for the token again, bind it to the portal only if its digest differs from the one
+/// the Keychain remembers, and make good a destination the portal lost (the one repair). Runs
+/// after `after_open`'s own background work, off the unlock path: nothing here is awaited by an
+/// unlock and no failure of it is an unlock error; a failure that needs a look sets the attention
+/// flag, which Settings shows (and the Keychain keeps across restarts).
+///
+/// The system's permission question is never asked here. The permission is read as it stands: only
+/// a plain "authorized" asks Apple for a token (`requestToken` asks the system for authorization
+/// first, which a provisional or ephemeral status would turn into the question); if it cannot be
+/// read, or is anything else but "denied", nothing is changed (a destination is not revoked on a
+/// guess); if it is "denied", no token is asked for and the policy revokes what the portal holds,
+/// as it does when the permission is withdrawn while the vault is open.
+#[cfg(target_os = "ios")]
+fn refresh_iphone_push_soon(
+    store: Arc<VaultStore>,
+    session: u64,
+    after_open: tauri::async_runtime::JoinHandle<()>,
+) {
+    let Some(app) = IPHONE_APP.get().cloned() else {
+        return;
+    };
+    if !IPHONE_OPENINGS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .enqueue(IphonePushOpening {
+            store,
+            session,
+            after_open,
+        })
+    {
+        // A worker is already running and now holds this opening as the latest one: an opening it
+        // replaced is dropped on purpose, with its `after_open` handle left unawaited (that task
+        // still runs to its end). Only the latest opening refreshes, so do not "fix" this by
+        // queueing every opening.
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        // Cleared on a panic or an aborted task, so a later opening can start a new worker.
+        let worker = ios_push_handles::OpeningRefreshWorker::new(&IPHONE_OPENINGS);
+        loop {
+            let opening = IPHONE_OPENINGS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take();
+            let Some(opening) = opening else {
+                break;
+            };
+            refresh_iphone_push(app.clone(), opening).await;
+        }
+        worker.finished();
+    });
+}
+
+#[cfg(target_os = "ios")]
+async fn refresh_iphone_push(app: tauri::AppHandle, opening: IphonePushOpening) {
+    let IphonePushOpening {
+        store,
+        session,
+        after_open,
+    } = opening;
+    let _ = after_open.await;
+    let due = tauri::async_runtime::spawn_blocking({
+        let store = Arc::clone(&store);
+        move || store.iphone_push_refresh_due(session)
+    })
+    .await
+    .unwrap_or(false);
+    if !due {
+        return;
+    }
+    let state = Arc::clone(iphone_push_state());
+    let Some(status) = tauri_plugin_ios_push::permission(&app)
+        .await
+        .ok()
+        .and_then(|reply| {
+            reply
+                .get("status")
+                .and_then(|s| s.as_str())
+                .map(str::to_owned)
+        })
+    else {
+        return;
+    };
+    state.record_permission(&status);
+    // `requestToken` asks the system for authorization first, so it is called only for a plain
+    // "authorized": a "provisional" or "ephemeral" status (granted for the policy) would show
+    // the system question at unlock.
+    let token = match ios_push_handles::opening_refresh_for(&status) {
+        ios_push_handles::OpeningRefresh::AskForToken => {
+            // The vault that asks, read before the ask: what comes back is noted for it only.
+            let asking = store.open_vault_id();
+            match ios_push::request_token(&app).await {
+                Ok(token) => {
+                    state.record_token(asking);
+                    Some(token)
+                }
+                Err(refusal) => {
+                    state.record_refusal(asking, refusal);
+                    None
+                }
+            }
+        }
+        ios_push_handles::OpeningRefresh::WithoutToken => None,
+        ios_push_handles::OpeningRefresh::Nothing => return,
+    };
+    let memory = ios_push_native::KeychainMemory(app);
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        // Failures are recorded as the attention flag inside; nothing is returned to a caller.
+        let _ = store.refresh_push_handle(
+            token.as_ref(),
+            &state,
+            &memory,
+            session,
+            &portal_client::api,
+        );
+    })
+    .await;
 }
 
 /// After a switch changes, or a link is made, while the vault is open (#230): the keys follow.
@@ -3754,6 +4289,84 @@ impl Drop for PortalLinkRequest {
     fn drop(&mut self) {
         self.code.zeroize();
     }
+}
+
+/// The words of the scan window, from the page (it knows the language in use): three short texts.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ScanLabelsRequest {
+    title: String,
+    hint: String,
+    cancel: String,
+}
+
+impl ScanLabelsRequest {
+    /// Short, not empty, and no control characters: they are drawn in a native window.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    fn valid(&self) -> bool {
+        [&self.title, &self.hint, &self.cancel].iter().all(|text| {
+            !text.trim().is_empty() && text.len() <= 400 && !text.chars().any(char::is_control)
+        })
+    }
+}
+
+/// What a camera scan gave back to the page (#639): the text of a QR code (not yet checked: the page
+/// hands it to `vault_portal_parse_link_qr`), a refused permission, or nothing.
+// Only the Android build constructs these (an iPhone scans from the page, a computer has no camera
+// window), so every other target would warn that they are never built.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+enum LinkQrScan {
+    Text { text: String },
+    Denied,
+    Cancelled,
+}
+
+/// Opens the phone's own camera window, only from the patient's tap, and returns what it read. Android
+/// uses a first-party scanner (CameraX and ZXing, bundled: no Google Play services); iPhone uses
+/// Tauri's barcode plugin from the page. Nothing is saved or sent, and no frame leaves the window.
+#[tauri::command]
+async fn vault_scan_link_qr(
+    app: tauri::AppHandle,
+    labels: ScanLabelsRequest,
+) -> CommandResult<LinkQrScan> {
+    #[cfg(target_os = "android")]
+    {
+        if !labels.valid() {
+            return Err(VaultError::Invalid.into());
+        }
+        let outcome = tauri_plugin_android_scanner::scan(
+            &app,
+            tauri_plugin_android_scanner::Labels {
+                title: &labels.title,
+                hint: &labels.hint,
+                cancel: &labels.cancel,
+            },
+        )
+        .await
+        .ok_or_else(|| PublicError::from(VaultError::Cancelled))?;
+        Ok(match outcome {
+            tauri_plugin_android_scanner::Outcome::Text { text } => LinkQrScan::Text { text },
+            tauri_plugin_android_scanner::Outcome::Denied => LinkQrScan::Denied,
+            tauri_plugin_android_scanner::Outcome::Cancelled => LinkQrScan::Cancelled,
+        })
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, labels);
+        Err(VaultError::Portal(portal_link::LinkError::Unavailable).into())
+    }
+}
+
+/// Reads what a camera scanner returned (#639) and gives back the two things the Connect form is
+/// filled with: the portal address and the link code, as the portal shows it. Nothing is sent, opened
+/// or saved, and no vault is needed: a scan that is not the portal's link QR is one plain refusal.
+#[tauri::command]
+fn vault_portal_parse_link_qr(payload: String) -> CommandResult<portal_link::qr::ScannedLink> {
+    portal_link::qr::parse_link_qr(payload.as_bytes())
+        .map_err(|refused| VaultError::Portal(portal_link::LinkError::from(refused)).into())
 }
 
 #[tauri::command]
@@ -4015,6 +4628,34 @@ async fn vault_portal_remove_link(
 }
 
 #[tauri::command]
+async fn vault_portal_stop_checking_link(
+    store: State<'_, StoreHandle>,
+    link_id: Uuid,
+) -> CommandResult<()> {
+    let store = store.pin();
+    let session = store.portal_link_ticket();
+    let store = Arc::clone(store.arc());
+    tauri::async_runtime::spawn_blocking(move || store.stop_checking_portal_link(link_id, session))
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))?
+        .map_err(Into::into)
+}
+
+/// Removes every incomplete attempt (#160); returns how many.
+#[tauri::command]
+async fn vault_portal_remove_incomplete_links(
+    store: State<'_, StoreHandle>,
+) -> CommandResult<usize> {
+    let store = store.pin();
+    let session = store.portal_link_ticket();
+    let store = Arc::clone(store.arc());
+    tauri::async_runtime::spawn_blocking(move || store.remove_incomplete_portal_links(session))
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))?
+        .map_err(Into::into)
+}
+
+#[tauri::command]
 async fn vault_check_documents(
     store: State<'_, StoreHandle>,
 ) -> CommandResult<portal_pickup::CheckResult> {
@@ -4070,6 +4711,135 @@ async fn vault_set_notifications(
     tray_notices::set_notices(status.enabled);
     sync_notice_keys_soon(&store);
     Ok(status)
+}
+
+/// This run's knowledge of iPhone push: the permission the plugin last reported and why the last
+/// ask failed. In memory only.
+#[cfg(target_os = "ios")]
+fn iphone_push_state() -> &'static Arc<ios_push_handles::IosPushState> {
+    static STATE: std::sync::OnceLock<Arc<ios_push_handles::IosPushState>> =
+        std::sync::OnceLock::new();
+    STATE.get_or_init(Default::default)
+}
+
+/// The iPhone Settings switch, as it stands: whether this is an iPhone, the patient's choice and
+/// why notices are not coming. Asks the system nothing (it reads the permission without asking).
+/// One function for every platform (the body differs inside), so the renderer's grant, the command
+/// count and the store-pin check each see one command; anything but an iPhone answers "not an iPhone".
+#[tauri::command]
+async fn vault_iphone_push_status(
+    app: tauri::AppHandle,
+    store: State<'_, StoreHandle>,
+) -> CommandResult<ios_push_handles::IphonePushStatus> {
+    let store = store.pin();
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = (&app, &store);
+        Ok(ios_push_handles::IphonePushStatus::NOT_AN_IPHONE)
+    }
+    #[cfg(target_os = "ios")]
+    {
+        let state = Arc::clone(iphone_push_state());
+        if let Ok(reply) = tauri_plugin_ios_push::permission(&app).await {
+            if let Some(status) = reply.get("status").and_then(|s| s.as_str()) {
+                state.record_permission(status);
+            }
+        }
+        let store = Arc::clone(store.arc());
+        let memory = ios_push_native::KeychainMemory(app);
+        tauri::async_runtime::spawn_blocking(move || store.iphone_push_status(&state, &memory))
+            .await
+            .map_err(|_| VaultError::Storage)?
+            .map_err(Into::into)
+    }
+}
+
+/// Turns notices for a closed myCarlos on or off. The system's permission question, and Apple's
+/// token, are asked for only when it is turned on. One function for every platform, as above.
+#[tauri::command]
+async fn vault_iphone_push_set(
+    app: tauri::AppHandle,
+    store: State<'_, StoreHandle>,
+    enabled: bool,
+) -> CommandResult<ios_push_handles::IphonePushStatus> {
+    let store = store.pin();
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = (&app, &store, enabled);
+        Ok(ios_push_handles::IphonePushStatus::NOT_AN_IPHONE)
+    }
+    #[cfg(target_os = "ios")]
+    {
+        let state = Arc::clone(iphone_push_state());
+        let session = store.portal_link_ticket();
+        let token = if enabled {
+            // The vault that asks, read before the ask: what comes back is noted for it only.
+            let asking = store.open_vault_id();
+            match ios_push::request_token(&app).await {
+                Ok(token) => {
+                    state.record_token(asking);
+                    Some(token)
+                }
+                Err(refusal) => {
+                    state.record_refusal(asking, refusal);
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        let store = Arc::clone(store.arc());
+        let memory = ios_push_native::KeychainMemory(app);
+        tauri::async_runtime::spawn_blocking(move || {
+            let (_, bound) = store.set_iphone_push(
+                enabled,
+                token.as_ref(),
+                &state,
+                &memory,
+                session,
+                &portal_client::api,
+            )?;
+            // Settings says so when no place for notices could be left at the portal, and the
+            // Keychain keeps that across a restart (cleared when notices are turned off).
+            store.settle_attention(session, enabled, &bound, &memory);
+            store.iphone_push_status(&state, &memory)
+        })
+        .await
+        .map_err(|_| VaultError::Storage)?
+        .map_err(Into::into)
+    }
+}
+
+/// Whether the iPhone's sound-route sheet can be shown, without showing it: the Record dialog
+/// shows its route button only on `ready`. One function for every platform; anything but an
+/// iPhone answers `notAnIphone`. Changes nothing in the app's audio session.
+#[tauri::command]
+async fn iphone_route_picker_probe(app: tauri::AppHandle) -> route_picker::RoutePickerState {
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = &app;
+        route_picker::RoutePickerState::NotAnIphone
+    }
+    #[cfg(target_os = "ios")]
+    {
+        route_picker::from_plugin(tauri_plugin_ios_audio_route::probe(&app).await)
+    }
+}
+
+/// Shows the sound-route sheet; the patient's tap on the Record dialog's button asked for it.
+/// Answers as `iphone_route_picker_probe` does (`unavailable` if the system view cannot be
+/// opened, and the page then removes its button).
+#[tauri::command]
+async fn iphone_route_picker_show(app: tauri::AppHandle) -> route_picker::RoutePickerState {
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = &app;
+        route_picker::RoutePickerState::NotAnIphone
+    }
+    #[cfg(target_os = "ios")]
+    {
+        route_picker::from_plugin(tauri_plugin_ios_audio_route::show(&app).await)
+    }
 }
 
 #[tauri::command]
@@ -4226,6 +4996,18 @@ fn file_dialog(app: &tauri::AppHandle) -> tauri_plugin_dialog::FileDialogBuilder
     dialog
 }
 
+/// `file_dialog` for every "Save as": opened in the person's Documents folder, never in the
+/// folder the system last used. That could be the folder that holds the vault, where a save is
+/// refused, and an export that was refused for where it was going looked like a typing mistake
+/// (#360 export error 19). Every save picker goes through here; a source-scan test pins it.
+fn save_dialog(app: &tauri::AppHandle) -> tauri_plugin_dialog::FileDialogBuilder<tauri::Wry> {
+    let dialog = file_dialog(app);
+    match app.path().document_dir() {
+        Ok(folder) => dialog.set_directory(folder),
+        Err(_) => dialog,
+    }
+}
+
 /// Only the button that goes ahead counts as agreement: not the first
 /// button, a closed dialog, or an answer the dialog could not give.
 #[cfg(any(test, not(target_os = "macos")))]
@@ -4343,7 +5125,7 @@ async fn vault_recovery_kit_save(
     let _open = ActivityHold::new(store.idle());
     let dialog = app.clone();
     let destination = tauri::async_runtime::spawn_blocking(move || {
-        file_dialog(&dialog)
+        save_dialog(&dialog)
             .set_file_name(name)
             .blocking_save_file()
     })
@@ -4394,6 +5176,9 @@ async fn vault_recover(
     mut request: RecoverRequest,
 ) -> CommandResult<RecoverResponse> {
     let store = store.pin();
+    // iOS: no vault is created or opened while the data folder cannot be kept out of device
+    // backups; the flag is set again on every attempt (backup_exclusion.rs).
+    backup_exclusion::ensure().map_err(PublicError::from)?;
     let started = desktop_background::close_locks();
     let relock = Arc::clone(picks.inner());
     let picks = Arc::clone(picks.inner());
@@ -4412,7 +5197,7 @@ async fn vault_recover(
     )
     .await?;
     refuse_unlock_closed_meanwhile(store.arc(), &relock, started).await?;
-    after_open(store.arc());
+    after_open(store.arc(), &store.all());
     Ok(RecoverResponse {
         passphrase_replaced,
         snapshot: run_blocking(store.arc(), VaultStore::snapshot).await?,
@@ -4436,6 +5221,32 @@ fn is_plain_date(text: &str) -> bool {
             4 | 7 => *byte == b'-',
             _ => byte.is_ascii_digit(),
         })
+}
+
+/// The name a single-document export suggests in the save dialog: "Document <date>" plus the
+/// document's own extension, never the document's name, which can be a person's, a clinic's or a
+/// test's name and is then written in the clear beside a plain copy. The dialog stays editable,
+/// so a patient who wants the original name can type it. The date is the patient's own day where
+/// the renderer gives one that reads as a date, else the UTC date. The suffix is kept, with its
+/// own case, only when it is a kind the vault stores (`EXPORT_NAME_KINDS`): any other dotted end
+/// of a name is part of the name ("Dr.Smith", "J.Lopez", "Lab results 14.30"), not a kind, and
+/// would put it back in the file name.
+fn export_suggested_name(display_name: &str, local_date: Option<&str>, now_ms: u64) -> String {
+    /// The kinds of document the vault stores, as file name suffixes (case does not matter).
+    const EXPORT_NAME_KINDS: [&str; 5] = ["pdf", "jpg", "jpeg", "png", "mp4"];
+    let date = local_date
+        .filter(|date| is_plain_date(date))
+        .map_or_else(|| vault::utc_date_text(now_ms), str::to_owned);
+    match display_name.rsplit_once('.') {
+        Some((_, extension))
+            if EXPORT_NAME_KINDS
+                .iter()
+                .any(|kind| extension.eq_ignore_ascii_case(kind)) =>
+        {
+            format!("Document {date}.{extension}")
+        }
+        _ => format!("Document {date}"),
+    }
 }
 
 /// What a saved backup was: the name of the file written, where the
@@ -4572,11 +5383,25 @@ async fn vault_backup_pick(
     let name = run_blocking(store.arc(), move |store| store.backup_file_name(&date)).await?;
     let _open = ActivityHold::new(store.idle());
     let destination = tauri::async_runtime::spawn_blocking(move || {
-        file_dialog(&app).set_file_name(name).blocking_save_file()
+        save_dialog(&app).set_file_name(name).blocking_save_file()
     })
     .await
     .map_err(|_| PublicError::from(VaultError::Storage))?;
     Ok(destination.map(|destination| picks.backups.store(session, destination)))
+}
+
+/// "Not now" on the backup reminder: it stays away for 14 days from the patient's own `localDate`
+/// (`YYYY-MM-DD`), or fails, so the page does not promise a pause that was not kept.
+#[tauri::command]
+async fn vault_backup_reminder_snooze(
+    store: State<'_, StoreHandle>,
+    local_date: String,
+) -> CommandResult<()> {
+    let store = store.pin();
+    run_blocking(store.arc(), move |store| {
+        store.snooze_backup_reminder(&local_date)
+    })
+    .await
 }
 
 /// How big a backup would be, and how much of it is video, asked before the
@@ -4605,6 +5430,10 @@ async fn vault_backup_picked(
 ) -> CommandResult<SavedBackup> {
     let store = store.pin();
     let leave_videos_out = request.leave_videos_out;
+    let local_day = request
+        .local_date
+        .as_deref()
+        .and_then(vault::day_of_date_text);
     let store = store.pin();
     let destination = picks
         .backups
@@ -4619,7 +5448,7 @@ async fn vault_backup_picked(
         // Written beside the destination and renamed over it only once
         // complete: a failure leaves nothing there.
         return run_blocking(store.arc(), move |store| {
-            store.backup_atomic_with(&path, now_ms(), leave_videos_out)?;
+            store.backup_atomic_with(&path, now_ms(), leave_videos_out, local_day)?;
             Ok(SavedBackup {
                 name,
                 bytes: std::fs::metadata(&path).ok().map(|metadata| metadata.len()),
@@ -4660,7 +5489,7 @@ async fn vault_backup_picked(
             now_ms(),
             &plan,
         )?;
-        store.record_backup_saved(&place);
+        store.record_backup_saved(&place, leave_videos_out, local_day);
         Ok(())
     })
     .await
@@ -4722,6 +5551,8 @@ struct ProfileExportSummary {
     ai_answers: usize,
     with_clinic_evidence: usize,
     left_out_damaged: usize,
+    /// Of the folders, those the patient hid, which arrive hidden with their documents (#574).
+    hidden_folders: usize,
     evidence_left_out: usize,
     history_entries: usize,
     plaintext_bytes: u64,
@@ -4736,6 +5567,7 @@ impl From<&vault::ExportReport> for ProfileExportSummary {
             ai_answers: report.ai_answers,
             with_clinic_evidence: report.with_clinic_evidence,
             left_out_damaged: report.left_out_damaged,
+            hidden_folders: report.hidden_folders,
             evidence_left_out: report.evidence_left_out,
             history_entries: report.history_entries,
             plaintext_bytes: report.plaintext_bytes,
@@ -4858,7 +5690,7 @@ async fn vault_profile_export_pick(
     let name = format!("mycarlos-handover-{date}.mycarlosprofile");
     let _open = ActivityHold::new(store.idle());
     let destination = tauri::async_runtime::spawn_blocking(move || {
-        file_dialog(&app).set_file_name(name).blocking_save_file()
+        save_dialog(&app).set_file_name(name).blocking_save_file()
     })
     .await
     .map_err(|_| PublicError::from(VaultError::Storage))?;
@@ -5387,6 +6219,8 @@ async fn vault_restore(
     locale: Option<UiLocale>,
 ) -> CommandResult<bool> {
     let store = store.pin();
+    // A restore writes a vault into the data folder: the same refusal as creating one.
+    backup_exclusion::ensure().map_err(PublicError::from)?;
     let locale = locale.unwrap_or_default();
     // Checked before the dialog, and taken only after it, so that a cancelled
     // dialog leaves the pick for another try.
@@ -5438,7 +6272,10 @@ async fn vault_restore(
             open_restore_source(&app, source)?,
             request.credential()?,
             &preview,
-        )
+        )?;
+        // The restore itself started the reminder from the UTC day; the patient's own day replaces it.
+        store.restart_backup_reminder(request.local_date.as_deref());
+        Ok(())
     })
     .await
     .map_err(PublicError::of_restore)?;
@@ -5644,12 +6481,14 @@ async fn vault_import_pick(
     let pictures_filter = locale.text(MessageId::NativeFilterPictures)?;
     let both_filter = locale.text(MessageId::NativeFilterPdfAndPictures)?;
     let picked = tauri::async_runtime::spawn_blocking(move || {
-        // PDF documents stay first (what the dialog shows by default); the others are one choice
-        // away. JPEG and PNG pictures only: HEIC is not accepted.
+        // The combined filter is first because the first filter is what the dialog shows by default
+        // (on Windows it is the one selected, and pictures stayed hidden behind a PDF-only list until
+        // the patient switched it by hand); PDF documents and pictures alone are one choice away,
+        // PDF first. JPEG and PNG pictures only: HEIC is not accepted.
         file_dialog(&app)
+            .add_filter(&both_filter, &["pdf", "jpg", "jpeg", "png"])
             .add_filter(&pdf_filter, &["pdf"])
             .add_filter(&pictures_filter, &["jpg", "jpeg", "png"])
-            .add_filter(&both_filter, &["pdf", "jpg", "jpeg", "png"])
             .blocking_pick_files()
     })
     .await
@@ -5675,6 +6514,9 @@ async fn vault_import_picked(
         folder_ids: request.folder_ids.clone(),
     };
     let paths = picks.take_import(request.pick_id, &picked_for)?;
+    // The names the providers give (Android), asked before the blocking work: a stored name is a
+    // real one even where the id is opaque.
+    let provided = provider_display_names(&app, &paths).await;
     // Opening a source can block: a network path, or a content provider that
     // fetches the document first. It belongs on the blocking pool with the import.
     run_blocking(store.arc(), move |store| {
@@ -5683,13 +6525,121 @@ async fn vault_import_picked(
             // A provider may download a whole document before the open returns,
             // with no progress to report meanwhile.
             let _opening = Opening::new(store.idle());
-            for path in paths {
-                sources.push(open_import_source(&app, path)?);
+            for (path, provided) in paths.into_iter().zip(provided) {
+                sources.push(open_import_source(&app, path, provided.as_deref())?);
             }
         }
         store.import(request.profile_id, request.folder_ids, sources, now_ms())
     })
     .await
+}
+
+/// What "+ New" picked: documents and pictures (added by `vault_import_picked`), one video (added
+/// by `vault_import_video_picked`), or a choice no import takes. A refusal is an answer, not an
+/// error, and nothing is kept for it: the page says why in a fixed sentence.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum AnyPick {
+    Documents {
+        pick_id: Uuid,
+    },
+    Video {
+        pick_id: Uuid,
+    },
+    /// A video is added on its own, with its own progress and Cancel: it was chosen with other
+    /// files, or with another video.
+    VideoAlone,
+}
+
+/// Whether a picked file's name says it is a video (the import checks the bytes, as ever).
+fn is_video_name(name: &str) -> bool {
+    name.rsplit_once('.').is_some_and(|(_, extension)| {
+        ["mp4", "m4v", "mov"]
+            .iter()
+            .any(|video| extension.eq_ignore_ascii_case(video))
+    })
+}
+
+/// How a pick is routed: no video is documents and pictures; exactly one file that is a video is
+/// that video; a video among others, or two videos, is refused (`None`).
+fn route_pick(names: &[String]) -> Option<bool> {
+    let videos = names.iter().filter(|name| is_video_name(name)).count();
+    match (videos, names.len()) {
+        (0, _) => Some(false),
+        (1, 1) => Some(true),
+        _ => None,
+    }
+}
+
+/// Opens the one picker "+ New" uses: PDF documents, pictures and videos (one combined choice
+/// first, then each kind alone). Returns what was picked, or `None` when it was cancelled.
+#[tauri::command]
+async fn vault_import_any_pick(
+    app: tauri::AppHandle,
+    store: State<'_, StoreHandle>,
+    picks: State<'_, Arc<PendingPicks>>,
+    request: ImportRequest,
+    locale: Option<UiLocale>,
+) -> CommandResult<Option<AnyPick>> {
+    let store = store.pin();
+    let locale = locale.unwrap_or_default();
+    vault::validate_folder_assignment_count(request.folder_ids.len()).map_err(PublicError::from)?;
+    let session = picks.session();
+    let profile_id = request.profile_id;
+    run_blocking(store.arc(), move |store| {
+        store.ensure_import_allowed(profile_id)
+    })
+    .await?;
+    let _open = ActivityHold::new(store.idle());
+    let all_filter = locale.text(MessageId::NativeFilterPdfPicturesAndVideos)?;
+    let pdf_filter = locale.text(MessageId::NativeFilterPdf)?;
+    let pictures_filter = locale.text(MessageId::NativeFilterPictures)?;
+    let video_filter = locale.text(MessageId::NativeFilterVideo)?;
+    // The picker takes `app`; the providers' names are asked afterwards.
+    let names_app = app.clone();
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        // Everything first (what the dialog shows by default), each kind one choice away. JPEG and
+        // PNG pictures only: HEIC is not accepted.
+        file_dialog(&app)
+            .add_filter(
+                &all_filter,
+                &["pdf", "jpg", "jpeg", "png", "mp4", "m4v", "mov"],
+            )
+            .add_filter(&pdf_filter, &["pdf"])
+            .add_filter(&pictures_filter, &["jpg", "jpeg", "png"])
+            .add_filter(&video_filter, &["mp4", "m4v", "mov"])
+            .blocking_pick_files()
+    })
+    .await
+    .map_err(|_| PublicError::from(VaultError::Storage))?;
+    let Some(paths) = picked else {
+        return Ok(None);
+    };
+    vault::validate_import_count(paths.len()).map_err(PublicError::from)?;
+    // The name the provider gave, not the display name: an Android document id that does not end in
+    // a known extension is shown as "Imported document.pdf", which would send a video down the
+    // document path. An opaque id ("msf:31") is routed by what the provider calls the file.
+    let provided = provider_display_names(&names_app, &paths).await;
+    let names: Vec<String> = paths
+        .iter()
+        .zip(&provided)
+        .map(|(path, provided)| routing_name(&picked_name_tail(path), provided.as_deref()))
+        .collect();
+    Ok(Some(match route_pick(&names) {
+        None => AnyPick::VideoAlone,
+        Some(video) => {
+            let pick_id = picks.store_import(session, request, paths);
+            if video {
+                AnyPick::Video { pick_id }
+            } else {
+                AnyPick::Documents { pick_id }
+            }
+        }
+    }))
 }
 
 /// Opens the picker for one video. Returns the id of the chosen file, or `None` when the picker
@@ -5748,10 +6698,14 @@ async fn vault_import_video_picked(
     let (Some(path), true) = (paths.pop(), paths.is_empty()) else {
         return Err(VaultError::ImportBatchLimit.into());
     };
+    let provided = provider_display_names(&app, std::slice::from_ref(&path))
+        .await
+        .pop()
+        .flatten();
     let job = picks.start_video_import()?;
     let running = Arc::clone(&job);
     let result = run_blocking(store.arc(), move |store| {
-        let name = import_display_name(&path);
+        let name = video_import_display_name(&path, provided.as_deref());
         let idle = Arc::clone(store.idle());
         // Opening a source can block (a network path, or a provider that fetches the file first).
         let open = || -> Result<Box<dyn std::io::Read + Send>, VaultError> {
@@ -5799,8 +6753,9 @@ fn vault_video_import_cancel(picks: State<'_, Arc<PendingPicks>>) {
 fn open_import_source(
     app: &tauri::AppHandle,
     path: tauri_plugin_fs::FilePath,
+    provided: Option<&str>,
 ) -> Result<ImportSource, VaultError> {
-    let display_name = import_display_name(&path);
+    let display_name = import_display_name(&path, provided);
     let (kind, reader) = open_supported_file(open_source_reader(app, path)?)?;
     Ok(ImportSource {
         display_name: picture_import_name(display_name, kind),
@@ -6851,7 +7806,7 @@ async fn vault_export_text_pick(
         .text(MessageId::AiHelperExportFileName)?;
     let _open = ActivityHold::new(store.idle());
     let destination = tauri::async_runtime::spawn_blocking(move || {
-        file_dialog(&app)
+        save_dialog(&app)
             .set_file_name(suggested_name)
             .blocking_save_file()
     })
@@ -7076,8 +8031,8 @@ fn receive_opened(app: &tauri::AppHandle, urls: &[Url]) {
     received.receive(urls.len(), sources);
 }
 
-/// Opens the save picker with the record's name. Returns the id of the chosen
-/// destination, or `None` when the picker was cancelled. The copy itself is
+/// Opens the save picker with a neutral suggested name (see `export_suggested_name`). Returns the
+/// id of the chosen destination, or `None` when the picker was cancelled. The copy itself is
 /// written by `vault_export_picked`.
 #[tauri::command]
 async fn vault_export_pick(
@@ -7088,12 +8043,18 @@ async fn vault_export_pick(
 ) -> CommandResult<Option<Uuid>> {
     let store = store.pin();
     let record_id = request.record_id;
+    let local_date = request.local_date;
     let session = picks.session();
-    let suggested_name =
-        run_blocking(store.arc(), move |store| store.export_name(record_id)).await?;
+    // `export_name` still refuses a lost or hidden record before a picker opens; only its answer
+    // (the document's own name) is not what the dialog is given.
+    let suggested_name = export_suggested_name(
+        &run_blocking(store.arc(), move |store| store.export_name(record_id)).await?,
+        local_date.as_deref(),
+        now_ms(),
+    );
     let _open = ActivityHold::new(store.idle());
     let destination = tauri::async_runtime::spawn_blocking(move || {
-        file_dialog(&app)
+        save_dialog(&app)
             .set_file_name(suggested_name)
             .blocking_save_file()
     })
@@ -7169,6 +8130,7 @@ async fn vault_hide_unavailable_records(
         store.hide_unavailable_records_covering(
             &request.confirmed,
             request.hidden_people_documents,
+            request.hidden_folder_documents,
             now_ms(),
         )
     })
@@ -7538,7 +8500,7 @@ async fn vault_unlock_named(
         .map_err(Into::into)
     })
     .await?;
-    after_open(&opened);
+    after_open(&opened, &store.all());
     run_blocking(&opened, VaultStore::snapshot).await
 }
 
@@ -7592,7 +8554,7 @@ async fn vault_add_vault(
     .map_err(PublicError::from)?;
     // The vault is made and stays registered; it is locked again and the screen is told no.
     refuse_unlock_closed_meanwhile(&opened, &relock, started).await?;
-    after_open(&opened);
+    after_open(&opened, &store.all());
     run_blocking(&opened, VaultStore::snapshot).await
 }
 
@@ -7832,6 +8794,41 @@ async fn vault_restore_profile(
     .await
 }
 
+/// Hides a whole folder as one thing (#574): one flag, one history entry, nothing deleted. The
+/// folder and its descendants leave the library. A document that loses its last visible placement
+/// leaves with them, and the AI helper forgets its pending work.
+#[tauri::command]
+async fn vault_hide_folder(
+    store: State<'_, StoreHandle>,
+    picks: State<'_, Arc<PendingPicks>>,
+    request: FolderIdRequest,
+) -> CommandResult<()> {
+    let store = store.pin();
+    let picks = Arc::clone(picks.inner());
+    run_blocking(store.arc(), move |store| {
+        // Forgotten only once the folder is hidden: a refused hide changes nothing.
+        let ids = store.hide_folder(request.folder_id, now_ms())?;
+        for record_id in ids {
+            picks.forget_texts_for(record_id);
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Brings a hidden folder back (#574): exactly what was visible before is visible again.
+#[tauri::command]
+async fn vault_restore_folder(
+    store: State<'_, StoreHandle>,
+    request: FolderIdRequest,
+) -> CommandResult<()> {
+    let store = store.pin();
+    run_blocking(store.arc(), move |store| {
+        store.restore_folder(request.folder_id)
+    })
+    .await
+}
+
 /// What a vault set aside (#71) keeps, said wherever one is set aside.
 #[cfg(test)]
 const SET_ASIDE_KEPT: &str = "The vault set aside stays on this device, encrypted, with everything in it, and its passphrase or recovery key still opens it, but myCarlos cannot open it again for you yet.";
@@ -7899,9 +8896,29 @@ async fn vault_reset(
         return Ok(false);
     }
     picks.clear();
+    // The id the vault has now, for its notice keys after it is gone (#357).
+    let reset_id = run_blocking(store.arc(), |vault| Ok(vault.notice_key_vault().id())).await?;
+    // The Keychain's digests of the iPhone push handles go with the vault. Best effort: the
+    // destinations are known only while the vault is open, and a digest is not the token.
+    #[cfg(target_os = "ios")]
+    {
+        let ids = store.iphone_destination_ids().unwrap_or_default();
+        let vault = store.open_vault_id();
+        let memory = ios_push_native::KeychainMemory(app.clone());
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            use ios_push_handles::HandleMemory as _;
+            for id in ids {
+                memory.forget(id);
+            }
+            if let Some(vault) = vault {
+                memory.set_attention(vault, false);
+            }
+        })
+        .await;
+    }
     run_blocking(store.arc(), VaultStore::reset).await?;
-    // Its notice keys go with it (#230).
-    let _ = tauri::async_runtime::spawn_blocking(notice_key::after_reset).await;
+    // Its notice keys go with it (#230); another vault's stay (#357).
+    wipe_notice_keys_of_reset_vault(store.arc(), store.all(), reset_id).await;
     // The vault the counts were about is gone.
     forget_vault(throttle.inner(), store.arc(), store.all()).await;
     Ok(true)
@@ -8082,6 +9099,16 @@ pub fn run() {
     };
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_android_pdf::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_android_trust::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_android_scanner::init());
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(tauri_plugin_ios_push::init());
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(tauri_plugin_ios_audio_route::init());
+    #[cfg(all(target_os = "android", feature = "android-push"))]
+    let builder = builder.plugin(android_push::init());
     builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -8108,6 +9135,8 @@ pub fn run() {
             },
         )
         .setup(|app| {
+            #[cfg(target_os = "ios")]
+            let _ = IPHONE_APP.set(app.handle().clone());
             // The window is made here, not by the configuration, so that it
             // can refuse to open others: nothing in the app opens a window,
             // and one opened by page code would load whatever it was given.
@@ -8168,8 +9197,19 @@ pub fn run() {
             // any the registry lists. A device with no `vaults.v1` has the Main vault alone and
             // nothing is written, so this is what it was. Each slot has its own notification ledger
             // beside it (Main's is still `vault-home/document-notifications-v1.json`).
+            // iOS: the whole data folder stays out of iCloud and computer backups (#422, guideline
+            // 5.1.3(ii)). Ben decided the exclusion is kept, so a failure refuses vault work.
+            let data_dir = data_home::local_data_dir(&*app)?;
+            if let Err(error) = backup_exclusion::configure(data_dir.clone()) {
+                // Not fatal to start: creating, unlocking and recovering a vault refuse until it
+                // can be set (and try again each time), so no health data is ever written first.
+                #[cfg(debug_assertions)]
+                eprintln!("could not exclude the data folder from backups: {error}");
+                #[cfg(not(debug_assertions))]
+                let _ = error;
+            }
             let slots = Arc::new(vault_slots::VaultSlots::open(
-                app.path().app_local_data_dir()?,
+                data_dir.clone(),
                 app.config().identifier.clone(),
             ));
             // One worker for the app, ticking whichever vault the screen is on.
@@ -8177,22 +9217,27 @@ pub fn run() {
             slots.start_document_collection()?;
             // Commands ask the handle for "the" vault.
             app.manage(StoreHandle::from_source(slots));
+            #[cfg(all(target_os = "android", feature = "android-push"))]
+            android_push::listen(app.handle())?;
             // Wrong tries at a secret are counted for the DEVICE (#357), in `attempts.json` beside
             // the vault registry and not inside Main's `vault-home`, and read only when needed,
             // not here. The old file is copied over once and left where it was.
-            let data_dir = app.path().app_local_data_dir()?;
             throttle::migrate_counts(&data_dir);
             app.manage(Arc::new(AttemptThrottle::new(Some(throttle::counts_path(
                 &data_dir,
             )))));
             // Notice keys (#230) live beside `vault-home` too, so no vault
             // backup holds them.
-            notice_key::install(&app.path().app_local_data_dir()?);
+            notice_key::install(&data_dir);
+            // The Android notices setting (#643): the phone's side of "tell me when a document is
+            // waiting", given the same folder the periodic worker opens `notice-keys.v1` in.
+            #[cfg(target_os = "android")]
+            android_notices::connect(&data_dir);
             // Models live in `models/` beside `vault-home`, never inside it,
             // so a backup of the vault folder never holds one. A half-copied
             // file from an earlier run is removed now.
             let models = Arc::new(local_model::Store::new(
-                app.path().app_local_data_dir()?.join("models"),
+                data_dir.join("models"),
                 local_model::CATALOG,
             ));
             models.clean_leftovers();
@@ -8253,10 +9298,7 @@ pub fn run() {
             {
                 let background = desktop_background::desktop::install(
                     app,
-                    app.path()
-                        .app_local_data_dir()?
-                        .join("vault-home")
-                        .join("background-v1.json"),
+                    data_dir.join("vault-home").join("background-v1.json"),
                     close_lock(app.handle()),
                 );
                 // Tray notices (#230) need this switch: the poller and the notice keys read it.
@@ -8280,6 +9322,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             runtime_info,
+            audio_outputs,
+            audio_play_clip,
+            audio_stop_clip,
             background_status,
             background_set_keep_running,
             background_set_start_at_login,
@@ -8301,6 +9346,7 @@ pub fn run() {
             ai_model_speed,
             ai_explain,
             ai_cancel,
+            #[cfg(debug_assertions)]
             kdf_benchmark,
             vault_status,
             vault_passphrase_rules,
@@ -8316,12 +9362,24 @@ pub fn run() {
             vault_snapshot,
             vault_history,
             vault_portal_link,
+            vault_portal_parse_link_qr,
+            vault_scan_link_qr,
             vault_portal_connect,
             vault_check_documents,
             vault_portal_remove_link,
+            vault_portal_stop_checking_link,
+            vault_portal_remove_incomplete_links,
             vault_forget_refused_deliveries,
             vault_notification_status,
             vault_set_notifications,
+            vault_iphone_push_status,
+            vault_iphone_push_set,
+            android_notices_status,
+            android_notices_set,
+            #[cfg(debug_assertions)]
+            android_notices_check_now,
+            iphone_route_picker_probe,
+            iphone_route_picker_show,
             vault_send_test_notice,
             vault_set_automatic_document_checks,
             vault_request_device_approval,
@@ -8337,6 +9395,7 @@ pub fn run() {
             vault_recover,
             vault_backup_pick,
             vault_backup_size,
+            vault_backup_reminder_snooze,
             vault_left_out_records,
             vault_backup_picked,
             vault_profile_export_prepare,
@@ -8360,6 +9419,7 @@ pub fn run() {
             vault_assign_folders_batch,
             vault_import_pick,
             vault_import_picked,
+            vault_import_any_pick,
             vault_import_video_pick,
             vault_import_video_picked,
             vault_video_import_progress,
@@ -8402,6 +9462,8 @@ pub fn run() {
             vault_unhide_record,
             vault_hide_profile,
             vault_restore_profile,
+            vault_hide_folder,
+            vault_restore_folder,
             vault_ai_result_save,
             vault_ai_results,
             vault_ai_result_read,
@@ -8448,6 +9510,63 @@ mod tests {
     use super::*;
 
     use proptest::prelude::*;
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_name_is_a_video_by_its_extension_in_any_case() {
+        for name in ["a.mp4", "A.MP4", "clip.M4V", "x.y.mov", "Scan 10:30.MoV"] {
+            assert!(is_video_name(name), "{name}");
+        }
+        for name in [
+            "a.pdf",
+            "mp4",
+            ".mp4x",
+            "a.mp4.pdf",
+            "movie",
+            "a.jpeg",
+            "",
+            "a.",
+        ] {
+            // ".mp4x" and "mp4" are not videos; "a.mp4.pdf" ends in pdf
+            assert!(!is_video_name(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_pick_goes_to_documents_to_one_video_or_is_refused() {
+        // No video: documents and pictures, as before.
+        assert_eq!(
+            route_pick(&names(&["a.pdf", "b.png", "c.jpg"])),
+            Some(false)
+        );
+        assert_eq!(route_pick(&names(&[])), Some(false));
+        // Exactly one file, and it is a video.
+        assert_eq!(route_pick(&names(&["Clip.MP4"])), Some(true));
+        // A video among others, or two videos, is one the video import does not take.
+        assert_eq!(route_pick(&names(&["a.pdf", "b.mp4"])), None);
+        assert_eq!(route_pick(&names(&["b.mov", "a.png"])), None);
+        assert_eq!(route_pick(&names(&["a.mp4", "b.m4v"])), None);
+    }
+
+    #[test]
+    fn a_pick_answer_names_its_kind_and_carries_no_path() {
+        let pick_id = Uuid::nil();
+        let documents = serde_json::to_value(AnyPick::Documents { pick_id }).unwrap();
+        assert_eq!(
+            documents,
+            serde_json::json!({"kind": "documents", "pickId": pick_id})
+        );
+        let video = serde_json::to_value(AnyPick::Video { pick_id }).unwrap();
+        assert_eq!(
+            video,
+            serde_json::json!({"kind": "video", "pickId": pick_id})
+        );
+        let refused = serde_json::to_value(AnyPick::VideoAlone).unwrap();
+        assert_eq!(refused, serde_json::json!({"kind": "videoAlone"}));
+    }
 
     #[test]
     fn a_failed_second_launch_handoff_says_so_in_the_windows_display_language() {
@@ -8751,6 +9870,119 @@ mod tests {
         assert_eq!(info.architecture, std::env::consts::ARCH);
         assert_eq!(info.app_version, env!("CARGO_PKG_VERSION"));
         assert_eq!(info.message, "Hello from the Tauri Rust boundary");
+        // Whether the speed test is in this build: only a build with debug assertions has it (#579).
+        assert_eq!(info.speed_test, cfg!(debug_assertions));
+        let json = serde_json::to_value(current_runtime_info()).unwrap();
+        assert_eq!(json["speedTest"], serde_json::json!(cfg!(debug_assertions)));
+    }
+
+    /// #579: the passphrase speed test is in development and evaluation builds (made with `--debug`)
+    /// only. A release build must neither contain the command nor register it, and must tell the
+    /// renderer so, so that the Security row is hidden. This reads this file's code (not its tests):
+    /// the command and its entry in the handler list are behind `cfg(debug_assertions)`, nothing else
+    /// names the command, and `runtime_info` reports `speedTest` from the same condition.
+    #[test]
+    fn the_passphrase_speed_test_is_not_in_a_release_build() {
+        let source = include_str!("lib.rs");
+        let production = source.split("\n#[cfg(test)]\nmod tests {").next().unwrap();
+        let code: Vec<&str> = production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect();
+        // The command: the attributes just above its `async fn` include the cfg.
+        let definition = code
+            .iter()
+            .position(|line| line.starts_with("async fn kdf_benchmark("))
+            .expect("kdf_benchmark is defined");
+        let attributes: Vec<&str> = code[..definition]
+            .iter()
+            .rev()
+            .take_while(|line| line.trim_start().starts_with("#["))
+            .copied()
+            .collect();
+        assert!(
+            attributes
+                .iter()
+                .any(|line| line.trim() == "#[cfg(debug_assertions)]"),
+            "kdf_benchmark must be #[cfg(debug_assertions)]: {attributes:?}"
+        );
+        // Its entry in the handler list.
+        let list_start = code
+            .iter()
+            .position(|line| line.contains("tauri::generate_handler!["))
+            .expect("the handler list");
+        let entry = code[list_start..]
+            .iter()
+            .position(|line| line.trim() == "kdf_benchmark,")
+            .expect("kdf_benchmark is registered")
+            + list_start;
+        assert_eq!(
+            code[entry - 1].trim(),
+            "#[cfg(debug_assertions)]",
+            "the handler entry must be behind the same cfg"
+        );
+        // Nothing else names the command (a second registration, a helper that calls it).
+        let mentions = code
+            .iter()
+            .filter(|line| line.contains("kdf_benchmark"))
+            .count();
+        assert_eq!(mentions, 2, "only the definition and its handler entry");
+        // And the renderer is told from the same condition.
+        assert!(
+            production.contains("speed_test: cfg!(debug_assertions),"),
+            "runtime_info reports speedTest from debug assertions"
+        );
+    }
+    /// The Android "Check now" button is for test builds (#643). Like the speed test above: the command
+    /// and its handler entry are behind `cfg(debug_assertions)`, nothing else names it, and the
+    /// setting's `checkNow` flag comes from the same condition.
+    #[test]
+    fn the_android_check_now_is_not_in_a_release_build() {
+        let source = include_str!("lib.rs");
+        let production = source.split("\n#[cfg(test)]\nmod tests {").next().unwrap();
+        let code: Vec<&str> = production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect();
+        let definition = code
+            .iter()
+            .position(|line| line.starts_with("async fn android_notices_check_now("))
+            .expect("android_notices_check_now is defined");
+        let attributes: Vec<&str> = code[..definition]
+            .iter()
+            .rev()
+            .take_while(|line| line.trim_start().starts_with("#["))
+            .copied()
+            .collect();
+        assert!(
+            attributes
+                .iter()
+                .any(|line| line.trim() == "#[cfg(debug_assertions)]"),
+            "android_notices_check_now must be #[cfg(debug_assertions)]: {attributes:?}"
+        );
+        let list_start = code
+            .iter()
+            .position(|line| line.contains("tauri::generate_handler!["))
+            .expect("the handler list");
+        let entry = code[list_start..]
+            .iter()
+            .position(|line| line.trim() == "android_notices_check_now,")
+            .expect("android_notices_check_now is registered")
+            + list_start;
+        assert_eq!(
+            code[entry - 1].trim(),
+            "#[cfg(debug_assertions)]",
+            "the handler entry must be behind the same cfg"
+        );
+        let mentions = code
+            .iter()
+            .filter(|line| line.contains("android_notices_check_now"))
+            .count();
+        assert_eq!(mentions, 2, "only the definition and its handler entry");
+        assert!(
+            include_str!("android_notices.rs").contains("check_now: cfg!(debug_assertions),"),
+            "the setting reports checkNow from debug assertions"
+        );
     }
     #[test]
     fn a_picked_file_that_is_gone_is_not_a_storage_error() {
@@ -8863,6 +10095,71 @@ mod tests {
         ] {
             assert!(!is_plain_date(text), "{text}");
         }
+    }
+
+    #[test]
+    fn a_single_document_export_suggests_a_neutral_name_with_the_documents_own_extension() {
+        let utc = 1_790_553_600_000; // 2026-09-28 UTC
+                                     // The document's name never reaches the dialog, whoever it names.
+        for (own, expected) in [
+            ("FAKE Ana Lopez referral.pdf", "Document 2026-11-26.pdf"),
+            ("Photo.jpg", "Document 2026-11-26.jpg"),
+            ("Holiday.JPEG", "Document 2026-11-26.JPEG"),
+            ("scan.final.png", "Document 2026-11-26.png"),
+            (".jpg", "Document 2026-11-26.jpg"),
+            ("no extension at all", "Document 2026-11-26"),
+            ("ends with a dot.", "Document 2026-11-26"),
+            ("odd.é", "Document 2026-11-26"),
+            ("long.extensions9", "Document 2026-11-26"),
+            ("slash.p/f", "Document 2026-11-26"),
+            ("clip.MP4", "Document 2026-11-26.MP4"),
+            ("Letter.Pdf", "Document 2026-11-26.Pdf"),
+            // A dotted end that is part of a name is not a kind of file: nothing of it is kept.
+            ("dots.p.d.f", "Document 2026-11-26"),
+            ("Dr.Smith", "Document 2026-11-26"),
+            ("J.Lopez", "Document 2026-11-26"),
+            ("Lab results 14.30", "Document 2026-11-26"),
+            ("Dr.Smith referral.pdf", "Document 2026-11-26.pdf"),
+        ] {
+            let name = export_suggested_name(own, Some("2026-11-26"), utc);
+            assert_eq!(name, expected, "{own}");
+            assert!(!name.to_lowercase().contains("ana"), "{own}");
+            assert!(!name.contains("Smith") && !name.contains("Lopez"), "{own}");
+        }
+    }
+
+    #[test]
+    fn a_single_document_export_names_the_patients_own_day_or_else_the_utc_day() {
+        let utc = 1_790_553_600_000; // 2026-09-28 UTC
+        assert_eq!(
+            export_suggested_name("a.pdf", Some("2026-09-27"), utc),
+            "Document 2026-09-27.pdf"
+        );
+        // A date that does not read as a date is never put in a file name.
+        for text in ["../2026-09-27", "2026-9-27", "2026-09-27\\x", ""] {
+            assert_eq!(
+                export_suggested_name("a.pdf", Some(text), utc),
+                "Document 2026-09-28.pdf",
+                "{text}"
+            );
+        }
+        assert_eq!(
+            export_suggested_name("a.pdf", None, utc),
+            "Document 2026-09-28.pdf"
+        );
+    }
+
+    #[test]
+    fn an_export_request_without_a_date_still_reads() {
+        let id = "00000000-0000-4000-8000-000000000001";
+        let without: ExportRequest =
+            serde_json::from_str(&format!(r#"{{"recordId":"{id}"}}"#)).unwrap();
+        assert!(without.local_date.is_none());
+        let with: ExportRequest = serde_json::from_str(&format!(
+            r#"{{"recordId":"{id}","localDate":"2026-11-26"}}"#
+        ))
+        .unwrap();
+        assert_eq!(with.local_date.as_deref(), Some("2026-11-26"));
     }
 
     #[test]
@@ -8987,7 +10284,7 @@ mod tests {
                 "async fn vault_reset(",
                 concat!(
                     "VaultStore::reset).await?; ",
-                    "let _ = tauri::async_runtime::spawn_blocking(notice_key::after_reset).await; ",
+                    "wipe_notice_keys_of_reset_vault(store.arc(), store.all(), reset_id).await; ",
                     "forget_vault(throttle.inner(), store.arc(), store.all()).await; Ok(true)",
                 ),
             ),
@@ -9044,7 +10341,7 @@ mod tests {
         let refused = code
             .find("refuse_unlock_closed_meanwhile(&opened, &relock, started).await?")
             .unwrap();
-        let shown = code.find("after_open(&opened)").unwrap();
+        let shown = code.find("after_open(&opened,").unwrap();
         assert!(started < work && work < refused && refused < shown);
     }
 
@@ -9066,6 +10363,64 @@ mod tests {
         assert!(other_vault_exists(&this, &all));
         // The vault asking is never counted as "another".
         assert!(!other_vault_exists(&other, std::slice::from_ref(&other)));
+    }
+
+    /// What an open of one vault keeps of the others (#357): the ids come from the open vault's own
+    /// manifest and a locked vault's header, a slot with no vault holds none, and an id that cannot
+    /// be read means "cannot tell" (the wipe is then skipped), never "no keys".
+    #[test]
+    fn the_other_vaults_ids_are_the_locked_ones_headers_and_an_unreadable_one_is_unknown() {
+        let temp = tempfile::tempdir().unwrap();
+        let this = Arc::new(VaultStore::new(temp.path().join("this")));
+        let other = Arc::new(VaultStore::new(temp.path().join("other")));
+        let empty = Arc::new(VaultStore::new(temp.path().join("empty")));
+        let all = vec![Arc::clone(&this), Arc::clone(&other), Arc::clone(&empty)];
+        this.create("river-azimuth-cobalt-sparrow-934", "FAKE Person", 1)
+            .unwrap();
+        other
+            .create("harbor-quartz-meadow-lantern-512", "FAKE Other", 1)
+            .unwrap();
+        let other_id = other.open_vault_id().unwrap();
+        assert_ne!(this.open_vault_id().unwrap(), other_id);
+        assert_eq!(
+            other.notice_key_vault(),
+            vault::NoticeKeyVault::Id(other_id)
+        );
+        assert_eq!(empty.notice_key_vault(), vault::NoticeKeyVault::None);
+        // The other vault open: its own id. Locked: its header's. A slot with no vault: none.
+        assert_eq!(
+            other_vault_ids(&this, &all),
+            Some(std::collections::HashSet::from([other_id]))
+        );
+        other.lock();
+        assert_eq!(
+            other.notice_key_vault(),
+            vault::NoticeKeyVault::Id(other_id)
+        );
+        assert_eq!(
+            other_vault_ids(&this, &all),
+            Some(std::collections::HashSet::from([other_id]))
+        );
+        // The one vault alone on the device has no other.
+        assert_eq!(
+            other_vault_ids(&this, std::slice::from_ref(&this)),
+            Some(std::collections::HashSet::new())
+        );
+        // A vault whose header cannot be read is unknown, not absent: nothing may be guessed.
+        // Every header file there is is made unreadable in place (a removal goes only through
+        // remove_owned_file, #71, which a test in this module cannot reach).
+        let mut damaged = 0;
+        for name in ["header-0.json", "header-1.json", "header.json"] {
+            let path = temp.path().join("other").join(name);
+            if path.exists() {
+                std::fs::write(path, b"{").unwrap();
+                damaged += 1;
+            }
+        }
+        // The case is only this one if a header was there to damage.
+        assert!(damaged > 0, "the other vault has no header file to damage");
+        assert_eq!(other.notice_key_vault(), vault::NoticeKeyVault::Unknown);
+        assert_eq!(other_vault_ids(&this, &all), None);
     }
 
     #[test]
@@ -9462,8 +10817,26 @@ mod tests {
             .unwrap()
             .1;
         let root = setup.split_once("));").unwrap().0;
-        assert!(root.contains("app_local_data_dir()"), "{root}");
+        // Through data_home::local_data_dir, the one place that asks Tauri (and lets a debug build's
+        // test home replace it): the roaming folder is named nowhere.
+        assert!(startup.contains("let data_dir = data_home::local_data_dir(&*app)?;"));
+        assert!(root.trim_start().starts_with("data_dir.clone(),"), "{root}");
         assert!(!root.contains("app_data_dir()"), "{root}");
+        let helper = include_str!("data_home.rs");
+        assert!(
+            helper.contains(".app_local_data_dir()"),
+            "data_home must ask for the local folder"
+        );
+        assert!(
+            !helper.contains(".app_data_dir()"),
+            "data_home must not use the roaming folder"
+        );
+        // No other call site goes round the helper.
+        assert_eq!(
+            startup.matches("app_local_data_dir()").count(),
+            0,
+            "every data folder goes through data_home::local_data_dir"
+        );
         // Earlier evaluation builds kept the vault itself at `<data>/vault-v1`,
         // and on macOS and Linux local and roaming data are one directory. A
         // home of that name would hold an old vault's files loose beside the new
@@ -10147,8 +11520,9 @@ mod tests {
     ///   - `.dialog()` is called exactly twice: in the helper, for the file dialog, and in the native
     ///     confirmation, for its message (so `let d = app.dialog(); d.file()` cannot pass);
     ///   - a file dialog builder is never made directly (`FileDialogBuilder::new`);
-    ///   - `file_dialog(&` is called at exactly the ten sites there are today (an eleventh must be added
-    ///     here on purpose, and a lost one is noticed).
+    ///   - `file_dialog(&` is called at exactly the six open-file sites there are today, and the five
+    ///     "Save as" sites go through `save_dialog(&` (a new one must be added here on purpose, and a
+    ///     lost one is noticed).
     #[test]
     fn every_file_dialog_is_opened_through_the_owned_helper() {
         fn sources(directory: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
@@ -10209,9 +11583,31 @@ mod tests {
         assert_eq!(file_calls, 1, "only the helper builds a file dialog");
         assert_eq!(builders, 0, "a file dialog builder is made directly");
         assert_eq!(
-            sites, 10,
-            "the ten file dialog sites go through file_dialog"
+            sites, 6,
+            "the six open (not save) file dialog sites go through file_dialog"
         );
+        // Every "Save as" goes through `save_dialog`, which starts it in the person's Documents
+        // folder: not one of them opens in the last-used folder, which may be the vault's own
+        // (#360 export error 19). The five save pickers there are today are counted on both sides,
+        // so a save that skips the helper, or a sixth that is added, is noticed.
+        let (mut saves, mut save_sites) = (0, 0);
+        for file in &files {
+            let code = code(&std::fs::read_to_string(file).unwrap());
+            saves += code.matches(".blocking_save_file()").count();
+            save_sites += code.matches("save_dialog(&").count();
+        }
+        assert_eq!(saves, 5, "the five save pickers");
+        assert_eq!(
+            save_sites, 5,
+            "every save picker is opened through save_dialog"
+        );
+        // The helper keeps its starting folder, and is built on the owned helper.
+        let source = include_str!("lib.rs");
+        let save_helper = source.split("fn save_dialog(").nth(1).unwrap();
+        let save_helper = &save_helper[..save_helper.find("\n}\n").unwrap()];
+        assert!(save_helper.contains("file_dialog(app)"));
+        assert!(save_helper.contains("document_dir()"));
+        assert!(save_helper.contains("set_directory("));
         // The helper keeps its owner.
         let source = include_str!("lib.rs");
         let helper = source.split("fn file_dialog(").nth(1).unwrap();
@@ -10235,6 +11631,13 @@ mod tests {
         let none: HideUnavailableRequest =
             serde_json::from_str(&format!(r#"{{"confirmed":["{id}"]}}"#)).unwrap();
         assert_eq!(none.hidden_people_documents, 0);
+        assert_eq!(none.hidden_folder_documents, 0);
+        // The count of a hidden folder's damaged documents is its own key (#574).
+        let folder: HideUnavailableRequest = serde_json::from_str(&format!(
+            r#"{{"confirmed":["{id}"],"hiddenFolderDocuments":2}}"#
+        ))
+        .unwrap();
+        assert_eq!(folder.hidden_folder_documents, 2);
         // A key the struct does not know is refused, not ignored: the old snake_case spelling (or
         // any other slip) fails loudly instead of leaving a field at its default.
         assert!(serde_json::from_str::<HideUnavailableRequest>(
@@ -11479,7 +12882,10 @@ mod tests {
     #[test]
     fn mobile_imports_are_named_after_the_file_not_the_uri() {
         let named = |value: &str| {
-            import_display_name(&tauri_plugin_fs::FilePath::Url(value.parse().unwrap()))
+            import_display_name(
+                &tauri_plugin_fs::FilePath::Url(value.parse().unwrap()),
+                None,
+            )
         };
         assert_eq!(
             named("file:///private/var/mobile/Inbox/My%20Report.pdf"),
@@ -11510,11 +12916,305 @@ mod tests {
             "Imported document.pdf"
         );
         assert_eq!(
-            import_display_name(&tauri_plugin_fs::FilePath::Path(
-                "/home/jamie/FAKE.pdf".into()
-            )),
+            import_display_name(
+                &tauri_plugin_fs::FilePath::Path("/home/jamie/FAKE.pdf".into()),
+                None
+            ),
             "/home/jamie/FAKE.pdf"
         );
+    }
+
+    #[test]
+    fn a_picked_video_is_recognised_from_the_name_the_provider_gave_not_the_display_name() {
+        let tail =
+            |value: &str| picked_name_tail(&tauri_plugin_fs::FilePath::Url(value.parse().unwrap()));
+        // An Android document id that ends in a video extension is a video, though the document
+        // import would call it "Imported document.pdf".
+        let clip =
+            "content://com.android.externalstorage.documents/document/primary%3AMovies%2Fclip.mp4";
+        assert_eq!(tail(clip), "clip.mp4");
+        assert_eq!(
+            import_display_name(&tauri_plugin_fs::FilePath::Url(clip.parse().unwrap()), None),
+            "Imported document.pdf"
+        );
+        assert!(is_video_name(&tail(clip)));
+        // A video among documents is therefore refused, not sent down the document path.
+        let pdf = "content://com.android.externalstorage.documents/document/primary%3ADocuments%2Flabs.pdf";
+        assert_eq!(route_pick(&[tail(clip), tail(pdf)]), None);
+        assert_eq!(route_pick(&[tail(clip)]), Some(true));
+        // An opaque id says nothing: it is not a video, so it stays on the document path as before.
+        let opaque = "content://com.android.providers.downloads.documents/document/msf%3A31";
+        assert_eq!(tail(opaque), "31");
+        assert_eq!(route_pick(&[tail(opaque)]), Some(false));
+        // Desktop paths and file URLs are their own names.
+        assert!(is_video_name(&picked_name_tail(
+            &tauri_plugin_fs::FilePath::Path("/home/x/CLIP.MOV".into())
+        )));
+        assert!(is_video_name(&tail(
+            "file:///private/var/mobile/Inbox/My%20Clip.m4v"
+        )));
+    }
+
+    #[test]
+    fn a_video_with_no_name_in_its_android_id_is_called_a_video_not_a_document() {
+        let named = |value: &str| {
+            video_import_display_name(
+                &tauri_plugin_fs::FilePath::Url(value.parse().unwrap()),
+                None,
+            )
+        };
+        assert_eq!(
+            named("content://com.android.externalstorage.documents/document/primary%3AMovies%2Fclip.mp4"),
+            "clip.mp4"
+        );
+        assert_eq!(
+            named("content://com.android.providers.downloads.documents/document/msf%3A31"),
+            "Imported video.mp4"
+        );
+        assert_eq!(
+            named("file:///private/var/mobile/Inbox/My%20Clip.mov"),
+            "My Clip.mov"
+        );
+        assert_eq!(
+            video_import_display_name(
+                &tauri_plugin_fs::FilePath::Path("/home/x/clip.mp4".into()),
+                None
+            ),
+            "/home/x/clip.mp4"
+        );
+    }
+
+    #[test]
+    fn the_providers_own_name_routes_and_names_an_opaque_android_pick() {
+        let url = |value: &str| tauri_plugin_fs::FilePath::Url(value.parse().unwrap());
+        let opaque = url("content://com.android.providers.downloads.documents/document/msf%3A31");
+        let tail = picked_name_tail(&opaque);
+        assert_eq!(tail, "31");
+        // The provider's name wins over the tail of the id.
+        assert_eq!(routing_name(&tail, Some("clip.mp4")), "clip.mp4");
+        // No answer, or none that can be used, is as before.
+        assert_eq!(routing_name(&tail, None), "31");
+        for unusable in [
+            "",
+            "   ",
+            "noextension",
+            ".pdf",
+            "trailing.",
+            "a/b.mp4",
+            "a\\b.mp4",
+            "line\nbreak.mp4",
+            "nul\0.mp4",
+            // Direction controls that make a name read as another one.
+            "clip\u{202E}4pm.mp4",
+            "clip\u{202A}.mp4",
+            "clip\u{202D}.mp4",
+            "clip\u{2066}.mp4",
+            "clip\u{2069}.mp4",
+            "clip\u{200E}.mp4",
+            "clip\u{200F}.mp4",
+            "clip\u{061C}.mp4",
+            // The invisible characters the vault's stored names drop too (one predicate): the
+            // zero-width ones, the byte order mark, the line and paragraph separators and the word
+            // joiner.
+            "clip\u{200B}.mp4",
+            "clip\u{200C}.mp4",
+            "clip\u{200D}.mp4",
+            "\u{FEFF}clip.mp4",
+            "clip\u{2028}.mp4",
+            "clip\u{2029}.mp4",
+            "clip\u{2060}.mp4",
+        ] {
+            assert_eq!(routing_name(&tail, Some(unusable)), "31", "{unusable:?}");
+        }
+        let too_long = format!("{}.mp4", "x".repeat(MAX_PROVIDED_NAME_CHARS));
+        assert_eq!(routing_name(&tail, Some(&too_long)), "31");
+        let longest = format!("{}.mp4", "x".repeat(MAX_PROVIDED_NAME_CHARS - 4));
+        assert_eq!(routing_name(&tail, Some(&longest)), longest);
+        // Surrounding space is not part of the name; a space or a dot inside it is.
+        assert_eq!(
+            routing_name(&tail, Some("  FAKE Scan 10.30.pdf ")),
+            "FAKE Scan 10.30.pdf"
+        );
+
+        // The routing: an opaque id that the provider calls a video is that video, and a PDF
+        // beside it is a refused mix, as for ids that carry their names.
+        let route = |picks: &[(&tauri_plugin_fs::FilePath, Option<&str>)]| {
+            let names: Vec<String> = picks
+                .iter()
+                .map(|(path, provided)| routing_name(&picked_name_tail(path), *provided))
+                .collect();
+            route_pick(&names)
+        };
+        assert_eq!(route(&[(&opaque, Some("clip.mp4"))]), Some(true));
+        assert_eq!(route(&[(&opaque, None)]), Some(false));
+        let other = url("content://com.android.providers.downloads.documents/document/msf%3A32");
+        assert_eq!(
+            route(&[(&opaque, Some("clip.mp4")), (&other, Some("labs.pdf"))]),
+            None
+        );
+        assert_eq!(
+            route(&[(&opaque, Some("movie.mov")), (&other, Some("b.m4v"))]),
+            None
+        );
+        assert_eq!(route(&[(&opaque, Some("labs.pdf"))]), Some(false));
+
+        // The stored name is the provider's, not a stand-in.
+        assert_eq!(
+            video_import_display_name(&opaque, Some("clip.mp4")),
+            "clip.mp4"
+        );
+        assert_eq!(
+            video_import_display_name(&opaque, None),
+            "Imported video.mp4"
+        );
+        // A name that is not a video's still gets the stand-in for a video import.
+        assert_eq!(
+            video_import_display_name(&opaque, Some("labs.pdf")),
+            "Imported video.mp4"
+        );
+        assert_eq!(
+            import_display_name(&opaque, Some("FAKE labs.pdf")),
+            "FAKE labs.pdf"
+        );
+        assert_eq!(import_display_name(&opaque, None), "Imported document.pdf");
+        // Only what the picker offers is kept as a document's name.
+        assert_eq!(
+            import_display_name(&opaque, Some("photo.heic")),
+            "Imported document.pdf"
+        );
+        // A desktop path is its own name (only an Android `content://` pick is ever asked).
+        assert_eq!(
+            import_display_name(
+                &tauri_plugin_fs::FilePath::Path("/home/x/FAKE.pdf".into()),
+                None
+            ),
+            "/home/x/FAKE.pdf"
+        );
+    }
+
+    #[test]
+    fn the_routing_and_the_stored_name_drop_exactly_the_same_hidden_characters() {
+        // Every character there is: the routing accepts a provider's name that holds it exactly
+        // when the vault's one predicate does not name it (a path separator never), and the store
+        // drops it exactly when that predicate names it. So a character the routing lets through
+        // is never one the store then silently drops (the two filters used to differ).
+        for code in 0..=0x10_FFFF_u32 {
+            let Some(c) = char::from_u32(code) else {
+                continue;
+            };
+            let name = format!("a{c}b.mp4");
+            let routed = routing_name("31", Some(&name));
+            if vault::is_hidden_name_char(c) || c == '/' || c == '\\' {
+                assert_eq!(routed, "31", "U+{code:04X} must not route");
+            } else {
+                assert_eq!(routed, name, "U+{code:04X} must route");
+            }
+            if vault::is_hidden_name_char(c) {
+                assert_eq!(
+                    vault::sanitize_basename(&name),
+                    "ab.mp4",
+                    "U+{code:04X} must be dropped from a stored name"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn only_an_opaque_id_is_asked_what_its_file_is_called() {
+        // An id's tail that already names a file (a stem and an extension) needs no question; the
+        // tail of an opaque document id ("msf:31" leaves "31") does.
+        for named in ["clip.mp4", "FAKE Scan 10.30.pdf", "a.b", "photo.jpeg"] {
+            assert!(has_stem_and_extension(named), "{named}");
+        }
+        for opaque in ["31", "", ".pdf", "name.", "msf", "raw:", "noextension"] {
+            assert!(!has_stem_and_extension(opaque), "{opaque:?}");
+        }
+    }
+
+    fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
+        tauri::async_runtime::block_on(future)
+    }
+
+    #[test]
+    fn a_whole_pick_asks_its_providers_within_one_budget_not_one_each() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::{Duration, Instant};
+        // Six files, a provider that needs 250 ms for each, and a budget of 400 ms in all: the old
+        // rule (a limit per file) would spend 6 x 250 ms; the budget spends about 400 ms and the
+        // files after it are not asked at all.
+        let asked = AtomicUsize::new(0);
+        let started = Instant::now();
+        let names = block_on(ask_names_within(
+            6,
+            |_| true,
+            Duration::from_millis(400),
+            Duration::from_secs(3),
+            |index| {
+                asked.fetch_add(1, Ordering::SeqCst);
+                async move {
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                    Some(format!("clip{index}.mp4"))
+                }
+            },
+        ));
+        let spent = started.elapsed();
+        assert_eq!(names.len(), 6);
+        // The first answered in time; the second ran out of budget; the rest were never asked.
+        assert_eq!(names[0].as_deref(), Some("clip0.mp4"));
+        assert!(names[1..].iter().all(Option::is_none), "{names:?}");
+        assert!(asked.load(Ordering::SeqCst) <= 3, "asked {asked:?}");
+        assert!(spent < Duration::from_millis(1200), "spent {spent:?}");
+    }
+
+    #[test]
+    fn one_slow_question_is_cut_at_its_own_limit_and_a_spent_budget_asks_nothing() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::{Duration, Instant};
+        // Each question is cut at `each`, however much of the budget is left.
+        let started = Instant::now();
+        let names = block_on(ask_names_within(
+            3,
+            |_| true,
+            Duration::from_secs(30),
+            Duration::from_millis(60),
+            |_| async {
+                tokio::time::sleep(Duration::from_secs(10)).await;
+                Some("never.mp4".to_owned())
+            },
+        ));
+        assert_eq!(names, vec![None, None, None]);
+        assert!(started.elapsed() < Duration::from_secs(3));
+        // A budget that is already spent asks nobody.
+        let asked = AtomicUsize::new(0);
+        let names = block_on(ask_names_within(
+            4,
+            |_| true,
+            Duration::ZERO,
+            Duration::from_secs(3),
+            |_| {
+                asked.fetch_add(1, Ordering::SeqCst);
+                async { Some("late.mp4".to_owned()) }
+            },
+        ));
+        assert_eq!(names, vec![None, None, None, None]);
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+        // Only the files `askable` says are asked, and each one only once.
+        let asked = AtomicUsize::new(0);
+        let names = block_on(ask_names_within(
+            4,
+            |index| index % 2 == 1,
+            Duration::from_secs(5),
+            Duration::from_secs(3),
+            |index| {
+                asked.fetch_add(1, Ordering::SeqCst);
+                async move { Some(format!("n{index}.mp4")) }
+            },
+        ));
+        assert_eq!(
+            names,
+            vec![None, Some("n1.mp4".into()), None, Some("n3.mp4".into())]
+        );
+        assert_eq!(asked.load(Ordering::SeqCst), 2);
     }
 
     #[cfg(all(unix, desktop))]
@@ -14424,6 +16124,35 @@ mod native_localization_tests {
     }
 
     #[test]
+    fn the_save_location_check_and_passphrase_refusals_have_their_own_codes_and_words() {
+        let generic = serde_json::to_value(PublicError::from(VaultError::Invalid)).unwrap();
+        for (error, code, key) in [
+            (
+                VaultError::SaveLocationInsideVault,
+                "save_location_inside_vault",
+                "native.error.51",
+            ),
+            (
+                VaultError::PackageNotVerified,
+                "package_not_verified",
+                "native.error.52",
+            ),
+            (
+                VaultError::PassphraseControlCharacter,
+                "passphrase_control_character",
+                "native.error.53",
+            ),
+        ] {
+            let value = serde_json::to_value(PublicError::from(error)).unwrap();
+            assert_eq!(value["code"], code);
+            assert_eq!(value["messageKey"], key);
+            // Never the generic "Something you typed wasn't accepted" text (error 19).
+            assert_ne!(value["message"], generic["message"], "{code}");
+            assert!(value["message"].as_str().is_some_and(|s| !s.is_empty()));
+        }
+    }
+
+    #[test]
     fn native_localization_preserves_ipc_fields_and_optional_omission_contract() {
         let base = serde_json::to_value(PublicError::from(VaultError::Storage)).unwrap();
         assert_eq!(base["code"], "storage");
@@ -14471,6 +16200,9 @@ mod native_localization_tests {
             VaultError::AiSummaryTooLarge,
             VaultError::WeakPassphrase,
             VaultError::PackagePassphraseTriesUsed,
+            VaultError::SaveLocationInsideVault,
+            VaultError::PackageNotVerified,
+            VaultError::PassphraseControlCharacter,
             VaultError::LastVisibleProfile,
             VaultError::ImportBatchLimit,
             VaultError::NotPdf,
@@ -14512,6 +16244,7 @@ mod native_localization_tests {
             VaultError::Portal(LinkError::Unavailable),
             VaultError::Portal(LinkError::InvalidPortal),
             VaultError::Portal(LinkError::InvalidCode),
+            VaultError::Portal(LinkError::InvalidQr),
             VaultError::Portal(LinkError::InvalidDeviceName),
             VaultError::Portal(LinkError::InvalidResponse),
             VaultError::Portal(LinkError::Network),

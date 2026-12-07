@@ -29,6 +29,9 @@ interface LibraryItemsProps {
   onOpenFolder: (folderId: string) => void;
   onOpenRecord: (recordId: string) => void;
   onRenameFolder: (folder: VaultFolder) => void;
+  /** Hides a folder with what is in it, from its own row in the folder that holds it; not offered
+   * when the vault cannot hide folders. */
+  onHideFolder?: (folder: VaultFolder) => void;
   onToggleSelected: (recordId: string) => void;
 }
 
@@ -80,6 +83,7 @@ export function LibraryItems({
   onOpenFolder,
   onOpenRecord,
   onRenameFolder,
+  onHideFolder,
   onToggleSelected,
 }: LibraryItemsProps) {
   const { startDrag, dragOver, dropInto, dragEnd, dragClass, dropClass } = drag;
@@ -157,17 +161,33 @@ export function LibraryItems({
           <span className="column">
             {new Date(folder.createdAtMs).toLocaleDateString()}
           </span>
-          <button
-            className="native-rename-button"
-            type="button"
-            aria-label={translateNow("library.folder.rename", {
-              name: folder.name,
-            })}
-            disabled={disabled}
-            onClick={() => onRenameFolder(folder)}
-          >
-            {translateNow("library.rename")}
-          </button>
+          <span className="native-folder-actions">
+            <button
+              className="native-rename-button"
+              type="button"
+              aria-label={translateNow("library.folder.rename", {
+                name: folder.name,
+              })}
+              disabled={disabled}
+              onClick={() => onRenameFolder(folder)}
+            >
+              {translateNow("library.rename")}
+            </button>
+            {onHideFolder && (
+              <button
+                className="native-rename-button"
+                type="button"
+                aria-label={translateNow("hiddenPeople.hideFor", {
+                  name: folder.name,
+                })}
+                aria-haspopup="dialog"
+                disabled={disabled}
+                onClick={() => onHideFolder(folder)}
+              >
+                {translateNow("hiddenPeople.hide")}
+              </button>
+            )}
+          </span>
         </article>
       ))}
       {records.map((record) => {
@@ -304,17 +324,33 @@ export function LibraryItems({
               </span>
             </span>
           </button>
-          <button
-            className="native-rename-button"
-            type="button"
-            aria-label={translateNow("library.folder.rename", {
-              name: folder.name,
-            })}
-            disabled={disabled}
-            onClick={() => onRenameFolder(folder)}
-          >
-            {translateNow("library.rename")}
-          </button>
+          <span className="native-folder-actions">
+            <button
+              className="native-rename-button"
+              type="button"
+              aria-label={translateNow("library.folder.rename", {
+                name: folder.name,
+              })}
+              disabled={disabled}
+              onClick={() => onRenameFolder(folder)}
+            >
+              {translateNow("library.rename")}
+            </button>
+            {onHideFolder && (
+              <button
+                className="native-rename-button"
+                type="button"
+                aria-label={translateNow("hiddenPeople.hideFor", {
+                  name: folder.name,
+                })}
+                aria-haspopup="dialog"
+                disabled={disabled}
+                onClick={() => onHideFolder(folder)}
+              >
+                {translateNow("hiddenPeople.hide")}
+              </button>
+            )}
+          </span>
         </article>
       ))}
       {records.map((record) => {

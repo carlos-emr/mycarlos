@@ -68,11 +68,11 @@ pub(crate) fn rewrite(pages: &str, sentence: &str, quote: &str) -> Option<(Kind,
         return None;
     }
     let body = body_start(pages)?;
-    let (start, end) = find_folded(pages, quote)?;
+    let ((start, _), source) = find_source(pages, quote)?;
     if start < body {
         return None;
     }
-    let source = source_sentence(pages, start, end);
+    let source = &*source;
     if let Some(after) = contact_rewrite(pages, source, sentence) {
         return Some((Kind::WriterContact, after));
     }
@@ -149,6 +149,27 @@ fn is_doctor_greeting(line: &str) -> bool {
 /// the reader does (`locateQuote.ts`): see `quote_locate`.
 pub(crate) fn find_folded(pages: &str, quote: &str) -> Option<(usize, usize)> {
     crate::quote_locate::find(pages, quote)
+}
+
+/// The byte range of `quote` in `pages` and the letter's sentence around it, read the way the quote
+/// was found: a word the PDF split at a line end ("Placehold-" then "er") reads as the quote has it
+/// ("Placeholder"; or with its hyphen, for a compound), so the checks that compare the summary's
+/// words with the source's do not see half a word. The range is the page's own.
+pub(crate) fn find_source<'a>(
+    pages: &'a str,
+    quote: &str,
+) -> Option<((usize, usize), std::borrow::Cow<'a, str>)> {
+    let ((start, end), mode) = crate::quote_locate::find_with_break(pages, quote)?;
+    let sentence = source_sentence(pages, start, end);
+    let sentence = if mode == crate::quote_locate::Break::Plain {
+        std::borrow::Cow::Borrowed(sentence)
+    } else {
+        // The quote's own place in the sentence: only the splits it was found through are resolved.
+        let from = sentence.as_ptr() as usize - pages.as_ptr() as usize;
+        let within = (start.saturating_sub(from), end.saturating_sub(from));
+        std::borrow::Cow::Owned(crate::quote_locate::resolve_splits(sentence, mode, within))
+    };
+    Some(((start, end), sentence))
 }
 
 const ABBREVIATIONS: &[&str] = &[
@@ -819,6 +840,9 @@ fn you_rewrite(source: &str, sentence: &str) -> Option<String> {
     }
     changed.then_some(after)
 }
+
+#[cfg(test)]
+mod refusal_tests;
 
 #[cfg(test)]
 mod tests {

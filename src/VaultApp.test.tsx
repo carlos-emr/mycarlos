@@ -1108,6 +1108,122 @@ describe("durable vault UI", () => {
     );
   });
 
+  describe("the Add menu's file item takes documents, pictures and videos from one picker", () => {
+    /** A bridge that can add a video and answers the combined picker with `picked`. */
+    async function openWithPick(
+      picked: unknown,
+      overrides: Partial<VaultBridge> = {},
+    ) {
+      const user = userEvent.setup();
+      const bridge = nativeBridge({
+        pickImportAny: vi.fn().mockResolvedValue(picked),
+        pickImportVideo: vi.fn().mockResolvedValue("pick-v"),
+        importPickedVideo: vi
+          .fn()
+          .mockResolvedValue({ result: "imported", recordId: "FAKE-video-1" }),
+        importPickedFiles: vi
+          .fn()
+          .mockResolvedValue({ imported: ["record-1"], skippedDuplicates: [] }),
+        ...overrides,
+      } as Partial<VaultBridge>);
+      render(<VaultApp bridge={bridge} />);
+      await screen.findByRole("heading", {
+        name: humanText("Unlock your vault"),
+      });
+      await user.type(
+        screen.getByLabelText(humanText("Passphrase")),
+        "river-azimuth-cobalt-sparrow-934",
+      );
+      await user.click(
+        screen.getByRole("button", { name: humanText("Unlock") }),
+      );
+      await user.click(await importMenuItem());
+      return bridge;
+    }
+
+    it("adds documents and pictures through the document import, as before", async () => {
+      const bridge = await openWithPick({
+        kind: "documents",
+        pickId: "pick-d",
+      });
+
+      await waitFor(() =>
+        expect(bridge.importPickedFiles).toHaveBeenCalledWith(
+          "pick-d",
+          "profile-1",
+          [],
+        ),
+      );
+      expect(bridge.pickImportFiles).not.toHaveBeenCalled();
+      expect(bridge.importPickedVideo).not.toHaveBeenCalled();
+    });
+
+    it("hands a video that is the whole pick to the video import", async () => {
+      const bridge = await openWithPick({ kind: "video", pickId: "pick-v1" });
+
+      await waitFor(() =>
+        expect(bridge.importPickedVideo).toHaveBeenCalledWith(
+          "pick-v1",
+          "profile-1",
+          [],
+        ),
+      );
+      expect(bridge.pickImportFiles).not.toHaveBeenCalled();
+      expect(bridge.pickImportVideo).not.toHaveBeenCalled();
+      expect(bridge.importPickedFiles).not.toHaveBeenCalled();
+    });
+
+    it("refuses a video chosen with other files in one fixed sentence and adds nothing", async () => {
+      const bridge = await openWithPick({ kind: "videoAlone" });
+
+      expect(
+        await screen.findByText(
+          /A video is added on its own\. Choose one video, or choose documents and pictures/,
+        ),
+      ).toBeVisible();
+      expect(bridge.importPickedFiles).not.toHaveBeenCalled();
+      expect(bridge.importPickedVideo).not.toHaveBeenCalled();
+    });
+
+    it("keeps the document picker when the bridge has no combined picker", async () => {
+      const bridge = await openWithPick(null, { pickImportAny: undefined });
+
+      await waitFor(() =>
+        expect(bridge.pickImportFiles).toHaveBeenCalledWith("profile-1", []),
+      );
+      expect(bridge.importPickedVideo).not.toHaveBeenCalled();
+    });
+
+    it("keeps the document picker while a video is already being added", async () => {
+      // The first video never finishes: the second file item must not open a picker that could hand over
+      // another video (one at a time), so it is the document picker.
+      const user = userEvent.setup();
+      const bridge = await openWithPick(
+        { kind: "video", pickId: "pick-v1" },
+        {
+          importPickedVideo: vi.fn(() => new Promise<never>(() => undefined)),
+          pickImportFiles: vi.fn().mockResolvedValue(null),
+        },
+      );
+      await waitFor(() => expect(bridge.importPickedVideo).toHaveBeenCalled());
+
+      await user.click(await importMenuItem());
+
+      await waitFor(() =>
+        expect(bridge.pickImportFiles).toHaveBeenCalledWith("profile-1", []),
+      );
+      expect(bridge.pickImportAny).toHaveBeenCalledTimes(1);
+    });
+
+    it("says nothing was chosen when the picker is closed", async () => {
+      const bridge = await openWithPick(null);
+
+      expect(await screen.findByText(/No files selected/)).toBeVisible();
+      expect(bridge.importPickedFiles).not.toHaveBeenCalled();
+      expect(bridge.importPickedVideo).not.toHaveBeenCalled();
+    });
+  });
+
   // A vault whose waiting files go into Shared with me when accepted, and
   // leave it when moved (#61).
   function sharedVault(
@@ -5140,6 +5256,7 @@ describe("durable vault UI", () => {
     "importPickedVideo",
     "pickBackupDestination",
     "pickExportDestination",
+    "pickImportAny",
     "pickImportFiles",
     "pickImportVideo",
     "pickProfileExportDestination",
@@ -5157,6 +5274,9 @@ describe("durable vault UI", () => {
     // status line) when a bridge has them, and most tests do not look at that screen.
     const bridge = nativeBridge({
       status: vi.fn().mockResolvedValue("unlocked"),
+      pickImportAny: vi
+        .fn()
+        .mockResolvedValue({ kind: "documents", pickId: "pick-1" }),
       pickImportVideo: vi.fn().mockResolvedValue("pick-1"),
       importPickedVideo: vi
         .fn()
@@ -7493,6 +7613,10 @@ describe("durable vault UI", () => {
    *   screen). */
   const BRIDGE_CLASS: Record<keyof VaultBridge, "write" | "allowed"> = {
     native: "allowed",
+    // The microphone test's speaker: lists outputs and plays or stops a clip in memory; touches no record.
+    audioOutputs: "allowed",
+    playTestClip: "allowed",
+    stopTestClip: "allowed",
     status: "allowed",
     passphraseRules: "allowed",
     create: "write",
@@ -7500,6 +7624,10 @@ describe("durable vault UI", () => {
     lock: "allowed",
     touch: "allowed",
     setAutoLock: "allowed",
+    // The backup reminder's own device-side note (it is not a vault commit and does not check the
+    // read-only state), and a build question: neither is a vault write.
+    snoozeBackupReminder: "allowed",
+    speedTestInBuild: "allowed",
     platform: "allowed",
     snapshot: "allowed",
     history: "allowed",
@@ -7508,6 +7636,11 @@ describe("durable vault UI", () => {
     markSeen: "allowed",
     markAllSeen: "allowed",
     linkPortal: "write",
+    // Reading a scan and opening the camera compute and pick: nothing is saved or sent (#639).
+    parseLinkQr: "allowed",
+    scanLinkQr: "allowed",
+    stopCheckingPortalLink: "write",
+    removeIncompletePortalLinks: "write",
     connectPortal: "write",
     // Removes a link that has delivered nothing: a change to the vault (main's #476 added it).
     removePortalLink: "write",
@@ -7549,6 +7682,8 @@ describe("durable vault UI", () => {
     assignFolders: "write",
     assignFoldersBatch: "write",
     pickImportFiles: "allowed",
+    // One picker for documents, pictures and videos (#556): picking is not a write.
+    pickImportAny: "allowed",
     importPickedFiles: "write",
     // A video is picked like a picture; adding it is a write, and its progress and cancel are not.
     pickImportVideo: "allowed",
@@ -7573,6 +7708,8 @@ describe("durable vault UI", () => {
     viewPhoto: "allowed",
     hideProfile: "write",
     restoreProfile: "write",
+    hideFolder: "write",
+    restoreFolder: "write",
     hideRecord: "write",
     unhideRecord: "write",
     hideUnavailableRecords: "write",
@@ -7797,6 +7934,8 @@ describe("durable vault UI", () => {
       restoreProfile: vi.fn().mockResolvedValue([]),
       updateProfileDetails: vi.fn().mockResolvedValue(undefined),
       linkPortal: vi.fn().mockResolvedValue(undefined),
+      parseLinkQr: vi.fn().mockResolvedValue(undefined),
+      scanLinkQr: vi.fn().mockResolvedValue({ status: "cancelled" }),
       connectPortal: vi.fn().mockResolvedValue(undefined),
       checkDocuments: vi
         .fn()
@@ -7952,6 +8091,859 @@ describe("durable vault UI", () => {
       "Security",
       "Shared with me",
     ]);
+  });
+
+  // ---- A double press, or a form sent twice, never writes twice ----
+  // Two kinds of case. A second click on a button is stopped by the button being disabled while
+  // the first action runs (`busy`): React drops a click on a disabled button, so those tests
+  // fail only if that disabling is removed. A form sent twice with `fireEvent.submit` goes past
+  // the button altogether, so what stops it is the form's own guard.
+
+  /** The bridge call stays pending, as a slow disk would leave it, until `finish` is called. */
+  function pendingCall<T>() {
+    let finish: (value: T) => void = () => {};
+    const promise = new Promise<T>((resolve) => {
+      finish = resolve;
+    });
+    return { promise, finish };
+  }
+
+  it("hides a document once for a double click on Hide", async () => {
+    const user = userEvent.setup();
+    const slow = pendingCall<void>();
+    const bridge = nativeBridge({
+      status: vi.fn().mockResolvedValue("unlocked"),
+      snapshot: vi
+        .fn()
+        .mockImplementation(async () => captureSnapshot(snapshotWithRecord)),
+      hideRecord: vi.fn().mockReturnValue(slow.promise),
+    });
+    render(<VaultApp bridge={bridge} />);
+    await user.click(await screen.findByText(humanText("FAKE_Results.pdf")));
+    const hide = screen.getByRole("button", { name: humanText("Hide") });
+    fireEvent.click(hide);
+    fireEvent.click(hide);
+    await waitFor(() => expect(bridge.hideRecord).toHaveBeenCalled());
+    expect(bridge.hideRecord).toHaveBeenCalledTimes(1);
+    await act(async () => slow.finish());
+    expect(bridge.hideRecord).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides a person once for a double click on the confirmation, and a second Enter does nothing more", async () => {
+    const user = userEvent.setup();
+    const slow = pendingCall<void>();
+    const bridge = nativeBridge({
+      status: vi.fn().mockResolvedValue("unlocked"),
+      snapshot: vi.fn().mockImplementation(async () =>
+        captureSnapshot({
+          ...snapshotWithRecord,
+          profiles: [
+            ...snapshotWithRecord.profiles,
+            { id: "profile-2", displayName: "FAKE Robin", createdAtMs: 2 },
+          ],
+        }),
+      ),
+      hideProfile: vi.fn().mockReturnValue(slow.promise),
+      restoreProfile: vi.fn().mockResolvedValue([]),
+      updateProfileDetails: vi.fn().mockResolvedValue(undefined),
+    });
+    render(<VaultApp bridge={bridge} />);
+    await user.click(
+      await screen.findByRole("button", { name: humanText(/Security/) }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: humanText("Hide FAKE Robin") }),
+    );
+    const confirm = within(await screen.findByRole("alertdialog")).getByRole(
+      "button",
+      { name: humanText("Hide FAKE Robin") },
+    );
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(bridge.hideProfile).toHaveBeenCalled());
+    expect(bridge.hideProfile).toHaveBeenCalledTimes(1);
+    await act(async () => slow.finish());
+    expect(bridge.hideProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it("adds a person once for a form sent twice", async () => {
+    const user = userEvent.setup();
+    const slow = pendingCall<string>();
+    const bridge = nativeBridge({
+      status: vi.fn().mockResolvedValue("unlocked"),
+      snapshot: vi
+        .fn()
+        .mockImplementation(async () => captureSnapshot(snapshotWithRecord)),
+      createProfile: vi.fn().mockReturnValue(slow.promise),
+    });
+    render(<VaultApp bridge={bridge} />);
+    await user.click(
+      await screen.findByRole("button", { name: humanText(/Security/) }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: humanText("Add profile") }),
+    );
+    const name = await screen.findByLabelText(humanText(/New profile name/));
+    await user.type(name, "FAKE Robin");
+    const form = name.closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => expect(bridge.createProfile).toHaveBeenCalled());
+    expect(bridge.createProfile).toHaveBeenCalledTimes(1);
+    await act(async () => slow.finish("profile-2"));
+    expect(bridge.createProfile).toHaveBeenCalledTimes(1);
+  });
+
+  it("chooses files to import once for a double click on Import a file", async () => {
+    const slow = pendingCall<string | null>();
+    const bridge = nativeBridge({
+      status: vi.fn().mockResolvedValue("unlocked"),
+      pickImportFiles: vi.fn().mockReturnValue(slow.promise),
+    });
+    render(<VaultApp bridge={bridge} />);
+    const add = await importMenuItem();
+    fireEvent.click(add);
+    fireEvent.click(add);
+    await waitFor(() => expect(bridge.pickImportFiles).toHaveBeenCalled());
+    expect(bridge.pickImportFiles).toHaveBeenCalledTimes(1);
+    await act(async () => slow.finish(null));
+    expect(bridge.pickImportFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it("links a clinic once for a form sent twice", async () => {
+    const slow = pendingCall<never>();
+    const bridge = nativeBridge({
+      status: vi.fn().mockResolvedValue("unlocked"),
+      snapshot: vi.fn().mockImplementation(async () =>
+        captureSnapshot({
+          ...snapshotWithRecord,
+          recoveryKeySetAtMs: 5,
+          portalLinkingEnabled: true,
+          portalLinks: [],
+        } as VaultSnapshot),
+      ),
+      connectPortal: vi.fn().mockReturnValue(slow.promise),
+      linkPortal: vi.fn(),
+      checkDocuments: vi.fn(),
+      requestDeviceApproval: vi.fn(),
+    });
+    render(<VaultApp bridge={bridge} />);
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: humanText(/Security/) }),
+    );
+    await user.type(
+      screen.getByLabelText("Portal HTTPS address"),
+      "https://portal.example.test/patient",
+    );
+    await user.type(
+      screen.getByLabelText("Linking code"),
+      "01234567-89ABCDEFGH",
+    );
+    const form = screen
+      .getByRole("button", { name: "Connect and request approval" })
+      .closest("form")!;
+    // Two separate submits: the state the first one leaves (connecting, the code cleared) would
+    // stop the second anyway. The next test sends both with no render between.
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => expect(bridge.connectPortal).toHaveBeenCalled());
+    expect(bridge.connectPortal).toHaveBeenCalledTimes(1);
+  });
+
+  // ---- A notice pending when the vault locks is not on the lock screen or at the next unlock ----
+
+  // The PROPERTY, not the sinks: every translation call in the sources whose parameters are
+  // name-like (a name, a person, a clinic, a title, a file, a folder, where) is a place a
+  // patient's words can reach the screen, however the text then travels (`setNotice`, `report`,
+  // `holdForUnlock`, a dialog's own error, a helper that returns the string). Each is classified
+  // by what happens to it when the vault locks. A new one fails the guard below until it is placed
+  // here, which is the moment to decide whether it needs a case.
+  //  - unmounted: shown inside the library or a dialog, which the lock removes (or the lock
+  //    screen's own fixed words).
+  //  - replaced: a notice line the lock replaces with its own reason text (cases below).
+  //  - held: kept on purpose for the next unlock, once, by `pendingOutcomeRef`,
+  //    `pendingSharedOutcomeRef` or the transfer's outcome (the held case below).
+  //  - fixed: the parameter is a fixed label, not a patient's word.
+  type AtLock = "unmounted" | "replaced" | "held" | "fixed";
+  // This is a reading of each site, backed by tests for the groups that act on the lock: the
+  // `replaced` cases and the `held` case below, and (for `unmounted`) the tests that nothing of
+  // the library, a dialog, a selection or a search survives a lock and an unlock.
+  const NAME_PARAMETERS: Record<string, AtLock> = {
+    // A backup or import cut off by a lock: the note it carries is kept for the next unlock
+    // (`holdForUnlock` in `run`'s catch, with the transfer's outcome). The held case below runs
+    // the same holder with a damaged-document message.
+    "VaultApp.tsx notice.backupCutOff": "held",
+    // What a received (shared) file's outcome says. CLASSIFIED, NOT RUN here: it is held in
+    // `pendingSharedOutcomeRef`, a different holder from the one the held case below runs, and
+    // only while the page is concealed or hidden during the intake (`deferIfPrivate`); an outcome
+    // that arrives after the lock is dropped. Those behaviours are pinned by the shared-file
+    // tests "does not restore an old share notice or new badge after locking during refresh
+    // (#53)" and "discards a shared-file refusal name that arrives after Lock".
+    "VaultApp.tsx interface.notice.alreadyShared": "held",
+    "VaultApp.tsx interface.notice.notPdf": "held",
+    "VaultApp.tsx interface.notice.receivedNotOpened": "held",
+    // A dialog that is only rendered while unlocked (`status === "unlocked"`).
+    "VaultApp.tsx interface.received.confirmTitleOne": "unmounted",
+    "native/AiModelSetting.tsx ai.model.accepted": "unmounted",
+    "native/FileUnder.tsx fileUnder.clinicWords": "unmounted",
+    "native/FileUnder.tsx fileUnder.confirm": "unmounted",
+    "native/FileUnder.tsx fileUnder.saveDetails": "unmounted",
+    "native/FileUnder.tsx fileUnder.saveDetailsOnly": "unmounted",
+    "native/FileUnder.tsx fileUnder.what.both": "unmounted",
+    "native/FileUnder.tsx fileUnder.what.name": "unmounted",
+    "native/HiddenDocuments.tsx hiddenFolders.restoreFor": "unmounted",
+    "native/HiddenDocuments.tsx interface.hidden.record": "unmounted",
+    "native/HiddenDocuments.tsx interface.hidden.restore": "unmounted",
+    "native/HiddenDocuments.tsx library.folder.label": "unmounted",
+    "native/HiddenPeople.tsx hiddenPeople.arrived.body": "unmounted",
+    "native/HiddenPeople.tsx hiddenPeople.arrived.move": "unmounted",
+    "native/HiddenPeople.tsx hiddenPeople.arrived.title": "unmounted",
+    "native/HiddenPeople.tsx hiddenPeople.confirm.body": "unmounted",
+    "native/HiddenPeople.tsx hiddenPeople.confirm.hide": "unmounted",
+    "native/HiddenPeople.tsx hiddenPeople.confirm.title": "unmounted",
+    "native/HiddenPeople.tsx hiddenPeople.handOverFor": "unmounted",
+    "native/HiddenPeople.tsx hiddenPeople.hideFor": "unmounted",
+    "native/HiddenPeople.tsx hiddenPeople.restoreFor": "unmounted",
+    "native/LibraryItems.tsx library.document.details": "unmounted",
+    "native/LibraryItems.tsx library.document.label": "unmounted",
+    "native/LibraryItems.tsx hiddenPeople.hideFor": "unmounted",
+    "native/LibraryItems.tsx library.folder.label": "unmounted",
+    "native/LibraryItems.tsx library.folder.open": "unmounted",
+    "native/LibraryItems.tsx library.folder.rename": "unmounted",
+    "native/LibraryItems.tsx library.select": "unmounted",
+    "native/LibrarySidebar.tsx sidebar.folderOfPerson": "unmounted",
+    "native/MoveTargetSelect.tsx interface.person.records": "unmounted",
+    "native/PersonDetails.tsx personDetails.editFor": "unmounted",
+    "native/PersonDetails.tsx personDetails.for": "unmounted",
+    "native/PersonSuggestion.tsx personSuggestion.moveLabel": "unmounted",
+    "native/PersonSuggestion.tsx personSuggestion.offer": "unmounted",
+    "native/PhotoViewer.tsx photo.alt": "unmounted",
+    // The clinic card's own status line, inside the clinic view.
+    "native/PortalDocuments.tsx portal.clinicIssue": "unmounted",
+    // The confirmation for removing a clinic link (main's #476): a dialog of the clinic view, gone
+    // with the library when the vault locks.
+    "native/PortalDocuments.tsx portal.removeBody": "unmounted",
+    // The confirmation for stopping checks on a clinic (#160 stage 3): the same dialog of the clinic
+    // view, gone with the library when the vault locks.
+    "native/PortalDocuments.tsx portal.stopBody": "unmounted",
+    "native/ProfileHandover.tsx handover.export.done": "unmounted",
+    "native/ProfileHandover.tsx handover.export.hideOffer": "unmounted",
+    "native/ProfileHandover.tsx handover.export.summary": "unmounted",
+    "native/ProfileHandover.tsx handover.import.done": "unmounted",
+    "native/ProfileHandover.tsx handover.import.previousNames": "unmounted",
+    "native/ProfileHandover.tsx handover.import.says": "unmounted",
+    "native/ProfileHandover.tsx hiddenPeople.confirm.body": "unmounted",
+    "native/RecordDetails.tsx fileUnder.words": "unmounted",
+    "native/RecordDialog.tsx interface.RecordDialog.recordAVideoFor":
+      "unmounted",
+    "native/RecordSource.tsx library.source.clinic": "unmounted",
+    "native/RecordingRecovery.tsx interface.RecordingRecovery.name":
+      "unmounted",
+    "native/RefusedDeliveries.tsx portal.tryAgainFor": "unmounted",
+    // The "Shared with me" label is a fixed word, as is a count of waiting shares.
+    "native/RenameDialog.tsx create.profile.sharedTaken": "fixed",
+    "native/RenameDialog.tsx interface.LibrarySidebar.sharedWithMe": "fixed",
+    "native/SecuritySettings.tsx create.profile.sharedTaken": "fixed",
+    "native/SecuritySettings.tsx interface.LibrarySidebar.sharedWithMe":
+      "fixed",
+    "native/SecuritySettings.tsx security.oldBackups.named": "unmounted",
+    "native/SecuritySettings.tsx security.oldBackups.namedWithSize":
+      "unmounted",
+    "native/VaultAuth.tsx create.profile.sharedTaken": "fixed",
+    "native/VaultAuth.tsx interface.LibrarySidebar.sharedWithMe": "fixed",
+    "native/VaultAuth.tsx unlock.waiting": "fixed",
+    "native/VaultAuth.tsx unlock.waiting.one": "fixed",
+    // Notice lines the lock replaces with its own reason text.
+    "native/VaultLibrary.tsx handover.nowVerified": "replaced",
+    "native/VaultLibrary.tsx interface.notice.alreadyFiled": "replaced",
+    "native/VaultLibrary.tsx interface.notice.folderCreated": "replaced",
+    "native/VaultLibrary.tsx interface.notice.folderMovedNamed": "replaced",
+    "native/VaultLibrary.tsx interface.notice.hidden": "replaced",
+    "native/VaultLibrary.tsx interface.notice.movedMany": "replaced",
+    "native/VaultLibrary.tsx interface.notice.movedNamed": "replaced",
+    "native/VaultLibrary.tsx interface.notice.pdfUnlocked": "replaced",
+    "native/VaultLibrary.tsx interface.notice.personAdded": "replaced",
+    "native/VaultLibrary.tsx interface.notice.restored": "replaced",
+    "native/VaultLibrary.tsx interface.notice.whereFolder": "replaced",
+    // The library's polite announcement line: library state, unmounted by the lock.
+    "native/VaultLibrary.tsx hiddenPeople.hidden": "unmounted",
+    "native/VaultLibrary.tsx hiddenPeople.restored": "unmounted",
+    // The hide-a-folder confirmation is the library's own dialog (`folderToHide` is its state).
+    "native/VaultLibrary.tsx hiddenFolders.confirm": "unmounted",
+    "native/VaultLibrary.tsx interface.RecordDetails.encryptedDocument":
+      "fixed",
+    "native/VaultLibrary.tsx interface.person.records": "unmounted",
+    "native/VaultLibrary.tsx personDetails.reminder": "unmounted",
+    "native/VaultLibrary.tsx rename.profile.action": "unmounted",
+    "native/VaultLibrary.tsx sidebar.myRecords": "fixed",
+    "native/VideoViewer.tsx interface.VideoViewer.player": "unmounted",
+    // What a clinic check found, said as a notice (and so replaced by the lock).
+    "native/documentCheck.ts portal.arrivedForHidden": "replaced",
+    "native/documentCheck.ts portal.clinicIssue": "replaced",
+    "native/documentCheck.ts portal.errorIncomplete": "replaced",
+    // A damaged document and its person, in the error text of a backup or export a lock cut off:
+    // held for the next unlock, once.
+    "vault.ts error.damaged": "held",
+    "vault.ts error.damaged.where": "held",
+    "vault.ts error.damaged.whereFor": "held",
+  };
+
+  /** The app's own sources (not tests), read as text. */
+  const noticeSources = () =>
+    Object.entries(
+      import.meta.glob("/src/**/*.{ts,tsx}", {
+        query: "?raw",
+        import: "default",
+        eager: true,
+      }) as Record<string, string>,
+    ).filter(([path]) => !/\.test\.|\/test\//.test(path));
+
+  /** Every (file, message key) whose translation call has a name-like parameter. The call is read
+   * with its brackets matched, so a key chosen by a ternary, a call over several lines and a
+   * shorthand parameter (`{ name }`) are all seen. */
+  const nameLikeCalls = () => {
+    const call =
+      /\b(?:t|translateNow|translateCurrent|translate|translatePlain|tPlain)\(/g;
+    const nameLike =
+      /^(name|names|person|clinic|clinicName|title|file|display\w*|folder|where|note|term|deviceName)$/;
+    const found = new Set<string>();
+    for (const [path, text] of noticeSources()) {
+      for (const start of text.matchAll(call)) {
+        // The text of the call: from its "(" to the matching ")".
+        let depth = 1;
+        let end = start.index! + start[0].length;
+        for (; end < text.length && depth > 0; end += 1) {
+          if (text[end] === "(") depth += 1;
+          else if (text[end] === ")") depth -= 1;
+        }
+        const inside = text.slice(start.index! + start[0].length, end - 1);
+        const keys = [
+          ...inside.matchAll(/"([A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+)"/g),
+        ].map((match) => match[1]);
+        const object = /\{([^]*)\}/.exec(inside)?.[1];
+        if (!keys.length || object === undefined) continue;
+        // The parameter names: what stands before a ":" or alone before a "," or the end.
+        const parameters = object
+          .split(",")
+          .map((part) => part.trim().split(/\s*:/)[0].trim())
+          .filter(Boolean);
+        if (parameters.some((parameter) => nameLike.test(parameter)))
+          for (const key of keys)
+            found.add(`${path.replace("/src/", "")} ${key}`);
+      }
+    }
+    return Array.from(found).sort();
+  };
+
+  it("classifies every translation with a name-like parameter by what the lock does to it: a new one has to be placed", () => {
+    expect(nameLikeCalls()).toEqual(Object.keys(NAME_PARAMETERS).sort());
+  });
+
+  /** A notice a patient's action leaves on screen: how to cause it, a name that is in it, and
+   * words only the notice says (names can come back with the vault's own lists). */
+  type NoticeCase = {
+    label: string;
+    name: string;
+    words: RegExp;
+    run: (user: ReturnType<typeof userEvent.setup>) => Promise<void>;
+    bridge: () => Partial<VaultBridge>;
+  };
+  const noticeCases = (): NoticeCase[] => {
+    const record = {
+      ...snapshotWithRecord.records[0],
+      displayName: "FAKE_Leak_Hide.pdf",
+    };
+    let recordHidden = false;
+    let personAdded = false;
+    let personHidden = false;
+    let personRestored = false;
+    let folderMade = false;
+    let sharedMoved = false;
+    const robin = {
+      id: "profile-2",
+      displayName: "FAKE Robin",
+      createdAtMs: 2,
+    };
+    const casey = {
+      id: "profile-9",
+      displayName: "FAKE Casey Leakname",
+      hiddenAtMs: 1_700_000_000_000,
+      documents: 1,
+    };
+    return [
+      {
+        label: "hiding a document",
+        name: "FAKE_Leak_Hide",
+        words: /was hidden\. It stays in the vault under Hidden/,
+        bridge: () => ({
+          snapshot: vi.fn().mockImplementation(async () =>
+            captureSnapshot({
+              ...snapshotWithRecord,
+              records: recordHidden ? [] : [record],
+            }),
+          ),
+          unlock: vi.fn().mockImplementation(async () =>
+            captureSnapshot({
+              ...snapshotWithRecord,
+              records: recordHidden ? [] : [record],
+            }),
+          ),
+          hideRecord: vi.fn().mockImplementation(async () => {
+            recordHidden = true;
+          }),
+        }),
+        run: async (user) => {
+          await user.click(
+            await screen.findByText(humanText("FAKE_Leak_Hide.pdf")),
+          );
+          await user.click(
+            screen.getByRole("button", { name: humanText("Hide") }),
+          );
+        },
+      },
+      {
+        label: "importing a document",
+        name: "FAKE_Leak_Import",
+        words: /encrypted and added/,
+        bridge: () => ({
+          pickImportFiles: vi.fn().mockResolvedValue("pick-1"),
+          importPickedFiles: vi.fn().mockResolvedValue({
+            imported: ["FAKE_Leak_Import.pdf"],
+            skippedDuplicates: [],
+          }),
+        }),
+        run: async (user) => {
+          await user.click(await importMenuItem());
+        },
+      },
+      {
+        label: "adding a person",
+        name: "FAKE Leak Person",
+        words: /was added\./,
+        bridge: () => {
+          const withPerson = () =>
+            captureSnapshot({
+              ...snapshotWithRecord,
+              profiles: personAdded
+                ? [
+                    ...snapshotWithRecord.profiles,
+                    {
+                      id: "profile-3",
+                      displayName: "FAKE Leak Person",
+                      createdAtMs: 3,
+                    },
+                  ]
+                : snapshotWithRecord.profiles,
+            });
+          return {
+            snapshot: vi.fn().mockImplementation(async () => withPerson()),
+            unlock: vi.fn().mockImplementation(async () => withPerson()),
+            createProfile: vi.fn().mockImplementation(async () => {
+              personAdded = true;
+              return "profile-3";
+            }),
+          };
+        },
+        run: async (user) => {
+          await user.click(
+            await screen.findByRole("button", { name: humanText(/Security/) }),
+          );
+          await user.click(
+            screen.getByRole("button", { name: humanText("Add profile") }),
+          );
+          const field = await screen.findByLabelText(
+            humanText(/New profile name/),
+          );
+          await user.type(field, "FAKE Leak Person");
+          fireEvent.submit(field.closest("form")!);
+        },
+      },
+      {
+        label: "hiding a person",
+        name: "FAKE Robin",
+        words: /is now hidden\./,
+        bridge: () => {
+          const current = () =>
+            captureSnapshot({
+              ...snapshotWithRecord,
+              profiles: personHidden
+                ? snapshotWithRecord.profiles
+                : [...snapshotWithRecord.profiles, robin],
+              hiddenProfiles: personHidden
+                ? [{ ...casey, id: "profile-2", displayName: "FAKE Robin" }]
+                : [],
+            });
+          return {
+            snapshot: vi.fn().mockImplementation(async () => current()),
+            unlock: vi.fn().mockImplementation(async () => current()),
+            hideProfile: vi.fn().mockImplementation(async () => {
+              personHidden = true;
+            }),
+            restoreProfile: vi.fn().mockResolvedValue([]),
+            updateProfileDetails: vi.fn().mockResolvedValue(undefined),
+          };
+        },
+        run: async (user) => {
+          await user.click(
+            await screen.findByRole("button", { name: humanText(/Security/) }),
+          );
+          await user.click(
+            screen.getByRole("button", { name: humanText("Hide FAKE Robin") }),
+          );
+          await user.click(
+            within(await screen.findByRole("alertdialog")).getByRole("button", {
+              name: humanText("Hide FAKE Robin"),
+            }),
+          );
+        },
+      },
+      {
+        label: "restoring a person",
+        name: "FAKE Casey Leakname",
+        words: /is back in the library\./,
+        bridge: () => {
+          const current = () =>
+            captureSnapshot({
+              ...snapshotWithRecord,
+              profiles: personRestored
+                ? [
+                    ...snapshotWithRecord.profiles,
+                    {
+                      id: "profile-9",
+                      displayName: "FAKE Casey Leakname",
+                      createdAtMs: 9,
+                    },
+                  ]
+                : snapshotWithRecord.profiles,
+              hiddenProfiles: personRestored ? [] : [casey],
+            });
+          return {
+            snapshot: vi.fn().mockImplementation(async () => current()),
+            unlock: vi.fn().mockImplementation(async () => current()),
+            hideProfile: vi.fn().mockResolvedValue(undefined),
+            restoreProfile: vi.fn().mockImplementation(async () => {
+              personRestored = true;
+              return [];
+            }),
+            updateProfileDetails: vi.fn().mockResolvedValue(undefined),
+          };
+        },
+        run: async (user) => {
+          await user.click(
+            await screen.findByRole("button", { name: humanText(/Security/) }),
+          );
+          await user.click(
+            screen.getByRole("button", {
+              name: humanText("Restore FAKE Casey Leakname"),
+            }),
+          );
+        },
+      },
+      {
+        label: "creating a folder",
+        name: "FAKE Leak Folder",
+        words: /was created\./,
+        bridge: () => {
+          const current = () =>
+            captureSnapshot({
+              ...snapshotWithRecord,
+              folders: folderMade
+                ? [
+                    {
+                      id: "folder-1",
+                      profileId: "profile-1",
+                      parentId: null,
+                      name: "FAKE Leak Folder",
+                      createdAtMs: 5,
+                    },
+                  ]
+                : [],
+            });
+          return {
+            snapshot: vi.fn().mockImplementation(async () => current()),
+            unlock: vi.fn().mockImplementation(async () => current()),
+            createFolder: vi.fn().mockImplementation(async () => {
+              folderMade = true;
+              return "folder-1";
+            }),
+          };
+        },
+        run: async (user) => {
+          await user.click(
+            await screen.findByRole("button", {
+              name: humanText("New folder"),
+            }),
+          );
+          const field = await screen.findByLabelText(humanText("Folder name"));
+          await user.type(field, "FAKE Leak Folder");
+          fireEvent.submit(field.closest("form")!);
+        },
+      },
+      {
+        label: "moving a shared document to a person",
+        name: "FAKE_Leak_Moved",
+        words: /moved to /,
+        bridge: () => {
+          const shared = {
+            id: "shared-1",
+            displayName: "Shared with me",
+            createdAtMs: 3,
+          };
+          const current = () =>
+            captureSnapshot({
+              ...snapshotWithRecord,
+              profiles: [...snapshotWithRecord.profiles, shared],
+              sharedProfileId: "shared-1",
+              records: [
+                {
+                  ...snapshotWithRecord.records[0],
+                  id: "record-shared",
+                  profileId: sharedMoved ? "profile-1" : "shared-1",
+                  displayName: "FAKE_Leak_Moved.pdf",
+                },
+              ],
+            });
+          return {
+            snapshot: vi.fn().mockImplementation(async () => current()),
+            unlock: vi.fn().mockImplementation(async () => current()),
+            moveToPerson: vi.fn().mockImplementation(async () => {
+              sharedMoved = true;
+              return { moved: ["record-shared"], alreadyThere: [] };
+            }),
+          };
+        },
+        run: async (user) => {
+          await user.click(
+            await screen.findByRole("button", {
+              name: humanText(/^Shared with me/),
+            }),
+          );
+          await user.click(
+            await screen.findByRole("button", {
+              name: humanText(/^Select FAKE_Leak_Moved/),
+            }),
+          );
+          await user.click(
+            await screen.findByRole("button", { name: humanText("Move") }),
+          );
+        },
+      },
+    ];
+  };
+
+  it("keeps a backup's damaged-document message, with its names, for the next unlock only: not on the lock screen, said once, not repeated", async () => {
+    const user = userEvent.setup();
+    const person = {
+      id: "profile-2",
+      displayName: "FAKE Leak Person",
+      createdAtMs: 2,
+    };
+    const record = {
+      ...snapshotWithRecord.records[0],
+      id: "record-leak",
+      profileId: "profile-2",
+      displayName: "FAKE_Leak_Doc.pdf",
+    };
+    const current = () =>
+      captureSnapshot({
+        ...snapshotWithRecord,
+        profiles: [...snapshotWithRecord.profiles, person],
+        records: [record],
+      });
+    let failSave: (error: unknown) => void = () => {};
+    const bridge = nativeBridge({
+      status: vi.fn().mockResolvedValue("unlocked"),
+      snapshot: vi.fn().mockImplementation(async () => current()),
+      unlock: vi.fn().mockImplementation(async () => current()),
+      pickBackupDestination: vi.fn().mockResolvedValue("pick-7"),
+      saveBackupToPicked: vi.fn(
+        () =>
+          new Promise<SavedBackup>((_, reject) => {
+            failSave = reject;
+          }),
+      ),
+    });
+    let visibilityState: DocumentVisibilityState = "visible";
+    const visibility = vi
+      .spyOn(document, "visibilityState", "get")
+      .mockImplementation(() => visibilityState);
+    onTestFinished(() => visibility.mockRestore());
+    const setVisibility = (state: DocumentVisibilityState) =>
+      act(async () => {
+        visibilityState = state;
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    render(<VaultApp bridge={bridge} />);
+    await user.click(
+      await screen.findByRole("button", { name: humanText(/Security/) }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: humanText("Save encrypted backup…") }),
+    );
+    await waitFor(() => expect(bridge.saveBackupToPicked).toHaveBeenCalled());
+    // A lock falls due during the backup: it is held, then the backup is cut off and says why.
+    await setVisibility("hidden");
+    expect(bridge.lock).not.toHaveBeenCalled();
+    await act(async () =>
+      failSave({
+        code: "damaged_document",
+        message: "A document in the vault is damaged.",
+        recordId: "record-leak",
+      }),
+    );
+    await waitFor(() => expect(bridge.lock).toHaveBeenCalledOnce());
+    await screen.findByRole("heading", {
+      name: humanText("Unlock your vault"),
+    });
+    // The lock screen says neither the document nor the person.
+    for (const private_ of [
+      "FAKE_Leak_Doc",
+      "FAKE Leak Person",
+      "No backup was saved",
+    ])
+      expect(document.body.textContent).not.toContain(private_);
+    await setVisibility("visible");
+    await user.type(
+      screen.getByLabelText(humanText("Passphrase")),
+      "river-azimuth-cobalt-sparrow-934",
+    );
+    await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
+    // The first unlock says it, once, with the names.
+    const said = humanText(
+      /No backup was saved: the document "FAKE_Leak_Doc\.pdf" \(added [^)]+, in FAKE Leak Person's records\)/,
+    );
+    expect(await screen.findByText(said)).toBeVisible();
+    expect(screen.getAllByText(said)).toHaveLength(1);
+    // The next lock and unlock does not repeat it.
+    fireEvent.click(windowLock());
+    await screen.findByRole("heading", {
+      name: humanText("Unlock your vault"),
+    });
+    expect(document.body.textContent).not.toContain("No backup was saved");
+    await user.type(
+      screen.getByLabelText(humanText("Passphrase")),
+      "river-azimuth-cobalt-sparrow-934",
+    );
+    await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
+    await screen.findByRole("button", { name: humanText(/Security/) });
+    await new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS * 3));
+    expect(document.body.textContent).not.toContain("No backup was saved");
+  });
+
+  it.each(noticeCases().map((c) => c.label))(
+    "a notice from %s that is on screen when the vault locks is not on the lock screen, nor at the next unlock",
+    async (label) => {
+      const user = userEvent.setup();
+      const one = noticeCases().find((c) => c.label === label)!;
+      const bridge = nativeBridge({
+        status: vi.fn().mockResolvedValue("unlocked"),
+        ...one.bridge(),
+      });
+      render(<VaultApp bridge={bridge} />);
+      await one.run(user);
+      // The notice is on screen (so the lock really has something to clear).
+      await screen.findByText(humanText(one.words));
+      fireEvent.click(windowLock());
+      await screen.findByRole("heading", {
+        name: humanText("Unlock your vault"),
+      });
+      expect(document.body.textContent).not.toMatch(one.words);
+      expect(document.body.textContent).not.toContain(one.name);
+      await user.type(
+        screen.getByLabelText(humanText("Passphrase")),
+        "river-azimuth-cobalt-sparrow-934",
+      );
+      await user.click(
+        screen.getByRole("button", { name: humanText("Unlock") }),
+      );
+      await screen.findByRole("button", { name: humanText(/Security/) });
+      // The unlock's own messages are said a moment after it (see the handover control).
+      await new Promise((resolve) =>
+        setTimeout(resolve, ANNOUNCE_DELAY_MS * 3),
+      );
+      expect(document.body.textContent).not.toMatch(one.words);
+    },
+  );
+
+  /** The link form on a vault with a clinic portal, a first address and code typed in. */
+  async function linkFormReady(bridgeOverrides: Partial<VaultBridge>) {
+    const bridge = nativeBridge({
+      status: vi.fn().mockResolvedValue("unlocked"),
+      snapshot: vi.fn().mockImplementation(async () =>
+        captureSnapshot({
+          ...snapshotWithRecord,
+          recoveryKeySetAtMs: 5,
+          portalLinkingEnabled: true,
+          portalLinks: [],
+        } as VaultSnapshot),
+      ),
+      linkPortal: vi.fn(),
+      checkDocuments: vi.fn(),
+      requestDeviceApproval: vi.fn(),
+      ...bridgeOverrides,
+    });
+    render(<VaultApp bridge={bridge} />);
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole("button", { name: humanText(/Security/) }),
+    );
+    await user.type(
+      screen.getByLabelText("Portal HTTPS address"),
+      "https://portal.example.test/patient",
+    );
+    const typeCode = async (code: string) => {
+      const field = screen.getByLabelText("Linking code");
+      await user.clear(field);
+      await user.type(field, code);
+    };
+    await typeCode("01234567-89ABCDEFGH");
+    const form = () =>
+      screen
+        .getByRole("button", { name: "Connect and request approval" })
+        .closest("form")!;
+    return { bridge, user, typeCode, form };
+  }
+
+  it("links a clinic once for a form sent twice with no render between: the page's markers or the app's clinic-job join stop that", async () => {
+    // Either of the two markers (`submitting`, and the code's revision already sent) alone is
+    // enough, so deleting only one of them leaves this passing: an equivalent mutant.
+    const slow = pendingCall<never>();
+    const { bridge, form } = await linkFormReady({
+      connectPortal: vi.fn().mockReturnValue(slow.promise),
+    });
+    const target = form();
+    act(() => {
+      fireEvent.submit(target);
+      fireEvent.submit(target);
+    });
+    await waitFor(() => expect(bridge.connectPortal).toHaveBeenCalled());
+    expect(bridge.connectPortal).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a new code be linked after a link attempt failed: the one-at-a-time marker is released", async () => {
+    let failFirst: (error: unknown) => void = () => {};
+    const { bridge, typeCode, form } = await linkFormReady({
+      connectPortal: vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise((_, reject) => {
+              failFirst = reject;
+            }),
+        )
+        .mockReturnValue(new Promise(() => {})),
+    });
+    fireEvent.submit(form());
+    await waitFor(() => expect(bridge.connectPortal).toHaveBeenCalledTimes(1));
+    await act(async () =>
+      failFirst({ code: "portal_link_code_rejected", message: "FAKE refusal" }),
+    );
+    expect(bridge.connectPortal).toHaveBeenCalledTimes(1);
+    // A different code can be sent now.
+    await typeCode("98765432-10ZYXWVUTS");
+    fireEvent.submit(form());
+    await waitFor(() => expect(bridge.connectPortal).toHaveBeenCalledTimes(2));
   });
 
   // ---- After a lock and an unlock: nothing from before the lock is left ----
@@ -8256,6 +9248,9 @@ describe("durable vault UI", () => {
       microphone: null,
     }),
     "mycarlos.videoQuality.v1": "high",
+    // The speaker the microphone test plays on (#636): the webview's (or the app's) opaque output
+    // id only, about this device and no vault.
+    "mycarlos.testSpeaker.v1": JSON.stringify("spk-b"),
     "mycarlos.zoom.v1": "1.25",
   };
 
@@ -12022,28 +13017,23 @@ describe("durable vault UI", () => {
       await screen.findByRole("button", { name: humanText("Security") }),
     );
 
-    await user.type(
-      screen.getByLabelText(humanText("Current passphrase")),
-      "river-azimuth-cobalt-sparrow-934",
-    );
-    await user.type(
-      screen.getByLabelText(humanText("New passphrase")),
-      "lantern-orbit-willow-cascade-572",
-    );
-    await user.type(
-      screen.getByLabelText(humanText("Confirm new passphrase")),
-      "different replacement",
-    );
+    // Pasted, not typed key by key: what the test is about is the two replacements matching, and a
+    // typed 32-character passphrase is a re-render of the whole app per key, about 120 of them here,
+    // which took longer than the 15 s ceiling on a loaded machine.
+    const fill = async (label: string, value: string) => {
+      await user.click(screen.getByLabelText(humanText(label)));
+      await user.paste(value);
+    };
+    await fill("Current passphrase", "river-azimuth-cobalt-sparrow-934");
+    await fill("New passphrase", "lantern-orbit-willow-cascade-572");
+    await fill("Confirm new passphrase", "different replacement");
     expect(
       screen.getByRole("button", { name: humanText("Change passphrase") }),
     ).toBeDisabled();
     await user.clear(
       screen.getByLabelText(humanText("Confirm new passphrase")),
     );
-    await user.type(
-      screen.getByLabelText(humanText("Confirm new passphrase")),
-      "lantern-orbit-willow-cascade-572",
-    );
+    await user.paste("lantern-orbit-willow-cascade-572");
     await user.click(
       screen.getByRole("button", { name: humanText("Change passphrase") }),
     );
@@ -12465,6 +13455,7 @@ describe("durable vault UI", () => {
       expect(bridge.hideUnavailableRecords).toHaveBeenCalledExactlyOnceWith(
         ["patient-hidden"],
         0,
+        0,
       ),
     );
     await screen.findByText(
@@ -12588,8 +13579,8 @@ describe("durable vault UI", () => {
     expect(remove).not.toHaveClass("danger");
     await user.click(remove);
     await waitFor(() => expect(hideUnavailableRecords).toHaveBeenCalledOnce());
-    // It names the documents that were shown as damaged.
-    expect(hideUnavailableRecords).toHaveBeenCalledWith(["record-lost"], 0);
+    // It names the documents that were shown as damaged and confirms no hidden groups.
+    expect(hideUnavailableRecords).toHaveBeenCalledWith(["record-lost"], 0, 0);
     expect(
       await screen.findByText(
         humanText(
@@ -12810,7 +13801,7 @@ describe("durable vault UI", () => {
     ).toBeVisible();
     // The refusal itself made the screen ask the vault again.
     expect(vi.mocked(bridge.snapshot).mock.calls.length).toBeGreaterThan(asked);
-    expect(bridge.hideUnavailableRecords).toHaveBeenCalledWith(["a"], 0);
+    expect(bridge.hideUnavailableRecords).toHaveBeenCalledWith(["a"], 0, 0);
     // The next confirmation counts what is damaged now.
     await user.click(
       screen.getByRole("button", { name: humanText("Hide damaged documents") }),
@@ -12987,7 +13978,13 @@ describe("durable vault UI", () => {
       name: humanText("Your older backups"),
     });
     expect(previousGuide).toBeVisible();
-    expect(previousGuide).toHaveHumanTextContent(previousBackup);
+    // The saved file's name is never kept in webview storage (iOS backs it up, #428): a name an
+    // earlier build stored is dropped on read, and the steps name the file by when it was saved
+    // and its size.
+    expect(previousGuide).toHaveHumanTextContent(
+      /Your new backup is the one you just saved, on /,
+    );
+    expect(window.localStorage.getItem(guideKey)).not.toContain(previousBackup);
     fireEvent.click(
       within(
         screen.getByRole("navigation", { name: humanText("Record library") }),

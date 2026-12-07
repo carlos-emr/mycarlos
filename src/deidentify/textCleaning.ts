@@ -116,6 +116,12 @@ const FOLDS: Record<string, string> = {
   "\u2012": "-",
   "\u2013": "-",
   "\u2212": "-",
+  // The typographic apostrophes (right and left single quotation marks, the modifier letter)
+  // that a word processor writes for "'": "O’Brien" is "O'Brien" to a name rule. (The ASCII
+  // backtick and the acute accent are left as they are.)
+  "’": "'",
+  "‘": "'",
+  ʼ: "'",
   ł: "l",
   Ł: "L",
   ø: "o",

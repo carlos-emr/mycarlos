@@ -131,7 +131,8 @@ pub(crate) struct SummarizeRequest {
 }
 
 /// An explain request from the renderer.
-#[derive(Debug, Deserialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ExplainRequest {
     pub(crate) term: String,
@@ -141,6 +142,7 @@ pub(crate) struct ExplainRequest {
     #[serde(default)]
     pub(crate) record_id: Option<uuid::Uuid>,
 }
+redact_debug!(ExplainRequest);
 
 /// A summary sentence's place in the document, as the reader found its quote (`SourceSpan` in
 /// src/ai/types.ts): the page's index and the span on it.
@@ -180,7 +182,8 @@ pub(crate) fn summary_read_pages(
 /// An answer as the runtime gave it, kept natively for the document's save (#212). The save
 /// names it by document, tool, language and term; page code adds only a summary's source
 /// places, so the words, the model and the flags the vault keeps are the runtime's own.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) enum KeptAnswer {
     Summary {
         sentences: Vec<Sentence>,
@@ -209,6 +212,7 @@ pub(crate) enum KeptAnswer {
         created_at: u64,
     },
 }
+redact_debug!(KeptAnswer);
 
 impl KeptAnswer {
     /// What the vault is told about this answer, and its bytes as the reader keeps them
@@ -325,11 +329,13 @@ pub(crate) fn tail_is_last_page(tail_page: Option<u32>, page_count: Option<u32>)
     Some(tail_page?.checked_add(1)? == page_count?)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub(crate) struct ExplainResult {
     pub(crate) text: String,
     pub(crate) model: ModelInfo,
 }
+redact_debug!(ExplainResult);
 
 /// What loading the model in use once says (D218), as the settings are told: it runs here, it
 /// cannot run here, there is not enough free memory to try it now, or its file is damaged.
@@ -1000,6 +1006,55 @@ mod tests {
             answer.checked_content(Some(&[None, None])),
             Err(crate::summary_contract::Error::TooLarge)
         ));
+    }
+
+    /// What the page reads is one plain code for each kind of runner error: a start that failed, a
+    /// helper that is gone, a late answer, a reply off the contract and the model's own refusal all
+    /// look the same to it (`AiError::Failed` carries no text, so nothing the helper said can reach
+    /// the page), while a cancel, a summary too large for the save and a memory shortfall keep their own.
+    #[test]
+    fn every_runner_error_becomes_the_one_error_the_page_reads_for_it() {
+        let words = "FAKE helper words that must never reach the page";
+        let failed = [
+            RunnerError::Start(words.to_owned()),
+            RunnerError::NotRunning,
+            RunnerError::Timeout,
+            RunnerError::Protocol(words.to_owned()),
+            RunnerError::Model(words.to_owned()),
+        ];
+        for error in &failed {
+            assert_eq!(from_runner(error), AiError::Failed, "{}", error.code());
+            assert_eq!(from_runner(error).code(), "aiFailed", "{}", error.code());
+        }
+
+        assert_eq!(from_runner(&RunnerError::Cancelled), AiError::Cancelled);
+        assert_eq!(from_runner(&RunnerError::Cancelled).code(), "aiCancelled");
+        assert_eq!(
+            from_runner(&RunnerError::SummaryTooLarge),
+            AiError::SummaryTooLarge
+        );
+
+        // The budget's two numbers go through as they are, and an unknown free amount stays unknown.
+        for available_bytes in [None, Some(0), Some(5_000_000_000)] {
+            assert_eq!(
+                from_runner(&RunnerError::Budget {
+                    needed_bytes: 7_000_000_000,
+                    available_bytes,
+                }),
+                AiError::Memory(Some(MemoryShortfall {
+                    needed_bytes: 7_000_000_000,
+                    available_bytes,
+                }))
+            );
+        }
+        assert_eq!(
+            from_runner(&RunnerError::Budget {
+                needed_bytes: 1,
+                available_bytes: None,
+            })
+            .code(),
+            "aiMemory"
+        );
     }
 
     #[test]
@@ -1937,6 +1992,7 @@ mod tests {
 #[doc(hidden)]
 #[cfg(all(feature = "ai-helper-stub", any(target_os = "linux", windows)))]
 pub mod testing {
+    use super::engine_testing::words;
     use super::*;
 
     /// Plenty of memory, whatever the computer: the stub needs little.
@@ -1992,7 +2048,7 @@ pub mod testing {
             self.runner
                 .start(&Plenty)
                 .map(|model| model.name)
-                .map_err(|error| format!("{error:?}"))
+                .map_err(|error| words(&error))
         }
 
         /// A summary of `pages` (index, text): its sentences (text, quote) and the last page.
@@ -2023,21 +2079,21 @@ pub mod testing {
                         summary.last_page,
                     )
                 })
-                .map_err(|error| format!("{error:?}"))
+                .map_err(|error| words(&error))
         }
 
         pub fn explain(&self, term: &str) -> Result<String, String> {
             self.runner
                 .explain(self.runner.ticket(), term, "FAKE sentence.", "en")
                 .map(|(text, _)| text)
-                .map_err(|error| format!("{error:?}"))
+                .map_err(|error| words(&error))
         }
 
         /// What the sandbox lets the stub do (`model_helper::confine::probe`).
         pub fn probe(&self, what: &str) -> Result<String, String> {
             self.runner
                 .probe(self.runner.ticket(), what)
-                .map_err(|error| format!("{error:?}"))
+                .map_err(|error| words(&error))
         }
 
         /// Ends the request in flight, as a closing reader does.
@@ -2071,6 +2127,25 @@ pub mod engine_testing {
     use super::*;
     use sha2::{Digest, Sha256};
     use std::io::{Read, Write};
+
+    /// A runner failure as these tests read it: its kind and, for the kinds that carry words, the
+    /// words (an assertion on "ended before its hello" needs them). Test support over FAKE documents
+    /// only: in the app these words never leave the runner, which is why `Debug` of `RunnerError`
+    /// prints just its name in a release build, and this function must not move into app code.
+    pub(super) fn words(error: &RunnerError) -> String {
+        match error {
+            RunnerError::Start(words)
+            | RunnerError::Protocol(words)
+            | RunnerError::Model(words) => {
+                format!("{}: {words}", error.code())
+            }
+            RunnerError::Budget {
+                needed_bytes,
+                available_bytes,
+            } => format!("budget: needed {needed_bytes}, available {available_bytes:?}"),
+            other => other.code().to_owned(),
+        }
+    }
 
     struct Plenty;
 
@@ -2116,6 +2191,11 @@ pub mod engine_testing {
         /// The unsourced absence-shaped sentences dropped before the post-steps (before: the
         /// words; index: where the model wrote it).
         pub dropped: Vec<MeasuredFallback>,
+        /// The helper's answer as it came back, before any step of the app: with it a later run
+        /// applies the steps again without the model (`ModelRunner::finish_measured`). It is the
+        /// model's own words over a FAKE document, kept in the run's record like the sentences.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        pub raw_answer: Option<serde_json::Value>,
     }
 
     /// K20: one fallback of the safety checks (`safety`).
@@ -2189,6 +2269,31 @@ pub mod engine_testing {
         }))
     }
 
+    /// What the generation runs on, for telling measurements apart where the build fingerprint
+    /// (prompt, grammar, caps) says nothing: the llama.cpp binding's version as Cargo.lock pins it,
+    /// and llama.cpp's own system information (CPU features and backends) as this machine reports it.
+    /// A different CPU feature set can change greedy tokens, so a recorded answer is reused only when
+    /// this is equal (`tests/model_engine.rs`). Not part of the fingerprint: that would change it
+    /// for every machine and every old record.
+    #[cfg(any(target_os = "linux", windows))]
+    pub fn engine_info() -> serde_json::Value {
+        let version = include_str!("../Cargo.lock")
+            .split("[[package]]")
+            .find(|block| block.trim_start().starts_with("name = \"llama-cpp-2\""))
+            .and_then(|block| {
+                block
+                    .lines()
+                    .find_map(|line| line.strip_prefix("version = \"")?.strip_suffix('"'))
+            })
+            .map(str::to_owned);
+        // SAFETY: llama.cpp returns a NUL-terminated string it owns for the life of the process.
+        let system =
+            unsafe { std::ffi::CStr::from_ptr(llama_cpp_sys_2::llama_print_system_info()) }
+                .to_string_lossy()
+                .into_owned();
+        serde_json::json!({ "llamaCpp2": version, "system": system })
+    }
+
     impl ModelRunner {
         /// Starts the helper at `executable` on the model at `path`: on Linux copied into a
         /// sealed memfd as it is hashed, on Windows held open with writers denied (the file must
@@ -2222,7 +2327,7 @@ pub mod engine_testing {
                 card: None,
             };
             let config = launch_at(executable.to_owned(), &verified)
-                .map_err(|error| format!("{error:?}"))?;
+                .map_err(|failure| format!("{failure:?}"))?;
             // The runner keeps no model file of its own: this one start hands the sealed copy
             // over and lets it go once the helper has greeted, as the app does. So a test holds
             // the model once, in the helper, not twice (Linux: a 3 GB memfd beside the weights).
@@ -2232,7 +2337,7 @@ pub mod engine_testing {
             }));
             runner
                 .start_with(&Plenty, move || Ok(config))
-                .map_err(|error| format!("{error:?}"))?;
+                .map_err(|error| words(&error))?;
             Ok(Self {
                 runner,
                 unlocated: std::sync::Mutex::default(),
@@ -2253,7 +2358,65 @@ pub mod engine_testing {
             lang: &str,
             pages: &[(u32, &str)],
         ) -> Result<Measured, String> {
-            let request = SummaryRequest {
+            let request = Self::summary_request(lang, pages);
+            let answer_limit_ms = Self::answer_limit_ms(pages);
+            // The two halves of `Runner::summarize`: the helper's answer, kept as it came back,
+            // then the app's steps on it. The raw answer goes in the record so that a later run
+            // can apply the steps again without the model (`finish_measured`).
+            let (answer, model) = self
+                .runner
+                .ask_summary(self.runner.ticket(), &request, &mut |_| ())
+                .map_err(|error| words(&error))?;
+            let raw_answer = serde_json::to_value(&answer).ok();
+            let summary =
+                Runner::finish_summary(answer, model, &request).map_err(|error| words(&error))?;
+            let stats = self
+                .runner
+                .last_stats()
+                .and_then(|stats| serde_json::to_value(stats).ok());
+            Ok(Self::measured_from(
+                summary,
+                answer_limit_ms,
+                stats,
+                raw_answer,
+            ))
+        }
+
+        /// The app's steps on a raw answer recorded by an earlier run (`Measured::raw_answer`),
+        /// with no helper and no model: what `summarize_measured` would have returned had the
+        /// helper given that same answer. The caller decides that the earlier run is the same
+        /// measurement (same model file, same build fingerprint, same pages, same language: see
+        /// `tests/model_engine.rs`); the stats are the earlier run's own, kept in the answer.
+        pub fn finish_measured(
+            lang: &str,
+            pages: &[(u32, &str)],
+            raw_answer: &serde_json::Value,
+            model_sha256: &str,
+        ) -> Result<Measured, String> {
+            let request = Self::summary_request(lang, pages);
+            let answer_limit_ms = Self::answer_limit_ms(pages);
+            let answer: crate::local_runner::Answer = serde_json::from_value(raw_answer.clone())
+                .map_err(|error| format!("the recorded answer cannot be read: {error}"))?;
+            let model = ModelInfo {
+                name: "FAKE test model".to_owned(),
+                sha256: model_sha256.to_owned(),
+            };
+            let summary =
+                Runner::finish_summary(answer, model, &request).map_err(|error| words(&error))?;
+            let stats = summary
+                .stats
+                .and_then(|stats| serde_json::to_value(stats).ok());
+            Ok(Self::measured_from(
+                summary,
+                answer_limit_ms,
+                stats,
+                Some(raw_answer.clone()),
+            ))
+        }
+
+        /// The request the app builds for a summary of `pages` in `lang`.
+        fn summary_request(lang: &str, pages: &[(u32, &str)]) -> SummaryRequest {
+            SummaryRequest {
                 lang: lang.to_owned(),
                 pages: pages
                     .iter()
@@ -2263,14 +2426,23 @@ pub mod engine_testing {
                     })
                     .collect(),
                 max_sentences: model_helper::MAX_SENTENCES,
-            };
+            }
+        }
+
+        /// The time limit the runner gives a summary of `pages`.
+        fn answer_limit_ms(pages: &[(u32, &str)]) -> u64 {
             let text_bytes = pages.iter().map(|(_, text)| text.len()).sum();
             let (prompt, answer) = crate::local_runner::summary_request_size(text_bytes);
-            let answer_limit_ms = ANSWER_LIMIT.for_request(prompt, answer).as_millis() as u64;
-            let summary = self
-                .runner
-                .summarize(self.runner.ticket(), &request)
-                .map_err(|error| format!("{error:?}"))?;
+            ANSWER_LIMIT.for_request(prompt, answer).as_millis() as u64
+        }
+
+        /// What a measurement keeps of a finished summary.
+        fn measured_from(
+            summary: crate::local_runner::Summary,
+            answer_limit_ms: u64,
+            stats: Option<serde_json::Value>,
+            raw_answer: Option<serde_json::Value>,
+        ) -> Measured {
             let fallbacks = summary
                 .fallbacks
                 .into_iter()
@@ -2327,15 +2499,12 @@ pub mod engine_testing {
                     }
                 })
                 .collect();
-            Ok(Measured {
+            Measured {
                 sentences,
                 last_page: summary.last_page,
                 last_page_cut: summary.last_page_cut,
                 tail_page: summary.tail_page,
-                stats: self
-                    .runner
-                    .last_stats()
-                    .and_then(|stats| serde_json::to_value(stats).ok()),
+                stats,
                 answer_limit_ms,
                 post_step: crate::addressee::NAME,
                 rewrites,
@@ -2344,7 +2513,8 @@ pub mod engine_testing {
                 safety: crate::safety::NAME,
                 fallbacks,
                 dropped,
-            })
+                raw_answer,
+            }
         }
 
         /// What the helper said it found in the model file (model limits), as JSON, and why
@@ -2388,7 +2558,7 @@ pub mod engine_testing {
                         summary.last_page,
                     )
                 })
-                .map_err(|error| format!("{error:?}"))
+                .map_err(|error| words(&error))
         }
 
         /// Original rejected model quotes, including any source later repaired.
@@ -2457,7 +2627,7 @@ pub mod engine_testing {
             self.runner
                 .explain(self.runner.ticket(), term, context, lang)
                 .map(|(text, _)| text)
-                .map_err(|error| format!("{error:?}"))
+                .map_err(|error| words(&error))
         }
 
         pub fn stop(&self) {

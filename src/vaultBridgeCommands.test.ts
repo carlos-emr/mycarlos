@@ -106,6 +106,18 @@ describe("each bridge method invokes its native command with its arguments", () 
     ],
     ["markAllSeen", (b) => b.markAllSeen(), "vault_mark_all_seen"],
     [
+      "stopCheckingPortalLink",
+      (b) => b.stopCheckingPortalLink!("link-1"),
+      "vault_portal_stop_checking_link",
+      { linkId: "link-1" },
+    ],
+    [
+      "removeIncompletePortalLinks",
+      (b) => b.removeIncompletePortalLinks!(),
+      "vault_portal_remove_incomplete_links",
+      undefined,
+    ],
+    [
       "requestDeviceApproval",
       (b) => b.requestDeviceApproval("link-1"),
       "vault_request_device_approval",
@@ -137,6 +149,29 @@ describe("each bridge method invokes its native command with its arguments", () 
           address: "https://clinic.example",
           code: "FAKE",
           deviceName: "FAKE phone",
+        },
+      },
+    ],
+    [
+      "parseLinkQr",
+      (b) => b.parseLinkQr!("FAKE-SCAN-PAYLOAD"),
+      "vault_portal_parse_link_qr",
+      { payload: "FAKE-SCAN-PAYLOAD" },
+    ],
+    [
+      "scanLinkQr",
+      (b) =>
+        b.scanLinkQr!({
+          title: "FAKE scan",
+          hint: "FAKE point the camera",
+          cancel: "FAKE cancel",
+        }),
+      "vault_scan_link_qr",
+      {
+        labels: {
+          title: "FAKE scan",
+          hint: "FAKE point the camera",
+          cancel: "FAKE cancel",
         },
       },
     ],
@@ -197,15 +232,33 @@ describe("each bridge method invokes its native command with its arguments", () 
       "saveBackupToPicked (videos kept by default)",
       (b) => b.saveBackupToPicked("pick-1"),
       "vault_backup_picked",
-      { request: { pickId: "pick-1", leaveVideosOut: false } },
+      {
+        request: {
+          pickId: "pick-1",
+          leaveVideosOut: false,
+          localDate: "2026-01-15",
+        },
+      },
     ],
     [
       "saveBackupToPicked (videos left out)",
       (b) => b.saveBackupToPicked("pick-1", true),
       "vault_backup_picked",
-      { request: { pickId: "pick-1", leaveVideosOut: true } },
+      {
+        request: {
+          pickId: "pick-1",
+          leaveVideosOut: true,
+          localDate: "2026-01-15",
+        },
+      },
     ],
     ["backupSize", (b) => b.backupSize(), "vault_backup_size"],
+    [
+      "snoozeBackupReminder (the patient's own date)",
+      (b) => b.snoozeBackupReminder(),
+      "vault_backup_reminder_snooze",
+      { localDate: "2026-01-15" },
+    ],
     ["leftOutRecords", (b) => b.leftOutRecords(), "vault_left_out_records"],
     [
       "pickRestoreSource",
@@ -225,7 +278,12 @@ describe("each bridge method invokes its native command with its arguments", () 
       "vault_restore",
       {
         locale: locale(),
-        request: { pickId: "pick-1", recoveryKey: "FAKE-KEY", replace: true },
+        request: {
+          pickId: "pick-1",
+          recoveryKey: "FAKE-KEY",
+          replace: true,
+          localDate: "2026-01-15",
+        },
       },
     ],
     [
@@ -314,6 +372,12 @@ describe("each bridge method invokes its native command with its arguments", () 
       { request: { pickId: "pick-1", profileId: "p-1", folderIds: ["f-1"] } },
     ],
     [
+      "pickImportAny",
+      (b) => b.pickImportAny("p-1", ["f-1"]),
+      "vault_import_any_pick",
+      { locale: locale(), request: { profileId: "p-1", folderIds: ["f-1"] } },
+    ],
+    [
       "pickImportVideo",
       (b) => b.pickImportVideo("p-1", ["f-1"]),
       "vault_import_video_pick",
@@ -339,7 +403,9 @@ describe("each bridge method invokes its native command with its arguments", () 
       "pickExportDestination",
       (b) => b.pickExportDestination("rec-1"),
       "vault_export_pick",
-      { request: { recordId: "rec-1" } },
+      // The patient's own date, for the neutral name the save dialog suggests (the clock is
+      // faked to 15 Jan 2026 above).
+      { request: { recordId: "rec-1", localDate: "2026-01-15" } },
     ],
     [
       "exportToPicked",
@@ -616,10 +682,34 @@ describe("each bridge method invokes its native command with its arguments", () 
       { request: { recordId: "rec-1" } },
     ],
     [
+      "hideFolder",
+      (b) => b.hideFolder!("folder-1"),
+      "vault_hide_folder",
+      { request: { folderId: "folder-1" } },
+    ],
+    [
+      "restoreFolder",
+      (b) => b.restoreFolder!("folder-1"),
+      "vault_restore_folder",
+      { request: { folderId: "folder-1" } },
+    ],
+    [
       "hideUnavailableRecords",
       (b) => b.hideUnavailableRecords(["rec-1"]),
       "vault_hide_unavailable_records",
       { request: { confirmed: ["rec-1"], hiddenPeopleDocuments: 0 } },
+    ],
+    [
+      "hideUnavailableRecords (with hidden folders)",
+      (b) => b.hideUnavailableRecords(["rec-1"], 2, 3),
+      "vault_hide_unavailable_records",
+      {
+        request: {
+          confirmed: ["rec-1"],
+          hiddenPeopleDocuments: 2,
+          hiddenFolderDocuments: 3,
+        },
+      },
     ],
     [
       "prepareProfileExport",
@@ -720,6 +810,10 @@ describe("each bridge method invokes its native command with its arguments", () 
   // than send one command: a new bridge method that is in neither place fails the next test.
   const testedBelow = new Set([
     "platform",
+    "speedTestInBuild",
+    "audioOutputs",
+    "playTestClip",
+    "stopTestClip",
     "videoAppend",
     "videoOpen",
     "savePhoto",
@@ -748,10 +842,55 @@ describe("each bridge method invokes its native command with its arguments", () 
     expect([...testedBelow].filter((name) => !have.has(name))).toEqual([]);
   });
 
+  it("lists the app's sound outputs with no arguments, and gives their ids and names as they are", async () => {
+    const outputs = [
+      { id: "FAKE:speakers", name: "FAKE Built-in speakers" },
+      { id: "FAKE:headphones", name: "FAKE Headphones" },
+    ];
+    invoke.mockResolvedValue(outputs);
+    await expect(full().audioOutputs!()).resolves.toEqual(outputs);
+    expect(invoke).toHaveBeenLastCalledWith("audio_outputs");
+  });
+
+  it("sends the microphone test's clip under `request` with exactly its four camelCase fields, and a stop with none", async () => {
+    invoke.mockResolvedValue(undefined);
+    const clip = {
+      outputId: "FAKE:headphones",
+      sampleRate: 48_000,
+      channels: 1,
+      pcm: "AAAA",
+    };
+    await full().playTestClip!(clip);
+    expect(invoke).toHaveBeenLastCalledWith("audio_play_clip", {
+      request: clip,
+    });
+    await full().stopTestClip!();
+    expect(invoke).toHaveBeenLastCalledWith("audio_stop_clip");
+  });
+
   it("reports the platform the native side names", async () => {
     invoke.mockResolvedValue({ platform: "android" });
     await expect(full().platform()).resolves.toBe("android");
     expect(invoke).toHaveBeenLastCalledWith("runtime_info");
+  });
+
+  it("reports whether the app's build has the passphrase speed test, and null when it does not say (#579)", async () => {
+    // A development or evaluation build says true, a release build false.
+    invoke.mockResolvedValue({ platform: "windows", speedTest: true });
+    await expect(full().speedTestInBuild!()).resolves.toBe(true);
+    expect(invoke).toHaveBeenLastCalledWith("runtime_info");
+    invoke.mockResolvedValue({ platform: "windows", speedTest: false });
+    await expect(full().speedTestInBuild!()).resolves.toBe(false);
+    // An answer that is not a boolean, or none at all, is "not said", never a guess.
+    for (const answer of [
+      { platform: "windows" },
+      { platform: "windows", speedTest: "yes" },
+      { platform: "windows", speedTest: 1 },
+      { platform: "windows", speedTest: null },
+    ]) {
+      invoke.mockResolvedValue(answer);
+      await expect(full().speedTestInBuild!()).resolves.toBeNull();
+    }
   });
 
   it("opens a video and gives the address the webview shows for it", async () => {

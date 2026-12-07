@@ -30,14 +30,15 @@ or MIT OR Apache-2.0, compatible with AGPL-3.0-or-later.
 Vendor reconstruction verifies both patches against their checksum-pinned
 archives. The graph check allows only these two local dependency identities;
 the audit helper restores both registry identities in a temporary lockfile so
-upstream advisories remain visible. It does not ignore or suppress any advisory.
+upstream advisories remain visible. It ignores one advisory only, RUSTSEC-2026-0620,
+reviewed under "Reviewed advisory: RUSTSEC-2026-0620" below.
 Host codec tests and cross-compilation do not replace real Windows IPC and
 two-process lifecycle acceptance, or the remaining installer/Explorer checks.
 
 On 27 October 2026, the actual pinned `cargo-audit` 0.22.2 scans of the temporary
 registry-restored main lock and the separate glib regression lock both exited zero.
 The main scan reported these twelve nonfatal warnings under the scanner's default
-policy. None was ignored or suppressed; an exit of zero is not advisory clearance.
+policy. None was ignored or suppressed at that date; an exit of zero is not advisory clearance.
 
 | Package | Locked version | Warning / advisory |
 |---|---|---|
@@ -421,6 +422,29 @@ not itself enforce that ownership requirement in callers. Source inspection foun
 no application `AsyncFd` use; this is not proof of exploitability or its absence.
 Other advisory warnings remain visible through the existing native audit command.
 
+### Reviewed advisory: RUSTSEC-2026-0620 (curve25519-dalek AVX-512 backend)
+
+| Package | Locked version | Advisory | Decision |
+|---|---|---|---|
+| curve25519-dalek | 4.1.3 | [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html), issued 29 November 2026: scalar multiplication can give wrong results in the AVX-512 backend | Ignored by `scripts/audit-native-dependencies.py` (`--ignore`), not by the other audit steps |
+
+Reason. The advisory covers curve25519-dalek 1.1.0 to 5.0.0 and lists `>=5.1.0` as the only
+patched release. For 4.0.0 to 4.1.3, the affected backend is selected at run time only on a
+nightly build, on a CPU with `avx512ifma` and `avx512vl`; the advisory's workaround is to compile
+on stable or force the serial backend. myCarlos builds on the pinned stable Rust and sets no
+backend flag. The package reaches us through `ed25519-dalek` 2.2.0, `x25519-dalek` 2.0.1 and
+`hpke` 0.13.0, all exact-pinned in `src-tauri/Cargo.toml`. The advisory states that x-only
+multiplication, which `x25519-dalek` uses, is unaffected. The separate glib regression lock
+does not contain the package, so its `cargo audit` step is unchanged.
+
+This is a risk acceptance on cryptographic code, based on build configuration and source of the
+advisory, not on a test that exercises the backend. Remove the ignore, and this entry, when the
+dalek 3 line is adopted: `ed25519-dalek` 3.0.0, `x25519-dalek` 3.0.0 and `hpke` 0.14.x (0.14.0 or
+0.14.1; `hpke` has its own exact pin and reaches `x25519-dalek`), which resolve
+`curve25519-dalek` 5.1.0. Those releases have API changes (removed `std` and `alloc` features,
+renamed RNG-taking `hpke` functions), so the upgrade is its own reviewed dependency PR. A draft
+upgrade is open (#597); it is not reviewed or merged.
+
 ### Previous removal validation (historical)
 
 All seven jobs passed in the linked run for code commit `c5f682b`: Windows, macOS,
@@ -483,8 +507,13 @@ crypto provider avoids process-global provider installation.
 services and requires a JNI 0.22 integration on Android. Its fixes to Android CRL
 fetching, disabled trust anchors and Windows hostname verification take priority
 over retaining the existing JNI 0.21 line.
-The Android Kotlin verifier component and native initialization must be wired
-and tested before Android linking is claimed to work.
+On Android the Kotlin verifier component (`org.rustls:rustls-platform-verifier`, fetched from the
+crate authors' Maven archive at a named commit, its bytes checked by Gradle dependency verification)
+and the native initialisation are wired by the `tauri-plugin-android-trust` crate, which hands the
+application context to the verifier once. The portal client opens on Android only once that has
+succeeded (`portal_client::available()`), and builds no client before it has; the platform verifier
+panics if asked without it. The emulator test, not a host test, is what proves a handshake there:
+see TESTING.md, "Linking a clinic on Android".
 
 The resolved graph, licenses and feature unification require independent review
 before compiling this feature. No HPKE implementation or delivery-v2 dependency
@@ -541,6 +570,13 @@ compiles them, and `ring` 0.17.14 with them. The Windows notice APIs
 `windows` dependency's own feature list. Android still does not call the
 platform verifier (see SECURITY_OPERATIONS.md).
 
+The optional Android push build pins Gradle dependency
+`com.google.firebase:firebase-messaging:26.0.1`. Its manifest disables Firebase
+Messaging auto-init and Analytics collection. The normal APK excludes the SDK.
+The synthetic push test APK also removes the Firebase initialization provider.
+In a live deployment Google would receive an installation's registration token,
+delivery timing, the fixed generic notice, and an opaque reconciliation token.
+
 ## Added for screen-reader tests (28 October 2026)
 
 `@guidepup/virtual-screen-reader` **0.33.0** (MIT), a dev dependency only, pinned
@@ -569,3 +605,87 @@ which moved the two `@fluent/*` entries; no version changed. Installed with
 `npm install --save-dev --save-exact` under Node 22.14 (the
 project's minimum for its native bundler binding), then checked with `npm ci`.
 Nothing ships in the app.
+
+## Added for scanning the portal's link QR code (#639, 1 December 2026)
+
+A phone can fill the Connect form from the QR code on the patient portal's Link myCarlos page. **The reason for
+the split below: no Google in the regular Android build.** Tauri's own barcode-scanner plugin reads QR codes on
+Android through `com.google.android.gms:play-services-mlkit-barcode-scanning:18.1.0`, that is, Google Play
+services' ML Kit module (plus CameraX). That would put Play services into every Android build and make
+scanning impossible on phones without it. Ben chose (1 December): the official plugin on iPhone only, and on
+Android a small first-party scanner on CameraX and ZXing, both bundled and offline. The regular Android build
+still has no Play services (Firebase push stays the optional, off-by-default profile above).
+
+**Android: `src-tauri/android-scanner` (first-party, path crate `tauri-plugin-android-scanner`).** Rust side:
+`tauri` and `serde`, both already in `Cargo.lock`; no new third-party crate. Kotlin side, new Gradle
+dependencies:
+
+- **`com.google.zxing:core` 3.5.4** (Apache-2.0; the POM's own licence header says Apache-2.0, the parent POM that
+  would carry the `<licenses>` block was not read). Published 11 November 2025, more than two weeks before it was
+  added; 3.5.3 (31 January 2024) is the version before it. A plain Java library: no network access, no
+  model download, no native code. The ZXing project lists no published security advisory and a search of OSV for
+  `com.google.zxing` returned nothing; that is a negative search, not an audit. The group id is ZXing's, not a
+  Google service.
+- **AndroidX CameraX 1.5.1** (`camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view`; Apache-2.0).
+  `camera-core`'s POM also names a BSD licence for libyuv (its native image conversion): the notice for it has
+  to ship with CameraX. This is the version Tauri's own barcode plugin builds against with `compileSdk` 36. The
+  newest stable is 1.7.0 (18 November 2026), which is under two weeks old and so not taken; 1.6.2 (26 August
+  2026) is newer than 1.5.1 and is a one-line change once the build has been tried on a phone. CameraX talks to
+  the phone's own camera stack; it is not Google Play services. Its transitive androidx and Kotlin libraries
+  (core, lifecycle, annotation, concurrent-futures, tracing, exifinterface, kotlinx-coroutines, jspecify,
+  listenablefuture, auto-value annotations) are Apache-2.0 and mostly already in the app through Tauri's own
+  Android project.
+- `androidx.core:core-ktx` 1.9.0 and `androidx.appcompat:appcompat` 1.6.0: the same two versions Tauri's own
+  plugins build against.
+
+What the code does with the camera: it opens only from the patient's tap, asks for the CAMERA permission at that
+moment (never at install; a refusal leaves typing working), shows its own full-screen window, reads each frame
+for a QR code only and drops it (nothing is saved, shown again or sent), releases the camera when the window
+closes or the app goes to the background, and returns only the text of the first code to the app, where native
+code checks it (`portal_link::qr`) before anything is filled in. The manifest adds `CAMERA` and
+`uses-feature camera.any` with `required="false"`. The app already declares CAMERA for its photo features
+(`configure-android-security.mjs`), so the merged manifest does not change.
+
+**iPhone: `tauri-plugin-barcode-scanner`** (Apache-2.0 OR MIT, from tauri-apps/plugins-workspace; the npm
+package `@tauri-apps/plugin-barcode-scanner` is MIT OR Apache-2.0). On iOS it uses AVFoundation's
+`AVCaptureMetadataOutput`, which runs on the device, with no third-party package; the Swift sources import
+`AVFoundation`, `UIKit`, `WebKit` and Tauri's own package. Its Rust crate is compiled only for mobile
+(`#![cfg(mobile)]`) and has no Rust-side scan call, so the page drives it. The iOS usage text
+(`NSCameraUsageDescription`) is localized in all seven languages. **Not yet added to this repository:** the
+crate and the npm package are not in `Cargo.lock` or `package-lock.json` yet. The release on the plugins
+workspace's `v2` branch needs `tauri` 2.13 and Rust 1.94; this repository has `tauri` 2.11.5 and Rust 1.98, so
+the crate release that matches 2.11 has to be found and checked on crates.io before it is added
+(licence, publication date at least two weeks, `cargo audit`, `cargo deny`, the SBOM and the notices).
+
+**Notices.** Third-party notices for ZXing and CameraX (including libyuv's BSD licence) are added to
+`scripts/notices/extra-components.json` and `src/native/notices/third-party-notices.json` is regenerated, in the
+commit that follows the first CI run that produces the CycloneDX inventories: `cargo-cyclonedx` is not installed on
+the machines that wrote this change, so the generator cannot be run there.
+
+## Added for the microphone test's speaker on a Mac (#636 follow-up)
+
+**`cpal` 0.18.2 (Apache-2.0), macOS only.** `[target.'cfg(target_os = "macos")'.dependencies] cpal =
+{ version = "=0.18.2", default-features = false }`: no JACK and no ASIO feature. It lists the Mac's
+output devices and plays the microphone test's clip once on the chosen one
+(`src-tauri/src/audio_output.rs`). Every other platform compiles the module's stub, so nothing is
+added to the Linux, Windows or Android build, and the Linux jobs need no ALSA headers.
+
+Its macOS dependencies, all with a permissive licence: `coreaudio-rs` 0.14.2 (MIT or Apache-2.0),
+`mach2` 0.6.0 (BSD-2-Clause, MIT or Apache-2.0), `dasp_sample` 0.11.0 and `num-derive` 0.4.2 (MIT or
+Apache-2.0), and the `objc2-audio-toolbox`, `objc2-avf-audio`, `objc2-core-audio` and
+`objc2-core-audio-types` 0.3.2 crates (Zlib, Apache-2.0 or MIT). `objc2-core-foundation` and
+`objc2-foundation` were already in the tree.
+
+**What the lockfile records.** `Cargo.lock` is for every target, so it also lists cpal's own
+dependencies for other platforms (`alsa` 0.11.0 and `alsa-sys` 0.4.0 for Linux, `ndk-context` 0.1.1 for
+Android, and `windows` 0.62.2 with `windows-collections`, `-future`, `-numerics` and `-threading` for
+Windows). No build of those platforms compiles them; they are in the lock and in the notices only
+because cpal names them. 17 packages are new in the lock in all.
+
+**Checks.** The macOS backend was type-checked and clippy-checked against the real cpal 0.18.2 API for
+`aarch64-apple-darwin` from Linux; macOS CI builds the whole app. `third-party-notices.json` is
+regenerated (`npm run notices:generate`, 699 components, `notices:check` passes). `cargo audit` was **not**
+run for this addition (the tool is not installed in this environment, and the workflow runs it only on the
+`glib-variant` lock), so no advisory check of the new packages has been made: please run it, or add the
+lock to that step. The module reads and writes nothing outside memory and the sound device: the clip
+arrives as a command argument and is dropped when played.

@@ -24,8 +24,9 @@ record held by the patient, not a clinic system.
 It cannot show a document yet. To read one, the patient saves a readable copy outside the app and
 opens it in another app (see section 6).
 
-Today it is **not connected to anything**: not to CARLOS (the clinic's electronic medical
-record), not to a clinic portal, not to any server. It has no accounts, no sign-in and no
+Until the patient links a clinic's portal it is **not connected to anything**: not to CARLOS (the
+clinic's electronic medical record), not to a clinic portal, not to any server. Once a patient links
+a clinic, it contacts that clinic's portal and only that (section 7, "The clinic portal"). It has no accounts, no sign-in and no
 analytics. The planned link with CARLOS (a clinic sends an encrypted document, and the patient
 adds it to myCarlos) is not built.
 
@@ -171,7 +172,11 @@ name):
   the webview's opaque device identifiers only (at most a short, checked string each), never a
   device name, a person or a recording. They can tell which hardware this device's user prefers
   and, as the browser derives them, they are specific to this app on this device. Not copied into
-  an encrypted backup.
+  an encrypted backup;
+- the speaker the patient chose for the microphone test (`mycarlos.testSpeaker.v1`): one opaque
+  output identifier, at most a short, checked string, never an output name, a person or a
+  recording. The same kind of device preference as the camera and microphone above, kept on this
+  device and not copied into an encrypted backup.
 
 Beside the vault, the app also keeps a small file counting wrong passphrase or recovery-key tries
 in a row, and when the last one was, to make the next try wait after several. It holds no secret.
@@ -189,8 +194,10 @@ The vault lives in the app's own data folder on the device, on that device only:
 
 - **Windows:** the user's own application data folder that stays on this computer, so on a work
   network it does not follow the user to other computers.
-- **macOS and iPhone/iPad:** the app's own data folder. Normal device backups (for example to a
-  computer or iCloud) carry the encrypted files; restoring them still needs the passphrase.
+- **macOS** keeps the vault in the app's own data folder. A computer backup can include its
+  encrypted files.
+- **iPhone and iPad** mark the app's data folder for exclusion from device backups. Vault creation,
+  unlock and recovery require the exclusion to succeed. Confirmation on a physical device is pending.
 - **Android:** the app's private storage. Android's own cloud backup and phone-to-phone transfer
   are switched off for the app, and the app cannot be built without that setting. Whether phone
   makers' own transfer tools respect it has not been tested on a phone.
@@ -333,9 +340,10 @@ the stage folders sooner is not decided: today, and an open question (question 2
 
 **The app itself sends nothing.** It:
 
-- makes no network connections: its own code makes none, and its security settings let its
-  screens talk only to the app itself (the AI helper's model download, #219, is
-  the exception: one public file, only when the patient clicks it; see below);
+- makes no network connections until the patient links a clinic or clicks the AI helper's model
+  download (#219): its security settings let its screens talk only to the app itself, and its own
+  code reaches only the portal the patient linked (see "The clinic portal" below) and, on the
+  patient's click, the one public model file;
 - has no analytics, telemetry or crash reporting;
 - has no automatic updates yet (updates are planned through app stores and a signed desktop
   updater);
@@ -351,7 +359,7 @@ a developer works on the phone versions; an installed app loads its screens from
   (for example iCloud Drive, Google Drive or OneDrive), the system or that drive's app moves the
   file over the network, not myCarlos: a readable copy then goes to that service unencrypted, and
   a backup encrypted.
-- Apple device backups can carry the encrypted vault to iCloud (section 3).
+- Computer backup software can copy the encrypted vault. Section 3 describes the platform controls.
 - The Windows installer may, without asking, download WebView2 (the Microsoft component that
   draws the app's screens) if the computer lacks it (open question 9).
 - Parts of the system the app does not control have not been checked: for example the operating
@@ -365,6 +373,23 @@ where the patient puts it.
 model download (#219), only when the patient clicks it: the download site sees the
 computer's IP address, the time and which public file was fetched, and nothing else is sent
 (`SECURITY_OPERATIONS.md`). Its text export is a file the patient saves, like a readable copy.
+
+**The clinic portal (after the patient links a clinic: computers, iPhone and, from the Android
+connection pieces #493, #478 and #503, Android; *requires #478, merged before this piece*).** The
+lines above describe an app that is not linked. When a patient links a clinic the app contacts that clinic's portal and only it (NET-01):
+the address the patient typed or scanned, over HTTPS (clear text is refused on every platform), with
+the device's own certificate trust. On Android that is the phone's system authorities only: an
+authority a person, a piece of malware or a device manager installed is not trusted (NET-06), and a debug
+build trusts one more, a FAKE test authority that exists only in debug builds, which is a property
+of test builds and not of a build for patients. The portal and anyone watching the network learn
+what any such request shows, the IP address the phone is reached from and the time, plus the fields
+the app sends: the opaque ids and the per-link device key id listed in `SECURITY_OPERATIONS.md`
+("Portal pickup", NET-03), signed by the link's device key. Documents arrive sealed to the device and
+are opened only inside the vault. On Android there is no background checker yet: the app contacts
+the portal when the patient asks (links a clinic, or checks for documents), and once after unlocking
+when a notice is owed; a request still running when the app goes to the background or the vault locks is
+dropped (NET-08). **Not yet verified on a phone:** a real connection from an Android phone has not
+been run (TESTING.md, "Linking a clinic on Android").
 
 **Tray notices (built in #230, after the tray #206; Portal contract merged in carlos-portal#88).**
 With the tray, closing the window locks the vault. While unlocked and tray notices are wanted (tray mode and notices both on: at link time, at unlock, or when a switch turns on), the device
@@ -478,7 +503,7 @@ These are stated in the repository's own documents (`THREAT_MODEL.md`, `VAULT_FO
   recovery key the backup was made with. The screen and the system window say so before the
   patient agrees.
 - **A kit and backups kept together.** A recovery kit is a plain-text key. A kit and backups in the
-  same cloud account (or a kit in iCloud and an iCloud device backup) together open everything,
+  same cloud account (for example a kit and an encrypted myCarlos backup in iCloud Drive) together open everything,
   for whoever gets into that account.
 - **Originals.** The file a document was added from stays where it was (section 2).
 - **PDF safety.** There is no viewer, safe or otherwise: documents are read in other apps. A
@@ -531,8 +556,8 @@ These are stated in the repository's own documents (`THREAT_MODEL.md`, `VAULT_FO
    advice about where to keep them needed?
 9. **Windows installer:** it can download Microsoft's WebView2 component during installation,
    without asking, if the computer lacks it. Is that acceptable, or should the installer carry it?
-10. **Device backups on Apple devices:** these carry the encrypted vault by design. Should that
-    change?
+10. **iPhone and iPad backups** need a physical-device test confirming that a system backup and
+    restore omit the vault. On macOS, is inclusion of the encrypted vault in computer backups acceptable?
 11. **Screenshots:** the app allows them, as a recorded product decision. Is that acceptable?
 12. **Retention:** how long should backups and deleted documents be kept, if any rule applies?
 13. **The planned link with CARLOS:** consent, and what the clinic's systems would see (for example
@@ -687,9 +712,16 @@ document, and answers are in backups like the rest of the vault (question 17). E
 - **A signed-in AI service knows the patient.** Removing details then mainly protects the other
   people named in the document, and limits what the service keeps.
 - **The AI can be wrong.** It is not meant to diagnose or to advise on treatment or medicines. Each
-  sentence of a summary links to the words of the document it quotes, when they are really there;
-  one with no valid source is marked "No source found". A link shows where a sentence came from,
-  not that it is right.
+  sentence of a summary links to the words of the document it quotes, when they are really there.
+  A point that still has no valid source after the safety checks is not dropped (it may be a
+  real finding the model misquoted): it is shown after the sourced points, under the fixed
+  heading "General points (not tied to one line)", without a link and in a softer style (#581).
+  A summary with no sourced points still uses this heading. The one exception (Ben, 30 November
+  2026): an English sentence that only says what the document does NOT say ("The document does
+  not give instructions for taking medicine."), whose quote is not in the pages read, is
+  dropped, as it was before #581, because it can be wrong (the letter may list the very thing).
+  It is never the last point left, and a sentence whose quote is found is never dropped. A link
+  shows where a sentence came from, not that it is right.
 - **Scanned pages** have no text, so the helper cannot work on them until on-device text
   recognition exists.
 - **Phones:** the PDF helper does not run on phones (`THREAT_MODEL.md` IMP-02), so a phone can

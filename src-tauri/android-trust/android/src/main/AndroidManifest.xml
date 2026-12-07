@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The periodic check's one notice (#643). Declared here, asked for at run time only when the patient
+         turns the setting on (Android 13 and later); nothing asks at install or at start. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+</manifest>
