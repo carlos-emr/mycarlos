@@ -138,6 +138,12 @@ function LinkClinicDialog({
  * still counts, so live state alone never makes a vault look newly linked. */
 const workingLink = (links: PortalLinkSummary[] | undefined) =>
   (links ?? []).find((link) => !link.incomplete) ?? null;
+/** When the patient stopped checking this clinic, or undefined for a link
+ * that was never stopped. The app leaves the field out for such a link; a
+ * null (as the app sent before #675) means the same, never "stopped at 0",
+ * which showed a working link as "Stopped on 1969-12-31". */
+const stoppedAt = (link: PortalLinkSummary): number | undefined =>
+  typeof link.stoppedAtMs === "number" ? link.stoppedAtMs : undefined;
 /** What a device's card says about its approval: a message, or the error
  * an automatic check failed with. Only the saved, verified state says the
  * clinic approved it; what the latest automatic check found (`live`) only
@@ -594,7 +600,7 @@ export function PortalDocuments({
     const live = polling.live[link.id];
     return (
       link.clinicRemoved === true ||
-      link.stoppedAtMs !== undefined ||
+      stoppedAt(link) !== undefined ||
       waits?.isRemoved(link.id) === true ||
       (live?.kind === "failed" &&
         hasVaultErrorCode(live.error, "portal_device_removed"))
@@ -1018,7 +1024,8 @@ export function PortalDocuments({
     const left = isAwaitingApproval(link) ? timeLeft(live, polling.now) : null;
     // The latest check says the portal removed this device: neither a
     // retry nor a new request can work until it is connected again.
-    const stopped = link.stoppedAtMs !== undefined;
+    const stoppedAtMs = stoppedAt(link);
+    const stopped = stoppedAtMs !== undefined;
     const removed =
       link.clinicRemoved === true ||
       stopped ||
@@ -1216,10 +1223,10 @@ export function PortalDocuments({
             />
           </label>
         </details>
-        {stopped && (
+        {stoppedAtMs !== undefined && (
           <p>
             {t("portal.stopped", {
-              date: new Date(link.stoppedAtMs!).toLocaleDateString(),
+              date: new Date(stoppedAtMs).toLocaleDateString(),
             })}
           </p>
         )}
