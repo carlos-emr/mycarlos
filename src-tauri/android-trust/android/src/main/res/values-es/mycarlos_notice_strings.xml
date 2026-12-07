@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The same words as the Fluent message native-tray-waiting (a test keeps them equal). -->
+    <string name="mycarlos_notice_waiting">Hay un documento nuevo esperando. Desbloquee myCarlos para verlo.</string>
+</resources>

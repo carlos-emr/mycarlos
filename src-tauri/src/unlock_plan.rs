@@ -2,10 +2,11 @@
 //! registry. Nothing in the app calls it yet; the command that does is PR 4b.
 //!
 //! The rule it enforces: **a named attempt makes the same number of passphrase derivations whatever
-//! the name matched** (0, 1 or up to [`crate::vault_registry::DUPLICATE_NAME_CAP`] vaults), with no
-//! early exit when one opens, so neither the time nor the memory says how many vaults share a name or
-//! whether the name is known. The derivations run one after another (never in parallel: a phone's
-//! memory is one derivation's, not four), real vaults first in registry order, then decoys.
+//! the name matched.** A name belongs to one vault on a device (Ben, 30 Nov 2026), so that number is
+//! ONE: the named vault's, or a decoy when the name is unknown (or its vault was never made), and
+//! neither the time nor the memory says whether the name is known. The function keeps its general
+//! rules for a plan of several (no early exit when one opens; the derivations run one after another,
+//! never in parallel, real vaults first in registry order, then decoys).
 //!
 //! - A real vault whose derivation could not be made at all (no vault in its folder yet, a header
 //!   that cannot be read) reports [`RealOutcome::NotThere`] and is replaced by a decoy, so "this
@@ -84,17 +85,31 @@ pub(crate) fn run_plan<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::vault_registry::{HashCost, Registry, DUPLICATE_NAME_CAP, NAME_HASHES};
+    use crate::vault_registry::{HashCost, Registry, UnlockPlan, NAME_HASHES};
     use std::cell::{Cell, RefCell};
 
-    /// A registry with `same` vaults named "Sam", one named "Other", and Main (no name).
-    fn registry_with(same: usize) -> (Registry, Vec<SlotId>) {
+    /// A registry with Main (named "Main"), "Sam" when `sam`, and "Other".
+    fn registry_with(sam: bool) -> (Registry, Vec<SlotId>) {
         let mut registry = Registry::with_main(HashCost::TEST).unwrap();
-        let slots = (0..same)
-            .map(|_| registry.add_extra("Sam").unwrap())
-            .collect();
+        let slots = if sam {
+            vec![registry.add_extra("Sam").unwrap()]
+        } else {
+            Vec::new()
+        };
         registry.add_extra("Other").unwrap();
         (registry, slots)
+    }
+
+    /// A plan the registry no longer makes (several vaults for one name, with decoys behind them),
+    /// to keep `run_plan`'s rules for more than one derivation under test.
+    fn plan_of(real: Vec<SlotId>, decoys: usize) -> UnlockPlan {
+        UnlockPlan { real, decoys }
+    }
+
+    fn extras(count: usize) -> Vec<SlotId> {
+        (0..count)
+            .map(|_| SlotId::Extra(uuid::Uuid::new_v4()))
+            .collect()
     }
 
     /// Runs the plan for `typed` with counting stand-ins for the derivations.
@@ -128,29 +143,22 @@ mod tests {
     }
 
     #[test]
-    fn a_named_attempt_makes_the_same_number_of_derivations_for_0_1_2_3_and_4_matches() {
-        // 0 matches: a name nothing has. 1 to 4: that many vaults called "Sam".
-        let (none, _) = registry_with(0);
-        let (reals, decoys, hashes, order) = count(&none, "Nobody");
-        assert_eq!((reals, decoys, hashes), (0, DUPLICATE_NAME_CAP, 1));
-        assert!(order.iter().all(|kind| *kind == "decoy"));
-        for sharing in 1..=DUPLICATE_NAME_CAP {
-            let (registry, _) = registry_with(sharing);
-            let (reals, decoys, hashes, order) = count(&registry, "  SAM ");
-            assert_eq!(reals, sharing, "{sharing} sharing");
-            assert_eq!(reals + decoys, DUPLICATE_NAME_CAP, "{sharing} sharing");
-            // One name hash whatever matched.
-            assert_eq!(hashes, 1, "{sharing} sharing");
-            // Real derivations first, in registry order, then the decoys.
-            let mut sorted = order.clone();
-            sorted.sort_by_key(|kind| *kind == "decoy");
-            assert_eq!(order, sorted, "{sharing} sharing");
+    fn a_named_attempt_makes_one_derivation_for_a_known_name_an_unknown_one_and_main() {
+        // An unknown name: one decoy. A known one, and "Main": the vault's own derivation.
+        let (registry, _) = registry_with(true);
+        let (reals, decoys, hashes, order) = count(&registry, "Nobody");
+        assert_eq!((reals, decoys, hashes), (0, 1, 1));
+        assert_eq!(order, vec!["decoy"]);
+        for known in ["  SAM ", "sam", "Main", " main"] {
+            let (reals, decoys, hashes, order) = count(&registry, known);
+            assert_eq!((reals, decoys, hashes), (1, 0, 1), "{known:?}");
+            assert_eq!(order, vec!["real"], "{known:?}");
         }
     }
 
     #[test]
     fn an_empty_name_is_the_default_vault_alone_with_one_derivation_and_no_name_hash() {
-        let (registry, _) = registry_with(2);
+        let (registry, _) = registry_with(true);
         for typed in ["", "   ", "\u{200B}"] {
             let (reals, decoys, hashes, _) = count(&registry, typed);
             assert_eq!((reals, decoys, hashes), (1, 0, 0), "{typed:?}");
@@ -163,7 +171,7 @@ mod tests {
 
     #[test]
     fn a_slot_with_no_vault_to_derive_against_is_replaced_by_a_decoy() {
-        let (registry, _) = registry_with(2);
+        let (registry, _) = registry_with(true);
         let decoys = Cell::new(0);
         let plan = registry.plan_for("sam");
         let run = run_plan(
@@ -171,16 +179,19 @@ mod tests {
             |_| RealOutcome::<()>::NotThere,
             |_| decoys.set(decoys.get() + 1),
         );
-        assert_eq!(decoys.get(), DUPLICATE_NAME_CAP);
-        assert_eq!(run.derivations, DUPLICATE_NAME_CAP);
+        // The name exists but its vault was never made: it looks like an unknown name.
+        assert_eq!(decoys.get(), 1);
+        assert_eq!(run.derivations, 1);
         assert!(run.winner.is_none());
     }
 
     #[test]
     fn no_early_exit_when_a_vault_opens_and_the_first_in_registry_order_wins() {
-        let (registry, slots) = registry_with(3);
+        // The registry makes one vault per name; `run_plan` still keeps its rule for a plan with
+        // several (a file written by hand cannot make one, so this is about the function).
+        let slots = extras(3);
         let calls = Cell::new(0);
-        let plan = registry.plan_for("Sam");
+        let plan = plan_of(slots.clone(), 1);
         // Every one of the three would open; the first listed wins and the others still derive.
         let run = run_plan(
             &plan,
@@ -193,13 +204,13 @@ mod tests {
             },
             |_| calls.set(calls.get() + 1),
         );
-        assert_eq!(calls.get(), DUPLICATE_NAME_CAP);
+        assert_eq!(calls.get(), 4);
         assert_eq!(run.winner.map(|(slot, _)| slot), Some(slots[0]));
     }
 
     #[test]
     fn a_wrong_passphrase_and_a_right_one_make_the_same_derivations() {
-        let (registry, slots) = registry_with(1);
+        let (registry, slots) = registry_with(true);
         let plan = registry.plan_for("sam");
         for right in [false, true] {
             let calls = Cell::new(0);
@@ -214,7 +225,7 @@ mod tests {
                 },
                 |_| calls.set(calls.get() + 1),
             );
-            assert_eq!(calls.get(), DUPLICATE_NAME_CAP);
+            assert_eq!(calls.get(), 1);
             assert_eq!(run.winner.is_some(), right);
             assert_eq!(run.winner.map(|(slot, _)| slot), right.then_some(slots[0]));
         }
@@ -224,14 +235,16 @@ mod tests {
     fn decoys_run_at_the_dearest_cost_a_real_derivation_reported_and_never_less_than_the_default() {
         let dearer = DeriveCost::DECOY.dearer(crate::vault::test_costs::dearer());
         assert_ne!(dearer, DeriveCost::DECOY);
-        let (registry, _) = registry_with(2);
-        let plan = registry.plan_for("sam");
+        // A plan with two vaults and two decoys (the registry makes one derivation per attempt;
+        // this is the function's rule for the day a vault's cost may differ).
+        let slots = extras(2);
+        let plan = plan_of(slots.clone(), 2);
         let seen = RefCell::new(Vec::new());
         run_plan(
             &plan,
             |slot| RealOutcome::<()>::Derived {
                 // The second vault is dearer than the first.
-                cost: if Some(&slot) == plan.real.get(1) {
+                cost: if slot == slots[1] {
                     dearer
                 } else {
                     DeriveCost::DECOY
@@ -240,18 +253,15 @@ mod tests {
             },
             |cost| seen.borrow_mut().push(cost),
         );
-        assert_eq!(seen.into_inner(), vec![dearer; DUPLICATE_NAME_CAP - 2]);
-        // With nothing dearer reported, decoys cost exactly the default.
+        assert_eq!(seen.into_inner(), vec![dearer; 2]);
+        // With nothing dearer reported, a decoy costs exactly the default.
         let seen = RefCell::new(Vec::new());
         run_plan(
-            &registry_with(0).0.plan_for("nobody"),
+            &registry_with(false).0.plan_for("nobody"),
             |_| RealOutcome::<()>::NotThere,
             |cost| seen.borrow_mut().push(cost),
         );
-        assert_eq!(
-            seen.into_inner(),
-            vec![DeriveCost::DECOY; DUPLICATE_NAME_CAP]
-        );
+        assert_eq!(seen.into_inner(), vec![DeriveCost::DECOY]);
     }
 
     /// The tripwire: the decoy cost is what vaults are written with. The day a header may carry

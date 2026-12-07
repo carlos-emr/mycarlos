@@ -85,6 +85,8 @@ fn direct_fold(character: char) -> Option<&'static str> {
     Some(match character {
         // Hyphen look-alikes PDFs write in dates and ranges, as in page code.
         '\u{2010}' | '\u{2011}' | '\u{2012}' | '\u{2013}' | '\u{2212}' => "-",
+        // The typographic apostrophes a word processor writes for "'" (as in page code).
+        '\u{2019}' | '\u{2018}' | '\u{02bc}' => "'",
         'ł' | 'Ł' => "l",
         'ø' | 'Ø' => "o",
         'đ' | 'Đ' => "d",
@@ -415,6 +417,22 @@ fn date_forms(iso: &str) -> Vec<Vec<char>> {
             forms.push(format!("1er {month_word} {y}"));
         }
     }
+    // Spanish, Portuguese and Polish month words, as the remover reads them (`MONTHS_OTHER`), with
+    // the "de" and "del" it skips between the day, the month and the year: "17 de abril de 1961",
+    // "17 abril 1961", "17 kwietnia 1961". The patient's own birth date must be refused in every
+    // language the app is shown in.
+    for months in MONTHS_OTHER.iter() {
+        let word = months[m - 1];
+        if word.is_empty() {
+            continue;
+        }
+        forms.push(format!("{d}-{word}-{y}"));
+        for before_month in ["", "de "] {
+            for before_year in ["", "de ", "del "] {
+                forms.push(format!("{d} {before_month}{word} {before_year}{y}"));
+            }
+        }
+    }
     forms.sort();
     forms.dedup();
     forms
@@ -674,7 +692,15 @@ fn numeric_date(a: u32, b: u32, year: u32) -> bool {
 }
 
 /// The cue words a year alone follows, folded.
-const YEAR_CUES: [&str; 17] = [
+const YEAR_CUES: [&str; 25] = [
+    "born",
+    "b.",
+    "yob",
+    "yob:",
+    "year of birth",
+    "year of birth:",
+    "birth year",
+    "birth year:",
     "in",
     "since",
     "from",
@@ -765,6 +791,228 @@ fn ordinal(text: &[char], at: usize) -> usize {
 fn day_at(text: &[char], at: usize) -> Option<(u32, usize)> {
     let (day, end) = digits(text, at, 1, 2)?;
     Some((day, ordinal(text, end)))
+}
+
+/// The days of the month in words, longest first where one is the start of another.
+const ORDINAL_WORDS: [(&str, u32); 31] = [
+    ("twenty-second", 22),
+    ("twenty-seventh", 27),
+    ("twenty-eighth", 28),
+    ("twenty-fourth", 24),
+    ("twenty-fifth", 25),
+    ("twenty-sixth", 26),
+    ("twenty-third", 23),
+    ("twenty-first", 21),
+    ("twenty-ninth", 29),
+    ("thirty-first", 31),
+    ("seventeenth", 17),
+    ("eighteenth", 18),
+    ("nineteenth", 19),
+    ("thirteenth", 13),
+    ("fourteenth", 14),
+    ("fifteenth", 15),
+    ("sixteenth", 16),
+    ("eleventh", 11),
+    ("seventh", 7),
+    ("twelfth", 12),
+    ("twentieth", 20),
+    ("thirtieth", 30),
+    ("second", 2),
+    ("fourth", 4),
+    ("eighth", 8),
+    ("tenth", 10),
+    ("third", 3),
+    ("fifth", 5),
+    ("sixth", 6),
+    ("ninth", 9),
+    ("first", 1),
+];
+
+/// A day of the month in words ("eighth", "twenty-first", "twenty first") at `at`, not followed
+/// by a letter: the day and the end.
+fn ordinal_word_at(text: &[char], at: usize) -> Option<(u32, usize)> {
+    'words: for (word, day) in ORDINAL_WORDS {
+        let mut i = at;
+        for expected in word.chars() {
+            let found = *text.get(i)?;
+            let same = found == expected || (expected == '-' && found == ' ');
+            if !same {
+                continue 'words;
+            }
+            i += 1;
+        }
+        if i < text.len() && text[i].is_alphabetic() {
+            continue;
+        }
+        return Some((day, i));
+    }
+    None
+}
+
+/// A year after one or more spaces (and a comma before them), for a date written with its day in
+/// words: the end of the year, if the day is on the calendar.
+fn year_after_spaces(text: &[char], from: usize, month: u32, day: u32) -> Option<usize> {
+    let mut at = from;
+    if text.get(at) == Some(&',') {
+        at += 1;
+    }
+    let spaced = skip(text, at, &[' ']);
+    if spaced == at {
+        return None;
+    }
+    let (year, end) = year_at(text, spaced)?;
+    calendar_day(year, month, day).then_some(end)
+}
+
+/// The days of one month listed with commas, "and" or "&", then the year: "Oct 8, 12 and 15,
+/// 2026". `from` is the end of the first day. At least two days, each on the calendar.
+fn day_list_end(text: &[char], month: u32, first: u32, from: usize) -> Option<usize> {
+    let mut days = vec![first];
+    let mut at = from;
+    loop {
+        let after_separator = if text.get(at) == Some(&',') {
+            skip(text, at + 1, &[' '])
+        } else if text[at..].starts_with(&[' ', 'a', 'n', 'd', ' ']) {
+            skip(text, at + 5, &[' '])
+        } else {
+            let spaced = skip(text, at, &[' ']);
+            if text.get(spaced) == Some(&'&') {
+                skip(text, spaced + 1, &[' '])
+            } else if text[at..].starts_with(&[' '])
+                && text[spaced..].starts_with(&['a', 'n', 'd', ' '])
+            {
+                skip(text, spaced + 4, &[' '])
+            } else {
+                break;
+            }
+        };
+        let Some((day, end)) = digits(text, after_separator, 1, 2) else {
+            break;
+        };
+        if end < text.len() && text[end].is_ascii_digit() {
+            break;
+        }
+        days.push(day);
+        at = end;
+        for suffix in ["st", "nd", "rd", "th"] {
+            let suffix: Vec<char> = suffix.chars().collect();
+            if text[at..].starts_with(&suffix) {
+                at += 2;
+                break;
+            }
+        }
+    }
+    if days.len() < 2 {
+        return None;
+    }
+    if text.get(at) == Some(&',') {
+        at += 1;
+    }
+    let spaced = skip(text, at, &[' ']);
+    if spaced == at {
+        return None;
+    }
+    let (year, end) = year_at(text, spaced)?;
+    days.iter()
+        .all(|&day| calendar_day(year, month, day))
+        .then_some(end)
+}
+
+/// A two-digit year after an apostrophe, straight or curly ("'61"): the year and the end.
+fn apostrophe_year_at(text: &[char], at: usize) -> Option<(u32, usize)> {
+    if !matches!(text.get(at), Some('\'' | '\u{2019}' | '\u{2018}')) {
+        return None;
+    }
+    let (year, end) = digits(text, at + 1, 2, 2)?;
+    not_word_after(text, end).then_some((year, end))
+}
+
+/// Dose and measurement units that end a number: "5-2000 mL", "6/2020 mmol", "Vit b. 2000 IU".
+/// Units of two letters or more only: a letter ("m", "g", "u"), "x", "%" or "/" after a date is
+/// no unit ("Patient b. 1961 M", "Seen 10/2026 g"), and a date left in the text is the worse mistake.
+/// Not the units that are also clinical abbreviations ("mm", "fl", "ng", "pg", "ug", "cm"): this text
+/// is case-folded, so "Dx 03/2026 MM", "Seen 10/2026 NG tube" or "Born 1961 FL" would read as units
+/// and the date would stay. A measured range ("5-2000 mm") over-redacted is the lesser mistake.
+const DOSE_UNITS: [&str; 17] = [
+    "mg", "mcg", "µg", "μg", "kg", "ml", "dl", "mmol", "umol", "µmol", "μmol", "meq", "iu", "unit",
+    "units", "bpm", "mmhg",
+];
+
+/// Whether a dose or measurement unit (a whole word of two letters or more) follows `end`, after
+/// spaces or tabs.
+fn dose_unit_follows(text: &[char], end: usize) -> bool {
+    let at = skip(text, end, &[' ', '\t']);
+    match text.get(at) {
+        Some(c) if c.is_alphabetic() => {
+            let word_end = (at..text.len())
+                .find(|&i| !text[i].is_alphabetic())
+                .unwrap_or(text.len());
+            let word: String = text[at..word_end].iter().collect();
+            DOSE_UNITS.contains(&word.as_str())
+        }
+        _ => false,
+    }
+}
+
+/// Whether a pronoun that takes a verb ("he", "she", "they", "we", "you", "i") is the word before
+/// `at`. Not "it", "who" or "that": "Since that May third, 2020 visit" and "The patient who May
+/// third 2020 came in" are dates, and a date left in the text is the worse mistake.
+fn pronoun_before(text: &[char], at: usize) -> bool {
+    ["he", "she", "they", "we", "you", "i"].contains(&word_before(text, at).as_str())
+}
+
+/// The word (letters only) just before `at`, after any spaces; empty if none.
+fn word_before(text: &[char], at: usize) -> String {
+    let end = skip_back(text, at);
+    let start = (0..end)
+        .rev()
+        .take_while(|&i| text[i].is_alphabetic())
+        .last()
+        .unwrap_or(end);
+    text[start..end].iter().collect()
+}
+
+/// The position after the last non-space character before `at`.
+fn skip_back(text: &[char], at: usize) -> usize {
+    let mut end = at;
+    while end > 0 && text[end - 1] == ' ' {
+        end -= 1;
+    }
+    end
+}
+
+/// Whether a code word stands just before `at` ("ICD 2020/12", "version 2020-10"), after spaces,
+/// full stops or hyphens.
+fn code_word_before(text: &[char], at: usize) -> bool {
+    let mut end = at;
+    while end > 0 && matches!(text[end - 1], ' ' | '\t' | '.' | '-') {
+        end -= 1;
+    }
+    let start = (0..end)
+        .rev()
+        .take_while(|&i| text[i].is_alphabetic())
+        .last()
+        .unwrap_or(end);
+    let word: String = text[start..end].iter().collect();
+    [
+        "icd", "cpt", "drg", "snomed", "version", "ver", "rev", "release", "build",
+    ]
+    .contains(&word.as_str())
+}
+
+/// What may follow a month and a year written with a slash or hyphen ("10/2026"): not another
+/// digit, not "/12" or "-12" or ".5" (a longer number), and not a dose unit; and no code word
+/// before the date (`start` is where the month begins).
+fn month_year_end_ok(text: &[char], start: usize, end: usize) -> bool {
+    if dose_unit_follows(text, end) || code_word_before(text, start) {
+        return false;
+    }
+    match text.get(end) {
+        None => true,
+        Some(c) if c.is_ascii_digit() => false,
+        Some('/' | '-' | '.') => !text.get(end + 1).is_some_and(|c| c.is_ascii_digit()),
+        Some(_) => true,
+    }
 }
 
 fn not_word_after(text: &[char], at: usize) -> bool {
@@ -1045,6 +1293,26 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
                         }
                     }
                 }
+                // 2026Oct08: a year, a month word and a day with nothing between
+                if let Some((m, j)) = month_at(text, i) {
+                    if let Some((d, k)) = digits(text, j, 1, 2) {
+                        if not_word_after(text, k) && calendar_day(a, m, d) {
+                            return Some(k);
+                        }
+                    }
+                }
+                // 2026-10, 2026/10: a year and a month
+                if (1900..=2099).contains(&a)
+                    && before.is_none_or(|c| !matches!(c, '/' | '.' | '-'))
+                    && i < text.len()
+                    && (text[i] == '/' || text[i] == '-')
+                {
+                    if let Some((m, j)) = digits(text, i + 1, 2, 2) {
+                        if (1..=12).contains(&m) && month_year_end_ok(text, at, j) {
+                            return Some(j);
+                        }
+                    }
+                }
             }
         }
         // 20261008, and 20261008074500: eight digits that read as a day; a time may follow
@@ -1062,6 +1330,35 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
                     && calendar_day(year, month, day)
                 {
                     return Some(end);
+                }
+            }
+        }
+        // 08Oct2026: a day, a month word and a year with nothing between
+        if let Some((glued_day, de)) = digits(text, at, 1, 2) {
+            if de < text.len() && text[de].is_alphabetic() {
+                if let Some((month, k)) = month_at(text, de) {
+                    if let Some((year, end)) = year_at(text, k) {
+                        if calendar_day(year, month, glued_day) {
+                            return Some(end);
+                        }
+                    }
+                }
+            }
+            // 10/2026, 5-2026: a month and a year (not the ratio "1/2000")
+            if de < text.len()
+                && !(de - at == 1
+                    && glued_day == 1
+                    && text[de] == '/'
+                    && text[de + 1..].starts_with(&['2', '0', '0', '0'])
+                    && !text.get(de + 5).is_some_and(|c| c.is_ascii_digit()))
+                && (text[de] == '/' || text[de] == '-')
+                && (1..=12).contains(&glued_day)
+                && before.is_none_or(|c| !matches!(c, '/' | '.' | '-'))
+            {
+                if let Some((year, end)) = digits(text, de + 1, 4, 4) {
+                    if (1900..=2099).contains(&year) && month_year_end_ok(text, at, end) {
+                        return Some(end);
+                    }
                 }
             }
         }
@@ -1092,6 +1389,21 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
                     }
                     if let Some((year, end)) = year_at(text, after) {
                         if calendar_day(year, month, day) {
+                            return Some(end);
+                        }
+                    }
+                    // 8-Oct-26 (hyphens only), 17 Apr '61
+                    if text[j] == '-' && k < text.len() && text[k] == '-' {
+                        if let Some((yy, end)) = digits(text, k + 1, 2, 2) {
+                            if (end == text.len() || (!is_word(text[end]) && text[end] != '-'))
+                                && calendar_day(2000 + yy, month, day)
+                            {
+                                return Some(end);
+                            }
+                        }
+                    }
+                    if let Some((yy, end)) = apostrophe_year_at(text, after) {
+                        if calendar_day(2000 + yy, month, day) {
                             return Some(end);
                         }
                     }
@@ -1138,12 +1450,66 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
         return None;
     }
     if first.is_alphabetic() && before.is_none_or(|c| !c.is_alphabetic()) {
+        // the eighth of October 2026, twenty-first of March, 2026
+        if let Some((day, e)) = ordinal_word_at(text, at) {
+            if text[e..].starts_with(&[' ', 'o', 'f', ' ']) {
+                if let Some((month, i)) = month_at(text, e + 4) {
+                    if let Some(end) = year_after_spaces(text, i, month, day) {
+                        return Some(end);
+                    }
+                }
+            }
+        }
         if let Some((month, i)) = month_at(text, at) {
+            // Oct-08-2026, Oct/08/2026
+            if i < text.len() && (text[i] == '-' || text[i] == '/') {
+                if let Some((day, j)) = digits(text, i + 1, 1, 2) {
+                    if j < text.len() && (text[j] == '-' || text[j] == '/') {
+                        if let Some((year, end)) = year_at(text, j + 1) {
+                            if calendar_day(year, month, day) {
+                                return Some(end);
+                            }
+                        }
+                    }
+                }
+            }
+            // October eighth, 2026 and October the eighth 2026
+            if i < text.len() && text[i] == ' ' {
+                let mut w = skip(text, i, &[' ']);
+                if text[w..].starts_with(&['t', 'h', 'e', ' ']) {
+                    w += 4;
+                }
+                if let Some((day, e)) = ordinal_word_at(text, w) {
+                    // "He may third 2020": "may" after a pronoun is a verb.
+                    if let Some(end) = year_after_spaces(text, e, month, day) {
+                        if !(month == 5 && pronoun_before(text, at)) {
+                            return Some(end);
+                        }
+                    }
+                }
+            }
             // October 8, 2026 and Oct. 8th 2026
             if i < text.len() && text[i] == ' ' {
                 if let Some((day, j)) = digits(text, i + 1, 1, 2) {
                     let mut k = ordinal(text, j);
                     let day_end = k;
+                    // Oct 8, 12 and 15, 2026: the days of one month in one year
+                    if let Some(end) = day_list_end(text, month, day, day_end) {
+                        return Some(end);
+                    }
+                    // Apr 17th '61, Oct. 8, '26
+                    {
+                        let mut y = day_end;
+                        if y < text.len() && text[y] == ',' {
+                            y += 1;
+                        }
+                        y = skip(text, y, &[' ']);
+                        if let Some((yy, end)) = apostrophe_year_at(text, y) {
+                            if calendar_day(2000 + yy, month, day) {
+                                return Some(end);
+                            }
+                        }
+                    }
                     // October 8, 2026 and abril 17 de 1961 (or "del")
                     k = comma_or_year_joiner(text, k);
                     if k < text.len() && text[k] == ' ' {
@@ -1176,8 +1542,14 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
                     && text[at - 2].is_ascii_digit());
             if !after_digit {
                 let mut k = i;
-                while k < text.len() && (text[k] == ' ' || text[k] == ',') {
+                while k < text.len() && matches!(text[k], ' ' | ',' | '/' | '-') {
                     k += 1;
+                }
+                // April '61
+                if k > i {
+                    if let Some((_, end)) = apostrophe_year_at(text, k) {
+                        return Some(end);
+                    }
                 }
                 // mayo de 2026
                 if k > i {
@@ -1197,7 +1569,12 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
         }
         // A year alone after a cue: "in 2019", "depuis 2019"
         for cue in YEAR_CUES {
+            let is_b_dot = cue == "b.";
             let cue: Vec<char> = cue.chars().collect();
+            // "Vit b. 2000": the vitamin, not a birth.
+            if is_b_dot && word_before(text, at) == "vit" {
+                continue;
+            }
             if text[at..].starts_with(&cue) {
                 let mut k = at + cue.len();
                 let spaced = k;
@@ -1209,7 +1586,10 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
                         || (text[k] == '2' && text[k + 1] == '0');
                     if century {
                         if let Some((_, end)) = year_at(text, k) {
-                            return Some(end);
+                            // Not "Vit b. 2000 IU": a year before a dose unit is a quantity.
+                            if !dose_unit_follows(text, end) {
+                                return Some(end);
+                            }
                         }
                     }
                 }
@@ -1431,6 +1811,7 @@ mod tests {
             ("ı", "i"),
             ("ħĦ", "h"),
             ("ŧŦ", "t"),
+            ("\u{2019}\u{2018}\u{02bc}", "'"),
             ("аАαΑ", "a"),
             ("еЕҽΕ", "e"),
             ("оОοΟ", "o"),
@@ -1496,6 +1877,25 @@ mod tests {
         assert_eq!(
             found,
             vec!["COTE, Renee", "cоté", "Example Avery", "avery", "example"]
+        );
+    }
+
+    #[test]
+    fn a_name_with_an_apostrophe_is_found_whatever_apostrophe_the_text_or_the_vault_has() {
+        // Straight in the vault, curly (or the modifier letter) in the text, and the reverse.
+        for (vault, text) in [
+            ("Jean O'Brien", "Seen: O\u{2019}Brien."),
+            ("Jean O'Brien", "Seen: O\u{2018}Brien."),
+            ("Jean O'Brien", "Seen: O\u{02bc}Brien."),
+            ("Jean O\u{2019}Brien", "Seen: O'Brien."),
+            ("Jean O\u{2019}Brien", "Seen: O\u{2019}Brien, Jean."),
+        ] {
+            let hits = identifier_hits(text, &[vault.to_owned()], &[]);
+            assert!(!hits.is_empty(), "{vault} in {text}");
+        }
+        // Another surname is no hit.
+        assert!(
+            identifier_hits("Seen: O\u{2019}Neil.", &["Jean O'Brien".to_owned()], &[]).is_empty()
         );
     }
 

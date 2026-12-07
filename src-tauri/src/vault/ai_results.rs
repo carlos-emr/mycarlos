@@ -370,9 +370,7 @@ impl VaultStore {
             .manifest
             .records
             .iter()
-            .find(|record| {
-                record.id == record_id && !unlocked.manifest.person_is_hidden(record.profile_id)
-            })
+            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
             .ok_or(VaultError::NotFound)?;
         if record.hidden.is_some() {
             return Err(VaultError::Invalid);
@@ -487,9 +485,7 @@ impl VaultStore {
             .manifest
             .records
             .iter()
-            .find(|record| {
-                record.id == record_id && !unlocked.manifest.person_is_hidden(record.profile_id)
-            })
+            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
             .ok_or(VaultError::NotFound)?;
         let mut results: Vec<AiResultInfo> = record
             .ai_results
@@ -510,9 +506,7 @@ impl VaultStore {
             .manifest
             .records
             .iter()
-            .find(|record| {
-                record.id == record_id && !unlocked.manifest.person_is_hidden(record.profile_id)
-            })
+            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
             .ok_or(VaultError::NotFound)?;
         let stored = record
             .ai_results
@@ -721,6 +715,113 @@ mod tests {
         ));
         assert!(matches!(
             checked(&summary("en"), &kept_explanation()),
+            Err(VaultError::Invalid)
+        ));
+    }
+
+    // The save command checks the runtime's answer here before `save_ai_result` and its
+    // `valid_fields` run, so these refusals are check_answer's own.
+
+    #[test]
+    fn a_valid_explanation_is_kept_at_the_byte_limit_and_refused_one_byte_past_it() {
+        // Its fields are capped in characters, so only JSON whitespace can take a valid
+        // explanation past the limit; the size check is all that refuses it (agent 4's review).
+        let padded = |length: usize| {
+            let mut bytes = kept_explanation().to_string().into_bytes();
+            bytes.resize(length, b' ');
+            bytes
+        };
+        let limit = crate::summary_contract::MAX_BYTES;
+        assert!(check_answer(&explain("potassium"), &padded(limit), Some(ANSWERED)).is_ok());
+        assert!(matches!(
+            check_answer(&explain("potassium"), &padded(limit + 1), Some(ANSWERED)),
+            Err(VaultError::Invalid)
+        ));
+    }
+
+    #[test]
+    fn an_explanation_over_the_byte_limit_is_invalid_and_only_a_summary_is_too_large() {
+        let oversized = vec![b'x'; crate::summary_contract::MAX_BYTES + 1];
+        assert!(matches!(
+            check_answer(&explain("potassium"), &oversized, Some(ANSWERED)),
+            Err(VaultError::Invalid)
+        ));
+        assert!(matches!(
+            check_answer(&summary("en"), &oversized, Some(ANSWERED)),
+            Err(VaultError::AiSummaryTooLarge)
+        ));
+    }
+
+    #[test]
+    fn a_summary_request_naming_a_term_or_bytes_naming_another_model_hash_is_refused() {
+        let mut with_term = summary("en");
+        with_term.term = Some("potassium".to_owned());
+        assert!(matches!(
+            checked(&with_term, &kept_summary()),
+            Err(VaultError::Invalid)
+        ));
+        let mut forged = kept_summary();
+        forged["model"]["sha256"] = "cd".repeat(32).into();
+        assert!(matches!(
+            checked(&summary("en"), &forged),
+            Err(VaultError::Invalid)
+        ));
+    }
+
+    #[test]
+    fn an_explanation_from_another_model_language_or_tool_or_with_blank_text_is_refused() {
+        let explain_with = |edit: &dyn Fn(&mut serde_json::Value)| {
+            let mut value = kept_explanation();
+            edit(&mut value);
+            value
+        };
+        let cases = [
+            explain_with(&|v| v["model"]["name"] = "FAKE other model".into()),
+            explain_with(&|v| v["model"]["sha256"] = "cd".repeat(32).into()),
+            explain_with(&|v| v["lang"] = "fr".into()),
+            // The explanation's shape, but saying it is a summary.
+            explain_with(&|v| v["tool"] = "summary".into()),
+            explain_with(&|v| v["extra"] = "FAKE".into()),
+            explain_with(&|v| v["model"]["extra"] = 1.into()),
+            // Only spaces: nothing to read.
+            explain_with(&|v| v["text"] = "   ".into()),
+        ];
+        // Every case is tried, so a failure names each one that was kept.
+        let kept: Vec<String> = cases
+            .iter()
+            .filter(|content| {
+                !matches!(
+                    checked(&explain("potassium"), content),
+                    Err(VaultError::Invalid)
+                )
+            })
+            .map(|content| content.to_string())
+            .collect();
+        assert!(kept.is_empty(), "kept: {kept:?}");
+    }
+
+    #[test]
+    fn an_explanation_request_that_names_no_term_is_refused() {
+        let mut no_term = explain("potassium");
+        no_term.term = None;
+        assert!(matches!(
+            checked(&no_term, &kept_explanation()),
+            Err(VaultError::Invalid)
+        ));
+    }
+
+    #[test]
+    fn an_explanation_at_its_caps_is_kept_because_the_caps_count_characters_not_bytes() {
+        // Two bytes a character: twice the caps in bytes, exactly the caps in characters.
+        let mut longest = kept_explanation();
+        longest["text"] = "é".repeat(crate::local_runner::MAX_SENTENCE_CHARS).into();
+        longest["context"] = "é".repeat(crate::model_runtime::MAX_CONTEXT_CHARS).into();
+        assert!(checked(&explain("potassium"), &longest).is_ok());
+        longest["text"] = "é"
+            .repeat(crate::local_runner::MAX_SENTENCE_CHARS + 1)
+            .into();
+        assert!(matches!(
+            checked(&explain("potassium"), &longest),
             Err(VaultError::Invalid)
         ));
     }

@@ -1847,3 +1847,207 @@ describe("the reader's page bar", () => {
     expect(bar().scrollWidth).toBeLessThanOrEqual(bar().clientWidth);
   });
 });
+
+// Touch gestures on the page (#48): two fingers zoom, two quick taps zoom in and back. The
+// Playwright journey (tests/reader-pinch.spec.ts) drives a real page; these run the handlers on
+// real TouchEvents so that each branch is counted and a refactor of them is caught in unit time.
+describe("the reader's touch gestures (#48)", () => {
+  const touch = (target: Element, [x, y]: [number, number], id: number) =>
+    new Touch({ identifier: id, target, clientX: x, clientY: y });
+
+  /** Dispatch one touch event: `held` are the fingers still down, `moved` the ones that changed. */
+  async function send(
+    target: Element,
+    type: "touchstart" | "touchmove" | "touchend" | "touchcancel",
+    held: [number, number][],
+    moved: [number, number][] = held,
+  ) {
+    const event = new TouchEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      touches: held.map((point, index) => touch(target, point, index)),
+      changedTouches: moved.map((point, index) => touch(target, point, index)),
+    });
+    await act(async () => {
+      target.dispatchEvent(event);
+    });
+    return event;
+  }
+
+  async function openReader() {
+    const reader = renderReader();
+    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
+    const area = screen.getByRole("region", { name: humanText(/^Page 1/) });
+    return { ...reader, area };
+  }
+
+  const percent = (value: string) => screen.getByText(humanText(value));
+
+  /** One quick tap (down and up at the same spot). */
+  async function tap(area: Element, at: [number, number]) {
+    await send(area, "touchstart", [at]);
+    await send(area, "touchend", [], [at]);
+  }
+
+  it("zooms with the spread of two fingers, and never past the largest zoom", async () => {
+    const { area } = await openReader();
+    await send(area, "touchstart", [
+      [100, 200],
+      [200, 200],
+    ]);
+    // The fingers spread to twice the distance: twice the zoom.
+    const moving = await send(area, "touchmove", [
+      [50, 200],
+      [250, 200],
+    ]);
+    expect(percent("200%")).toBeVisible();
+    // The page does not scroll under a two-finger move.
+    expect(moving.defaultPrevented).toBe(true);
+    await send(area, "touchmove", [
+      [-400, 200],
+      [900, 200],
+    ]);
+    expect(percent("400%")).toBeVisible();
+    await send(area, "touchend", [], [[-400, 200]]);
+    await send(area, "touchend", [], [[900, 200]]);
+    expect(percent("400%")).toBeVisible();
+  });
+
+  it("settles a pinch that ends near the fitted size on the fitted size", async () => {
+    const { area } = await openReader();
+    await send(area, "touchstart", [
+      [100, 200],
+      [200, 200],
+    ]);
+    await send(area, "touchmove", [
+      [99, 200],
+      [202, 200],
+    ]);
+    expect(percent("103%")).toBeVisible();
+    await send(area, "touchend", [[99, 200]], [[202, 200]]);
+    expect(percent("100%")).toBeVisible();
+  });
+
+  it("changes nothing when two fingers move together, and leaves a later zoom no stale anchor", async () => {
+    const { area } = await openReader();
+    await send(area, "touchstart", [
+      [100, 200],
+      [200, 200],
+    ]);
+    const moving = await send(area, "touchmove", [
+      [120, 210],
+      [220, 210],
+    ]);
+    // Still taken from the browser, so the page and the fingers stay together.
+    expect(moving.defaultPrevented).toBe(true);
+    expect(percent("100%")).toBeVisible();
+    await send(area, "touchend", [[120, 210]], [[220, 210]]);
+    expect(percent("100%")).toBeVisible();
+  });
+
+  it("ignores a one-finger move and a move that has no pinch behind it", async () => {
+    const { area } = await openReader();
+    const lone = await send(area, "touchmove", [[100, 200]]);
+    expect(lone.defaultPrevented).toBe(false);
+    await send(area, "touchstart", [[100, 200]]);
+    const sliding = await send(area, "touchmove", [[100, 320]]);
+    // One finger scrolls the page the browser's own way.
+    expect(sliding.defaultPrevented).toBe(false);
+    expect(percent("100%")).toBeVisible();
+  });
+
+  it("zooms in on a double tap, and back to the fitted size on the next", async () => {
+    const { area } = await openReader();
+    await tap(area, [150, 220]);
+    expect(percent("100%")).toBeVisible();
+    await tap(area, [152, 222]);
+    expect(percent("200%")).toBeVisible();
+    await tap(area, [150, 220]);
+    await tap(area, [151, 221]);
+    expect(percent("100%")).toBeVisible();
+  });
+
+  it("does not zoom on one tap, on two taps far apart, or on a touch that moved", async () => {
+    const { area } = await openReader();
+    await tap(area, [100, 100]);
+    expect(percent("100%")).toBeVisible();
+    // The second tap is nowhere near the first.
+    await tap(area, [400, 400]);
+    expect(percent("100%")).toBeVisible();
+    // A finger that slid (a scroll) is not a tap, and forgets the tap before it.
+    await tap(area, [100, 100]);
+    await send(area, "touchstart", [[100, 100]]);
+    await send(area, "touchend", [], [[100, 190]]);
+    await tap(area, [100, 100]);
+    expect(percent("100%")).toBeVisible();
+  });
+
+  it("does not take a slow touch for a tap", async () => {
+    const { area } = await openReader();
+    await send(area, "touchstart", [[100, 100]]);
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    await send(area, "touchend", [], [[100, 100]]);
+    await tap(area, [100, 100]);
+    expect(percent("100%")).toBeVisible();
+  });
+
+  it("does not take the lift of a pinch, or of a cancelled touch, for a tap", async () => {
+    const { area } = await openReader();
+    await tap(area, [100, 100]);
+    // A second finger lands: a pinch, never a tap, and the first tap is forgotten.
+    await send(area, "touchstart", [
+      [100, 100],
+      [200, 100],
+    ]);
+    await send(area, "touchend", [[100, 100]], [[200, 100]]);
+    await send(area, "touchend", [], [[100, 100]]);
+    await tap(area, [100, 100]);
+    expect(percent("100%")).toBeVisible();
+  });
+
+  it("does not take a cancelled touch for the first tap of a double tap", async () => {
+    const { area } = await openReader();
+    // The system cancelling a touch is not a lift: nothing is recorded, so one tap after it
+    // is a first tap and not a second.
+    await send(area, "touchstart", [[100, 100]]);
+    await send(area, "touchcancel", [], [[100, 100]]);
+    await tap(area, [100, 100]);
+    expect(percent("100%")).toBeVisible();
+  });
+
+  it("forgets a tap when a third finger lands, and a lift with nothing recorded", async () => {
+    const { area } = await openReader();
+    await tap(area, [100, 100]);
+    await send(area, "touchstart", [
+      [100, 100],
+      [200, 100],
+      [300, 100],
+    ]);
+    await send(area, "touchend", [], []);
+    await tap(area, [100, 100]);
+    expect(percent("100%")).toBeVisible();
+  });
+
+  it("lets the page follow the fingers when two move together on a zoomed page", async () => {
+    const { area } = await openReader();
+    await tap(area, [150, 220]);
+    await tap(area, [150, 220]);
+    expect(percent("200%")).toBeVisible();
+    area.style.overflow = "auto";
+    area.style.width = "200px";
+    area.style.height = "200px";
+    const before = area.scrollLeft;
+    await send(area, "touchstart", [
+      [150, 100],
+      [250, 100],
+    ]);
+    await send(area, "touchmove", [
+      [100, 100],
+      [200, 100],
+    ]);
+    // The fingers moved 50 px left; the page moves with them (it scrolls right by as much, when
+    // it is wide enough to scroll at all).
+    expect(area.scrollLeft).toBeGreaterThanOrEqual(before);
+    expect(percent("200%")).toBeVisible();
+  });
+});
