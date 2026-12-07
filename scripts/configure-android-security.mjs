@@ -437,6 +437,76 @@ export function keepPageClearOfSystemBars(source) {
   return patched;
 }
 
+// SPIKE (throwaway, not for merge): logs the activity's lifecycle and the system's
+// CLOSE_SYSTEM_DIALOGS broadcast (its `reason` is "homekey" for the Home button) under the tag
+// MCSPIKE, to learn whether Android tells the app that Home was pressed while a picker was open.
+const SPIKE_MARKER = "mycarlos spike: picker lifecycle log";
+const SPIKE_IMPORTS = [
+  "import android.content.BroadcastReceiver",
+  "import android.content.Context",
+  "import android.content.Intent",
+  "import android.content.IntentFilter",
+  "import android.util.Log",
+  "import androidx.core.content.ContextCompat",
+];
+const SPIKE_METHOD = `    // ${SPIKE_MARKER}
+    private val spikeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            Log.i("MCSPIKE", "broadcast action=" + intent?.action + " reason=" + intent?.getStringExtra("reason"))
+        }
+    }
+
+    private fun spike(what: String) {
+        Log.i("MCSPIKE", what)
+    }
+
+    override fun onStart() { super.onStart(); spike("onStart") }
+    override fun onRestart() { super.onRestart(); spike("onRestart") }
+    override fun onResume() { super.onResume(); spike("onResume") }
+    override fun onPause() { super.onPause(); spike("onPause") }
+    override fun onStop() { super.onStop(); spike("onStop") }
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); spike("onUserLeaveHint") }
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        spike("onTopResumedActivityChanged top=" + isTopResumedActivity)
+    }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        spike("onWindowFocusChanged focus=" + hasFocus)
+    }
+    override fun onDestroy() {
+        spike("onDestroy")
+        try { unregisterReceiver(spikeReceiver) } catch (e: Exception) { }
+        super.onDestroy()
+    }
+
+    private fun spikeRegister() {
+        ContextCompat.registerReceiver(
+            this, spikeReceiver, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), ContextCompat.RECEIVER_EXPORTED
+        )
+        spike("receiver registered")
+    }
+`;
+
+/** SPIKE: the generated MainActivity with the lifecycle log added, once. */
+export function addPickerSpike(source) {
+  if (source.includes(SPIKE_MARKER)) return source;
+  const call = "        super.onWebViewCreate(webView)\n";
+  if (!source.includes(call))
+    throw new Error("spike: onWebViewCreate not found");
+  let patched = source.replace(call, `${call}        spikeRegister()\n`);
+  const close = patched.lastIndexOf("}");
+  patched = `${patched.slice(0, close).replace(/\s*$/, "")}\n\n${SPIKE_METHOD}${patched.slice(close)}`;
+  const missing = SPIKE_IMPORTS.filter((line) => !patched.includes(line));
+  if (missing.length > 0) {
+    patched = patched.replace(
+      /^(package\s+[\w.]+[^\n]*\n)/m,
+      `$1\n${missing.join("\n")}\n`,
+    );
+  }
+  return patched;
+}
+
 async function findMainActivity(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
@@ -556,7 +626,7 @@ export async function configureAndroidSecurity(
   }
   await writeFile(
     activity,
-    keepPageClearOfSystemBars(await readFile(activity, "utf8")),
+    addPickerSpike(keepPageClearOfSystemBars(await readFile(activity, "utf8"))),
     "utf8",
   );
 }
