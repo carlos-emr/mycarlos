@@ -1,0 +1,2 @@
+/* Generated from src/i18n/locales/fluent by scripts/generate-ios-push-strings.mjs. Do not edit. */
+"NSCameraUsageDescription" = "myCarlos opens the camera only when you tap Scan the QR code, to read the QR code on your patient portal's Link myCarlos page. Nothing is saved or sent.";

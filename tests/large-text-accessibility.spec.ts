@@ -293,6 +293,16 @@ async function mockNativeVault(page: Page, status: "absent" | "locked") {
             automaticChecksPaused: false,
             lastOutcome: null,
           };
+        if (command === "vault_iphone_push_status")
+          return { supported: false, enabled: false, state: "ok" };
+        // Not an Android phone: nothing to show (the Android notices setting, #643).
+        if (command === "android_notices_status")
+          return {
+            supported: false,
+            enabled: false,
+            state: "ok",
+            checkNow: false,
+          };
         if (command === "vault_unlock") {
           current = "unlocked";
           return {

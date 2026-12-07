@@ -1511,6 +1511,8 @@ portal-deviceCode = Código del dispositivo
 
 portal-deviceName = Nombre de este dispositivo
 
+portal-deviceNameHelp = La clínica ve este nombre. Use algo como “Portátil de la cocina”, no el nombre de una persona.
+
 portal-deviceLine = Dispositivo: { $device }
 
 portal-deviceLineLinked = Dispositivo: { $device }, vinculado el { $date }
@@ -1532,6 +1534,12 @@ portal-errorAddress = Introduzca la dirección HTTPS del portal sin nombre de us
 portal-errorCancelled = La vinculación se detuvo porque la bóveda se bloqueó. Revise los dispositivos vinculados en el portal antes de volver a intentarlo.
 
 portal-errorCode = Introduzca el código de vinculación completo de su portal de pacientes.
+portal-errorQr = Ese no es un código de vinculación de myCarlos. Escanee el código QR de la página Vincular myCarlos de su portal de pacientes, o escriba la dirección y el código.
+portal-scan = Escanear el código QR
+portal-scanHelp = La cámara se abre solo cuando toca este botón y solo lee el código QR de la página Vincular myCarlos de su portal de pacientes. No se envía nada hasta que toque Conectar y solicitar aprobación. También puede escribir la dirección y el código.
+portal-scanWindowHint = Apunte la cámara al código QR de la página Vincular myCarlos de su portal de pacientes.
+portal-scanFilled = Se rellenaron la dirección y el código a partir del código QR. Compruebe que la dirección es la de su clínica, elija un nombre de dispositivo y toque Conectar y solicitar aprobación.
+portal-scanDenied = La cámara está desactivada para myCarlos. Permítala en los ajustes del teléfono para escanear, o escriba la dirección y el código.
 
 portal-errorCodeRejected = El portal no aceptó ese código. Cree otro código de vinculación en su portal de pacientes.
 
@@ -1594,6 +1602,8 @@ rename-title-profile = Cambiar el nombre de la carpeta de la persona
 portal-connectConsent = Esta acción vincula este dispositivo y envía una solicitud de aprobación. Su clínica debe aprobar el dispositivo antes de que pueda recibir documentos.
 
 portal-connected = Dispositivo vinculado. El estado de aprobación del dispositivo aparece en la página Seguridad, sección Clínicas conectadas.
+
+portal-unlinkNotice = Para dejar de recibir en este dispositivo los documentos de una clínica, puede desvincularla en cualquier momento: en la página Seguridad, sección Clínicas conectadas, elija «Quitar este vínculo», o «Dejar de comprobar esta clínica» cuando ya haya documentos de esa clínica guardados aquí. Si los avisos de documentos están activados para esa clínica, desactívelos primero. A la clínica no se le informa cuando usted la desvincula: puede seguir mostrando este dispositivo y enviando documentos. Para que la clínica deje de enviarlos, dígaselo a la clínica.
 
 portal-connecting = Conectando y solicitando la aprobación de la clínica…
 
@@ -1679,6 +1689,8 @@ interface-history-empty = No hay eventos en el historial.
 interface-history-error-unverified = No se pudo leer ni verificar el historial. No se muestra ningún evento.
 
 interface-history-event-aiResultSaved = Respuesta de la IA guardada
+interface-history-event-cloudKeyAdded = Clave de IA en la nube añadida
+interface-history-event-cloudKeyRemoved = Clave de IA en la nube quitada
 
 interface-history-event-backupRestored = Copia de seguridad restaurada
 
@@ -1728,6 +1740,10 @@ interface-history-event-portalLinked = Clínica vinculada
 
 interface-history-event-portalLinkRemoved = Vínculo con la clínica quitado
 
+interface-history-event-portalLinkStopped = Se dejó de comprobar una clínica
+
+interface-history-event-portalLinkClinicRemoved = La clínica quitó este dispositivo
+
 interface-history-event-profileCreated = Perfil de paciente añadido
 
 interface-history-event-profileDetailsChanged = Datos personales cambiados
@@ -1739,6 +1755,10 @@ interface-history-event-profileHidden = Perfil de paciente oculto
 interface-history-event-profileRestored = Perfil de paciente restaurado
 
 interface-history-event-profileImported = Perfil de paciente añadido desde un archivo de traspaso
+
+interface-history-event-folderHidden = Carpeta oculta
+
+interface-history-event-folderRestored = Carpeta restaurada
 
 interface-history-event-readingAidFiled = Ayuda de lectura guardada
 
@@ -1913,6 +1933,28 @@ portal-removeKept = Los documentos de esta clínica están guardados en su caja 
 portal-removeNotices = Los avisos de documentos están activados para esta clínica. Desactívelos primero y luego quite el vínculo.
 
 portal-removed = Vínculo quitado.
+
+portal-stopLink = Dejar de comprobar esta clínica
+
+portal-stopTitle = ¿Dejar de comprobar esta clínica?
+
+portal-stopBody = { $clinic }. myCarlos dejará de buscar documentos nuevos en esta clínica y de pedirle avisos. Los documentos ya guardados siguen en su bóveda y su comprobación sigue siendo posible. Es posible que la clínica siga mostrando este dispositivo.
+
+portal-stopConfirm = Dejar de comprobar
+
+portal-stopped = Detenida el { $date }.
+
+portal-stoppedDone = Ya no se comprueba esta clínica.
+
+portal-removeAll = Quitar todos los intentos incompletos ({ $count })
+
+portal-removeAllTitle = ¿Quitar todos los intentos incompletos?
+
+portal-removeAllBody = Se quitarán de este ordenador { $count } intentos de vinculación que nunca terminaron, junto con sus claves de dispositivo guardadas. Las clínicas vinculadas y los documentos guardados no se tocan.
+
+portal-removeAllConfirm = Quitar intentos
+
+portal-removedAll = Intentos incompletos quitados.
 
 
 ai-summary-button = Resumen
@@ -2471,6 +2513,7 @@ native-tray-open = Abrir myCarlos
 native-tray-quit = Salir de myCarlos
 native-tray-tooltip = myCarlos
 
+native-cameraScanUsage = myCarlos abre la cámara solo cuando toca Escanear el código QR, para leer el código QR de la página Vincular myCarlos de su portal de pacientes. No se guarda ni se envía nada.
 native-tray-waiting = Hay un documento nuevo esperando. Desbloquee myCarlos para verlo.
 
 ai-summary-again = Resumir de nuevo
@@ -2569,6 +2612,8 @@ interface-RecordDialog-camera = Cámara
 interface-RecordDialog-microphone = Micrófono
 interface-RecordDialog-unnamedCamera = Cámara { $number }
 interface-RecordDialog-unnamedMicrophone = Micrófono { $number }
+interface-RecordDialog-speaker = Altavoz
+interface-RecordDialog-unnamedSpeaker = Altavoz { $number }
 interface-RecordDialog-systemDefaultDevice = Predeterminado del sistema
 interface-RecordDialog-deviceFellBack = La cámara o el micrófono que usó la última vez no está conectado, así que se usa el predeterminado del sistema.
 interface-RecordDialog-deviceNotSwitched = No se pudo abrir la cámara o el micrófono que elegiste, así que sigue activo el que estaba en uso.
@@ -2580,8 +2625,10 @@ interface-RecordDialog-microphoneLevel = Nivel del micrófono
 interface-RecordDialog-microphoneTestRecording = Grabando…
 interface-RecordDialog-microphoneTestPlaying = Reproduciendo…
 interface-RecordDialog-microphoneTestFailed = La prueba del micrófono no funcionó en este dispositivo.
+interface-RecordDialog-microphoneTestSpeakerChanged = El sonido pasó a otro altavoz durante la prueba.
 interface-RecordDialog-microphoneTestLowRate = Este micrófono graba a { $khz } kHz, lo que suena apagado (un auricular de llamadas lo hace). Una grabación sonará igual.
 interface-RecordDialog-microphoneTestHeadphones = Pruebe con auriculares o baje el volumen: el altavoz puede volver a entrar en el micrófono. La prueba solo se guarda en la memoria y se descarta al terminar.
+interface-RecordDialog-chooseSoundRoute = Elegir dónde suena el sonido
 interface-RecordDialog-standard = Estándar (720p)
 interface-RecordDialog-high = Alta (1080p)
 interface-RecordDialog-aboutStandardPerHour = Unos 1,1 GB por hora
@@ -2622,6 +2669,10 @@ interface-VideoViewer-mute = Silenciar (m)
 interface-VideoViewer-unmute = Activar sonido (m)
 interface-VideoViewer-start = Al inicio (Inicio)
 interface-VideoViewer-end = Al final (Fin)
+interface-VideoViewer-position = Posición
+interface-VideoViewer-positionText = { $now } de { $total }
+interface-VideoViewer-fullscreen = Pantalla completa (f)
+interface-VideoViewer-moreControls = Avanzar, saltar y volumen
 interface-VideoViewer-playVideo = Reproducir video
 interface-VideoHelp-title = ¿Por qué no puedo grabar video aquí?
 interface-VideoHelp-engine = Para grabar video, el motor web integrado de este dispositivo debe poder grabar video MP4 con sonido. El motor de este dispositivo no lo ofrece.
@@ -2655,6 +2706,60 @@ security-backup-leaveVideosOutHelp = La copia de seguridad no contendrá tus vid
 restore-leftOut = Esta copia de seguridad se hizo sin videos. Al restaurarla se recupera todo lo demás, y tus videos no estarán. Aparecen entre los documentos ocultos, como archivos que faltan.
 security-backup-sizeCalculating = Calculando el tamaño de la copia de seguridad…
 interface-hidden-videoLeftOut = Video que se dejó fuera de la copia de seguridad
+
+notices-about-title = Acerca de myCarlos
+
+notices-about-body = Las bibliotecas con las que se ha creado myCarlos, la licencia bajo la que se comparte y dónde obtener su código fuente.
+
+notices-open = Avisos de código abierto
+
+notices-title = Avisos de código abierto
+
+notices-back = Volver a Preferencias
+
+notices-intro = myCarlos es software libre, creado con bibliotecas de código abierto. Cada biblioteca se comparte bajo su propia licencia. Aquí figuran sus avisos y los textos de sus licencias.
+
+notices-own-title = Licencia de myCarlos
+
+notices-own-body = myCarlos es software libre bajo la Licencia Pública General Affero de GNU, versión 3 o (a su elección) cualquier versión posterior. Puede usarlo, estudiarlo, compartirlo y modificarlo según esas condiciones.
+
+notices-own-show = Mostrar el texto completo de la licencia
+
+notices-source-title = Obtener el código fuente
+
+notices-source-body = Este es el Código Fuente Correspondiente de esta versión de myCarlos ({ $version }): el código fuente completo, con las instrucciones para compilarlo, está disponible en la dirección de abajo. Escríbala en un navegador web. Si no puede acceder, pida el código fuente a quien le dio myCarlos.
+
+notices-list-title = Bibliotecas y herramientas
+
+notices-loading = Cargando los avisos…
+
+notices-failed = No se pudieron cargar los avisos. Cierre y vuelva a abrir esta página para intentarlo de nuevo.
+
+notices-search = Buscar bibliotecas por nombre o licencia
+
+notices-count-all = { $total } bibliotecas y herramientas
+
+notices-count-filtered = { $count } de { $total } bibliotecas y herramientas
+
+notices-none = Ninguna biblioteca coincide con su búsqueda.
+
+notices-noText = La licencia de esta biblioteca no exige incluir ningún texto.
+
+notices-kind-javascript = Biblioteca de JavaScript
+
+notices-kind-rust = Biblioteca de Rust
+
+notices-kind-bundled = Incluida en myCarlos
+
+notices-copy = Copiar la dirección
+
+notices-copied = Dirección copiada.
+
+notices-copyFailed = Seleccione toda la dirección y cópiela.
+
+notices-usedUnder = Se usa bajo { $license }
+
+notices-repository = Código fuente: { $address }
 
 backupReminder-label = Recordatorio de copia de seguridad
 
@@ -2911,6 +3016,13 @@ hiddenPeople-restore = Restaurar
 
 hiddenPeople-restoreFor = Restaurar a { $name }
 
+hiddenFolders-hide = Ocultar carpeta
+hiddenFolders-confirm = ¿Ocultar { $name }?
+hiddenFolders-confirmBody = La carpeta y sus subcarpetas dejarán de verse en la biblioteca. Los documentos que estén en otra carpeta visible seguirán allí. Cualquier persona que tenga la frase de contraseña puede restaurar la carpeta en Seguridad, en Ocultos.
+hiddenFolders-restoreFor = Restaurar { $name } en { $location }
+hiddenFolders-damagedToo = Esto incluye { $count } de carpetas ocultas.
+hiddenFolders-handover = Las carpetas ocultas seguirán ocultas al importar ({ $count } incluidas).
+
 hiddenPeople-handOver = Entregar…
 
 hiddenPeople-handOverFor = Entregar los registros de { $name }
@@ -2959,8 +3071,8 @@ hiddenPeople-damagedToo =
 
 interface-history-aboutHiddenPeople =
     { $count ->
-        [one] No se muestra { $count } entrada sobre una persona oculta. Se conserva y se muestra de nuevo cuando se restaura a la persona.
-       *[other] No se muestran { $count } entradas sobre personas ocultas. Se conservan y se muestran de nuevo cuando se restaura a las personas.
+        [one] No se muestra { $count } entrada sobre algo oculto (una persona o una carpeta). Se conserva y se muestra de nuevo cuando se restaura.
+       *[other] No se muestran { $count } entradas sobre personas o carpetas ocultas. Se conservan y se muestran de nuevo cuando se restauran.
     }
 
 interface-history-how-personHidden = Archivado en Compartido conmigo mientras la persona estaba oculta
@@ -3035,6 +3147,46 @@ notifications-testWait = Espere unos segundos y vuelva a intentarlo.
 
 notifications-testFailed = No se pudo mostrar el aviso de prueba.
 notifications-testOff = Los avisos están desactivados en myCarlos. Actívelos y vuelva a intentarlo.
+
+iphonePush-title = Avisos cuando myCarlos está cerrado
+
+iphonePush-allow = Mostrar avisos cuando myCarlos está cerrado (iPhone)
+
+iphonePush-help = Cuando una clínica tiene un documento para usted, el servicio de notificaciones push de Apple muestra un aviso en este iPhone aunque myCarlos esté cerrado. El aviso solo dice que hay un documento esperando. Apple ve cuándo se envía una notificación, nunca lo que contiene. Está desactivado hasta que lo active, y entonces el iPhone le pedirá permiso.
+
+iphonePush-refused = No permitió los avisos cuando el iPhone se lo preguntó. Para permitirlos, abra Ajustes en su iPhone, elija Notificaciones, luego myCarlos, y active Permitir notificaciones. Después vuelva a activar esto.
+
+iphonePush-iosOff = Los avisos de myCarlos están desactivados en los Ajustes de su iPhone. Para permitirlos, abra Ajustes, elija Notificaciones, luego myCarlos, y active Permitir notificaciones.
+
+iphonePush-unavailable = No se pudo contactar con el servicio de avisos de Apple desde este iPhone. Inténtelo más tarde.
+
+iphonePush-timedOut = Apple no respondió a tiempo. Desactive y vuelva a activar esto para intentarlo de nuevo.
+
+iphonePush-needsAttention = No se pudieron configurar los avisos con su clínica. Desactive y vuelva a activar esta opción. Si sigue sin funcionar, avise a su clínica.
+
+iphonePush-error = No se pudo guardar el ajuste. Inténtelo de nuevo.
+
+androidNotices-title = Avisos cuando myCarlos está cerrado
+
+androidNotices-help = Cuando myCarlos está cerrado y su bóveda está bloqueada, su teléfono puede preguntar a sus clínicas si hay un documento nuevo esperando. Entonces muestra un solo aviso: «Hay un documento nuevo esperando. Desbloquee myCarlos para verlo». El aviso nunca nombra una clínica, una persona ni un documento.
+
+androidNotices-timing = Comprueba aproximadamente cada hora. Su teléfono puede retrasarlo para ahorrar batería. Nunca abre sus registros.
+
+androidNotices-allow = Avisarme cuando haya un documento nuevo esperando
+
+androidNotices-refused = No se concedió el permiso de avisos al teléfono, por lo que esta opción sigue desactivada. Para permitir los avisos, abra los Ajustes del teléfono, elija Aplicaciones, luego myCarlos, luego Notificaciones, y actívelos. Después vuelva a activar esta opción.
+
+androidNotices-systemOff = Los avisos de myCarlos están desactivados en los Ajustes de su teléfono, por lo que no se mostrará ninguno. Para permitirlos, abra los Ajustes, elija Aplicaciones, luego myCarlos, luego Notificaciones.
+
+androidNotices-unavailable = La comprobación en segundo plano no está disponible en este teléfono, por lo que esta opción sigue desactivada.
+
+androidNotices-error = No se pudo cambiar este ajuste. Queda como estaba.
+
+androidNotices-checkNow = Comprobar ahora (solo versiones de prueba)
+
+androidNotices-checkAsked = Se inició una comprobación. Solo se muestra un aviso si hay un documento esperando.
+
+androidNotices-checkFailed = No se pudo iniciar la comprobación.
 
 native-backupExclusionFailed = Este teléfono no pudo mantener la bóveda fuera de las copias de seguridad del dispositivo. Inténtelo de nuevo.
 

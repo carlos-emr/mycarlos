@@ -39,6 +39,8 @@ mod ui_text;
 mod ui_text_ids;
 use ui_text::UiLocale;
 use ui_text_ids::MessageId;
+mod android_notices;
+mod audio_output;
 mod backup_exclusion;
 #[cfg(any(target_os = "linux", windows))]
 mod camera_permission;
@@ -99,9 +101,14 @@ mod model_limits;
 mod model_runtime;
 mod video_scheme;
 // The recording core (#359) and, in the next step, the playback address use it.
+mod ios_push;
+mod ios_push_handles;
+#[cfg(target_os = "ios")]
+mod ios_push_native;
 #[allow(dead_code)]
 mod mp4_stream;
 mod notice_key;
+mod notice_store_android;
 #[cfg(windows)]
 mod notice_store_windows;
 mod page_boxes;
@@ -117,6 +124,7 @@ mod portal_pickup;
 mod process_flags;
 mod reading_aid;
 mod received;
+mod route_picker;
 #[allow(dead_code)] // Production authenticated clinic linking remains a later step (#55).
 mod signed_pdf;
 mod signed_pdf_helper;
@@ -132,8 +140,10 @@ mod vault_registry;
 mod vault_slots;
 mod vault_source;
 mod video_import;
+mod waiting_check;
 #[cfg(windows)]
 mod windows_navigation;
+mod worker_check;
 
 /// For `main`: the first argument that starts this executable as the AI helper's model
 /// process, and that process itself (see `model_helper`).
@@ -472,6 +482,10 @@ impl From<VaultError> for PublicText {
                         code: "portal_link_code",
                         message_key: "portal.errorCode",
                     },
+                    LinkError::InvalidQr => Self {
+                        code: "portal_link_qr",
+                        message_key: "portal.errorQr",
+                    },
                     LinkError::InvalidDeviceName => Self {
                         code: "portal_link_device_name",
                         message_key: "portal.errorDeviceName",
@@ -791,6 +805,10 @@ struct HideUnavailableRequest {
     /// How many damaged documents of hidden people the patient was told of (#360).
     #[serde(default)]
     hidden_people_documents: usize,
+    /// How many damaged documents inside a hidden folder (of a person who is shown) the patient
+    /// was told of (#574): a separate figure from the hidden people's.
+    #[serde(default)]
+    hidden_folder_documents: usize,
 }
 
 #[derive(Deserialize)]
@@ -2106,6 +2124,12 @@ struct ProfileIdRequest {
     profile_id: Uuid,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct FolderIdRequest {
+    folder_id: Uuid,
+}
+
 /// An AI answer to keep with a document (#72): its document and the id `ai_summarize` /
 /// `ai_explain` kept it under, and for a summary the reader's place for each sentence. The
 /// words, the model, the tool, the language and the flags are never page code's.
@@ -2373,6 +2397,38 @@ fn picture_import_name(name: String, kind: Option<photo::PictureKind>) -> String
 #[tauri::command]
 fn runtime_info() -> RuntimeInfo {
     current_runtime_info()
+}
+
+/// The sound outputs the microphone test's speaker list shows where the web view cannot route sound
+/// itself (WKWebView on a Mac, #636 follow-up): a Mac's outputs, and none on any other platform (the
+/// page routes sound itself there, or cannot). Memory only; no output name is logged.
+#[tauri::command]
+async fn audio_outputs() -> CommandResult<Vec<audio_output::AudioOutput>> {
+    tauri::async_runtime::spawn_blocking(|| {
+        audio_output::list_outputs(&audio_output::PlatformOutputs)
+    })
+    .await
+    .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Plays the microphone test's recorded clip once on the output the patient chose, and returns when
+/// it ended, was stopped (`audio_stop_clip`) or failed. The clip arrives as PCM in the argument and
+/// is dropped when this returns: it is never written anywhere. Any failure answers the same way,
+/// because the page says only that the test did not work.
+#[tauri::command]
+async fn audio_play_clip(request: audio_output::PlayClipRequest) -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        audio_output::play_clip(&audio_output::PlatformOutputs, &request)
+    })
+    .await
+    .map_err(|_| PublicError::from(VaultError::Storage))?
+    .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Ends the clip that is playing now, if there is one: the test's Stop, a closed dialog.
+#[tauri::command]
+fn audio_stop_clip() {
+    audio_output::stop_clip();
 }
 
 /// The models the row shows: name, size, licence, notices, and where to get
@@ -3674,6 +3730,48 @@ fn background_state(
         .ok_or_else(|| PublicError::from(VaultError::Storage))
 }
 
+/// The Android notices setting's phone (#643): the Kotlin plugin's host on an Android phone once
+/// `android_notices::connect` has run at startup, `NotConnected` everywhere else (every platform
+/// answers "not supported", so the screen shows nothing and no permission is asked).
+fn android_notices() -> &'static android_notices::Notices<Box<dyn android_notices::Host>> {
+    android_notices::notices()
+}
+
+/// The Android notices switch, as it stands (supported on an Android phone with the check connected,
+/// the patient's choice, why notices are not coming). Asks the phone nothing (the permission is read,
+/// never requested). One function for every platform; anything else answers "not supported". It
+/// reads the phone through the plugin, so it runs off the async runtime like the others.
+#[tauri::command]
+async fn android_notices_status() -> CommandResult<android_notices::Status> {
+    tauri::async_runtime::spawn_blocking(|| android_notices().status())
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Turns the Android notices check on or off. The phone's notification permission is asked for only
+/// when it is turned on, never before; a refusal turns the switch off again and the status says why.
+#[tauri::command]
+async fn android_notices_set(enabled: bool) -> CommandResult<android_notices::Status> {
+    tauri::async_runtime::spawn_blocking(move || android_notices().set(enabled))
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))?
+        .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Test builds only: runs the one check now, the same call the hourly job makes. A release build
+/// neither contains this command nor registers it (`#[cfg(debug_assertions)]` here and on its entry
+/// in the handler list); the setting's `checkNow` flag comes from the same condition. The permission
+/// that `build.rs` and the capability file name for it stays in every build, as for `kdf_benchmark`.
+/// `the_android_check_now_is_not_in_a_release_build` pins all of this.
+#[cfg(debug_assertions)]
+#[tauri::command]
+async fn android_notices_check_now() -> CommandResult<()> {
+    tauri::async_runtime::spawn_blocking(|| android_notices().check_now())
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))?
+        .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
 #[tauri::command]
 async fn background_status(
     app: tauri::AppHandle,
@@ -3800,9 +3898,13 @@ async fn wipe_notice_keys_of_reset_vault(
 /// After the vault opens: remote-notice work owed from before (a revocation, a check a push
 /// asked for) runs in the background, so opening never waits on the network.
 fn after_open(store: &Arc<VaultStore>, vaults: &[Arc<VaultStore>]) {
+    #[cfg(target_os = "ios")]
+    let for_push = Arc::clone(store);
+    #[cfg(target_os = "ios")]
+    let push_session = store.portal_link_ticket();
     let store = Arc::clone(store);
     let vaults = vaults.to_vec();
-    tauri::async_runtime::spawn_blocking(move || {
+    let opened = tauri::async_runtime::spawn_blocking(move || {
         // Notice keys of a vault this device no longer holds go (#230); another vault's stay, so
         // switching between vaults keeps each one's keys (#357). With the one vault, `held` is just
         // it and every other key goes, as before. If another vault's id cannot be read, nothing is
@@ -3824,6 +3926,148 @@ fn after_open(store: &Arc<VaultStore>, vaults: &[Arc<VaultStore>]) {
         tray_notices::set_notices(store.notification_status(None).enabled);
         let _ = store.sync_notice_keys();
     });
+    // iPhone: the push token is asked for again and bound if it changed, after the work above so
+    // that two syncs never run side by side. Also in the background, and never an unlock error.
+    #[cfg(target_os = "ios")]
+    refresh_iphone_push_soon(for_push, push_session, opened);
+    #[cfg(not(target_os = "ios"))]
+    drop(opened);
+}
+
+/// The app handle the opening-time push refresh needs: `after_open` is called from commands that
+/// are not given one, and the handle is the same for the life of the process. Set once at setup.
+#[cfg(target_os = "ios")]
+static IPHONE_APP: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "ios")]
+struct IphonePushOpening {
+    store: Arc<VaultStore>,
+    session: u64,
+    after_open: tauri::async_runtime::JoinHandle<()>,
+}
+
+#[cfg(target_os = "ios")]
+static IPHONE_OPENINGS: std::sync::Mutex<ios_push_handles::OpeningRefreshQueue<IphonePushOpening>> =
+    std::sync::Mutex::new(ios_push_handles::OpeningRefreshQueue::new());
+
+/// After the vault opens, while iPhone notices are on (the iPhone push refresh, #494's follow-up):
+/// ask Apple for the token again, bind it to the portal only if its digest differs from the one
+/// the Keychain remembers, and make good a destination the portal lost (the one repair). Runs
+/// after `after_open`'s own background work, off the unlock path: nothing here is awaited by an
+/// unlock and no failure of it is an unlock error; a failure that needs a look sets the attention
+/// flag, which Settings shows (and the Keychain keeps across restarts).
+///
+/// The system's permission question is never asked here. The permission is read as it stands: only
+/// a plain "authorized" asks Apple for a token (`requestToken` asks the system for authorization
+/// first, which a provisional or ephemeral status would turn into the question); if it cannot be
+/// read, or is anything else but "denied", nothing is changed (a destination is not revoked on a
+/// guess); if it is "denied", no token is asked for and the policy revokes what the portal holds,
+/// as it does when the permission is withdrawn while the vault is open.
+#[cfg(target_os = "ios")]
+fn refresh_iphone_push_soon(
+    store: Arc<VaultStore>,
+    session: u64,
+    after_open: tauri::async_runtime::JoinHandle<()>,
+) {
+    let Some(app) = IPHONE_APP.get().cloned() else {
+        return;
+    };
+    if !IPHONE_OPENINGS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .enqueue(IphonePushOpening {
+            store,
+            session,
+            after_open,
+        })
+    {
+        // A worker is already running and now holds this opening as the latest one: an opening it
+        // replaced is dropped on purpose, with its `after_open` handle left unawaited (that task
+        // still runs to its end). Only the latest opening refreshes, so do not "fix" this by
+        // queueing every opening.
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        // Cleared on a panic or an aborted task, so a later opening can start a new worker.
+        let worker = ios_push_handles::OpeningRefreshWorker::new(&IPHONE_OPENINGS);
+        loop {
+            let opening = IPHONE_OPENINGS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take();
+            let Some(opening) = opening else {
+                break;
+            };
+            refresh_iphone_push(app.clone(), opening).await;
+        }
+        worker.finished();
+    });
+}
+
+#[cfg(target_os = "ios")]
+async fn refresh_iphone_push(app: tauri::AppHandle, opening: IphonePushOpening) {
+    let IphonePushOpening {
+        store,
+        session,
+        after_open,
+    } = opening;
+    let _ = after_open.await;
+    let due = tauri::async_runtime::spawn_blocking({
+        let store = Arc::clone(&store);
+        move || store.iphone_push_refresh_due(session)
+    })
+    .await
+    .unwrap_or(false);
+    if !due {
+        return;
+    }
+    let state = Arc::clone(iphone_push_state());
+    let Some(status) = tauri_plugin_ios_push::permission(&app)
+        .await
+        .ok()
+        .and_then(|reply| {
+            reply
+                .get("status")
+                .and_then(|s| s.as_str())
+                .map(str::to_owned)
+        })
+    else {
+        return;
+    };
+    state.record_permission(&status);
+    // `requestToken` asks the system for authorization first, so it is called only for a plain
+    // "authorized": a "provisional" or "ephemeral" status (granted for the policy) would show
+    // the system question at unlock.
+    let token = match ios_push_handles::opening_refresh_for(&status) {
+        ios_push_handles::OpeningRefresh::AskForToken => {
+            // The vault that asks, read before the ask: what comes back is noted for it only.
+            let asking = store.open_vault_id();
+            match ios_push::request_token(&app).await {
+                Ok(token) => {
+                    state.record_token(asking);
+                    Some(token)
+                }
+                Err(refusal) => {
+                    state.record_refusal(asking, refusal);
+                    None
+                }
+            }
+        }
+        ios_push_handles::OpeningRefresh::WithoutToken => None,
+        ios_push_handles::OpeningRefresh::Nothing => return,
+    };
+    let memory = ios_push_native::KeychainMemory(app);
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        // Failures are recorded as the attention flag inside; nothing is returned to a caller.
+        let _ = store.refresh_push_handle(
+            token.as_ref(),
+            &state,
+            &memory,
+            session,
+            &portal_client::api,
+        );
+    })
+    .await;
 }
 
 /// After a switch changes, or a link is made, while the vault is open (#230): the keys follow.
@@ -4045,6 +4289,84 @@ impl Drop for PortalLinkRequest {
     fn drop(&mut self) {
         self.code.zeroize();
     }
+}
+
+/// The words of the scan window, from the page (it knows the language in use): three short texts.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ScanLabelsRequest {
+    title: String,
+    hint: String,
+    cancel: String,
+}
+
+impl ScanLabelsRequest {
+    /// Short, not empty, and no control characters: they are drawn in a native window.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    fn valid(&self) -> bool {
+        [&self.title, &self.hint, &self.cancel].iter().all(|text| {
+            !text.trim().is_empty() && text.len() <= 400 && !text.chars().any(char::is_control)
+        })
+    }
+}
+
+/// What a camera scan gave back to the page (#639): the text of a QR code (not yet checked: the page
+/// hands it to `vault_portal_parse_link_qr`), a refused permission, or nothing.
+// Only the Android build constructs these (an iPhone scans from the page, a computer has no camera
+// window), so every other target would warn that they are never built.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+enum LinkQrScan {
+    Text { text: String },
+    Denied,
+    Cancelled,
+}
+
+/// Opens the phone's own camera window, only from the patient's tap, and returns what it read. Android
+/// uses a first-party scanner (CameraX and ZXing, bundled: no Google Play services); iPhone uses
+/// Tauri's barcode plugin from the page. Nothing is saved or sent, and no frame leaves the window.
+#[tauri::command]
+async fn vault_scan_link_qr(
+    app: tauri::AppHandle,
+    labels: ScanLabelsRequest,
+) -> CommandResult<LinkQrScan> {
+    #[cfg(target_os = "android")]
+    {
+        if !labels.valid() {
+            return Err(VaultError::Invalid.into());
+        }
+        let outcome = tauri_plugin_android_scanner::scan(
+            &app,
+            tauri_plugin_android_scanner::Labels {
+                title: &labels.title,
+                hint: &labels.hint,
+                cancel: &labels.cancel,
+            },
+        )
+        .await
+        .ok_or_else(|| PublicError::from(VaultError::Cancelled))?;
+        Ok(match outcome {
+            tauri_plugin_android_scanner::Outcome::Text { text } => LinkQrScan::Text { text },
+            tauri_plugin_android_scanner::Outcome::Denied => LinkQrScan::Denied,
+            tauri_plugin_android_scanner::Outcome::Cancelled => LinkQrScan::Cancelled,
+        })
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, labels);
+        Err(VaultError::Portal(portal_link::LinkError::Unavailable).into())
+    }
+}
+
+/// Reads what a camera scanner returned (#639) and gives back the two things the Connect form is
+/// filled with: the portal address and the link code, as the portal shows it. Nothing is sent, opened
+/// or saved, and no vault is needed: a scan that is not the portal's link QR is one plain refusal.
+#[tauri::command]
+fn vault_portal_parse_link_qr(payload: String) -> CommandResult<portal_link::qr::ScannedLink> {
+    portal_link::qr::parse_link_qr(payload.as_bytes())
+        .map_err(|refused| VaultError::Portal(portal_link::LinkError::from(refused)).into())
 }
 
 #[tauri::command]
@@ -4306,6 +4628,34 @@ async fn vault_portal_remove_link(
 }
 
 #[tauri::command]
+async fn vault_portal_stop_checking_link(
+    store: State<'_, StoreHandle>,
+    link_id: Uuid,
+) -> CommandResult<()> {
+    let store = store.pin();
+    let session = store.portal_link_ticket();
+    let store = Arc::clone(store.arc());
+    tauri::async_runtime::spawn_blocking(move || store.stop_checking_portal_link(link_id, session))
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))?
+        .map_err(Into::into)
+}
+
+/// Removes every incomplete attempt (#160); returns how many.
+#[tauri::command]
+async fn vault_portal_remove_incomplete_links(
+    store: State<'_, StoreHandle>,
+) -> CommandResult<usize> {
+    let store = store.pin();
+    let session = store.portal_link_ticket();
+    let store = Arc::clone(store.arc());
+    tauri::async_runtime::spawn_blocking(move || store.remove_incomplete_portal_links(session))
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))?
+        .map_err(Into::into)
+}
+
+#[tauri::command]
 async fn vault_check_documents(
     store: State<'_, StoreHandle>,
 ) -> CommandResult<portal_pickup::CheckResult> {
@@ -4361,6 +4711,135 @@ async fn vault_set_notifications(
     tray_notices::set_notices(status.enabled);
     sync_notice_keys_soon(&store);
     Ok(status)
+}
+
+/// This run's knowledge of iPhone push: the permission the plugin last reported and why the last
+/// ask failed. In memory only.
+#[cfg(target_os = "ios")]
+fn iphone_push_state() -> &'static Arc<ios_push_handles::IosPushState> {
+    static STATE: std::sync::OnceLock<Arc<ios_push_handles::IosPushState>> =
+        std::sync::OnceLock::new();
+    STATE.get_or_init(Default::default)
+}
+
+/// The iPhone Settings switch, as it stands: whether this is an iPhone, the patient's choice and
+/// why notices are not coming. Asks the system nothing (it reads the permission without asking).
+/// One function for every platform (the body differs inside), so the renderer's grant, the command
+/// count and the store-pin check each see one command; anything but an iPhone answers "not an iPhone".
+#[tauri::command]
+async fn vault_iphone_push_status(
+    app: tauri::AppHandle,
+    store: State<'_, StoreHandle>,
+) -> CommandResult<ios_push_handles::IphonePushStatus> {
+    let store = store.pin();
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = (&app, &store);
+        Ok(ios_push_handles::IphonePushStatus::NOT_AN_IPHONE)
+    }
+    #[cfg(target_os = "ios")]
+    {
+        let state = Arc::clone(iphone_push_state());
+        if let Ok(reply) = tauri_plugin_ios_push::permission(&app).await {
+            if let Some(status) = reply.get("status").and_then(|s| s.as_str()) {
+                state.record_permission(status);
+            }
+        }
+        let store = Arc::clone(store.arc());
+        let memory = ios_push_native::KeychainMemory(app);
+        tauri::async_runtime::spawn_blocking(move || store.iphone_push_status(&state, &memory))
+            .await
+            .map_err(|_| VaultError::Storage)?
+            .map_err(Into::into)
+    }
+}
+
+/// Turns notices for a closed myCarlos on or off. The system's permission question, and Apple's
+/// token, are asked for only when it is turned on. One function for every platform, as above.
+#[tauri::command]
+async fn vault_iphone_push_set(
+    app: tauri::AppHandle,
+    store: State<'_, StoreHandle>,
+    enabled: bool,
+) -> CommandResult<ios_push_handles::IphonePushStatus> {
+    let store = store.pin();
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = (&app, &store, enabled);
+        Ok(ios_push_handles::IphonePushStatus::NOT_AN_IPHONE)
+    }
+    #[cfg(target_os = "ios")]
+    {
+        let state = Arc::clone(iphone_push_state());
+        let session = store.portal_link_ticket();
+        let token = if enabled {
+            // The vault that asks, read before the ask: what comes back is noted for it only.
+            let asking = store.open_vault_id();
+            match ios_push::request_token(&app).await {
+                Ok(token) => {
+                    state.record_token(asking);
+                    Some(token)
+                }
+                Err(refusal) => {
+                    state.record_refusal(asking, refusal);
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        let store = Arc::clone(store.arc());
+        let memory = ios_push_native::KeychainMemory(app);
+        tauri::async_runtime::spawn_blocking(move || {
+            let (_, bound) = store.set_iphone_push(
+                enabled,
+                token.as_ref(),
+                &state,
+                &memory,
+                session,
+                &portal_client::api,
+            )?;
+            // Settings says so when no place for notices could be left at the portal, and the
+            // Keychain keeps that across a restart (cleared when notices are turned off).
+            store.settle_attention(session, enabled, &bound, &memory);
+            store.iphone_push_status(&state, &memory)
+        })
+        .await
+        .map_err(|_| VaultError::Storage)?
+        .map_err(Into::into)
+    }
+}
+
+/// Whether the iPhone's sound-route sheet can be shown, without showing it: the Record dialog
+/// shows its route button only on `ready`. One function for every platform; anything but an
+/// iPhone answers `notAnIphone`. Changes nothing in the app's audio session.
+#[tauri::command]
+async fn iphone_route_picker_probe(app: tauri::AppHandle) -> route_picker::RoutePickerState {
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = &app;
+        route_picker::RoutePickerState::NotAnIphone
+    }
+    #[cfg(target_os = "ios")]
+    {
+        route_picker::from_plugin(tauri_plugin_ios_audio_route::probe(&app).await)
+    }
+}
+
+/// Shows the sound-route sheet; the patient's tap on the Record dialog's button asked for it.
+/// Answers as `iphone_route_picker_probe` does (`unavailable` if the system view cannot be
+/// opened, and the page then removes its button).
+#[tauri::command]
+async fn iphone_route_picker_show(app: tauri::AppHandle) -> route_picker::RoutePickerState {
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = &app;
+        route_picker::RoutePickerState::NotAnIphone
+    }
+    #[cfg(target_os = "ios")]
+    {
+        route_picker::from_plugin(tauri_plugin_ios_audio_route::show(&app).await)
+    }
 }
 
 #[tauri::command]
@@ -5072,6 +5551,8 @@ struct ProfileExportSummary {
     ai_answers: usize,
     with_clinic_evidence: usize,
     left_out_damaged: usize,
+    /// Of the folders, those the patient hid, which arrive hidden with their documents (#574).
+    hidden_folders: usize,
     evidence_left_out: usize,
     history_entries: usize,
     plaintext_bytes: u64,
@@ -5086,6 +5567,7 @@ impl From<&vault::ExportReport> for ProfileExportSummary {
             ai_answers: report.ai_answers,
             with_clinic_evidence: report.with_clinic_evidence,
             left_out_damaged: report.left_out_damaged,
+            hidden_folders: report.hidden_folders,
             evidence_left_out: report.evidence_left_out,
             history_entries: report.history_entries,
             plaintext_bytes: report.plaintext_bytes,
@@ -7754,6 +8236,7 @@ async fn vault_hide_unavailable_records(
         store.hide_unavailable_records_covering(
             &request.confirmed,
             request.hidden_people_documents,
+            request.hidden_folder_documents,
             now_ms(),
         )
     })
@@ -8400,6 +8883,41 @@ async fn vault_restore_profile(
     .await
 }
 
+/// Hides a whole folder as one thing (#574): one flag, one history entry, nothing deleted. The
+/// folder and its descendants leave the library. A document that loses its last visible placement
+/// leaves with them, and the AI helper forgets its pending work.
+#[tauri::command]
+async fn vault_hide_folder(
+    store: State<'_, StoreHandle>,
+    picks: State<'_, Arc<PendingPicks>>,
+    request: FolderIdRequest,
+) -> CommandResult<()> {
+    let store = store.pin();
+    let picks = Arc::clone(picks.inner());
+    run_blocking(store.arc(), move |store| {
+        // Forgotten only once the folder is hidden: a refused hide changes nothing.
+        let ids = store.hide_folder(request.folder_id, now_ms())?;
+        for record_id in ids {
+            picks.forget_texts_for(record_id);
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Brings a hidden folder back (#574): exactly what was visible before is visible again.
+#[tauri::command]
+async fn vault_restore_folder(
+    store: State<'_, StoreHandle>,
+    request: FolderIdRequest,
+) -> CommandResult<()> {
+    let store = store.pin();
+    run_blocking(store.arc(), move |store| {
+        store.restore_folder(request.folder_id)
+    })
+    .await
+}
+
 /// What a vault set aside (#71) keeps, said wherever one is set aside.
 #[cfg(test)]
 const SET_ASIDE_KEPT: &str = "The vault set aside stays on this device, encrypted, with everything in it, and its passphrase or recovery key still opens it, but myCarlos cannot open it again for you yet.";
@@ -8469,6 +8987,24 @@ async fn vault_reset(
     picks.clear();
     // The id the vault has now, for its notice keys after it is gone (#357).
     let reset_id = run_blocking(store.arc(), |vault| Ok(vault.notice_key_vault().id())).await?;
+    // The Keychain's digests of the iPhone push handles go with the vault. Best effort: the
+    // destinations are known only while the vault is open, and a digest is not the token.
+    #[cfg(target_os = "ios")]
+    {
+        let ids = store.iphone_destination_ids().unwrap_or_default();
+        let vault = store.open_vault_id();
+        let memory = ios_push_native::KeychainMemory(app.clone());
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            use ios_push_handles::HandleMemory as _;
+            for id in ids {
+                memory.forget(id);
+            }
+            if let Some(vault) = vault {
+                memory.set_attention(vault, false);
+            }
+        })
+        .await;
+    }
     run_blocking(store.arc(), VaultStore::reset).await?;
     // Its notice keys go with it (#230); another vault's stay (#357).
     wipe_notice_keys_of_reset_vault(store.arc(), store.all(), reset_id).await;
@@ -8656,6 +9192,12 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_ios_pdf::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_android_trust::init());
+    #[cfg(target_os = "android")]
+    let builder = builder.plugin(tauri_plugin_android_scanner::init());
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(tauri_plugin_ios_push::init());
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(tauri_plugin_ios_audio_route::init());
     #[cfg(all(target_os = "android", feature = "android-push"))]
     let builder = builder.plugin(android_push::init());
     builder
@@ -8684,6 +9226,8 @@ pub fn run() {
             },
         )
         .setup(|app| {
+            #[cfg(target_os = "ios")]
+            let _ = IPHONE_APP.set(app.handle().clone());
             // The window is made here, not by the configuration, so that it
             // can refuse to open others: nothing in the app opens a window,
             // and one opened by page code would load whatever it was given.
@@ -8776,6 +9320,10 @@ pub fn run() {
             // Notice keys (#230) live beside `vault-home` too, so no vault
             // backup holds them.
             notice_key::install(&data_dir);
+            // The Android notices setting (#643): the phone's side of "tell me when a document is
+            // waiting", given the same folder the periodic worker opens `notice-keys.v1` in.
+            #[cfg(target_os = "android")]
+            android_notices::connect(&data_dir);
             // Models live in `models/` beside `vault-home`, never inside it,
             // so a backup of the vault folder never holds one. A half-copied
             // file from an earlier run is removed now.
@@ -8865,6 +9413,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             runtime_info,
+            audio_outputs,
+            audio_play_clip,
+            audio_stop_clip,
             background_status,
             background_set_keep_running,
             background_set_start_at_login,
@@ -8902,12 +9453,24 @@ pub fn run() {
             vault_snapshot,
             vault_history,
             vault_portal_link,
+            vault_portal_parse_link_qr,
+            vault_scan_link_qr,
             vault_portal_connect,
             vault_check_documents,
             vault_portal_remove_link,
+            vault_portal_stop_checking_link,
+            vault_portal_remove_incomplete_links,
             vault_forget_refused_deliveries,
             vault_notification_status,
             vault_set_notifications,
+            vault_iphone_push_status,
+            vault_iphone_push_set,
+            android_notices_status,
+            android_notices_set,
+            #[cfg(debug_assertions)]
+            android_notices_check_now,
+            iphone_route_picker_probe,
+            iphone_route_picker_show,
             vault_send_test_notice,
             vault_set_automatic_document_checks,
             vault_request_device_approval,
@@ -8989,6 +9552,8 @@ pub fn run() {
             vault_unhide_record,
             vault_hide_profile,
             vault_restore_profile,
+            vault_hide_folder,
+            vault_restore_folder,
             vault_ai_result_save,
             vault_ai_results,
             vault_ai_result_read,
@@ -9456,6 +10021,57 @@ mod tests {
         assert!(
             production.contains("speed_test: cfg!(debug_assertions),"),
             "runtime_info reports speedTest from debug assertions"
+        );
+    }
+    /// The Android "Check now" button is for test builds (#643). Like the speed test above: the command
+    /// and its handler entry are behind `cfg(debug_assertions)`, nothing else names it, and the
+    /// setting's `checkNow` flag comes from the same condition.
+    #[test]
+    fn the_android_check_now_is_not_in_a_release_build() {
+        let source = include_str!("lib.rs");
+        let production = source.split("\n#[cfg(test)]\nmod tests {").next().unwrap();
+        let code: Vec<&str> = production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect();
+        let definition = code
+            .iter()
+            .position(|line| line.starts_with("async fn android_notices_check_now("))
+            .expect("android_notices_check_now is defined");
+        let attributes: Vec<&str> = code[..definition]
+            .iter()
+            .rev()
+            .take_while(|line| line.trim_start().starts_with("#["))
+            .copied()
+            .collect();
+        assert!(
+            attributes
+                .iter()
+                .any(|line| line.trim() == "#[cfg(debug_assertions)]"),
+            "android_notices_check_now must be #[cfg(debug_assertions)]: {attributes:?}"
+        );
+        let list_start = code
+            .iter()
+            .position(|line| line.contains("tauri::generate_handler!["))
+            .expect("the handler list");
+        let entry = code[list_start..]
+            .iter()
+            .position(|line| line.trim() == "android_notices_check_now,")
+            .expect("android_notices_check_now is registered")
+            + list_start;
+        assert_eq!(
+            code[entry - 1].trim(),
+            "#[cfg(debug_assertions)]",
+            "the handler entry must be behind the same cfg"
+        );
+        let mentions = code
+            .iter()
+            .filter(|line| line.contains("android_notices_check_now"))
+            .count();
+        assert_eq!(mentions, 2, "only the definition and its handler entry");
+        assert!(
+            include_str!("android_notices.rs").contains("check_now: cfg!(debug_assertions),"),
+            "the setting reports checkNow from debug assertions"
         );
     }
     #[test]
@@ -11105,6 +11721,13 @@ mod tests {
         let none: HideUnavailableRequest =
             serde_json::from_str(&format!(r#"{{"confirmed":["{id}"]}}"#)).unwrap();
         assert_eq!(none.hidden_people_documents, 0);
+        assert_eq!(none.hidden_folder_documents, 0);
+        // The count of a hidden folder's damaged documents is its own key (#574).
+        let folder: HideUnavailableRequest = serde_json::from_str(&format!(
+            r#"{{"confirmed":["{id}"],"hiddenFolderDocuments":2}}"#
+        ))
+        .unwrap();
+        assert_eq!(folder.hidden_folder_documents, 2);
         // A key the struct does not know is refused, not ignored: the old snake_case spelling (or
         // any other slip) fails loudly instead of leaving a field at its default.
         assert!(serde_json::from_str::<HideUnavailableRequest>(
@@ -15712,6 +16335,7 @@ mod native_localization_tests {
             VaultError::Portal(LinkError::Unavailable),
             VaultError::Portal(LinkError::InvalidPortal),
             VaultError::Portal(LinkError::InvalidCode),
+            VaultError::Portal(LinkError::InvalidQr),
             VaultError::Portal(LinkError::InvalidDeviceName),
             VaultError::Portal(LinkError::InvalidResponse),
             VaultError::Portal(LinkError::Network),

@@ -3,7 +3,9 @@ import {
   MICROPHONE_RESUME_WAIT_MS,
   MICROPHONE_TEST_BITS_PER_SECOND,
   MICROPHONE_TEST_MS,
+  pcmOf,
   startMicrophoneTest,
+  type NativePlayback,
 } from "./microphoneTest";
 
 class FakeRecorder extends EventTarget {
@@ -48,15 +50,25 @@ const playback = {
   start: vi.fn(),
   stop: vi.fn(),
 };
-class FakeContext {
+class FakeContext extends EventTarget {
   state = "running";
   destination = {};
   resume = vi.fn(async () => {});
   close = vi.fn(async () => {});
   decodeAudioData = vi.fn(async (_bytes: ArrayBuffer) => decoded);
   createBufferSource = vi.fn(() => playback);
+  // Where the web view can route Web Audio to an output (Chromium); see NoSinkContext.
+  setSinkId = vi.fn(async (_id: string) => {});
   constructor() {
+    super();
     context = this;
+  }
+}
+// A web view that cannot (WebKit): no setSinkId at all.
+class NoSinkContext extends FakeContext {
+  constructor() {
+    super();
+    delete (this as { setSinkId?: unknown }).setSinkId;
   }
 }
 let context: FakeContext;
@@ -390,5 +402,241 @@ describe("the microphone test", () => {
     expect(store).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
     for (const log of logs) expect(log).not.toHaveBeenCalled();
+  });
+});
+
+describe("the microphone test played by the app", () => {
+  /** A decoded clip as Web Audio gives it: float channels. */
+  const buffer = (channels: number[][], sampleRate = 48_000) =>
+    ({
+      numberOfChannels: channels.length,
+      length: channels[0].length,
+      sampleRate,
+      getChannelData: (index: number) => Float32Array.from(channels[index]),
+    }) as unknown as AudioBuffer;
+  const bytesOf = (text: string) =>
+    [...atob(text)].map((character) => character.charCodeAt(0));
+  const textOf = (bytes: number[]) => btoa(String.fromCharCode(...bytes));
+
+  it("turns a decoded clip into 16-bit little-endian PCM, interleaved, for at most two channels", () => {
+    const mono = pcmOf(buffer([[0, 0.5, -0.5, 1, -1, 2]]));
+    expect(mono).toMatchObject({ sampleRate: 48_000, channels: 1 });
+    // 0.5 is 16384 (0x4000), -0.5 is -16384 (0xC000), 1 is 32767 (0x7FFF), -1 is -32768 (0x8000),
+    // and a value past full scale is clamped.
+    expect(bytesOf(mono.pcm)).toEqual([
+      0x00, 0x00, 0x00, 0x40, 0x00, 0xc0, 0xff, 0x7f, 0x00, 0x80, 0xff, 0x7f,
+    ]);
+    const stereo = pcmOf(
+      buffer(
+        [
+          [0.5, 0.5],
+          [-0.5, -0.5],
+          [1, 1],
+        ],
+        44_100,
+      ),
+    );
+    // A third channel is left out; the others alternate, left then right.
+    expect(stereo).toMatchObject({ sampleRate: 44_100, channels: 2 });
+    expect(bytesOf(stereo.pcm)).toEqual([
+      0x00, 0x40, 0x00, 0xc0, 0x00, 0x40, 0x00, 0xc0,
+    ]);
+    // A long clip does not overflow the call that builds its text.
+    const long = pcmOf(buffer([new Array(100_000).fill(0.25)]));
+    expect(bytesOf(long.pcm)).toHaveLength(200_000);
+  });
+
+  function beginNative(native: NativePlayback) {
+    const test = startMicrophoneTest(
+      streamOf([track()]),
+      {
+        phase: (phase) => events.phases.push(phase),
+        done: (ok) => events.done.push(ok),
+      },
+      null,
+      native,
+    );
+    context.decodeAudioData.mockResolvedValue(buffer([[0, 0.5, -0.5, 1]]));
+    return { test, recorder: FakeRecorder.made.at(-1)! };
+  }
+
+  it("hands the decoded clip to the app instead of playing it, and finishes when the app says it ended", async () => {
+    let ended!: () => void;
+    const native = {
+      play: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            ended = resolve;
+          }),
+      ),
+      stop: vi.fn(),
+    };
+    const { recorder } = beginNative(native);
+    recorder.give("heard");
+    recorder.stop();
+    await vi.waitFor(() => expect(native.play).toHaveBeenCalledOnce());
+    expect(native.play).toHaveBeenCalledWith({
+      sampleRate: 48_000,
+      channels: 1,
+      pcm: textOf([0, 0, 0x00, 0x40, 0x00, 0xc0, 0xff, 0x7f]),
+    });
+    expect(events.phases).toEqual(["recording", "playing"]);
+    // The page played nothing itself.
+    expect(context.createBufferSource).not.toHaveBeenCalled();
+    expect(events.done).toEqual([]);
+    ended();
+    await vi.waitFor(() => expect(events.done).toEqual([true]));
+    // The clip is over: nothing is asked to stop.
+    expect(native.stop).not.toHaveBeenCalled();
+  });
+
+  it("asks the app to stop when the test is stopped while it plays, and ignores the app's late answer", async () => {
+    let ended!: () => void;
+    const native = {
+      play: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            ended = resolve;
+          }),
+      ),
+      stop: vi.fn(),
+    };
+    const { test, recorder } = beginNative(native);
+    recorder.give("heard");
+    recorder.stop();
+    await vi.waitFor(() => expect(native.play).toHaveBeenCalledOnce());
+    test!.stop();
+    expect(native.stop).toHaveBeenCalledOnce();
+    expect(events.done).toEqual([true]);
+    ended();
+    await Promise.resolve();
+    expect(events.done).toEqual([true]);
+    // Stopped again: still once.
+    test!.stop();
+    expect(native.stop).toHaveBeenCalledOnce();
+  });
+
+  it("says the test did not work when the app could not play the clip", async () => {
+    const native = {
+      play: vi.fn(async () => {
+        throw new Error("FAKE refusal");
+      }),
+      stop: vi.fn(),
+    };
+    const { recorder } = beginNative(native);
+    recorder.give("heard");
+    recorder.stop();
+    await vi.waitFor(() => expect(events.done).toEqual([false]));
+    expect(context.createBufferSource).not.toHaveBeenCalled();
+  });
+
+  it("stops the app's playback when the test ends for another reason (the dialog closing)", async () => {
+    const native = {
+      play: vi.fn(() => new Promise<void>(() => {})),
+      stop: vi.fn(),
+    };
+    const { test, recorder } = beginNative(native);
+    recorder.give("heard");
+    recorder.stop();
+    await vi.waitFor(() => expect(native.play).toHaveBeenCalledOnce());
+    test!.stop();
+    expect(native.stop).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the microphone test's speaker", () => {
+  let moved: number;
+  function beginOn(speaker: string | null) {
+    const test = startMicrophoneTest(
+      streamOf([track()]),
+      {
+        phase: (phase) => events.phases.push(phase),
+        done: (ok) => events.done.push(ok),
+        speakerChanged: () => {
+          moved += 1;
+        },
+      },
+      speaker,
+    );
+    return { test, recorder: FakeRecorder.made.at(-1)! };
+  }
+  /** Lets the clip play: the recorder hands it over and stops. */
+  async function play(recorder: FakeRecorder) {
+    recorder.give("heard");
+    recorder.stop();
+    await vi.waitFor(() => expect(playback.start).toHaveBeenCalledOnce());
+  }
+  beforeEach(() => {
+    moved = 0;
+  });
+
+  it("names the chosen output before asking for playback, both at the click", async () => {
+    const { recorder } = beginOn("FAKE-speaker-2");
+    expect(context.setSinkId).toHaveBeenCalledWith("FAKE-speaker-2");
+    // Named first, then resumed, in the same call as the click (user activation).
+    expect(context.setSinkId.mock.invocationCallOrder[0]).toBeLessThan(
+      context.resume.mock.invocationCallOrder[0],
+    );
+    await play(recorder);
+    expect(events.phases).toEqual(["recording", "playing"]);
+  });
+
+  it("plays on the system's default when no speaker was chosen, naming nothing", async () => {
+    const { recorder } = beginOn(null);
+    expect(context.setSinkId).not.toHaveBeenCalled();
+    await play(recorder);
+  });
+
+  it("plays on the default, quietly, where the web view cannot route sound", async () => {
+    vi.stubGlobal("AudioContext", NoSinkContext);
+    const { recorder } = beginOn("FAKE-speaker-2");
+    await play(recorder);
+    expect(events.done).toEqual([]);
+    expect(moved).toBe(0);
+  });
+
+  it("plays on the default, quietly, when the chosen output is gone or refused", async () => {
+    vi.stubGlobal(
+      "AudioContext",
+      class extends FakeContext {
+        constructor() {
+          super();
+          this.setSinkId = vi.fn(async () => {
+            throw new Error("NotFoundError");
+          });
+        }
+      },
+    );
+    const { recorder } = beginOn("FAKE-gone");
+    await play(recorder);
+    // It played, the test did not fail, and no note was made of it.
+    expect(events.phases).toEqual(["recording", "playing"]);
+    expect(events.done).toEqual([]);
+    expect(moved).toBe(0);
+    playback.onended!();
+    expect(events.done).toEqual([true]);
+  });
+
+  it("says so once when the browser moves the sound during the test, not for its own routing", async () => {
+    const { recorder } = beginOn("FAKE-speaker-2");
+    // The change that setSinkId itself causes, just after it settles: not reported.
+    await vi.advanceTimersByTimeAsync(10);
+    context.dispatchEvent(new Event("sinkchange"));
+    expect(moved).toBe(0);
+    // A later one (a headset pulled out) is reported.
+    await vi.advanceTimersByTimeAsync(600);
+    context.dispatchEvent(new Event("sinkchange"));
+    expect(moved).toBe(1);
+    // After the test ends, nothing more is said.
+    await play(recorder);
+    playback.onended!();
+    context.dispatchEvent(new Event("sinkchange"));
+    expect(moved).toBe(1);
+  });
+
+  it("reports a move of the system's default output too, when no speaker was chosen", async () => {
+    beginOn(null);
+    context.dispatchEvent(new Event("sinkchange"));
+    expect(moved).toBe(1);
   });
 });
