@@ -6991,7 +6991,7 @@ fn reconcile_sealed_inbox(
     let Ok(Some(unlock)) = store.begin_inbox_check() else {
         return;
     };
-    let Ok(base) = app.path().app_local_data_dir() else {
+    let Ok(base) = data_home::local_data_dir(app) else {
         store.reopen_inbox_check();
         return;
     };
@@ -7296,10 +7296,8 @@ fn received_remove(
     request: ReceivedDiscardRequest,
 ) -> CommandResult<usize> {
     let store = store.pin();
-    let base = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|_| PublicError::from(VaultError::Storage))?;
+    let base =
+        data_home::local_data_dir(&app).map_err(|_| PublicError::from(VaultError::Storage))?;
     Ok(remove_sealed_files(
         store.arc(),
         &base,
@@ -7366,7 +7364,7 @@ async fn received_accept(
         .take(&ids)
         .ok_or_else(|| PublicError::from(VaultError::NotFound))?;
     let files = taken.clone();
-    let base = app.path().app_local_data_dir().ok();
+    let base = data_home::local_data_dir(&app).ok();
     let result = run_blocking(store.arc(), move |store| {
         accept_received_files(store, base.as_deref(), files, |file| {
             open_received_source(&app, file)
