@@ -1,10 +1,15 @@
 # Working on myCarlos
 
-Use the pinned Node and Rust versions from the evaluation workflow. Run `npm ci`
-after changing branches or dependency locks. Install Chromium with
-`npx playwright install chromium` before `npm test`; component tests and end-to-end
-tests share Playwright. See [Checks](#checks) below for
-the checks and [Browser and desktop development](#browser-and-desktop-development) for the native build prerequisites.
+- **Covers:** setting up a computer, building and running myCarlos on each platform, and what to check before a
+  pull request.
+- **For:** a new contributor. AI agents start at [AGENTS.md](AGENTS.md), which links back here.
+- **Source of truth:** `package.json` (the scripts), `.node-version`, `rust-toolchain.toml`,
+  `src-tauri/tauri.conf.json` and `.github/workflows/mycarlos.yml`; where this page and they differ, they win.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: every command in "Your first day" was run
+  from a fresh clone (see the step notes).
+
+Every test command and the CI job that runs it are listed once, in
+[docs/TESTING-DEV.md](docs/TESTING-DEV.md#test-layers). This page gives the order to run them in.
 
 ## Your first day
 
@@ -49,30 +54,35 @@ The Rust tests are slower than all of the above; run them before your first push
 
 ## Before you push
 
-What CI will run, in the order that fails fastest (the full list, per job, is in
-[docs/TESTING-DEV.md](docs/TESTING-DEV.md#which-ci-job-runs-what)):
+Run what CI will run, in the order that fails fastest. Each command is described in
+[docs/TESTING-DEV.md](docs/TESTING-DEV.md#test-layers), and which CI job runs it in
+[docs/TESTING-DEV.md](docs/TESTING-DEV.md#which-ci-job-runs-what).
 
-```bash
-npm run format:check && npm run check && npm test && npm run test:e2e
-cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
-cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked --features ai-helper-stub -- -D warnings
-cargo test --manifest-path src-tauri/Cargo.toml --locked --features ai-helper-stub -- --test-threads=1
-```
+1. The frontend:
+   ```bash
+   npm run format:check && npm run check && npm test && npm run test:e2e
+   ```
+2. The Rust core:
+   ```bash
+   cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+   cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+   cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked --features ai-helper-stub -- -D warnings
+   cargo test --manifest-path src-tauri/Cargo.toml --locked --features ai-helper-stub -- --test-threads=1
+   ```
+3. A change to dependencies or to `src-tauri/vendor/`: the supply-chain checks in
+   [docs/TESTING-DEV.md](docs/TESTING-DEV.md#test-layers).
 
 Type-check with `npm run check` (it runs `tsc -b`); `tsc --noEmit` alone misses errors in the project references.
-A change to `VAULT_FORMAT.md`'s "Format N" headings or history examples must go with the code: Rust tests read them.
+Some Rust tests read documents and source files (for example `VAULT_FORMAT.md`'s "Format N" headings and history
+examples, and the source-scan tests in `src-tauri/src/`), so a change to those must go with the code.
 
-## Set up, build and check (moved from README.md)
+## Running the app on each platform
 
-### Browser and desktop development
+### Browser preview and desktop app
 
-Prerequisites follow the [Tauri v2 setup guide](https://v2.tauri.app/start/prerequisites/): Node
-22.14 or newer, the pinned Rust 1.98.0 toolchain, and the operating system's Tauri webview/build
-packages.
+The tools are in "Your first day", step 1.
 
 ```bash
-npm ci
 npm run dev             # browser preview
 npm run tauri dev       # desktop application
 ```
@@ -80,15 +90,9 @@ npm run tauri dev       # desktop application
 The browser preview intentionally remains the non-persistent synthetic demo. Durable-vault screens
 and commands are available only inside the native Tauri runtime.
 
-### Fake manual-test data
+### FAKE manual-test data
 
-Generate the deterministic development pack before starting the native app:
-
-```bash
-npm run dev:data
-npm run tauri dev
-```
-
+Generate the deterministic development pack with `npm run dev:data` before starting the native app.
 This creates five valid PDFs, two test-pattern pictures with FAKE GPS and details in their
 metadata (`FAKE_Picture_with_location.jpg`, `FAKE_Picture_with_details.png`), a 2 second FAKE clip
 (`FAKE_demo_clip.mp4`) and `FAKE_MANIFEST.json` in `dev-data/` (`scripts/fake-media.mjs` writes the
@@ -135,35 +139,16 @@ follow [Tauri's mobile development setup](https://v2.tauri.app/develop/): the de
 reach the development computer, and Vite uses `TAURI_DEV_HOST` selected by the CLI.
 Development WebSockets use port 1421; only the development CSP permits those connections.
 
+Mobile live reload uses upstream Tauri: run `npm run tauri android dev` after Android
+initialization and `npm run android:secure`, or `npm run tauri ios dev` on macOS after
+iOS initialization. UI edits hot-update; Rust edits rebuild/relaunch the native app.
+The broader WebSocket host allowance is confined to `devCsp`; packaged builds keep the production CSP.
+`npm run test:dev-hmr` verifies a real hot update under that development policy using a
+non-localhost address. CI also compiles both mobile development paths and builds the
+bundled Android/iOS packages.
 
-### Checks
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for component responsibilities and formatting, and
-[DEPENDENCY_REVIEW.md](DEPENDENCY_REVIEW.md) for the dependency findings and remediation status.
-
-```bash
-npm run format:check
-npm run check
-npx playwright install chromium
-npm test
-npm run build
-npm run test:e2e
-
-python3 scripts/verify-native-vendor.py
-python3 scripts/check-native-dependency-graph.py
-python3 scripts/audit-native-dependencies.py  # requires cargo-audit 0.22.2
-cargo test --manifest-path security-tests/glib-variant/Cargo.toml --release --locked
-cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
-CARGO_BUILD_JOBS=1 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-CARGO_BUILD_JOBS=1 cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
-```
-
-`npm test` runs the component tests in headless Chromium using the same Playwright installation
-as `npm run test:e2e`. On a fresh Linux host, use `npx playwright install --with-deps chromium`
-to install browser system libraries as well.
-
-The single Cargo build job and test thread are the low-memory defaults for a shared development
-container. They trade speed for predictable memory use and do not affect the produced application.
+Installing a CI build on a phone or the iOS Simulator, and building for a real iPhone, are in
+[TESTING.md](TESTING.md#install).
 
 ## Frontend responsibilities
 
@@ -211,15 +196,6 @@ glib source. Every difference from its published crate must be recorded
 in a reviewed patch and pass the source reconstruction check. Preserve license
 notices and original versions. Run the optimized glib regression suite and the
 full native tests when changing these patches.
-
-Mobile live reload uses upstream Tauri: run `npm run tauri android dev` after Android
-initialization and `npm run android:secure`, or `npm run tauri ios dev` on macOS after
-iOS initialization. UI edits hot-update; Rust edits rebuild/relaunch the native app.
-Vite uses `TAURI_DEV_HOST` for physical devices and WebSocket port 1421. The broader
-WebSocket host allowance is confined to `devCsp`; packaged builds keep the production CSP.
-`npm run test:dev-hmr` verifies a real hot update under that development policy using a
-non-localhost address. CI also compiles both mobile development paths and builds the
-bundled Android/iOS packages.
 
 ## Licence
 

@@ -1,7 +1,13 @@
 # Testing myCarlos: automated tests and developer set-ups
 
-[TESTING.md](../TESTING.md) is for people trying a build by hand. This page is for developers: every automated test
-layer, its command, and the CI job that runs it. Set-up comes first: [CONTRIBUTING.md](../CONTRIBUTING.md).
+- **Covers:** every automated test layer and check, its command, and the CI job that runs it; the Windows,
+  Android-emulator and loopback-portal set-ups that some of them need; the playtest rules.
+- **For:** developers and AI agents. People trying a build by hand read [TESTING.md](../TESTING.md); setting up a
+  computer, and the order to run checks in before a push, are in [CONTRIBUTING.md](../CONTRIBUTING.md).
+- **Source of truth:** `package.json` (scripts), `.github/workflows/*.yml` and the test files named below; where
+  this page and they differ, they win.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: every command, script, path and job name on
+  this page exists there.
 
 ## Test layers
 
@@ -17,7 +23,14 @@ layer, its command, and the CI job that runs it. Set-up comes first: [CONTRIBUTI
 | Lints | Rust | `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings` | CI runs it with and without `--features ai-helper-stub`. |
 | Installed Windows app | `tests/native-windows/` | `npm run test:windows-navigation`, `npm run test:windows-playtests` | Below: "Automated Windows native tests" and "Playtests". |
 | Android emulator | `scripts/android-emulator-smoke.sh` | the emulator workflow | Below: "Automated Android emulator smoke test". |
+| Frontend build | `src/` | `npm run build` | The translation check, `tsc -b` and the Vite build. |
+| Supply chain | `package-lock.json`, `src-tauri/Cargo.lock`, `src-tauri/vendor/` | `python3 scripts/verify-native-vendor.py`, `python3 scripts/check-native-dependency-graph.py`, `python3 scripts/audit-native-dependencies.py` (needs `cargo-audit` 0.22.2) | Run them when a dependency or the vendored glib changes. |
+| glib regression | `security-tests/glib-variant/` | `cargo test --manifest-path security-tests/glib-variant/Cargo.toml --release --locked` | The patched glib's own tests ([src-tauri/vendor/README.md](../src-tauri/vendor/README.md)). |
 | Coverage | | `npm run test:coverage:frontend`, `python3 scripts/coverage-rust.py` | Opt-in; floors in [COVERAGE.md](../COVERAGE.md) and [COVERAGE-RUST.md](../COVERAGE-RUST.md). |
+
+On a fresh Linux computer, `npx playwright install --with-deps chromium` also installs the browser's system
+libraries. On a computer with little memory, `CARGO_BUILD_JOBS=1` before a `cargo` command trades speed for
+predictable memory use; it does not change the app that is built.
 
 ## Which CI job runs what
 
