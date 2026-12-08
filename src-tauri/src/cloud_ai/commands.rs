@@ -524,6 +524,9 @@ mod tests {
             Failure::Unreachable {
                 maybe_arrived: true,
             },
+            Failure::Cancelled {
+                maybe_arrived: true,
+            },
         ] {
             let name = failure.name();
             let refusal = send_error(SendError::Failed(failure, None));
@@ -548,7 +551,9 @@ mod tests {
     #[test]
     fn a_failure_before_anything_was_sent_keeps_the_plain_message() {
         for failure in [
-            Failure::Cancelled,
+            Failure::Cancelled {
+                maybe_arrived: false,
+            },
             Failure::Unreachable {
                 maybe_arrived: false,
             },

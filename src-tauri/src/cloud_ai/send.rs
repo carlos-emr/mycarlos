@@ -28,9 +28,9 @@ use crate::vault::{KnownIdentifiers, VaultError, VaultStore};
 pub(crate) enum TransportFailure {
     /// No response: offline, DNS, TLS, a reset or a timeout. `maybe_arrived` is true when the
     /// failure came after the request was sent, so the text may have reached the provider.
-    Unreachable {
-        maybe_arrived: bool,
-    },
+    Unreachable { maybe_arrived: bool },
+    /// Cancelled while waiting. A transport returns this only once the request has started, so
+    /// the text may have reached the provider.
     Cancelled,
 }
 
@@ -287,8 +287,16 @@ pub(crate) fn send(
     cancel: &AtomicBool,
     now_ms: impl Fn() -> u64,
 ) -> Result<Sent, SendError> {
+    let cancelled_before_sending = || {
+        SendError::Failed(
+            Failure::Cancelled {
+                maybe_arrived: false,
+            },
+            None,
+        )
+    };
     if cancel.load(Ordering::Acquire) {
-        return Err(SendError::Failed(Failure::Cancelled, None));
+        return Err(cancelled_before_sending());
     }
     let confirmation = Confirmation {
         provider: "Anthropic",
@@ -308,7 +316,7 @@ pub(crate) fn send(
     // The dialog can stay open for a long time: a lock, a consent turned off or a cancel while it
     // was open ends this before anything is recorded or sent.
     if cancel.load(Ordering::Acquire) {
-        return Err(SendError::Failed(Failure::Cancelled, None));
+        return Err(cancelled_before_sending());
     }
     let secret = vault
         .key_secret(prepared.key_id)
@@ -334,7 +342,9 @@ pub(crate) fn send(
             failed_request_id = clean_request_id(response.request_id.as_deref());
             interpret(&response).map(|answer| (answer, response.request_id.clone()))
         }
-        Err(TransportFailure::Cancelled) => Err(Failure::Cancelled),
+        Err(TransportFailure::Cancelled) => Err(Failure::Cancelled {
+            maybe_arrived: true,
+        }),
         Err(TransportFailure::Unreachable { maybe_arrived }) => {
             Err(Failure::Unreachable { maybe_arrived })
         }
@@ -751,7 +761,12 @@ mod tests {
         let cancelled = AtomicBool::new(true);
         assert!(matches!(
             send(&vault, &transport, &yes(), prepared, &cancelled, || 5,),
-            Err(SendError::Failed(Failure::Cancelled, None))
+            Err(SendError::Failed(
+                Failure::Cancelled {
+                    maybe_arrived: false
+                },
+                None
+            ))
         ));
         assert!(transport.calls.borrow().is_empty());
         assert!(vault.history.borrow().is_empty());
@@ -882,9 +897,38 @@ mod tests {
         );
         assert!(matches!(
             result,
-            Err(SendError::Failed(Failure::Cancelled, None))
+            Err(SendError::Failed(
+                Failure::Cancelled {
+                    maybe_arrived: false
+                },
+                None
+            ))
         ));
         assert!(transport.calls.borrow().is_empty());
         assert!(vault.history.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_cancel_after_the_request_started_says_the_text_may_have_arrived() {
+        // A lock or a consent turned off while the app waits for the answer: the request had
+        // already left, so the patient must not be told it could not be sent.
+        let vault = FakeVault::new();
+        let transport = FakeTransport {
+            vault: &vault,
+            calls: RefCell::new(vec![]),
+            reply: Err(TransportFailure::Cancelled),
+        };
+        let result = run(&vault, &transport, &yes());
+        let Err(SendError::Failed(failure, _)) = result else {
+            panic!("{result:?}");
+        };
+        assert_eq!(
+            failure,
+            Failure::Cancelled {
+                maybe_arrived: true
+            }
+        );
+        assert!(failure.text_may_have_reached_the_provider());
+        assert_eq!(transport.calls.borrow().len(), 1);
     }
 }

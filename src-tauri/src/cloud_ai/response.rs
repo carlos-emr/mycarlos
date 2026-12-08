@@ -70,8 +70,9 @@ pub(crate) enum Failure {
     Unexpected,
     /// No response at all. `maybe_arrived` is true when the failure came after the request was sent.
     Unreachable { maybe_arrived: bool },
-    /// The patient cancelled (or a lock ended it) while waiting.
-    Cancelled,
+    /// The patient cancelled, or a lock or a consent turned off ended it. `maybe_arrived` is true
+    /// when the request had already started, so the provider may have the text.
+    Cancelled { maybe_arrived: bool },
 }
 
 impl Failure {
@@ -93,20 +94,21 @@ impl Failure {
             Self::Busy => "busy",
             Self::Unexpected => "unexpected",
             Self::Unreachable { .. } => "unreachable",
-            Self::Cancelled => "cancelled",
+            Self::Cancelled { .. } => "cancelled",
         }
     }
 
     /// Whether the text may already have reached the provider, which can bill it: every outcome
-    /// but a cancel (it has its own words) and a failure before anything was sent. A refusal such
-    /// as a wrong key still means the provider received the request, so the patient is told so.
+    /// but a cancel or a failure before anything was sent. A refusal such as a wrong key still
+    /// means the provider received the request, so the patient is told so.
     pub(crate) fn text_may_have_reached_the_provider(&self) -> bool {
         !matches!(
             self,
-            Self::Cancelled
-                | Self::Unreachable {
-                    maybe_arrived: false
-                }
+            Self::Cancelled {
+                maybe_arrived: false
+            } | Self::Unreachable {
+                maybe_arrived: false
+            }
         )
     }
 }
@@ -367,7 +369,13 @@ mod tests {
             .name(),
             "unreachable"
         );
-        assert_eq!(Failure::Cancelled.name(), "cancelled");
+        assert_eq!(
+            Failure::Cancelled {
+                maybe_arrived: true
+            }
+            .name(),
+            "cancelled"
+        );
         assert_eq!(
             Failure::RateLimited {
                 retry_after_secs: None
