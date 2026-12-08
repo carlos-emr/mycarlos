@@ -152,12 +152,12 @@ controls.
 
 ## Playtests: every user path gets a journey
 
-**The owner's rules (27 Nov), quoted from his messages:**
+**The owner's rules (27 Nov), quoted:**
 
 - "Make a PR with playtests for all the gaps and then all future PRs should add playtests to their
   own gaps where useful"
-- "If you find things are broken [put] them in the same playtest PR" (his own typo, corrected in
-  brackets). A playtest that exposes a bug is fixed in that PR, as its own commit next to the test
+- "If you find things are broken [put] them in the same playtest PR" (a typo in the original, corrected
+  in brackets). A playtest that exposes a bug is fixed in that PR, as its own commit next to the test
   that shows it, not in a separate fix PR.
 
 **What that means for a PR:** one that changes something a patient does adds or extends a playtest

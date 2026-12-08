@@ -5,7 +5,7 @@
 - **Supported evaluation targets:** Windows, macOS, Android, and iOS
 - **Deferred target:** Linux
 
-This checklist describes the work currently present on the staging branch. A checked item means the
+This checklist describes the work on `main`. A checked item means the
 behavior is implemented and covered at development depth; it does not replace independent security,
 privacy, accessibility, or clinical review.
 
@@ -143,11 +143,13 @@ observed. Physical-device, lifecycle, and backup/restore checks are tracked in
   known high/critical production npm findings. These are inventories, not signed release
   provenance.
 
-It deliberately does **not** implement an in-app document viewer, accounts, synchronization,
-Android cloud backup, CARLOS integration, verified provenance, HealthKit/Health Connect, release
-signing, or app-store packaging. There is no way to delete a document; hidden documents stay in
-the vault and its backups. Apple OS backup may carry the encrypted app-data vault, but restore still requires the
-patient passphrase or recovery key. A successful build and test run is not evidence that the app is ready to hold
+Since this list was written, an in-app document reader (#48), linking to a clinic's portal with Verified
+documents (#55, [PORTAL_LINK.md](PORTAL_LINK.md)) and the AI helper (#72) have been built. It does **not**
+implement accounts, synchronization, Android cloud backup, a direct CARLOS connection, HealthKit/Health Connect,
+release signing, or app-store packaging. There is no way to delete a document; hidden documents stay in
+the vault and its backups. On iPhone the vault is kept out of device and iCloud backups
+(`src-tauri/src/backup_exclusion.rs`, [IOS_RELEASE.md](../IOS_RELEASE.md)); on macOS it is not yet kept out of
+Time Machine (#696). A successful build and test run is not evidence that the app is ready to hold
 PHI.
 
 ### Responsive UI evidence

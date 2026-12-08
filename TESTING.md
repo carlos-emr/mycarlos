@@ -1119,8 +1119,8 @@ Moved from the former EVALUATION.md.
 - The browser demo never opens or copies a chosen PDF; it keeps basename metadata in memory only.
 - In a native build, Rust owns the selected file handle and streams the file directly into encrypted
   storage. The React renderer receives only opaque IDs and sanitized metadata.
-- Saving a copy creates plaintext at the explicitly selected destination. Permanent deletion covers
-  the live local vault only; it cannot recall previously exported files or old external backups.
+- Saving a copy creates plaintext at the explicitly selected destination. Nothing in the vault is
+  deleted (#71), and a saved copy or an old external backup cannot be recalled.
 - Debug packages are unsigned evaluation artifacts and must not be distributed to patients.
 
 ### Evaluation tasks

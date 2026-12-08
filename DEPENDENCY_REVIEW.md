@@ -1,4 +1,4 @@
-# Dependency review — PR #1
+# Dependency review
 
 ## Windows second-launch forwarding (#53, partial)
 
