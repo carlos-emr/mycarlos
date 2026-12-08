@@ -285,7 +285,7 @@ key. Printing sends the key through the computer's print system, which may keep 
 while. The patient can replace the key; the old one then stops opening the vault, but still opens
 backups saved before (the app tells the patient what to do about them). The last 2 of the 28
 characters are a **check** (10 bits made from the key, a hash with a label that differs for a
-recovery key and a hand-over key): a typed-back key whose check does not fit is called a typo
+recovery key and a handover key): a typed-back key whose check does not fit is called a typo
 before anything is tried. It is not secret and does not weaken the key (the protection is the
 128-bit key). A mistyped key passes the check by chance 1 time in 1,024: it is then tried and
 fails, and at unlock that counts as one wrong try. A longer check would be a format change; the
@@ -320,17 +320,17 @@ key, today:
   any file the app writes (#533, in review, sets the "not indexed" mark on Windows for the kit).
 - **Single-document export:** the suggested file name is the document's own name, which can be a
   person's, a clinic's or a test's name.
-- **Hand-over package (`.mycarlosprofile`):** the number of objects and their exact sizes, whether a
+- **Handover package (`.mycarlosprofile`):** the number of objects and their exact sizes, whether a
   key or a passphrase protects it (and the passphrase's salt and cost), and the date in the
   name. No time, vault id, person or device.
 - **Export stage folder (`.mycarlos-export-<id>`):** shows that myCarlos saved here, and when; it
   stays after a crash until the next start (above). The readable copy and the text export write
   their temporary file inside it. The temporary file carries neither the document's name nor the
   destination's.
-- **A kit, a backup or a hand-over package is not in the stage folder.** These three saves write
+- **A kit, a backup or a handover package is not in the stage folder.** These three saves write
   through a hidden `.atomicwrite…` folder beside the chosen place. A crash during one leaves that
   folder with a partly written file, and **nothing removes it**: for a kit that is part of the
-  key's text; for a backup or a hand-over package, part of an encrypted file. #533 (in review)
+  key's text; for a backup or a handover package, part of an encrypted file. #533 (in review)
   moves those temporary files into the journaled stage, so the next start removes them.
 - **De-identified text export:** a fixed, localised name ("Anonymized text.txt"), so it shows the
   app's language, and the text's length.
@@ -428,9 +428,9 @@ assertion header, and nothing else: **no User-Agent**, `Authorization`, cookie o
 hashes and times: the link request (the one-use code, split into two fields: its first 8 characters
 as the link id and the rest as the code; the two public keys; the device's name),
 the approval request and its 6-digit clinic code (the check digits never leave), delivery
-receipts (the document's and the sealed copy's SHA-256, the pick-up time), the push destination's
+receipts (the document's and the sealed copy's SHA-256, the pickup time), the push destination's
 random id (**no** Apple or Google token), and the waiting key. **No person's name, document title,
-file name, recovery key, hand-over key or passphrase is sent.** Three things are worth knowing:
+file name, recovery key, handover key or passphrase is sent.** Three things are worth knowing:
 
 - **The device name is free text** the patient types ("Name for this device", at most 64
   characters), sent to the clinic being linked and kept by its portal. A patient could type a
@@ -527,7 +527,7 @@ These are stated in the repository's own documents (`THREAT_MODEL.md`, `VAULT_FO
 - **A copied de-identified text stays on the clipboard after the vault locks.** The AI helper's
   "Copy text" puts the approved text on the system clipboard, with a warning that a copy can stay on
   the device (Windows clipboard history, clipboard sync) and that the app cannot take it back.
-  Nothing clears it when the vault locks or after a while, unlike a copied hand-over key, which the
+  Nothing clears it when the vault locks or after a while, unlike a copied handover key, which the
   app takes off the clipboard after a minute or when the dialog ends. The remover has run on that text, but removing details is never perfect
   (THREAT_MODEL.md, AI-01), and it is still health text. Whether to clear it after a while is
   today, and an open question (question 23).
@@ -606,12 +606,12 @@ These are stated in the repository's own documents (`THREAT_MODEL.md`, `VAULT_FO
     recovery kit "not indexed" (Windows) and warn against synced folders, suggest a neutral name
     for a single-document export, and clear leftover stage folders sooner? Padding object sizes is
     a format change that the audit's author would not make. Not decided.
-22. **The 10-bit check on recovery and hand-over keys (section 6):** a mistyped key passes it 1 time
+22. **The 10-bit check on recovery and handover keys (section 6):** a mistyped key passes it 1 time
     in 1,024. Lengthening it would be a format change for printed kits already handed out; the
-    note recommends no change and a gentler message when a hand-over box gets a recovery key. Not
+    note recommends no change and a gentler message when a handover box gets a recovery key. Not
     decided.
 23. **The clipboard (section 9):** should "Copy text" of a de-identified text be cleared after a
-    while, or when the vault locks, as a copied hand-over key is?
+    while, or when the vault locks, as a copied handover key is?
 24. **Notice language on an iPhone (section 7):** the phone shows the notice in its own system
     language, not the one set in myCarlos. Acceptable, or should the app ask for a
     language-matched sentence?
