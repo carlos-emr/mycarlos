@@ -1256,12 +1256,52 @@ Use sample data only, such as the FAKE PDFs in `src-tauri/tests/fixtures/locked-
 4. Lock the vault, or let it lock, while a document is open: the reader closes with the library.
 5. With a screen reader, each page picture is named "Page N of M"; read the page with **Text on this
    page**. A scanned page may have no text. That is a limitation of this first version.
-6. On an iPhone, **Read** says documents cannot be shown on this device yet; use **Save a copy**. On
-   Android, **Read** opens the native reader (see "Android PDF reader" below).
+6. On iPhone, **Read** opens the WebKit PDF preview. On Android, it opens the Android PDF reader.
+   Follow the platform-specific checks below.
 
-The helper draws pages, has no vault keys, and is sandboxed (THREAT_MODEL IMP-02, D-04, #63). Where
+On desktop, the helper draws pages, has no vault keys, and is sandboxed (THREAT_MODEL IMP-02, D-04, #63). Where
 the sandbox cannot be set up, **Read** says documents cannot be shown safely on this system, and
 **Unlock…** says the document cannot be opened safely on this system; the document is unchanged.
+
+### iPhone PDF preview — draft device checks
+
+The iPhone path uses a separate native `WKWebView`, without the app's Tauri bridge or scripts.
+It passes the PDF in native memory, uses a nonpersistent WebKit store and creates no plaintext
+file itself. WebKit controls its PDF implementation; this does not establish the desktop
+helper's process isolation or sandbox guarantees. Android and the desktop reader are unchanged.
+
+Mac/iOS compilation and real iPhone checks are required before treating this draft as ready.
+Browser tests cover routing and callback lifecycle; Linux tests cover bounded export and
+cancellation/activity gates. They do not demonstrate native PDF rendering or VoiceOver.
+With FAKE PDFs only, check on Simulator and then a real iPhone:
+
+1. Open **Read**, scroll and pinch through a multipage PDF, then use the native **Close**.
+   Verify the stored file is unchanged. Test a scanned PDF and an encrypted PDF; record any
+   platform limitations rather than assuming the desktop password controls apply.
+2. Background during a slow open and while a page is visible. Return to the app: the earlier
+   request must never reopen. Lock, switch records and close during a pending open as well.
+3. Set automatic lock to one minute. Genuine scrolling/zooming must postpone both clocks;
+   leaving the reader alone must close it. Input after the lock is owed must not revive it.
+4. Test a damaged PDF and one larger than 10 MiB (the iPhone cap, half of Android's, kept low
+   until step 6 measures the memory). The reader must leave a recoverable screen
+   with **Close**, with no phantom success or plaintext export. PDF links and long-press menus
+   must not open websites, downloads, another window or another app.
+5. With VoiceOver, confirm the document and **Close** are reachable, page text is readable
+   where WebKit supports it, and focus returns after closing. Repeat with larger text.
+6. Memory: read a PDF just under 10 MiB, close it, and repeat ten times while watching the app's
+   memory (Xcode's Memory gauge or Instruments). Record the peak and whether it returns. The PDF is
+   held decrypted, then as base64 (about a third larger), then again in the plugin's JSON and in
+   Swift; until this is measured the cap stays at 10 MiB (`ios_pdf::MAX_BYTES`, checked by
+   `PdfPlugin.swift` too), and it is raised only with the measurement written here. Do the same
+   while rotating the phone between reads, and check the navigation gate: with the reader open,
+   links in the PDF, long-press and rotation must open nothing outside it.
+7. Select a passage of a FAKE PDF: the menu offers Select and Select All, and no Copy, Share or
+   Look Up; nothing reaches the pasteboard (paste into Notes to confirm).
+
+The iPhone reader shows the **display copy** of a document (what every other viewer in the app
+reads), not the signed original: reading is for looking, the WebKit view checks no signature, and
+the signed original stays byte for byte in the vault for **Save a copy** and for the signature
+check. Android's native reader opens the original.
 
 ## Android PDF reader (#358)
 
