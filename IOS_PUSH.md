@@ -1,8 +1,8 @@
 # iPhone notices when myCarlos is closed: Apple push service (APNs) release notes
 
 (claude assist) What the release needs for the iPhone push, where each piece lives, and who holds the Apple
-key. **Everything marked "decision" is Ben's or counsel's.** Design: `ios-push-design-20261124.md` (supervisor
-folder). The client changes, including the sentence files from #480, are on `main` (#479, merged 1 Dec).
+key. **Everything marked "decision" is the owner's or counsel's.** Design: `ios-push-design-20261124.md` (held
+outside the repository). The client changes, including the sentence files from #480, are on `main` (#479, merged 1 Dec).
 The signing scripts from #499 landed with #428. The portal implementation is on its main branch
 (carlos-portal #113 and #114) and operators must enable it. Signed builds and delivery on a real phone
 still need verification. The privacy manifest and TestFlight draft are in `IOS_RELEASE.md`.

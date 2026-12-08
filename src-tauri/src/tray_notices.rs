@@ -11,7 +11,7 @@
 //! plain function `sync_keys` over small traits, so they are tested with a fake keyring and a
 //! fake Portal. Nothing here reads page text, a document or a person's name.
 //!
-//! Supervisor default while Ben is away (#230): a key is made when tray notices are **wanted**
+//! Maintainer default until the owner decides otherwise (#230): a key is made when tray notices are **wanted**
 //! (tray mode on and notices on) and the vault is unlocked: at link time, at unlock, and when a
 //! switch turns on. It is not made while a switch is off, so a vault that never turns tray
 //! notices on keeps no key outside the vault at all.

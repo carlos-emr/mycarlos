@@ -186,8 +186,8 @@ check takes over.
 reconciliation (`sync_keys`) while the vault is open, respecting the switches: every completed link
 without a key gets one, registered with the Portal in the same step. A key the Portal refuses, or
 cannot be asked about, is not kept (an unregistered key would only be a secret at rest) and is
-made again at the next unlock. A restored backup holds no key; the next unlock makes one. Supervisor
-default while Ben is away: a key is made only while tray notices are wanted, so a vault that never
+made again at the next unlock. A restored backup holds no key; the next unlock makes one. Maintainer
+decision (default until the owner decides otherwise): a key is made only while tray notices are wanted, so a vault that never
 turns them on keeps no key outside it (the 5 November note said "at link time" in any case).
 
 **Revoking and wiping (as built).** The local waiting key is wiped (its slot in `notice-keys.v1`; the
@@ -212,7 +212,7 @@ paragraphs after this one describe the earlier plan and are kept for their reaso
   (`DELETE /api/mycarlos/availability/waiting`, signed by the waiting key), subject to the
   authorization/retry handoff before local wiping described below;
 - when the portal answers `404`: the key was revoked there, the device was removed, or the portal
-  refused it for another reason it doesn't give. **Decided (supervisor default while Ben is away):
+  refused it for another reason it doesn't give. **Decided (maintainer default until the owner decides otherwise):
   the first `404` wipes the key and the device stops asking.** A wrong wipe heals itself: at the
   next unlock the reconciliation finds a completed link without a key and makes a fresh one (a
   device the Portal really removed is refused again, and the link is marked gone). The

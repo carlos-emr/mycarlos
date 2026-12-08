@@ -1,6 +1,6 @@
 # Android: "a new document is waiting" without Firebase (design, piece 1 of the plan)
 
-Plan: `for-ben/android-periodic-check-plan-20261201.md` (agent 3). Ben's rule for the build: **a system that works even if it is a little slower than
+Plan: `android-periodic-check-plan-20261201.md` (held outside the repository). The owner's rule for the build: **a system that works even if it is a little slower than
 Firebase, and, if that becomes an issue, does not stop a later developer adding Firebase; leave a section so it is easy to add; just comment it.**
 Nothing here adds a Firebase dependency, and nothing in the notice logic names one.
 
@@ -59,7 +59,7 @@ Firebase Cloud Messaging on Android (and Apple's push service on iPhone) are a *
 ## How the bytes travel (so piece 2 does not assume the wrong path)
 
 * **The app running (this piece):** the Rust store asks the Kotlin plugin through the plugin bridge (`keystore_call`), so the 32 bytes cross as a standard-base64 string in the plugin's JSON, once when
-  they are made (`put`) and when the notice keys are opened (`get`). The Kotlin side wipes its byte arrays; Rust wipes its own copies, but the copy inside a JSON value cannot be wiped. Agent 1 asked
+  they are made (`put`) and when the notice keys are opened (`get`). The Kotlin side wipes its byte arrays; Rust wipes its own copies, but the copy inside a JSON value cannot be wiped. A review asked
   whether to avoid a JSON string: the plugin bridge only carries JSON, so this stays for the app-running path (rare: a notice key is made or opened, not polled).
 * **The periodic worker (piece 2/4, the app closed, NO Tauri):** the worker does NOT go through the plugin bridge. It calls `NoticeWrapKey.get(context)` directly and hands the raw bytes to Rust through
   the one JNI entry of piece 2 (a `byte[]`, no JSON, no string), and wipes the array afterwards. That entry is where the "check now" logic lives; this piece only provides the Keystore side both paths use.
