@@ -303,7 +303,7 @@ async function mockNativeVault(page: Page, status: "absent" | "locked") {
             state: "ok",
             checkNow: false,
           };
-        if (command === "vault_unlock") {
+        if (command === "vault_unlock" || command === "vault_unlock_named") {
           current = "unlocked";
           return {
             ...structuredClone(snapshot),

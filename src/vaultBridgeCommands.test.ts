@@ -69,6 +69,25 @@ describe("each bridge method invokes its native command with its arguments", () 
       "vault_unlock",
       { request: { passphrase: "FAKE phrase" } },
     ],
+    [
+      "unlockNamed",
+      (b) => b.unlockNamed("FAKE vault", "FAKE phrase"),
+      "vault_unlock_named",
+      { request: { name: "FAKE vault", passphrase: "FAKE phrase" } },
+    ],
+    [
+      "addVault",
+      (b) => b.addVault("FAKE vault", "FAKE phrase", "FAKE Person"),
+      "vault_add_vault",
+      {
+        locale: locale(),
+        request: {
+          name: "FAKE vault",
+          passphrase: "FAKE phrase",
+          initialProfileName: "FAKE Person",
+        },
+      },
+    ],
     ["lock", (b) => b.lock(), "vault_lock"],
     ["touch", (b) => b.touch(), "vault_touch"],
     [
