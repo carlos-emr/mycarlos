@@ -26,7 +26,7 @@ The myCarlos side is also described, piece by piece, in [THREAT_MODEL.md](../THR
 this page and one of those differ, the code decides; the differences found while writing this page
 are listed at the end.
 
-**Checked against:** myCarlos `main` at `0a0c1f40e53`, carlos-portal `main` at `062a65d93c3` and CARLOS
+**Checked against:** myCarlos `main` at `929765984d0`, carlos-portal `main` at `062a65d93c3` and CARLOS
 `develop` at `f1bf613d0b5`, on 8 December 2026. Line numbers are at those commits.
 
 ## The three parts
@@ -74,12 +74,12 @@ Every part is **off by default** in all three: see "Switches" below.
    (`mycarlos_qr.py`).
 2. **The app reads it.** The patient types the code or scans the QR. The QR's bytes are checked
    strictly on the native side before the page fills two fields (`src-tauri/src/portal_link/qr.rs`;
-   command `vault_portal_parse_link_qr`, `src-tauri/src/lib.rs:4378`). A typed code that is not one
+   command `vault_portal_parse_link_qr`, `src-tauri/src/lib.rs:4385`). A typed code that is not one
    is refused locally, and nothing is sent.
 3. **The request.** myCarlos makes a **fresh key pair for this link** and commits it to the vault
    before anything is sent, then posts the code, a device name ("myCarlos on" and the OS family
    only, editable) and the two public keys, signed by the new key (`vault_portal_link`,
-   `lib.rs:4384`; portal `POST /api/mycarlos/link`, `routes/mycarlos.py:218`). Linking is offered
+   `lib.rs:4391`; portal `POST /api/mycarlos/link`, `routes/mycarlos.py:218`). Linking is offered
    only where the native HTTPS client can be used: everywhere except Android before its platform
    certificate verifier is ready (`src-tauri/src/portal_client.rs:10`).
 4. **The answer.** The portal checks the body, the signature, time, request hash and replay, that
@@ -92,7 +92,7 @@ Every part is **off by default** in all three: see "Switches" below.
    completed. The app reports the link as incomplete, never as linked. The portal's recovery route
    (`GET /api/mycarlos/link`, `routes/mycarlos.py:438`) is built; **myCarlos does not call it yet**.
    The patient can clear such attempts with "Remove all incomplete attempts"
-   (`vault_portal_remove_incomplete_links`, `lib.rs:4657`).
+   (`vault_portal_remove_incomplete_links`, `lib.rs:4664`).
 
 Keys are per link, so two clinics never see the same device key id, and removing one link touches
 no other. The vault history anchor a link sends (`vault_head_link`) is derived per link for the same
@@ -169,6 +169,8 @@ sealing 7 days until its own later stage.
   portal then deletes the copy and keeps the receipt for CARLOS's delivery-sync job
   (`/internal/carlos/mycarlos/delivery-events`, `:495`, and its acknowledgement, `:518`). **CARLOS's
   reading of receipts is in #5292.**
+- **Automatic collection.** With the patient's consent, myCarlos also checks by itself, within set bounds and only
+  while the vault is unlocked (`src-tauri/src/document_collection.rs`, `document_collection_pickup.rs`).
 
 ## 6. Notices
 
@@ -194,7 +196,7 @@ There are two kinds, and neither carries a clinic, a document, a name or a count
 ## 7. Stopping
 
 - **The patient stops checking a clinic, on this device.** Built
-  (`vault_portal_stop_checking_link`, `lib.rs:4642`; manifest format 20): the link, its keys and its
+  (`vault_portal_stop_checking_link`, `lib.rs:4649`; manifest format 20): the link, its keys and its
   documents stay, the app stops asking that portal, and its notice key is given up. It is refused
   while a push destination is enrolled. **It tells neither the portal nor CARLOS anything.**
 - **The patient asks the clinic to stop sending.** The CARLOS half (read the stop from the delivery
@@ -214,7 +216,7 @@ There are two kinds, and neither carries a clinic, a document, a name or a count
   (`internal_routes.py:2253`); **a staff action in CARLOS is not built**. Until it is, a phone the
   patient removed still shows as approved in CARLOS, and a patient who loses their only phone cannot
   be approved again by staff (#5292, "Known limits" 1; re-enrolment is #6502).
-- **From the app.** `vault_portal_remove_link` (`lib.rs:4628`; format 16) removes the link from the
+- **From the app.** `vault_portal_remove_link` (`lib.rs:4635`; format 16) removes the link from the
   vault only. It is refused while the link has filed documents or a push destination. The portal's
   device self-removal route (`POST /api/mycarlos/device/remove`, `routes/mycarlos.py:515`) is built,
   but **the app does not call it**: the clinic still lists the device until it is removed in the
@@ -229,14 +231,14 @@ requesting provider's inbox or the shared clinic queue.
 
 ## Switches
 
-Everything above is off until switched on, in each part:
+Everything in sections 1 to 9 is off until switched on, in each part:
 
 - **Portal** (`carlos_patient_portal/config.py:373` to `:395`): `PATIENT_PORTAL_MYCARLOS_DELIVERY_ENABLED`
   (without it none of the routes exist), `_MAILBOX_ENABLED`, `_APPROVAL_ENABLED`,
   `_APPROVAL_CONTRACT_V2_ENABLED`, `_AVAILABILITY_ENABLED` and `_APNS_ENABLED`, all `false`.
 - **CARLOS:** `patient_portal.mycarlos_delivery.enabled` and the key publication job, off.
 - **myCarlos:** linking is in every build; Settings offers it where the native client can connect
-  (above).
+  ([1. Linking](#1-linking)).
 
 ## Differences found while writing this page
 
