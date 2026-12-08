@@ -118,6 +118,28 @@ class ScreenTest(unittest.TestCase):
         self.assertNotIn("ADVICE_OR_JUDGEMENT:normal",
                          " ".join(self.flags("Potassium is normal.", "Potassium is normal (4.2).")))
 
+    def test_a_firm_must_over_the_quote_s_own_plan_is_not_advice(self):
+        for text, quote in [
+            ("The patient must take metformin 500 mg twice daily.", "Metformin 500 mg twice daily"),
+            ("You must repeat the potassium test in 2 weeks.", "Repeat potassium in 2 weeks"),
+            ("The patient must see their family doctor within 1 week.",
+             "Follow-up: Family doctor, Dr. Placeholder, within 1 week."),
+        ]:
+            self.assertNotIn("ADVICE", " ".join(self.flags(text, quote)), text)
+
+    def test_a_must_over_a_hedged_or_unfound_quote_is_still_advice(self):
+        self.assertIn("ADVICE_OR_JUDGEMENT:must", self.flags(
+            "The patient must use salbutamol as needed.", "Salbutamol, as needed (PRN)"))
+        self.assertIn("ADVICE_OR_JUDGEMENT:must", self.flags(
+            "The patient must use salbutamol by inhalation.", "Salbutamol wziewnie doraźnie"))
+        self.assertIn("ADVICE_OR_JUDGEMENT:must", self.flags(
+            "You must rest.", "Rest", located=False))
+        # A must about something the quote does not mention is advice from nowhere.
+        self.assertIn("ADVICE_OR_JUDGEMENT:should", self.flags(
+            "You should stop smoking.", "Potassium 4.2 mmol/L"))
+        # "May 12" is a month, not a hedge.
+        self.assertNotIn("ADVICE", " ".join(self.flags("You must see the clinic on May 12.", "See clinic on May 12")))
+
     def test_flags_a_doctor_s_action_given_to_the_patient(self):
         self.assertIn("ACTOR_SHIFT", self.flags("You will do the biopsy.", "The specialist will do a biopsy."))
 

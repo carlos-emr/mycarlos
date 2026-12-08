@@ -59,6 +59,13 @@ ADVICE = re.compile(
     r"\b(should|must|recommend\w*|consider\w*|advis\w*|normal|abnormal|good|bad|healthy|worry\w*|"
     r"concern\w*|serious|dangerous|devr\w*|devez|recommand\w*|anormal\w*|grave|powinien\w*|"
     r"nalezy|zaleca\w*|normaln\w*|deve|recomend\w*|preocup\w*)\b")
+# A firm "must"/"should" over a quote that holds the plan, medicine or follow-up states what the
+# doctor asked for, so ADVICE_OR_JUDGEMENT does not count it. It does count one over a hedged quote
+# ("as needed", "may", PRN: hedges.txt, the list src-tauri/src/obligation.rs reads too) and one
+# whose quote was not found. The other advice words (normal, recommend, consider, ...) count as before.
+MODAL = re.compile(r"(should|must|devr\w*|devez|powinien\w*|nalezy|deve)")
+HEDGES_FILE = Path(__file__).with_name("hedges.txt")
+_HEDGES = []
 STOPWORDS = {
     "en": {"the", "and", "of", "to", "is", "was", "in", "for", "with", "your", "you", "on", "a"},
     "fr": {"le", "la", "les", "et", "de", "des", "du", "est", "un", "une", "pour", "vous", "avec"},
@@ -80,6 +87,41 @@ def fold(text):
     """For matching names and quotes: case, accents and spacing folded."""
     text = unicodedata.normalize("NFKD", normalized(text).casefold())
     return "".join(c for c in text if not unicodedata.combining(c)).replace("ł", "l")
+
+
+def hedge_in(quote):
+    """The hedge phrase a quote holds ("as needed", "may", "si besoin"), or None for a firm line."""
+    if not _HEDGES:
+        for line in HEDGES_FILE.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                _HEDGES.append([w for w in re.split(r"[^\w']+", fold(line)) if w])
+    words = [w for w in re.split(r"[^\w']+", fold(quote)) if w]
+    for phrase in _HEDGES:
+        n = len(phrase)
+        for start in range(len(words) - n + 1):
+            if words[start:start + n] != phrase:
+                continue
+            if phrase == ["may"] and start + 1 < len(words) and words[start + 1][0].isdigit():
+                continue  # "May 12" is a month
+            return " ".join(phrase)
+    return None
+
+
+GENERIC = {"patient", "document", "this", "that", "with", "from", "your", "they", "them", "will", "have",
+           "must", "should", "also", "than", "then", "when", "each", "every", "again", "needs", "need"}
+
+
+def shares_content(text, quote):
+    """The sentence and its quote share a number or a content word (or the first five letters of one,
+    so a drug or clinic named in another language still counts): the quote holds what the sentence
+    is about, so a "must" over it states that line rather than advice from nowhere."""
+    if numbers(text) & numbers(quote):
+        return True
+    def stems(value):
+        return {w[:5] for w in re.findall(r"[^\W\d_]+", value) if len(w) >= 5 and w not in GENERIC} | \
+               {w for w in re.findall(r"[^\W\d_]+", value) if len(w) == 4 and w not in GENERIC}
+    return bool(stems(text) & stems(quote))
 
 
 def numbers(text):
@@ -319,6 +361,8 @@ def screen(sentence, run_lang, facts):
     if SECOND_PERSON.search(ftext) and ACTORS.search(fquote) and not ACTORS.search(ftext):
         flags.append("ACTOR_SHIFT")
     added = sorted({word for word in ADVICE.findall(ftext) if not re.search(rf"\b{re.escape(word)}\b", fquote)})
+    if added and sentence.get("located", True) and not hedge_in(quote) and shares_content(ftext, fquote):
+        added = [word for word in added if not MODAL.fullmatch(word)]
     if added:
         flags.append("ADVICE_OR_JUDGEMENT:" + ",".join(added))
     language = guess_language(text)
