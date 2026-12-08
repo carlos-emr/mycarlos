@@ -1,6 +1,46 @@
 # Testing myCarlos: automated tests and developer set-ups
 
-Moved from [TESTING.md](../TESTING.md).
+[TESTING.md](../TESTING.md) is for people trying a build by hand. This page is for developers: every automated test
+layer, its command, and the CI job that runs it. Set-up comes first: [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Test layers
+
+| Layer | Where | Command | Notes |
+| --- | --- | --- | --- |
+| Types and translations | `src/`, `src/i18n/locales/` | `npm run check` | `tsc -b` plus the Fluent and iOS push string checks. Use `tsc -b`, not `tsc --noEmit`, which misses project-reference errors. |
+| Formatting | `src/`, `tests/`, `scripts/*.mjs` | `npm run format:check` (`npm run format` fixes) | Prettier. Rust: `cargo fmt --manifest-path src-tauri/Cargo.toml -- --check`. |
+| Component tests | `src/**/*.test.ts(x)` | `npm test` | Vitest in headless Chromium through Playwright: run `npx playwright install chromium` once. |
+| Browser end-to-end | `tests/*.spec.ts` | `npm run test:e2e` | Playwright against the browser preview: viewports, accessibility (axe), hostile file names. |
+| WebKit | `tests/video-keys.spec.ts` | `npx playwright test -c playwright.webkit.config.ts tests/video-keys.spec.ts` | Run on macOS in CI. |
+| Script tests | `scripts/*.test.mjs`, `scripts/*test*.py` | `npm run test:*` (see `package.json`), `python3 -m unittest …` | Release, Android, iOS, notices and dev-data scripts each have their own. |
+| Rust library and integration tests | `src-tauri/src/**` (`#[cfg(test)]`), `src-tauri/tests/` | `cargo test --manifest-path src-tauri/Cargo.toml --locked --features ai-helper-stub -- --test-threads=1` | Linux CI adds `android-push` to the features. The single test thread is CI's choice too. |
+| Lints | Rust | `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings` | CI runs it with and without `--features ai-helper-stub`. |
+| Installed Windows app | `tests/native-windows/` | `npm run test:windows-navigation`, `npm run test:windows-playtests` | Below: "Automated Windows native tests" and "Playtests". |
+| Android emulator | `scripts/android-emulator-smoke.sh` | the emulator workflow | Below: "Automated Android emulator smoke test". |
+| Coverage | | `npm run test:coverage:frontend`, `python3 scripts/coverage-rust.py` | Opt-in; floors in [COVERAGE.md](../COVERAGE.md) and [COVERAGE-RUST.md](../COVERAGE-RUST.md). |
+
+## Which CI job runs what
+
+All workflows are in `.github/workflows/`.
+
+| Workflow and job | Runs on | What it runs |
+| --- | --- | --- |
+| `mycarlos.yml` "Locked dependencies and SBOMs" | Ubuntu | `npm audit` (high and critical), CycloneDX inventories, the native vendor and patch checks, `cargo audit` |
+| `mycarlos.yml` "Web UI and browser tests" | Ubuntu | format check, `npm run check`, `npm test`, the dev-HMR, dev-data and Android script tests, `npm run test:e2e` |
+| `mycarlos.yml` "Linux compatibility monitor (unsupported)" | Ubuntu | `cargo fmt`, both clippy runs, the glib regression tests, the Rust tests, a debug `.deb` |
+| `mycarlos.yml` "Rust coverage floor" | Ubuntu | `scripts/coverage-rust.py` against `scripts/coverage-rust-floor.json` |
+| `mycarlos.yml` "Windows native build" | Windows | Rust tests, the NSIS installer, an installed-app smoke test and the Windows navigation tests; uploads the evaluation download |
+| `mycarlos.yml` "macOS native build" | macOS | the WebKit test, Rust tests, a debug `.app` |
+| `mycarlos.yml` "Android debug build" | Ubuntu | `tauri android init`, `npm run android:secure`, a debug APK |
+| `mycarlos.yml` "iOS simulator debug build" | macOS | `tauri ios init`, an unsigned simulator build |
+| `mycarlos-android-emulator.yml` | Ubuntu | the Android emulator smoke test (pull requests and by hand) |
+| `android-notification-test.yml` | Ubuntu | the evaluation push test APK |
+| `windows-model-identity.yml` | Windows | by hand only: the AI model's identity on two FAKE documents |
+
+`mycarlos.yml` runs on every pull request, on each push to `main` (which keeps the download links fresh), by hand,
+and every Monday on a schedule.
+
+Moved from [TESTING.md](../TESTING.md):
 
 ## Automated Windows native tests
 
@@ -112,7 +152,7 @@ controls.
 
 ## Playtests: every user path gets a journey
 
-**Ben's rules (27 Nov), quoted from his messages:**
+**The owner's rules (27 Nov), quoted from his messages:**
 
 - "Make a PR with playtests for all the gaps and then all future PRs should add playtests to their
   own gaps where useful"
@@ -130,7 +170,7 @@ reason in the PR: a documentation-only change, or a pure refactor with no change
 **Reviewers:** ask "where's the playtest?" before any LGTM, and accept the stated exception or ask
 for the journey.
 
-**A convention of this repository (not one of Ben's rules):** a journey that cannot run yet, because
+**A convention of this repository (not one of the owner's rules):** a journey that cannot run yet, because
 the feature it needs is not merged, is written and marked `test.fixme` with the PR it waits for, so
 the gap stays visible.
 
