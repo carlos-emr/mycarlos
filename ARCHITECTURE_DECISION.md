@@ -46,7 +46,7 @@ the future product.
 - Grant only the Tauri capabilities needed for a specific workflow.
 - Use synthetic records until the security, privacy, and clinical-safety controls permit otherwise.
 - Do not include Linux in release packaging, distribution, support claims, or production readiness
-  until the `glib` backport documented in the README and the resulting dependency graph pass
+  until the `glib` backport documented in `src-tauri/vendor/README.md` and the resulting dependency graph pass
   security review, followed by device and release validation.
 - Complete physical Android and iOS device testing, including file selection, application
   lifecycle, accessibility, rotation, text scaling, and reduced motion.

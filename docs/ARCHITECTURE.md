@@ -14,7 +14,7 @@ myCarlos is one [Tauri v2](https://v2.tauri.app/) application (the decision: [AR
   `src-tauri/ios*`).
 
 The interface never sees a file path, file bytes, a key or a network response. It calls typed Tauri commands with
-opaque IDs and gets back redacted summaries; see "Native boundary" in [README.md](../README.md#native-boundary).
+opaque IDs and gets back redacted summaries; see [Native boundary](#native-boundary-moved-from-readmemd) below.
 
 | Piece | Version, and where it is pinned |
 | --- | --- |

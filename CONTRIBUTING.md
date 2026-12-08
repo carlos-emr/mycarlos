@@ -3,8 +3,8 @@
 Use the pinned Node and Rust versions from the evaluation workflow. Run `npm ci`
 after changing branches or dependency locks. Install Chromium with
 `npx playwright install chromium` before `npm test`; component tests and end-to-end
-tests share Playwright. See [README.md](README.md#checks) for
-the checks and native build prerequisites.
+tests share Playwright. See [Checks](#checks) below for
+the checks and [Browser and desktop development](#browser-and-desktop-development) for the native build prerequisites.
 
 ## Set up, build and check (moved from README.md)
 

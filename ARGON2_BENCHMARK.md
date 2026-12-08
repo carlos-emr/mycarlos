@@ -27,7 +27,7 @@ collected by a developer from one of these builds:
 
 - a development build: `npm run tauri dev` on a computer, `npm run tauri android dev` on an
   Android device or emulator, or `npm run tauri ios dev` on macOS for an iPhone or the Simulator
-  (see `README.md` for each platform's setup);
+  (see `CONTRIBUTING.md` for each platform's setup);
 - a build made with `VITE_SHOW_SPEED_TEST=1` set in the environment of its frontend build, for
   example a release-mode `npm run tauri build` (or `tauri android build`) run with that variable,
   when the numbers must come from optimized code on a device without live reload.

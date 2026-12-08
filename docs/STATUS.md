@@ -75,7 +75,7 @@ it does not establish device, screen-reader, or full vault-workflow readiness.
 Nothing on Android or iOS has been launched: import and export there depend on the
 system file pickers, whose behaviour has been reasoned from platform documentation but not
 observed. Physical-device, lifecycle, and backup/restore checks are tracked in
-[`docs/STATUS.md`](docs/STATUS.md) and issues #4 to #13.
+[the checklists below](#implemented) and issues #4 to #13.
 
 ### What it demonstrates
 
@@ -156,7 +156,7 @@ The Playwright smoke test captures the same route at desktop and Pixel 7 viewpor
 
 | Desktop | Phone |
 | --- | --- |
-| ![Desktop library screen](screenshots/library-desktop.png) | <img src="screenshots/library-phone.png" alt="Phone library screen" width="280"> |
+| ![Desktop library screen](../screenshots/library-desktop.png) | <img src="../screenshots/library-phone.png" alt="Phone library screen" width="280"> |
 
 ### Known evaluation findings
 
@@ -168,7 +168,7 @@ The Playwright smoke test captures the same route at desktop and Pixel 7 viewpor
 - Upstream Tauri's mobile development proxy is restored for live reload, including its
   reqwest/hyper/hyper-util dependencies. Socket's original package warning has not been
   classified as a false positive. The glib backport is the only local dependency patch;
-  see [source provenance and retirement criteria](src-tauri/vendor/README.md).
+  see [source provenance and retirement criteria](../src-tauri/vendor/README.md).
 - Hosted CI produced a 48 MB Linux debug `.deb`, a 322 MB Android debug APK (arm64 and x86_64),
   and a 101 MB unsigned iOS simulator `.app`. These unoptimized artifacts show the app can be built
   for each platform; they are not evidence that it runs there, and not release size estimates.
@@ -268,7 +268,7 @@ The Playwright smoke test captures the same route at desktop and Pixel 7 viewpor
       **Lock now and cancel the transfer** cancels it immediately. This is written against Android's
       documented lifecycle and covered by renderer tests, but it has not been run on Android: the
       development container has no Android SDK or emulator. Run `npm run tauri android dev` from a
-      machine with Android Studio's emulator (see the Android section in `README.md`), then check
+      machine with Android Studio's emulator (see "Android and iOS" in `CONTRIBUTING.md`), then check
       that choosing PDFs imports them, that Save a copy writes the file, and that pressing Home
       while the picker is open locks the vault when the app returns.
 - [ ] Verify the phone camera (D97, #73) on an Android device and a real iPhone, with step 12

@@ -27,7 +27,7 @@ The words the code, the documents and the interface use, in the sense they have 
 | **Tray mode** | myCarlos keeping running in the system tray with the vault locked (#206, #230). | `src-tauri/src/desktop_background.rs` |
 | **AI helper** | The local model that summarizes or explains a document on the device (#72); the identifier remover runs before any text leaves the vault. | [AI_HELPER_NOTICE.md](../AI_HELPER_NOTICE.md) |
 | **Model helper, PDF helper** | The app's own executable started again in a confined mode (`--mycarlos-model-helper`, `--mycarlos-pdf-helper`) to run the model or open untrusted PDFs. | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| **FAKE** | The prefix of every made-up name, file and record used in tests and samples. Real patient data is never used. | [README.md](../README.md) |
+| **FAKE** | The prefix of every made-up name, file and record used in tests and samples. Real patient data is never used. | [CONTRIBUTING.md](../CONTRIBUTING.md#fake-manual-test-data) |
 | **Playtest** | An automated journey through one user path of the installed app. | [TESTING-DEV.md](TESTING-DEV.md) |
 | **The owner** | The project's owner, who makes product, release and legal decisions. | [DECISIONS.md](DECISIONS.md) |
 | **The publisher** | The organization that will publish the app in the stores and hold its signing and push keys. | [IOS_PUSH.md](../IOS_PUSH.md), [ANDROID_RELEASE.md](../ANDROID_RELEASE.md) |
