@@ -443,8 +443,8 @@ person's name, a document title, a clinic name or a file name; guard tests pin t
 place that hands text to the system, and the tray's call sites (#525, in review). The Windows
 toast's first line is the constant "myCarlos" (the Linux and macOS notices, #488 and #495, in
 review, do the same with their title or summary line, and will need the same guard tests when they
-merge). On an iPhone (the notice stack in #479 and #480, in
-review) the push carries only a message key, and the phone looks the sentence up in **its own
+merge). On an iPhone (the notice stack in #479 and #480, on `main`) the push carries only a
+message key and one opaque code `n` that only says "check", and the phone looks the sentence up in **its own
 system language**: a patient who set myCarlos to French on an English phone gets the English
 sentence. That is today, and an open question (question 24).
 

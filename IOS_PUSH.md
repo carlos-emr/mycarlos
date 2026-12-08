@@ -2,7 +2,7 @@
 
 (claude assist) What the release needs for the iPhone push, where each piece lives, and who holds the Apple
 key. **Everything marked "decision" is Ben's or counsel's.** Design: `ios-push-design-20261124.md` (supervisor
-folder). The client changes, including the sentence files from #480, are in #479 and awaiting merge.
+folder). The client changes, including the sentence files from #480, are on `main` (#479, merged 1 Dec).
 The signing scripts from #499 landed with #428. The portal implementation is on its main branch
 (carlos-portal #113 and #114) and operators must enable it. Signed builds and delivery on a real phone
 still need verification. The privacy manifest and TestFlight draft are in `IOS_RELEASE.md`.
@@ -50,9 +50,10 @@ profile. See `IOS_RELEASE.md` for the signed-build checks and remaining Apple De
   prints no secret). The portal signs a short-lived provider token (ES256, under an hour) from it.
 - A clinic that runs its own portal **cannot** push to myCarlos with a key of its own: a push only reaches an
   app whose bundle id belongs to the key's team. Handing clinics a copy of the key is not recommended (anyone
-  with it can send alert text to any token they know, and revoking it breaks every clinic at once). A relay
-  run by the publisher would let the publisher see tokens and push timing, which the privacy notice says it
-  does not; that needs counsel (**decision, open**).
+  with it can send alert text to any token they know, and revoking it breaks every clinic at once). Whoever
+  runs the portal that holds the key learns each token and when each push is sent. For the pilot that is the
+  publisher, so the privacy notice's iPhone row asks the publisher to say so. A relay run by the publisher for
+  clinics' own portals would give the publisher the same; that needs counsel (**decision, open**).
 - **Rotation or loss:** in this order, so nothing fails: create the new key in the same account and **leave the
   old one active**; set the new path and key id on the portal and restart it; check that a push is accepted;
   only then revoke the old key in the Apple account. A 403 ends that send and clears the cached provider
