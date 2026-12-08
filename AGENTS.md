@@ -81,7 +81,7 @@ The human version of this list, with the order that fails fastest, is
   fixtures, logs, screenshots, commit messages. Made-up names, files and records start with `FAKE`.
 - **The interface never sees a file path, file bytes, a key or a network response.** It calls typed Tauri commands
   with opaque IDs and gets redacted summaries back. Native path handling and cryptography stay in Rust
-  ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#native-boundary-moved-from-readmemd)).
+  ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-native-boundary-what-the-interface-may-and-may-not-see)).
 - **Nothing in a vault is deleted** (#71). Documents, people, folders and AI answers are hidden and restorable; a
   whole vault is set aside, never erased ([docs/GLOSSARY.md](docs/GLOSSARY.md)).
 - **No document content in logs**, on any platform ([TESTING.md](TESTING.md#nothing-about-a-document-in-the-device-log-by-hand-release-build)).

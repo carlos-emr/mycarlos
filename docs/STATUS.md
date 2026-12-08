@@ -51,7 +51,7 @@ regulatory and clinical-safety review), #70 (accessibility with older patients),
 **Vault and interface**: #48, #66, #69, #71, #73, #84, #123, #185, #234, #352, #357, #359, #360, #574, #578, #588,
 #620, #626, #635; reviews' follow-ups #194, #253; design mocks #18.
 
-## Platforms and what the app does (moved from README.md)
+## Platforms and what the app does
 
 ### Initial platform scope
 

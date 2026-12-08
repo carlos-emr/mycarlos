@@ -19,7 +19,7 @@ myCarlos is one [Tauri v2](https://v2.tauri.app/) application (the decision: [AR
   `src-tauri/ios*`).
 
 The interface never sees a file path, file bytes, a key or a network response. It calls typed Tauri commands with
-opaque IDs and gets back redacted summaries; see [Native boundary](#native-boundary-moved-from-readmemd) below.
+opaque IDs and gets back redacted summaries; see [the native boundary](#the-native-boundary-what-the-interface-may-and-may-not-see).
 
 | Piece | Version, and where it is pinned |
 | --- | --- |
@@ -104,7 +104,7 @@ for the few settings kept outside it. A debug build can be pointed at an empty t
 See [TESTING-DEV.md](TESTING-DEV.md) for every test layer, its command and the CI job that runs it.
 
 
-## Native boundary (moved from README.md)
+## The native boundary: what the interface may and may not see
 
 The durable UI sends passphrases, opaque record/profile/folder IDs, and sanitized names through
 typed commands. Native pickers and Rust-owned file handles keep paths and file contents out of the
