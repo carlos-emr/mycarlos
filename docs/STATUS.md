@@ -73,14 +73,14 @@ privacy, accessibility, or clinical review.
       boundaries and a preserved malformed-object regression corpus are also covered, and a future
       migration protocol is recorded.
 - [x] Map every OWASP MASVS v2.1.0 control to current evidence and explicit gaps in
-      [`MASVS_MAPPING.md`](MASVS_MAPPING.md). This engineering map is not an independent assessment.
+      [`MASVS_MAPPING.md`](../MASVS_MAPPING.md). This engineering map is not an independent assessment.
 - [x] Generate reproducible CycloneDX npm/Cargo dependency inventories in CI, keep Actions commit
       pinned, require the Cargo lockfile, and run npm plus scheduled Rust vulnerability gates.
 - [x] Define content-provider export failure behavior: provider destinations may retain a partial
       readable copy and the returned patient-safe error requires deleting it before retrying.
 - [x] Record the evaluation's empty telemetry allow-list, incident handling, supported-version
       boundary, future support-bundle constraints and release-supply-chain gates in
-      [`SECURITY_OPERATIONS.md`](SECURITY_OPERATIONS.md).
+      [`SECURITY_OPERATIONS.md`](../SECURITY_OPERATIONS.md).
 - [x] Add WCAG A/AA automation across browser and durable-vault states; implement modal focus
       containment/return and keyboard folder movement; fix detected contrast failures. Add browser
       and durable hostile-filename regressions proving metadata renders as text.
@@ -140,7 +140,7 @@ privacy, accessibility, or clinical review.
       passphrase unlocks whichever composition form the keyboard produces.
 - [x] The vault lives in machine-local application data (`%LOCALAPPDATA%` on Windows), not the
       roaming profile, which would copy it between machines where each locks its own copy of the
-      lock file. The reasoning is in [`VAULT_FORMAT.md`](VAULT_FORMAT.md). Multi-device access is
+      lock file. The reasoning is in [`VAULT_FORMAT.md`](../VAULT_FORMAT.md). Multi-device access is
       the planned E2EE synchronization, not profile roaming.
 - [x] A desktop export that is interrupted no longer leaves a readable copy behind past the next
       start. It stages the copy in a `.mycarlos-export-<uuid>` folder beside the chosen file,
@@ -167,12 +167,12 @@ privacy, accessibility, or clinical review.
       a vault later moved to such storage fails its writes rather than mis-reporting them.
 - [ ] Benchmark Argon2id on the oldest supported device class. A repeatable release-mode harness,
       an in-app speed test for devices, and the result template are in
-      [`ARGON2_BENCHMARK.md`](ARGON2_BENCHMARK.md); physical results remain.
+      [`ARGON2_BENCHMARK.md`](../ARGON2_BENCHMARK.md); physical results remain.
 - [ ] Take the speed test for testers (the `kdf_benchmark` command and its section in Security)
       out of builds released to patients. Its section in Security is now shown in development
       builds only (owner decision, 20 Nov 2026): the Evaluation downloads no longer show it, and
       device benchmarks are collected by developers from `npm run tauri dev` or a build made with
-      `VITE_SHOW_SPEED_TEST=1` (see [`ARGON2_BENCHMARK.md`](ARGON2_BENCHMARK.md)). The
+      `VITE_SHOW_SPEED_TEST=1` (see [`ARGON2_BENCHMARK.md`](../ARGON2_BENCHMARK.md)). The
       `kdf_benchmark` command itself is still compiled into every build.
 - [ ] Inspect platform logs, crash artifacts, app-switcher snapshots, and backups for plaintext
       canaries. Recursive application-storage canary inspection is automated.
@@ -187,7 +187,7 @@ privacy, accessibility, or clinical review.
 
 - [x] Decide the patient-pilot product behavior for identity, recovery, backup, deletion, viewing,
       E2EE portal synchronization, sharing, privacy, and updates; see
-      [`PRODUCT_DECISIONS.md`](PRODUCT_DECISIONS.md). Implementation and review remain open.
+      [`PRODUCT_DECISIONS.md`](../PRODUCT_DECISIONS.md). Implementation and review remain open.
 - [ ] Design and test an isolated hostile-PDF viewer with no vault or network capability.
 - [x] Implement the approved portable encrypted backup (one authenticated file of ciphertext;
       restore verifies all of it before replacing anything, and asks for agreement before it
@@ -200,7 +200,7 @@ privacy, accessibility, or clinical review.
       approves the device. Portal/EMR enforcement and independent email delivery remain separate gates.
 - [ ] Complete accessibility, privacy, PHIPA/PIPEDA, and clinical-safety review.
 - [ ] Add signing, notarization, app-store packaging, updater security, and release operations,
-      with the app-store licence review in [`LICENSE_NOTES.md`](LICENSE_NOTES.md) and the licence
+      with the app-store licence review in [`LICENSE_NOTES.md`](../LICENSE_NOTES.md) and the licence
       texts (the app's and its dependencies') shipped with the downloads, which they are not yet.
 - [ ] Resolve all high/critical shipped-runtime findings; Linux remains under evaluation pending review of the
       documented `glib` backport and device/release validation.
@@ -285,11 +285,11 @@ transfer GitHub review comments or original commit IDs into the new PR.
   the known `glib` defect; source provenance and optimized tests verify the backport. Upstream
   advisories remain visible through identity-preserving audit; see `src-tauri/vendor/README.md`.
 - Security reporting retains the existing private CARLOS intake while dedicated private reporting
-  is not enabled here. See [SECURITY.md](SECURITY.md).
+  is not enabled here. See [SECURITY.md](../SECURITY.md).
 - myCarlos is licensed AGPL-3.0-or-later, whose text this repository's `LICENSE` held from the
-  start; see [LICENSE_NOTES.md](LICENSE_NOTES.md). The application was declared GPL-2.0-or-later
+  start; see [LICENSE_NOTES.md](../LICENSE_NOTES.md). The application was declared GPL-2.0-or-later
   in CARLOS, and its author relicensed it; the upstream notices are preserved.
 
 This remains an unsigned synthetic-data evaluation. Moving repositories does not approve patient
 use, signing, publication of a supported release, or any of the outstanding gates in
-[MVP_STATUS.md](MVP_STATUS.md).
+[the status list above](#mycarlos-synthetic-mvp-status).

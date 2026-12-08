@@ -122,7 +122,7 @@ settled for the pilot:
   same label, and shown in a photo view; its label is for the product owner. (A verified CARLOS document requires the signed package decided above. CARLOS
   can also email a patient an encrypted PDF; how that file reaches myCarlos in the pilot is open in
   #23, and imported without a signed package it is labelled **Patient imported · Unverified**.)
-- Organization beyond what is built (folders, search and sort; see `MVP_STATUS.md`): categories, a
+- Organization beyond what is built (folders, search and sort; see `docs/STATUS.md`): categories, a
   timeline, tags, and which descriptive metadata, beyond the signed-package fields above, travels
   with a document. The decision that titles, types, providers, dates, profiles and folders stay
   encrypted from the portal stands. The mocks in #18 predate the approved decisions above; where

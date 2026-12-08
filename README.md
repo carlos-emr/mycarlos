@@ -24,7 +24,7 @@ patient pilot or production application.
 **Tauri v2 is the selected application shell for the next development phase.** This is a framework
 decision, not production approval. [`ARCHITECTURE_DECISION.md`](ARCHITECTURE_DECISION.md) records the
 decision and its limits. This is the dedicated myCarlos repository;
-[HANDOFF.md](HANDOFF.md) records the source revision and original review discussion.
+[docs/STATUS.md](docs/STATUS.md#where-this-repository-came-from-the-former-handoffmd) records the source revision and original review discussion.
 The imported application remains a synthetic-data evaluation. myCarlos is free software
 under the GNU Affero General Public License, version 3 or (at your option) any later version
 (`AGPL-3.0-or-later`); see [LICENSE](LICENSE) and [LICENSE_NOTES.md](LICENSE_NOTES.md).
@@ -32,7 +32,7 @@ under the GNU Affero General Public License, version 3 or (at your option) any l
 [`THREAT_MODEL.md`](THREAT_MODEL.md) defines the assets, trust boundaries, credible threats,
 required controls, and the Secure Vault v0.1 acceptance gate. [`VAULT_FORMAT.md`](VAULT_FORMAT.md)
 records the implemented local format and the decisions and release-gate work that remain.
-[`MVP_STATUS.md`](MVP_STATUS.md) separates the implemented synthetic-data milestone from the open
+[`docs/STATUS.md`](docs/STATUS.md) separates the implemented synthetic-data milestone from the open
 security, device, integration, and release gates. [`PRODUCT_DECISIONS.md`](PRODUCT_DECISIONS.md)
 records the approved patient-pilot behavior; most of that larger scope is not implemented here.
 [`MASVS_MAPPING.md`](MASVS_MAPPING.md) provides a non-compliance working map of every MASVS v2.1.0
@@ -40,7 +40,7 @@ control, and [`SECURITY_OPERATIONS.md`](SECURITY_OPERATIONS.md) fixes the evalua
 incident, supported-version and future release boundaries. [`PRIVACY_REVIEW.md`](PRIVACY_REVIEW.md)
 is a plain-language draft for a privacy officer starting a privacy impact assessment.
 
-Use [`EVALUATION.md`](EVALUATION.md) to reproduce the evaluation evidence and record remaining
+Use [the framework evaluation checklist](TESTING.md#the-framework-evaluation-checklist) to reproduce the evaluation evidence and record remaining
 platform findings. The UI
 follows the filing-cabinet visual direction proposed in
 [`carlos-emr/carlos#3479`](https://github.com/carlos-emr/carlos/pull/3479), while retaining an
@@ -73,7 +73,7 @@ it does not establish device, screen-reader, or full vault-workflow readiness.
 Nothing on Android or iOS has been launched: import and export there depend on the
 system file pickers, whose behaviour has been reasoned from platform documentation but not
 observed. Physical-device, lifecycle, and backup/restore checks are tracked in
-[`MVP_STATUS.md`](MVP_STATUS.md) and issues #4 to #13.
+[`docs/STATUS.md`](docs/STATUS.md) and issues #4 to #13.
 
 ## What it demonstrates
 

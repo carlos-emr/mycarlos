@@ -229,7 +229,7 @@ change (not applied; a workflow patch held for the repository owner,
 For developers and testers: link a **real phone** to a **FAKE test portal that runs on your own computer**,
 over your home or office network. A **debug** Android build bundles one extra certificate authority, the FAKE test
 root, and lists it in its network security configuration under `debug-overrides` (see "Linking a clinic on
-Android" above); the root's key is in [`test-pki/`](test-pki/README.md), so you can make a certificate for your
+Android" above); the root's key is in [`test-pki/`](../test-pki/README.md), so you can make a certificate for your
 computer's address. **FAKE data only:** a release build has no such root, and nothing real may sit behind a
 certificate from it.
 

@@ -21,7 +21,7 @@ to store personal health information.
 Development now continues in this dedicated myCarlos repository. The original
 [CARLOS PR #3544](https://github.com/carlos-emr/carlos/pull/3544) remains historical review evidence
 and is superseded by the import here; it must not be merged into CARLOS. The import remains a
-draft synthetic-data evaluation. [HANDOFF.md](HANDOFF.md) records the exact source revision.
+draft synthetic-data evaluation. [docs/STATUS.md](docs/STATUS.md#where-this-repository-came-from-the-former-handoffmd) records the exact source revision.
 
 ## Basis for the decision
 

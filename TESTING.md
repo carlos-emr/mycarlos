@@ -446,7 +446,7 @@ On the iOS Simulator, also check the items in [issue #5](https://github.com/carl
   iCloud), and confirm it appears and opens.
 
 Developers can find a fuller checklist, including large files and interrupted transfers, in
-[EVALUATION.md](EVALUATION.md); it needs a development setup.
+[the framework evaluation checklist](#the-framework-evaluation-checklist); it needs a development setup.
 
 ## Recording and playing a video (#359)
 

@@ -189,4 +189,4 @@ and tests. Tauri 3 alpha was considered but is not adopted as a production-safet
 
 This backport addresses the identified glib defect. It does not approve
 patient data, make Linux a supported release, replace device testing, or satisfy
-the remaining security/recovery/signing gates in `MVP_STATUS.md`.
+the remaining security/recovery/signing gates in `docs/STATUS.md`.

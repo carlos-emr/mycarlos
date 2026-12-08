@@ -4,8 +4,8 @@
 
 
 Tauri v2 has been selected as the myCarlos application shell for the next development phase.
-See [`ARCHITECTURE_DECISION.md`](ARCHITECTURE_DECISION.md) for the decision and constraints.
-See [`THREAT_MODEL.md`](THREAT_MODEL.md) for the security boundaries and Secure Vault v0.1 gate.
+See [`ARCHITECTURE_DECISION.md`](../ARCHITECTURE_DECISION.md) for the decision and constraints.
+See [`THREAT_MODEL.md`](../THREAT_MODEL.md) for the security boundaries and Secure Vault v0.1 gate.
 
 The initial supported platforms are Windows, macOS, Android, and iOS. Linux is deferred until the
 documented `glib` backport and updated dependency graph pass security and device/release review. The

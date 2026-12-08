@@ -947,7 +947,7 @@ waiting key. The next unlock makes and registers a new key before tray checks re
   defines the future staged, verified, rollback-safe protocol and version/interruption matrix;
   activation code awaits an actual v2.
 - The application has been extracted into this dedicated repository; protected release infrastructure
-  and the remaining review gates are still required before release. See [HANDOFF.md](HANDOFF.md).
+  and the remaining review gates are still required before release. See [docs/STATUS.md](docs/STATUS.md#where-this-repository-came-from-the-former-handoffmd).
 
 
 ### Manifest formats 5–7: portal link custody, clinic delivery and approval (#55)

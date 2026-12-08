@@ -6,7 +6,7 @@ what it does not do yet. It names no people, clinics or patients. Where a point 
 or a check, it is listed under "Open questions" (section 10).
 
 **Status today.** myCarlos is an evaluation build. It is for synthetic (made-up) test data only and
-is not approved for real patient information or a pilot (`README.md`, `MVP_STATUS.md`,
+is not approved for real patient information or a pilot (`README.md`, `docs/STATUS.md`,
 `SECURITY.md`). Nobody has yet run this version of the app by hand on any computer or phone, so
 everything this pack says about how the app behaves comes from its code and documents, not from
 watching it run; the Android and iPhone versions have never even been started (the iPhone build is
@@ -472,7 +472,7 @@ sentence. That is today, and an open question (question 24).
 ## 9. Known limits
 
 These are stated in the repository's own documents (`THREAT_MODEL.md`, `VAULT_FORMAT.md`,
-`MVP_STATUS.md`, `SECURITY_OPERATIONS.md`, `PRODUCT_DECISIONS.md`, `TESTING.md`, `WINDOWS.md`):
+`docs/STATUS.md`, `SECURITY_OPERATIONS.md`, `PRODUCT_DECISIONS.md`, `TESTING.md`, `WINDOWS.md`):
 - **No document can be deleted** (#71). A patient who wants something gone from the device can
   only hide it; it stays in the vault and in its backups, and the vault grows with what is
   hidden. The history keeps each document's names, and where copies were saved, for good. A vault
@@ -513,7 +513,7 @@ These are stated in the repository's own documents (`THREAT_MODEL.md`, `VAULT_FO
   camera or photo window closes, and the engine frees them later. A photo is shown by the app's
   own display engine, not by a separate viewer.
 - **Phones.** Taking photos on Android and iPhone is written but has not yet been tried on a
-  phone (see MVP_STATUS); document scanning on phones and tablets comes later.
+  phone (see docs/STATUS.md); document scanning on phones and tablets comes later.
 - **Guessing on the device.** A wait after repeated wrong passphrases or recovery keys is being
   added in a change still under review (none for the first five, then a little longer each time,
   up to a minute). It slows guessing only through the app on the device, not against a copied
