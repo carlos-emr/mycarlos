@@ -1,5 +1,10 @@
 # myCarlos glossary
 
+- **Covers:** the words the code, the documents and the interface use.
+- **For:** everyone.
+- **Source of truth:** the code and documents each row names; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: every statement on this page.
+
 The words the code, the documents and the interface use, in the sense they have here.
 
 | Word | Meaning | More |

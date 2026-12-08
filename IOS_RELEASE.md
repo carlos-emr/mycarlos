@@ -1,5 +1,10 @@
 # iOS release settings (issue #422)
 
+- **Covers:** what the App Store needs from the app (privacy manifest, push entitlement, export compliance, backups, TestFlight) and the decisions still open.
+- **For:** whoever prepares an iOS release, and the owner.
+- **Source of truth:** `src-tauri/ios/`, `src-tauri/Info.ios.plist`, `scripts/configure-ios-privacy.mjs`, `scripts/check-ios-privacy.mjs`; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 (claude assist) What the App Store needs from the app itself, and where each piece lives. **Everything marked
 "draft for the owner" is a decision that is theirs (or a lawyer's), not a fact.**
 

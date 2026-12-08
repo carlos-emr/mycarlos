@@ -1,5 +1,10 @@
 # Dependency review
 
+- **Covers:** every dependency decision: what was added, removed, pinned or patched, and why.
+- **For:** reviewers of a dependency change.
+- **Source of truth:** `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/vendor/`; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 ## Windows second-launch forwarding (#53, partial)
 
 `tauri-plugin-single-instance` is pinned at `=2.4.0` (Apache-2.0 OR MIT), with a

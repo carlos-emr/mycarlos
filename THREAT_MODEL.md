@@ -1,5 +1,10 @@
 # myCarlos threat model
 
+- **Covers:** the assets, trust boundaries, threats and required controls, and the accepted risks.
+- **For:** the security reviewer and developers.
+- **Source of truth:** the code each control names; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 - **Status:** Durable-vault implementation complete; independent review and release gates open
 - **Version:** 0.3
 - **Date:** 2026-10-21

@@ -1,5 +1,10 @@
 # Android release settings (issue #422)
 
+- **Covers:** the settings Google Play checks for a release (SDK levels, 16 KB pages, the bundle and its version code) and the Play and direct-APK route.
+- **For:** whoever prepares an Android release.
+- **Source of truth:** `src-tauri/tauri.android.conf.json`, `scripts/configure-android-security.mjs`, `scripts/check-android-release-settings.mjs`; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 (claude assist) The numbers Google Play checks for a release, and where each is pinned. This file grows
 with the release work: page alignment and the signed bundle are added by their own changes.
 

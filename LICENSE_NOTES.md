@@ -1,5 +1,10 @@
 # Licence
 
+- **Covers:** myCarlos's licence, where it is stated, and the app-store terms still to settle.
+- **For:** contributors, the publisher and reviewers.
+- **Source of truth:** `LICENSE`; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 myCarlos is licensed under the **GNU Affero General Public License, version 3 or (at your option)
 any later version** (`AGPL-3.0-or-later`): the licence whose text this repository's `LICENSE` file
 held from its first commit.

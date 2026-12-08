@@ -1,5 +1,10 @@
 # Local vision-model harness (#611, Step 1)
 
+- **Covers:** the local vision-model evaluation harness (#611): layout, scripts and how to run it.
+- **For:** developers evaluating vision models; not part of the app.
+- **Source of truth:** the scripts in this folder; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 A **developer tool, not part of the app**. It runs llama.cpp's own `llama-mtmd-cli` over a small set of **freely licensed** skin
 photos with several local vision models and scores the answers with a rubric written beforehand (`rubric.md`). Nothing here
 changes the shipped app, and **no image is ever committed or put in CI**: the repository holds only these scripts, the

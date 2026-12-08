@@ -1,5 +1,10 @@
 # Durable vault format v1
 
+- **Covers:** the vault's on-disk format, every format number, and the rules for changing it.
+- **For:** developers changing what the vault stores, and the security reviewer.
+- **Source of truth:** `src-tauri/src/vault.rs`, `src-tauri/src/vault/`; `src-tauri/tests/vault_format_numbers.rs` and a test in `vault.rs` read this page; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 - **Status:** Implemented for synthetic-data development; security review required
 - **Identifier:** `ca.carlos.mycarlos`
 - **Storage root:** `vault-home/` in Tauri's machine-local application-data directory. On Windows

@@ -1,5 +1,10 @@
 # Android: "a new document is waiting" without Firebase (design, piece 1 of the plan)
 
+- **Covers:** the design of Android's "a document is waiting" check without Firebase.
+- **For:** developers of Android notices.
+- **Source of truth:** the Kotlin sources under `android/` in this folder; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 Plan: `android-periodic-check-plan-20261201.md` (held outside the repository). The owner's rule for the build: **a system that works even if it is a little slower than
 Firebase, and, if that becomes an issue, does not stop a later developer adding Firebase; leave a section so it is easy to add; just comment it.**
 Nothing here adds a Firebase dependency, and nothing in the notice logic names one.

@@ -1,5 +1,10 @@
 # AI helper: the in-app privacy notice (#72)
 
+- **Covers:** the AI helper's in-app privacy notice and export messages, as approved, and their status.
+- **For:** the privacy reviewer, translators and developers changing the AI helper's words.
+- **Source of truth:** the Fluent catalogues in `src/i18n/locales/fluent/`; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 - **Status:** the export messages (part B) are in the app on main (#171, desktop only), in the
   seven `.ftl` files and `src/i18n/locales/fluent/message-keys.json`, approved as written on
   5 November 2026; a native speaker of each language still checks its translation. The messages below are those texts. The part D messages

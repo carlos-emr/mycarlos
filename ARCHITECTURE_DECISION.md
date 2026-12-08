@@ -1,5 +1,10 @@
 # Architecture decision: Tauri v2 application shell
 
+- **Covers:** why Tauri v2 was chosen as the application shell, and the limits of that decision.
+- **For:** anyone asking why the app is built this way.
+- **Source of truth:** this record (a decision, dated 2026-09-08); where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 - **Status:** Accepted for the next development phase
 - **Date:** 2026-09-08
 - **Scope:** myCarlos desktop and mobile application framework

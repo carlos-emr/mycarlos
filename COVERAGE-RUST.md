@@ -1,5 +1,10 @@
 # Rust coverage
 
+- **Covers:** the optional Rust coverage run, its report and its floor.
+- **For:** developers.
+- **Source of truth:** `scripts/coverage-rust.py` and `scripts/coverage-rust-floor.json`; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 `python3 scripts/coverage-rust.py` is an optional Linux coverage run. It compiles and runs the
 complete default, nonignored **library test suite** for the pinned compiler's host target, then
 merges its recorded profiles with matching LLVM tools. Normal Cargo, frontend and release commands

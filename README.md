@@ -1,5 +1,10 @@
 # myCarlos
 
+- **Covers:** what myCarlos is, where it stands, how to try it, and the order to read the other documents in.
+- **For:** everyone, first.
+- **Source of truth:** [docs/STATUS.md](docs/STATUS.md) for status; each linked page for its topic; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: every statement on this page.
+
 > **Synthetic-data development only — do not use real patient files.** The native app now includes
 > an encrypted durable-vault vertical slice, but it has not passed the security, privacy, signing,
 > physical-device, or release gates required for PHI. It can link to a clinic's patient portal to

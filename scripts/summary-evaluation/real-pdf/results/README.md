@@ -1,8 +1,16 @@
 # Results of the first real-PDF route (30 Nov 2026)
 
+- **Covers:** the files of the first real-PDF evaluation run, and how such a run is made.
+- **For:** developers repeating it.
+- **Source of truth:** the scripts in `scripts/summary-evaluation/` and the tests named in the steps; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
+## The files here
+
 - `expected-facts.md`: the predictions, written before the run.
 - `text-report-interleaved.md`: the model-free report on the interleaved set; the control set's report and the model scores are added when scored.
 - `manifest.json` / `manifest-control.json`: what `make_fake_pdfs.py` writes now. The normal set's PDFs that the first run used were made before the `/Info` title was added to the generator, so they are 144 bytes per file smaller than a regeneration; their text is identical (the title is metadata only).
+
 ## How a run is made
 
 The 30 November run followed these steps. `<run>` is any empty folder outside the repository, `<docs>` the

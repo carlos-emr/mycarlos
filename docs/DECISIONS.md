@@ -1,5 +1,10 @@
 # myCarlos decisions log
 
+- **Covers:** every dated product, security and release decision, and the decisions still waiting.
+- **For:** anyone asking why, or what is still to decide.
+- **Source of truth:** the documents each line names; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: every statement on this page.
+
 Product, security and release decisions, newest first, one line each, with the document that records the reasoning.
 "The owner" is the project's owner, who makes product, release and legal decisions (see
 [GLOSSARY.md](GLOSSARY.md)). A design decision that only one piece of code needs is recorded where that code is

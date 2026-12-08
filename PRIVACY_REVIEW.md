@@ -1,5 +1,10 @@
 # myCarlos: draft pack for a privacy impact assessment
 
+- **Covers:** a plain-language pack for a privacy impact assessment: what the app holds, where it goes, and the open questions.
+- **For:** the privacy officer.
+- **Source of truth:** the code each section names; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 This is a plain-language draft for the privacy officer who will carry out the privacy impact
 assessment (PIA) of myCarlos. It describes what the app does today, in this repository, and
 what it does not do yet. It names no people, clinics or patients. Where a point needs a decision

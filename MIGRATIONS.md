@@ -1,5 +1,10 @@
 # myCarlos vault migration protocol
 
+- **Covers:** how a newer myCarlos moves a vault to a newer format without losing it.
+- **For:** developers changing the vault format.
+- **Source of truth:** `src-tauri/src/vault.rs` and `src-tauri/src/vault/`; the formats are in [VAULT_FORMAT.md](VAULT_FORMAT.md); where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 - **Status:** protocol defined; manifest formats 2 and 3 (#71) use the manifest-additions rule below, not the staged copy
 - **Data restriction:** synthetic fixtures only until independent review and physical-device testing
 - **Applies to:** both header slots, both encrypted manifest slots, and encrypted object envelopes

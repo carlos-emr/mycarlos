@@ -1,5 +1,10 @@
 # The clinic link: myCarlos, the patient portal and CARLOS, end to end
 
+- **Covers:** the clinic link end to end, across myCarlos, the patient portal and CARLOS.
+- **For:** developers of any of the three, and reviewers.
+- **Source of truth:** the code each step names, in the three repositories; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 This is one account of how a patient's myCarlos is joined to their clinic and what happens over that
 join: linking, the clinic's approval of the device, the clinic's keys, sending and picking up
 documents, notices, stopping and removal. It says which of the three parts does each step, and

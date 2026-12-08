@@ -1,5 +1,10 @@
 # Manual actual-wrapper extraction characterization
 
+- **Covers:** the PDFs for the manual extraction characterization.
+- **For:** developers.
+- **Source of truth:** `fixture-manifest.json` in this folder; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 These three tiny PDFs contain invented card records only. They are a separate
 extraction fixture set, not additions to the frozen 30 model-evaluation documents
 or any held-out corpus. `fixture-manifest.json` records their exact hashes.

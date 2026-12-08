@@ -1,5 +1,10 @@
 # Frontend component coverage
 
+- **Covers:** the optional frontend coverage run and its floor.
+- **For:** developers.
+- **Source of truth:** `vitest.coverage.config.ts` and `scripts/coverage-floor.test.mjs`; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 Coverage is an opt-in developer check. It does not run during `npm test`, `npm run
 check`, or a packaged application build. Rust coverage has a separate command and
 denominator and a Python 3 prerequisite: see

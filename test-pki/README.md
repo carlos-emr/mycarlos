@@ -1,5 +1,10 @@
 # FAKE test root, trusted only by debug builds; the release gate refuses it; never use it for anything real
 
+- **Covers:** the FAKE test root trusted only by debug builds, and issuing a test portal certificate.
+- **For:** developers linking a phone to a test portal.
+- **Source of truth:** the script in this folder; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 This folder holds the **private key of the FAKE test root** that a **debug** build of myCarlos trusts, and a
 script that uses it to issue a certificate for a **test portal** running on your own computer. It exists so that a
 developer can link a real phone to a test portal on the same network (see TESTING.md, "Linking a phone to a test

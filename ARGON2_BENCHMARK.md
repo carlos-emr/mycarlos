@@ -1,5 +1,10 @@
 # Argon2id device benchmark record
 
+- **Covers:** the Argon2id passphrase cost, how it is measured, and the device results so far.
+- **For:** developers and the security reviewer.
+- **Source of truth:** `src-tauri/src/vault.rs` (the parameters) and the benchmark harness named below; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 - **Purpose:** tune copied-vault guessing cost without making patient unlock unusable
 - **Current parameters:** Argon2id v1.3, 64 MiB, 3 iterations, 4 lanes, 32-byte output
 - **Status:** repeatable harness and an in-app speed test (development builds only)

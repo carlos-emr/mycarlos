@@ -1,5 +1,10 @@
 # Security and privacy operations baseline
 
+- **Covers:** the security and privacy operating rules of the evaluation: diagnostics, the PDF helper's sandbox, vulnerability response, supply chain, portal pickup, notices, the AI helper.
+- **For:** the security reviewer and developers.
+- **Source of truth:** the code each section names; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 This baseline applies to the synthetic-data evaluation. It records decisions that can be made
 without creating a production service or collecting patient data. It does not authorize a pilot.
 

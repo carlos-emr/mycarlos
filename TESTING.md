@@ -1,5 +1,10 @@
 # Testing myCarlos on your own devices
 
+- **Covers:** installing an evaluation build and trying it by hand on every platform, and reporting what you find.
+- **For:** testers, without building anything (a real iPhone needs a build on a Mac).
+- **Source of truth:** `.github/workflows/mycarlos.yml` (the builds) and the app itself; automated tests are in [docs/TESTING-DEV.md](docs/TESTING-DEV.md); where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 This guide is for anyone who wants to install an evaluation build and try it, without building
 anything. Every change to `main` publishes installable builds for Windows, macOS, Android and the
 iOS Simulator. Only a real iPhone or iPad needs a build of your own, on a Mac.

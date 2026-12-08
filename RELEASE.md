@@ -1,5 +1,10 @@
 # Releasing myCarlos
 
+- **Covers:** what a store release needs, and which document holds each piece.
+- **For:** whoever prepares a release.
+- **Source of truth:** the documents it links to; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: every statement on this page.
+
 No version of myCarlos has been released or approved for patient records. Every build today is an unsigned
 **evaluation** build made by CI (see [TESTING.md](TESTING.md#download-a-build) for where to download one). This page
 lists what a store release needs and where each piece is documented; the open gates are in

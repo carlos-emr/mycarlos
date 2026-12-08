@@ -1,5 +1,10 @@
 # myCarlos patient-pilot product decisions
 
+- **Covers:** the patient-pilot product direction approved on 2026-09-10.
+- **For:** anyone deciding what the app should do.
+- **Source of truth:** this record; later decisions are in [docs/DECISIONS.md](docs/DECISIONS.md); where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 - **Status:** Approved product direction; implementation and independent review remain open
 - **Decision date:** 2026-09-10
 - **Target:** Patient-pilot readiness on Windows, macOS, Android, and iOS

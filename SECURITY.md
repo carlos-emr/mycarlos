@@ -1,5 +1,10 @@
 # Security reporting
 
+- **Covers:** how to report a vulnerability or a patient-data incident.
+- **For:** anyone who finds one.
+- **Source of truth:** this page; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: every statement on this page.
+
 myCarlos is an unreleased synthetic-data evaluation. No version is approved for patient records.
 
 Do not report a suspected vulnerability or patient-data incident in a public issue. Use the

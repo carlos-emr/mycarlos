@@ -1,5 +1,10 @@
 # myCarlos architecture map
 
+- **Covers:** where each part of the app lives, and which document explains it.
+- **For:** a new contributor or agent.
+- **Source of truth:** `src/`, `src-tauri/src/lib.rs` and the native projects; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: every statement on this page.
+
 A map for a new contributor: where each part of the app lives and which document explains it in depth. Paths are
 relative to the repository root. Each Rust file starts with a `//!` comment that says what it owns; read that
 first.

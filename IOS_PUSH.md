@@ -1,5 +1,10 @@
 # iPhone notices when myCarlos is closed: Apple push service (APNs) release notes
 
+- **Covers:** what an iPhone release needs for notices while myCarlos is closed, where each piece lives, and who holds the Apple key.
+- **For:** whoever prepares an iOS release, and the portal's operator.
+- **Source of truth:** `src-tauri/ios-push/` and `src-tauri/src/ios_push.rs`; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 (claude assist) What the release needs for the iPhone push, where each piece lives, and who holds the Apple
 key. **Everything marked "decision" is the owner's or counsel's.** Design: `ios-push-design-20261124.md` (held
 outside the repository). The client changes, including the sentence files from #480, are on `main` (#479, merged 1 Dec).

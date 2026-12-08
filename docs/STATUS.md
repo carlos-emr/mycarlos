@@ -1,5 +1,10 @@
 # myCarlos synthetic MVP status
 
+- **Covers:** what is built, the open work and pull requests, the platforms, and where the repository came from.
+- **For:** everyone.
+- **Source of truth:** `main` and the open issues and pull requests; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: "Open work" in full (every pull request and issue state); elsewhere, links, file paths and commands.
+
 - **Milestone:** local encrypted filing cabinet using synthetic data
 - **Production status:** not approved for PHI, a patient pilot, or distribution
 - **Supported evaluation targets:** Windows, macOS, Android, and iOS
