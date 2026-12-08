@@ -483,7 +483,9 @@ export function UnlockVault({
   const unlockNotice = source === "unlock" ? notice : "";
   // The controls under the form are about the screen's own vault, the one called Main.
   // Read as the native side reads a name (`normalise_name`): a compatibility form such as fullwidth
-  // letters, or an invisible character, does not make Main another name.
+  // letters, or an invisible character, does not make Main another name. This is not the whole of
+  // `normalise_name` (which also case-folds fully and collapses inner spaces): it gives the same
+  // answer for this one comparison with "Main" only, so do not reuse it as the general rule.
   const typedName = vaultName
     .normalize("NFKC")
     .replace(/\p{Default_Ignorable_Code_Point}/gu, "")

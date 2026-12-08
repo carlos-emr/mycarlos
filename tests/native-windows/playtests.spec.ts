@@ -1,6 +1,7 @@
 // Playtest journeys for the INSTALLED Windows app: what the browser suite's fake vault cannot see
 // (the real Rust, real files, the real Windows Save and Open dialogs). Each journey is a path a
-// patient takes, from the playtest checklist (for-ben/playtest-checklist-windows-20261127.md).
+// patient takes, from the Windows playtest checklist (held outside the repository; the rules are in
+// TESTING.md, "Playtests: every user path gets a journey").
 //
 // RUN: only on Windows, against an installed build and an EMPTY test account, with
 //   MYCARLOS_WINDOWS_PLAYTESTS=1 MYCARLOS_WINDOWS_APP=<installed exe> npm run test:windows-playtests
