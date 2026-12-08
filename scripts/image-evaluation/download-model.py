@@ -16,6 +16,10 @@ MODELS = {
     "smolvlm2-2b": ("ggml-org/SmolVLM2-2.2B-Instruct-GGUF", "SmolVLM2-2.2B-Instruct-Q4_K_M.gguf", "mmproj-SmolVLM2-2.2B-Instruct-Q8_0.gguf"),
 }
 UA = "image-harness-research/1.0 (local evaluation)"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import evalroot  # noqa: E402
+
+evalroot.help_if_asked(__doc__)
 name = sys.argv[1]
 repo, gguf, mmproj = MODELS[name]
 
@@ -32,10 +36,10 @@ if info.get("gated") not in (False, None) or info.get("private"):
 card = info.get("cardData") or {}
 licence = card.get("license")
 tree = {item["path"]: item for item in get(f"https://huggingface.co/api/models/{repo}/tree/main")}
-directory = f"/root/image-eval/models/{name}-20261130"
+directory = evalroot.path("models", f"{name}-20261130")
 os.makedirs(directory)  # a NEW directory per download
 need = sum((tree[f].get("lfs") or {}).get("size") or tree[f]["size"] for f in (gguf, mmproj))
-free = shutil.disk_usage("/root").free
+free = shutil.disk_usage(evalroot.root()).free
 print(f"{name}: licence={licence} repo={repo} need={need / 1e9:.2f} GB free={free / 1e9:.0f} GB")
 if free < need * 2:
     raise SystemExit("not enough free disk")

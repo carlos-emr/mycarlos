@@ -3,11 +3,15 @@ table, the time and memory row. usage: qwen-snippets.py <results.jsonl>  (run wi
 import collections
 import importlib.util
 import json
+import os
 import sys
 
+if any(flag in sys.argv[1:] for flag in ("--help", "-h")):
+    print(__doc__.strip())
+    sys.exit(0)
 argv = sys.argv
 sys.argv = [argv[0]]
-spec = importlib.util.spec_from_file_location("score", "/root/image-eval/scripts/score.py")
+spec = importlib.util.spec_from_file_location("score", os.path.join(os.path.dirname(os.path.abspath(__file__)), "score.py"))
 score = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(score)
 

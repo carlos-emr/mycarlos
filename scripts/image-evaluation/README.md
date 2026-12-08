@@ -9,7 +9,9 @@ Not a diagnosis, not a screening test, not evidence of safety on any skin tone, 
 
 The first results (two models, 36 images each) are in [`results-summary-20261130.md`](results-summary-20261130.md).
 
-## Layout on the machine that runs it (`<eval-root>/`, outside any repository; the scripts set it in their path constants)
+## Layout on the machine that runs it (`$IMAGE_EVAL_ROOT/`, outside any repository)
+Every script that reads or writes the evaluation directory takes it from the `IMAGE_EVAL_ROOT` environment variable and stops
+with a message when it is not set; there is no default folder. Each script prints its usage with `--help`.
 `scripts/` (these files) · `llama-src` and `llama-build` (llama.cpp from the **same source myCarlos vendors**, `llama-cpp-sys-2`
 0.1.160, built CPU-only with `tools/CMakeLists.txt` cut to the multimodal tool, see `build-mtmd.sh`) · `venv` (Pillow) ·
 `images/<set>-<date>/` (each download in its own new directory) · `models/<name>-<date>/` · `results/`.

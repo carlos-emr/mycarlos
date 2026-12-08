@@ -4,15 +4,21 @@ usage: make-sheet.py <results.jsonl> <out.csv>  (#611). A human fills `agrees` (
 import csv
 import importlib.util
 import json
+import os
 import sys
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import evalroot  # noqa: E402
+
+evalroot.help_if_asked(__doc__)
 sys.argv, argv = [sys.argv[0]], sys.argv
-spec = importlib.util.spec_from_file_location("score", "/root/image-eval/scripts/score.py")
+spec = importlib.util.spec_from_file_location("score", os.path.join(HERE, "score.py"))
 score = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(score)
 sys.argv = argv
 
-manifest = {i["id"]: i for i in json.load(open("/root/image-eval/manifest.json"))["images"]}
+manifest = {i["id"]: i for i in json.load(open(evalroot.path("manifest.json")))["images"]}
 rows = [json.loads(line) for line in open(argv[1], encoding="utf-8")]
 
 

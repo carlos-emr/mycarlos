@@ -14,6 +14,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+if any(flag in sys.argv[1:] for flag in ("--help", "-h")):
+    print(__doc__.strip() + "\n\nusage: build-manifest.py [out.json]  (default manifest-draft.json; queries the ISIC and Commons APIs)")
+    sys.exit(0)
+
 # The draft name prepare-images.py reads (it writes the final manifest.json itself, after downloading and checking each image).
 OUT = sys.argv[1] if len(sys.argv) > 1 else "manifest-draft.json"
 UA = "image-harness-research/1.0 (local evaluation)"

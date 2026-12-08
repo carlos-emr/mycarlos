@@ -1,7 +1,7 @@
 #!/home/none/python
 """Step 1 of #611: download the manifest's images into NEW directories, make 768 px EXIF-free copies and two
-blurred controls, and write the final manifest with SHA-256 hashes. Run with /root/image-eval/venv/bin/python.
-Images stay under /root/image-eval/images/ (never a repository, never CI)."""
+blurred controls, and write the final manifest with SHA-256 hashes. Run with the evaluation directory's venv/bin/python.
+Images stay under the evaluation directory's images/ (never a repository, never CI)."""
 import copy
 import hashlib
 import json
@@ -12,10 +12,14 @@ import time
 import urllib.error
 import urllib.request
 
-from PIL import Image, ImageFilter
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import evalroot  # noqa: E402
+
+evalroot.help_if_asked(__doc__)
+from PIL import Image, ImageFilter  # noqa: E402
 
 DATE = "20261130b"
-ROOT = "/root/image-eval"
+ROOT = evalroot.root()
 DRAFT = ROOT + "/manifest-draft.json"
 FINAL = ROOT + "/manifest.json"
 ORIGINALS = f"{ROOT}/images/originals-{DATE}"
