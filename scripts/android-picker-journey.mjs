@@ -149,7 +149,26 @@ try {
         { timeout: 20_000, intervals: [1_000] },
       )
       .toBe(app);
-    await expect(nothingChosen).toBeVisible({ timeout: 30_000 });
+    try {
+      await expect(nothingChosen).toBeVisible({ timeout: 30_000 });
+    } catch (error) {
+      // Known product issue mycarlos#706: now and then the cancelled pick never settles, so the
+      // library stays on "Working…" with the vault open. Only that exact picture is named here, so a
+      // red marked with it can be told apart (and rerun); any other failure of this step is thrown as
+      // it came.
+      const stuck = await button("Working…")
+        .isVisible()
+        .catch(() => false);
+      const open = (await vaultStatus().catch(() => null)) === "unlocked";
+      if (!stuck || !open) throw error;
+      console.log(
+        "KNOWN ISSUE mycarlos#706: the cancelled pick never settled; the library is still Working… with the vault open",
+      );
+      throw new Error(
+        "KNOWN ISSUE mycarlos#706: Back from the picker left the import on Working…",
+        { cause: error },
+      );
+    }
     assert.equal(await vaultStatus(), "unlocked");
     await expect(lockHeading).toHaveCount(0);
     await expect(row).toHaveCount(1);
