@@ -715,6 +715,11 @@ test("the Home key notice is added once, inside the class, and only a Home press
   );
   // The one signal: the system's close-system-dialogs broadcast, and of it only reason "homekey".
   assert.match(once, /IntentFilter\(Intent\.ACTION_CLOSE_SYSTEM_DIALOGS\)/);
+  // A filter that is built but never registered would leave Android with nobody to deliver to.
+  assert.match(
+    once,
+    /ContextCompat\.registerReceiver\(\s*this, homeKeyReceiver, IntentFilter\(Intent\.ACTION_CLOSE_SYSTEM_DIALOGS\)/,
+  );
   assert.match(
     once,
     /if \(intent\?\.getStringExtra\("reason"\) == "homekey"\) \{\s*homeKeyNotice\.onHomeKey\(\)/,

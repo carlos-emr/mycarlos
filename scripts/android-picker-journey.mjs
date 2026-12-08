@@ -164,10 +164,22 @@ try {
       pkg: "com.android.permissioncontroller",
       res: "com.android.permissioncontroller:id/permission_allow_foreground_only_button",
     };
+    // Only a wait that timed out means no question; any other failure is the journey's own.
     const asked = await device.wait(allow, { timeout: 20_000 }).then(
       () => true,
-      () => false,
+      (error) => {
+        if (error?.name === "TimeoutError") return false;
+        throw error;
+      },
     );
+    // A question this journey does not recognise must not pass as no question at all.
+    if (!asked) {
+      assert.notEqual(
+        (await foreground())?.packageName,
+        allow.pkg,
+        "a permission question is showing that the journey did not recognise",
+      );
+    }
     if (asked) {
       await device.tap(allow);
       await expect
