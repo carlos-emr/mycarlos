@@ -1436,6 +1436,34 @@ const FRENCH_STREET_TYPE = `(?:${[
 ]
   .map(either)
   .join("|")})`;
+// Spanish and Portuguese street types, in lower case or capitalized: "Calle Falsa 12", "Rua de Teste
+// 12", "Av. de Teste 5, 3º B". A street here is read with its house number and nothing else, so it
+// does not depend on a postal code or a town after it (a gazetteer town is replaced first and the
+// street must still go).
+const IBERIAN_STREET_TYPE = `(?:${[
+  "calle",
+  "avenida",
+  "avda.",
+  "av.",
+  "paseo",
+  "plaza",
+  "pza.",
+  "camino",
+  "carretera",
+  "ronda",
+  "travesía",
+  "rúa",
+  "rua",
+  "travessa",
+  "praça",
+  "largo",
+  "alameda",
+  "estrada",
+  "rodovia",
+]
+  .map(either)
+  .join("|")})`;
+const IBERIAN_LINK = "(?:de|del|da|do|dos|das|la|las|los|el|o|a)";
 // The town after a street address's comma: "77 Placeholder Crescent, Sampletown". Not a title or a
 // unit word.
 const TOWN_AFTER = `(?:,[ \\t]*(?!(?:Dr|Dre|Mr|Mrs|Ms|Mme|Mlle|Suite|Unit|Apt|App|Bureau|Local)\\b)${NAME_WORD}(?:[ -]${NAME_WORD}){0,3}(?:,?[ \\t]+${PROVINCES}\\b)?)?`;
@@ -3056,6 +3084,9 @@ function uncuedNotName(candidate: string): boolean {
       );
     });
 }
+// The town after a postal code: "Lisboa", "Kraków", "WARSZAWA", "A Coruña", "El Puerto de Santa María".
+const POSTAL_TOWN =
+  "(?:(?:A|O|El|La|Las|Los)[ \\t]+)?(?!\\p{Lu}{1,3}(?![\\p{L}]))\\p{Lu}[\\p{L}'’]{2,}(?:[ -]\\p{Lu}[\\p{L}'’]*){0,2}";
 const RULES: Rule[] = [
   {
     kind: "email",
@@ -3183,7 +3214,7 @@ const RULES: Rule[] = [
   {
     kind: "phone",
     pattern:
-      /(?<![\p{L}\p{N}])(?:Phone|Téléphone|Telephone|Tél|Fax|Teléfono|Telefono|Telefone|Telefon|Tel|Tfno|Móvil|Movil|Celular|Cel|kom|tel\. kom)\.?(?:[ \t]+(?:number|no\.?|num\.?|#))?[ \t]*[:#]?[ \t]*(?:\r?\n[ \t]*)?(\+?[\d(][\d ().-]{5,16}\d(?:[ \t]*(?:ext\.?|x)[ \t]*\d{1,5}\b)?)(?![\p{L}\p{N}/-])/giu,
+      /(?<![\p{L}\p{N}])(?:Phone|Téléphone|Telephone|Tél|Fax|Teléfono|Telefono|Telefone|Telefon|Numer telefonu|Nr telefonu|Nr tel|Tel|Tfno|Móvil|Movil|Celular|Cel|Fone|WhatsApp|Contacto|Contato|kom|tel\. kom)\.?(?:[ \t]+(?:móvil|movil|fijo|celular|de contacto|de contato|particular|residencial|comercial|pessoal|principal|kontaktowy|komórkowy|stacjonarny|domowy|służbowy|kom\.?|kont\.?|number|no\.?|num\.?|#))?[ \t]*[:#]?[ \t]*(?:\r?\n[ \t]*)?(\+?[\d(][\d ().-]{5,16}\d(?:[ \t]*(?:ext\.?|x)[ \t]*\d{1,5}\b)?)(?![\p{L}\p{N}/-])/giu,
     group: 1,
     skipDates: true,
   },
@@ -3205,6 +3236,32 @@ const RULES: Rule[] = [
       /(?<![\p{L}\p{N}])Ph(?:[ \t]*[:#.]|\.)[ \t]*((?:(?:\+?1[ .-]?)?(?:\(\d{3}\)[ ]?|\d{3}[ .-]?)\d{3}[ .-]?\d{4}|\d{3}[ .-]?\d{4})(?:[ \t]*(?:ext\.?|x)[ \t]*\d{1,5}\b)?)(?![\p{L}\p{N}/-])/gu,
     group: 1,
     skipDates: true,
+  },
+  // Chinese telephone fields (mainland and Taiwan): "电话：138 0013 8000", "聯絡電話：0912-345678",
+  // "手机号码：13912345678", "傳真：(02) 2345-6789". The label ends in a character that is also
+  // part of longer labels ("联系电话"), and Han text has no word edge, so no edge is asked of it.
+  {
+    kind: "phone",
+    pattern:
+      /(?:电话|電話|手机|手機|傳真|传真|座机|座機)(?:号码|號碼|号|號)?[ \t]*[:#]?[ \t]*(?:\r?\n[ \t]*)?(\+?[\d(][\d ().-]{5,18}\d)(?!\d)/g,
+    group: 1,
+    skipDates: true,
+  },
+  // Chinese numbers by their shape: a mainland mobile "138 0013 8000" or "138-0013-8000" (an
+  // eleven-digit run with no separator is read only after a label), and a landline with its
+  // area code and a hyphen: "010-12345678", "021-6123-4567", "02-2345-6789".
+  {
+    kind: "phone",
+    pattern:
+      /(?<![\d+-])1[3-9]\d([ -])\d{4}\1\d{4}(?![\d-])|(?<![\d+-])0\d{1,3}-\d{3,4}-?\d{4}(?![\d-])/g,
+  },
+  // A Spanish mobile with the digits in 3-2-2-2 ("612 34 56 78") and a Polish landline with its
+  // area code in brackets ("(22) 123-45-67"). Other groupings of two digits are read only after
+  // a label, because lists of values are written the same way.
+  {
+    kind: "phone",
+    pattern:
+      /(?<![\d+-])[67]\d{2}([ .-])\d{2}\1\d{2}\1\d{2}(?![\d-])|(?<![\d(])\(\d{2,3}\)[ ]?\d{3}[ -]\d{2}[ -]\d{2}(?![\d-])/g,
   },
   // A national identity number after its label: DNI/NIE "12345678A", PESEL, CPF
   // "123.456.789-00", RG, NIF; and a CPF by its shape.
@@ -3261,7 +3318,14 @@ const RULES: Rule[] = [
   {
     kind: "age",
     pattern:
-      /\b(?:(?:9\d|1[01]\d)[ -](?:years?|yrs?|y)[ -]?old|(?:9\d|1[01]\d)[ \t]?(?:y\.?o\.?|yo|y\/o)|(?:aged?|edad|idade|wiek)[ \t]*:?[ \t]*(?:9\d|1[01]\d)|(?:âgée?[ \t]+de[ \t]+)?(?:9\d|1[01]\d)[ \t]+(?:ans|años|anos|lat|lata))(?![\p{L}\d])/giu,
+      /\b(?:(?:9\d|1[01]\d)[ -](?:years?|yrs?|y)[ -]?old|(?:9\d|1[01]\d)[ \t]?(?:y\.?o\.?|yo|y\/o)|(?:aged?|edad|idade|wiek)[ \t]*:?[ \t]*(?:9\d|1[01]\d)|(?:âgée?[ \t]+de[ \t]+)?(?:9\d|1[01]\d)[ \t]+(?:ans|años|anos|lat|lata)|(?:9\d|1[01]\d)[ -]?letni[\p{L}]*)(?![\p{L}\d])/giu,
+  },
+  // The same in Chinese, which has no word edge: "104岁", "病患94歲", "年龄：94", and the age in
+  // numerals ("九十四岁", "一百零四岁", "一百一十岁").
+  {
+    kind: "age",
+    pattern:
+      /(?<![\d.])(?:9\d|1[01]\d)[ ]?[岁歲]|(?:年龄|年齡)[ \t]*[:：]?[ \t]*(?:(?:9\d|1[01]\d)(?!\d)|九十[一二三四五六七八九]?|一百(?:零[一二三四五六七八九]|一?十[一二三四五六七八九]?)?)|(?:九十[一二三四五六七八九]?|一百(?:零[一二三四五六七八九]|一?十[一二三四五六七八九]?)?)[ ]?[岁歲]/gu,
   },
   // The same age with no "old": "92 years", "91 yrs", "92 yr.", "91y", "92-yo", "92yoF", "91.5
   // years", "91 years of age". Not a span of years that is over ("100 years ago", "100 years of
@@ -3327,8 +3391,61 @@ const RULES: Rule[] = [
   {
     kind: "address",
     pattern:
-      /(?<![\p{L}])(?:Address|Mailing address|Home address|Home|Adresse|Domicile|Direcci[oó]n|Domicilio|Endere[cç]o|Adres)[ \t]*(?:[:：]|[ \t](?:–|—|-))[ \t]*([^\n]+)/giu,
+      /(?<![\p{L}])(?:Address|Mailing address|Home address|Home|Adresse|Domicile|Direcci[oó]n|Domicilio|Endere[cç]o|Morada|Resid[eê]ncia|Adres zamieszkania|Adres zameldowania|Adres|Zamieszkał[ay])[ \t]*(?:[:：]|[ \t](?:–|—|-))[ \t]*([^\n]+)/giu,
     group: 1,
+  },
+  // A Chinese address field: "地址：…", "通讯地址：…", "戶籍地址：…". The whole value is taken, as
+  // with the labels above. Han text has no word edge, so none is asked of the label.
+  {
+    kind: "address",
+    pattern: /(?:地址|住址|居住地|現住址|现住址)[ \t]*[:：][ \t]*([^\n]+)/gu,
+    group: 1,
+  },
+  // A Chinese address by its shape, with no label: province, city, district and so on, a road
+  // (Taiwan: with its section, lane and alley) and a number with 号/號, then the floor and room:
+  // "北京市朝阳区测试路12号", "台北市中正區測試路12號3樓", "高雄市前鎮區測試路二段100號". A road
+  // with no number is not read ("12号线" is a metro line), and nor is a number with no road.
+  {
+    kind: "address",
+    pattern:
+      /(?:[\p{Script=Han}]{1,4}(?:省|自治区|自治區|市|縣|县|區|区|鄉|乡|鎮|镇)){0,3}[\p{Script=Han}]{1,10}(?:路|街|大道|大街|巷|弄|道)(?:[一二三四五六七八九十]{1,3}段)?(?:\d{1,4}巷)?(?:\d{1,4}弄)?\d{1,5}(?:之\d{1,3})?[号號](?![线線])(?:\d{1,3}[楼樓层層F])?(?:\d{1,5}[室房])?/gu,
+  },
+  // A postal code after its label: "CEP: 01310100", "Código postal: 28001", "Kod pocztowy: 31-001",
+  // "邮政编码：200120", "郵遞區號：10051" (Taiwan: three digits, or the first three and two or
+  // three more).
+  {
+    kind: "postalCode",
+    pattern:
+      /(?<![\p{L}])(?:CEP|C[óo]digo[ \t]+postal|C[óo]d\.?[ \t]+postal|Kod[ \t]+pocztowy|Kod[ \t]+poczt\.)[ \t]*[:#]?[ \t]*(\d{5}-?\d{3}|\d{4}-\d{3}|\d{2}-\d{3}|\d{5}|\d{4})(?![\d-])/giu,
+    group: 1,
+  },
+  {
+    kind: "postalCode",
+    pattern:
+      /(?:邮政编码|邮政编号|邮编|郵遞區號|郵遞區碼|郵政編碼|郵政編號|郵區號碼|郵編)[ \t]*[:：#]?[ \t]*(\d{3,6})(?!\d)/gu,
+    group: 1,
+  },
+  // A postal code with its town, after a comma or at the start of a line: Portuguese
+  // "1000-001 Lisboa", Polish "31-001 Kraków", Spanish "28001 Madrid". The town is what tells it
+  // from a range of values ("1000-500 mg", "10-300 mg/dl"), so the code is taken with the town.
+  {
+    kind: "address",
+    // The town: a capitalised or all-capitals word (not a unit such as MCG or KGS: three capitals
+    // or fewer), after a short article ("A Coruña", "El Puerto"), with up to two more words.
+    pattern: new RegExp(
+      `(?<=,[ \\t]*|^[ \\t]*|\\n[ \\t]*)(?:\\d{4}-\\d{3}|\\d{2}-\\d{3})[ \\t]+${POSTAL_TOWN}|(?<=,[ \\t]*)\\d{5}[ \\t]+${POSTAL_TOWN}|(?<=^[ \\t]*|\\n[ \\t]*)\\d{5}[ \\t]+${POSTAL_TOWN}(?=[ \\t]*(?:,|\\.?[ \\t]*\\r?$))`,
+      "gmu",
+    ),
+  },
+  // A Spanish or Portuguese street with its house number: "Calle Falsa 12", "Rua de Teste 12", "Av.
+  // de Teste 5, 3º B", "Paseo del Prado 8". The house number is what makes it an address ("Rua de
+  // Teste" alone is a name), and it is read with no postal code or town beside it.
+  {
+    kind: "address",
+    pattern: new RegExp(
+      `(?<![\\p{L}])(?:${IBERIAN_STREET_TYPE}[ \\t]+|[Cc]/[ \\t]*)(?:${IBERIAN_LINK}[ \\t]+){0,2}${NAME_WORD}(?:[ \\t]+(?:${IBERIAN_LINK}[ \\t]+)?${NAME_WORD}){0,3},?[ \\t]*(?:n\\.?[º°o]?[ \\t]*)?\\d{1,5}[A-Za-z]?(?:[-/]\\d{1,4})?(?:,?[ \\t]*\\d{1,2}[º°ª](?:[ \\t]*[A-Za-z]\\b)?)?`,
+      "gu",
+    ),
   },
   {
     kind: "address",
@@ -5363,12 +5480,26 @@ function resolve(findings: Finding[]): Finding[] {
   const kept: Finding[] = [];
   for (const finding of ranked) {
     if (finding.end <= finding.start) continue;
-    if (
-      kept.some(
-        (other) => finding.start < other.end && other.start < finding.end,
-      )
-    )
-      continue;
+    const overlapping = kept.filter(
+      (other) => finding.start < other.end && other.start < finding.end,
+    );
+    if (overlapping.length) {
+      // A telephone number or postal code outranks an address, but one written inside a whole
+      // address must not leave the rest of that address in the text: the address takes its place.
+      // A value that begins with a telephone number ("Home: 416-555-0142", with or without a
+      // bracket or plus sign) is a telephone field, and stays one.
+      const holdsThemAll =
+        finding.kind === "address" &&
+        overlapping.every(
+          (other) =>
+            (other.kind === "postalCode" ||
+              (other.kind === "phone" && other.start > finding.start + 1)) &&
+            finding.start <= other.start &&
+            other.end <= finding.end,
+        );
+      if (!holdsThemAll) continue;
+      for (const other of overlapping) kept.splice(kept.indexOf(other), 1);
+    }
     kept.push(finding);
   }
   return kept.sort((a, b) => a.start - b.start);

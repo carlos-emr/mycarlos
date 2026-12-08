@@ -728,7 +728,15 @@ lockWarning-title =
     *[other] myCarlos se verrouillera dans { $count } secondes pour protéger vos documents.
     }
 
-native-backup-noteEmptied = Le fichier à l’emplacement choisi peut être vide ou incomplet; si vous avez choisi de remplacer une ancienne sauvegarde, celle-ci a été vidée. Supprimez ce fichier, pas vos autres sauvegardes.
+native-addVault-confirm = Créer un nouveau coffre-fort
+
+native-addVault-decline = Ne pas créer
+
+native-addVault-message = On a demandé à myCarlos de créer un nouveau coffre-fort vide sur cet appareil. Aucun coffre-fort existant n’est ouvert ni modifié ; s’il y en a un d’ouvert, il est d’abord verrouillé. Si vous n’avez pas fait cette demande, choisissez « Ne pas créer ».
+
+native-addVault-title = Créer un nouveau coffre-fort sur cet appareil?
+
+native-backup-noteEmptied = Le fichier à l’emplacement choisi peut êtrevide ou incomplet; si vous avez choisi de remplacer une ancienne sauvegarde, celle-ci a été vidée. Supprimez ce fichier, pas vos autres sauvegardes.
 
 native-backup-noteUntouched = Un fichier vide (0 octet) peut rester à l’emplacement choisi; vous pouvez le supprimer. Conservez toute sauvegarde qui n’est pas vide.
 
@@ -916,6 +924,8 @@ notice-eraseCancelled = Rien n’a changé : le coffre-fort n’a pas été mis 
 notice-iosKeepOpen = Gardez myCarlos ouvert : changer d’application met ce transfert en pause.
 
 notice-locked = Coffre-fort verrouillé.
+
+notice-signedOut = Vous êtes déconnecté.
 
 notice-lockedHidden = Verrouillé parce que myCarlos a été réduit ou envoyé en arrière-plan.
 
@@ -1235,6 +1245,8 @@ security-encryption-title = Chiffrement
 
 security-lockNow = Verrouiller maintenant
 
+security-signOut = Se déconnecter
+
 security-oldBackups-deleteOlder = Supprimez les anciennes sauvegardes : les fichiers dont le nom commence par « myCarlos backup », et celles que vous avez renommées, sauf la nouvelle et ses copies. Elles se trouvent là où vous les avez enregistrées : un dossier, une clé USB ou, sur un téléphone, l’application Fichiers ou un espace de stockage en nuage.
 
 security-oldBackups-done = J’ai terminé avec les anciennes sauvegardes
@@ -1383,6 +1395,42 @@ unlock-noKey-heading = Pas de clé de récupération ?
 unlock-submit = Déverrouiller
 
 unlock-title = Déverrouiller votre coffre-fort
+
+unlock-vaultName = Nom du coffre-fort
+
+unlock-vaultName-hint = Le nom que vous avez donné à votre coffre-fort. Le premier coffre-fort de cet appareil s’appelle Main. Un nom n’est pas un mot de passe. myCarlos ne garde aucune liste de coffres-forts : il ne peut donc pas vous en montrer les noms.
+
+unlock-forgot-mainOnly = Ici, la récupération par clé, l’effacement et la restauration d’une sauvegarde concernent le coffre-fort appelé Main. Effacez le nom ci-dessus, ou saisissez Main, pour les voir.
+
+newVault-title = Configurer un nouveau coffre-fort
+
+newVault-intro = Un nouveau coffre-fort sur cet appareil a sa propre phrase secrète, sa propre clé de récupération et ses propres personnes. Ce coffre-fort est d’abord verrouillé.
+
+newVault-others = Vos autres coffres-forts ne sont pas touchés : chacun garde sa propre phrase secrète et sa clé de récupération.
+
+newVault-name-label = Nom de ce coffre-fort
+
+newVault-name-hint = Vous saisissez ce nom sur l’écran de déverrouillage pour ouvrir ce coffre-fort. Ce n’est pas un mot de passe : quiconque détient cet appareil et une copie de ses fichiers pourrait essayer des suppositions, il ne remplace donc pas la phrase secrète.
+
+newVault-name-invalid = Choisissez un nom de 1 à 64 caractères.
+
+newVault-lockNote = Choisir Configurer le coffre-fort verrouille ce coffre-fort, puis ouvre le nouveau.
+
+newVault-introLocked = Un nouveau coffre-fort sur cet appareil a sa propre phrase secrète, sa propre clé de récupération et ses propres personnes.
+
+newVault-confirmNote = Choisir Configurer le coffre-fort demande d’abord une confirmation à cet appareil, dans une fenêtre à part que cette application ne peut pas cliquer. Rien n’est créé si vous n’acceptez pas.
+
+newVault-submit = Configurer le coffre-fort
+
+newVault-cancel = Annuler
+
+security-newVault-title = Un autre coffre-fort sur cet appareil
+
+security-newVault-body = Configurez un coffre-fort distinct, avec son propre nom, sa propre phrase secrète et ses propres personnes. Ce coffre-fort est d’abord verrouillé.
+
+security-newVault-button = Configurer un nouveau coffre-fort…
+
+notice-newVaultReady = Le nouveau coffre-fort est prêt. Verrouillez-le quand vous avez terminé, puis déverrouillez-le de nouveau avec son nom et sa phrase secrète.
 
 unlock-waiting =
     { $count ->
