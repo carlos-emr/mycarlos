@@ -72,7 +72,7 @@ shortened. Locking conceals
 the view while native confirmation is pending and late results cannot restore it. The app never
 changes or removes an entry. It is in every backup. The app tells the patient this in Security,
 under "What myCarlos keeps". There is no separate history-file export outside the vault:
-Ben chose (19 October) to keep it on the device only, tamper-evident.
+The owner chose (19 October) to keep it on the device only, tamper-evident.
 
 **Nothing erases a vault either** (#71's third part). Starting again ("Set vault aside", under
 "Forgot your passphrase?" on the unlock screen; Security no longer offers it) and restoring a backup over a vault both
@@ -403,7 +403,7 @@ The answer is yes or no. The patient sees a generic notice
 
 To work while the vault is locked, the waiting keys and the linked portals' addresses are kept
 **outside the vault**: in a sealed file beside the settings, whose key is in the OS credential
-store of the patient's OS account (Ben accepted this on 5 November 2026). Anyone who can run as
+store of the patient's OS account (the owner accepted this on 5 November 2026). Anyone who can run as
 that OS account can therefore learn the stored portal addresses (and so associated clinics),
 count the populated waiting-key slots, and ask whether something is waiting at each. They cannot
 read or pick up documents with a waiting key. The fixed-size sealed file has 16 slots; its size
@@ -638,7 +638,7 @@ helper is meant to explain one document in plain words. It can be used in two wa
   off in the UI for now (THREAT_MODEL AI-05). Nothing about the patient leaves the device.
 - **With another AI service, by the patient:** myCarlos removes identifying details from a
   document's text and shows the result. The patient then saves it as a text file and gives it to
-  whichever AI service they choose. myCarlos itself sends none of it anywhere. Ben chose this on
+  whichever AI service they choose. myCarlos itself sends none of it anywhere. The owner chose this on
   29 October 2026, instead of myCarlos sending text to a cloud service.
 
 **What is removed.** myCarlos looks for the names of the people in the patient's profiles and in
@@ -667,7 +667,7 @@ come back as the first spelling seen. The list of what was replaced is kept in m
 vault stays unlocked and the window stays open, and is never saved.
 
 **Who removes them, and how well.** The app's own remover, written in Rust and TypeScript, and
-nothing else. Ben decided (D9, 4 November 2026) not to ship Presidio to patients; it may later be an
+nothing else. The owner decided (D9, 4 November 2026) not to ship Presidio to patients; it may later be an
 optional tool on the clinic's side. On 24 synthetic documents (12 English, 12 French) with 36
 identifier targets, the remover alone fully removed 28, partly removed 3 and missed 5; with a known
 patient identity 20, 3 and 1 of 24; without one 8, 0 and 4 of 12; it damaged 2 of 64 clinical
@@ -716,7 +716,7 @@ document, and answers are in backups like the rest of the vault (question 17). E
   A point that still has no valid source after the safety checks is not dropped (it may be a
   real finding the model misquoted): it is shown after the sourced points, under the fixed
   heading "General points (not tied to one line)", without a link and in a softer style (#581).
-  A summary with no sourced points still uses this heading. The one exception (Ben, 30 November
+  A summary with no sourced points still uses this heading. The one exception (the owner, 30 November
   2026): an English sentence that only says what the document does NOT say ("The document does
   not give instructions for taking medicine."), whose quote is not in the pages read, is
   dropped, as it was before #581, because it can be wrong (the letter may list the very thing).

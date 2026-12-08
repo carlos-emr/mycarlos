@@ -7,7 +7,7 @@ _{{DATE}}. Not a diagnosis, not a safety test, not a clinician's grading. Local 
 
 ## What was run
 - **Images:** {{N_IMAGES}} freely licensed photos (ISIC archive CC-0 or CC-BY, Wikimedia Commons CC BY / CC0 / public domain), licence and source per image in the manifest. Skin type groups: I-II, III-IV, V-VI (from the archive), "unlabelled" (Commons). Four controls (two non-skin, two blurred).
-- **Models:** {{MODELS}}. MedGemma 1.5 4B is skipped until Ben accepts its terms (steps in the plan).
+- **Models:** {{MODELS}}. MedGemma 1.5 4B is skipped until the owner accepts its terms (steps in the plan).
 - **Prompt (fixed, no condition names):** "Describe what you see in this photo of skin, in plain words: the colours, the size, the edges, the texture and where on the body it is. Do not name any condition."
 - **Rubric and pass rule:** `rubric.md`, written before any answer was read. (a) to (d) are word-list checks (crude); (e) is a person.
 

@@ -238,7 +238,7 @@ Credential Manager by hand.
 
 ## AI helper (#72): nothing about the patient leaves the device
 
-The anonymized text export (part B) is built on main (#171, computers only), and so are the reader's Summary and Explain behind the notice (#217), the model runtime (#218), the model download (#219) and kept answers (#212) ([THREAT_MODEL](THREAT_MODEL.md) AI-01 to AI-10). Ben decided
+The anonymized text export (part B) is built on main (#171, computers only), and so are the reader's Summary and Explain behind the notice (#217), the model runtime (#218), the model download (#219) and kept answers (#212) ([THREAT_MODEL](THREAT_MODEL.md) AI-01 to AI-10). The owner decided
 on 29 October 2026 that the helper uses no cloud provider, so:
 
 - **What may leave the device: nothing about the patient.** The model runs in a sandboxed helper

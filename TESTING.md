@@ -937,7 +937,7 @@ and a password-protected one).
    "Show in document" are computers-only, so Android shows the original only. A person who needs
    the text must use **Save a copy** and a reader app of their choice. Record what TalkBack does on
    your phone.
-5a. **memfd on Android 8 to 10 (API 26 to 29), for Ben's device test:** the reader makes its in-memory
+5a. **memfd on Android 8 to 10 (API 26 to 29), for the owner's device test:** the reader makes its in-memory
    file with the raw `memfd_create` system call. Some vendors' seccomp filters on those versions may
    kill the call (a signal, SIGSYS) rather than return an error, which the app cannot catch. Open a
    letter on the oldest phone available; a crash on open, not a "cannot show this document"
@@ -1049,7 +1049,7 @@ it has no Preferences screen. This is still a synthetic-data evaluation, not app
 including phone layout, live system changes, contrast checks and forced-colours emulation. This
 is separate from actual Windows/macOS native appearance testing and the text-size checks on
 real devices (#40). Capture fresh light/dark/forced-colours screenshots at the reviewed head;
-old screenshots and successful CI do not establish Ben's UI approval.
+old screenshots and successful CI do not establish the owner's UI approval.
 
 ## Signed-PDF checker draft (#101)
 

@@ -631,7 +631,7 @@ A phone can fill the Connect form from the QR code on the patient portal's Link 
 the split below: no Google in the regular Android build.** Tauri's own barcode-scanner plugin reads QR codes on
 Android through `com.google.android.gms:play-services-mlkit-barcode-scanning:18.1.0`, that is, Google Play
 services' ML Kit module (plus CameraX). That would put Play services into every Android build and make
-scanning impossible on phones without it. Ben chose (1 December): the official plugin on iPhone only, and on
+scanning impossible on phones without it. The owner chose (1 December): the official plugin on iPhone only, and on
 Android a small first-party scanner on CameraX and ZXing, both bundled and offline. The regular Android build
 still has no Play services (Firebase push stays the optional, off-by-default profile above).
 

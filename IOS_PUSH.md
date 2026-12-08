@@ -81,7 +81,7 @@ and unused for tracking. **[LEGAL REVIEW: DOES THE APNs TOKEN REQUIRE A SEPARATE
 - On a computer: the token and environment logic (`ios_push` tests, `PushCore` XCTests), the sentence files
   (`npm run ios-push:strings:check`), and the portal's payload and token tests.
 - In CI, once written: the simulator job `xcrun simctl push booted ca.carlos.mycarlos payload.apns` with the
-  portal's payload, and the tap-opens-the-unlock-screen UI test (a patch for Ben).
+  portal's payload, and the tap-opens-the-unlock-screen UI test (a patch for the owner).
 - By hand, once, on a real phone: a TestFlight build with the production key, a push with the app closed and
   one after a force-quit; and a development build with the sandbox host. Apple's delivery is not proven by
   any of the automated checks.

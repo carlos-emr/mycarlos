@@ -41,10 +41,10 @@ privacy, accessibility, or clinical review.
       commit of its own; orphan objects quarantined, never removed; direct file removal refused by
       clippy outside one named-kind helper; a scripted session checks no object is removed or changed.
 - [x] An encrypted history (#71 part B): every event the ticket lists, plus passphrase changes and
-      profile and folder changes (Ben, 19 Oct; not lock reasons), hash-chained and pinned by
+      profile and folder changes (the owner, 19 Oct; not lock reasons), hash-chained and pinned by
       the manifest, in uniform segments padded to a power of two; manifest format 3, upgraded from
       formats 1 and 2 in a commit of its own; locks recorded at the next unlock. Not shown in the
-      app; Ben chose tamper-evident on the device only (19 Oct); no export. Must not ship before
+      app; the owner chose tamper-evident on the device only (19 Oct); no export. Must not ship before
       part C (set aside).
 - [x] Vaults set aside, never erased (#71 part C): starting again and restoring over a vault move
       it, whole and encrypted, into `set-aside/`, recorded in its history when it is open; a

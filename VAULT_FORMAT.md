@@ -417,7 +417,7 @@ the vault's disk is full, the export still runs, untracked. Content-provider des
 atomic rename is unavailable, receive a second streaming pass only after a complete authentication
 pass. The UI warns that the exported copy is outside vault protection.
 
-Nothing is deleted (#71, Ben's decision of 16 October). Hiding a document commits, through the
+Nothing is deleted (#71, the owner's decision of 16 October). Hiding a document commits, through the
 ordinary two-generation write, a manifest that marks its record hidden, with when and why
 (`patient` or `damaged`); its ciphertext, wrapped key and every other detail stay. The library
 leaves hidden documents out of every view but **Hidden**, which lists them with their size and
@@ -574,7 +574,7 @@ screen can request the history. Native code reads every encrypted segment in ord
 display rows over IPC only for entries it has authenticated from one of the chain's two pinned
 ends. From the start: entries before the first segment that is missing or does not authenticate,
 while each follows the one before from the genesis value, and never past the manifest's count.
-From the end (Ben's D146): entries after the last such segment that holds entries (a damaged
+From the end (the owner's D146): entries after the last such segment that holds entries (a damaged
 filler segment hides nothing), walking back from the manifest's
 pinned head while each is the `prev` of the one after it with the number before it, so that the
 last is number `count - 1` and its hash is the head; none is shown twice. With the rows it returns
@@ -582,7 +582,7 @@ last is number `count - 1` and its hash is the head; none is shown twice. With t
 count and head). When it is false, Security shows a notice dated from the native fields: "Part of
 this history is damaged. Events between <date> and <date> can't be checked and aren't shown." (or
 "after <date>", "before <date>", or that none are shown), with a marker in the list where the gap
-is (Ben's D129 and D146, mycarlos#120). It also returns `everyEventShown`: whether the rows from
+is (the owner's D129 and D146, mycarlos#120). It also returns `everyEventShown`: whether the rows from
 the start and from the end, in order, are still the whole chain the manifest pins, so that only
 segments holding no entries (padding) are damaged. Security then says instead "Part of the storage
 for this history is damaged, but every event checks out and is shown." and marks no gap (#120 C1).
@@ -597,7 +597,7 @@ folder labels are not complete paths and saved locations can be shortened. A loc
 cancels the read; the renderer conceals content while confirming the lock and ignores late
 responses from an earlier view or session.
 
-The view never edits entries or saves a separate history file: Ben chose (#71, 19 October) a
+The view never edits entries or saves a separate history file: the owner chose (#71, 19 October) a
 history recorded automatically and tamper-evident on the device, with no auditor export. A backup
 carries it only as part of the encrypted vault. The view does not overcome rollback of a complete
 vault or an inaccurate device clock; those limits and the outside-anchor follow-up remain.
@@ -893,7 +893,7 @@ It is not a preference and is not in the webview's storage:
 
 Anyone who runs as the patient's OS account can decrypt the stored portal addresses and count
 the populated waiting-key slots, and use a waiting key to ask each of those portals whether
-something is waiting (Ben's decision, 5 November 2026). The keys are wiped when a link is gone,
+something is waiting (the owner's decision, 5 November 2026). The keys are wiped when a link is gone,
 when notices or the tray are turned off,
 on vault reset or set-aside, when a different vault is opened, and at the first "not found" from the
 portal. Each wipe, except a different vault opening and a reset or set-aside, first has the key tell the portal it is finished (best effort, no retry) ([SECURITY_OPERATIONS](SECURITY_OPERATIONS.md),
@@ -1225,7 +1225,7 @@ was written, and its object's name, size and wrapped key. The bytes are the
 renderer's own JSON (sentences with their quotes, or an explanation), at most
 64 KiB; the vault stores and returns them as they are and never logs them.
 
-Nothing is deleted (#71; Ben's D3, 5 Nov). One answer is shown per question
+Nothing is deleted (#71; the owner's D3, 5 Nov). One answer is shown per question
 (tool, language, term), the one kept last. A new summary in the same language
 hides the older one: the older answer gets `superseded: true` and stays in the
 vault with its object, in every backup, for as long as the document does. A
@@ -1277,7 +1277,7 @@ listing said of it: `linkId`, `deliveryId`, `ciphertextSha256`, `refusedAtMs`
 and the delivery's own `expiresAt` (seconds; however far off the portal sets it,
 no later than 8 days after the refusal: a delivery's 7 days and the day's grace
 after them). Nothing from inside the document is kept, and
-the portal is not told: the refusal stays on this device (Ben, 29 Oct).
+the portal is not told: the refusal stays on this device (the owner, 29 Oct).
 
 A check for new documents, and the check after unlocking, skip a listed delivery
 whose link, id and hash match a remembered refusal that has not expired, without
@@ -1386,11 +1386,11 @@ Format 18 adds one thing: **`hidden` on a folder** (the same `{atMs, reason}` a 
 What the flag does, and does not do:
 
 - **One flag, one commit, one history entry** (`folderHidden`, `folderRestored`, each with the folder id, its person, the name the history keeps for folders, the time and why, `how` "patient": the audit says which folder, when and why; no document names). Nothing is deleted or re-encrypted, no document's own `hidden` changes and no other folder's flag changes, so restoring returns exactly what was visible.
-- **Out of reach while hidden.** The folder, every folder below it and every document filed in any of them are in no list (the snapshot's `folders` and `records`) and out of every lookup by id: `NotFound`, as for a hidden person (read, copy, rename, hide, AI answers, identifiers, move as source or target, a folder made or moved under it, an import or a recording filed into it). A document filed in **two folders, one of them hidden, stays visible through the other one** (Ben's decision): it is out of reach only when ALL its folders are, or its person is hidden; a document filed in no folder depends on its person alone. The snapshot shows such a document with the folders in reach only, never the id of the hidden one; re-filing it from the screen (which only knows the places in reach) keeps its place in the hidden folder, so restoring brings back exactly what was there; taking it out of every folder it is shown in puts it in none (its hidden place goes too, or it would vanish from the library); and when the chosen places plus the kept hidden ones would exceed 1,000 the filing is refused (`Invalid`), never cut. A move to another person leaves the places of the first one; its history entry names only the places in reach. Only Security's Hidden folders list knows a hidden folder (`hiddenFolders`: the TOPMOST hidden folder of a visible person, its name, when, the documents in its whole subtree and the folders below it).
-- **Nested cases.** A folder hidden on its own stays hidden when its parent comes back (only the parent's flag is cleared). Hiding a folder hides its whole subtree, so a subfolder of a hidden folder is ALREADY hidden: the screen offers no hide for it, and the core answers `NotFound` for a folder that is out of reach (hidden, beneath a hidden folder, or of a hidden person; Ben's decision). Restoring is possible only for the topmost hidden folder of a visible person. A document hidden on its own stays hidden after the folder is restored.
-- **History.** Security's history leaves out the entries about a hidden folder or its documents AND the entries that merely name it (a move's `from` / `to`, which hold the folders a document was in at the time, with their names), counted in one figure with the hidden people's ("entries about hidden people or folders", Ben's decision, as long as the audit entries above stay clear: only the display filter counts what it leaves out); they stay in the chain and are shown again on restore. The display filter runs whenever a person, a document or a folder is hidden, not only when a person is.
+- **Out of reach while hidden.** The folder, every folder below it and every document filed in any of them are in no list (the snapshot's `folders` and `records`) and out of every lookup by id: `NotFound`, as for a hidden person (read, copy, rename, hide, AI answers, identifiers, move as source or target, a folder made or moved under it, an import or a recording filed into it). A document filed in **two folders, one of them hidden, stays visible through the other one** (the owner's decision): it is out of reach only when ALL its folders are, or its person is hidden; a document filed in no folder depends on its person alone. The snapshot shows such a document with the folders in reach only, never the id of the hidden one; re-filing it from the screen (which only knows the places in reach) keeps its place in the hidden folder, so restoring brings back exactly what was there; taking it out of every folder it is shown in puts it in none (its hidden place goes too, or it would vanish from the library); and when the chosen places plus the kept hidden ones would exceed 1,000 the filing is refused (`Invalid`), never cut. A move to another person leaves the places of the first one; its history entry names only the places in reach. Only Security's Hidden folders list knows a hidden folder (`hiddenFolders`: the TOPMOST hidden folder of a visible person, its name, when, the documents in its whole subtree and the folders below it).
+- **Nested cases.** A folder hidden on its own stays hidden when its parent comes back (only the parent's flag is cleared). Hiding a folder hides its whole subtree, so a subfolder of a hidden folder is ALREADY hidden: the screen offers no hide for it, and the core answers `NotFound` for a folder that is out of reach (hidden, beneath a hidden folder, or of a hidden person; the owner's decision). Restoring is possible only for the topmost hidden folder of a visible person. A document hidden on its own stays hidden after the folder is restored.
+- **History.** Security's history leaves out the entries about a hidden folder or its documents AND the entries that merely name it (a move's `from` / `to`, which hold the folders a document was in at the time, with their names), counted in one figure with the hidden people's ("entries about hidden people or folders", the owner's decision, as long as the audit entries above stay clear: only the display filter counts what it leaves out); they stay in the chain and are shown again on restore. The display filter runs whenever a person, a document or a folder is hidden, not only when a person is.
 - **Backup and restore** carry the manifest, so the flag travels; an older backup restores the earlier state. A backup that leaves videos out never counts, or leaves out, a video of a hidden folder (as for a hidden person: its file stays in the backup).
-- **An export KEEPS a hidden folder's documents, carried hidden** (Ben's decision), the way a hidden document carries `hiddenAtMs`: every folder and document of the person is in the package; the folder the patient hid carries `hiddenAtMs` (the folders below it carry nothing and are hidden by it on arrival), and the export report counts the folders carried hidden (`hiddenFolders`). **The package format number stays 1:** the field is optional (a package with no hidden folder is byte for byte what it was), and an older build refuses a package that has it (the folder struct denies unknown fields) rather than reading the folder as visible. An import restores the folder hidden (the time capped at now, only the patient's reason); the imported PERSON still arrives visible, and a package never makes a hidden person.
+- **An export KEEPS a hidden folder's documents, carried hidden** (the owner's decision), the way a hidden document carries `hiddenAtMs`: every folder and document of the person is in the package; the folder the patient hid carries `hiddenAtMs` (the folders below it carry nothing and are hidden by it on arrival), and the export report counts the folders carried hidden (`hiddenFolders`). **The package format number stays 1:** the field is optional (a package with no hidden folder is byte for byte what it was), and an older build refuses a package that has it (the folder struct denies unknown fields) rather than reading the folder as visible. An import restores the folder hidden (the time capped at now, only the patient's reason); the imported PERSON still arrives visible, and a package never makes a hidden person.
 - **A delivery never files into a folder.** Clinic deliveries are filed at a person's top level or in Shared with me (`folder_ids` is always empty there), so a hidden folder cannot be filled by a clinic; a source scan pins it.
 - **A hidden folder's lost file.** A document inside a hidden folder whose encrypted file is missing makes the vault read-only until dealt with, so the snapshot carries an anonymous count (`hiddenFoldersDamaged`, a figure of its own, apart from the hidden people's) and the confirmation to hide the damaged documents carries it too (`hiddenFolderDocuments`; the vault refuses if the count differs). Hiding or restoring a folder is refused while the vault is read-only.
 - **Hiding is tidiness, not secrecy:** anyone with the passphrase can restore. The screens say so.

@@ -320,7 +320,7 @@ for the reviewer who checks the notice against the code.
   original; it is never guessed. Names or dates that the remover gives one shared placeholder come
   back as the first spelling seen, not each original spelling. The list of what was replaced is
   kept in memory for the open window only (lock or close drops it); nothing about it is saved.
-- **Who runs it.** Rust only, for now: the remover is the one in the app. Ben decided (D9, 4
+- **Who runs it.** Rust only, for now: the remover is the one in the app. The owner decided (D9, 4
   November 2026) not to ship Presidio, an open-source text-analysis tool, to patients. It may come
   later as an optional tool on the clinic side. No text goes to it today.
 - **Computers only.** The text comes from the PDF helper, so the whole workflow is hidden on phones.
