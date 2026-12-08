@@ -14,7 +14,7 @@ Every test command and the CI job that runs it are listed once, in
 ## Your first day
 
 From a fresh clone to a running desktop app and green fast tests. The commands below were run, in this order, on a
-fresh clone of `main` on Linux (8 December 2026), and the times are from that run, except two: `npx playwright
+fresh clone of `main` on Linux (8 December 2026), and the times are from that run, on one processor core, except two: `npx playwright
 install chromium` (the browser was already installed) and `npm run tauri dev` (no display; the build command under
 it was run instead).
 
@@ -34,7 +34,7 @@ it was run instead).
    cd mycarlos
    npm ci
    ```
-3. **Type, translation and format checks** (about 1 minute):
+3. **Type, translation and format checks** (about 2 minutes):
    ```bash
    npm run check
    npm run format:check
