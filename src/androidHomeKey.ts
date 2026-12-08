@@ -44,3 +44,23 @@ export function takeHomeKey(): boolean {
     return false;
   }
 }
+
+/**
+ * The event the Android activity dispatches on `window` for every Home press it is told of, armed or
+ * not. It carries nothing but the fact of the press: no detail, no time, no names.
+ *
+ * Android can deliver the press late, after the app is back in front and the picker has already
+ * settled (seen on the emulator: about 400 ms after the press, after the app restarted). `takeHomeKey`
+ * at settlement then says `false`, so this event is the other path: whichever arrives first, the
+ * press is seen. A paused page may get this event only when it resumes, which is why the poll at
+ * settlement stays too.
+ */
+export const HOME_KEY_EVENT = "mycarlos-home-key";
+
+/** Calls `listener` for each Home press the activity pushes; returns the unsubscribe. */
+export function onHomeKeyNotice(listener: () => void): () => void {
+  // Whatever the event carries is ignored: only that it happened counts.
+  const handler = () => listener();
+  window.addEventListener(HOME_KEY_EVENT, handler);
+  return () => window.removeEventListener(HOME_KEY_EVENT, handler);
+}

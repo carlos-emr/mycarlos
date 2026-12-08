@@ -717,9 +717,19 @@ test("the Home key notice is added once, inside the class, and only a Home press
   assert.match(once, /IntentFilter\(Intent\.ACTION_CLOSE_SYSTEM_DIALOGS\)/);
   assert.match(
     once,
-    /if \(intent\?\.getStringExtra\("reason"\) == "homekey"\) homeKeyNotice\.onHomeKey\(\)/,
+    /if \(intent\?\.getStringExtra\("reason"\) == "homekey"\) \{\s*homeKeyNotice\.onHomeKey\(\)/,
   );
   assert.equal((once.match(/"homekey"/g) ?? []).length, 1);
+  // Every press is also pushed to the page, armed or not, so a broadcast that arrives after the
+  // picker settled still locks. The event carries nothing but the press: no detail, no data.
+  assert.match(
+    once,
+    /homeKeyNotice\.onHomeKey\(\)[^}]*homeKeyPage\?\.evaluateJavascript\(\s*"window\.dispatchEvent\(new Event\(\\"mycarlos-home-key\\"\)\)", null\s*\)/s,
+  );
+  assert.equal((once.match(/evaluateJavascript/g) ?? []).length, 1);
+  assert.doesNotMatch(once, /CustomEvent|detail/);
+  assert.match(once, /homeKeyPage = webView\n/);
+  assert.match(once, /homeKeyPage = null\n\s*super\.onDestroy\(\)/);
   assert.doesNotMatch(once, /recentapps|"assist"/);
   // A press counts only after the page armed the notice, and taking it stops listening.
   assert.match(

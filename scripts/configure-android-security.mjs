@@ -449,7 +449,13 @@ export function keepPageClearOfSystemBars(source) {
 // that does here is an unwanted lock while a picker is open.
 //
 // The page arms the notice when a picker opens and takes it when the picker settles. The receiver
-// keeps a press only while armed, so a Home press at any other time, or a late signal, is dropped.
+// keeps a press for that poll only while armed. Android can also deliver the broadcast late: in a CI
+// run it came about 400 ms after the press, after the app was back in front and after the picker had
+// settled, so the poll said no and the vault stayed open. So every press is also pushed to the page
+// as a window event with nothing in it (src/androidHomeKey.ts, HOME_KEY_EVENT), and the page locks on
+// whichever of the two it sees. A paused page may run the pushed event only on resume, which is why
+// the poll stays. Only reason "homekey" counts: the recent-apps key (reason "recentapps") is not
+// measured here and keeps the hidden-page rule alone, as before.
 const HOME_KEY_MARKER = "mycarlos: Home pressed while a picker is open";
 const HOME_KEY_IMPORTS = [
   "import android.content.BroadcastReceiver",
@@ -489,18 +495,27 @@ const HOME_KEY_METHOD = `    // ${HOME_KEY_MARKER}
     }
 
     private val homeKeyNotice = HomeKeyNotice()
+    private var homeKeyPage: WebView? = null
 
     private val homeKeyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             // Only the Home button: the system also sends this for the recent-apps key and others.
-            if (intent?.getStringExtra("reason") == "homekey") homeKeyNotice.onHomeKey()
+            if (intent?.getStringExtra("reason") == "homekey") {
+                homeKeyNotice.onHomeKey()
+                // Also told to the page at once, armed or not, as an event that carries nothing but
+                // the press: a late broadcast still reaches it. Receivers run on the main thread.
+                homeKeyPage?.evaluateJavascript(
+                    "window.dispatchEvent(new Event(\\"mycarlos-home-key\\"))", null
+                )
+            }
         }
     }
 
     private fun listenForHomeKey(webView: WebView) {
+        homeKeyPage = webView
         webView.addJavascriptInterface(homeKeyNotice, "MyCarlosHomeKey")
         // Exported so the system can deliver it. Another app may be able to send it on older Android;
-        // that only causes a lock while a picker is open.
+        // that can only lock a session a picker was opened in, never keep one open.
         ContextCompat.registerReceiver(
             this, homeKeyReceiver, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), ContextCompat.RECEIVER_EXPORTED
         )
@@ -508,6 +523,7 @@ const HOME_KEY_METHOD = `    // ${HOME_KEY_MARKER}
 
     override fun onDestroy() {
         try { unregisterReceiver(homeKeyReceiver) } catch (e: IllegalArgumentException) { }
+        homeKeyPage = null
         super.onDestroy()
     }
 `;

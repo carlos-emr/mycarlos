@@ -18,7 +18,7 @@ import {
   useState,
 } from "react";
 import App from "./App";
-import { armHomeKey, takeHomeKey } from "./androidHomeKey";
+import { armHomeKey, onHomeKeyNotice, takeHomeKey } from "./androidHomeKey";
 import {
   boxesWithControlCharacters,
   createVaultBridge,
@@ -1137,6 +1137,21 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
       deadline = 0;
       lockWhenIdle("hidden");
     };
+    // Android can tell the app of a Home press late: after the app is back in front and the picker
+    // has settled, so `takeHomeKey` at settlement said no (androidHomeKey.ts). The pushed notice is
+    // then the press, in whichever order the two arrive. It counts only for a session a picker was
+    // opened in: a press is pushed within a moment of the app's return, so a fresh unlock with no
+    // picker yet cannot be the session it was pressed in (a Home press with no picker open hides the
+    // page, and the rule above locks that). The notice can only lock, never keep a session open.
+    const onHomeKeyPushed = () => {
+      if (sessionRef.current !== session) return;
+      if (statusRef.current !== "unlocked") return;
+      if (pickerSessionRef.current !== answerEpochRef.current) return;
+      homeDuringPickerRef.current = true;
+      // With a picker still open this waits for its settlement, which runs this rule again.
+      onVisibility();
+    };
+    const stopHomeKey = onHomeKeyNotice(onHomeKeyPushed);
     check();
     for (const event of ACTIVITY_EVENTS) {
       window.addEventListener(event, postpone, { passive: true });
@@ -1147,6 +1162,7 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
     onVisibility();
     return () => {
       // A press noted for this session never reaches the next one.
+      stopHomeKey();
       homeDuringPickerRef.current = false;
       window.clearTimeout(timer);
       keepOpenRef.current = () => undefined;

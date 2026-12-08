@@ -1,5 +1,31 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { armHomeKey, takeHomeKey } from "./androidHomeKey";
+import {
+  HOME_KEY_EVENT,
+  armHomeKey,
+  onHomeKeyNotice,
+  takeHomeKey,
+} from "./androidHomeKey";
+
+describe("the Home key notice the Android activity pushes to the page", () => {
+  it("calls the listener once per pushed press, with nothing from the event, until unsubscribed", () => {
+    const listener = vi.fn();
+    const stop = onHomeKeyNotice(listener);
+    window.dispatchEvent(new Event(HOME_KEY_EVENT));
+    window.dispatchEvent(
+      new CustomEvent(HOME_KEY_EVENT, { detail: { anything: 1 } }),
+    );
+    expect(listener).toHaveBeenCalledTimes(2);
+    for (const call of listener.mock.calls) expect(call).toEqual([]);
+    stop();
+    window.dispatchEvent(new Event(HOME_KEY_EVENT));
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the event name the Android activity dispatches", () => {
+    // scripts/configure-android-security.mjs dispatches this name; the two must stay the same.
+    expect(HOME_KEY_EVENT).toBe("mycarlos-home-key");
+  });
+});
 
 const install = (value: unknown) =>
   Object.defineProperty(window, "MyCarlosHomeKey", {

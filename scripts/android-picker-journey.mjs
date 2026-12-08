@@ -220,10 +220,19 @@ try {
         await expect(lockHeading).toBeVisible({ timeout: 30_000 });
         assert.equal(await vaultStatus(), "locked");
         await expect(row).toHaveCount(0);
-        // The lock must come from the Home press, not from the older hidden-page rule.
-        assert.match(
-          (await device.shell("logcat -d -s MyCarlosHomeKey")).toString(),
-          /Home pressed, picker open=true/,
+        // The lock must come from the Home press, not from the older hidden-page rule. Android may
+        // deliver the press before the picker settles (picker open=true: the poll at settlement saw
+        // it) or after (picker open=false: the pushed notice locked). Either must lock; which one
+        // happened is printed for the artifact.
+        const homeLog = (
+          await device.shell("logcat -d -s MyCarlosHomeKey")
+        ).toString();
+        const order = /Home pressed, picker open=(true|false)/.exec(homeLog);
+        assert.ok(order, "the app must have been told Home was pressed");
+        console.log(
+          order[1] === "true"
+            ? "HOME notice arrived while the picker was open"
+            : "HOME notice arrived after the picker settled",
         );
       } finally {
         // This vault and the record are synthetic. Record states, not file names.
