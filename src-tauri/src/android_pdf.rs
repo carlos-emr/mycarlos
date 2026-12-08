@@ -207,6 +207,14 @@ mod tests {
     }
 
     #[test]
+    fn the_android_cap_is_20_mib_and_the_iphone_cap_stays_below_it() {
+        // ios_pdf's own test cannot name this module (it is not built on every platform), so the
+        // two caps are tied together here.
+        assert_eq!(MAX_BYTES, 20 * 1024 * 1024);
+        const { assert!(crate::ios_pdf::MAX_BYTES < MAX_BYTES) };
+    }
+
+    #[test]
     fn refuses_a_pdf_over_the_mobile_memory_budget_before_export() {
         let mut bytes = vec![b' '; MAX_BYTES + 1];
         bytes[..5].copy_from_slice(b"%PDF-");
