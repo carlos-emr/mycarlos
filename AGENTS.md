@@ -57,6 +57,13 @@ test command, and the CI job that runs it, is in [docs/TESTING-DEV.md](docs/TEST
 
 1. `npm run format:check` and `npm run check`.
 2. For any Rust change: the `cargo fmt` check and both `cargo clippy ... -D warnings` runs, exactly as in "Commands".
+   For a change to code behind the `cloud-ai` feature (`#[cfg(feature = "cloud-ai")]`, for example
+   `src-tauri/src/vault/cloud_keys.rs`), also what CI's "Cloud AI feature" job runs:
+   ```bash
+   cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked --features cloud-ai -- -D warnings
+   cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked --features ai-helper-stub,cloud-ai -- -D warnings
+   cargo test --manifest-path src-tauri/Cargo.toml --lib --locked --features ai-helper-stub,cloud-ai -- --test-threads=1
+   ```
 3. The tests of what you changed, **and the source-scan tests**. Several library tests read the Rust source itself
    (`include_str!`) and fail when a new command or file breaks a project-wide rule, so a narrow test filter misses
    them. Run the whole library suite, or at least:

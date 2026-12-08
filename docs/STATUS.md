@@ -19,15 +19,15 @@ privacy, accessibility, or clinical review.
 Each line links the issue that tracks it; read the issue for its current state. The checklists further down say
 what is built.
 
-**In flight: open pull requests** (opened on the date shown). Merged on 8 December: the iPhone PDF reader (#105),
-anonymizer dates in more languages (#604), and the `cloud-ai` CI job (#704).
+**In flight: open pull requests** (opened on the date shown). Merged on 8 December: the Android emulator's Downloads and picker tests (#592), the iPhone PDF reader
+(#105), anonymizer dates in more languages (#604), and the `cloud-ai` CI job (#704).
 
 | PR | Opened | State | What |
 | --- | --- | --- | --- |
 | [#705](https://github.com/carlos-emr/mycarlos/pull/705) | 2026-12-08 | draft | Follow-ups to review points on #592, #562, #481 and #105, and a docs scrub |
-| [#702](https://github.com/carlos-emr/mycarlos/pull/702) | 2026-12-07 | draft, stacked on #592 | Android: lock the vault when Home is pressed with a picker open |
+| [#702](https://github.com/carlos-emr/mycarlos/pull/702) | 2026-12-07 | draft | Android: lock the vault when Home is pressed with a picker open |
 | [#624](https://github.com/carlos-emr/mycarlos/pull/624) | 2026-11-30 | draft | Cloud AI send (#72): send path, consent, screens, providers |
-| [#502](https://github.com/carlos-emr/mycarlos/pull/502) | 2026-11-26 | draft | "N new from your clinic" marker |
+| [#502](https://github.com/carlos-emr/mycarlos/pull/502) | 2026-11-26 | draft, stacked on #489 | "N new from your clinic" marker |
 | [#489](https://github.com/carlos-emr/mycarlos/pull/489) | 2026-11-25 | draft | The decluttered interface (#626) |
 | [#472](https://github.com/carlos-emr/mycarlos/pull/472) | 2026-11-24 | draft | Wide window: only the list scrolls |
 | [#420](https://github.com/carlos-emr/mycarlos/pull/420) | 2026-11-23 | draft | Sealed inbox for files shared while locked (#49) |

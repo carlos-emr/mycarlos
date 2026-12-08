@@ -69,6 +69,8 @@ Run what CI will run, in the order that fails fastest. Each command is described
    cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked --features ai-helper-stub -- -D warnings
    cargo test --manifest-path src-tauri/Cargo.toml --locked --features ai-helper-stub -- --test-threads=1
    ```
+   A change to code behind the `cloud-ai` feature also needs the "Cloud AI feature" job's three runs, listed in
+   [AGENTS.md](AGENTS.md#before-you-push) and [docs/TESTING-DEV.md](docs/TESTING-DEV.md#which-ci-job-runs-what).
 3. A change to dependencies or to `src-tauri/vendor/`: the supply-chain checks in
    [docs/TESTING-DEV.md](docs/TESTING-DEV.md#test-layers).
 

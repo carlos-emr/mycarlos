@@ -41,6 +41,7 @@ All workflows are in `.github/workflows/`.
 | `mycarlos.yml` "Locked dependencies and SBOMs" | Ubuntu | `npm audit` (high and critical), CycloneDX inventories, the native vendor and patch checks, `cargo audit` |
 | `mycarlos.yml` "Web UI and browser tests" | Ubuntu | format check, `npm run check`, `npm test`, the dev-HMR, dev-data and Android script tests, `npm run test:e2e` |
 | `mycarlos.yml` "Linux compatibility monitor (unsupported)" | Ubuntu | `cargo fmt`, both clippy runs, the glib regression tests, the Rust tests, a debug `.deb` |
+| `mycarlos.yml` "Cloud AI feature (clippy and library tests)" | Ubuntu | clippy with `cloud-ai` and with `ai-helper-stub,cloud-ai`, and the library tests with `ai-helper-stub,cloud-ai` |
 | `mycarlos.yml` "Rust coverage floor" | Ubuntu | `scripts/coverage-rust.py` against `scripts/coverage-rust-floor.json` |
 | `mycarlos.yml` "Windows native build" | Windows | Rust tests, the NSIS installer, an installed-app smoke test and the Windows navigation tests; uploads the evaluation download |
 | `mycarlos.yml` "macOS native build" | macOS | the WebKit test, Rust tests, a debug `.app` |
@@ -52,8 +53,6 @@ All workflows are in `.github/workflows/`.
 
 `mycarlos.yml` runs on every pull request, on each push to `main` (which keeps the download links fresh), by hand,
 and every Monday on a schedule.
-
-Moved from [TESTING.md](../TESTING.md):
 
 ## Automated Windows native tests
 
