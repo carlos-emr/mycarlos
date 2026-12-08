@@ -128,6 +128,16 @@ try {
     await expect
       .poll(async () => (original = await foreground())?.packageName)
       .toBe(app);
+    // Every record the vault holds, from the native side, not only the row of the document imported
+    // above: a record the cancelled pick added under another name must not pass, and a locked
+    // vault's hidden library shows no rows at all.
+    const recordCount = () =>
+      page.evaluate(
+        async () =>
+          (await window.__TAURI_INTERNALS__.invoke("vault_snapshot")).records
+            .length,
+      );
+    const recordsBefore = await recordCount();
     await button("New").click();
     await device.wait(native({ desc: "Show roots" }));
     await device.input.press("Home");
@@ -178,6 +188,11 @@ try {
           // journey (`row`): one row, the same one, and nothing new from the cancelled pick.
           await expect(row).toHaveCount(1);
           assert.equal(
+            await recordCount(),
+            recordsBefore,
+            "The cancelled pick must add no record",
+          );
+          assert.equal(
             await page.evaluate(() => document.visibilityState),
             "visible",
           );
@@ -215,9 +230,21 @@ try {
           }),
         );
       }
+      if (locked) {
+        // A locked vault lists nothing, so it is opened again with this run's synthetic passphrase
+        // and what it holds is counted.
+        await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
+        await button("Unlock").click();
+        await expect.poll(vaultStatus, { timeout: 30_000 }).toBe("unlocked");
+        assert.equal(
+          await recordCount(),
+          recordsBefore,
+          "The cancelled pick must add no record",
+        );
+      }
       console.log(
         locked
-          ? "PASS Home with the picker open returned to a locked vault"
+          ? "PASS Home with the picker open returned to a locked vault; unlocked again, it holds no new record"
           : "PASS Home with the picker open returned with the picker cancelled and the page visible; the vault stays unlocked by design, no record was added",
       );
     }
