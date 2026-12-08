@@ -163,6 +163,16 @@ mod tests {
         ReceivedSource::Path(PathBuf::from(format!("/shared/{name}")))
     }
 
+    /// An Android share: a content URI whose last segment is the file's name.
+    fn content_uri(name: &str) -> ReceivedSource {
+        ReceivedSource::ContentUri(
+            tauri::Url::parse(&format!(
+                "content://com.example.fake.documents/document/{name}"
+            ))
+            .unwrap(),
+        )
+    }
+
     /// A sealer over `files` (by the source's file name) for a device whose vault is `unlocked`
     /// (`Some(false)` = locked) and that holds ONLY the vault numbered `screen` (`None`: its header
     /// cannot be read). Anything but "known locked, the only vault, id readable" is
@@ -191,16 +201,21 @@ mod tests {
         let files: Vec<(String, Vec<u8>)> =
             files.into_iter().map(|(n, b)| (n.to_owned(), b)).collect();
         let open: OpenSource = Box::new(move |source| {
-            let ReceivedSource::Path(path) = source else {
-                return None;
+            // A path is found by its file name and has a length; a content URI by its last segment
+            // and has none, as Android gives none (`open_sealing_source`).
+            let (name, has_length) = match source {
+                ReceivedSource::Path(path) => (path.file_name()?.to_str()?.to_owned(), true),
+                ReceivedSource::ContentUri(url) => {
+                    (url.path_segments()?.next_back()?.to_owned(), false)
+                }
+                ReceivedSource::Inbox(_) => return None,
             };
-            let name = path.file_name()?.to_str()?.to_owned();
             seen.lock().unwrap().push(name.clone());
             let bytes = files.iter().find(|(n, _)| *n == name)?.1.clone();
             let length = bytes.len() as u64;
             Some((
                 Box::new(Cursor::new(bytes)) as Box<dyn Read + Send>,
-                Some(length),
+                has_length.then_some(length),
             ))
         });
         (
@@ -435,25 +450,46 @@ mod tests {
 
     #[test]
     fn a_shared_content_uri_is_sealed_as_shared_and_a_path_as_opened() {
-        // The kinds are in the sealed trailer; here only that both kinds are accepted.
+        // One share of each kind, sealed in one go; each item's kind and name are read back from
+        // its sealed meta with the vault's keys.
         let temp = tempfile::tempdir().unwrap();
         let keys = device_with_inbox(temp.path(), 1);
-        let (sealer, _) = sealer(temp.path(), Some(false), Some(1), vec![("a.pdf", pdf())]);
-        assert_eq!(sealer.seal(&[path("a.pdf")]).unwrap().kept, 1);
+        let (sealer, _) = sealer(
+            temp.path(),
+            Some(false),
+            Some(1),
+            vec![("a.pdf", pdf()), ("b.pdf", pdf())],
+        );
+        assert_eq!(
+            sealer
+                .seal(&[path("a.pdf"), content_uri("b.pdf")])
+                .unwrap()
+                .kept,
+            2
+        );
         let folder = InboxFolder::new(temp.path(), vault(1));
-        let item = std::fs::read_dir(folder.dir())
+        let mut sealed: Vec<(String, Source)> = std::fs::read_dir(folder.dir())
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .find_map(|name| crate::sealed_inbox::parse_item_name(&name))
-            .unwrap();
-        let file = std::fs::File::open(
-            folder
-                .dir()
-                .join(crate::sealed_inbox::item_file_name(&item)),
-        )
-        .unwrap();
-        let opened = crate::sealed_inbox::open_item(&keys, &item, file).unwrap();
-        assert_eq!(opened.meta.source, Source::Opened);
-        assert_eq!(opened.meta.name, "a.pdf");
+            .filter_map(|name| crate::sealed_inbox::parse_item_name(&name))
+            .map(|item| {
+                let file = std::fs::File::open(
+                    folder
+                        .dir()
+                        .join(crate::sealed_inbox::item_file_name(&item)),
+                )
+                .unwrap();
+                let opened = crate::sealed_inbox::open_item(&keys, &item, file).unwrap();
+                (opened.meta.name.clone(), opened.meta.source)
+            })
+            .collect();
+        sealed.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            sealed,
+            vec![
+                ("a.pdf".to_owned(), Source::Opened),
+                ("b.pdf".to_owned(), Source::Shared),
+            ]
+        );
     }
 }
