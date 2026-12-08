@@ -767,6 +767,20 @@ export interface VaultBridge {
     initialProfileName: string,
   ): Promise<VaultSnapshot>;
   unlock(passphrase: string): Promise<VaultSnapshot>;
+  /** Several vaults on one device (#357). Opens the vault of that name with
+   * its passphrase; an empty name is the device's own vault. A wrong name and
+   * a wrong passphrase are one and the same refusal. */
+  unlockNamed?(name: string, passphrase: string): Promise<VaultSnapshot>;
+  /** Makes another vault on this device, and opens it. The device asks for a
+   * confirmation of its own first, in a window the page cannot draw or click
+   * (#562); refused, nothing is made (`cancelled`). The screen's vault may be
+   * locked (a new person setting up from the lock screen) or open, in which
+   * case it is locked first. */
+  addVault?(
+    name: string,
+    passphrase: string,
+    initialProfileName: string,
+  ): Promise<VaultSnapshot>;
   lock(): Promise<void>;
   /** Reports user input to the native idle deadline, which cannot see it. */
   touch(): Promise<void>;
@@ -1514,6 +1528,16 @@ export function createVaultBridge(): VaultBridge {
       }),
     unlock: (passphrase) =>
       invoke<VaultSnapshot>("vault_unlock", { request: { passphrase } }),
+    unlockNamed: (name, passphrase) =>
+      invoke<VaultSnapshot>("vault_unlock_named", {
+        request: { name, passphrase },
+      }),
+    addVault: (name, passphrase, initialProfileName) =>
+      invoke<VaultSnapshot>("vault_add_vault", {
+        request: { name, passphrase, initialProfileName },
+        // The words of the device's own confirmation dialog (#562).
+        locale: getLocale(),
+      }),
     lock: () => {
       viewGeneration += 1;
       return invoke<void>("vault_lock");

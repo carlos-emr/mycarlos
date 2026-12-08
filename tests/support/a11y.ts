@@ -232,6 +232,8 @@ export async function fakeVault(
               return { longEnough: true, notAName: true, hardToGuess: true };
             case "vault_create":
             case "vault_unlock":
+            // The unlock screen names the vault ("Main") whenever the device can hold several (#562).
+            case "vault_unlock_named":
               status = "unlocked";
               return captured();
             case "vault_lock":

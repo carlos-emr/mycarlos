@@ -57,6 +57,7 @@ const BLIND_SPOT_COMMANDS = [
   "background_status",
   "cloud_send",
   "cloud_send_prepare",
+  "vault_add_vault",
   "vault_ai_result_save",
   "vault_export_text_copy",
   "vault_export_text_pick",
