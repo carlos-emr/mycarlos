@@ -1185,12 +1185,9 @@ p {
 }
 /* Issue #48: a touch screen zooms by pinching, so the size buttons are out of the way there. They
    stay in the page for the keyboard and a screen reader, and appear while one of them has the
-   focus. A reader whose controls row holds only them keeps no empty bar. */
+   focus. A top bar that holds only them (a document of unknown length) keeps no empty bar. */
 @media (pointer: coarse) {
-  .native-reader-controls {
-    position: relative;
-  }
-  .native-reader-controls .native-reader-zoom:not(:focus-within) {
+  .native-reader-toolbar .native-reader-zoom:not(:focus-within) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1200,13 +1197,18 @@ p {
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .native-reader-controls:not(:has(.native-reader-ai-actions)):not(
-      :focus-within
-    ) {
+  .native-reader-toolbar:not(:has(.native-reader-pages)):not(:focus-within) {
     height: 0;
     padding: 0;
     border: 0;
     overflow: hidden;
+  }
+  /* The narrow reader scrolls as a whole, so the page needs a height of its own: without one it
+     grows with a pinched picture and one finger cannot move it down. */
+  @container native-reader (max-width: 56em) {
+    .native-reader-page {
+      max-height: 60vh;
+    }
   }
 }
 .native-reader-page img {
