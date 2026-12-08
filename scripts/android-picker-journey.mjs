@@ -165,10 +165,18 @@ try {
       res: "com.android.permissioncontroller:id/permission_allow_foreground_only_button",
     };
     // Only a wait that timed out means no question; any other failure is the journey's own.
+    // A timeout arrives in one of two shapes: Playwright's own TimeoutError, or, when the
+    // on-device driver gives up first, a plain Error carrying the driver's text (Playwright's
+    // Android transport rejects with `new Error(<driver error>)`, so its name is "Error").
+    const timedOut = (error) =>
+      error?.name === "TimeoutError" ||
+      /^java\.lang\.RuntimeException: Timed out waiting for selector\b/.test(
+        error?.message ?? "",
+      );
     const asked = await device.wait(allow, { timeout: 20_000 }).then(
       () => true,
       (error) => {
-        if (error?.name === "TimeoutError") return false;
+        if (timedOut(error)) return false;
         throw error;
       },
     );
