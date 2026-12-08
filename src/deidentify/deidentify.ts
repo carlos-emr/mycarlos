@@ -5352,11 +5352,14 @@ function resolve(findings: Finding[]): Finding[] {
     if (overlapping.length) {
       // A telephone number or postal code outranks an address, but one written inside a whole
       // address must not leave the rest of that address in the text: the address takes its place.
+      // A value that begins with a telephone number ("Home: 416-555-0142", with or without a
+      // bracket or plus sign) is a telephone field, and stays one.
       const holdsThemAll =
         finding.kind === "address" &&
         overlapping.every(
           (other) =>
-            (other.kind === "phone" || other.kind === "postalCode") &&
+            (other.kind === "postalCode" ||
+              (other.kind === "phone" && other.start > finding.start + 1)) &&
             finding.start <= other.start &&
             other.end <= finding.end,
         );
