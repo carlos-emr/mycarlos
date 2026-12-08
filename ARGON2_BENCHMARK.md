@@ -18,7 +18,7 @@ cargo test --release --manifest-path src-tauri/Cargo.toml \
 ```
 
 The harness performs five derivations and reports every sample, the median, and the maximum. Run it
-with `--release` as above (a plain debug build of the harness is not the evaluation build either),
+with `--release`, as the command does (a plain debug build of the harness is not the evaluation build either),
 do not compare virtualized CI timings with physical devices, and do not record the test
 passphrase as though it were a patient credential. Simulator/emulator numbers are supplementary
 only.

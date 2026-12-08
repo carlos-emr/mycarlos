@@ -98,7 +98,7 @@ The previous Tauri patch and source snapshot have been removed to restore mobile
 live reload. Tauri 2.11.5 comes directly from crates.io; its mobile development
 proxy uses reqwest/hyper/hyper-util again. This is an intentional development
 tradeoff, not a false-positive classification of Socket's package warning.
-See [the dependency review](../../../DEPENDENCY_REVIEW.md).
+See [the dependency review](../../DEPENDENCY_REVIEW.md).
 
 ## tauri-plugin-single-instance 2.4.0 (Windows only)
 

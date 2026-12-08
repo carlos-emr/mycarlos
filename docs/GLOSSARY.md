@@ -28,7 +28,7 @@ The words the code, the documents and the interface use, in the sense they have 
 | **Delivery, pickup, receipt** | A sealed copy of a document for one device; collecting and filing it; the signed confirmation sent after filing. | [PORTAL_LINK.md](PORTAL_LINK.md#5-picking-up-filing-and-the-receipt) |
 | **Verified** | Shown on a document whose clinic signatures and bindings checked out against the pinned clinic keys. | [PORTAL_LINK.md](PORTAL_LINK.md) |
 | **Reading aid** | A clinician-approved AI summary delivered as its own copy, bound to the original it reads. | `src-tauri/src/reading_aid.rs` |
-| **Waiting key, notice key** | A per-link key kept outside the vault that can only ask a portal "is anything waiting?", so notices work while locked. | [SECURITY_OPERATIONS.md](../SECURITY_OPERATIONS.md#tray-notices-230-the-waiting-key) |
+| **Waiting key** (in older myCarlos text and code, "notice key", as in `notice_key.rs`) | A per-link key kept outside the vault that can only ask a portal "is anything waiting?", so notices work while locked. The portal says only "waiting key". | [SECURITY_OPERATIONS.md](../SECURITY_OPERATIONS.md#tray-notices-230-the-waiting-key) |
 | **Tray mode** | myCarlos keeping running in the system tray with the vault locked (#206, #230). | `src-tauri/src/desktop_background.rs` |
 | **AI helper** | The local model that summarizes or explains a document on the device (#72); the identifier remover runs before any text leaves the vault. | [AI_HELPER_NOTICE.md](../AI_HELPER_NOTICE.md) |
 | **Model helper, PDF helper** | The app's own executable started again in a confined mode (`--mycarlos-model-helper`, `--mycarlos-pdf-helper`) to run the model or open untrusted PDFs. | [ARCHITECTURE.md](ARCHITECTURE.md) |

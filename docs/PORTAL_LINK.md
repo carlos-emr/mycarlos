@@ -178,15 +178,15 @@ There are two kinds, and neither carries a clinic, a document, a name or a count
   in the vault). Each link may have a second key, kept outside the vault in the OS credential store
   (`src-tauri/src/notice_key.rs`), which can ask the portal one thing: is anything waiting? The key is
   registered while unlocked, signed by the device key
-  (`POST /api/mycarlos/availability/waiting-keys`, portal `mycarlos_waiting.py:73`), and asks with
-  its own assertion (`POST /api/mycarlos/availability/waiting`, `:74`), at most once every 120 seconds;
+  (`POST /api/mycarlos/availability/waiting-keys`, portal `routes/mycarlos_availability.py:367`), and asks with
+  its own assertion (`POST /api/mycarlos/availability/waiting`, `:433`), at most once every 120 seconds;
   the answer is yes or no, the same size either way. The desktop tray asks on a timer
   (`src-tauri/src/tray_poller.rs`); an Android background run calls the same check
   (`src-tauri/src/waiting_check.rs`). A yes shows one fixed sentence. **Built**, behind the portal's
   availability switch.
 - **Push: "documents ready".** The app enrolls a push destination per link
-  (`POST /api/mycarlos/availability/subscriptions`, `routes/mycarlos_availability.py:98`) and, on an
-  iPhone, binds Apple's device token to it (`.../handles`, `:100`;
+  (`POST /api/mycarlos/availability/subscriptions`, `routes/mycarlos_availability.py:316`) and, on an
+  iPhone, binds Apple's device token to it (`.../handles`, `:345`;
   `src-tauri/src/ios_push_handles.rs`). A push only says "check"; the app then checks the portal
   itself (`src-tauri/src/document_push.rs`). The portal side, including Apple push, is built behind
   its switches; the Android (Firebase) transport in `src-tauri/android-push/` is off by default.
