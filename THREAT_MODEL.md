@@ -372,9 +372,9 @@ gestures, TalkBack and memory remains required.
 Every build includes the linking code; until 4 November 2026 it was selected by a
 Cargo feature, `portal-linking`. A renderer value cannot change what is built. On
 Android the native command refuses before generating keys, changing the vault or
-making a request, until the platform verifier is integrated. This separate future branch includes held profile
-format 4 and reserves manifest format 5; it does not authorize that migration for
-the current demo.
+making a request, until the platform certificate verifier is ready (the android-trust plugin has
+been given the application context; `src-tauri/src/portal_client.rs`). Link custody is manifest
+formats 5 to 7 ([VAULT_FORMAT.md](VAULT_FORMAT.md)).
 
 Linking sends only the v1 code, a patient-edited generic device name, two fresh
 per-link public keys and their possession assertion to the HTTPS portal address

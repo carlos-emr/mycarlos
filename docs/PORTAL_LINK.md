@@ -14,10 +14,10 @@ It is a map, not a contract. The contracts are:
   proofs and recovery of a link whose answer was lost;
 - carlos-portal pull request #103 (draft): `mycarlos-send/1`, patient to clinic.
 
-The myCarlos side is also described, piece by piece, in [THREAT_MODEL.md](THREAT_MODEL.md)
-("Authenticated portal link implementation"), [VAULT_FORMAT.md](VAULT_FORMAT.md) (manifest formats
-5 to 7, 9, 12, 16, 17 and 20), [SECURITY_OPERATIONS.md](SECURITY_OPERATIONS.md) ("Portal pickup",
-"Tray notices"), [PRODUCT_DECISIONS.md](PRODUCT_DECISIONS.md) and [IOS_PUSH.md](IOS_PUSH.md). Where
+The myCarlos side is also described, piece by piece, in [THREAT_MODEL.md](../THREAT_MODEL.md)
+("Authenticated portal link implementation"), [VAULT_FORMAT.md](../VAULT_FORMAT.md) (manifest formats
+5 to 7, 9, 12, 16, 17 and 20), [SECURITY_OPERATIONS.md](../SECURITY_OPERATIONS.md) ("Portal pickup",
+"Tray notices"), [PRODUCT_DECISIONS.md](../PRODUCT_DECISIONS.md) and [IOS_PUSH.md](../IOS_PUSH.md). Where
 this page and one of those differ, the code decides; the differences found while writing this page
 are listed at the end.
 
@@ -129,8 +129,8 @@ CARLOS send it anything.
   published, linking answers `clinic_keys_missing`.
 - **Pinned by the app at linking.** The key list the portal returns at linking is pinned for that
   link, inside the vault. Nothing outside that portal confirms it: a patient who links to a
-  look-alike portal trusts that portal's keys. Ben accepted this risk on 28 October 2026
-  ([THREAT_MODEL.md](THREAT_MODEL.md), "Accepted residual risk").
+  look-alike portal trusts that portal's keys. The owner accepted this risk on 28 October 2026
+  ([THREAT_MODEL.md](../THREAT_MODEL.md#accepted-residual-risk-clinic-keys-trusted-at-linking-28-october-2026)).
 - **Changed later.** The portal's refresh route (`GET /api/mycarlos/clinic-keys`,
   `routes/mycarlos.py:445`) and the signed replacement proofs of the link lifecycle contract are
   built; **myCarlos does not call refresh yet**, so a linked device keeps the keys it linked with and
@@ -218,7 +218,7 @@ There are two kinds, and neither carries a clinic, a document, a name or a count
 ## 9. Sending to the clinic (patient to clinic)
 
 Not built anywhere. The contract, `mycarlos-send/1`, is carlos-portal draft PR #103, waiting for
-Ben's review before any code: a patient sends only in answer to an upload request the clinic signed,
+the owner's review before any code: a patient sends only in answer to an upload request the clinic signed,
 or at any time if the clinic turns that on; scanning is required; the message lands in the
 requesting provider's inbox or the shared clinic queue.
 
@@ -235,15 +235,33 @@ Everything above is off until switched on, in each part:
 
 ## Differences found while writing this page
 
-These are statements in the existing documents that the code no longer matches. They are noted here
-rather than changed, for the documents' owners:
+Two statements in this repository that the code no longer matched were corrected together with this
+page: [SECURITY_OPERATIONS.md](../SECURITY_OPERATIONS.md), "Portal pickup" (it said pickup was not
+built), and [THREAT_MODEL.md](../THREAT_MODEL.md), "Authenticated portal link implementation" (it
+said Android linking waits for the platform verifier to be integrated; it waits only until the
+verifier is ready, `portal_client.rs:10`).
 
-- carlos-portal `mycarlos-delivery.md`, the header: "Nothing is built yet." The mailbox, linking,
-  approval, waiting and availability routes are on the portal's main.
-- [SECURITY_OPERATIONS.md](SECURITY_OPERATIONS.md), "Portal pickup": "Planned with carlos-portal #41
-  and not built yet." Pickup and receipts are built (`portal_pickup.rs`, `vault/delivery.rs`).
-- [THREAT_MODEL.md](THREAT_MODEL.md), "Authenticated portal link implementation": "On Android the
-  native command refuses ... until the platform verifier is integrated." The verifier is integrated;
-  linking is refused only until it is ready (`portal_client.rs:10`).
-- carlos-portal `mycarlos-delivery.md`, "Removing a device": "the patient from the app (Unlink)".
-  The route is built; the app's removal is local only and does not call it.
+Two in carlos-portal's `docs/architecture/mycarlos-delivery.md` remain, for that repository:
+
+- the header says "Nothing is built yet", but the mailbox, linking, approval, waiting and
+  availability routes are on the portal's main;
+- "Removing a device" lists "the patient from the app (Unlink)": the route is built, but the app's
+  removal is local only and does not call it.
+
+## Where each step lives in myCarlos, and testing it
+
+| Step | Commands (`src-tauri/src/lib.rs`) | Rust files |
+|---|---|---|
+| Linking | `vault_portal_parse_link_qr`, `vault_scan_link_qr` (Android), `vault_portal_link`, `vault_portal_connect`, `vault_portal_remove_incomplete_links` | `portal_link.rs`, `portal_link/`, `portal_client.rs`; the QR camera is `src-tauri/android-scanner/` |
+| Approval | `vault_request_device_approval`, `vault_refresh_device_approval`, `vault_restart_device_approval`, `vault_submit_approval_code` | `portal_approval.rs` |
+| Pickup and filing | `vault_check_documents`, `vault_forget_refused_deliveries` ("Try again") | `portal_pickup.rs`, `portal_delivery.rs`, `signed_pdf.rs`, `reading_aid.rs`, `document_collection.rs`, `document_collection_pickup.rs`, `vault/delivery.rs` |
+| Clinic key refresh (not called yet) | | `clinic_key_proofs.rs` |
+| Notices: Windows tray | | `tray_poller.rs`, `tray_notices.rs`, `notice_key.rs`, `notice_store_windows.rs`; [SECURITY_OPERATIONS.md](../SECURITY_OPERATIONS.md#tray-notices-230-the-waiting-key) |
+| Notices: Android, app closed (no Firebase) | `android_notices_set`, `android_notices_status`, `android_notices_check_now` | `android_notices.rs`, `worker_check.rs`, `waiting_check.rs`, `notice_store_android.rs`; [NOTICES-DESIGN.md](../src-tauri/android-trust/NOTICES-DESIGN.md) |
+| Notices: iPhone push | | `ios_push.rs`, `ios_push_handles.rs`, `ios_push_native.rs`, `src-tauri/ios-push/`; [IOS_PUSH.md](../IOS_PUSH.md) |
+| Notices: consent, test notice | `vault_send_test_notice` | `document_notifications.rs`, `document_push.rs` |
+| Stopping and removing | `vault_portal_stop_checking_link`, `vault_portal_remove_link` | `vault.rs`; formats 16 and 20 in [VAULT_FORMAT.md](../VAULT_FORMAT.md) |
+
+To try it without a real clinic, a FAKE loopback portal and a test certificate root let a computer, an
+emulator or a real phone link to your own machine: [TESTING-DEV.md](TESTING-DEV.md#the-loopback-portal-for-trust-checks-fake-data)
+and [test-pki/README.md](../test-pki/README.md).

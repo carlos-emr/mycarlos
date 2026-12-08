@@ -104,7 +104,9 @@ OS/app version, exact build hash, steps and artifact hash.
 
 ## Portal pickup: what may leave the device
 
-Planned with carlos-portal #41 and not built yet. The field names are the shared spec's
+Built: the explicit check, consented automatic collection while unlocked, and receipts
+(`src-tauri/src/portal_pickup.rs`, `src-tauri/src/vault/delivery.rs`; the whole flow is in
+[docs/PORTAL_LINK.md](docs/PORTAL_LINK.md)). The field names are the shared spec's
 (carlos-portal#42 at c35649b, `docs/architecture/mycarlos-delivery.md`, with the shared vectors
 `tests/fixtures/delivery-contract.json`); this list is the allow-list that the
 pickup code must meet ([THREAT_MODEL](THREAT_MODEL.md) NET-01 to NET-03 and DEL-01 to DEL-06).
