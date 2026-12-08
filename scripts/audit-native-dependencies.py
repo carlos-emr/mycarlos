@@ -10,14 +10,6 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# The only advisory this gate ignores, and why (DEPENDENCY_REVIEW.md, "Reviewed advisory: RUSTSEC-2026-0620").
-# curve25519-dalek's AVX-512 backend bug is reachable only on a nightly build (4.0.0 to 4.1.3 select that backend at
-# run time only on nightly, with avx512ifma and avx512vl) or by forcing a backend through a cfg flag. myCarlos builds on
-# the pinned stable Rust and sets no backend. The only patched release (5.1.0) needs ed25519-dalek 3.0.0,
-# x25519-dalek 3.0.0 and hpke 0.14.x, which this lock does not use (it pins 2.2.0, 2.0.1 and 0.13.0). Remove this
-# ignore when those are adopted.
-IGNORED_ADVISORIES = ("RUSTSEC-2026-0620",)
-
 
 def main():
     entries = json.loads((ROOT / "src-tauri/vendor/upstream.json").read_text())
@@ -42,8 +34,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mycarlos-audit-") as directory:
         audit_lock = Path(directory) / "Cargo.lock"
         audit_lock.write_text(lock)
-        ignores = [argument for advisory in IGNORED_ADVISORIES for argument in ("--ignore", advisory)]
-        subprocess.run([os.environ.get("CARGO", "cargo"), "audit", "--file", str(audit_lock), *ignores], check=True)
+        subprocess.run([os.environ.get("CARGO", "cargo"), "audit", "--file", str(audit_lock)], check=True)
 
 
 if __name__ == "__main__":
