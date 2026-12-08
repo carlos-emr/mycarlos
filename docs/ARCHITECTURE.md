@@ -96,3 +96,14 @@ for the few settings kept outside it. A debug build can be pointed at an empty t
 ## Tests and CI
 
 See [TESTING-DEV.md](TESTING-DEV.md) for every test layer, its command and the CI job that runs it.
+
+
+## Native boundary (moved from README.md)
+
+The durable UI sends passphrases, opaque record/profile/folder IDs, and sanitized names through
+typed commands. Native pickers and Rust-owned file handles keep paths and file contents out of the
+renderer. The filesystem plugin is not granted to the main webview; it is used only from Rust.
+Errors are converted to fixed patient-safe messages and are not logged to the browser console.
+Filesystem destinations are written with an atomic replacement. A content-provider destination
+cannot offer that guarantee: if the provider fails after opening/truncating its document, the app
+reports that a partial readable copy may remain and tells the patient to delete it before retrying.

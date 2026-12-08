@@ -6,6 +6,108 @@ after changing branches or dependency locks. Install Chromium with
 tests share Playwright. See [README.md](README.md#checks) for
 the checks and native build prerequisites.
 
+## Set up, build and check (moved from README.md)
+
+### Browser and desktop development
+
+Prerequisites follow the [Tauri v2 setup guide](https://v2.tauri.app/start/prerequisites/): Node
+22.14 or newer, the pinned Rust 1.98.0 toolchain, and the operating system's Tauri webview/build
+packages.
+
+```bash
+npm ci
+npm run dev             # browser preview
+npm run tauri dev       # desktop application
+```
+
+The browser preview intentionally remains the non-persistent synthetic demo. Durable-vault screens
+and commands are available only inside the native Tauri runtime.
+
+### Fake manual-test data
+
+Generate the deterministic development pack before starting the native app:
+
+```bash
+npm run dev:data
+npm run tauri dev
+```
+
+This creates five valid PDFs, two test-pattern pictures with FAKE GPS and details in their
+metadata (`FAKE_Picture_with_location.jpg`, `FAKE_Picture_with_details.png`), a 2 second FAKE clip
+(`FAKE_demo_clip.mp4`) and `FAKE_MANIFEST.json` in `dev-data/` (`scripts/fake-media.mjs` writes the
+pictures and the clip). Every filename, patient
+profile, folder, provider, and document title starts with `FAKE`. Choose a unique throwaway
+passphrase when creating the test vault; no credential is stored in the fixtures. The manifest
+maps each PDF to a profile and folder. Import
+`FAKE_Avery_Patient_Bloodwork.pdf` first, then its `_DUPLICATE` copy into the same profile to verify
+duplicate detection. The two files are byte-for-byte identical. The generated files contain no
+patient information and must not be edited to include any.
+
+### Android and iOS
+
+Install the platform prerequisites described by Tauri, then initialize and run the generated shell:
+
+```bash
+npm run tauri android init
+# Required after init; Android builds fail closed if these settings are absent.
+npm run android:secure
+npm run tauri android dev
+# Or create an installed evaluation build:
+npm run tauri android build -- --debug --apk --target aarch64 x86_64 --ci
+
+# macOS/Xcode only
+npm run tauri ios init
+npm run tauri ios dev
+# Or create an installed simulator build:
+npm run tauri ios build -- --debug --target aarch64-sim --no-sign --ci
+```
+
+The generated `src-tauri/gen/android` and `src-tauri/gen/apple` directories are build products of
+the pinned Tauri CLI rather than reviewed application source, so CI regenerates them on clean
+runners. A checked-in configuration script applies the Android backup policy and `build.rs` enforces
+it for every Android compilation. Android debug builds run on Linux; the unsigned iOS simulator
+build runs on macOS. The iOS minimum is 14.5 (`bundle.iOS.minimumSystemVersion` in
+`tauri.conf.json`): Safari's engine records MP4 video from that version (#359). Use the `dev` commands for live UI updates and automatic Rust
+rebuild/relaunch; use `build` for standalone evaluation packages. Picker behaviour is
+Android-specific (the system picker hides the page) and cannot be exercised in the browser tests,
+so run `npm run tauri android dev` against an Android Studio emulator (Device Manager → create a
+device with a Google APIs image, then `emulator -avd <name>`; `adb devices` must list it before
+the dev command) and import and export a PDF whenever the picker or locking code changes. For a
+physical device,
+follow [Tauri's mobile development setup](https://v2.tauri.app/develop/): the device must
+reach the development computer, and Vite uses `TAURI_DEV_HOST` selected by the CLI.
+Development WebSockets use port 1421; only the development CSP permits those connections.
+
+
+### Checks
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for component responsibilities and formatting, and
+[DEPENDENCY_REVIEW.md](DEPENDENCY_REVIEW.md) for the dependency findings and remediation status.
+
+```bash
+npm run format:check
+npm run check
+npx playwright install chromium
+npm test
+npm run build
+npm run test:e2e
+
+python3 scripts/verify-native-vendor.py
+python3 scripts/check-native-dependency-graph.py
+python3 scripts/audit-native-dependencies.py  # requires cargo-audit 0.22.2
+cargo test --manifest-path security-tests/glib-variant/Cargo.toml --release --locked
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+CARGO_BUILD_JOBS=1 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+CARGO_BUILD_JOBS=1 cargo test --manifest-path src-tauri/Cargo.toml -- --test-threads=1
+```
+
+`npm test` runs the component tests in headless Chromium using the same Playwright installation
+as `npm run test:e2e`. On a fresh Linux host, use `npx playwright install --with-deps chromium`
+to install browser system libraries as well.
+
+The single Cargo build job and test thread are the low-memory defaults for a shared development
+container. They trade speed for predictable memory use and do not affect the produced application.
+
 ## Frontend responsibilities
 
 - `src/VaultApp.tsx` selects the runtime and owns the native vault session,

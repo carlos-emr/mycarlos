@@ -47,6 +47,132 @@ regulatory and clinical-safety review), #70 (accessibility with older patients),
 **Vault and interface**: #48, #66, #69, #71, #73, #84, #123, #185, #234, #352, #357, #359, #360, #574, #578, #588,
 #620, #626, #635; reviews' follow-ups #194, #253; design mocks #18.
 
+## Platforms and what the app does (moved from README.md)
+
+### Initial platform scope
+
+The planned initial supported platforms are **Windows, macOS, Android, and iOS**. Today every one
+of them is **buildable but unverified**: CI compiles and packages the app for all four, but a
+successful build is not evidence that the app works there. Linux is deferred pending review of the
+`glib` backport below, device validation, and release approval; its CI job is retained only as a
+compatibility monitor, and its debug package is unsupported evaluation evidence that must not be
+distributed to patients.
+
+| Platform | Built and packaged in CI | Vault tests run in CI | Run by a person on this revision |
+| --- | --- | --- | --- |
+| Windows | Yes (installer) | Yes | No |
+| macOS | Yes (`.app`) | Yes | No |
+| Android | Yes (debug APK) | No | No ([#4](https://github.com/carlos-emr/mycarlos/issues/4)) |
+| iOS | Yes (unsigned simulator `.app`) | No | No ([#5](https://github.com/carlos-emr/mycarlos/issues/5)) |
+| Linux (unsupported) | Yes (debug `.deb`) | Yes | No |
+
+"Vault tests" are the Rust storage, encryption, and crash-recovery tests; they do not launch the
+app's window. The Windows job also installs the package silently and checks that the installed
+executable is marked as a GUI program, so no console window will open. It then launches that
+installed app and uses Playwright attached to WebView2 to check bundled-page navigation, native
+IPC, and refusal of external navigation and popup requests. This is an automated smoke test;
+it does not establish device, screen-reader, or full vault-workflow readiness.
+Nothing on Android or iOS has been launched: import and export there depend on the
+system file pickers, whose behaviour has been reasoned from platform documentation but not
+observed. Physical-device, lifecycle, and backup/restore checks are tracked in
+[`docs/STATUS.md`](docs/STATUS.md) and issues #4 to #13.
+
+### What it demonstrates
+
+- One responsive, mock-aligned filing-cabinet screen, rendered in a browser and packaged for
+  desktop, Android, and iOS webviews (the mobile packages are unverified; see the table above).
+- A durable native filing cabinet aligned with the discussion mocks in [CARLOS PR #3479](https://github.com/carlos-emr/carlos/pull/3479): patient-profile
+  switching, nested folder navigation, search of a folder and its subfolders, list/grid views,
+  sorting, bulk moves, and drag-and-drop document/folder moves, folder and imported-document
+  renaming, plus plain-language document details and save-copy actions. Renames update encrypted
+  metadata and export suggestions; they preserve document contents and folder locations.
+- A browser evaluation demo with record-kind filters, Recent, Starred, Trash, Restore, and
+  session-only sample folders. Those concepts remain deliberately separate from durable storage
+  until their data model and retention rules are implemented.
+- A synthetic document preview and connected Recent → Starred → Trash → Restore workflow. Actions
+  update all affected library sections in memory until refresh, close, or reset.
+- Browser-only Security & backup and Health data concept screens, alongside a native Security
+  screen for the implemented vault lock, passphrase, recovery key, encrypted backup, profile, and
+  reset operations.
+- Typed vault commands crossing from TypeScript to Rust; the browser preview uses no native picker APIs.
+- Native multi-file import and explicit export dialogs owned by Rust; filesystem paths and file
+  bytes are never accepted from or returned to React.
+- PDF-filtered imports are limited to 100 files per batch to bound simultaneously open handles and
+  one transaction's duration. Individual file size is not capped: encryption remains
+  constant-memory by streaming 1 MiB chunks, whose plaintext buffers are zeroized on success and
+  error paths.
+- A passphrase-unlocked, XChaCha20-Poly1305 encrypted local vault (with a patient-held recovery
+  key and a portable encrypted backup) with an Argon2id key wrapper,
+  encrypted metadata, chunked files, per-object keys, atomic manifest generations, and keyed
+  duplicate detection.
+- Multiple patient profiles, nested folders, transactional bulk folder assignments, manual/background/
+  persisted 1–15-minute inactivity locking with a 5-minute default, immediate background
+  concealment, passphrase change (the current passphrase is required; the master key itself is not
+  changed), and typed plus trusted-native-confirmation whole-vault
+  reset. A manual lock requests cancellation immediately, and streaming operations stop at their
+  next I/O boundary before the native key state is cleared. An automatic or background lock during
+  an import or export hides content at once and locks when the transfer finishes, however long it
+  takes while it makes progress (or while a chosen file is still opening). A native idle deadline also drops the keys shortly after the
+  renderer's (the lock delay plus 15 seconds after the last activity it heard of) if the webview
+  stops responding.
+- Nothing is deleted (#71): a document is hidden, which marks it in both manifest slots and keeps
+  its encrypted file and key, and it can be restored from **Hidden**. Direct file removal is
+  disallowed crate-wide by clippy; the one removal helper names what it may remove (stages,
+  uncommitted ciphertext, export staging, superseded files). Starting again, or restoring a backup
+  over a vault, sets the vault aside, whole and encrypted, in a `set-aside` folder beside it; the
+  app never deletes one. On Android and iPhone a vault set aside can only be removed by clearing
+  the app's data or uninstalling it, which removes every vault (an accepted limit), so starting
+  again is offered only on the unlock screen ("Forgot your passphrase?"), not in Security.
+- An encrypted history records each unlock, each passphrase change, each profile added, each
+  folder made, renamed or moved, each vault set aside, and what happens to each document (added,
+  renamed, moved, hidden, restored, saved outside the vault), hash-chained so that a changed or
+  missing entry shows. Security shows it read-only; it stays on the device, with no export (#71).
+- Abrupt-termination tests exercise recovery after chunk writes, staging, object rename, redundant
+  manifest commits, and each hiding boundary. Corruption tests cover bit flips, truncation,
+  ciphertext swapping, exact chunk boundaries, structured semantic manifest mutations,
+  authenticated-generation recovery selection, a preserved malformed-object corpus, one-slot
+  recovery, and two-slot fail-closed behavior.
+- A generated 101 MiB input checks bounded 1 MiB read requests without allocating the whole source;
+  recursive canary and Unix mode tests inspect application-controlled storage while locked.
+- A collapsible evaluation panel and reset control that removes session-only metadata.
+- Frontend unit tests, browser viewport tests, automated WCAG 2.0–2.2 A/AA scans (also at 200%
+  text size and at the reader's 200% default text, with checks for sideways scrolling and cut-off
+  controls, #84), hostile-metadata/network regressions, Rust
+  tests, and unsigned debug builds in CI.
+- CI generates reproducible CycloneDX inventories for both locked dependency graphs and rejects
+  known high/critical production npm findings. These are inventories, not signed release
+  provenance.
+
+It deliberately does **not** implement an in-app document viewer, accounts, synchronization,
+Android cloud backup, CARLOS integration, verified provenance, HealthKit/Health Connect, release
+signing, or app-store packaging. There is no way to delete a document; hidden documents stay in
+the vault and its backups. Apple OS backup may carry the encrypted app-data vault, but restore still requires the
+patient passphrase or recovery key. A successful build and test run is not evidence that the app is ready to hold
+PHI.
+
+### Responsive UI evidence
+
+The Playwright smoke test captures the same route at desktop and Pixel 7 viewports:
+
+| Desktop | Phone |
+| --- | --- |
+| ![Desktop library screen](screenshots/library-desktop.png) | <img src="screenshots/library-phone.png" alt="Phone library screen" width="280"> |
+
+### Known evaluation findings
+
+- The Linux dependency graph uses a pinned local `glib` 0.18.5 snapshot with the exact two-line
+  upstream backport for [RUSTSEC-2024-0429](https://rustsec.org/advisories/RUSTSEC-2024-0429.html).
+  CI verifies source provenance and exercises all affected iterator methods under optimization.
+  Audit still reports the original upstream warning rather than hiding the package's identity.
+  Linux remains an unsupported evaluation pending review and device validation.
+- Upstream Tauri's mobile development proxy is restored for live reload, including its
+  reqwest/hyper/hyper-util dependencies. Socket's original package warning has not been
+  classified as a false positive. The glib backport is the only local dependency patch;
+  see [source provenance and retirement criteria](src-tauri/vendor/README.md).
+- Hosted CI produced a 48 MB Linux debug `.deb`, a 322 MB Android debug APK (arm64 and x86_64),
+  and a 101 MB unsigned iOS simulator `.app`. These unoptimized artifacts show the app can be built
+  for each platform; they are not evidence that it runs there, and not release size estimates.
+
 ## Implemented
 
 - [x] Shared responsive React/TypeScript interface in a Tauri v2 shell.
