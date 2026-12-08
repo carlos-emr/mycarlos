@@ -728,6 +728,14 @@ lockWarning-title =
     *[other] O myCarlos será bloqueado em { $count } segundos para manter seus documentos privados.
     }
 
+native-addVault-confirm = Criar um novo cofre
+
+native-addVault-decline = Não criar
+
+native-addVault-message = O myCarlos foi solicitado a criar um cofre novo e vazio neste dispositivo. Nenhum cofre existente é aberto nem alterado; se houver um aberto, ele é bloqueado primeiro. Se você não pediu isso, escolha "Não criar".
+
+native-addVault-title = Criar um novo cofre neste dispositivo?
+
 native-backup-noteEmptied = O arquivo no local escolhido para salvar pode estar vazio ou incompleto; se você escolheu salvar por cima de uma cópia de segurança anterior, ela foi esvaziada. Exclua essa, não suas outras cópias de segurança.
 
 native-backup-noteUntouched = Um arquivo vazio (0 bytes) pode ficar no local que você escolheu para salvar: você pode excluí-lo. Guarde qualquer cópia de segurança que não esteja vazia.
@@ -916,6 +924,8 @@ notice-eraseCancelled = Nada mudou: o cofre não foi deixado de lado.
 notice-iosKeepOpen = Mantenha o myCarlos aberto: trocar de app pausa esta transferência.
 
 notice-locked = Cofre bloqueado.
+
+notice-signedOut = Você saiu do cofre.
 
 notice-lockedHidden = Bloqueado porque o myCarlos foi minimizado ou enviado para segundo plano.
 
@@ -1235,6 +1245,8 @@ security-encryption-title = Criptografia
 
 security-lockNow = Bloquear agora
 
+security-signOut = Sair
+
 security-oldBackups-deleteOlder = Exclua as cópias de segurança anteriores: os arquivos cujo nome começa com “myCarlos backup” e as que você renomeou, exceto a nova e as cópias dela. Elas estão onde você as salvou: uma pasta, um pen drive ou, no celular, o app Arquivos ou um armazenamento na nuvem.
 
 security-oldBackups-done = Terminei com as cópias anteriores
@@ -1383,6 +1395,42 @@ unlock-noKey-heading = Não tem uma chave de recuperação?
 unlock-submit = Desbloquear
 
 unlock-title = Desbloqueie seu cofre
+
+unlock-vaultName = Nome do cofre
+
+unlock-vaultName-hint = O nome que você deu ao seu cofre. O primeiro cofre deste dispositivo se chama Main. Um nome não é uma senha. O myCarlos não guarda uma lista de cofres, então não pode mostrar os nomes deles.
+
+unlock-forgot-mainOnly = Aqui, recuperar com uma chave, apagar e restaurar um backup se referem ao cofre chamado Main. Apague o nome acima, ou digite Main, para vê-los.
+
+newVault-title = Configurar um novo cofre
+
+newVault-intro = Um novo cofre neste dispositivo tem sua própria frase secreta, chave de recuperação e pessoas. Este cofre é bloqueado primeiro.
+
+newVault-others = Seus outros cofres não são alterados: cada um mantém sua própria frase secreta e chave de recuperação.
+
+newVault-name-label = Nome deste cofre
+
+newVault-name-hint = Você digita este nome na tela de desbloqueio para abrir este cofre. Não é uma senha: quem tiver este dispositivo e uma cópia dos arquivos dele poderia tentar adivinhar, então ele não substitui a frase secreta.
+
+newVault-name-invalid = Escolha um nome de 1 a 64 caracteres.
+
+newVault-lockNote = Ao escolher Configurar cofre, este cofre é bloqueado e depois o novo é aberto.
+
+newVault-introLocked = Um novo cofre neste dispositivo tem sua própria frase secreta, chave de recuperação e pessoas.
+
+newVault-confirmNote = Ao escolher Configurar cofre, este dispositivo pede primeiro uma confirmação em uma janela própria que este app não consegue clicar. Nada é criado se você não concordar ali.
+
+newVault-submit = Configurar cofre
+
+newVault-cancel = Cancelar
+
+security-newVault-title = Outro cofre neste dispositivo
+
+security-newVault-body = Configure um cofre separado, com nome, frase secreta e pessoas próprios. Este cofre é bloqueado primeiro.
+
+security-newVault-button = Configurar um novo cofre…
+
+notice-newVaultReady = O novo cofre está pronto. Bloqueie-o quando terminar e desbloqueie-o de novo com o nome e a frase secreta dele.
 
 unlock-waiting =
     { $count ->

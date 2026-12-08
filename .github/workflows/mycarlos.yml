@@ -570,7 +570,9 @@ jobs:
   macos:
     name: macOS native build
     runs-on: macos-15
-    timeout-minutes: 35
+    # Successful runs take 20-35 minutes (34 runs on 7-8 Dec: median 29.9, longest 34.6) and two were stopped at
+    # the old 35-minute cap during the Tauri build; 50 leaves room without hiding a hung build.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -583,6 +585,13 @@ jobs:
       - name: Install pinned Rust toolchain
         run: rustup toolchain install 1.98.0 --profile minimal
       - run: npm ci
+      # The video player's keys and buttons in WebKit, the engine of a Mac's and an iPhone's web
+      # view (#628). The default Playwright run is Chromium only; macOS needs no extra system
+      # libraries for WebKit. The same spec runs in Chromium in the web job.
+      - name: Install Playwright WebKit
+        run: npx playwright install webkit
+      - name: Video player keys and buttons in WebKit
+        run: npx playwright test -c playwright.webkit.config.ts tests/video-keys.spec.ts
       # macOS is a supported target with its own filesystem and locking
       # behaviour, so the vault tests run here as they do on Windows.
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --features ai-helper-stub -- --test-threads=1

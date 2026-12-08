@@ -1402,6 +1402,49 @@ impl Runner {
                 }
             }
         }
+        // K21 (evaluation only): a "must"/"should"/"needs to" over a hedged quote ("as needed",
+        // "may", PRN) is shown as the document's own words (Ben, 1 Dec 2026: the document said it
+        // loosely, so the summary does not say it as an order); an instruction with no located
+        // quote is only named. A firm plan keeps its "must" and nothing else is rewritten. Each
+        // is named in `fallbacks` (check "obligation-hedged" with the words before and after, or
+        // "obligation-unsourced", text unchanged) for measuring, and nothing is logged.
+        if request.lang == "en" {
+            for index in 0..sentences.len() {
+                let sentence = &sentences[index];
+                let found = !sentence.quote.is_empty();
+                let Some((kind, _)) =
+                    crate::obligation::flag(&sentence.text, &sentence.quote, found)
+                else {
+                    continue;
+                };
+                let before = sentence.text.clone();
+                let after = if kind == crate::obligation::Kind::Hedged {
+                    let after = crate::safety::quoted(&sentence.quote);
+                    crate::summary_contract::reserve_edit(
+                        sentences
+                            .iter()
+                            .map(|s| (s.text.as_str(), s.quote.as_str())),
+                        Some(index),
+                        &after,
+                        &sentence.quote,
+                        &model.name,
+                        &model.sha256,
+                        &request.lang,
+                    )
+                    .map_err(contract_error)?;
+                    sentences[index].text = after.clone();
+                    after
+                } else {
+                    before.clone()
+                };
+                fallbacks.push(crate::safety::Fallback {
+                    check: kind.check(),
+                    index,
+                    before: Some(before),
+                    after,
+                });
+            }
+        }
         // K19 (evaluation only): after the addressee step, a short plain explanation beside the
         // first use of each medical word, germ, test or unit (`glossary`); it only inserts, and
         // the words go in `explained` for measuring, never into a log. A fallback quote is the

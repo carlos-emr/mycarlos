@@ -728,6 +728,14 @@ lockWarning-title =
     *[other] myCarlos se bloqueará en { $count } segundos para mantener privados sus documentos.
     }
 
+native-addVault-confirm = Crear una nueva bóveda
+
+native-addVault-decline = No crear
+
+native-addVault-message = Se pidió a myCarlos crear una bóveda nueva y vacía en este dispositivo. Ninguna bóveda existente se abre ni se modifica; si hay una abierta, se bloquea primero. Si usted no lo pidió, elija «No crear».
+
+native-addVault-title = ¿Crear una nueva bóveda en este dispositivo?
+
 native-backup-noteEmptied = El archivo donde eligió guardar puede estar vacío o incompleto; si eligió sobrescribir una copia de seguridad antigua, esa copia se vació. Elimine esa, no sus otras copias de seguridad.
 
 native-backup-noteUntouched = Puede quedar un archivo vacío (0 bytes) donde eligió guardar: puede eliminarlo. Conserve cualquier copia de seguridad que no esté vacía.
@@ -916,6 +924,8 @@ notice-eraseCancelled = No cambió nada: la bóveda no se dejó aparte.
 notice-iosKeepOpen = Mantenga myCarlos abierto: cambiar de aplicación pausa esta transferencia.
 
 notice-locked = Bóveda bloqueada.
+
+notice-signedOut = Has cerrado la sesión.
 
 notice-lockedHidden = Bloqueada porque myCarlos se minimizó o pasó a segundo plano.
 
@@ -1235,6 +1245,8 @@ security-encryption-title = Cifrado
 
 security-lockNow = Bloquear ahora
 
+security-signOut = Cerrar sesión
+
 security-oldBackups-deleteOlder = Elimine las copias de seguridad anteriores: los archivos cuyo nombre empieza por “myCarlos backup” y las que haya cambiado de nombre, salvo la nueva y sus copias. Están donde las guardó: una carpeta, una memoria USB o, en un teléfono, la aplicación Archivos o un almacenamiento en la nube.
 
 security-oldBackups-done = He terminado con las copias anteriores
@@ -1383,6 +1395,42 @@ unlock-noKey-heading = ¿No tiene una clave de recuperación?
 unlock-submit = Desbloquear
 
 unlock-title = Desbloquee su bóveda
+
+unlock-vaultName = Nombre de la bóveda
+
+unlock-vaultName-hint = El nombre que le dio a su bóveda. La primera bóveda de este dispositivo se llama Main. Un nombre no es una contraseña. myCarlos no guarda una lista de bóvedas, así que no puede mostrarle sus nombres.
+
+unlock-forgot-mainOnly = Aquí, recuperar con una clave, borrar y restaurar una copia de seguridad se refieren a la bóveda llamada Main. Borre el nombre de arriba, o escriba Main, para verlos.
+
+newVault-title = Crear una bóveda nueva
+
+newVault-intro = Una bóveda nueva en este dispositivo tiene su propia frase de contraseña, clave de recuperación y personas. Esta bóveda se bloquea primero.
+
+newVault-others = Sus otras bóvedas no se tocan: cada una conserva su propia frase de contraseña y su clave de recuperación.
+
+newVault-name-label = Nombre de esta bóveda
+
+newVault-name-hint = Escribirá este nombre en la pantalla de desbloqueo para abrir esta bóveda. No es una contraseña: quien tenga este dispositivo y una copia de sus archivos podría probar suposiciones, así que no reemplaza la frase de contraseña.
+
+newVault-name-invalid = Elija un nombre de 1 a 64 caracteres.
+
+newVault-lockNote = Al elegir Crear bóveda se bloquea esta bóveda y luego se abre la nueva.
+
+newVault-introLocked = Una bóveda nueva en este dispositivo tiene su propia frase de contraseña, clave de recuperación y personas.
+
+newVault-confirmNote = Al elegir Crear bóveda, este dispositivo pide primero una confirmación en una ventana propia que esta aplicación no puede pulsar. No se crea nada si no acepta allí.
+
+newVault-submit = Crear bóveda
+
+newVault-cancel = Cancelar
+
+security-newVault-title = Otra bóveda en este dispositivo
+
+security-newVault-body = Cree una bóveda aparte con su propio nombre, frase de contraseña y personas. Esta bóveda se bloquea primero.
+
+security-newVault-button = Crear una bóveda nueva…
+
+notice-newVaultReady = La bóveda nueva está lista. Bloquéela cuando termine y vuelva a desbloquearla con su nombre y su frase de contraseña.
 
 unlock-waiting =
     { $count ->

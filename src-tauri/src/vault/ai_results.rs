@@ -1321,4 +1321,79 @@ mod tests {
         format_10.format_version = MANIFEST_FORMAT_AI_RESULTS;
         assert!(ok(&format_10));
     }
+
+    #[test]
+    fn a_manifest_answer_with_any_one_bad_field_is_corrupt_and_one_at_the_size_cap_is_not() {
+        let (_temp, store, id) = fixture();
+        store.save_ai_result(id, summary("fr"), b"{}", 10).unwrap();
+        let guard = store.session();
+        let manifest = &guard.as_ref().unwrap().manifest;
+        let vault_id = manifest.vault_id;
+        let changed = |change: &dyn Fn(&mut StoredRecord)| {
+            let mut next = manifest.clone();
+            change(&mut next.records[0]);
+            validate_manifest_structure(&next, vault_id)
+        };
+        assert!(
+            changed(&|_| {}).is_ok(),
+            "the saved answer is valid as it is"
+        );
+        assert!(
+            changed(&|r| r.ai_results[0].plaintext_size = MAX_AI_RESULT_BYTES).is_ok(),
+            "exactly at the size cap is allowed"
+        );
+        type Change<'a> = &'a dyn Fn(&mut StoredRecord);
+        let refused: [(&str, Change); 16] = [
+            ("a nil id", &|r| r.ai_results[0].id = Uuid::nil()),
+            ("an object name that is not <uuid>.mcobj", &|r| {
+                r.ai_results[0].object_name = "FAKE.mcobj".to_owned()
+            }),
+            ("an object name in capitals", &|r| {
+                r.ai_results[0].object_name = r.ai_results[0].object_name.to_uppercase()
+            }),
+            ("the document's own object name", &|r| {
+                r.ai_results[0].object_name = r.object_name.clone()
+            }),
+            ("a wrapped key with a short nonce", &|r| {
+                r.ai_results[0].wrapped_object_key.nonce = BASE64.encode([0_u8; 23])
+            }),
+            ("a wrapped key with a short ciphertext", &|r| {
+                r.ai_results[0].wrapped_object_key.ciphertext = BASE64.encode([0_u8; 47])
+            }),
+            ("a size of zero", &|r| r.ai_results[0].plaintext_size = 0),
+            ("a size over the cap", &|r| {
+                r.ai_results[0].plaintext_size = MAX_AI_RESULT_BYTES + 1
+            }),
+            ("an empty language", &|r| {
+                r.ai_results[0].lang = String::new()
+            }),
+            ("a language with a space", &|r| {
+                r.ai_results[0].lang = "pt BR".to_owned()
+            }),
+            ("a language over its length", &|r| {
+                r.ai_results[0].lang = "a".repeat(MAX_LANG_LEN + 1)
+            }),
+            ("a model name with spaces around it", &|r| {
+                r.ai_results[0].model_name = " FAKE model".to_owned()
+            }),
+            ("a model hash in capitals", &|r| {
+                r.ai_results[0].model_sha256 = "AB".repeat(32)
+            }),
+            ("a model hash one short", &|r| {
+                r.ai_results[0].model_sha256 = "ab".repeat(31) + "a"
+            }),
+            ("a summary naming a term", &|r| {
+                r.ai_results[0].term = Some("FAKE term".to_owned())
+            }),
+            ("an explanation naming no term", &|r| {
+                r.ai_results[0].tool = AiTool::Explain
+            }),
+        ];
+        for (what, change) in refused {
+            assert!(
+                matches!(changed(change), Err(VaultError::Corrupt)),
+                "{what} must make the manifest corrupt"
+            );
+        }
+    }
 }
