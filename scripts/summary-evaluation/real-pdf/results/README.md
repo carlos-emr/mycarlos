@@ -9,6 +9,15 @@
 
 - `expected-facts.md`: the predictions, written before the run.
 - `text-report-interleaved.md`: the model-free report on the interleaved set; the control set's report and the model scores are added when scored.
+- [`text-report-control.md`](text-report-control.md): the model-free report on the control set.
+- `model-runs/`: the score tables `compare.py` wrote for each model run:
+  [B0](model-runs/compare-B0-clean.md) (clean text),
+  [E1](model-runs/compare-E1-realpdf.md) (the extracted PDF text),
+  [E1 on the four control documents](model-runs/compare-E1-realpdf-4docs.md) and
+  [E1c](model-runs/compare-E1c-control.md) (the control set).
+- [`carlos-pdfbox-numbers-report.md`](carlos-pdfbox-numbers-report.md): the same PDFs through CARLOS's PDFBox
+  extraction and its numbers check, written by the manual CARLOS test kept here as
+  `DocumentSummaryRealPdfRouteManualTest.java.txt` (model-free).
 - `manifest.json` / `manifest-control.json`: what `make_fake_pdfs.py` writes now. The normal set's PDFs that the first run used were made before the `/Info` title was added to the generator, so they are 144 bytes per file smaller than a regeneration; their text is identical (the title is metadata only).
 
 ## How a run is made

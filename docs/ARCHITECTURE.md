@@ -40,7 +40,7 @@ opaque IDs and gets back redacted summaries; see [Native boundary](#native-bound
 | `src/native/` | Every screen and dialog of the native app (library, security, settings, reader, camera, video, AI helper screens, linking). |
 | `src/ai/` | The AI helper's interface logic: model choice, speed estimates, kept answers, quote locating. |
 | `src/deidentify/` | Removing names and identifiers from a document's text before it is shown to an AI (#72). |
-| `src/i18n/` | Translations: Fluent files under `src/i18n/locales/fluent/`; `npm run i18n:check` verifies them. |
+| `src/i18n/` | Translations: Fluent files under `src/i18n/locales/fluent/`; `npm run i18n:check` verifies them. Reviewed translation tables are kept in `docs/translations/` (for example [the model catalogue's](translations/model-catalog-276a.md)). |
 | `src/test/` | Shared test helpers. |
 
 Which component owns what in the library screens is listed in [CONTRIBUTING.md](../CONTRIBUTING.md#frontend-responsibilities).
