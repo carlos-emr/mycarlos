@@ -1,0 +1,26 @@
+{
+ "bakeoff-cumulative-lab": {
+  "layout": "table",
+  "file": "FAKE-bakeoff-cumulative-lab-control.pdf",
+  "bytes": 7151
+ },
+ "bakeoff-lab-report": {
+  "layout": "table",
+  "file": "FAKE-bakeoff-lab-report-control.pdf",
+  "bytes": 2739
+ },
+ "bakeoff-long-discharge-summary": {
+  "layout": "columns",
+  "file": "FAKE-bakeoff-long-discharge-summary-control.pdf",
+  "bytes": 11456
+ },
+ "bakeoff-discharge-summary": {
+  "layout": "columns",
+  "file": "FAKE-bakeoff-discharge-summary-control.pdf",
+  "bytes": 2961
+ },
+ "_scan_tooling": {
+  "pillow": "13.0.0",
+  "font": "DejaVuSansMono.ttf (Pillow default font if missing)"
+ }
+}
