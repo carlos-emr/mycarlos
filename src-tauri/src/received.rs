@@ -310,6 +310,11 @@ struct Waiting {
     /// How many files an import has taken and not finished. They count against the limit:
     /// a failed import puts them back, and that must not take the total past it.
     taken: usize,
+    /// How many times the list was cleared for a move to another vault (`clear`). Work that
+    /// started before a clear (an unlock's inbox reconciliation) compares it, under this same
+    /// lock, so it never adds one vault's files to the list after the screen moved on (#420
+    /// review).
+    clears: u64,
 }
 
 impl ReceivedFiles {
@@ -392,7 +397,15 @@ impl ReceivedFiles {
     /// or puts back). Called when the screen moves to another vault (#357): what the operating
     /// system offered the app while one vault was open must not follow the owner into another.
     pub(crate) fn clear(&self) {
-        self.waiting().files.clear();
+        let mut waiting = self.waiting();
+        waiting.files.clear();
+        waiting.clears = waiting.clears.wrapping_add(1);
+    }
+
+    /// A mark of the list's current session, to give to `add_sealed_unless_cleared`: it changes
+    /// whenever `clear` runs.
+    pub(crate) fn clears(&self) -> u64 {
+        self.waiting().clears
     }
 
     /// The notice since the last call, cleared.
@@ -446,7 +459,27 @@ impl ReceivedFiles {
     /// nothing beyond the import limit is (what does not fit stays in the inbox for a later
     /// unlock). Returns how many were added.
     pub(crate) fn add_sealed(&self, items: Vec<(ItemId, String)>) -> usize {
+        Self::add_sealed_to(&mut self.waiting(), items)
+    }
+
+    /// `add_sealed`, but nothing is added when the list was cleared since `clears` was read: the
+    /// items were found in the inbox of a vault the screen has since moved away from, and their
+    /// names must not be offered in another vault's session. Checked and added under one lock, so
+    /// a `clear` comes wholly before (nothing added) or wholly after (it removes them). `None` when
+    /// the list was cleared, else how many were added.
+    pub(crate) fn add_sealed_unless_cleared(
+        &self,
+        clears: u64,
+        items: Vec<(ItemId, String)>,
+    ) -> Option<usize> {
         let mut waiting = self.waiting();
+        if waiting.clears != clears {
+            return None;
+        }
+        Some(Self::add_sealed_to(&mut waiting, items))
+    }
+
+    fn add_sealed_to(waiting: &mut Waiting, items: Vec<(ItemId, String)>) -> usize {
         let mut added = 0;
         for (item, name) in items {
             if waiting
@@ -563,6 +596,28 @@ mod tests {
 
     fn url(text: &str) -> Url {
         Url::parse(text).unwrap()
+    }
+
+    #[test]
+    fn sealed_items_found_before_a_move_to_another_vault_are_not_offered_after_it() {
+        let waiting = ReceivedFiles::default();
+        let found = || vec![(ItemId([1; 16]), "FAKE letter.pdf".to_owned())];
+        // A reconciliation that began before the move: its mark is stale, nothing is added.
+        let before = waiting.clears();
+        waiting.clear();
+        assert_ne!(waiting.clears(), before);
+        assert_eq!(waiting.add_sealed_unless_cleared(before, found()), None);
+        assert!(waiting.list().is_empty());
+        // One that began in this session offers its items as `add_sealed` does.
+        let now = waiting.clears();
+        assert_eq!(waiting.add_sealed_unless_cleared(now, found()), Some(1));
+        assert_eq!(waiting.list().len(), 1);
+        assert!(waiting.list()[0].sealed);
+        assert_eq!(
+            waiting.add_sealed_unless_cleared(now, found()),
+            Some(0),
+            "already waiting"
+        );
     }
 
     #[test]

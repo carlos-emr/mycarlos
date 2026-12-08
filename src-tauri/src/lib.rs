@@ -7010,6 +7010,12 @@ async fn received_list(
     received: State<'_, Arc<ReceivedFiles>>,
 ) -> CommandResult<ReceivedState> {
     let store = store.pin();
+    // The list's mark, read before the reconciliation begins (#420 review): a move to another vault
+    // clears the list, so when the screen moves while this vault's inbox is being reconciled, the
+    // reconciliation sees the clear and offers nothing in the other vault's session. (A move clears
+    // the list before it locks the vault it leaves, so only a reconciliation that begins in that
+    // instant is not covered.)
+    let clears = received.clears();
     // Once per unlock, the sealed inbox is reconciled and what it holds is offered with the rest
     // (#49 stage 3): the renderer asks right after an unlock, so this is where an unlock's work
     // for the inbox is done. A later ask in the same session does nothing more.
@@ -7019,7 +7025,7 @@ async fn received_list(
         let work = Arc::clone(&inner);
         let files = Arc::clone(&files);
         let joined = tauri::async_runtime::spawn_blocking(move || {
-            reconcile_sealed_inbox(&app, &work, &files)
+            reconcile_sealed_inbox(&app, &work, &files, clears)
         })
         .await;
         // A panic in the reconciliation has already marked the check done for this unlock: allow
@@ -7042,15 +7048,34 @@ async fn received_list(
 /// the key file is checked and written, bad and expired items are removed, and the items that
 /// opened are offered in the received-files list for the patient to confirm (Shared with me).
 /// Nothing is imported here. A failure leaves the inbox as it was and lets the next ask try again.
+/// `clears` is the received list's mark from before the reconciliation began
+/// (`ReceivedFiles::clears`): when the screen moved to another vault since, the items found are not
+/// offered (they stay in the inbox for that vault's next unlock).
 fn reconcile_sealed_inbox(
     app: &tauri::AppHandle,
-    store: &Arc<VaultStore>,
+    store: &VaultStore,
     received: &ReceivedFiles,
+    clears: u64,
+) {
+    reconcile_sealed_inbox_at(
+        || data_home::local_data_dir(app).ok(),
+        store,
+        received,
+        clears,
+    );
+}
+
+/// `reconcile_sealed_inbox` with the app's data folder given by `base`.
+fn reconcile_sealed_inbox_at(
+    base: impl FnOnce() -> Option<std::path::PathBuf>,
+    store: &VaultStore,
+    received: &ReceivedFiles,
+    clears: u64,
 ) {
     let Ok(Some(unlock)) = store.begin_inbox_check() else {
         return;
     };
-    let Ok(base) = data_home::local_data_dir(app) else {
+    let Some(base) = base() else {
         store.reopen_inbox_check();
         return;
     };
@@ -7059,14 +7084,18 @@ fn reconcile_sealed_inbox(
         unlock.record_ids.contains(&id)
     }) {
         Ok(report) => {
-            received.note_inbox_unlock(report.expired + report.malformed, report.tamper);
-            received.add_sealed(
+            let offered = received.add_sealed_unless_cleared(
+                clears,
                 report
                     .pending
                     .iter()
                     .map(|item| (item.item_id, vault::sanitize_basename(&item.name)))
                     .collect(),
             );
+            // The notice is that vault's too: not given in another vault's session.
+            if offered.is_some() {
+                received.note_inbox_unlock(report.expired + report.malformed, report.tamper);
+            }
         }
         Err(_) => store.reopen_inbox_check(),
     }
@@ -16818,6 +16847,37 @@ mod photo_command_tests {
         );
         assert!(matches!(result, Err(VaultError::RecoveryMode)));
         assert!(folder.item_path(&item).exists());
+    }
+
+    #[test]
+    fn a_reconciliation_overtaken_by_a_move_to_another_vault_offers_nothing_there() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, base, vault_id, keys) = sealed_world(&temp);
+        let (item, _) = sealed_pdf(&base, vault_id, &keys, "FAKE letter.pdf");
+        let folder = inbox_folder::InboxFolder::new(&base, vault_id);
+        // An item that does not open: the reconciliation removes it and counts it for the notice.
+        let bad = folder
+            .dir()
+            .join(sealed_inbox::item_file_name(&sealed_inbox::ItemId([7; 16])));
+        std::fs::write(&bad, b"FAKE not a sealed item").unwrap();
+        let waiting = received::ReceivedFiles::default();
+        // The list's mark is read for this vault's session, then the screen moves on (the move
+        // clears the list) while the reconciliation runs.
+        let clears = waiting.clears();
+        waiting.clear();
+        reconcile_sealed_inbox_at(|| Some(base.clone()), &store, &waiting, clears);
+        // Nothing of this vault's is offered in the other session, not even its notice; the item
+        // stays in the inbox for this vault's next unlock.
+        assert!(waiting.list().is_empty());
+        assert_eq!(waiting.take_notice().inbox_removed, 0);
+        assert!(folder.item_path(&item).exists());
+        // The control: a reconciliation in the same session offers the item by its name.
+        store.reopen_inbox_check();
+        reconcile_sealed_inbox_at(|| Some(base.clone()), &store, &waiting, waiting.clears());
+        let listed = waiting.list();
+        assert_eq!(listed.len(), 1);
+        assert!(listed[0].sealed);
+        assert_eq!(listed[0].name, "FAKE letter.pdf");
     }
 
     #[test]
