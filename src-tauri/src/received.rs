@@ -457,7 +457,9 @@ impl ReceivedFiles {
     /// Offers the items an unlock found in the sealed inbox (#49), each with the name its sealed
     /// meta holds, for the patient to confirm. An item already waiting is not added twice, and
     /// nothing beyond the import limit is (what does not fit stays in the inbox for a later
-    /// unlock). Returns how many were added.
+    /// unlock). Returns how many were added. The app offers them through
+    /// `add_sealed_unless_cleared`; this form, with no session mark, is for tests.
+    #[cfg(test)]
     pub(crate) fn add_sealed(&self, items: Vec<(ItemId, String)>) -> usize {
         Self::add_sealed_to(&mut self.waiting(), items)
     }
