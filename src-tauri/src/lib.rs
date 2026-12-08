@@ -7084,18 +7084,18 @@ fn reconcile_sealed_inbox_at(
         unlock.record_ids.contains(&id)
     }) {
         Ok(report) => {
-            let offered = received.add_sealed_unless_cleared(
+            // The items and the notice's counts are that vault's: both are given under one check
+            // of the session mark, so neither reaches another vault's session.
+            received.add_sealed_unless_cleared(
                 clears,
                 report
                     .pending
                     .iter()
                     .map(|item| (item.item_id, vault::sanitize_basename(&item.name)))
                     .collect(),
+                report.expired + report.malformed,
+                report.tamper,
             );
-            // The notice is that vault's too: not given in another vault's session.
-            if offered.is_some() {
-                received.note_inbox_unlock(report.expired + report.malformed, report.tamper);
-            }
         }
         Err(_) => store.reopen_inbox_check(),
     }

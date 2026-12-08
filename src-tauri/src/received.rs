@@ -396,10 +396,16 @@ impl ReceivedFiles {
     /// Forgets the files waiting to be imported (not those an import has taken, which it finishes
     /// or puts back). Called when the screen moves to another vault (#357): what the operating
     /// system offered the app while one vault was open must not follow the owner into another.
+    /// The counts an unlock's reconciliation of the sealed inbox left in the notice are that
+    /// vault's too, so they go as well (taken under the list's lock, then the notice's: the order
+    /// `add_sealed_unless_cleared` uses, and nothing takes them the other way round).
     pub(crate) fn clear(&self) {
         let mut waiting = self.waiting();
         waiting.files.clear();
         waiting.clears = waiting.clears.wrapping_add(1);
+        let mut notice = self.notice();
+        notice.inbox_removed = 0;
+        notice.inbox_key_changed = false;
     }
 
     /// A mark of the list's current session, to give to `add_sealed_unless_cleared`: it changes
@@ -466,19 +472,28 @@ impl ReceivedFiles {
 
     /// `add_sealed`, but nothing is added when the list was cleared since `clears` was read: the
     /// items were found in the inbox of a vault the screen has since moved away from, and their
-    /// names must not be offered in another vault's session. Checked and added under one lock, so
-    /// a `clear` comes wholly before (nothing added) or wholly after (it removes them). `None` when
-    /// the list was cleared, else how many were added.
+    /// names must not be offered in another vault's session. The same reconciliation's counts for
+    /// the page's notice (`removed` items past their age or that did not open, and whether the key
+    /// changed) are that vault's too, and are noted under the same lock and the same check. So a
+    /// `clear` comes wholly before (nothing added or noted) or wholly after (it removes the items
+    /// and the counts). `None` when the list was cleared, else how many items were added.
     pub(crate) fn add_sealed_unless_cleared(
         &self,
         clears: u64,
         items: Vec<(ItemId, String)>,
+        removed: usize,
+        key_changed: bool,
     ) -> Option<usize> {
         let mut waiting = self.waiting();
         if waiting.clears != clears {
             return None;
         }
-        Some(Self::add_sealed_to(&mut waiting, items))
+        let added = Self::add_sealed_to(&mut waiting, items);
+        // Lock order: the list, then the notice (as in `clear`).
+        let mut notice = self.notice();
+        notice.inbox_removed += removed;
+        notice.inbox_key_changed |= key_changed;
+        Some(added)
     }
 
     fn add_sealed_to(waiting: &mut Waiting, items: Vec<(ItemId, String)>) -> usize {
@@ -521,13 +536,6 @@ impl ReceivedFiles {
                 _ => None,
             })
             .collect()
-    }
-
-    /// Adds what an unlock's reconciliation of the sealed inbox says to the notice the page reads.
-    pub(crate) fn note_inbox_unlock(&self, removed: usize, key_changed: bool) {
-        let mut notice = self.notice();
-        notice.inbox_removed += removed;
-        notice.inbox_key_changed |= key_changed;
     }
 
     /// Forgets exactly the waiting files named (the patient said Cancel): nothing was stored, and
@@ -608,18 +616,65 @@ mod tests {
         let before = waiting.clears();
         waiting.clear();
         assert_ne!(waiting.clears(), before);
-        assert_eq!(waiting.add_sealed_unless_cleared(before, found()), None);
+        assert_eq!(
+            waiting.add_sealed_unless_cleared(before, found(), 0, false),
+            None
+        );
         assert!(waiting.list().is_empty());
         // One that began in this session offers its items as `add_sealed` does.
         let now = waiting.clears();
-        assert_eq!(waiting.add_sealed_unless_cleared(now, found()), Some(1));
+        assert_eq!(
+            waiting.add_sealed_unless_cleared(now, found(), 0, false),
+            Some(1)
+        );
         assert_eq!(waiting.list().len(), 1);
         assert!(waiting.list()[0].sealed);
         assert_eq!(
-            waiting.add_sealed_unless_cleared(now, found()),
+            waiting.add_sealed_unless_cleared(now, found(), 0, false),
             Some(0),
             "already waiting"
         );
+    }
+
+    #[test]
+    fn an_unlocks_inbox_counts_reach_only_that_vaults_session() {
+        let waiting = ReceivedFiles::default();
+        let found = || vec![(ItemId([1; 16]), "FAKE letter.pdf".to_owned())];
+        // A stale mark: neither the items nor the counts are given.
+        let before = waiting.clears();
+        waiting.clear();
+        assert_eq!(
+            waiting.add_sealed_unless_cleared(before, found(), 2, true),
+            None
+        );
+        assert_eq!(waiting.take_notice(), ReceiveNotice::default());
+        // This session's mark: the counts are noted with the items.
+        assert_eq!(
+            waiting.add_sealed_unless_cleared(waiting.clears(), found(), 2, true),
+            Some(1)
+        );
+        let notice = waiting.take_notice();
+        assert_eq!(notice.inbox_removed, 2);
+        assert!(notice.inbox_key_changed);
+        // Noted, then the screen moves to another vault before the page reads them: the move
+        // takes the counts with the items, so the other vault's page is told nothing of them.
+        assert_eq!(
+            waiting.add_sealed_unless_cleared(waiting.clears(), found(), 3, true),
+            Some(1)
+        );
+        waiting.clear();
+        assert!(waiting.list().is_empty());
+        assert_eq!(waiting.take_notice(), ReceiveNotice::default());
+    }
+
+    #[test]
+    fn a_move_to_another_vault_keeps_the_notice_of_what_the_operating_system_handed_over() {
+        // Only the inbox counts are a vault's: shared items dropped or refused while the app was
+        // open are about what was shared, and stay for the page to report.
+        let waiting = ReceivedFiles::default();
+        waiting.receive(1, Vec::new());
+        waiting.clear();
+        assert_eq!(waiting.take_notice().dropped, 1);
     }
 
     #[test]
