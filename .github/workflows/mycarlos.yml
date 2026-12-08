@@ -224,6 +224,61 @@ jobs:
           path: src-tauri/target/debug/bundle
           retention-days: 7
 
+  cloud-ai:
+    # The patient's own cloud AI key and send path (#72, THREAT_MODEL AI-11 and NET-09) is behind
+    # the cloud-ai feature, which no other job builds, so its code and tests would otherwise go
+    # unchecked. Debug builds only, as the feature itself (`src/cloud_ai/gate.rs`): nothing here
+    # is bundled or uploaded.
+    name: Cloud AI feature (clippy and library tests)
+    runs-on: ubuntu-24.04
+    # The model helper's llama.cpp is a C++ build of several minutes (#72).
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux webview dependencies
+        run: |
+          for attempt in 1 2 3; do
+            # libclang: llama.cpp's bindings (#72).
+            if sudo apt-get update && sudo apt-get install -y \
+              libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
+              libclang-dev; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            sleep $((attempt * 10))
+          done
+        working-directory: .
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.14.0
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install pinned Rust toolchain
+        run: >-
+          rustup toolchain install 1.98.0 --profile minimal
+          --component rustfmt --component clippy
+      - run: npm ci
+      # The same restored llama.cpp build as the desktop job (same key, read only: main's desktop
+      # job saves it).
+      - name: Key for the llama.cpp build cache
+        id: llama-key
+        run: echo "key=llama-build-v1-${{ runner.os }}-${ImageOS}-${ImageVersion}-$(rustc -V | tr -c 'A-Za-z0-9.\n' '-')-${{ hashFiles('src-tauri/Cargo.lock', 'src-tauri/Cargo.toml', 'src-tauri/.cargo/config.toml') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore the llama.cpp build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: src-tauri/target/debug/build/llama-cpp-sys-2-*/out
+          key: ${{ steps.llama-key.outputs.key }}
+      # As shipped in evaluation builds (cloud-ai alone), then with the model helper stub the
+      # library tests need.
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked --features cloud-ai -- -D warnings
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked --features ai-helper-stub,cloud-ai -- -D warnings
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked --features ai-helper-stub,cloud-ai -- --test-threads=1
+      - run: git diff --exit-code -- src-tauri/Cargo.lock
+
   # The Rust coverage floor (#441). An hour or more (a fresh instrumented build of the whole library
   # and llama.cpp, then the whole library test suite on one thread), so it runs only on the weekly
   # schedule and by hand (workflow_dispatch), never on a pull request or on every push to main. It
@@ -789,7 +844,7 @@ jobs:
           --target aarch64-apple-ios-sim
       - run: npm ci
       - run: npm run tauri ios init -- --ci
-      - run: npm run tauri ios build -- --debug --target aarch64-sim --no-sign --ci
+      - run: npm run tauri ios build -- --debug --target aarch64-sim --no-sign --ci --verbose --verbose
       - name: Compile iOS mobile development proxy
         run: cargo check --manifest-path src-tauri/Cargo.toml --lib --target aarch64-apple-ios-sim --no-default-features --locked
       - run: git diff --exit-code -- src-tauri/Cargo.lock

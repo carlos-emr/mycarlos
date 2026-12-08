@@ -15,6 +15,7 @@ FIRST_PARTY = {
     "tauri-plugin-android-scanner": "src-tauri/android-scanner/Cargo.toml",
     "tauri-plugin-ios-push": "src-tauri/ios-push/Cargo.toml",
     "tauri-plugin-ios-audio-route": "src-tauri/ios-audio-route/Cargo.toml",
+    "tauri-plugin-ios-pdf": "src-tauri/ios-pdf/Cargo.toml",
 }
 
 
