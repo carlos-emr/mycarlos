@@ -58,7 +58,7 @@ regulatory and clinical-safety review), #70 (accessibility with older patients),
 The planned initial supported platforms are **Windows, macOS, Android, and iOS**. Today every one
 of them is **buildable but unverified**: CI compiles and packages the app for all four, but a
 successful build is not evidence that the app works there. Linux is deferred pending review of the
-`glib` backport below, device validation, and release approval; its CI job is retained only as a
+`glib` backport ([Known evaluation findings](#known-evaluation-findings)), device validation, and release approval; its CI job is retained only as a
 compatibility monitor, and its debug package is unsupported evaluation evidence that must not be
 distributed to patients.
 
@@ -84,7 +84,7 @@ observed. Physical-device, lifecycle, and backup/restore checks are tracked in
 ### What it demonstrates
 
 - One responsive, mock-aligned filing-cabinet screen, rendered in a browser and packaged for
-  desktop, Android, and iOS webviews (the mobile packages are unverified; see the table above).
+  desktop, Android, and iOS webviews (the mobile packages are unverified; see [Initial platform scope](#initial-platform-scope)).
 - A durable native filing cabinet aligned with the discussion mocks in [CARLOS PR #3479](https://github.com/carlos-emr/carlos/pull/3479): patient-profile
   switching, nested folder navigation, search of a folder and its subfolders, list/grid views,
   sorting, bulk moves, and drag-and-drop document/folder moves, folder and imported-document

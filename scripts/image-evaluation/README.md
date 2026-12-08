@@ -6,7 +6,7 @@
 - **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
 
 A **developer tool, not part of the app**. It runs llama.cpp's own `llama-mtmd-cli` over a small set of **freely licensed** skin
-photos with several local vision models and scores the answers with a rubric written beforehand (`rubric.md`). Nothing here
+photos with several local vision models and scores the answers with a rubric written beforehand ([`rubric.md`](rubric.md)). Nothing here
 changes the shipped app, and **no image is ever committed or put in CI**: the repository holds only these scripts, the
 manifest (id, source, licence, attribution, label, skin type, SHA-256) and the rubric.
 
@@ -31,7 +31,7 @@ with a message when it is not set; there is no default folder. Each script print
 4. `make-nothink-template.py`: for a model whose template turns thinking on in `mtmd-cli` (Gemma 4), write its own template with thinking off.
 5. `run-model.sh <name>` (run one model at a time; needs 5.5 GB of free memory; `THREADS` and `CPUS` set the pinning): one fresh process per image,
    wall time and the process's peak memory from `wait4`, the CLI's image-token lines kept.
-6. `score.py`, `make-sheet.py` (the rubric sheet with an empty `agrees` column for a person), `make-report.py` (fills `results-template.md`).
+6. `score.py`, `make-sheet.py` (the rubric sheet with an empty `agrees` column for a person), `make-report.py` (fills [`results-template.md`](results-template.md)).
    `selftest.sh` runs all three on fake answers.
 
 The fixed prompt is in `run-eval.py`. The scoring word lists in `score.py` were fixed before any answer was read.

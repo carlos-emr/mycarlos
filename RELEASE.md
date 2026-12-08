@@ -25,4 +25,4 @@ lists what a store release needs and where each piece is documented; the open ga
 | Security review scope | [THREAT_MODEL.md](THREAT_MODEL.md), [MASVS_MAPPING.md](MASVS_MAPPING.md) |
 
 Workflow files under `.github/` that a release needs (signing, TestFlight) are proposed as patches in the documents
-above and applied by the repository's owner.
+in this table and applied by the repository's owner.

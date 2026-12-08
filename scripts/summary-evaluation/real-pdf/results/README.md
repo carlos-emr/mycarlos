@@ -7,8 +7,8 @@
 
 ## The files here
 
-- `expected-facts.md`: the predictions, written before the run.
-- `text-report-interleaved.md`: the model-free report on the interleaved set; the control set's report and the model scores are added when scored.
+- [`expected-facts.md`](expected-facts.md): the predictions, written before the run.
+- [`text-report-interleaved.md`](text-report-interleaved.md): the model-free report on the interleaved set; the control set's report and the model scores are added when scored.
 - [`text-report-control.md`](text-report-control.md): the model-free report on the control set.
 - `model-runs/`: the score tables `compare.py` wrote for each model run:
   [B0](model-runs/compare-B0-clean.md) (clean text),

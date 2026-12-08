@@ -54,6 +54,20 @@ All workflows are in `.github/workflows/`.
 `mycarlos.yml` runs on every pull request, on each push to `main` (which keeps the download links fresh), by hand,
 and every Monday on a schedule.
 
+## Evaluation harnesses and test data
+
+Developer tools and data that no CI job runs, each with its own guide:
+
+- [The AI summary's offline regression evaluation](../scripts/summary-evaluation/README.md), its
+  [real-model harness](../scripts/summary-evaluation/harness/HARNESS.md), and the
+  [first real-PDF run's results and steps](../scripts/summary-evaluation/real-pdf/results/README.md).
+- [The local vision-model harness](../scripts/image-evaluation/README.md) (#611); it needs `IMAGE_EVAL_ROOT`.
+- [The Rust tests' data files](../src-tauri/testdata/README.md), the
+  [FAKE password-protected PDFs](../src-tauri/tests/fixtures/locked-pdf/README.md), the
+  [manual extraction fixtures](../src-tauri/tests/fixtures/extraction-acceptance/README.md) and the
+  [loopback test certificates](../src-tauri/tests/fixtures/portal-test-pki/README.md) (FAKE) used by the
+  `portal_client` network tests; the debug builds' test root is [`test-pki/`](../test-pki/README.md).
+
 ## Automated Windows native tests
 
 The Windows CI job runs `npm run test:windows-navigation` against the executable installed
@@ -105,8 +119,8 @@ The native driver checks the app PID, foreground dialog, and native focus before
 operating-system keystrokes. Explicit Windows button actions use Tab to reach the verified
 button and Space to activate it; initial Enter/Space checks leave focus untouched. Playwright invokes real Rust commands but cannot itself press these native buttons.
 
-For a local Windows dialog run, set `$env:MYCARLOS_WINDOWS_DIALOG_TESTS = '1'` before the
-command above. Keep the desktop available to the test and do not use its mouse or keyboard.
+For a local Windows dialog run, set `$env:MYCARLOS_WINDOWS_DIALOG_TESTS = '1'` before
+`npm run test:windows-navigation`. Keep the desktop available to the test and do not use its mouse or keyboard.
 
 Linux can run the same scenarios against an extracted evaluation package with a matching
 WebKitWebDriver. Install `python3-gi`, `gir1.2-atspi-2.0`, `at-spi2-core`, `xdotool`, `openbox`,
@@ -280,8 +294,8 @@ change (not applied; a workflow patch held for the repository owner,
 
 For developers and testers: link a **real phone** to a **FAKE test portal that runs on your own computer**,
 over your home or office network. A **debug** Android build bundles one extra certificate authority, the FAKE test
-root, and lists it in its network security configuration under `debug-overrides` (see "Linking a clinic on
-Android" above); the root's key is in [`test-pki/`](../test-pki/README.md), so you can make a certificate for your
+root, and lists it in its network security configuration under `debug-overrides` (see ["Linking a clinic on
+Android"](../TESTING.md#linking-a-clinic-on-android-portal-connection-piece-3) in TESTING.md); the root's key is in [`test-pki/`](../test-pki/README.md), so you can make a certificate for your
 computer's address. **FAKE data only:** a release build has no such root, and nothing real may sit behind a
 certificate from it.
 

@@ -33,7 +33,7 @@ documented, not here. Add a line here when a decision changes what the app does 
 | 2026-10-19 | Starting again is offered only on the unlock screen; on phones a set-aside vault goes only with every vault (accepted limit) | [THREAT_MODEL.md](../THREAT_MODEL.md), [VAULT_FORMAT.md](../VAULT_FORMAT.md) |
 | 2026-10-16 | Nothing is deleted: documents are hidden and restorable (#71) | [VAULT_FORMAT.md](../VAULT_FORMAT.md), [THREAT_MODEL.md](../THREAT_MODEL.md) |
 | 2026-09-10 | Patient-pilot product direction: identity, recovery, backup, deletion, viewing, synchronization, sharing, privacy, updates | [PRODUCT_DECISIONS.md](../PRODUCT_DECISIONS.md) |
-| 2026-09-08 | Tauri v2 is the application shell | [ARCHITECTURE_DECISION.md](../ARCHITECTURE_DECISION.md), and the section below |
+| 2026-09-08 | Tauri v2 is the application shell | [ARCHITECTURE_DECISION.md](../ARCHITECTURE_DECISION.md), and [Framework evaluation outcome](#framework-evaluation-outcome-from-the-former-evaluationmd) |
 
 ## Waiting for a decision
 
