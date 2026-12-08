@@ -4209,10 +4209,15 @@ impl VaultStore {
     /// vault holds (an item whose derived record id is among them was imported already). Given
     /// ONCE per unlocked session: a second call in the same session is `None`, so the work is
     /// done at each unlock and not at each look at the list. `reopen_inbox_check` allows another
-    /// try after a failure. `Locked` when the vault is not open.
+    /// try after a failure. `Locked` when the vault is not open, and `RecoveryMode` when it is
+    /// open read-only: reconciliation deletes bad and expired items, which a vault in recovery
+    /// mode must not do (imports refuse it too), so the check stays open for a later session.
     pub(crate) fn begin_inbox_check(&self) -> Result<Option<InboxUnlock>, VaultError> {
         let mut guard = self.session();
         let unlocked = guard.as_mut().ok_or(VaultError::Locked)?;
+        if unlocked.recovery.is_some() {
+            return Err(VaultError::RecoveryMode);
+        }
         if unlocked.inbox_checked {
             return Ok(None);
         }
@@ -4240,10 +4245,15 @@ impl VaultStore {
         }
     }
 
-    /// The vault's id and inbox keys, to open a sealed item the patient confirmed.
+    /// The vault's id and inbox keys, to open a sealed item the patient confirmed or to delete one
+    /// the patient removed. `RecoveryMode` when the vault is open read-only: neither may go on
+    /// then, and the sealed items keep waiting for a session that can import them.
     pub(crate) fn inbox_keys(&self) -> Result<(Uuid, crate::sealed_inbox::InboxKeys), VaultError> {
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
+        if unlocked.recovery.is_some() {
+            return Err(VaultError::RecoveryMode);
+        }
         let vault_id = unlocked.manifest.vault_id;
         let keys = crate::sealed_inbox::InboxKeys::derive(&unlocked.master_key, vault_id)
             .map_err(|_| VaultError::Storage)?;

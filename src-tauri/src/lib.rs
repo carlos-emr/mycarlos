@@ -7280,7 +7280,14 @@ fn accept_received_files(
     files: Vec<(Uuid, received::ReceivedFile)>,
     mut open: impl FnMut(received::ReceivedFile) -> Result<ImportSource, VaultError>,
 ) -> Result<ReceivedAcceptOutcome, VaultError> {
-    let keys = store.inbox_keys().ok();
+    let keys = match store.inbox_keys() {
+        Ok(keys) => Some(keys),
+        // A vault in recovery mode is read-only: the import refuses it, and no sealed item may be
+        // deleted. Refused here, before anything is opened, so that a sealed item is not taken
+        // for an unreadable one (no keys) and forgotten from the list.
+        Err(VaultError::RecoveryMode) => return Err(VaultError::RecoveryMode),
+        Err(_) => None,
+    };
     let bad = Arc::new(Mutex::new(std::collections::HashSet::new()));
     let delete = |item: sealed_inbox::ItemId| {
         if let (Some(base), Some((vault_id, _))) = (base, &keys) {
@@ -16768,6 +16775,49 @@ mod photo_command_tests {
         assert!(folder.item_path(&item).exists());
         assert_eq!(waiting.list().len(), 1);
         assert_eq!(waiting.sealed_named(&ids), vec![(ids[0], item)]);
+    }
+
+    #[test]
+    fn a_vault_in_recovery_mode_neither_reconciles_nor_removes_nor_accepts_sealed_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, base, vault_id, keys) = sealed_world(&temp);
+        let (item, _) = sealed_pdf(&base, vault_id, &keys, "FAKE letter.pdf");
+        let folder = inbox_folder::InboxFolder::new(&base, vault_id);
+        // An item that fails its checks, which a reconciliation would delete.
+        let bad = folder
+            .dir()
+            .join(sealed_inbox::item_file_name(&sealed_inbox::ItemId([7; 16])));
+        std::fs::write(&bad, b"FAKE not a sealed item").unwrap();
+        let waiting = received::ReceivedFiles::default();
+        assert_eq!(
+            waiting.add_sealed(vec![(item, "FAKE letter.pdf".to_owned())]),
+            1
+        );
+        let ids: Vec<Uuid> = waiting.list().iter().map(|file| file.id).collect();
+        store.put_in_recovery_for_test();
+        // No reconciliation: the check is refused, so nothing in the folder is touched.
+        assert!(matches!(
+            store.begin_inbox_check(),
+            Err(VaultError::RecoveryMode)
+        ));
+        assert!(bad.exists(), "a bad item is not deleted in recovery mode");
+        // No Remove: refused before anything is deleted or forgotten.
+        assert!(matches!(
+            remove_sealed_files(&store, &base, &waiting, &ids),
+            Err(VaultError::RecoveryMode)
+        ));
+        assert!(folder.item_path(&item).exists());
+        assert_eq!(waiting.sealed_named(&ids), vec![(ids[0], item)]);
+        // No import: refused as recovery mode, and the item is neither deleted nor taken for an
+        // unreadable file.
+        let result = accept_received_files(
+            &store,
+            Some(&base),
+            vec![sealed_file(item, "FAKE letter.pdf")],
+            no_other_source,
+        );
+        assert!(matches!(result, Err(VaultError::RecoveryMode)));
+        assert!(folder.item_path(&item).exists());
     }
 
     #[test]
