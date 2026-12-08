@@ -9,6 +9,44 @@ This checklist describes the work currently present on the staging branch. A che
 behavior is implemented and covered at development depth; it does not replace independent security,
 privacy, accessibility, or clinical review.
 
+## Open work (as of 8 December 2026)
+
+Each line links the issue that tracks it; read the issue for its current state. The checklists further down say
+what is built.
+
+**In flight: open pull requests** (opened on the date shown):
+
+| PR | Opened | State | What |
+| --- | --- | --- | --- |
+| [#704](https://github.com/carlos-emr/mycarlos/pull/704) | 2026-12-08 | ready for review | CI: build and test the `cloud-ai` feature on every PR |
+| [#702](https://github.com/carlos-emr/mycarlos/pull/702) | 2026-12-07 | draft, stacked on #592 | Android: lock the vault when Home is pressed with a picker open |
+| [#624](https://github.com/carlos-emr/mycarlos/pull/624) | 2026-11-30 | draft | Cloud AI send (#72): send path, consent, screens, providers |
+| [#604](https://github.com/carlos-emr/mycarlos/pull/604) | 2026-11-30 | ready for review | Anonymizer: dates in Spanish, Portuguese, Polish and Chinese forms |
+| [#502](https://github.com/carlos-emr/mycarlos/pull/502) | 2026-11-26 | draft | "N new from your clinic" marker |
+| [#489](https://github.com/carlos-emr/mycarlos/pull/489) | 2026-11-25 | draft | The decluttered interface (#626) |
+| [#472](https://github.com/carlos-emr/mycarlos/pull/472) | 2026-11-24 | draft | Wide window: only the list scrolls |
+| [#420](https://github.com/carlos-emr/mycarlos/pull/420) | 2026-11-23 | draft | Sealed inbox for files shared while locked (#49) |
+| [#105](https://github.com/carlos-emr/mycarlos/pull/105) | 2026-10-22 | ready for review | Read stored PDFs on iPhone |
+
+**Release gates** (verification on real devices and independent reviews): #4 (Android import and export), #5
+(iOS), #7 (Windows OneDrive files), #9 (security review), #10 (device lifecycle), #11 (power-cut testing), #12
+(backup, restore and full disks), #13 (Argon2id on old devices), #24 (licence and store terms), #25 (privacy,
+regulatory and clinical-safety review), #70 (accessibility with older patients), #132 (signed Windows installer),
+#422 (store readiness).
+
+**Security findings from the December audit**, open: #679 to #683 and #688 to #696.
+
+**Clinic link** ([docs/PORTAL_LINK.md](PORTAL_LINK.md)): #55, #128 to #131, #135, #141, #143, #144, #160, #230,
+#231, #282, #340, #580, #639, #643.
+
+**Files shared into the app**: #23, #49 to #53, #56, #88.
+
+**AI helper**: #211 to #214, #216, #276, #288, #292, #294, #301, #305, #344, #353, #444; the skin-photo harness
+#611.
+
+**Vault and interface**: #48, #66, #69, #71, #73, #84, #123, #185, #234, #352, #357, #359, #360, #574, #578, #588,
+#620, #626, #635; reviews' follow-ups #194, #253; design mocks #18.
+
 ## Implemented
 
 - [x] Shared responsive React/TypeScript interface in a Tauri v2 shell.
