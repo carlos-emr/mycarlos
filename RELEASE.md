@@ -1,0 +1,23 @@
+# Releasing myCarlos
+
+No version of myCarlos has been released or approved for patient records. Every build today is an unsigned
+**evaluation** build made by CI (see [TESTING.md](TESTING.md#download-a-build) for where to download one). This page
+lists what a store release needs and where each piece is documented; the open gates are in
+[docs/STATUS.md](docs/STATUS.md#open-work-as-of-8-december-2026) and the decisions still waiting in
+[docs/DECISIONS.md](docs/DECISIONS.md#waiting-for-a-decision).
+
+| Piece | Document |
+| --- | --- |
+| Android: target and minimum versions, 16 KB pages, the release bundle and version code, Google Play and the direct APK | [ANDROID_RELEASE.md](ANDROID_RELEASE.md) |
+| iOS: privacy manifest, push entitlement, export compliance, backups, TestFlight | [IOS_RELEASE.md](IOS_RELEASE.md) |
+| iPhone notices when the app is closed (Apple push service) | [IOS_PUSH.md](IOS_PUSH.md) |
+| Windows: the evaluation download, and what signing will change | [WINDOWS.md](WINDOWS.md) |
+| The release safety gate: what a store build must not carry (`npm run check:release-safety`) | [RELEASE_SAFETY.md](RELEASE_SAFETY.md) |
+| Open-source notices shipped in the app (`npm run notices:check`) | [NOTICES.md](NOTICES.md) |
+| Licence and app-store terms | [LICENSE_NOTES.md](LICENSE_NOTES.md) |
+| Supply chain: SBOMs, audits, pinned and patched dependencies | [SECURITY_OPERATIONS.md](SECURITY_OPERATIONS.md#release-supply-chain), [DEPENDENCY_REVIEW.md](DEPENDENCY_REVIEW.md) |
+| Privacy: the impact-assessment pack and the draft privacy notice | [PRIVACY_REVIEW.md](PRIVACY_REVIEW.md), [PRIVACY_NOTICE_DRAFT.md](PRIVACY_NOTICE_DRAFT.md) |
+| Security review scope | [THREAT_MODEL.md](THREAT_MODEL.md), [MASVS_MAPPING.md](MASVS_MAPPING.md) |
+
+Workflow files under `.github/` that a release needs (signing, TestFlight) are proposed as patches in the documents
+above and applied by the repository's owner.
