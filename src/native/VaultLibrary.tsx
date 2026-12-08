@@ -2391,65 +2391,6 @@ export function VaultLibrary({
                 >
                   {searchAnnouncement}
                 </p>
-                {!inShared && detailsReminder && (
-                  <div
-                    className="native-details-reminder"
-                    role="note"
-                    aria-label={translateNow("personDetails.setup")}
-                  >
-                    <p>
-                      {translateNow("personDetails.reminder", {
-                        name: detailsReminder.displayName,
-                      })}
-                    </p>
-                    <button
-                      className="button"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setDetailsFor({ profileId: detailsReminder.id });
-                        openSecurity();
-                      }}
-                    >
-                      {translateNow("personDetails.edit")}
-                    </button>
-                    <button
-                      className="button"
-                      type="button"
-                      onClick={() =>
-                        setDetailsNotNow((ids) => [...ids, detailsReminder.id])
-                      }
-                    >
-                      {translateNow("personDetails.notNow")}
-                    </button>
-                  </div>
-                )}
-                {backupReminder && (
-                  <BackupReminderNote
-                    reminder={backupReminder}
-                    device={backupDevice}
-                    busy={busy}
-                    onMake={() => {
-                      setFocusBackup(true);
-                      openSecurity();
-                    }}
-                    onNotNow={() =>
-                      void run(async () => {
-                        await bridge.snoozeBackupReminder?.();
-                        await refresh();
-                        // The note is gone: say so, and keep the place.
-                        setNotice(
-                          deferredText(() =>
-                            translateNow("backupReminder.postponed", {
-                              days: SNOOZE_DAYS,
-                            }),
-                          ),
-                        );
-                        pageHeadingRef.current?.focus();
-                      })
-                    }
-                  />
-                )}
                 <div className="native-profile-row">
                   {/* Shared with me is no one's: no person's path above it. */}
                   {inShared ? (
@@ -2719,6 +2660,68 @@ export function VaultLibrary({
                     title bar, the sidebar, the path and the head with its actions stay in view
                     (styles.css, "fits the window"). A phone's page scrolls as a whole. */}
                 <div className="library-list-scroll">
+                  {!inShared && detailsReminder && (
+                    <div
+                      className="native-details-reminder"
+                      role="note"
+                      aria-label={translateNow("personDetails.setup")}
+                    >
+                      <p>
+                        {translateNow("personDetails.reminder", {
+                          name: detailsReminder.displayName,
+                        })}
+                      </p>
+                      <button
+                        className="button"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setDetailsFor({ profileId: detailsReminder.id });
+                          openSecurity();
+                        }}
+                      >
+                        {translateNow("personDetails.edit")}
+                      </button>
+                      <button
+                        className="button"
+                        type="button"
+                        onClick={() =>
+                          setDetailsNotNow((ids) => [
+                            ...ids,
+                            detailsReminder.id,
+                          ])
+                        }
+                      >
+                        {translateNow("personDetails.notNow")}
+                      </button>
+                    </div>
+                  )}
+                  {backupReminder && (
+                    <BackupReminderNote
+                      reminder={backupReminder}
+                      device={backupDevice}
+                      busy={busy}
+                      onMake={() => {
+                        setFocusBackup(true);
+                        openSecurity();
+                      }}
+                      onNotNow={() =>
+                        void run(async () => {
+                          await bridge.snoozeBackupReminder?.();
+                          await refresh();
+                          // The note is gone: say so, and keep the place.
+                          setNotice(
+                            deferredText(() =>
+                              translateNow("backupReminder.postponed", {
+                                days: SNOOZE_DAYS,
+                              }),
+                            ),
+                          );
+                          pageHeadingRef.current?.focus();
+                        })
+                      }
+                    />
+                  )}
                   {inShared && (
                     <p className="purpose-note native-shared-intro">
                       <Icon name="info" />
