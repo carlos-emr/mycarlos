@@ -8723,8 +8723,8 @@ async fn vault_add_vault(
     // vault could otherwise add vaults one after another, each opening the next. The place is taken
     // before the add and given back if it did not make a vault, so a mistyped form costs nothing.
     let reserved = reserve_add(&LAST_ADD_MS, now).map_err(PublicError::wait)?;
-    // A refused add that still made a vault (its name could not be written) keeps its place
-    // taken: such failures stay metered, and the vaults they leave are bounded by the cap.
+    // A refused add that still made a vault (its name could not be written, and the new vault was
+    // removed again) keeps its place taken: such failures stay metered.
     let made_before = store.vaults_made();
     let added = tauri::async_runtime::spawn_blocking(move || {
         vaults

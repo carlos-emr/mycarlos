@@ -10617,6 +10617,9 @@ enum Removable {
     LegacyHeader,
     /// A restore's stage, or a verified copy being discarded.
     RestoreStage,
+    /// The slot folder of a vault an add had only just created, still empty, whose name the
+    /// registry could not take: nothing could ever open it (#562).
+    UnnamedNewVault,
     /// What the atomic replacement primitive left behind.
     AtomicWriteLeftover,
     /// The "a check of this delivery is under way" marker (#655): removed when the check ends, or
@@ -10642,6 +10645,12 @@ fn remove_owned_file(path: impl AsRef<Path>, kind: Removable) -> io::Result<()> 
 fn remove_owned_dir_all(path: impl AsRef<Path>, kind: Removable) -> io::Result<()> {
     let _ = kind;
     fs::remove_dir_all(path)
+}
+
+/// Removes the slot folder of a vault an add had only just created and could not name
+/// ([`Removable::UnnamedNewVault`]). The caller has made sure the registry does not list it.
+pub(crate) fn remove_unnamed_new_vault(slot_folder: &Path) -> io::Result<()> {
+    remove_owned_dir_all(slot_folder, Removable::UnnamedNewVault)
 }
 
 fn create_private_dir(path: &Path) -> Result<(), VaultError> {
