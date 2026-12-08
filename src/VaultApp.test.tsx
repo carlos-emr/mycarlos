@@ -7909,6 +7909,7 @@ describe("durable vault UI", () => {
     viewPage: "allowed",
     cancelView: "allowed",
     readAndroidPdf: "allowed",
+    readNativePdf: "allowed",
     pageBoxes: "allowed",
     aiModelStatus: "allowed",
     aiSummarize: "allowed",

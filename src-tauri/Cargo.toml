@@ -99,6 +99,7 @@ jni = "=0.22.4"
 [target.'cfg(target_os = "ios")'.dependencies]
 tauri-plugin-ios-push = { path = "ios-push" }
 tauri-plugin-ios-audio-route = { path = "ios-audio-route" }
+tauri-plugin-ios-pdf = { path = "ios-pdf" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "=2.0.2", features = ["v2_8"] }
@@ -108,9 +109,6 @@ seccompiler = "=0.5.0"
 # build through tauri-plugin-single-instance on Linux, with the same default features: no new
 # crate. Pinned like its neighbours.
 zbus = "=5.19.0"
-
-[target.'cfg(target_os = "ios")'.dependencies]
-tauri-plugin-ios-pdf = { path = "ios-pdf" }
 
 # Match the WebView2 bindings already used by the pinned Tauri/Wry runtime. Data_Xml_Dom,
 # UI_Notifications and Win32_System_WinRT show document arrival notices.
