@@ -570,7 +570,9 @@ jobs:
   macos:
     name: macOS native build
     runs-on: macos-15
-    timeout-minutes: 35
+    # Successful runs take 20-35 minutes (34 runs on 7-8 Dec: median 29.9, longest 34.6) and two were stopped at
+    # the old 35-minute cap during the Tauri build; 50 leaves room without hiding a hung build.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

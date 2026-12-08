@@ -24,7 +24,7 @@
     "test:coverage:frontend": "vitest run --config vitest.coverage.config.ts",
     "test:coverage-floor": "node --test scripts/coverage-floor.test.mjs",
     "test:dev-data": "node --test scripts/generate-fake-dev-data.test.mjs",
-    "test:android-security": "node --test scripts/configure-android-security.test.mjs scripts/android-trust-gradle.test.mjs scripts/android-notice-worker.test.mjs",
+    "test:android-security": "node --test scripts/configure-android-security.test.mjs scripts/android-trust-gradle.test.mjs scripts/android-emulator-preflight.test.mjs scripts/android-picker-interaction.test.mjs scripts/android-notice-worker.test.mjs",
     "check:android-release": "node scripts/check-android-release-settings.mjs",
     "test:android-release-scripts": "node --test scripts/android-release-scripts.test.mjs",
     "android:release": "bash scripts/build-android-release.sh",
