@@ -482,7 +482,13 @@ export function UnlockVault({
   const passphraseRef = useRef<HTMLInputElement | null>(null);
   const unlockNotice = source === "unlock" ? notice : "";
   // The controls under the form are about the screen's own vault, the one called Main.
-  const typedName = vaultName.trim().toLowerCase();
+  // Read as the native side reads a name (`normalise_name`): a compatibility form such as fullwidth
+  // letters, or an invisible character, does not make Main another name.
+  const typedName = vaultName
+    .normalize("NFKC")
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+    .trim()
+    .toLowerCase();
   const forDefaultVault =
     !severalVaults ||
     typedName === "" ||

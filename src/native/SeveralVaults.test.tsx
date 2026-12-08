@@ -124,6 +124,13 @@ describe("the unlock screen with several vaults", () => {
     await user.clear(nameBox());
     await user.type(nameBox(), "  main ");
     expect(forgot()).toBeVisible();
+    // Main as the native side reads it: fullwidth letters, or an invisible character inside.
+    for (const main of ["Ｍａｉｎ", "Ma​in"]) {
+      await user.clear(nameBox());
+      await user.type(nameBox(), main);
+      expect(forgot()).toBeVisible();
+      expect(note()).toBeNull();
+    }
     await user.clear(nameBox());
     expect(forgot()).toBeVisible();
     expect(note()).toBeNull();
