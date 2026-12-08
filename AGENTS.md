@@ -98,12 +98,13 @@ The human version of this list, with the order that fails fastest, is
   document's history examples. Do not edit those headings or examples without the code.
 - **Release safety.** A store build must not carry `ai-helper-stub`, `cloud-ai`, devtools, development hooks or
   addresses, debug flags or cleartext traffic, and keeps the application id `ca.carlos.mycarlos`.
-  `npm run check:release-safety` enforces this ([RELEASE_SAFETY.md](RELEASE_SAFETY.md)). Do not turn a default
-  feature on in `src-tauri/Cargo.toml` to make something work.
+  The Android release build (`scripts/build-android-release.sh`) enforces this by running
+  `scripts/check-release-safety.mjs`; no pull-request job runs it ([RELEASE_SAFETY.md](RELEASE_SAFETY.md)). Do not
+  turn a default feature on in `src-tauri/Cargo.toml` to make something work.
 - **Cloud AI stays off** in every release build until the privacy, regulatory and clinical-safety review (#25).
 - **A new Tauri command** is registered in `tauri::generate_handler!` in `lib.rs`. A command that takes the vault
   store pins it first, and a request struct denies unknown keys and is camel case on the wire; the source-scan tests
-  above check both. The page calls it through a method of `src/vault.ts`: `src/commandArgumentContract.test.ts`
+  in "Before you push" check both. The page calls it through a method of `src/vault.ts`: `src/commandArgumentContract.test.ts`
   checks every call's command name and keys against the Rust side, and `src/vaultBridgeCommands.test.ts` needs a
   row for every bridge method.
 - **Security and privacy text is kept with the code.** A change to what is stored, sent or shown updates
@@ -114,15 +115,17 @@ The human version of this list, with the order that fails fastest, is
 
 - **`.github/`** belongs to the repository owner. Do not commit to it; describe a workflow change as a patch in the
   pull request description for the owner to apply.
-- **Generated files.** Edit the source and run the generator; `--check` runs in CI:
+- **Generated files.** Edit the source and run the generator. Only the first two are checked on every pull request
+  (`npm run check` runs `npm run i18n:check`, which includes `npm run ios-push:strings:check`); run the others'
+  checks yourself:
 
-  | Generated file | Generator |
-  | --- | --- |
-  | `src/i18n/locales/fluent/keys.ts`, `src-tauri/src/ui_text_ids.rs` | `npm run i18n:generate` (from the Fluent files) |
-  | `src-tauri/ios-push/Resources/*.lproj` | `npm run ios-push:strings` |
-  | `src/native/notices/third-party-notices.json` | `npm run notices:generate` ([NOTICES.md](NOTICES.md)) |
-  | `src/deidentify/unicodeCleaningTable.ts`, `src-tauri/src/unicode_cleaning_table.rs` | `python3 scripts/generate-unicode-cleaning.py` |
-  | `src-tauri/gen/` | the Tauri CLI; not committed |
+  | Generated file | Generator | Its check | In CI |
+  | --- | --- | --- | --- |
+  | `src/i18n/locales/fluent/keys.ts`, `src-tauri/src/ui_text_ids.rs` | `npm run i18n:generate` (from the Fluent files) | `npm run i18n:check` | yes |
+  | `src-tauri/ios-push/Resources/*.lproj` | `npm run ios-push:strings` | `npm run ios-push:strings:check` | yes |
+  | `src/native/notices/third-party-notices.json` | `npm run notices:generate` | `npm run test:notices`; `npm run notices:check` needs the SBOMs first ([NOTICES.md](NOTICES.md)) | no |
+  | `src/deidentify/unicodeCleaningTable.ts`, `src-tauri/src/unicode_cleaning_table.rs` | `python3 scripts/generate-unicode-cleaning.py` | the same with `--check` | no (CI's tests check only that the two tables agree) |
+  | `src-tauri/gen/` | the Tauri CLI; not committed | | |
 
 - **Lock files** change only through `npm` or `cargo`, with the dependency recorded in
   [DEPENDENCY_REVIEW.md](DEPENDENCY_REVIEW.md).
@@ -145,10 +148,10 @@ and CI job), [docs/STATUS.md](docs/STATUS.md) (what is built, open work and pull
 | --- | --- |
 | The page's command calls and their keys, against the Rust commands | `src/commandArgumentContract.test.ts` |
 | Bridge methods in `src/vault.ts`, each with a test row | `src/vaultBridgeCommands.test.ts`, `src/vaultBridgeContract.test.ts` |
-| Translation keys | `npm run i18n:check` |
-| Third-party notices | `npm run notices:check` |
+| Translation keys, and the iPhone notice strings | `npm run i18n:check` (in CI, through `npm run check`) |
+| Third-party notices, against the lock files | `npm run test:notices` (**not in CI**: run it after any lock-file change) |
 | Vault format numbers, and the history examples in `VAULT_FORMAT.md` | `src-tauri/tests/vault_format_numbers.rs`, and a test in `src-tauri/src/vault.rs` |
-| What a store build may carry | `npm run check:release-safety` |
+| What a store build may carry | `scripts/check-release-safety.mjs` (`npm run check:release-safety`), run by the Android release build only; not in CI |
 | Rust and frontend coverage floors | `scripts/coverage-rust-floor.json` with `python3 scripts/coverage-rust.py`; [COVERAGE.md](COVERAGE.md) |
 
 Lists in the documents that no test checks (the CI job table, the decisions log, the open work) say when they were
