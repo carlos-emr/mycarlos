@@ -1,4 +1,4 @@
-#!/home/none/python
+#!/usr/bin/env python3
 """Step 1 of #611: download the manifest's images into NEW directories, make 768 px EXIF-free copies and two
 blurred controls, and write the final manifest with SHA-256 hashes. Run with the evaluation directory's venv/bin/python.
 Images stay under the evaluation directory's images/ (never a repository, never CI)."""
