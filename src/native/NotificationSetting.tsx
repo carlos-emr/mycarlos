@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { MoreAbout } from "./MoreAbout";
+import { useSystemWindowHold } from "./systemWindowHold";
 
 type NoticeStatus = {
   supported: boolean;
@@ -41,6 +42,7 @@ export function NotificationSetting({
   const savedRef = useRef(onSaved);
   savedRef.current = onSaved;
   const { t, locale } = useI18n();
+  const holdForSystemQuestion = useSystemWindowHold();
   const id = useId();
   const [status, setStatus] = useState<NoticeStatus | null>(null);
   const [saving, setSaving] = useState(false);
@@ -103,7 +105,10 @@ export function NotificationSetting({
     savingNow.current = true;
     setSaving(true);
     setFailed(false);
-    void invoke<NoticeStatus>(command, { enabled })
+    const call = invoke<NoticeStatus>(command, { enabled });
+    // Turning either on may ask the system's own question (Android 13+ notification permission),
+    // which hides the page: hold the vault's lock through it, as under a picker (#676).
+    void (enabled ? holdForSystemQuestion(call) : call)
       .then(
         (value) => {
           if (mounted.current && issued === request.current) setStatus(value);
