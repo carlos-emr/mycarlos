@@ -658,8 +658,9 @@ mod tests {
         assert!(notice.inbox_key_changed);
         // Noted, then the screen moves to another vault before the page reads them: the move
         // takes the counts with the items, so the other vault's page is told nothing of them.
+        let another = vec![(ItemId([2; 16]), "FAKE second letter.pdf".to_owned())];
         assert_eq!(
-            waiting.add_sealed_unless_cleared(waiting.clears(), found(), 3, true),
+            waiting.add_sealed_unless_cleared(waiting.clears(), another, 3, true),
             Some(1)
         );
         waiting.clear();
