@@ -35,7 +35,8 @@ it was run instead).
    npm run format:check
    ```
 4. **The frontend build** (about 1 minute): `npm run build`.
-5. **The component tests**: `npx playwright install chromium` once, then `npm test`.
+5. **The component tests**: `npx playwright install chromium` once, then `npm test` (180 test files, about
+   12 minutes on one worker, `npm test -- --maxWorkers=1`; more workers are faster where there is memory).
 6. **Sample data and the desktop app**:
    ```bash
    npm run dev:data        # FAKE PDFs, pictures and a clip in dev-data/
