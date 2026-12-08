@@ -1,9 +1,22 @@
-# myCarlos Tauri evaluation
+# myCarlos
 
 > **Synthetic-data development only — do not use real patient files.** The native app now includes
 > an encrypted durable-vault vertical slice, but it has not passed the security, privacy, signing,
 > physical-device, or release gates required for PHI. It can link to a clinic's patient portal to
 > receive documents (test portals only) and never connects to CARLOS EMR itself.
+
+myCarlos is a patient-held health record: an app in which a patient keeps their own medical documents in an
+encrypted vault on their own computer or phone, and receives documents their clinic sends them through the clinic's
+patient portal. It is one [Tauri v2](https://v2.tauri.app/) app for Windows, macOS, Android and iOS, with a
+React/TypeScript interface and a Rust core that owns the vault, the files and the network. It began as the proposal
+in [`carlos-emr/carlos#3474`](https://github.com/carlos-emr/carlos/issues/3474), with the filing-cabinet design of
+[`carlos-emr/carlos#3479`](https://github.com/carlos-emr/carlos/pull/3479).
+
+**Status:** an evaluation. CI builds every platform, but no version has been released or approved for patient
+records, and the device checks on real phones and computers are still open. What works, what does not, and what is
+in flight: [docs/STATUS.md](docs/STATUS.md).
+
+## Try it
 
 **[Download the Windows evaluation build](https://github.com/carlos-emr/mycarlos/actions/workflows/mycarlos.yml?query=branch%3Amain+event%3Apush)**
 — open the newest run with a successful **Windows native build** job and select
@@ -15,35 +28,31 @@ See [Windows installation and signing](WINDOWS.md) for details.
 **[Testing guide](TESTING.md)** — install on macOS, Android, or the iOS Simulator from the same
 runs, and what to try on every platform, including Windows.
 
-This application began as the framework-selection proof of concept for the patient-held record proposed in
-[`carlos-emr/carlos#3474`](https://github.com/carlos-emr/carlos/issues/3474). It uses one responsive
-React/TypeScript web UI with a narrow Rust boundary and Tauri's native document picker. The branch
-now also contains a synthetic-data local-vault MVP slice; it remains evaluation code rather than a
-patient pilot or production application.
+## Start here: reading order for a new contributor
 
-**Tauri v2 is the selected application shell for the next development phase.** This is a framework
-decision, not production approval. [`ARCHITECTURE_DECISION.md`](ARCHITECTURE_DECISION.md) records the
-decision and its limits. This is the dedicated myCarlos repository;
-[docs/STATUS.md](docs/STATUS.md#where-this-repository-came-from-the-former-handoffmd) records the source revision and original review discussion.
-The imported application remains a synthetic-data evaluation. myCarlos is free software
-under the GNU Affero General Public License, version 3 or (at your option) any later version
-(`AGPL-3.0-or-later`); see [LICENSE](LICENSE) and [LICENSE_NOTES.md](LICENSE_NOTES.md).
+1. **What it is and where it stands**: this page, then [docs/STATUS.md](docs/STATUS.md) (platforms, what the app
+   does, open work and open pull requests) and [docs/GLOSSARY.md](docs/GLOSSARY.md) (the words used everywhere).
+2. **Set up, build and check**: [CONTRIBUTING.md](CONTRIBUTING.md), starting with its
+   [first-day checklist](CONTRIBUTING.md#your-first-day).
+3. **How it is built**: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (the map of the code), then
+   [VAULT_FORMAT.md](VAULT_FORMAT.md) and [MIGRATIONS.md](MIGRATIONS.md) (the vault), and
+   [docs/PORTAL_LINK.md](docs/PORTAL_LINK.md) (the clinic link, across myCarlos, the portal and CARLOS).
+4. **Testing and CI**: [docs/TESTING-DEV.md](docs/TESTING-DEV.md) (every test layer and CI job),
+   [COVERAGE.md](COVERAGE.md), [COVERAGE-RUST.md](COVERAGE-RUST.md); trying builds by hand: [TESTING.md](TESTING.md).
+5. **Releasing**: [RELEASE.md](RELEASE.md).
+6. **Security and privacy**: [THREAT_MODEL.md](THREAT_MODEL.md), [SECURITY_OPERATIONS.md](SECURITY_OPERATIONS.md),
+   [MASVS_MAPPING.md](MASVS_MAPPING.md), [PRIVACY_REVIEW.md](PRIVACY_REVIEW.md), the AI helper's
+   [AI_HELPER_NOTICE.md](AI_HELPER_NOTICE.md); reporting a vulnerability: [SECURITY.md](SECURITY.md).
+7. **Why things are the way they are**: [docs/DECISIONS.md](docs/DECISIONS.md) (the decisions log, and what is
+   still waiting for a decision), [ARCHITECTURE_DECISION.md](ARCHITECTURE_DECISION.md),
+   [PRODUCT_DECISIONS.md](PRODUCT_DECISIONS.md), [DEPENDENCY_REVIEW.md](DEPENDENCY_REVIEW.md).
+8. **Open work**: the issues and pull requests listed in [docs/STATUS.md](docs/STATUS.md#open-work-as-of-8-december-2026).
 
-[`THREAT_MODEL.md`](THREAT_MODEL.md) defines the assets, trust boundaries, credible threats,
-required controls, and the Secure Vault v0.1 acceptance gate. [`VAULT_FORMAT.md`](VAULT_FORMAT.md)
-records the implemented local format and the decisions and release-gate work that remain.
-[`docs/STATUS.md`](docs/STATUS.md) separates the implemented synthetic-data milestone from the open
-security, device, integration, and release gates. [`PRODUCT_DECISIONS.md`](PRODUCT_DECISIONS.md)
-records the approved patient-pilot behavior; most of that larger scope is not implemented here.
-[`MASVS_MAPPING.md`](MASVS_MAPPING.md) provides a non-compliance working map of every MASVS v2.1.0
-control, and [`SECURITY_OPERATIONS.md`](SECURITY_OPERATIONS.md) fixes the evaluation's no-egress,
-incident, supported-version and future release boundaries. [`PRIVACY_REVIEW.md`](PRIVACY_REVIEW.md)
-is a plain-language draft for a privacy officer starting a privacy impact assessment.
+Where this repository came from (it was imported from CARLOS on 14 September 2026) is at the end of
+[docs/STATUS.md](docs/STATUS.md#where-this-repository-came-from-the-former-handoffmd).
 
-Use [the framework evaluation checklist](TESTING.md#the-framework-evaluation-checklist) to reproduce the evaluation evidence and record remaining
-platform findings. The UI
-follows the filing-cabinet visual direction proposed in
-[`carlos-emr/carlos#3479`](https://github.com/carlos-emr/carlos/pull/3479), while retaining an
-always-visible evaluation warning so screenshots and test sessions cannot be mistaken for evidence
-of production readiness.
+## Licence
 
+myCarlos is free software under the GNU Affero General Public License, version 3 or (at your option) any later
+version (`AGPL-3.0-or-later`); see [LICENSE](LICENSE) and [LICENSE_NOTES.md](LICENSE_NOTES.md). Third-party
+notices: [NOTICES.md](NOTICES.md). [UPSTREAM_NOTICE.md](UPSTREAM_NOTICE.md) is kept from the CARLOS repository.

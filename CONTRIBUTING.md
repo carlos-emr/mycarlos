@@ -6,6 +6,62 @@ after changing branches or dependency locks. Install Chromium with
 tests share Playwright. See [Checks](#checks) below for
 the checks and [Browser and desktop development](#browser-and-desktop-development) for the native build prerequisites.
 
+## Your first day
+
+From a fresh clone to a running desktop app and green fast tests. The commands below were run, in this order, on a
+fresh clone of `main` on Linux (8 December 2026), and the times are from that run, except two: `npx playwright
+install chromium` (the browser was already installed) and `npm run tauri dev` (no display; the build command under
+it was run instead).
+
+1. **Install the tools.**
+   - Node **22.14.0** (`.node-version`; `package.json` asks for 22.14.0 or newer). An older Node 22 can make
+     `npm ci` skip a native package that the build tool needs.
+   - Rust through [rustup](https://rustup.rs/). `rust-toolchain.toml` selects **1.98.0** with `clippy` and
+     `rustfmt` when you first run `cargo` in the repository.
+   - The operating system's Tauri packages: [Tauri's prerequisites](https://v2.tauri.app/start/prerequisites/).
+     On Debian or Ubuntu, CI installs `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+     libclang-dev` (`.github/workflows/mycarlos.yml`, job `desktop`).
+   - A C and C++ compiler and CMake: the AI helper's llama.cpp is compiled from source by the
+     `llama-cpp-sys-2` crate.
+2. **Clone and install** (about 15 seconds after the clone):
+   ```bash
+   git clone https://github.com/carlos-emr/mycarlos.git
+   cd mycarlos
+   npm ci
+   ```
+3. **Type, translation and format checks** (about 1 minute):
+   ```bash
+   npm run check
+   npm run format:check
+   ```
+4. **The frontend build** (about 1 minute): `npm run build`.
+5. **The component tests**: `npx playwright install chromium` once, then `npm test`.
+6. **Sample data and the desktop app**:
+   ```bash
+   npm run dev:data        # FAKE PDFs, pictures and a clip in dev-data/
+   npm run tauri dev       # the desktop app; the first build compiles every crate and llama.cpp
+   ```
+   Without a display, `npm run tauri build -- --debug --no-bundle` compiles the same app without starting it.
+7. **Read** the documents in the order of [README.md](README.md#start-here-reading-order-for-a-new-contributor).
+
+The Rust tests are slower than all of the above; run them before your first push (see "Before you push").
+
+## Before you push
+
+What CI will run, in the order that fails fastest (the full list, per job, is in
+[docs/TESTING-DEV.md](docs/TESTING-DEV.md#which-ci-job-runs-what)):
+
+```bash
+npm run format:check && npm run check && npm test && npm run test:e2e
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked --features ai-helper-stub -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml --locked --features ai-helper-stub -- --test-threads=1
+```
+
+Type-check with `npm run check` (it runs `tsc -b`); `tsc --noEmit` alone misses errors in the project references.
+A change to `VAULT_FORMAT.md`'s "Format N" headings or history examples must go with the code: Rust tests read them.
+
 ## Set up, build and check (moved from README.md)
 
 ### Browser and desktop development
