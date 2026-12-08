@@ -44,6 +44,9 @@ pub struct Try {
     /// The count as it was stored before this try was added (not what still stood: taking the
     /// try back must not forgive the same quiet time a second time).
     failures_before: u32,
+    /// The count this try left. Tries begun in the same millisecond share `at`, so the time alone
+    /// cannot tell whether another has counted since; the count can.
+    failures_after: u32,
 }
 
 /// What a secret was tried for. Each is counted apart.
@@ -240,15 +243,17 @@ impl AttemptThrottle {
             return Err(left);
         }
         let count = counts.of(attempt);
+        // From what still stands: the forgiveness time has earned is taken off before this try is
+        // added, so a long quiet spell is not lost by the next wrong try.
+        let failures = count.standing(now_ms).saturating_add(1);
         let started = Try {
             before: count.last_failure_ms,
             at: now_ms,
             clears: count.clears,
             failures_before: count.failures,
+            failures_after: failures,
         };
-        // From what still stands: the forgiveness time has earned is taken off before this try is
-        // added, so a long quiet spell is not lost by the next wrong try.
-        count.failures = count.standing(now_ms).saturating_add(1);
+        count.failures = failures;
         count.last_failure_ms = now_ms;
         self.keep(&counts);
         Ok(started)
@@ -269,8 +274,9 @@ impl AttemptThrottle {
                 if count.clears != started.clears {
                     return;
                 }
-                if count.last_failure_ms == started.at {
-                    // No later try has counted: the count is put back as it was stored.
+                if count.last_failure_ms == started.at && count.failures == started.failures_after {
+                    // No later try has counted (not even one begun in the same millisecond, which
+                    // would have raised the count): the count is put back as it was stored.
                     count.failures = started.failures_before;
                     count.last_failure_ms = started.before;
                 } else {
@@ -458,6 +464,51 @@ mod tests {
         throttle.settle(Attempt::Unlock, early, Outcome::Neither, 2_000);
         let mut counts = throttle.lock(2_000);
         assert_eq!(counts.of(Attempt::Unlock).failures, 1);
+    }
+
+    #[test]
+    fn a_wrong_try_begun_in_the_same_millisecond_stays_counted() {
+        for others in [Outcome::Neither, Outcome::RightWithOthers] {
+            // Two tries, the wrong one second, in either order of settling.
+            for wrong_settles_first in [true, false] {
+                let throttle = AttemptThrottle::new(None);
+                let other = throttle.begin(Attempt::RecoveryKey, 1_000).unwrap();
+                let wrong = throttle.begin(Attempt::RecoveryKey, 1_000).unwrap();
+                if wrong_settles_first {
+                    throttle.settle(Attempt::RecoveryKey, wrong, Outcome::Wrong, 1_000);
+                    throttle.settle(Attempt::RecoveryKey, other, others, 1_000);
+                } else {
+                    throttle.settle(Attempt::RecoveryKey, other, others, 1_000);
+                    throttle.settle(Attempt::RecoveryKey, wrong, Outcome::Wrong, 1_000);
+                }
+                let mut counts = throttle.lock(1_000);
+                assert_eq!(counts.of(Attempt::RecoveryKey).failures, 1, "{others:?}");
+            }
+            // Three in one millisecond: the two others taken back, the wrong one still counted.
+            let throttle = AttemptThrottle::new(None);
+            let first = throttle.begin(Attempt::RecoveryKey, 1_000).unwrap();
+            let second = throttle.begin(Attempt::RecoveryKey, 1_000).unwrap();
+            let wrong = throttle.begin(Attempt::RecoveryKey, 1_000).unwrap();
+            throttle.settle(Attempt::RecoveryKey, wrong, Outcome::Wrong, 1_000);
+            throttle.settle(Attempt::RecoveryKey, second, others, 1_000);
+            throttle.settle(Attempt::RecoveryKey, first, others, 1_000);
+            let mut counts = throttle.lock(1_000);
+            assert_eq!(counts.of(Attempt::RecoveryKey).failures, 1, "{others:?}");
+        }
+        // Tries that were all neither, in one millisecond, still leave nothing counted.
+        let throttle = AttemptThrottle::new(None);
+        let first = throttle.begin(Attempt::Unlock, 1_000).unwrap();
+        let second = throttle.begin(Attempt::Unlock, 1_000).unwrap();
+        throttle.settle(Attempt::Unlock, second, Outcome::Neither, 1_000);
+        throttle.settle(Attempt::Unlock, first, Outcome::Neither, 1_000);
+        let mut counts = throttle.lock(1_000);
+        assert_eq!(
+            (
+                counts.of(Attempt::Unlock).failures,
+                counts.of(Attempt::Unlock).last_failure_ms
+            ),
+            (0, 0)
+        );
     }
 
     #[test]
