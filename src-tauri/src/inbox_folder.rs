@@ -346,8 +346,9 @@ impl InboxFolder {
     /// another kind of file), then, under the lock, the part-sealed leftovers of a crash are
     /// removed and the caps are checked, then the file is streamed into `<id>.part`, synced, and
     /// renamed to `<id>.mcin`. Any failure removes the part. `declared` is the file's length
-    /// where the system gave one; it only refuses early, and the limit is enforced on what is
-    /// read.
+    /// where the system gave one; it only refuses early. The limit is enforced on what is read,
+    /// and the folder total and the free-space reserve are checked again on what was written (an
+    /// item that took either past its bound is removed).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn seal(
         &self,
@@ -390,7 +391,12 @@ impl InboxFolder {
         );
         // Room that cannot be measured is room that is not there.
         let free = (self.free_space)(&self.dir).unwrap_or(0);
-        admit(&usage, declared.unwrap_or(limit), free, &self.caps).map_err(SealFailure::Refused)?;
+        // A source with no declared length (an Android content URI) is admitted for what it is
+        // known to need so far, nothing: the limit is enforced while streaming, and the folder
+        // total and the free-space reserve are checked again on what was written, below.
+        // Admitting it as the largest file would refuse a small share whenever free space is
+        // under the reserve plus that file (#420 review).
+        admit(&usage, declared.unwrap_or(0), free, &self.caps).map_err(SealFailure::Refused)?;
 
         let item_id = ItemId::random();
         let part = self.dir.join(part_file_name(&item_id));
@@ -428,6 +434,13 @@ impl InboxFolder {
         if after.is_ok_and(|(flooded, after)| flooded || after.bytes > self.caps.total_bytes) {
             let _ = remove_item(&item);
             return Err(SealFailure::Refused(Refusal::InboxFull));
+        }
+        // The free-space reserve, measured again now that the item is written: a source with no
+        // declared length, or one that grew past it, is kept only if the reserve is still there,
+        // and room that cannot be measured is not there (#420 review).
+        if (self.free_space)(&self.dir).unwrap_or(0) < self.caps.free_reserve {
+            let _ = remove_item(&item);
+            return Err(SealFailure::Refused(Refusal::NoRoom));
         }
         Ok(Sealed { item_id, bytes })
     }
@@ -997,6 +1010,74 @@ mod tests {
                 Err(SealFailure::Refused(Refusal::NoRoom))
             );
             assert!(!names(&folder).iter().any(|n| n.ends_with(".mcin")));
+        }
+    }
+
+    /// Seals `data` as a source that declares `declared` (`None`: no length, as an Android
+    /// content URI).
+    fn seal_declaring(
+        folder: &InboxFolder,
+        keys: &InboxKeys,
+        data: Vec<u8>,
+        declared: Option<u64>,
+    ) -> Result<Sealed, SealFailure> {
+        folder.seal(
+            keys.public(),
+            Box::new(Cursor::new(data)),
+            "report.pdf",
+            Source::Shared,
+            declared,
+            NOW,
+            &|| false,
+        )
+    }
+
+    #[test]
+    fn a_small_share_with_no_declared_length_is_kept_when_the_reserve_and_it_fit() {
+        // Free space a little over the reserve: room for a small file, far from room for the
+        // largest one (which a source with no length used to be counted as).
+        fn a_little_over_the_reserve(_: &Path) -> Option<u64> {
+            Some(CAPS.free_reserve + 1024 * 1024)
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let folder = InboxFolder::new(temp.path(), vault()).with(CAPS, a_little_over_the_reserve);
+        let keys = keys();
+        let sealed = seal_declaring(&folder, &keys, pdf(5000), None).unwrap();
+        assert!(names(&folder).contains(&crate::sealed_inbox::item_file_name(&sealed.item_id)));
+    }
+
+    #[test]
+    fn an_item_that_takes_free_space_under_the_reserve_is_removed_with_or_without_a_length() {
+        // The disk's free space falls as the folder fills: 64 KiB over the reserve while empty.
+        fn shrinking(dir: &Path) -> Option<u64> {
+            let used: u64 = fs::read_dir(dir)
+                .map(|listing| {
+                    listing
+                        .map(|entry| entry.unwrap().metadata().unwrap().len())
+                        .sum()
+                })
+                .unwrap_or(0);
+            Some((CAPS.free_reserve + 64 * 1024).saturating_sub(used))
+        }
+        let keys = keys();
+        // No length at all, and a length that understates the file (a source that grew): both
+        // pass the check before the write and are removed after it.
+        for declared in [None, Some(1000)] {
+            let temp = tempfile::tempdir().unwrap();
+            let folder = InboxFolder::new(temp.path(), vault()).with(CAPS, shrinking);
+            assert_eq!(
+                seal_declaring(&folder, &keys, pdf(200 * 1024), declared),
+                Err(SealFailure::Refused(Refusal::NoRoom)),
+                "{declared:?}"
+            );
+            assert!(
+                !names(&folder)
+                    .iter()
+                    .any(|n| n.ends_with(".part") || n.ends_with(".mcin")),
+                "nothing left behind: {declared:?}"
+            );
+            // The control: a file that leaves the reserve whole is kept.
+            assert!(seal_declaring(&folder, &keys, pdf(5000), declared).is_ok());
         }
     }
 
