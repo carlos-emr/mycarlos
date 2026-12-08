@@ -50,7 +50,7 @@ Which component owns what in the library screens is listed in [CONTRIBUTING.md](
 | More than one vault on a device (#357) | `vault_registry.rs`, `vault_source.rs`, `vault_slots.rs` | the `//!` comments of those files |
 | Clinic link and documents from a clinic | `portal_client.rs`, `portal_link.rs`, `portal_approval.rs`, `portal_pickup.rs`, `portal_delivery.rs`, `reading_aid.rs`, `clinic_key_proofs.rs`, `signed_pdf.rs` | [PORTAL_LINK.md](PORTAL_LINK.md) |
 | "A document is waiting" notices | `document_collection.rs`, `document_collection_pickup.rs`, `waiting_check.rs`, `worker_check.rs`, `tray_poller.rs`, `tray_notices.rs`, `notice_key.rs`, `notice_store_*.rs`, `document_notifications.rs`, `document_notification_*.rs`, `document_push.rs`, `android_notices.rs`, `android_push*.rs`, `ios_push*.rs`, `desktop_background.rs` | [PORTAL_LINK.md](PORTAL_LINK.md#6-notices) |
-| Reading and importing files | `pdf_view.rs`, `pdf_unlock.rs`, `signed_pdf_helper.rs`, `page_boxes.rs`, `android_pdf.rs`, `received.rs`, `photo.rs`, `photo_png.rs`, `video_import.rs`, `mp4_stream.rs`, `video_scheme.rs` | [SECURITY_OPERATIONS.md](../SECURITY_OPERATIONS.md#the-pdf-helpers-sandbox) |
+| Reading and importing files | `pdf_view.rs`, `pdf_unlock.rs`, `signed_pdf_helper.rs`, `page_boxes.rs`, `android_pdf.rs`, `ios_pdf.rs`, `received.rs`, `photo.rs`, `photo_png.rs`, `video_import.rs`, `mp4_stream.rs`, `video_scheme.rs` | [SECURITY_OPERATIONS.md](../SECURITY_OPERATIONS.md#the-pdf-helpers-sandbox) |
 | The AI helper (#72) | `local_model.rs`, `local_runner.rs`, `model_helper.rs`, `model_runtime.rs`, `model_download.rs`, `model_limits.rs`, `model_acl.rs`, `speed_check.rs`, `safety.rs`, `summary_contract.rs`, `summary_progress.rs`, `text_recheck.rs`, `quote_locate.rs`, `quote_provenance.rs`, `glossary.rs`, `addressee.rs`, `obligation.rs` | [AI_HELPER_NOTICE.md](../AI_HELPER_NOTICE.md), THREAT_MODEL "AI helper", [scripts/summary-evaluation/](../scripts/summary-evaluation/README.md) |
 | Platform glue | `windows_navigation.rs`, `native_confirmation_macos.rs`, `camera_permission.rs`, `audio_output.rs`, `backup_exclusion.rs`, `disk_space.rs`, `process_flags.rs`, `route_picker.rs`, `ui_text.rs` | the `//!` comments |
 
@@ -68,6 +68,7 @@ examples, so change those only with the code.
 | Folder | Platform | What it does |
 | --- | --- | --- |
 | `src-tauri/android-pdf/` | Android | The PDF reader (#358): the document goes from the vault to a sealed reader. |
+| `src-tauri/ios-pdf/` | iOS | The PDF reader (#105): a native WebKit PDF view, at most 10 MiB (`ios_pdf::MAX_BYTES`). |
 | `src-tauri/android-scanner/` | Android | Scanning the portal's link QR code. |
 | `src-tauri/android-trust/` | Android | The platform certificate check for the portal, and the "a document is waiting" check without Firebase ([NOTICES-DESIGN.md](../src-tauri/android-trust/NOTICES-DESIGN.md)). |
 | `src-tauri/android-push/` | Android | Evaluation-only push test app and contract ([CONTRACT.md](../src-tauri/android-push/CONTRACT.md), [OWNER-INTEGRATION.md](../src-tauri/android-push/OWNER-INTEGRATION.md)). |

@@ -113,9 +113,8 @@ it for your connected phone with your Apple Account (a free Personal Team can be
 steps have not been tried on a real device here. Use only FAKE files and a throwaway test vault;
 if a step fails, [report it](#report-what-you-find) with the source commit and last lines of output.
 
-The default checkout below is **main at `315604a32202eae9168582bb66609841c2d8ead6`**.
-It has no iPhone PDF reader: **Read** on a phone reports that documents cannot be shown yet.
-The optional draft reader trial below uses a separate, exact source commit.
+The default checkout below is **main at `929765984d0136e4f2cd7fc371d9da12228f4b0f`** (8 December 2026).
+It includes the iPhone PDF reader (#105): **Read** opens the document in a native WebKit PDF view.
 
 **Once, on the Mac:**
 
@@ -146,7 +145,7 @@ The optional draft reader trial below uses a separate, exact source commit.
    git clone --no-checkout https://github.com/carlos-emr/mycarlos.git ~/mycarlos
    cd ~/mycarlos
    git fetch origin main
-   git switch --detach 315604a32202eae9168582bb66609841c2d8ead6
+   git switch --detach 929765984d0136e4f2cd7fc371d9da12228f4b0f
    git rev-parse HEAD
    ```
 
@@ -189,31 +188,9 @@ The optional draft reader trial below uses a separate, exact source commit.
    this step.
 8. On the phone, trust your developer under **Settings → General → VPN & Device Management**.
 
-**Optional iPhone PDF reader trial — draft #105:**
+**The iPhone PDF reader (#105):**
 
-Use the published [draft #105](https://github.com/carlos-emr/mycarlos/pull/105) at
-**`098c576986b17c39edc1a8b7dd0f98d118db709b`**. It is unmerged; installing main does not enable
-this reader. Instead of step 4, use a separate checkout:
-
-```bash
-git clone --no-checkout https://github.com/carlos-emr/mycarlos.git ~/mycarlos-iphone-trial
-cd ~/mycarlos-iphone-trial
-git fetch origin 098c576986b17c39edc1a8b7dd0f98d118db709b
-git switch --detach 098c576986b17c39edc1a8b7dd0f98d118db709b
-git rev-parse HEAD
-```
-
-Confirm that the printed commit is exactly the trial pin above, then run `npm ci` and
-`rustup target add --toolchain 1.98.0 aarch64-apple-ios` here and continue steps 5–8 from this
-checkout. To keep a separate main app installed alongside it, choose a distinct local bundle
-identifier before `ios init`, as described in the troubleshooting table.
-
-[This pin's automatic checks](https://github.com/carlos-emr/mycarlos/actions/runs/40524215876)
-were still pending when recorded on 27 October 2026. Earlier head [7586137](https://github.com/carlos-emr/mycarlos/commit/758613727b9c0ea5557414413cb401e24b7f6114)
-passed iOS Simulator compilation; that result is not a current-pin build or a device test.
-Record the checks for the exact source you install.
-
-This trial uses a separate native WebKit PDF view; it does not establish the desktop helper's
+The reader is a native WebKit PDF view; it does not establish the desktop helper's
 isolation guarantees. Native rendering, close/background/lock behavior, VoiceOver and repeated-read
 memory checks still need a real iPhone. A successful Simulator compile or browser test is not
 that proof. Import/export through Files, including **On My iPhone** and **iCloud Drive**, also
