@@ -53,6 +53,8 @@ runs, and what to try on every platform, including Windows.
    [PRODUCT_DECISIONS.md](PRODUCT_DECISIONS.md), [DEPENDENCY_REVIEW.md](DEPENDENCY_REVIEW.md).
 8. **Open work**: the issues and pull requests listed in [docs/STATUS.md](docs/STATUS.md#open-work-as-of-8-december-2026).
 
+AI agents start at [AGENTS.md](AGENTS.md): the repository map, exact commands and the rules a change must keep.
+
 Where this repository came from (it was imported from CARLOS on 14 September 2026) is at the end of
 [docs/STATUS.md](docs/STATUS.md#where-this-repository-came-from-the-former-handoffmd).
 
