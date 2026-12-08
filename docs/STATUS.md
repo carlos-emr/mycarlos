@@ -211,3 +211,85 @@ privacy, accessibility, or clinical review.
       it was in use (a device backup, a copied folder, a backup file), keeps opening the vault as it
       is now and as it will be; the only remedy is a new vault. This is an accepted limit for the first release (see
       `THREAT_MODEL.md` KEY-05 and `VAULT_FORMAT.md` "Known limits").
+
+## The framework evaluation (from the former EVALUATION.md)
+
+
+This build began as a framework evaluation and now includes a synthetic-data local-vault MVP slice.
+It is not a pilot, beta, clinical system, or foundation that should be promoted directly to
+production.
+
+### Decision questions
+
+Record evidence for these questions rather than treating a successful build as approval:
+
+| Area | Question | Evidence in this build |
+| --- | --- | --- |
+| Shared UI | Can one responsive React interface serve the target form factors? | Yes, at POC depth |
+| Native bridge | Can the UI call a narrow, typed Rust command? | Yes |
+| File chooser | Does the platform picker work consistently? | Implemented; real devices still required |
+| Accessibility | Is the experience usable with target assistive technology? | Automated WCAG 2.0–2.2 A/AA checks pass across browser and durable-vault states; axe also runs at both kinds of 200% text size (the app's App zoom and the reader's default text), where nothing is cut off (#84), and the setup's Create button stays reachable from 320 to 1100 px wide at the reader's 200% default text; modal focus and keyboard folder movement are implemented; manual testing required |
+| Secure vault | Can records be encrypted, recovered, backed up, and deleted safely? | Local encrypted import/export and live-vault deletion implemented; independent review, device restore, and backup tombstones remain |
+| Mobile APIs | Do biometrics, notifications, deep links, and background work meet requirements? | Not evaluated |
+| Operations | Can the app be signed, observed safely, updated, and supported? | No-egress/incident/support-bundle baseline and dependency SBOM CI recorded; signing, updating, ownership and drills remain |
+| Dependency risk | Are all initial-target dependency graphs acceptable? | Linux is deferred; the remaining target graphs still require production review |
+
+### Exit criteria
+
+The framework evaluation supports continuing with Tauri in a dedicated repository. Before a
+production decision, the deeper spike must establish that:
+
+- browser, Windows, macOS, Android, and iOS checks pass on representative devices;
+- accessibility findings and platform differences are recorded;
+- required native capabilities and missing plugins are listed;
+- artifact sizes, build times, and developer setup friction are recorded; and
+- no release or support surface includes Linux before its backport and release gates are reviewed.
+
+Before adding Linux to the supported platform set, the dependency fix must be reviewed and the
+updated package must pass the same security, device, signing, and release-readiness gates.
+
+It cannot support a production decision until a separate security and data-lifecycle spike proves
+encrypted local storage, key handling and recovery, authentication, secure deletion, backup/sync,
+privacy-safe telemetry, and release signing.
+
+## Where this repository came from (the former HANDOFF.md)
+
+
+This repository imports the synthetic-data Tauri evaluation from
+[carlos-emr/carlos PR #3544](https://github.com/carlos-emr/carlos/pull/3544).
+The original discussion, reviews, and commit history remain available there.
+
+- Source repository: https://github.com/carlos-emr/carlos
+- Source revision: `5fddcdd6cd624f74221e2d664f9e0634a3942bb2`
+- Source application directory: `mycarlos-tauri-poc/`
+- Source workflow: `.github/workflows/mycarlos-tauri-poc.yml`
+- Product proposal: [CARLOS issue #3474](https://github.com/carlos-emr/carlos/issues/3474)
+- Visual direction: [CARLOS PR #3479](https://github.com/carlos-emr/carlos/pull/3479)
+
+The application is now at the repository root, with its evaluation workflow at
+`.github/workflows/mycarlos.yml`. Application code, dependencies, vault format, app identifier,
+and sample files are unchanged by the move. All previously implemented fixes are included:
+vault ownership/reset recovery, Windows installers, internal drag and drop, folder/document
+renaming, and Windows GUI startup without an extra terminal.
+
+The import is one DCO-signed snapshot commit on top of this repository's initial commit.
+The linked source history preserves original authorship and sign-offs; this does not pretend to
+transfer GitHub review comments or original commit IDs into the new PR.
+
+### Changes needed for the standalone repository
+
+- Build, cache, and artifact paths now resolve from the repository root.
+- Git attributes preserve LF text and binary PDF/image handling on Windows checkouts.
+- Download and developer documentation point to this repository.
+- The original draft-only Rust audit exception is removed. A subsequent local backport fixes
+  the known `glib` defect; source provenance and optimized tests verify the backport. Upstream
+  advisories remain visible through identity-preserving audit; see `src-tauri/vendor/README.md`.
+- Security reporting retains the existing private CARLOS intake while dedicated private reporting
+  is not enabled here. See [SECURITY.md](SECURITY.md).
+- myCarlos is licensed AGPL-3.0-or-later, whose text this repository's `LICENSE` held from the
+  start; see [LICENSE_NOTES.md](LICENSE_NOTES.md). The application was declared GPL-2.0-or-later
+  in CARLOS, and its author relicensed it; the upstream notices are preserved.
+
+This remains an unsigned synthetic-data evaluation. Moving repositories does not approve patient
+use, signing, publication of a supported release, or any of the outstanding gates in
+[MVP_STATUS.md](MVP_STATUS.md).
