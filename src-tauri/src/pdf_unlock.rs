@@ -1554,6 +1554,56 @@ mod tests {
         assert_eq!(unlock(&oversized, PASSWORD).unwrap_err(), Refusal::TooLarge);
     }
 
+    /// The head `write_response` writes: magic, status, then the length of what follows.
+    fn answer_head(magic: &[u8; 8], status: u8, length: u64) -> Vec<u8> {
+        let mut bytes = magic.to_vec();
+        bytes.push(status);
+        bytes.extend_from_slice(&length.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn takes_no_answer_with_a_wrong_head_a_refusal_carrying_a_body_or_an_oversized_document() {
+        let refused = Refusal::WrongPassword.code();
+        // The controls: a refusal with no body, and a small document, are answers.
+        let plain_refusal = answer_head(RESPONSE_MAGIC, refused, 0);
+        assert!(matches!(
+            read_response(&mut &plain_refusal[..]),
+            Some(Err(Refusal::WrongPassword))
+        ));
+        let mut small = answer_head(RESPONSE_MAGIC, UNLOCKED, 3);
+        small.extend_from_slice(b"pdf");
+        assert!(matches!(
+            read_response(&mut &small[..]),
+            Some(Ok(unlocked)) if unlocked.as_slice() == b"pdf"
+        ));
+        // Another magic (the request's): not an answer, whatever follows.
+        let wrong_magic = answer_head(REQUEST_MAGIC, refused, 0);
+        assert!(read_response(&mut &wrong_magic[..]).is_none());
+        // A refusal never has a body: one that claims a length is not trusted as a refusal.
+        let mut refusal_with_body = answer_head(RESPONSE_MAGIC, refused, 1);
+        refusal_with_body.push(0);
+        assert!(read_response(&mut &refusal_with_body[..]).is_none());
+        // A document announced past the unlocked limit is refused from the head alone: the
+        // reader below fails the test if anything after the head is asked for (without the
+        // limit, the answer would be sized and read).
+        struct HeadOnly(Vec<u8>, usize);
+        impl Read for HeadOnly {
+            fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+                assert!(
+                    self.1 < self.0.len(),
+                    "read past the head of an oversized answer"
+                );
+                let n = (self.0.len() - self.1).min(out.len());
+                out[..n].copy_from_slice(&self.0[self.1..self.1 + n]);
+                self.1 += n;
+                Ok(n)
+            }
+        }
+        let oversized = answer_head(RESPONSE_MAGIC, UNLOCKED, MAX_UNLOCKED_PDF_BYTES as u64 + 1);
+        assert!(read_response(&mut HeadOnly(oversized, 0)).is_none());
+    }
+
     #[test]
     fn finds_the_encrypt_name_however_it_is_written_or_read() {
         for (text, expected) in [
