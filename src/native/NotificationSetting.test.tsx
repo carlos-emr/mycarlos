@@ -4,6 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocaleOverride } from "../i18n";
 import { humanText } from "../test/humanText";
 import { NotificationSetting } from "./NotificationSetting";
+import {
+  type SystemWindowHold,
+  SystemWindowHoldContext,
+} from "./systemWindowHold";
 
 const native = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: native.invoke }));
@@ -501,6 +505,55 @@ describe("Document notice preference", () => {
     await user.click(automatic);
     await waitFor(() => expect(automatic).not.toBeChecked());
     expect(notice).toBeChecked();
+  });
+
+  it("holds the vault's lock while turning either choice on, which may ask the system's permission question (#676)", async () => {
+    const user = userEvent.setup();
+    let enabled = false;
+    let automaticChecksEnabled = false;
+    native.invoke.mockImplementation(
+      (command: string, request?: { enabled: boolean }) => {
+        if (command === "vault_set_notifications") enabled = request!.enabled;
+        if (command === "vault_set_automatic_document_checks")
+          automaticChecksEnabled = request!.enabled;
+        return Promise.resolve({
+          ...allowed,
+          enabled,
+          automaticChecksEnabled,
+          automaticChecksSupported: true,
+        });
+      },
+    );
+    const held: unknown[] = [];
+    const hold: SystemWindowHold = (opened) => {
+      held.push(opened);
+      return opened;
+    };
+    render(
+      <SystemWindowHoldContext.Provider value={hold}>
+        <NotificationSetting />
+      </SystemWindowHoldContext.Provider>,
+    );
+    const notice = await screen.findByRole("checkbox", {
+      name: humanText("Show a notice when a document arrives"),
+    });
+    const automatic = screen.getByRole("checkbox", {
+      name: humanText(
+        "Check for clinic documents automatically while unlocked",
+      ),
+    });
+    await user.click(notice);
+    await waitFor(() => expect(notice).toBeChecked());
+    expect(held).toHaveLength(1);
+    await user.click(automatic);
+    await waitFor(() => expect(automatic).toBeChecked());
+    expect(held).toHaveLength(2);
+    // Turning a choice off asks the system nothing, so nothing is held.
+    await user.click(notice);
+    await waitFor(() => expect(notice).not.toBeChecked());
+    await user.click(automatic);
+    await waitFor(() => expect(automatic).not.toBeChecked());
+    expect(held).toHaveLength(2);
   });
 
   it("offers only the automatic check where this computer cannot show a notice", async () => {
