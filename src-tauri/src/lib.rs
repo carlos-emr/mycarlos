@@ -8869,7 +8869,9 @@ async fn vault_add_vault(
     })
     .await;
     // Again once the add has locked the open vault, as `vault_lock` does: the cancel above runs
-    // before that lock, so a native reader still being opened meanwhile stops here.
+    // before that lock, so a native reader still being opened meanwhile stops here. It also runs
+    // when the add was refused before any lock (a name taken, the dialog declined): at worst a
+    // reader the patient had open closes, as the add is asked for over the library.
     cancel_native_pdf(&reader_app);
     let opened = match added {
         Ok(Ok(opened)) => opened,
