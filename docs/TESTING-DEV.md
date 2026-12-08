@@ -206,7 +206,7 @@ with `mkdtemp`. `tests/native-windows/safety.spec.ts` tests the guard and the pr
 
 **Run them** (Windows, an installed build, an empty disposable account):
 
-```
+```powershell
 $env:MYCARLOS_PLAYTEST_DISPOSABLE_ACCOUNT = '1'
 $env:MYCARLOS_WINDOWS_PLAYTESTS = '1'
 $env:MYCARLOS_WINDOWS_APP = 'C:\path\to\mycarlos-tauri-poc.exe'

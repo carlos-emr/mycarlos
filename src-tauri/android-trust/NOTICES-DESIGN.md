@@ -6,7 +6,7 @@ Nothing here adds a Firebase dependency, and nothing in the notice logic names o
 
 ## The seam
 
-```
+```text
    TRIGGERS (anything that decides "now")                 THE ONE ENTRY POINT                      WHAT IT DOES (no trigger knows any of it)
  ┌───────────────────────────────────────────┐        ┌────────────────────────┐        ┌───────────────────────────────────────────────────────┐
  │ WorkManager periodic job (piece 4)        │──┐     │                        │        │ for each linked Portal that has a notice key:          │

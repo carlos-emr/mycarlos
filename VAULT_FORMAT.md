@@ -1445,7 +1445,7 @@ format number is taken.** What makes it a video is its contents.
   beforehand and offers to leave the videos out: that is **backup container format 2**, below. It is not a
   vault format and takes no manifest format number.
 - **An older myCarlos** opens a vault that holds videos and shows them as documents it cannot read as
-  PDFs or photos; they stay exportable. It does not know `recordings/` (see above); a vault with an
+  PDFs or photos; they stay exportable. It does not know `recordings/` ("Video recordings in progress"); a vault with an
   unfinished recording in it was not opened with an older build here, and the first newer unlock finishes
   or asks about it.
 

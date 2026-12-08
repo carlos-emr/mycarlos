@@ -28,7 +28,7 @@ java -cp "$CP" MakeFixtures.java .
 
 SHA-256 of the committed files:
 
-```
+```text
 04b63f15625a531d6953b2a89d36141d8efdc31cb206cf71d2bcb102e6a7f78b  eform-aes256.pdf
 4b99a2ddd022381a1005927583a11eedea56bd1b392e924119b9deb1cf3b20af  eform-original.pdf
 11fe58ba9a98c39fe3b88852e43a6b0e749c38c31aa8bb0c7cf701ff050fb726  form-aes256.pdf

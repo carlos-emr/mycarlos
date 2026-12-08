@@ -37,7 +37,7 @@ AppContainer with no capabilities, inside a job object, on Windows. The code is 
 - **It fails closed.** Where the sandbox cannot be set up, the helper reads nothing, and the patient
   is told the document cannot be opened (or shown) safely on this system. Nothing is added. Known
   causes: a Linux kernel without seccomp filters, or a processor other than x86_64 or aarch64; on
-  Windows, an install folder that AppContainers may not read (see below). A report of these messages
+  Windows, an install folder that AppContainers may not read (the next item, "Windows install folder"). A report of these messages
   is a support case, not a reason to weaken the sandbox.
 - **Windows install folder.** An AppContainer can only start a program that
   `ALL APPLICATION PACKAGES` (S-1-15-2-1) may read and run. The installer grants read and run on the
@@ -119,7 +119,7 @@ portal the patient linked:
   link's per-link device keys (`x25519_public_key`, `ed25519_public_key`), a pair made fresh for
   this link, so no two portals see the same key ID, and with the per-link `vault_head_link` below,
   clinics cannot link the same device by anything myCarlos sends (each portal still sees the IP
-  address it is reached from; see below); and a link assertion signed by the new key (`aud`, `iss`,
+  address it is reached from: the paragraph "The network still sees" at the end of this section); and a link assertion signed by the new key (`aud`, `iss`,
   `kid`, `jti`, `iat`, `exp`, `request_hash`).
 - **With every device request:** the `X-MyCarlos-Device-Assertion` header, signed by this link's
   Ed25519 key: `aud`, `iss`, `kid` (this link's `device_key_id`), `recipient_id` (random per
