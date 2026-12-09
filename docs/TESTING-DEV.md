@@ -298,16 +298,15 @@ Android"](../TESTING.md#linking-a-clinic-on-android-portal-connection-piece-3) i
 computer's address. **FAKE data only:** a release build has no such root, and nothing real may sit behind a
 certificate from it.
 
-> **Needs #621.** The portal connection uses the app's network security configuration from #621 on (the platform
+> The portal connection uses the app's network security configuration (#621, merged 1 December; the platform
 > verifier's Android half is built from reviewed source in `src-tauri/vendor/`, and its system trust manager is the
 > platform's default one), which is what lets a debug build trust the FAKE root through `debug-overrides` and a release
-> build trust the system's authorities only. An APK built before #621 does not trust the FAKE root, and step 7 then ends
-> with "The portal request could not be completed". **The downloadable APK has the fix only from the first green
-> "myCarlos evaluation" run on `main` after #621 is merged**: before that, download nothing for this section, or build
-> your own from a checkout that has #621. The debug build job passes with #621; the emulator check
-> (`scripts/android-portal-trust-check.mjs`) is meant to show the trust behaviour on a device but **has never been run
-> on an emulator yet**, so a phone test of this section is what confirms it end to end. (Once #621 is merged, drop the
-> words "Needs #621." and keep the rest.)
+> build trust the system's authorities only. #640 (merged the same day) made the trust check load the system key store;
+> without it the connection failed with a TLS `handshake_failure`. **Use an APK built from `main` after 1 December**
+> (the "myCarlos evaluation" run's artifact, or your own build); an older APK does not trust the FAKE root, and step 7
+> then ends with "The portal request could not be completed". The emulator check
+> (`scripts/android-portal-trust-check.mjs`) is meant to show the trust behaviour on a device but **is not run by any
+> workflow yet**, so a phone test of this section is what confirms it end to end.
 
 You need: the phone and the computer on the **same Wi-Fi or LAN** (some routers isolate wireless devices from each
 other; guest networks usually do), a debug Android build, and a test portal that serves HTTPS.

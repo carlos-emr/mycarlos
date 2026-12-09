@@ -63,7 +63,8 @@ can't do").
 | 8. Remove a device: from the app (Unlink) | Not built (removal is local only) | Route built | — |
 | 9. Send to the clinic (patient to clinic) | Not built | Contract only (#103, draft) | Not built |
 
-Every part is **off by default** in all three: see "Switches" below.
+The portal and CARLOS parts are **off by default**. In myCarlos, linking is in every build, offered where the native
+client can connect: see "Switches" below.
 
 ## 1. Linking
 

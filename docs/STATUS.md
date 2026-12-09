@@ -19,18 +19,20 @@ privacy, accessibility, or clinical review.
 Each line links the issue that tracks it; read the issue for its current state. The checklists further down say
 what is built.
 
-**In flight: open pull requests** (opened on the date shown). Merged on 8 December: the Android emulator's Downloads and picker tests (#592), the iPhone PDF reader
-(#105), anonymizer dates in more languages (#604), and the `cloud-ai` CI job (#704).
+**In flight: open pull requests** (opened on the date shown; as of 9 December). Merged on 9 December: the follow-ups
+to review points on #592, #562 and #481 (#705), locking the vault when Home is pressed with an Android picker open
+(#702), and the sealed inbox for files shared while locked (#420). Merged on 8 December: the Android emulator's
+Downloads and picker tests (#592), the iPhone PDF reader (#105), anonymizer dates in more languages (#604), and the
+`cloud-ai` CI job (#704).
 
 | PR | Opened | State | What |
 | --- | --- | --- | --- |
-| [#705](https://github.com/carlos-emr/mycarlos/pull/705) | 2026-12-08 | draft | Follow-ups to review points on #592, #562, #481 and #105, and a docs scrub |
-| [#702](https://github.com/carlos-emr/mycarlos/pull/702) | 2026-12-07 | draft | Android: lock the vault when Home is pressed with a picker open |
+| [#715](https://github.com/carlos-emr/mycarlos/pull/715) | 2026-12-09 | draft, stacked on #502 | A Notifications bell and page for the reminders and new clinic documents |
+| [#708](https://github.com/carlos-emr/mycarlos/pull/708) | 2026-12-08 | draft | This documentation pass |
 | [#624](https://github.com/carlos-emr/mycarlos/pull/624) | 2026-11-30 | draft | Cloud AI send (#72): send path, consent, screens, providers |
 | [#502](https://github.com/carlos-emr/mycarlos/pull/502) | 2026-11-26 | draft, stacked on #489 | "N new from your clinic" marker |
 | [#489](https://github.com/carlos-emr/mycarlos/pull/489) | 2026-11-25 | draft | The decluttered interface (#626) |
 | [#472](https://github.com/carlos-emr/mycarlos/pull/472) | 2026-11-24 | draft | Wide window: only the list scrolls |
-| [#420](https://github.com/carlos-emr/mycarlos/pull/420) | 2026-11-23 | draft | Sealed inbox for files shared while locked (#49) |
 
 **Release gates** (verification on real devices and independent reviews): #4 (Android import and export), #5
 (iOS), #7 (Windows OneDrive files), #9 (security review), #10 (device lifecycle), #11 (power-cut testing), #12
@@ -76,9 +78,11 @@ executable is marked as a GUI program, so no console window will open. It then l
 installed app and uses Playwright attached to WebView2 to check bundled-page navigation, native
 IPC, and refusal of external navigation and popup requests. This is an automated smoke test;
 it does not establish device, screen-reader, or full vault-workflow readiness.
-Nothing on Android or iOS has been launched: import and export there depend on the
-system file pickers, whose behaviour has been reasoned from platform documentation but not
-observed. Physical-device, lifecycle, and backup/restore checks are tracked in
+On Android, the emulator workflow (`mycarlos-android-emulator.yml`, run on demand and on pull requests that change
+it) installs the debug APK in a fresh emulator, launches it, checks its first screen and moves a vault through the
+system picker; the picker journey adds Back, Home and the recent-apps key. No person has run it on a phone, and
+nothing on iOS has been launched: the iPhone file pickers' behaviour has been reasoned from platform documentation
+but not observed. Physical-device, lifecycle, and backup/restore checks are tracked in
 [the checklists below](#implemented) and issues #4 to #13.
 
 ### What it demonstrates
