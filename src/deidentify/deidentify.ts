@@ -5252,6 +5252,10 @@ function isMedicalTerm(
     if (!forms) continue;
     for (const form of forms) {
       if (titled && form === span) continue;
+      // A form made up from the names alone ("mallory weiss", "stevens-johnson") guards the eponym
+      // standing alone, but not a name a rule found right after a relation, a role or a label: "Her
+      // daughter Mallory Weiss" is a person. Its clinical phrases ("Mallory-Weiss tear") still spare it.
+      if (afterPerson && BARE_NAME_FORMS.has(form)) continue;
       for (
         let at = window.indexOf(form);
         at >= 0;
