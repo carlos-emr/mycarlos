@@ -963,7 +963,10 @@ enum RestoreTarget {
     Named(StoreHandle),
     /// No vault has that username. The backup is opened all the same (the same work as for a
     /// known username), and the answer is that of a wrong passphrase or recovery key, counted as
-    /// one: a picked backup cannot be used to learn which usernames exist.
+    /// one. Someone who knows their own backup's secret can still read that answer as "no such
+    /// username", where a held one goes on to the replace step: so a restore by username is
+    /// metered as an erase by username is, one answer every five minutes
+    /// (`vault_restore_inspect`).
     Unknown,
 }
 
@@ -6321,13 +6324,28 @@ async fn vault_restore_inspect(
         .restores
         .peek_within(request.pick_id, picks.session(), RESTORE_PICK_TTL)
         .ok_or(VaultError::NotFound)?;
+    // A vault username (#489) is metered as an erase by username is: someone who knows their own
+    // backup's secret learns from the answer whether a username is held (a wrong secret for one
+    // no vault has, the preview for one that is), so at most one such answer every five minutes
+    // ([`LAST_NAMED_RESTORE_MS`]). The place is taken before the username is looked up, so the
+    // lookup is metered too, and given back only when the backup itself could not be opened with
+    // what was typed: that answer is the same whatever the username.
+    let started = now_ms();
+    let reserved = if request.name.trim().is_empty() {
+        None
+    } else {
+        Some(reserve_add(&LAST_NAMED_RESTORE_MS, started).map_err(PublicError::wait)?)
+    };
     // A vault username (#489): the preview is of the vault it names, or of none.
     let (into, unknown) = match restore_target(&store, &request.name)? {
         RestoreTarget::Screen | RestoreTarget::First(_) => (store.clone(), false),
         RestoreTarget::Named(named) => (named, false),
         RestoreTarget::Unknown => (store.clone(), true),
     };
-    tried(
+    let (pick_id, name) = (request.pick_id, request.name.clone());
+    let opened = Arc::new(AtomicBool::new(false));
+    let opened_here = Arc::clone(&opened);
+    let result = tried(
         throttle.inner(),
         Attempt::Backup,
         Holds::of(&store),
@@ -6337,6 +6355,7 @@ async fn vault_restore_inspect(
                     let wrong = wrong_backup_secret(&credential);
                     let preview =
                         store.inspect_backup(open_restore_source(&app, source)?, credential)?;
+                    opened_here.store(true, Ordering::Release);
                     if unknown {
                         return Err(wrong);
                     }
@@ -6349,7 +6368,33 @@ async fn vault_restore_inspect(
             .map_err(PublicError::of_restore)
         },
     )
-    .await
+    .await;
+    if let Some(before) = reserved {
+        if opened.load(Ordering::Acquire) {
+            // The answer about this username was metered: `vault_restore` may give it again for
+            // this pick and this username without taking another place.
+            *INSPECTED_NAMED.lock().unwrap_or_else(|e| e.into_inner()) =
+                Some((pick_id, normalised_restore_name(&name)));
+        } else if result.is_err() {
+            release_add(&LAST_NAMED_RESTORE_MS, started, before);
+        }
+    }
+    result
+}
+
+/// When a restore by vault username last answered about a username: see `vault_restore_inspect`.
+static LAST_NAMED_RESTORE_MS: AtomicU64 = AtomicU64::new(0);
+
+/// The pick and the username of the last metered inspection that opened its backup. A restore of
+/// that pick under that username repeats an answer already metered; any other restore by username
+/// takes the place itself, so the commands do not rely on the page asking for the inspection
+/// first.
+static INSPECTED_NAMED: Mutex<Option<(Uuid, String)>> = Mutex::new(None);
+
+/// The username as the restore commands compare it with [`INSPECTED_NAMED`]: trimmed, as
+/// [`restore_target`] reads it.
+fn normalised_restore_name(name: &str) -> String {
+    name.trim().to_owned()
 }
 
 /// What the native confirmation says before a restore replaces a vault. It
@@ -6409,6 +6454,19 @@ async fn vault_restore(
         .restores
         .peek_within(request.pick_id, picks.session(), RESTORE_PICK_TTL)
         .ok_or(VaultError::NotFound)?;
+    // A vault username (#489) is metered as in `vault_restore_inspect`, unless this pick under this
+    // username was inspected there with its place taken: the page's order is not relied on.
+    let typed = normalised_restore_name(&request.name);
+    if !typed.is_empty() {
+        let inspected = INSPECTED_NAMED
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|(pick, name)| *pick == request.pick_id && *name == typed);
+        if !inspected {
+            reserve_add(&LAST_NAMED_RESTORE_MS, now_ms()).map_err(PublicError::wait)?;
+        }
+    }
     // A vault username (#489): from here on, `store` is the vault the backup goes into.
     let (store, unknown, first_name) = match restore_target(&store, &request.name)? {
         RestoreTarget::Screen => (store, false, None),
@@ -11563,6 +11621,73 @@ mod tests {
         assert!(
             !branch.contains("release_add("),
             "a taken name does not give the place back"
+        );
+    }
+
+    #[test]
+    fn a_restore_by_username_is_metered_before_the_username_is_looked_up() {
+        // With a backup whose secret they know, a wrong-secret answer tells a person that no
+        // vault has the username typed (#489 review): the place is taken before the lookup, and
+        // given back only when the backup itself did not open, whatever the username.
+        let source = include_str!("lib.rs");
+        let body = source
+            .split("async fn vault_restore_inspect(")
+            .nth(1)
+            .unwrap();
+        let body = body.split("\n}\n").next().unwrap();
+        let code: String = body
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let reserve = code
+            .find("reserve_add(&LAST_NAMED_RESTORE_MS, started)")
+            .expect("a restore by username takes the place");
+        let lookup = code.find("restore_target(&store").unwrap();
+        assert!(reserve < lookup, "the place is taken before the lookup");
+        let opened = code
+            .find("opened_here.store(true")
+            .expect("the backup's opening is noted");
+        let unknown = code.find("if unknown {").unwrap();
+        assert!(
+            opened < unknown,
+            "the backup counts as opened before the unknown-username answer"
+        );
+        let release = code
+            .find("release_add(&LAST_NAMED_RESTORE_MS, started, before)")
+            .expect("the place can be given back");
+        assert!(
+            code[..release].contains("opened.load("),
+            "the place is given back only when the backup did not open"
+        );
+        let noted = code
+            .find("*INSPECTED_NAMED.lock()")
+            .expect("an opened inspection is noted for the restore");
+        assert!(noted < release, "noted on the opened branch");
+
+        // The restore itself does not rely on the page asking for the inspection first: unless
+        // this pick under this username was inspected (and metered) there, it takes the place.
+        let body = source.split("async fn vault_restore(").nth(1).unwrap();
+        let body = body.split("\n}\n").next().unwrap();
+        let code: String = body
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let inspected = code
+            .find("INSPECTED_NAMED")
+            .expect("the restore checks for a metered inspection");
+        let reserve = code
+            .find("reserve_add(&LAST_NAMED_RESTORE_MS, now_ms())")
+            .expect("an uninspected restore by username takes the place");
+        let lookup = code.find("restore_target(&store").unwrap();
+        assert!(
+            inspected < reserve && reserve < lookup,
+            "checked and metered before the lookup"
+        );
+        assert!(
+            !code.contains("release_add(&LAST_NAMED_RESTORE_MS"),
+            "a restore never gives the place back"
         );
     }
 

@@ -191,7 +191,10 @@ mod tests {
             let start = lib
                 .find(&format!("async fn {command}(\n"))
                 .unwrap_or_else(|| panic!("{command} exists"));
-            let body = &lib[start..start + 1500];
+            // The whole function: its first use of the store can sit well down it (a restore by
+            // username is metered before it looks the username up).
+            let body = &lib[start..];
+            let body = &body[..body.find("\n}\n").expect("the function ends")];
             let pin = body
                 .find("let store = store.pin();")
                 .expect("it pins the store");
