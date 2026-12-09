@@ -81,9 +81,10 @@ describe("wordsToCheck", () => {
   });
 
   it("flags a hyphenated name when only one of its parts is a known word", () => {
-    expect(words("Her friend Marie-Mai came and Lee-Addison called.")).toEqual(
-      ["Marie-Mai", "Lee-Addison"],
-    );
+    expect(words("Her friend Marie-Mai came and Lee-Addison called.")).toEqual([
+      "Marie-Mai",
+      "Lee-Addison",
+    ]);
     expect(words("The trace shows Wolff-Parkinson-White again.")).toEqual([]);
   });
 

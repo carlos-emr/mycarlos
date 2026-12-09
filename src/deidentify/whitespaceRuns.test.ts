@@ -42,14 +42,19 @@ describe("a long run of spaces or tabs on one line", () => {
   it.each([
     ["spaces", " "],
     ["tabs", "\t"],
-  ])("sends every one of 5000 %s and still removes what follows", (_kind, blank) => {
-    const run = blank.repeat(5000);
-    // Lower case after the gap: the label rule reads a capitalised word there as more of the name.
-    const sent = send(`Name:${run}Avery Example${run}stable.`, ["Avery Example"]);
-    expect(sent).not.toContain("Avery");
-    expect(sent).toContain(`${run}stable.`);
-    expect(sent.startsWith(`Name:${run}`)).toBe(true);
-  });
+  ])(
+    "sends every one of 5000 %s and still removes what follows",
+    (_kind, blank) => {
+      const run = blank.repeat(5000);
+      // Lower case after the gap: the label rule reads a capitalised word there as more of the name.
+      const sent = send(`Name:${run}Avery Example${run}stable.`, [
+        "Avery Example",
+      ]);
+      expect(sent).not.toContain("Avery");
+      expect(sent).toContain(`${run}stable.`);
+      expect(sent.startsWith(`Name:${run}`)).toBe(true);
+    },
+  );
 
   it.each([
     ["Sex: female            97", "97"],

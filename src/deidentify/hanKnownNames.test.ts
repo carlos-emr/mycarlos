@@ -12,9 +12,17 @@ describe("a known doctor or clinic inside Han text", () => {
   it.each([
     ["请欧阳明澈医生复诊。", { knownDoctors: ["欧阳明澈"] }, "欧阳明澈"],
     ["欧阳明澈医生说病情稳定。", { knownDoctors: ["欧阳明澈"] }, "欧阳明澈"],
-    ["今天在安和康复诊所复诊。", { knownClinics: ["安和康复诊所"] }, "安和康复诊所"],
+    [
+      "今天在安和康复诊所复诊。",
+      { knownClinics: ["安和康复诊所"] },
+      "安和康复诊所",
+    ],
     ["请Blake Sample医生复诊。", { knownDoctors: ["Blake Sample"] }, "Sample"],
-    ["转诊至Quillbay Clinic复查。", { knownClinics: ["Quillbay Clinic"] }, "Quillbay"],
+    [
+      "转诊至Quillbay Clinic复查。",
+      { knownClinics: ["Quillbay Clinic"] },
+      "Quillbay",
+    ],
   ])("removes it from %j", (text, known, detail) => {
     expect(send(text, known)).not.toContain(detail);
   });
