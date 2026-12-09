@@ -51,6 +51,14 @@ async function passphraseAndCreate(page: Page) {
   await expect(page.getByRole("dialog")).toBeVisible();
 }
 
+/** The reminders live on the Notifications page; the bell opens it. */
+async function openBell(page: Page) {
+  await page.getByRole("button", { name: /^Notifications/ }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Notifications" }),
+  ).toBeVisible();
+}
+
 /** The reminder, named apart from the build's own banner note. */
 const reminders = (page: Page) =>
   page.getByRole("note", { name: en("personDetails.setup"), exact: true });
@@ -165,6 +173,9 @@ test("the library reminds until a person's details are added, and its button ope
   await fakeVaultWith(page, { start: "unlocked" });
   await page.goto("/");
   await expect(myRecords(page)).toBeVisible();
+  // Not above the list: on the Notifications page, under the bell.
+  await expect(reminders(page)).toHaveCount(0);
+  await openBell(page);
   const note = reminder(page, "FAKE Patient");
   await expect(note).toBeVisible();
   await note
@@ -195,6 +206,7 @@ test("the library reminds until a person's details are added, and its button ope
   // One person: the sidebar's top entry is My records.
   await openSection(page, info, "records");
   await expect(myRecords(page)).toBeVisible();
+  await openBell(page);
   await expect(reminders(page)).toHaveCount(0);
   await expectOnlyFakedCommands(page);
 });
@@ -245,6 +257,7 @@ test("a person added with their details left for later is reminded about too", a
   await sidebar(page)
     .getByRole("button", { name: /^FAKE Patient\b/ })
     .click();
+  await openBell(page);
   const first = reminder(page, "FAKE Patient");
   await expect(first).toBeVisible();
   await first
@@ -269,5 +282,6 @@ test("a person added with their details left for later is reminded about too", a
   await sidebar(page)
     .getByRole("button", { name: /^FAKE Patient\b/ })
     .click();
+  await openBell(page);
   await expect(reminder(page, "FAKE Child")).toBeVisible();
 });

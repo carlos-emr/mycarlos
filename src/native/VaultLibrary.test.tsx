@@ -80,6 +80,21 @@ const snapshot: VaultSnapshot = {
   recovery: null,
 };
 
+/** The Notifications bell: its name is "Notifications" or "Notifications, N waiting". */
+const bellButton = (locale: Parameters<typeof translate>[0] = "en") =>
+  screen.getByRole("button", {
+    name: (name) =>
+      visibleText(name).startsWith(
+        visibleText(translate(locale, "notificationsPage.bell")),
+      ),
+  });
+/** The bell's name as a reader hears it (Fluent's isolation marks around the number removed). */
+const bellName = (locale: Parameters<typeof translate>[0] = "en") =>
+  visibleText(computeAccessibleName(bellButton(locale)));
+/** Opens the Notifications page, where the reminders and the New strip now live. */
+const openNotifications = (locale: Parameters<typeof translate>[0] = "en") =>
+  fireEvent.click(bellButton(locale));
+
 function renderLibrary(
   shown: VaultSnapshot = snapshot,
   sharedNew = 0,
@@ -1449,10 +1464,14 @@ describe("the reminder to add a person's details (#234)", () => {
       { id: "profile-2", displayName: "FAKE Child", createdAtMs: 2 },
     ],
   };
-  const withDetails = (shown: VaultSnapshot = people) =>
-    renderLibrary(shown, 0, {
+  // The reminder lives on the Notifications page now, so each case opens it.
+  const withDetails = (shown: VaultSnapshot = people) => {
+    const view = renderLibrary(shown, 0, {
       updateProfileDetails: vi.fn().mockResolvedValue(undefined),
     });
+    openNotifications();
+    return view;
+  };
   const note = () =>
     screen.queryByRole("note", {
       name: humanText("Full name and date of birth"),
@@ -2290,9 +2309,21 @@ describe("VaultLibrary for a screen reader (#121)", () => {
       setLocaleOverride(locale);
       renderLibrary();
       const lockNow = translate(locale, "security.lockNow");
-      const lock = within(
+      const titlebar = within(
         document.querySelector(".titlebar") as HTMLElement,
-      ).getByRole("button");
+      );
+      const lock = titlebar.getByRole("button", {
+        name: (name) => visibleText(name) === visibleText(lockNow),
+      });
+      // The Notifications bell is beside it, named in the same language.
+      expect(
+        titlebar.getByRole("button", {
+          name: (name) =>
+            visibleText(name).startsWith(
+              visibleText(translate(locale, "notificationsPage.bell")),
+            ),
+        }),
+      ).toBeVisible();
       // WCAG 2.5.3: the button shows exactly the words it is named by, so
       // saying "click" and what it shows works by voice. The vault's state is
       // shown beside it in the pill, as text, not as part of the button (#149).
@@ -2779,7 +2810,6 @@ describe("the New marker", () => {
         }),
       ]),
     );
-    expect(stripHeading()).toHaveHumanTextContent("2 new from your clinic");
     expect(
       screen.getByRole("button", { name: /^FAKE Blood test\.pdf ?, New$/ }),
     ).toBeVisible();
@@ -2791,6 +2821,10 @@ describe("the New marker", () => {
       screen.getByRole("button", { name: humanText("FAKE Old letter.pdf") }),
     ).toBeVisible();
     expect(document.querySelectorAll(".new-tag")).toHaveLength(2);
+    // The count is not above the list any more: it is on the Notifications page.
+    expect(stripHeading()).toBeNull();
+    openNotifications();
+    expect(stripHeading()).toHaveHumanTextContent("2 new from your clinic");
     // The strip and the tag use words only: no clinic's name, no document's name.
     const region = screen.getByRole("region", {
       name: humanText(/ new from your clinic/),
@@ -2808,13 +2842,23 @@ describe("the New marker", () => {
         }),
       ]),
     );
+    openNotifications();
     expect(stripHeading()).toHaveHumanTextContent("2 new from your clinics");
   });
 
-  it("shows no strip and no tag when nothing is new", () => {
-    renderLibrary(withRecords([clinicRecord("c", "FAKE Old letter.pdf")]));
+  it("shows no strip and no tag when nothing is new, and the page says nothing is waiting", () => {
+    // The recovery key is set and a recent backup exists, so no reminder waits either.
+    renderLibrary({
+      ...withRecords([clinicRecord("c", "FAKE Old letter.pdf")]),
+      recoveryKeySetAtMs: 1,
+      backupReminder: { savedDay: dayOf(Date.now()) },
+    });
     expect(stripHeading()).toBeNull();
     expect(document.querySelector(".new-tag")).toBeNull();
+    expect(bellName()).toBe("Notifications");
+    openNotifications();
+    expect(stripHeading()).toBeNull();
+    expect(screen.getByText("Nothing is waiting.")).toBeVisible();
   });
 
   it("Show them lists only the new documents, wherever they are filed, and Show all documents comes back", async () => {
@@ -2838,6 +2882,8 @@ describe("the New marker", () => {
       "FAKE New at the top.pdf, New",
       "FAKE Old at the top.pdf",
     ]);
+    // "Show them" is on the Notifications page; it leaves for the list with the filter on.
+    openNotifications();
     await user.click(
       screen.getByRole("button", { name: humanText(/^Show them/) }),
     );
@@ -2888,6 +2934,7 @@ describe("the New marker", () => {
       0,
       { markAllSeen },
     );
+    openNotifications();
     await user.click(
       screen.getByRole("button", { name: humanText(/^Mark all as seen/) }),
     );
@@ -2923,6 +2970,28 @@ describe("the New marker", () => {
       renderLibrary(
         withRecords([clinicRecord("a", "FAKE New.pdf", { isNew: true })]),
       );
+      // The tag is on the list; the strip is on the Notifications page.
+      expect(
+        screen.getByText(
+          humanText(translate(locale, "interface.VaultLibrary.newTag")),
+        ),
+      ).toBeVisible();
+      // The bell's name is in the language too, and carries the number its badge shows.
+      const badge = bellButton(locale).querySelector(".native-bell-count");
+      expect(bellName(locale)).toBe(
+        visibleText(
+          translate(locale, "notificationsPage.bellWaiting", {
+            count: Number(badge?.textContent),
+          }),
+        ),
+      );
+      openNotifications(locale);
+      expect(
+        screen.getByRole("heading", {
+          level: 1,
+          name: humanText(translate(locale, "notificationsPage.title")),
+        }),
+      ).toBeVisible();
       expect(
         screen.getByRole("heading", {
           level: 2,
@@ -2930,11 +2999,6 @@ describe("the New marker", () => {
             translate(locale, "interface.clinicNew.fromClinic", { count: 1 }),
           ),
         }),
-      ).toBeVisible();
-      expect(
-        screen.getByText(
-          humanText(translate(locale, "interface.VaultLibrary.newTag")),
-        ),
       ).toBeVisible();
       expect(
         screen.getByRole("button", {
@@ -2948,7 +3012,15 @@ describe("the New marker", () => {
   );
 });
 
+// The backup reminder lives on the Notifications page: every case below opens it after rendering,
+// so "the note is not there" is checked on the page where it would be, not on the list.
+const renderLibraryList = renderLibrary;
 describe("backup reminder", () => {
+  const renderLibrary = (...args: Parameters<typeof renderLibraryList>) => {
+    const view = renderLibraryList(...args);
+    openNotifications();
+    return view;
+  };
   const DAY = 24 * 60 * 60 * 1000;
   const withDocuments = (
     count = 1,
@@ -3335,3 +3407,146 @@ describe("VaultLibrary passphrase speed test row", () => {
     await vi.waitFor(() => expect(speedButton()).not.toBeNull());
   });
 });
+
+describe("the Notifications bell and page", () => {
+  // Three documents (so the backup reminder is due), two of them new from a clinic, a person with no
+  // full name yet (so the details reminder shows) and no recovery key: five things wait.
+  const waiting = (): VaultSnapshot => ({
+    ...snapshot,
+    sharedProfileId: "FAKE-shared-for-bell",
+    records: Array.from({ length: 3 }, (_, index) => ({
+      ...record(`FAKE-bell-${index}`, `FAKE Letter ${index}.pdf`, []),
+      importedAtMs: Date.now(),
+      verifiedClinicName: "FAKE Clinic One",
+      isNew: index < 2,
+    })),
+  });
+  const extras = { updateProfileDetails: vi.fn().mockResolvedValue(undefined) };
+  // The three reminders that used to sit above the list.
+  const notes = () =>
+    [
+      screen.queryByRole("note", {
+        name: humanText("Full name and date of birth"),
+      }),
+      screen.queryByRole("note", { name: humanText("Backup reminder") }),
+    ].filter(Boolean);
+  const stripRegion = () =>
+    screen.queryByRole("region", { name: humanText(/ new from your clinic/) });
+
+  afterEach(() => {
+    setLocaleOverride(null);
+  });
+
+  it("keeps the head of the list short: no reminder, no warning and no strip above the documents", () => {
+    renderLibrary(waiting(), 0, extras);
+    expect(notes()).toHaveLength(0);
+    expect(stripRegion()).toBeNull();
+    expect(screen.queryByText(/No recovery key yet/)).toBeNull();
+    // The documents themselves are right there, with their New tags.
+    expect(document.querySelectorAll(".new-tag")).toHaveLength(2);
+  });
+
+  it("names the bell with the number of things waiting, and shows the same number as a badge", () => {
+    renderLibrary(waiting(), 0, extras);
+    // details reminder 1 + backup 1 + recovery key 1 + 2 new documents = 5
+    expect(bellName()).toBe("Notifications, 5 waiting");
+    expect(bellButton().querySelector(".native-bell-count")).toHaveTextContent(
+      "5",
+    );
+  });
+
+  it("is named just Notifications, with no badge, when nothing waits", () => {
+    renderLibrary(
+      {
+        ...snapshot,
+        recoveryKeySetAtMs: 1,
+        backupReminder: { savedDay: dayOf(Date.now()) },
+      },
+      0,
+      { updateProfileDetails: undefined },
+    );
+    expect(bellName()).toBe("Notifications");
+    expect(bellButton().querySelector(".native-bell-count")).toBeNull();
+  });
+
+  it("opens a page with the heading in focus and every waiting thing under Needs you and the clinic strip", async () => {
+    renderLibrary(waiting(), 0, extras);
+    openNotifications();
+    const heading = screen.getByRole("heading", {
+      level: 1,
+      name: humanText("Notifications"),
+    });
+    await waitFor(() => expect(heading).toHaveFocus());
+    const group = screen.getByRole("region", { name: humanText("Needs you") });
+    expect(
+      within(group).getByRole("note", {
+        name: humanText("Full name and date of birth"),
+      }),
+    ).toBeVisible();
+    expect(
+      within(group).getByRole("note", { name: humanText("Backup reminder") }),
+    ).toBeVisible();
+    expect(within(group).getByText(/No recovery key yet/)).toBeVisible();
+    expect(stripRegion()).toHaveHumanTextContent("2 new from your clinic");
+    expect(bellButton()).toHaveAttribute("aria-current", "page");
+    // Nothing on the page names a person or a document.
+    expect(
+      document.querySelector(".native-notifications")!.textContent,
+    ).not.toMatch(/FAKE Letter/);
+  });
+
+  it("lowers the number when a reminder is put off, and the page says nothing waits once all are dealt with", async () => {
+    const user = userEvent.setup();
+    const view = renderLibrary(
+      { ...waiting(), recoveryKeySetAtMs: 1 },
+      0,
+      extras,
+    );
+    expect(bellName()).toBe("Notifications, 4 waiting");
+    openNotifications();
+    // The details reminder's Not now: it leaves the page and the bell counts one fewer.
+    await user.click(
+      within(
+        screen.getByRole("note", {
+          name: humanText("Full name and date of birth"),
+        }),
+      ).getByRole("button", { name: humanText("Not now") }),
+    );
+    expect(bellName()).toBe("Notifications, 3 waiting");
+    // The vault's answer once the documents are seen and a recent backup exists.
+    view.rerenderSnapshot({
+      ...snapshot,
+      recoveryKeySetAtMs: 1,
+      backupReminder: { savedDay: dayOf(Date.now()) },
+    });
+    expect(screen.getByText("Nothing is waiting.")).toBeVisible();
+    expect(bellName()).toBe("Notifications");
+  });
+
+  it("goes back to the documents, and the bell goes back to not being the current page", async () => {
+    const user = userEvent.setup();
+    renderLibrary(waiting(), 0, extras);
+    openNotifications();
+    await user.click(
+      screen.getByRole("button", { name: humanText(/Back to your documents/) }),
+    );
+    expect(bellButton()).not.toHaveAttribute("aria-current");
+    expect(listedNamesOf()).toHaveLength(3);
+  });
+
+  it("Show them on the page lists the new documents and the strip stays there as the way out", async () => {
+    const user = userEvent.setup();
+    renderLibrary(waiting(), 0, extras);
+    openNotifications();
+    await user.click(
+      screen.getByRole("button", { name: humanText(/^Show them/) }),
+    );
+    expect(listedNamesOf()).toHaveLength(2);
+    expect(
+      screen.getByRole("button", { name: humanText("Show all documents") }),
+    ).toBeVisible();
+  });
+});
+
+// The names of the document buttons in the list.
+const listedNamesOf = () => [...document.querySelectorAll(".record-open")];

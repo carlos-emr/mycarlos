@@ -1636,6 +1636,18 @@ portal-deviceRemoved = This device was removed from your clinic portal account. 
 portal-errorRateLimited = The clinic portal asked myCarlos to wait before trying again.
 hidden-backToSecurity = Back to Security
 
+notificationsPage-title = Notifications
+
+notificationsPage-bell = Notifications
+
+notificationsPage-bellWaiting = Notifications, { $count } waiting
+
+notificationsPage-needsYou = Needs you
+
+notificationsPage-empty = Nothing is waiting.
+
+notificationsPage-back = Back to your documents
+
 interface-history-appVersion = myCarlos version
 
 interface-history-approval-accepted = Approved

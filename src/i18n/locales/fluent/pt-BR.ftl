@@ -1670,6 +1670,18 @@ portal-deviceRemoved = Este dispositivo foi removido da sua conta do portal da c
 portal-errorRateLimited = O portal da clínica pediu ao myCarlos que aguarde antes de tentar novamente.
 hidden-backToSecurity = Voltar para Segurança
 
+notificationsPage-title = Notificações
+
+notificationsPage-bell = Notificações
+
+notificationsPage-bellWaiting = Notificações, pendentes: { $count }
+
+notificationsPage-needsYou = Precisa da sua atenção
+
+notificationsPage-empty = Não há nada pendente.
+
+notificationsPage-back = Voltar para seus documentos
+
 interface-history-appVersion = Versão do myCarlos
 
 interface-history-approval-accepted = Aprovada

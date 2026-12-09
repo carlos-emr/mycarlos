@@ -20,16 +20,35 @@ const fromClinic = (count: number, clinics = 1) =>
 const strip = (page: import("@playwright/test").Page) =>
   page.getByRole("region", { name: /new from your clinics?$/ });
 
+// The count lives on the Notifications page now, not above the list: the bell opens it.
+const openBell = async (page: import("@playwright/test").Page) => {
+  await page.getByRole("button", { name: /^Notifications/ }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Notifications" }),
+  ).toBeVisible();
+};
+
 test("the strip counts the new documents, tags their rows, and shows nothing about clinics by name", async ({
   page,
 }) => {
   await fakeVaultWith(page, { start: "unlocked", newClinicDocuments: 2 });
   await page.goto("/");
+  // Not above the list: the tags are there, the strip is not.
+  await expect(strip(page)).toHaveCount(0);
+  await expect(page.locator(".new-tag")).toHaveCount(2);
+  await expect(
+    page.getByRole("button", { name: /^FAKE Clinic note 1\.pdf ?, New$/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "FAKE Letter.pdf", exact: true }),
+  ).toBeVisible();
+  await openBell(page);
   await expect(
     page.getByRole("heading", { level: 2, name: fromClinic(2) }),
   ).toBeVisible();
   const region = strip(page);
   await expect(region).not.toContainText("FAKE");
+  await page.getByRole("button", { name: /Back to your documents/ }).click();
   await expect(
     page.getByRole("button", { name: /^FAKE Clinic note 1\.pdf ?, New$/ }),
   ).toBeVisible();
@@ -49,6 +68,7 @@ test("it says clinics when the new documents come from more than one", async ({
     newFromTwoClinics: true,
   });
   await page.goto("/");
+  await openBell(page);
   await expect(
     page.getByRole("heading", { level: 2, name: fromClinic(2, 2) }),
   ).toBeVisible();
@@ -59,13 +79,12 @@ test("Show them lists only the new documents; opening one clears only that one; 
 }) => {
   await fakeVaultWith(page, { start: "unlocked", newClinicDocuments: 3 });
   await page.goto("/");
+  await openBell(page);
   await page
     .getByRole("button", { name: /Show them.*3.*new from your clinic/ })
     .click();
-  // The focus is where the patient was: the strip's heading.
-  await expect(
-    page.getByRole("heading", { level: 2, name: fromClinic(3) }),
-  ).toBeFocused();
+  // The list is a new page: its heading takes the focus.
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   await expect(page.getByText("Showing only the new documents.")).toBeVisible();
   await expect(page.locator(".record-open")).toHaveCount(3);
   await expect(
@@ -95,13 +114,16 @@ test("Mark all as seen clears everything, the strip leaves and the focus goes to
 }) => {
   await fakeVaultWith(page, { start: "unlocked", newClinicDocuments: 2 });
   await page.goto("/");
+  await openBell(page);
   await page
     .getByRole("button", { name: /Mark all as seen.*2.*new from your clinic/ })
     .click();
   await expect(strip(page)).toHaveCount(0);
-  await expect(page.locator(".new-tag")).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   expect(await fakeCalls(page, "vault_mark_all_seen")).toHaveLength(1);
+  // Nothing new is left: no tag on the list, and the bell no longer counts documents.
+  await page.getByRole("button", { name: /Back to your documents/ }).click();
+  await expect(page.locator(".new-tag")).toHaveCount(0);
 });
 
 test("nothing is cleared by looking: the list, a search and a scroll leave every document new", async ({
@@ -111,6 +133,8 @@ test("nothing is cleared by looking: the list, a search and a scroll leave every
   await page.goto("/");
   await page.mouse.wheel(0, 400);
   await page.getByRole("searchbox").fill("FAKE");
+  await expect(page.locator(".new-tag")).toHaveCount(2);
+  await openBell(page);
   await expect(
     page.getByRole("heading", { level: 2, name: fromClinic(2) }),
   ).toBeVisible();
@@ -133,6 +157,7 @@ for (const width of [1100, 320]) {
       newFromTwoClinics: true,
     });
     await page.goto("/");
+    await openBell(page);
     await expect(strip(page)).toBeVisible();
     await expectNoAxeViolations(page, `the New strip at ${width}px`);
     await page.locator("html").evaluate((element) => {
@@ -161,6 +186,11 @@ test("the strip is in the language chosen, with its plural form", async ({
     Object.defineProperty(navigator, "languages", { get: () => ["pl-PL"] }),
   );
   await page.goto("/");
+  await page
+    .getByRole("button", {
+      name: new RegExp(`^${translate("pl", "notificationsPage.bell")}`),
+    })
+    .click();
   await expect(
     page.getByRole("heading", {
       level: 2,

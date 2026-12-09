@@ -1496,6 +1496,18 @@ portal-deviceRemoved = 此设备已从您的诊所门户网站账户中移除。
 portal-errorRateLimited = 诊所门户网站要求 myCarlos 稍候再试。
 hidden-backToSecurity = 返回「安全」
 
+notificationsPage-title = 通知
+
+notificationsPage-bell = 通知
+
+notificationsPage-bellWaiting = 通知，待处理 { $count } 项
+
+notificationsPage-needsYou = 需要您处理
+
+notificationsPage-empty = 没有待处理的内容。
+
+notificationsPage-back = 返回文件
+
 interface-history-appVersion = myCarlos 版本
 
 interface-history-approval-accepted = 已批准

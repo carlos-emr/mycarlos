@@ -1486,6 +1486,12 @@ export const MESSAGE_KEYS = [
   "notifications.testWait",
   "notifications.testFailed",
   "notifications.testOff",
+  "notificationsPage.title",
+  "notificationsPage.bell",
+  "notificationsPage.bellWaiting",
+  "notificationsPage.needsYou",
+  "notificationsPage.empty",
+  "notificationsPage.back",
   "preferences.moreAutomatic",
   "preferences.moreBackground",
   "interface.AddMenu.addDocument",
@@ -3339,6 +3345,12 @@ const FLUENT_IDS_BY_KEY = {
   "notifications.testWait": "notifications-testWait",
   "notifications.testFailed": "notifications-testFailed",
   "notifications.testOff": "notifications-testOff",
+  "notificationsPage.title": "notificationsPage-title",
+  "notificationsPage.bell": "notificationsPage-bell",
+  "notificationsPage.bellWaiting": "notificationsPage-bellWaiting",
+  "notificationsPage.needsYou": "notificationsPage-needsYou",
+  "notificationsPage.empty": "notificationsPage-empty",
+  "notificationsPage.back": "notificationsPage-back",
   "preferences.moreAutomatic": "preferences-moreAutomatic",
   "preferences.moreBackground": "preferences-moreBackground",
   "interface.AddMenu.addDocument": "interface-AddMenu-addDocument",
@@ -5042,6 +5054,12 @@ export interface MessageArgsByKey {
   "notifications.testWait": undefined;
   "notifications.testFailed": undefined;
   "notifications.testOff": undefined;
+  "notificationsPage.title": undefined;
+  "notificationsPage.bell": undefined;
+  "notificationsPage.bellWaiting": { count: FluentArgument };
+  "notificationsPage.needsYou": undefined;
+  "notificationsPage.empty": undefined;
+  "notificationsPage.back": undefined;
   "preferences.moreAutomatic": undefined;
   "preferences.moreBackground": undefined;
   "interface.AddMenu.addDocument": undefined;

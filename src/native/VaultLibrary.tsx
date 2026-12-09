@@ -20,6 +20,8 @@ import type {
   PersonDetails,
 } from "../vault";
 import { ClinicNewStrip } from "./ClinicNewStrip";
+import { NotificationsPage } from "./NotificationsPage";
+import { notificationCount } from "./notificationCount";
 import { PersonSuggestion } from "./PersonSuggestion";
 import { usePersonSuggestions } from "./usePersonSuggestions";
 import {
@@ -119,6 +121,7 @@ type NativeSection =
   | "security"
   | "preferences"
   | "notices"
+  | "notifications"
   | "ai";
 /** The phone's tabs. Records holds the people and Shared with me, as the
  * sidebar's top-level folders do on a computer (Ben, 21 Oct). */
@@ -872,6 +875,15 @@ export function VaultLibrary({
         snapshot.backupReminder ?? {},
         Date.now(),
       );
+  // The recovery key is one more thing that waits (the warning used to sit above the list).
+  const recoveryKeyMissing = !readOnly && !snapshot.recoveryKeySetAtMs;
+  // The number on the Notifications bell: the reminders plus the new clinic documents.
+  const waitingCount = notificationCount({
+    detailsReminder: detailsReminder !== undefined,
+    backupReminder: backupReminder !== null,
+    recoveryKeyMissing,
+    newDocuments: newCount,
+  });
   const backupDevice: BackupDevice =
     cameraPlatform === "ios"
       ? "ios"
@@ -1169,6 +1181,7 @@ export function VaultLibrary({
   // gone by then (the banner that offered the setup, the Create screen), focus
   // would be left on nothing: put it on the page's heading.
   const pageHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const notificationsHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const locationSummaryId = useId();
   const locationCountId = useId();
   // Rename keeps the whole page behind it from a screen reader: the parts
@@ -1422,8 +1435,11 @@ export function VaultLibrary({
       await bridge.markAllSeen?.();
       setShowNewOnly(false);
       await refresh();
-      // The strip leaves the page: the focus goes to the list heading.
-      window.requestAnimationFrame(() => pageHeadingRef.current?.focus());
+      // The strip leaves the page: the focus goes to the heading of the page it was on (the list's,
+      // or the Notifications page's).
+      window.requestAnimationFrame(() =>
+        (pageHeadingRef.current ?? notificationsHeadingRef.current)?.focus(),
+      );
     });
 
   const importFiles = (inFolder?: string | null) =>
@@ -2612,6 +2628,31 @@ export function VaultLibrary({
                 control's "click Lock now" works in every language and the
                 visible label is the whole name (WCAG 2.5.3); the state is
                 plain text beside it, not part of the button (#121, #149). */}
+            {/* The Notifications bell: what waits for the patient, one number. Named by its
+                words and the count ("Notifications, 3 waiting") so the count is not only a
+                dot; the badge is hidden from readers, the name already carries it. */}
+            <button
+              className="native-bell-button"
+              type="button"
+              aria-current={section === "notifications" ? "page" : undefined}
+              aria-label={
+                waitingCount > 0
+                  ? translateNow("notificationsPage.bellWaiting", {
+                      count: waitingCount,
+                    })
+                  : translateNow("notificationsPage.bell")
+              }
+              onClick={() => {
+                setSection("notifications");
+              }}
+            >
+              <Icon name="bell" />
+              {waitingCount > 0 && (
+                <span className="native-bell-count" aria-hidden="true">
+                  {waitingCount}
+                </span>
+              )}
+            </button>
             <span className="unlock-pill native-lock-pill">
               <Icon name="lock-open" />
               <span className="native-lock-state">
@@ -2739,65 +2780,6 @@ export function VaultLibrary({
                 >
                   {searchAnnouncement}
                 </p>
-                {!inShared && detailsReminder && (
-                  <div
-                    className="native-details-reminder"
-                    role="note"
-                    aria-label={translateNow("personDetails.setup")}
-                  >
-                    <p>
-                      {translateNow("personDetails.reminder", {
-                        name: detailsReminder.displayName,
-                      })}
-                    </p>
-                    <button
-                      className="button"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setDetailsFor({ profileId: detailsReminder.id });
-                        openSecurity();
-                      }}
-                    >
-                      {translateNow("personDetails.edit")}
-                    </button>
-                    <button
-                      className="button"
-                      type="button"
-                      onClick={() =>
-                        setDetailsNotNow((ids) => [...ids, detailsReminder.id])
-                      }
-                    >
-                      {translateNow("personDetails.notNow")}
-                    </button>
-                  </div>
-                )}
-                {backupReminder && (
-                  <BackupReminderNote
-                    reminder={backupReminder}
-                    device={backupDevice}
-                    busy={busy}
-                    onMake={() => {
-                      setFocusBackup(true);
-                      openSecurity();
-                    }}
-                    onNotNow={() =>
-                      void run(async () => {
-                        await bridge.snoozeBackupReminder?.();
-                        await refresh();
-                        // The note is gone: say so, and keep the place.
-                        setNotice(
-                          deferredText(() =>
-                            translateNow("backupReminder.postponed", {
-                              days: SNOOZE_DAYS,
-                            }),
-                          ),
-                        );
-                        pageHeadingRef.current?.focus();
-                      })
-                    }
-                  />
-                )}
                 <div className="native-profile-row">
                   {/* Shared with me is no one's: no person's path above it. */}
                   {inShared ? (
@@ -2949,8 +2931,10 @@ export function VaultLibrary({
                   </p>
                 )}
 
-                {/* "{N} new from your clinic": nothing at zero. Shared with me has its own count. */}
-                {!inShared && (
+                {/* While the list shows only the new documents, the strip stays here as the filter's
+                    indicator and its "Show all documents" way out. Otherwise the count lives on
+                    the Notifications page, so the head of the list stays short. */}
+                {!inShared && showNewOnly && (
                   <ClinicNewStrip
                     count={newCount}
                     clinics={newClinics}
@@ -3076,30 +3060,6 @@ export function VaultLibrary({
                     </span>
                   </div>
                 )}
-                {!readOnly && !snapshot.recoveryKeySetAtMs && (
-                  <div className="purpose-note warning">
-                    <Icon name="info" />
-                    <span>
-                      <strong>
-                        {translateNow(
-                          "interface.VaultLibrary.noRecoveryKeyYet",
-                        )}
-                      </strong>{" "}
-                      {translateNow(
-                        "interface.VaultLibrary.ifYouForgetYourPassphraseWithoutOne",
-                      )}
-                    </span>
-                    <button
-                      className="button"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setRecoverySetup({ required: false })}
-                    >
-                      {translateNow("security.recoveryKey.setUp")}
-                    </button>
-                  </div>
-                )}
-
                 {/* Check for new documents sits to the right of the search box when the row
                     has room; otherwise it goes under the box (#84 large text). */}
                 <div className="library-search-row">
@@ -3380,6 +3340,124 @@ export function VaultLibrary({
 
             {section === "notices" && (
               <OpenSourceNotices onBack={() => setSection("preferences")} />
+            )}
+
+            {section === "notifications" && (
+              <NotificationsPage
+                headingRef={notificationsHeadingRef}
+                notice={notice}
+                onBack={() => {
+                  openedPlace(placeKey("records", profileId, currentFolderId));
+                  setSection("records");
+                }}
+                needsYou={[
+                  ...(detailsReminder
+                    ? [
+                        <div
+                          key="details"
+                          className="native-details-reminder"
+                          role="note"
+                          aria-label={translateNow("personDetails.setup")}
+                        >
+                          <p>
+                            {translateNow("personDetails.reminder", {
+                              name: detailsReminder.displayName,
+                            })}
+                          </p>
+                          <button
+                            className="button"
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setDetailsFor({ profileId: detailsReminder.id });
+                              openSecurity();
+                            }}
+                          >
+                            {translateNow("personDetails.edit")}
+                          </button>
+                          <button
+                            className="button"
+                            type="button"
+                            onClick={() =>
+                              setDetailsNotNow((ids) => [
+                                ...ids,
+                                detailsReminder.id,
+                              ])
+                            }
+                          >
+                            {translateNow("personDetails.notNow")}
+                          </button>
+                        </div>,
+                      ]
+                    : []),
+                  ...(backupReminder
+                    ? [
+                        <BackupReminderNote
+                          key="backup"
+                          reminder={backupReminder}
+                          device={backupDevice}
+                          busy={busy}
+                          onMake={() => {
+                            setFocusBackup(true);
+                            openSecurity();
+                          }}
+                          onNotNow={() =>
+                            void run(async () => {
+                              await bridge.snoozeBackupReminder?.();
+                              await refresh();
+                              // The note is gone: say so, and keep the place.
+                              setNotice(
+                                deferredText(() =>
+                                  translateNow("backupReminder.postponed", {
+                                    days: SNOOZE_DAYS,
+                                  }),
+                                ),
+                              );
+                              notificationsHeadingRef.current?.focus();
+                            })
+                          }
+                        />,
+                      ]
+                    : []),
+                  ...(recoveryKeyMissing
+                    ? [
+                        <div key="recovery" className="purpose-note warning">
+                          <Icon name="info" />
+                          <span>
+                            <strong>
+                              {translateNow(
+                                "interface.VaultLibrary.noRecoveryKeyYet",
+                              )}
+                            </strong>{" "}
+                            {translateNow(
+                              "interface.VaultLibrary.ifYouForgetYourPassphraseWithoutOne",
+                            )}
+                          </span>
+                          <button
+                            className="button"
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              setRecoverySetup({ required: false })
+                            }
+                          >
+                            {translateNow("security.recoveryKey.setUp")}
+                          </button>
+                        </div>,
+                      ]
+                    : []),
+                ]}
+                newFromClinic={
+                  newCount > 0 ? (
+                    <ClinicNewStrip
+                      count={newCount}
+                      clinics={newClinics}
+                      onShow={showNewDocuments}
+                      onMarkAllSeen={() => void markAllSeen()}
+                    />
+                  ) : null
+                }
+              />
             )}
 
             {section === "ai" && computer && (

@@ -21,6 +21,7 @@ interface LibrarySidebarProps {
     | "security"
     | "preferences"
     | "notices"
+    | "notifications"
     | "ai";
   /** Files added to Shared with me since the vault was unlocked, until it
    * is opened (#61). */

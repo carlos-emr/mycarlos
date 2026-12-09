@@ -1706,6 +1706,18 @@ portal-deviceRemoved = To urządzenie zostało usunięte z konta w portalu przyc
 portal-errorRateLimited = Portal przychodni poprosił myCarlos, aby odczekał przed ponowną próbą.
 hidden-backToSecurity = Powrót do zabezpieczeń
 
+notificationsPage-title = Powiadomienia
+
+notificationsPage-bell = Powiadomienia
+
+notificationsPage-bellWaiting = Powiadomienia, oczekujące: { $count }
+
+notificationsPage-needsYou = Wymaga Twojej uwagi
+
+notificationsPage-empty = Nic nie czeka.
+
+notificationsPage-back = Wróć do dokumentów
+
 interface-history-appVersion = Wersja myCarlos
 
 interface-history-approval-accepted = Zatwierdzona
