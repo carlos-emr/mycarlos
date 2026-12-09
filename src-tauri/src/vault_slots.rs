@@ -1760,7 +1760,11 @@ mod tests {
         make_vault_with(&slots, second, OTHER_PASSWORD);
         let before = fs::read(temp.path().join(FILE_NAME)).unwrap();
         let too_long = "x".repeat(65);
-        for (name, taken) in [("   ", false), (too_long.as_str(), false), (" second ", true)] {
+        for (name, taken) in [
+            ("   ", false),
+            (too_long.as_str(), false),
+            (" second ", true),
+        ] {
             let error = slots
                 .create_named(name, PASSWORD, "FAKE Person", 1)
                 .unwrap_err();
