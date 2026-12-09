@@ -98,6 +98,11 @@ describe("a person whose full name is also an eponym of several names", () => {
     "A Grey Turner sign was absent.",
     "An Austin Flint murmur was heard.",
     "The ECG shows Wolff-Parkinson-White.",
+    // History after a label, and an eponym of three names, which no person is called.
+    "Mother: Ehlers Danlos.",
+    "Patient: Guillain Barre, recovering.",
+    "Patient: Wolff Parkinson White pattern on ECG.",
+    "Her son Wolff Parkinson White pattern noted.",
   ])("keeps the clinical phrase %j", (text) => {
     expect(send(text).replace(/\[DATE \d+\]/gu, "2019")).toBe(text);
   });

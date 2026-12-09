@@ -11,7 +11,7 @@ describe("a Han name after a Chinese field label", () => {
     ["患者姓名: 陈大文，男", "陈大文"],
     ["紧急联系人：李娜（女儿）", "李娜"],
     ["主治医生：王芳\n诊断：高血压", "王芳"],
-    ["家屬：黃志明。", "黃志明"],
+    ["聯絡人：黃志明。", "黃志明"],
     ["签名：欧阳明澈", "欧阳明澈"],
   ])("removes the name in %j", (text, name) => {
     expect(send(text)).not.toContain(name);
@@ -22,6 +22,18 @@ describe("a Han name after a Chinese field label", () => {
     "诊断：高血压",
     "医生：请复诊",
     "患者：无不适",
+    // A bare role heads what that person has or said; a word there that starts with a common
+    // surname is a symptom, a diagnosis, a herb or a plain word, not a name.
+    "患者：高热，咳嗽三天。",
+    "患者：白斑，待查。",
+    "患者：石淋，疼痛。",
+    "病人：黄芪，每日一次。",
+    "患者：陈皮，甘草。",
+    "患者：何首乌，停用。",
+    "患者：程序，已说明。",
+    "医生：周一复诊。",
+    "医师：方案调整。",
+    "家属：同意。",
   ])("keeps %j", (text) => {
     expect(send(text)).toBe(text);
   });

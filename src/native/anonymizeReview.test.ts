@@ -101,6 +101,15 @@ describe("wordsToCheck", () => {
     ).toEqual([]);
   });
 
+  it("flags a month after by, from or of unless a number stands with it", () => {
+    expect(
+      words("Had a call from May about it, and a referral by April as well."),
+    ).toEqual(["May", "April"]);
+    expect(
+      words("Due by May 4, results from June 3, and a scan of July 2."),
+    ).toEqual([]);
+  });
+
   it("leaves out upper-case abbreviations and single capitals", () => {
     expect(words("The ECG and DOB were checked by I and the NP.")).toEqual([]);
   });

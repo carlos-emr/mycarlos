@@ -995,6 +995,10 @@ const BY_INITIALS = `(?:(?:${UPPER}\\.[ \\t]*|(?![AI][ \\t])${UPPER}[ \\t]+)){1,
 // role or a title there, not a surname.
 const FIRST_PARTICLE = `(?!(?:le|la|les)[ \\t])${PARTICLE}`;
 const LEADING_PARTICLES = `(?:${FIRST_PARTICLE}[ \\t]+(?:${PARTICLE}[ \\t]+){0,2})?`;
+// After "by" / "por" a Spanish article starts a phrase, not a surname: "Revisado por el Servicio
+// de Cardiología", "Firmado por el Médico de Guardia", "por del Hospital General". So "el" and
+// "del" do not start a name there; after a title they still do ("Dr. el Sayed", "Sr. del Valle").
+const BY_FIRST_PARTICLE = `(?!(?:le|la|les|el|del)[ \\t])${PARTICLE}`;
 // A word of a name after a cue such as "Patient": in title case, not a run of capitals ("MRN"),
 // and one space between words, so that a header's column gap does not join the next field.
 const CUED_NAME_WORD = `(?!\\p{Lu}{2,}(?![\\p{L}]))${NAME_PART}`;
@@ -3749,7 +3753,7 @@ const RULES: Rule[] = [
   {
     kind: "doctor",
     pattern: new RegExp(
-      `(?<![\\p{L}])${BY}[ \\t]+(${SURNAME_FIRST}|${INITIALS}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){1,3}|${INITIALS}${FIRST_PARTICLE}[ \\t]+(?:${PARTICLE}[ \\t]+){0,2}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){0,2}|${BY_INITIALS}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){0,2})`,
+      `(?<![\\p{L}])${BY}[ \\t]+(${SURNAME_FIRST}|${INITIALS}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){1,3}|${INITIALS}${BY_FIRST_PARTICLE}[ \\t]+(?:${PARTICLE}[ \\t]+){0,2}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){0,2}|${BY_INITIALS}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){0,2})`,
       "gu",
     ),
     group: 1,
@@ -3933,16 +3937,18 @@ const RULES: Rule[] = [
     group: 1,
     surnameGate: true,
   },
-  // A Han name after a Chinese field label and its colon: "姓名：张伟", "患者：陈大文",
+  // A Han name after a Chinese field label that asks for a name, and its colon: "姓名：张伟",
   // "紧急联系人：李娜", "主治医生：王芳". The name must end there (punctuation, a space, a Latin
-  // letter or the line's end) and read as a name (`surnameGate`). The label is part of the
-  // match and the name is the group: a look-behind would scan a long run of spaces again from
-  // every position. A name run straight into more Han text ("患者：张伟主诉头痛") is left: the
-  // gate cannot tell where it ends.
+  // letter or the line's end) and read as a name (`surnameGate`). A bare role ("患者：", "医生：",
+  // "家属：") is not such a label: it heads what that person said or has ("患者：高热，咳嗽三天",
+  // "患者：黄芪…"), and two to four characters starting with a common surname are as often a
+  // symptom, a herb or a plain word as a name. The label is part of the match and the name is the
+  // group: a look-behind would scan a long run of spaces again from every position. A name run
+  // straight into more Han text ("姓名：张伟主诉头痛") is left: the gate cannot tell where it ends.
   {
     kind: "name",
     pattern: new RegExp(
-      `(?<!\\p{Script=Han})(?:患者姓名|病人姓名|姓名|患者|病人|病患|家属|家屬|紧急联系人|緊急聯絡人|联系人|聯絡人|聯繫人|主治医生|主治醫生|主治医师|主治醫師|医生|醫生|医师|醫師|签名|簽名|签字|簽字)[ \\t]*[:：][ \\t]*(\\p{Script=Han}{2,4})(?!\\p{Script=Han})`,
+      `(?<!\\p{Script=Han})(?:患者姓名|病人姓名|姓名|紧急联系人|緊急聯絡人|联系人|聯絡人|聯繫人|主治医生|主治醫生|主治医师|主治醫師|签名|簽名|签字|簽字)[ \\t]*[:：][ \\t]*(\\p{Script=Han}{2,4})(?!\\p{Script=Han})`,
       "gu",
     ),
     group: 1,
@@ -5326,6 +5332,26 @@ function readsAsDrug(
 // the allow-list (#228 review).
 const TITLE_RIGHT_BEFORE =
   /(?:(?<![\p{L}])(?:Dr|Dre|Mr|Mrs|Ms|Mx|Miss|Mme|Mlle|Prof|Pr|Sr|Sra|Srta|Nurse|Pani|Pan)\.?|(?<![\p{L}])M\.)(?:[ \t]+|[ \t]*\r?\n[ \t]*)$/u;
+// A field that asks for a person: what follows its colon is a name, even one that is also an
+// eponym ("Next of kin: Ramsay Hunt").
+const PERSON_FIELD_BEFORE =
+  /(?<![\p{L}])(?:next of kin|(?:emergency[ \t]+)?contact|name|substitute decision[- ]maker|SDM|POA|power of attorney|guardian|nom|nombre|nome)[ \t]*:[ \t]*$/iu;
+/**
+ * Whether an eponym's bare form ("guillain barre") still guards a word a rule found after a
+ * relation, a role or a label. It does for an eponym of three names or more ("Wolff Parkinson
+ * White", "Charcot Marie Tooth"), which no person is called, and after a label's colon that is
+ * not a person field: "Mother: Ehlers Danlos." and "Patient: Guillain Barre, recovering." are
+ * family and personal history, not names.
+ */
+function bareFormStillGuards(
+  text: string,
+  start: number,
+  form: string,
+): boolean {
+  if (form.split(/[ -]+/u).length >= 3) return true;
+  const before = text.slice(Math.max(0, start - 48), start);
+  return /:[ \t]*$/u.test(before) && !PERSON_FIELD_BEFORE.test(before);
+}
 /** `afterPerson`: a name rule found the word right after a role, a relation or a title. */
 function isMedicalTerm(
   text: string,
@@ -5358,7 +5384,12 @@ function isMedicalTerm(
       // A form made up from the names alone ("mallory weiss", "stevens-johnson") guards the eponym
       // standing alone, but not a name a rule found right after a relation, a role or a label: "Her
       // daughter Mallory Weiss" is a person. Its clinical phrases ("Mallory-Weiss tear") still spare it.
-      if (afterPerson && BARE_NAME_FORMS.has(form)) continue;
+      if (
+        afterPerson &&
+        BARE_NAME_FORMS.has(form) &&
+        !bareFormStillGuards(text, start, form)
+      )
+        continue;
       for (
         let at = window.indexOf(form);
         at >= 0;
