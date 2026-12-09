@@ -235,7 +235,21 @@ test("opening a folder with a pointer leaves focus on the new heading or the pag
   // A tap scrolls the folder into view first (phone): measure from there.
   await opener.scrollIntoViewIfNeeded();
   await settle(page);
-  const before = await page.evaluate(() => window.scrollY);
+  // What scrolls the page: on a wide window the pane beside the sidebar (the window holds
+  // still), on a narrow one the window.
+  const scrolled = () =>
+    page.evaluate(() => {
+      const pane = document.querySelector<HTMLElement>(".library-main");
+      const own = pane && getComputedStyle(pane).overflowY === "auto";
+      const scroller = own
+        ? pane
+        : (document.scrollingElement ?? document.documentElement);
+      return {
+        y: scroller.scrollTop,
+        furthest: scroller.scrollHeight - scroller.clientHeight,
+      };
+    });
+  const before = (await scrolled()).y;
   await press(opener);
   const heading = page.getByRole("heading", { name: "FAKE Letters", level: 1 });
   await expect(heading).toBeVisible();
@@ -252,13 +266,7 @@ test("opening a folder with a pointer leaves focus on the new heading or the pag
     /^(the page|the heading FAKE Letters)$/,
   );
   if (focus === "the page") {
-    const after = await page.evaluate(() => {
-      const scroller = document.scrollingElement ?? document.documentElement;
-      return {
-        y: window.scrollY,
-        furthest: scroller.scrollHeight - scroller.clientHeight,
-      };
-    });
+    const after = await scrolled();
     // A shorter new page can't stay scrolled as far down, and that's all.
     expect(after.y, "page scroll").toBeCloseTo(
       Math.min(before, after.furthest),
