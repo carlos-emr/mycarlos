@@ -29,6 +29,7 @@ const windowLock = (name: string | RegExp = "Lock now") =>
 import { StrictMode, createElement } from "react";
 import type { ComponentProps } from "react";
 import VaultApp from "./VaultApp";
+import { HOME_KEY_EVENT } from "./androidHomeKey";
 
 // The library is handed the bridge `VaultApp` wraps (`trackedBridge`), and nothing else in a test
 // can reach it. This wrapper renders the real library and only remembers that bridge, so a test
@@ -10005,6 +10006,238 @@ describe("durable vault UI", () => {
     } finally {
       visibility.mockRestore();
     }
+  });
+
+  describe("Home pressed with a picker open (Android tells the app: androidHomeKey)", () => {
+    const homeKey = (pressed: boolean) => {
+      const notice = {
+        arm: vi.fn(),
+        take: vi.fn(() => pressed),
+      };
+      Object.defineProperty(window, "MyCarlosHomeKey", {
+        configurable: true,
+        value: notice,
+      });
+      onTestFinished(() => {
+        Reflect.deleteProperty(window, "MyCarlosHomeKey");
+      });
+      return notice;
+    };
+    const openPicker = async () => {
+      const user = userEvent.setup();
+      let finishPick!: (pickId: string | null) => void;
+      const pickImportFiles = vi.fn(
+        () =>
+          new Promise<string | null>((resolve) => {
+            finishPick = resolve;
+          }),
+      );
+      const bridge = nativeBridge({
+        status: vi.fn().mockResolvedValue("unlocked"),
+        pickImportFiles,
+      });
+      render(<VaultApp bridge={bridge} />);
+      await user.click(await screen.findByRole("button", { ...IMPORT_BUTTON }));
+      await waitFor(() => expect(pickImportFiles).toHaveBeenCalled());
+      return { bridge, finish: (pick: string | null) => finishPick(pick) };
+    };
+
+    it("locks when the picker settles after a Home press, though the page is visible again", async () => {
+      // Returning through the launcher makes Android finish the picker after the page is back, so
+      // the page is visible when it settles and the hidden-page rule alone would not lock.
+      const notice = homeKey(true);
+      const { bridge, finish } = await openPicker();
+      expect(notice.arm).toHaveBeenCalledOnce();
+      expect(notice.take).not.toHaveBeenCalled();
+      expect(document.visibilityState).toBe("visible");
+      expect(bridge.lock).not.toHaveBeenCalled();
+
+      await act(async () => finish(null));
+      await waitFor(() => expect(bridge.lock).toHaveBeenCalledOnce());
+      expect(notice.take).toHaveBeenCalledOnce();
+      expect(
+        await screen.findByRole("heading", {
+          name: humanText("Unlock your vault"),
+        }),
+      ).toBeVisible();
+    });
+
+    it("does not lock when the picker settles and Home was not pressed, visible or not", async () => {
+      const notice = homeKey(false);
+      const { bridge, finish } = await openPicker();
+      await act(async () => finish(null));
+      await waitFor(() => expect(notice.take).toHaveBeenCalledOnce());
+      expect(notice.arm).toHaveBeenCalledOnce();
+      expect(bridge.lock).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole("heading", { name: humanText("My records") }),
+      ).toBeVisible();
+      // A later visibility event is not a press noted earlier.
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(bridge.lock).not.toHaveBeenCalled();
+    });
+
+    it("keeps a press for the one session it came in, not the next unlock", async () => {
+      // A picker opened from the lock screen (restore), Home pressed, the picker cancelled: the
+      // press is not held back for the vault that is opened afterwards.
+      const user = userEvent.setup();
+      const notice = homeKey(true);
+      let finishPick!: (pickId: string | null) => void;
+      const pickRestoreSource = vi.fn(
+        () =>
+          new Promise<string | null>((resolve) => {
+            finishPick = resolve;
+          }),
+      );
+      const bridge = nativeBridge({
+        status: vi.fn().mockResolvedValue("locked"),
+        pickRestoreSource,
+      });
+      render(<VaultApp bridge={bridge} />);
+      await user.click(
+        await screen.findByText(humanText("Restore from a backup")),
+      );
+      await user.click(
+        screen.getByRole("button", { name: humanText("Choose backup file…") }),
+      );
+      await waitFor(() => expect(pickRestoreSource).toHaveBeenCalled());
+      await act(async () => finishPick(null));
+      expect(notice.take).toHaveBeenCalledOnce();
+
+      await user.type(
+        screen.getByLabelText(humanText("Passphrase")),
+        "river-azimuth-cobalt-sparrow-934",
+      );
+      await user.click(
+        screen.getByRole("button", { name: humanText("Unlock") }),
+      );
+      expect(
+        await screen.findByRole("heading", { name: humanText("My records") }),
+      ).toBeVisible();
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(bridge.lock).not.toHaveBeenCalled();
+    });
+
+    it("drops a press for a picker whose session was locked while it was open", async () => {
+      const user = userEvent.setup();
+      const notice = homeKey(true);
+      const { bridge, finish } = await openPicker();
+      await user.click(
+        screen.getByRole("button", { name: humanText(/Lock now/) }),
+      );
+      await user.type(
+        await screen.findByLabelText(humanText("Passphrase")),
+        "river-azimuth-cobalt-sparrow-934",
+      );
+      await user.click(
+        screen.getByRole("button", { name: humanText("Unlock") }),
+      );
+      expect(
+        await screen.findByRole("heading", { name: humanText("My records") }),
+      ).toBeVisible();
+      const locks = vi.mocked(bridge.lock).mock.calls.length;
+
+      await act(async () => finish(null));
+      await waitFor(() => expect(notice.take).toHaveBeenCalledOnce());
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(bridge.lock).toHaveBeenCalledTimes(locks);
+      expect(
+        screen.getByRole("heading", { name: humanText("My records") }),
+      ).toBeVisible();
+    });
+
+    // Android can deliver the Home press late: after the app is back in front and the picker has
+    // settled, so the poll at settlement says no (seen in CI). The activity also pushes every press
+    // as a window event that carries nothing; the page locks on whichever it sees.
+    const pushHomeKey = () =>
+      act(async () => {
+        window.dispatchEvent(new Event(HOME_KEY_EVENT));
+      });
+
+    it("locks when Android's Home notice arrives after the picker settled", async () => {
+      const notice = homeKey(false);
+      const { bridge, finish } = await openPicker();
+      await act(async () => finish(null));
+      await waitFor(() => expect(notice.take).toHaveBeenCalledOnce());
+      expect(bridge.lock).not.toHaveBeenCalled();
+
+      await pushHomeKey();
+      await waitFor(() => expect(bridge.lock).toHaveBeenCalledOnce());
+      expect(
+        await screen.findByRole("heading", {
+          name: humanText("Unlock your vault"),
+        }),
+      ).toBeVisible();
+      // A second notice of the same press, now that the vault is locked, does nothing more.
+      await pushHomeKey();
+      expect(bridge.lock).toHaveBeenCalledOnce();
+    });
+
+    it("locks at settlement when the pushed notice arrives while the picker is still open", async () => {
+      const notice = homeKey(false);
+      const { bridge, finish } = await openPicker();
+      await pushHomeKey();
+      // The chosen files may still be on their way: nothing locks under an open picker.
+      expect(bridge.lock).not.toHaveBeenCalled();
+      await act(async () => finish(null));
+      await waitFor(() => expect(bridge.lock).toHaveBeenCalledOnce());
+      expect(notice.take).toHaveBeenCalledOnce();
+    });
+
+    it("locks once when both the poll and the pushed notice report the same press", async () => {
+      homeKey(true);
+      const { bridge, finish } = await openPicker();
+      await act(async () => finish(null));
+      await waitFor(() => expect(bridge.lock).toHaveBeenCalledOnce());
+      await pushHomeKey();
+      expect(bridge.lock).toHaveBeenCalledOnce();
+    });
+
+    it("does not lock a fresh unlock for a press pushed late from the session before", async () => {
+      // Home with the picker open, the vault locked, unlocked again at once: a notice of that press
+      // arriving now belongs to the ended session, and this one has opened no picker.
+      const user = userEvent.setup();
+      homeKey(true);
+      const { bridge, finish } = await openPicker();
+      await act(async () => finish(null));
+      await waitFor(() => expect(bridge.lock).toHaveBeenCalledOnce());
+      await user.type(
+        await screen.findByLabelText(humanText("Passphrase")),
+        "river-azimuth-cobalt-sparrow-934",
+      );
+      await user.click(
+        screen.getByRole("button", { name: humanText("Unlock") }),
+      );
+      expect(
+        await screen.findByRole("heading", { name: humanText("My records") }),
+      ).toBeVisible();
+
+      await pushHomeKey();
+      expect(bridge.lock).toHaveBeenCalledOnce();
+      expect(
+        screen.getByRole("heading", { name: humanText("My records") }),
+      ).toBeVisible();
+    });
+
+    it("leaves a session that opened no picker to the hidden-page rule", async () => {
+      // A Home press with the app itself in front hides the page, and that rule locks; a notice
+      // alone, with the page visible and no picker opened, is not taken as one.
+      const bridge = nativeBridge({
+        status: vi.fn().mockResolvedValue("unlocked"),
+      });
+      render(<VaultApp bridge={bridge} />);
+      expect(
+        await screen.findByRole("heading", { name: humanText("My records") }),
+      ).toBeVisible();
+      await pushHomeKey();
+      expect(bridge.lock).not.toHaveBeenCalled();
+    });
   });
 
   it.each([

@@ -18,6 +18,7 @@ import {
   useState,
 } from "react";
 import App from "./App";
+import { armHomeKey, onHomeKeyNotice, takeHomeKey } from "./androidHomeKey";
 import {
   boxesWithControlCharacters,
   createVaultBridge,
@@ -744,13 +745,35 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
   const pickerOpenedAtRef = useRef(0);
   // True only while the settled picker re-dispatches visibilitychange below.
   const pickerSettlingRef = useRef(false);
+  // Home was pressed while a picker was open (Android tells the app so: androidHomeKey.ts). The page
+  // may be visible again by the time the picker settles, because returning through the launcher makes
+  // Android finish the picker after the page is back, so the hidden-page rule alone would not lock.
+  const homeDuringPickerRef = useRef(false);
+  // The unlocked session a picker was opened in, or null when it was opened with the vault not open
+  // (restore on the lock screen): a press counts only for the session that is still on screen when the
+  // picker settles, so it never locks the next one.
+  const pickerSessionRef = useRef<number | null>(null);
   const track = useCallback(async <T,>(picker: Promise<T>): Promise<T> => {
-    if (pickersOpenRef.current === 0) pickerOpenedAtRef.current = Date.now();
+    if (pickersOpenRef.current === 0) {
+      pickerOpenedAtRef.current = Date.now();
+      pickerSessionRef.current =
+        statusRef.current === "unlocked" ? answerEpochRef.current : null;
+      armHomeKey();
+    }
     pickersOpenRef.current += 1;
     try {
       return await picker;
     } finally {
       pickersOpenRef.current -= 1;
+      // Taken whatever the state, so the activity stops listening.
+      if (
+        pickersOpenRef.current === 0 &&
+        takeHomeKey() &&
+        statusRef.current === "unlocked" &&
+        pickerSessionRef.current === answerEpochRef.current
+      ) {
+        homeDuringPickerRef.current = true;
+      }
       // Restart the inactivity deadline: the recheck only sees a picker that
       // is open when it runs, and it cannot run while the page is suspended
       // under Android's picker activity.
@@ -1101,18 +1124,37 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
     };
     const onVisibility = () => {
       if (sessionRef.current !== session) return;
-      if (document.visibilityState !== "hidden") return;
+      const leftWithPickerOpen = homeDuringPickerRef.current;
+      if (document.visibilityState !== "hidden" && !leftWithPickerOpen) return;
       // On Android the system picker is a separate activity, so the page is
       // hidden while a picker this app opened is in the foreground. Locking then
       // would drop the session the chosen files are about to be imported into.
       // The picker's settlement re-dispatches this event, so a page still
       // hidden once it closes is treated as backgrounded and locked then.
       if (pickersOpenRef.current > 0) return;
+      // A Home press with the picker open is the patient leaving, whether or not the page is already
+      // visible again: it is used once, here, and the lock below is owed like any other.
+      homeDuringPickerRef.current = false;
       // The lock is owed from here on, exactly as if the delay had elapsed:
       // activity cannot postpone it, and the recheck retries it if it fails.
       deadline = 0;
       lockWhenIdle("hidden");
     };
+    // Android can tell the app of a Home press late: after the app is back in front and the picker
+    // has settled, so `takeHomeKey` at settlement said no (androidHomeKey.ts). The pushed notice is
+    // then the press, in whichever order the two arrive. It counts only for a session a picker was
+    // opened in: a press is pushed within a moment of the app's return, so a fresh unlock with no
+    // picker yet cannot be the session it was pressed in (a Home press with no picker open hides the
+    // page, and the rule above locks that). The notice can only lock, never keep a session open.
+    const onHomeKeyPushed = () => {
+      if (sessionRef.current !== session) return;
+      if (statusRef.current !== "unlocked") return;
+      if (pickerSessionRef.current !== answerEpochRef.current) return;
+      homeDuringPickerRef.current = true;
+      // With a picker still open this waits for its settlement, which runs this rule again.
+      onVisibility();
+    };
+    const stopHomeKey = onHomeKeyNotice(onHomeKeyPushed);
     check();
     for (const event of ACTIVITY_EVENTS) {
       window.addEventListener(event, postpone, { passive: true });
@@ -1122,6 +1164,9 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
     document.addEventListener("visibilitychange", onVisibility);
     onVisibility();
     return () => {
+      // A press noted for this session never reaches the next one.
+      stopHomeKey();
+      homeDuringPickerRef.current = false;
       window.clearTimeout(timer);
       keepOpenRef.current = () => undefined;
       setLockWarning(null);
