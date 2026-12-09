@@ -5264,6 +5264,21 @@ function isMedicalTerm(
 }
 
 /**
+ * Whether the word at `start`..`end` of `text` stands in a public medical term there, as the name
+ * rules see it: an eponym inside one of its clinical phrases ("Wilson's disease"), a look-alike
+ * phrase, or a drug name that reads as a drug. A bare "Wilson" is a name to the rules, so it is not
+ * one here. Read by the preview's list of words that may identify someone, so that the list skips a
+ * word only where the rules would spare it; it decides nothing about what is removed.
+ */
+export function readsAsMedicalTerm(
+  text: string,
+  start: number,
+  end: number,
+): boolean {
+  return isMedicalTerm(text, start, end);
+}
+
+/**
  * The eponym phrase a lone word stands in ("Graves' disease", "Bell's palsy", "maladie d'Addison"),
  * as the document wrote it, or null: only one word, not right after a title ("Mrs. Graves"), and
  * only a phrase of the allow-list. A drug or a look-alike phrase is not offered. Read for the

@@ -68,6 +68,38 @@ describe("wordsToCheck", () => {
     ).toEqual([]);
   });
 
+  // Synthetic names that are also eponym words, months or a drug-free hyphenated mix: the list is
+  // the net for names the rules missed, so it must not be blind to exactly these.
+  it("flags a surname that is an eponym word when it is not in a clinical phrase", () => {
+    expect(words("Seen with her daughter Grace Wilson today.")).toEqual([
+      "Grace",
+      "Wilson",
+    ]);
+    expect(
+      words("She has Wilson's disease and maladie de Wilson, per the note."),
+    ).toEqual([]);
+  });
+
+  it("flags a hyphenated name when only one of its parts is a known word", () => {
+    expect(words("Her friend Marie-Mai came and Lee-Addison called.")).toEqual(
+      ["Marie-Mai", "Lee-Addison"],
+    );
+    expect(words("The trace shows Wolff-Parkinson-White again.")).toEqual([]);
+  });
+
+  it("flags a month name used as a first name, not a month beside a date", () => {
+    expect(words("Seen with June Smith and her aunt April Jones.")).toEqual([
+      "June",
+      "Smith",
+      "April",
+      "Jones",
+    ]);
+    expect(
+      // A year is a number of four digits, which the list flags on its own: none here.
+      words("Seen in June, again on 3 May, then May 4, and since April."),
+    ).toEqual([]);
+  });
+
   it("leaves out upper-case abbreviations and single capitals", () => {
     expect(words("The ECG and DOB were checked by I and the NP.")).toEqual([]);
   });
