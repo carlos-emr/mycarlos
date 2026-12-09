@@ -3401,7 +3401,7 @@ export function VaultLibrary({
                             })}
                           </p>
                           <button
-                            className="button"
+                            className="button primary"
                             type="button"
                             disabled={busy}
                             onClick={() => {
@@ -3412,7 +3412,7 @@ export function VaultLibrary({
                             {translateNow("personDetails.edit")}
                           </button>
                           <button
-                            className="button"
+                            className="button quiet"
                             type="button"
                             onClick={() =>
                               setDetailsNotNow((ids) => [
@@ -3470,7 +3470,7 @@ export function VaultLibrary({
                             )}
                           </span>
                           <button
-                            className="button"
+                            className="button primary"
                             type="button"
                             disabled={busy}
                             onClick={() =>

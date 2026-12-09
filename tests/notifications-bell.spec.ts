@@ -224,3 +224,48 @@ test("Clear all lowers the number by every new document, and Back to your docume
   await expect(page.locator(".record-open").first()).toBeVisible();
   await expect(bell(page)).not.toHaveAttribute("aria-current", "page");
 });
+
+// The page's rows share one layout: on a wide window each row's buttons end at the same right
+// edge, with the date before them; on a phone the buttons sit under the document's name.
+for (const [label, width, height] of [
+  ["1280x800", 1280, 800],
+  ["390x844", 390, 844],
+] as const) {
+  test(`the page's rows line up at ${label}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await fakeVaultWith(page, { start: "unlocked", newClinicDocuments: 3 });
+    await page.goto("/");
+    await bell(page).click();
+    await expect(heading(page)).toBeVisible();
+    const rows = page
+      .getByRole("region", { name: "New from your clinic", exact: true })
+      .getByRole("listitem");
+    await expect(rows).toHaveCount(3);
+    const boxes = await rows.evaluateAll((items) =>
+      items.map((item) => {
+        const box = (selector: string) =>
+          item.querySelector(selector)!.getBoundingClientRect();
+        const title = box(".native-notifications-title");
+        const actions = box(".native-notifications-row-actions");
+        return {
+          titleBottom: title.bottom,
+          actionsTop: actions.top,
+          actionsRight: Math.round(actions.right),
+        };
+      }),
+    );
+    if (width > 600) {
+      // One right edge for every row's buttons.
+      expect(new Set(boxes.map((box) => box.actionsRight)).size).toBe(1);
+    } else {
+      for (const box of boxes)
+        expect(box.actionsTop).toBeGreaterThanOrEqual(box.titleBottom);
+    }
+    // Nothing runs off the window.
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  });
+}

@@ -3299,43 +3299,233 @@ p {
     white-space: nowrap;
   }
 }
-/* The Notifications page's lists: one row per document, its name and date, then its buttons. */
-.native-notifications-list {
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
+/* The Notifications page (Ben, 9 Dec: the right functionality, but it looked unclean). One column
+   of a readable width. Each group is a heading with its count and its own actions, then one list
+   in a single box whose rows share one pattern: an icon, the title, the date at the right, and
+   quiet buttons in one column at the right edge. Only a reminder's main action is a primary
+   button, and only Needs you is tinted: it is the part that asks something of the patient. On a
+   phone the date goes under the title and the buttons under the text. Spacing in 8px steps. */
+.native-notifications > :not(.breadcrumb) {
+  max-width: 44rem;
 }
-.native-notifications-list li {
+.native-notifications-group,
+.native-notifications-cleared,
+.native-notifications-empty {
+  margin-top: 24px;
+}
+/* Under the heading, the first group starts 32px down: no room for an empty status line. */
+.native-notifications .main-head {
+  margin-bottom: 8px;
+}
+.native-notifications .status-line:empty {
+  min-height: 0;
+  margin-bottom: 0;
+}
+.native-notifications-group-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 8px;
 }
-.native-notifications-name {
+.native-notifications-group-head h2 {
   display: flex;
-  flex: 1 1 14rem;
-  flex-direction: column;
-  min-width: 0;
-  overflow-wrap: anywhere;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
 }
-.native-notifications-name span {
-  color: var(--ink-faint);
+.native-notifications-count {
+  min-width: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--canvas-2);
+  color: var(--ink-soft);
   font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
 }
-.native-notifications-actions {
+.native-notifications-group-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 12px;
 }
-.native-notifications-cleared summary {
-  min-height: 44px;
+.native-notifications-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.native-notifications-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 64px;
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+.native-notifications-row + .native-notifications-row {
+  border-top: 1px solid var(--line);
+}
+.native-notifications-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--canvas-2);
+  color: var(--ink-soft);
+}
+.native-notifications-icon .icon {
+  width: 20px;
+  height: 20px;
+}
+.native-notifications-needs .native-notifications-icon {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+.native-notifications-title {
+  min-width: 0;
+  font-weight: 600;
+}
+/* A row with nothing after its title (a reminder put off): the title takes the rest of the row. */
+.native-notifications-row > .native-notifications-title:last-child {
+  grid-column: 2 / -1;
+  font-weight: 400;
+}
+.native-notifications-date {
+  color: var(--ink-faint);
+  font-size: 0.875rem;
+  text-align: right;
+  white-space: nowrap;
+}
+.native-notifications-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* A reminder: its words, then its buttons under them, the main one first. The note keeps its own
+   markup (it was a box of its own above the list); here the row is the box. */
+.native-notifications-reminder {
+  align-items: start;
+}
+.native-notifications-body {
+  grid-column: 2 / -1;
+  align-self: center;
+  min-width: 0;
+}
+.native-notifications .native-notifications-body > * {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+.native-notifications .native-notifications-body > * > :is(p, span) {
+  flex: 1 1 100%;
+  margin: 0 0 4px;
+}
+/* The recovery note brings its own icon; the row already has one. */
+.native-notifications .native-notifications-body > * > .icon {
+  display: none;
+}
+/* A quiet button: the same size and border as any button, without the fill and the shadow. */
+.button.quiet {
+  background: transparent;
+  box-shadow: none;
+  color: var(--teal-dark);
+}
+.button.quiet:hover:not(:disabled) {
+  background: var(--teal-soft);
+}
+.native-notifications-cleared > summary {
   display: flex;
   align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 44px;
+  padding-right: 8px;
   font-weight: 700;
+  list-style: none;
   cursor: pointer;
+}
+.native-notifications-cleared > summary::-webkit-details-marker {
+  display: none;
+}
+/* The disclosure's chevron: right when closed, down when open. */
+.native-notifications-cleared > summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin: 0 4px 0 2px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 120ms ease-out;
+}
+.native-notifications-cleared[open] > summary::before {
+  transform: rotate(45deg);
+}
+.native-notifications-cleared > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.native-notifications-cleared .native-notifications-list {
+  margin-top: 8px;
+}
+.native-notifications-cleared .native-notifications-title {
+  font-weight: 400;
+}
+.native-notifications-empty {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.native-notifications-empty p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+@media (prefers-reduced-motion: reduce) {
+  .native-notifications-cleared > summary::before {
+    transition: none;
+  }
+}
+@media (max-width: 36em) {
+  .native-notifications-row {
+    grid-template-columns: 40px minmax(0, 1fr);
+    row-gap: 4px;
+    padding: 12px;
+  }
+  .native-notifications-row > .native-notifications-icon {
+    grid-row: span 3;
+    align-self: start;
+  }
+  .native-notifications-date {
+    grid-column: 2;
+    text-align: start;
+  }
+  .native-notifications-row-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+    margin-top: 4px;
+  }
 }
 .native-lock-button:disabled {
   cursor: default;

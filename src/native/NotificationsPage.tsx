@@ -1,4 +1,11 @@
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import {
+  isValidElement,
+  useEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { Icon, type IconName } from "../Icon";
 import { useI18n } from "../i18n";
 
 /** One clinic document on the page: its name as the patient sees it and the day it was filed. */
@@ -82,6 +89,53 @@ export function NotificationsPage({
   // The visible word comes first in each button's name, then the document (WCAG 2.5.3).
   const named = (action: string, name: string) =>
     t("interface.clinicNew.named", { action, detail: name });
+  // Each reminder keeps its own words and buttons; the page gives it the row's icon by what it is.
+  const reminderIcon = (node: ReactNode): IconName =>
+    isValidElement(node) && (node.key === "backup" || node.key === "recovery")
+      ? "shield"
+      : "info";
+  // A group's count beside its heading. Hidden from screen readers: the list says how many it holds.
+  const count = (n: number) => (
+    <span className="native-notifications-count" aria-hidden="true">
+      {n}
+    </span>
+  );
+  const documentRow = (
+    document: NotificationDocument,
+    onOpen: (id: string) => void,
+    onClear?: (id: string) => void,
+  ) => (
+    <li key={document.id} className="native-notifications-row">
+      <span className="native-notifications-icon">
+        <Icon name="letter" />
+      </span>
+      <strong className="native-notifications-title">{document.name}</strong>
+      <span className="native-notifications-date">
+        {filed(document.filedAtMs)}
+      </span>
+      <span className="native-notifications-row-actions">
+        <button
+          className="button quiet"
+          type="button"
+          aria-label={named(t("notificationsPage.open"), document.name)}
+          onClick={() => onOpen(document.id)}
+        >
+          {t("notificationsPage.open")}
+        </button>
+        {onClear && (
+          <button
+            className="button quiet"
+            type="button"
+            disabled={newDocuments.busy}
+            aria-label={named(t("notificationsPage.clear"), document.name)}
+            onClick={() => onClear(document.id)}
+          >
+            {t("notificationsPage.clear")}
+          </button>
+        )}
+      </span>
+    </li>
+  );
   return (
     <main className="library-main purpose-screen native-notifications">
       <button className="button breadcrumb" type="button" onClick={onBack}>
@@ -97,18 +151,38 @@ export function NotificationsPage({
       <p className="status-line" role="status" aria-live="polite">
         {notice}
       </p>
-      {empty && <p className="purpose-note">{t("notificationsPage.empty")}</p>}
+      {empty && (
+        <div className="native-notifications-empty">
+          <span className="native-notifications-icon">
+            <Icon name="bell" />
+          </span>
+          <p>{t("notificationsPage.empty")}</p>
+        </div>
+      )}
       {needsYou.length > 0 && (
         <section
-          className="native-notifications-group"
+          className="native-notifications-group native-notifications-needs"
           aria-labelledby="notifications-needs-you"
         >
-          <h2 id="notifications-needs-you">
-            {t("notificationsPage.needsYou")}
-          </h2>
-          {needsYou.map((node, index) => (
-            <div key={index}>{node}</div>
-          ))}
+          <div className="native-notifications-group-head">
+            <h2 id="notifications-needs-you">
+              {t("notificationsPage.needsYou")}
+              {count(needsYou.length)}
+            </h2>
+          </div>
+          <ul className="native-notifications-list">
+            {needsYou.map((node, index) => (
+              <li
+                key={index}
+                className="native-notifications-row native-notifications-reminder"
+              >
+                <span className="native-notifications-icon">
+                  <Icon name={reminderIcon(node)} />
+                </span>
+                <div className="native-notifications-body">{node}</div>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       {fresh.length > 0 && (
@@ -116,97 +190,61 @@ export function NotificationsPage({
           className="native-notifications-group"
           aria-labelledby="notifications-new"
         >
-          <h2 id="notifications-new">{t("notificationsPage.newFromClinic")}</h2>
-          <ul className="native-notifications-list">
-            {fresh.map((document) => (
-              <li key={document.id}>
-                <span className="native-notifications-name">
-                  <strong>{document.name}</strong>
-                  <span>{filed(document.filedAtMs)}</span>
-                </span>
+          <div className="native-notifications-group-head">
+            <h2 id="notifications-new">
+              {t("notificationsPage.newFromClinic")}
+              {count(fresh.length)}
+            </h2>
+            <div className="native-notifications-group-actions">
+              {newDocuments.onShowInList && (
                 <button
-                  className="button"
+                  className="button quiet"
                   type="button"
-                  aria-label={named(t("notificationsPage.open"), document.name)}
-                  onClick={() => newDocuments.onOpen(document.id)}
+                  aria-label={named(
+                    t("interface.clinicNew.showThem"),
+                    t("notificationsPage.newFromClinic"),
+                  )}
+                  onClick={newDocuments.onShowInList}
                 >
-                  {t("notificationsPage.open")}
+                  {t("interface.clinicNew.showThem")}
                 </button>
+              )}
+              {fresh.length > 1 && (
                 <button
-                  className="button"
+                  className="button quiet"
                   type="button"
                   disabled={newDocuments.busy}
-                  aria-label={named(
-                    t("notificationsPage.clear"),
-                    document.name,
-                  )}
-                  onClick={() => newDocuments.onClear(document.id)}
+                  onClick={newDocuments.onClearAll}
                 >
-                  {t("notificationsPage.clear")}
+                  {t("notificationsPage.clearAll")}
                 </button>
-              </li>
-            ))}
-          </ul>
-          <div className="native-notifications-actions">
-            {newDocuments.onShowInList && (
-              <button
-                className="button"
-                type="button"
-                aria-label={named(
-                  t("interface.clinicNew.showThem"),
-                  t("notificationsPage.newFromClinic"),
-                )}
-                onClick={newDocuments.onShowInList}
-              >
-                {t("interface.clinicNew.showThem")}
-              </button>
-            )}
-            {fresh.length > 1 && (
-              <button
-                className="button"
-                type="button"
-                disabled={newDocuments.busy}
-                onClick={newDocuments.onClearAll}
-              >
-                {t("notificationsPage.clearAll")}
-              </button>
-            )}
+              )}
+            </div>
           </div>
+          <ul className="native-notifications-list">
+            {fresh.map((document) =>
+              documentRow(document, newDocuments.onOpen, newDocuments.onClear),
+            )}
+          </ul>
         </section>
       )}
       {(seen.length > 0 || putOff.length > 0) && (
         <details className="native-notifications-cleared">
-          <summary>{t("notificationsPage.cleared")}</summary>
-          {putOff.length > 0 && (
-            <ul className="native-notifications-list">
-              {putOff.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          )}
-          {seen.length > 0 && (
-            <ul className="native-notifications-list">
-              {seen.map((document) => (
-                <li key={document.id}>
-                  <span className="native-notifications-name">
-                    <strong>{document.name}</strong>
-                    <span>{filed(document.filedAtMs)}</span>
-                  </span>
-                  <button
-                    className="button"
-                    type="button"
-                    aria-label={named(
-                      t("notificationsPage.open"),
-                      document.name,
-                    )}
-                    onClick={() => cleared.onOpen(document.id)}
-                  >
-                    {t("notificationsPage.open")}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <summary>
+            <span>{t("notificationsPage.cleared")}</span>
+            {count(seen.length + putOff.length)}
+          </summary>
+          <ul className="native-notifications-list">
+            {putOff.map((line) => (
+              <li key={line} className="native-notifications-row">
+                <span className="native-notifications-icon">
+                  <Icon name="clock" />
+                </span>
+                <span className="native-notifications-title">{line}</span>
+              </li>
+            ))}
+            {seen.map((document) => documentRow(document, cleared.onOpen))}
+          </ul>
         </details>
       )}
     </main>
