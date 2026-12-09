@@ -48,9 +48,12 @@ describe("RestoreBackup", () => {
     expect(status).toBeEmptyDOMElement();
     await chooseAndCheck(user);
 
-    expect(bridge.inspectRestore).toHaveBeenCalledWith("pick-1", {
-      passphrase: "river-azimuth-cobalt-sparrow-934",
-    });
+    // No vault username is asked here, so none is sent (#489).
+    expect(bridge.inspectRestore).toHaveBeenCalledWith(
+      "pick-1",
+      { passphrase: "river-azimuth-cobalt-sparrow-934" },
+      undefined,
+    );
     expect(status).toHaveHumanTextContent(
       "The backup holds 2 documents. Restoring puts this vault on this device.",
     );
@@ -61,6 +64,7 @@ describe("RestoreBackup", () => {
       "pick-1",
       { passphrase: "river-azimuth-cobalt-sparrow-934" },
       false,
+      undefined,
     );
     expect(onRestored).toHaveBeenCalledOnce();
   });
@@ -81,9 +85,11 @@ describe("RestoreBackup", () => {
     await user.click(
       screen.getByRole("button", { name: humanText("Check backup") }),
     );
-    expect(bridge.inspectRestore).toHaveBeenCalledWith("pick-1", {
-      recoveryKey: "ABCD-EFGH",
-    });
+    expect(bridge.inspectRestore).toHaveBeenCalledWith(
+      "pick-1",
+      { recoveryKey: "ABCD-EFGH" },
+      undefined,
+    );
   });
 
   it.each([
@@ -121,6 +127,7 @@ describe("RestoreBackup", () => {
         "pick-1",
         expect.anything(),
         true,
+        undefined,
       );
     },
   );
@@ -189,9 +196,12 @@ describe("RestoreBackup", () => {
     await user.click(
       screen.getByRole("button", { name: humanText("Check backup") }),
     );
-    expect(bridge.inspectRestore).toHaveBeenNthCalledWith(2, "pick-2", {
-      passphrase: "river-azimuth-cobalt-sparrow-934",
-    });
+    expect(bridge.inspectRestore).toHaveBeenNthCalledWith(
+      2,
+      "pick-2",
+      { passphrase: "river-azimuth-cobalt-sparrow-934" },
+      undefined,
+    );
     expect(agreement()).not.toBeChecked();
     const restore = screen.getByRole("button", {
       name: humanText("Restore backup"),
@@ -205,6 +215,7 @@ describe("RestoreBackup", () => {
       "pick-2",
       { passphrase: "river-azimuth-cobalt-sparrow-934" },
       true,
+      undefined,
     );
     expect(pickRestoreSource).toHaveBeenCalledTimes(3);
     expect(onRestored).toHaveBeenCalledOnce();
@@ -224,6 +235,7 @@ describe("RestoreBackup", () => {
       "pick-1",
       expect.anything(),
       true,
+      undefined,
     );
   });
 
@@ -370,6 +382,7 @@ describe("RestoreBackup", () => {
           {
             passphrase: originalSecret,
           },
+          undefined,
         );
         const field = screen.getByLabelText(humanText("Backup passphrase"));
         await user.clear(field);
@@ -398,9 +411,11 @@ describe("RestoreBackup", () => {
           screen.getByRole("button", { name: humanText("Check backup") }),
         );
         expect(bridge.inspectRestore).toHaveBeenCalledTimes(2);
-        expect(bridge.inspectRestore).toHaveBeenLastCalledWith("pick-1", {
-          passphrase: revisedSecret,
-        });
+        expect(bridge.inspectRestore).toHaveBeenLastCalledWith(
+          "pick-1",
+          { passphrase: revisedSecret },
+          undefined,
+        );
         expect(
           await screen.findByRole("button", {
             name: humanText("Restore backup"),
@@ -491,6 +506,7 @@ describe("RestoreBackup", () => {
           change === "method switch"
             ? { recoveryKey: freshSecret }
             : { passphrase: freshSecret },
+          undefined,
         );
         expect(
           await screen.findByRole("button", {
@@ -640,9 +656,11 @@ describe("RestoreBackup", () => {
       ).toBeNull();
       expect(screen.getByRole("status")).toBeEmptyDOMElement();
       expect(bridge.pickRestoreSource).toHaveBeenCalledTimes(1);
-      expect(bridge.inspectRestore).toHaveBeenCalledExactlyOnceWith("pick-1", {
-        passphrase: secret,
-      });
+      expect(bridge.inspectRestore).toHaveBeenCalledExactlyOnceWith(
+        "pick-1",
+        { passphrase: secret },
+        undefined,
+      );
       expect(bridge.restore).not.toHaveBeenCalled();
       expect(onRestored).not.toHaveBeenCalled();
     } finally {

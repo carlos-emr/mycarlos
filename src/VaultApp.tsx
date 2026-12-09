@@ -975,9 +975,11 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
       // hidden, is locked as soon as the scan ends.
       scanLinkQr:
         bridge.scanLinkQr && ((labels) => track(bridge.scanLinkQr!(labels))),
-      restore: async (pickId, credential, replace) => {
+      // The vault username goes through (#489): without it the backup would go into the screen's
+      // own vault, whatever username was typed.
+      restore: async (pickId, credential, replace, vaultName) => {
         try {
-          return await bridge.restore(pickId, credential, replace);
+          return await bridge.restore(pickId, credential, replace, vaultName);
         } catch (error) {
           // Put in place at the next start: like a restore that finished, it
           // replaces the vault that what is held for the next unlock is about.

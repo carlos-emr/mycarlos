@@ -5937,10 +5937,12 @@ describe("durable vault UI", () => {
     await user.click(
       await screen.findByRole("button", { name: humanText("Restore backup") }),
     );
+    // No username typed: the tracked bridge passes the name on as it came.
     expect(bridge.restore).toHaveBeenCalledWith(
       "pick-3",
       { passphrase: "river-azimuth-cobalt-sparrow-934" },
       false,
+      undefined,
     );
     expect(
       await screen.findByRole("heading", {
@@ -7175,6 +7177,7 @@ describe("durable vault UI", () => {
     expect(bridge.recover).toHaveBeenCalledWith(
       RECOVERY_KEY,
       "lantern-orbit-willow-cascade-572",
+      undefined,
     );
     expect(
       await screen.findByRole("heading", { name: humanText("My records") }),
@@ -8635,6 +8638,10 @@ describe("durable vault UI", () => {
     "VaultApp.tsx interface.notice.receivedNotOpened": "held",
     // A dialog that is only rendered while unlocked (`status === "unlocked"`).
     "VaultApp.tsx interface.received.confirmTitleOne": "unmounted",
+    // The lock screen's own words (#489): said there after a vault was set aside by username, and
+    // the name is the username just typed on that screen, nothing from inside a vault; an unlock
+    // replaces the lock screen and its notice.
+    "VaultApp.tsx notice.setAsideNamed": "unmounted",
     "native/AiModelSetting.tsx ai.model.accepted": "unmounted",
     "native/FileUnder.tsx fileUnder.clinicWords": "unmounted",
     "native/FileUnder.tsx fileUnder.confirm": "unmounted",
@@ -13167,7 +13174,10 @@ describe("durable vault UI", () => {
     expect(erase).toBeEnabled();
     await user.click(erase);
     await waitFor(() =>
-      expect(bridge.reset).toHaveBeenCalledWith("RESET MYCARLOS VAULT"),
+      expect(bridge.reset).toHaveBeenCalledWith(
+        "RESET MYCARLOS VAULT",
+        undefined,
+      ),
     );
     await waitFor(() => expect(window.localStorage.getItem(guide)).toBeNull());
   });
@@ -18903,7 +18913,10 @@ describe("what the app does when its calls to the native side fail or are not as
       screen.getByRole("button", { name: humanText("Set vault aside") }),
     );
     await waitFor(() =>
-      expect(bridge.reset).toHaveBeenCalledWith("RESET MYCARLOS VAULT"),
+      expect(bridge.reset).toHaveBeenCalledWith(
+        "RESET MYCARLOS VAULT",
+        undefined,
+      ),
     );
     expect(
       await screen.findByText(

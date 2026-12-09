@@ -679,9 +679,11 @@ describe("UnlockVault", () => {
     );
     expect(open).toBeEnabled();
     fireEvent.click(open);
+    // No vault username is asked on this screen, so none is sent (#489).
     expect(onRecover).toHaveBeenCalledWith(
       "abcd efgh jkmn pqrs tvwx yz01 2345",
       "lantern-orbit-willow-cascade-572",
+      undefined,
     );
 
     // Its answer is next to the recovery key, not by Unlock.
