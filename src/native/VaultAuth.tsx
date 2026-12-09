@@ -489,7 +489,9 @@ export function UnlockVault({
   const typedName = vaultName
     .normalize("NFKC")
     .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
-    .trim()
+    // Trimmed as `split_whitespace` trims: `\s` covers every other White_Space character, but
+    // JavaScript leaves U+0085 (next line) out of both `\s` and `trim()`.
+    .replace(/^[\s\u0085]+|[\s\u0085]+$/gu, "")
     .toLowerCase();
   const forDefaultVault =
     !severalVaults ||

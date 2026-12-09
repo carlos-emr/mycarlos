@@ -160,6 +160,22 @@ try {
       console.log(
         "PENDING Home restored the system picker; return to the app after background settlement still needs device evidence",
       );
+      // The app is behind the picker, but its page may still answer. When it does, the cancelled
+      // pick must have added no record; when it does not, that is said, not passed over.
+      const behind = await recordCount().then(
+        (count) => count,
+        () => undefined,
+      );
+      if (behind === undefined)
+        console.log(
+          "PENDING the vault's records could not be read while the picker was in front",
+        );
+      else
+        assert.equal(
+          behind,
+          recordsBefore,
+          "The cancelled pick must add no record",
+        );
     } else {
       assert.deepEqual(
         resumed,

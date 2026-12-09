@@ -10652,8 +10652,38 @@ fn remove_owned_dir_all(path: impl AsRef<Path>, kind: Removable) -> io::Result<(
 
 /// Removes the slot folder of a vault an add had only just created and could not name
 /// ([`Removable::UnnamedNewVault`]). The caller has made sure the registry does not list it.
+///
+/// The folder is first renamed to a name that is not a slot's (`<slot>.removing-<id>`, beside it),
+/// and only then removed. A removal that fails half way (`remove_dir_all` deletes children one by
+/// one) then leaves a leftover no search, count or registry will treat as a vault, rather than a
+/// half-deleted folder under the slot's own name that the device would count as an unlisted vault it
+/// cannot open. A rename that fails leaves the folder exactly as it was.
 pub(crate) fn remove_unnamed_new_vault(slot_folder: &Path) -> io::Result<()> {
-    remove_owned_dir_all(slot_folder, Removable::UnnamedNewVault)
+    let (Some(parent), Some(name)) = (slot_folder.parent(), slot_folder.file_name()) else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    };
+    let mut doomed_name = name.to_os_string();
+    doomed_name.push(format!(".removing-{}", Uuid::new_v4()));
+    let doomed = parent.join(doomed_name);
+    fs::rename(slot_folder, &doomed)?;
+    #[cfg(test)]
+    if tests_hooks::FAIL_UNNAMED_REMOVAL.with(std::cell::Cell::take) {
+        // A removal that deleted one file and then failed, as a read-only file or a full or failing
+        // disk would leave it.
+        if let Some(Ok(first)) = fs::read_dir(&doomed)?.next() {
+            let _ = remove_owned_dir_all(first.path(), Removable::UnnamedNewVault);
+        }
+        return Err(io::Error::other("a removal that failed half way"));
+    }
+    remove_owned_dir_all(&doomed, Removable::UnnamedNewVault)
+}
+
+#[cfg(test)]
+pub(crate) mod tests_hooks {
+    thread_local! {
+        /// Makes the next removal of an unnamed new vault fail after it deleted part of the folder.
+        pub(crate) static FAIL_UNNAMED_REMOVAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
 }
 
 fn create_private_dir(path: &Path) -> Result<(), VaultError> {

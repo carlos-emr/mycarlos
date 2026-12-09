@@ -828,6 +828,25 @@ impl Registry {
         registry.save(data_dir)?;
         Ok(value)
     }
+
+    /// Runs `act` while holding the device lock, and only if the registry, read under that lock,
+    /// does not list `slot` (no registry file at all counts as not listing it). `None`, with `act`
+    /// not run, when the slot is listed, or when the lock or the registry cannot be taken or read:
+    /// a doubt is a reason to leave a folder as it is. Another process registering a slot has to
+    /// take the same lock, so it cannot slip in between the check and `act`. The lock is not
+    /// re-entrant: `act` must not call [`Registry::update`].
+    pub(crate) fn while_unlisted<T>(
+        data_dir: &Path,
+        slot: SlotId,
+        act: impl FnOnce() -> T,
+    ) -> Option<T> {
+        let _lock = RegistryLock::take(data_dir).ok()?;
+        match Registry::load(data_dir) {
+            Ok(Some(registry)) if registry.contains(slot) => None,
+            Ok(_) => Some(act()),
+            Err(_) => None,
+        }
+    }
 }
 
 /// The device lock of the registry: a file beside it, never removed or renamed (so no one can lock a

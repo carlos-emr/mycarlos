@@ -279,9 +279,12 @@ impl AttemptThrottle {
                     // would have raised the count): the count is put back as it was stored.
                     count.failures = started.failures_before;
                     count.last_failure_ms = started.before;
-                } else {
+                } else if count.last_failure_ms.saturating_sub(started.at) < FORGIVE_MS {
                     count.failures = count.failures.saturating_sub(1);
                 }
+                // Otherwise a later try began a quarter of an hour or more after this one, when
+                // forgiveness had already taken this try's count off the stored one (`begin` adds
+                // to what still stands). Taking it off again would take off the later try's.
                 self.keep(&counts);
             }
         }
@@ -855,6 +858,32 @@ mod tests {
             (counts.unlock.failures, counts.unlock.last_failure_ms),
             (FREE_TRIES + 2, 1_000)
         );
+    }
+
+    #[test]
+    fn a_try_left_open_past_a_forgiveness_step_does_not_take_a_later_tries_count_off() {
+        let throttle = AttemptThrottle::new(None);
+        let early = throttle.begin(Attempt::Unlock, 1_000).unwrap();
+        // The first try is still open when, a quarter of an hour on, forgiveness has taken its
+        // count off and a second try begins and is counted.
+        let later_at = 1_000 + FORGIVE_MS;
+        let _later = throttle.begin(Attempt::Unlock, later_at).unwrap();
+        assert_eq!(throttle.counts.lock().unwrap().unlock.failures, 1);
+        throttle.settle(Attempt::Unlock, early, Outcome::Neither, later_at + 1);
+        // The second try's wrong count stands: it is not taken off a second time.
+        assert_eq!(throttle.counts.lock().unwrap().unlock.failures, 1);
+    }
+
+    #[test]
+    fn a_try_left_open_less_than_a_forgiveness_step_is_still_taken_back_off() {
+        let throttle = AttemptThrottle::new(None);
+        let early = throttle.begin(Attempt::Unlock, 1_000).unwrap();
+        let _later = throttle
+            .begin(Attempt::Unlock, 1_000 + FORGIVE_MS - 1)
+            .unwrap();
+        assert_eq!(throttle.counts.lock().unwrap().unlock.failures, 2);
+        throttle.settle(Attempt::Unlock, early, Outcome::Neither, 1_000 + FORGIVE_MS);
+        assert_eq!(throttle.counts.lock().unwrap().unlock.failures, 1);
     }
 
     #[test]
