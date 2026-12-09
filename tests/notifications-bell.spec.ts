@@ -27,8 +27,9 @@ for (const [label, width, height] of [
     await page.goto("/");
     await expect(page.locator(".record-open").first()).toBeVisible();
 
-    // Above the list: the documents, with their New tags, and no note and no strip.
-    await expect(page.getByRole("note")).toHaveCount(0);
+    // Above the list: the documents, with their New tags, and no reminder and no strip. (The
+    // synthetic-data banner above the window is a note too, so only the list's own area counts.)
+    await expect(page.locator("main").getByRole("note")).toHaveCount(0);
     await expect(page.locator(".clinic-new-strip")).toHaveCount(0);
 
     // The bell's name carries the number; the badge shows the same one.
