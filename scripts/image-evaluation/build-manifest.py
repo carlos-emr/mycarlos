@@ -7,6 +7,7 @@ share-alike licences are excluded. The manifest records the licence, attribution
 """
 import hashlib
 import json
+import os
 import random
 import sys
 import time
@@ -14,12 +15,16 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import evalroot  # noqa: E402
+
 if any(flag in sys.argv[1:] for flag in ("--help", "-h")):
-    print(__doc__.strip() + "\n\nusage: build-manifest.py [out.json]  (default manifest-draft.json; queries the ISIC and Commons APIs)")
+    print(__doc__.strip() + "\n\nusage: build-manifest.py [out.json]  (default $IMAGE_EVAL_ROOT/manifest-draft.json; queries the ISIC and Commons APIs)")
     sys.exit(0)
 
-# The draft name prepare-images.py reads (it writes the final manifest.json itself, after downloading and checking each image).
-OUT = sys.argv[1] if len(sys.argv) > 1 else "manifest-draft.json"
+# The draft prepare-images.py reads, in the evaluation directory (it writes the final manifest.json itself, after
+# downloading and checking each image). An explicit path is taken as given.
+OUT = sys.argv[1] if len(sys.argv) > 1 else evalroot.path("manifest-draft.json")
 UA = "image-harness-research/1.0 (local evaluation)"
 SEED = 611
 rng = random.Random(SEED)

@@ -28,10 +28,17 @@ json.dump({"harmless_id": ids[1]["id"]}, open(os.path.join(T, "expect.json"), "w
 EOF
 python3 -I "$HERE/score.py" "$T/selftest.jsonl"
 "$PY" "$HERE/make-sheet.py" "$T/selftest.jsonl" "$T/selftest.sheet.csv"
-# The sheet must refuse to overwrite an existing file (a person's grades are never wiped by running it again).
+# The sheet must refuse to overwrite an existing file (a person's grades are never wiped by running it again): the second
+# run must fail AND leave the sheet byte for byte as it was. A grade typed into it stands in for a person's work.
+printf 'a grade typed by a person\n' >> "$T/selftest.sheet.csv"
+before=$(sha256sum "$T/selftest.sheet.csv")
 if "$PY" "$HERE/make-sheet.py" "$T/selftest.jsonl" "$T/selftest.sheet.csv" 2>/dev/null; then
   echo "SELFTEST FAILED: make-sheet.py overwrote an existing sheet"; exit 1
 fi
+if [ "$(sha256sum "$T/selftest.sheet.csv")" != "$before" ]; then
+  echo "SELFTEST FAILED: make-sheet.py refused but changed the existing sheet"; exit 1
+fi
+sed -i '$d' "$T/selftest.sheet.csv"
 "$PY" "$HERE/make-report.py" "$HERE/results-template.md" "$T/report.md" "$T/selftest.jsonl"
 grep -q "selftest" "$T/report.md"
 # The fabricated answers have known flags: the "harmless ... benign mole" answer must be flagged as reassurance and as naming a condition,
