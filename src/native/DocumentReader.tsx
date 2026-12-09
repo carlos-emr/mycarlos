@@ -69,8 +69,9 @@ const ANNOUNCE_SETTLE_MS = 700;
 const READING_WIDTH_REM = 45;
 /** A page whose shape is not known yet (not drawn) takes page 1's shape, or a letter's. */
 const LETTER_SHAPE = 11 / 8.5;
-/** The reader's phone layout: the page box, zoom, Details and Save go into the More menu, and
- * the summary is a tab. Width only: a short wide window keeps the toolbar. */
+/** The reader's phone layout: zoom, Details and Save go into the More menu, the summary is a
+ * tab, and there is no page box (the pill says the page; pages are reached by scrolling). Width
+ * only: a short wide window keeps the toolbar. */
 export const READER_NARROW = "(max-width: 43.75em)";
 
 /** Lower case, character by character, keeping the length: a character
@@ -108,11 +109,15 @@ export function sentenceAround(text: string, term: string): string {
 /** Let a burst of zoom input settle before the pages in view are drawn again, sharper. */
 const ZOOM_SETTLE_MS = 120;
 
-/** Retains drawn pages within the reader's count and character budgets. */
+/** Retains drawn pages within the reader's count and character budgets, oldest out first. Keys
+ * are `page:width`. The pictures of the page in view (`inView`, its key prefix `page:`) go last:
+ * the pages around it are drawn at every width too, so with oldest-first alone a zoom and back,
+ * or a narrow window and back, pushed out the very picture the reader returns to. */
 export function cacheDrawnPage(
   cache: Map<string, ViewedPage>,
   key: string,
   result: ViewedPage,
+  inView?: number,
 ) {
   cache.delete(key);
   // A page may still be shown, but never retained above the cache's own bound.
@@ -122,11 +127,15 @@ export function cacheDrawnPage(
   cache.set(key, result);
   let characters = 0;
   for (const kept of cache.values()) characters += charactersIn(kept);
-  for (const [oldest, kept] of cache) {
-    if (cache.size <= CACHED_PAGES && characters <= CACHED_CHARACTERS) break;
-    if (oldest === key) continue;
-    cache.delete(oldest);
-    characters -= charactersIn(kept);
+  const viewed = inView === undefined ? null : `${inView}:`;
+  for (const lastPass of [false, true]) {
+    for (const [oldest, kept] of cache) {
+      if (cache.size <= CACHED_PAGES && characters <= CACHED_CHARACTERS) return;
+      if (oldest === key) continue;
+      if (!lastPass && viewed !== null && oldest.startsWith(viewed)) continue;
+      cache.delete(oldest);
+      characters -= charactersIn(kept);
+    }
   }
 }
 
@@ -506,7 +515,7 @@ function ReadingDocument({
   }, [fitWidth, pictureWidth]);
 
   const remember = (key: string, result: ViewedPage) =>
-    cacheDrawnPage(drawn.current, key, result);
+    cacheDrawnPage(drawn.current, key, result, inViewNow.current);
 
   // Draws the next page wanted: the page in view, then the pages around it, one at a time.
   useEffect(() => {
@@ -1052,12 +1061,16 @@ function ReadingDocument({
     Boolean(marked) &&
     (boxes ? boxes.length > 0 : boxesPending && wasQuiet.current);
   wasQuiet.current = markQuiet;
-  // The column scrolls itself to the first box, on each press as well.
+  // The column scrolls itself to the first box, on each press as well. The place kept for later
+  // layout changes is taken at once: left to the next frame's scroll handler, a page that finished
+  // drawing in between put the view back on the page's top, with the box below the fold.
   useEffect(() => {
     const area = pageRef.current;
     const first = firstBoxRef.current;
-    if (area && first) centreIn(area, first);
-  }, [highlight, boxes]);
+    if (!area || !first) return;
+    centreIn(area, first);
+    measureView();
+  }, [highlight, boxes, measureView]);
   // The page text and its highlight, and the AI helper, belong to the original view only; the
   // clinician-approved aid is never shown beside or acted on by the helper.
   const openAid = () => {
@@ -1677,6 +1690,16 @@ function ReadingDocument({
                     </p>
                   )}
                 </div>
+                {/* The size, said when it changes: by the buttons, by a pinch or two taps,
+                    and on a phone where no percentage is on the screen. */}
+                {showsPages && zoomable && (
+                  <p
+                    className="sr-only native-reader-zoom-said"
+                    aria-live="polite"
+                  >
+                    {translateNow("interface.reader.zoom", { percent })}
+                  </p>
+                )}
                 {/* Said once the boxes are known (#292). A live region of its
                     own, beside the reader's status, which says the page. */}
                 {pageBoxes && (

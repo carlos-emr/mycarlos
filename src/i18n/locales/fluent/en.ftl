@@ -3167,8 +3167,9 @@ reader-zoomOut = Zoom out
 
 reader-zoomIn = Zoom in
 
-# The button that shows the size ("125%") and fits the page to the reading width again.
-reader-fit = Fit width, now { $percent }%
+# The button that shows the size ("125%") and fits the page to the reading width again. Its name
+# starts with the words it shows (WCAG 2.5.3, label in name), so a voice command "125%" works.
+reader-fit = { $percent }%, fit width
 
 # The scrolled column of the document's pages.
 reader-pages = Document pages

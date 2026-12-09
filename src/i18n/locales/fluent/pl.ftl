@@ -3291,7 +3291,7 @@ reader-zoomOut = Pomniejsz
 
 reader-zoomIn = Powiększ
 
-reader-fit = Dopasuj do szerokości, teraz { $percent }%
+reader-fit = { $percent }%, dopasuj do szerokości
 
 reader-pages = Strony dokumentu
 

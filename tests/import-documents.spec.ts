@@ -125,7 +125,7 @@ test("Add documents: a cancelled picker changes nothing, chosen files are added 
     .click();
   await expect(
     page.getByRole("img", {
-      name: en("interface.reader.textFollows", {
+      name: en("interface.reader.where", {
         page: 1,
         total: FAKE_PAGE_COUNT,
       }),

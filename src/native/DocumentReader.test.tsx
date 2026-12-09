@@ -83,7 +83,8 @@ const button = (name: string | RegExp) =>
   screen.getByRole("button", { name: humanText(name) });
 const zoomIn = () => button("Zoom in");
 const zoomOut = () => button("Zoom out");
-const fit = () => button(/^Fit width, now/);
+// Its name starts with the size it shows (label in name): "125%, fit width".
+const fit = () => button(/^\d+%, fit width$/);
 const pages = () =>
   screen.getByRole("region", { name: humanText("Document pages") });
 const sheets = () =>
@@ -238,7 +239,7 @@ describe("the document reader", () => {
     expect(fit()).toHaveHumanTextContent("100%");
     await user.click(zoomIn());
     expect(fit()).toHaveHumanTextContent("125%");
-    expect(button("Fit width, now 125%")).toBe(fit());
+    expect(button("125%, fit width")).toBe(fit());
     await vi.waitFor(() => expect(viewPage).toHaveBeenCalledTimes(2));
     expect(viewPage.mock.calls[1][1]).toBeGreaterThan(fitted);
     await vi.waitFor(() =>
@@ -914,6 +915,28 @@ describe("the document reader", () => {
     expect(cache.has("oversized")).toBe(false);
   });
 
+  it("keeps the page in view's pictures longest, so a zoom or resize and back is not drawn again", () => {
+    // Page 2 (index 1) in view and its neighbours, drawn at 720, then 900 (zoomed), then 669
+    // (a narrow window): nine pictures for a cache of six, as the e2e resize journey does.
+    const fill = (inView?: number) => {
+      const cache = new Map<string, ViewedPage>();
+      for (const width of [720, 900, 669])
+        for (const index of [1, 0, 2])
+          cacheDrawnPage(cache, `${index}:${width}`, page(index, 3), inView);
+      return cache;
+    };
+    const kept = fill(1);
+    expect(kept.size).toBe(6);
+    // Back at 720: page 2's first picture is still there.
+    expect([...kept.keys()].filter((key) => key.startsWith("1:"))).toEqual([
+      "1:720",
+      "1:900",
+      "1:669",
+    ]);
+    // Control: oldest-first alone (no page in view given) lost it.
+    expect(fill().has("1:720")).toBe(false);
+  });
+
   it("lets the keyboard reach the pages, to scroll them with the keys", async () => {
     renderReader();
     await screen.findByRole("img", { name: humanText("Page 1 of 1") });
@@ -1043,7 +1066,7 @@ describe("the reader's toolbar (#489)", () => {
               ),
             ).toEqual([
               "Zoom out",
-              "Fit width, now 100%",
+              "100%, fit width",
               "Zoom in",
               "Details",
               "Save a copy",
@@ -1419,7 +1442,7 @@ describe("the reader on a phone (#489)", () => {
         "Save a copy",
         "Zoom in",
         "Zoom out",
-        "Fit width, now 100%",
+        "100%, fit width",
       ]);
       expect(items[0]).toHaveFocus();
       for (const item of items)

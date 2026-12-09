@@ -3195,7 +3195,7 @@ reader-zoomOut = Alejar
 
 reader-zoomIn = Acercar
 
-reader-fit = Ajustar al ancho, ahora { $percent }%
+reader-fit = { $percent }%, ajustar al ancho
 
 reader-pages = Páginas del documento
 

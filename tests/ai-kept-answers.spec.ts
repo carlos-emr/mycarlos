@@ -64,7 +64,7 @@ async function openReader(page: Page) {
   const reader = page.getByRole("dialog", { name: LETTER, exact: true });
   await expect(
     reader.getByRole("img", {
-      name: en("interface.reader.textFollows", {
+      name: en("interface.reader.where", {
         page: 1,
         total: FAKE_PAGE_COUNT,
       }),
@@ -90,7 +90,7 @@ async function open(page: Page, reader: Locator, tool: string, first = false) {
 }
 
 async function close(reader: Locator) {
-  await button(reader, en("reader.back")).click();
+  await button(reader, en("reader.close")).click();
   await expect(reader).toBeHidden();
 }
 

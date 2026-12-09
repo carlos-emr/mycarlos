@@ -2878,7 +2878,7 @@ reader-zoomOut = 縮小
 
 reader-zoomIn = 放大
 
-reader-fit = 符合寬度，目前 { $percent }%
+reader-fit = { $percent }%，符合寬度
 
 reader-pages = 文件頁面
 
