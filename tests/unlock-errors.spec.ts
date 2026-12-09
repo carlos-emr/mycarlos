@@ -11,6 +11,7 @@ import {
   escapeRegExp,
   fakeCalls,
   fakeVaultWith,
+  fillVaultUsername,
   mistypedKey,
   refusal,
   scriptFake,
@@ -63,15 +64,26 @@ test("a wrong passphrase, then the wait after wrong tries, are said by the Passp
   await page.goto("/");
   const { heading, passphrase, unlock } = unlockScreen(page);
   await expect(heading).toBeVisible();
-  await expect(passphrase).toBeFocused();
+  // The username comes first, and is empty (#489).
+  const username = page.getByLabel(en("unlock.vaultName"), { exact: true });
+  await expect(username).toBeFocused();
 
-  // Wrong: said by the box, which is emptied for the next try.
+  // No username: said beside it, and nothing is tried.
   await passphrase.fill(WRONG_PASSPHRASE);
   await unlock.click();
-  const wrong = en("native.error.16");
+  await expect(username).toHaveAccessibleDescription(
+    messagePattern("en", "unlock.vaultName.missing"),
+  );
+  await expect(username).toBeFocused();
+  expect(await fakeCalls(page, "vault_unlock_named")).toEqual([]);
+  await fillVaultUsername(page);
+
+  // Wrong: said by the box, which is emptied for the next try; the one message names both.
+  await unlock.click();
+  const wrong = en("unlock.failed");
   await expect(page.getByText(wrong, { exact: true })).toBeVisible();
   await expect(passphrase).toHaveAccessibleDescription(
-    messagePattern("en", "native.error.16"),
+    messagePattern("en", "unlock.failed"),
   );
   await expect(passphrase).toHaveValue("");
   await expect(heading).toBeVisible();

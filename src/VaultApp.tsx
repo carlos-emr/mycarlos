@@ -8,6 +8,7 @@ import {
   message,
   type UiText,
   joinText,
+  UiError,
 } from "./i18n";
 import {
   useCallback,
@@ -1987,10 +1988,16 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
         restoreBridge={trackedBridge}
         onRestored={restored}
         askDetails={Boolean(bridge.updateProfileDetails)}
-        onCreate={(profile, passphrase, details) =>
+        // Where vaults are opened by a username, the first one is too (#489).
+        askVaultName={Boolean(bridge.unlockNamed)}
+        onCreate={(profile, passphrase, details, vaultName) =>
           run(
             async () => {
-              const created = await bridge.create(passphrase, profile);
+              const created = await bridge.create(
+                passphrase,
+                profile,
+                vaultName,
+              );
               // The first person's details (#234), in the records Edit details
               // writes, with their history event. If this fails the vault is
               // still made, and the library's reminder asks for them again.
@@ -2194,7 +2201,17 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
         onUnlock={(passphrase, vaultName) =>
           run(async () => {
             const current = vaultName
-              ? await bridge.unlockNamed!(vaultName, passphrase)
+              ? await bridge.unlockNamed!(vaultName, passphrase).catch(
+                  (error: unknown) => {
+                    // One answer for every failed try by username (#489): it
+                    // names both, as the device cannot say which was wrong.
+                    if (hasVaultErrorCode(error, "wrong_passphrase"))
+                      throw new UiError(
+                        deferredText(() => translateNow("unlock.failed")),
+                      );
+                    throw error;
+                  },
+                )
               : await bridge.unlock(passphrase);
             const outcome = takeHeldOutcome(current);
             // A vault without a recovery key is one forgotten passphrase from

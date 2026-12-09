@@ -14,6 +14,7 @@ import {
   openDetails,
   scriptFake,
   sidebar,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
 // The two halves of keeping a vault safe: saving an encrypted backup from
@@ -60,6 +61,7 @@ async function unlockWith(
   page: import("@playwright/test").Page,
   passphrase: string,
 ) {
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(passphrase);
@@ -296,7 +298,7 @@ test("Restore from a backup: a wrong passphrase is said, the check says what res
   // backup's documents.
   await unlockWith(page, FAKE_PASSPHRASE);
   await expect(
-    page.getByText(en("native.error.16"), { exact: true }),
+    page.getByText(en("unlock.failed"), { exact: true }),
   ).toBeVisible();
   await unlockWith(page, BACKUP_PASSPHRASE);
   await expect(myRecords(page)).toBeVisible();

@@ -1410,9 +1410,13 @@ unlock-submit = Desbloquear
 
 unlock-title = Desbloqueie seu cofre
 
-unlock-vaultName = Nome do cofre
+unlock-vaultName = Nome de usuário do cofre
 
-unlock-vaultName-hint = O nome que você deu ao seu cofre. O primeiro cofre deste dispositivo se chama Main. Um nome não é uma senha. O myCarlos não guarda uma lista de cofres, então não pode mostrar os nomes deles.
+unlock-vaultName-hint = O nome de usuário que você escolheu para o seu cofre. Não é uma senha. O myCarlos não guarda uma lista de cofres, então não pode mostrar os nomes de usuário deles.
+
+unlock-vaultName-missing = Digite o nome de usuário do seu cofre.
+
+unlock-failed = Esse nome de usuário e essa frase secreta não abriram nenhum cofre neste dispositivo. Verifique os dois e a tecla Caps Lock.
 
 unlock-forgot-mainOnly = Aqui, recuperar com uma chave, apagar e restaurar um backup se referem ao cofre chamado Main. Apague o nome acima, ou digite Main, para vê-los.
 
@@ -1422,11 +1426,11 @@ newVault-intro = Um novo cofre neste dispositivo tem sua própria frase secreta,
 
 newVault-others = Seus outros cofres não são alterados: cada um mantém sua própria frase secreta e chave de recuperação.
 
-newVault-name-label = Nome deste cofre
+newVault-name-label = Nome de usuário do cofre
 
-newVault-name-hint = Você digita este nome na tela de desbloqueio para abrir este cofre. Não é uma senha: quem tiver este dispositivo e uma cópia dos arquivos dele poderia tentar adivinhar, então ele não substitui a frase secreta.
+newVault-name-hint = Você digita este nome de usuário na tela de desbloqueio para abrir este cofre. Não é uma senha: quem tiver este dispositivo e uma cópia dos arquivos dele poderia tentar adivinhar, então ele não substitui a frase secreta.
 
-newVault-name-invalid = Escolha um nome de 1 a 64 caracteres.
+newVault-name-invalid = Escolha um nome de usuário de 1 a 64 caracteres.
 
 newVault-lockNote = Ao escolher Configurar cofre, este cofre é bloqueado e depois o novo é aberto.
 
@@ -1444,7 +1448,7 @@ security-newVault-body = Configure um cofre separado, com nome, frase secreta e 
 
 security-newVault-button = Configurar um novo cofre…
 
-notice-newVaultReady = O novo cofre está pronto. Bloqueie-o quando terminar e desbloqueie-o de novo com o nome e a frase secreta dele.
+notice-newVaultReady = O novo cofre está pronto. Bloqueie-o quando terminar e desbloqueie-o de novo com o nome de usuário e a frase secreta dele.
 
 unlock-waiting =
     { $count ->

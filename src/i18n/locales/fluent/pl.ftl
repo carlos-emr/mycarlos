@@ -1443,9 +1443,13 @@ unlock-submit = Odblokuj
 
 unlock-title = Odblokuj sejf
 
-unlock-vaultName = Nazwa sejfu
+unlock-vaultName = Nazwa użytkownika sejfu
 
-unlock-vaultName-hint = Nazwa, którą nadano Twojemu sejfowi. Pierwszy sejf na tym urządzeniu nazywa się Main. Nazwa nie jest hasłem. myCarlos nie przechowuje listy sejfów, więc nie może pokazać ich nazw.
+unlock-vaultName-hint = Nazwa użytkownika wybrana dla Twojego sejfu. Nie jest hasłem. myCarlos nie przechowuje listy sejfów, więc nie może pokazać nazw ich użytkowników.
+
+unlock-vaultName-missing = Proszę wpisać nazwę użytkownika sejfu.
+
+unlock-failed = Ta nazwa użytkownika sejfu i to hasło główne nie otworzyły żadnego sejfu na tym urządzeniu. Proszę sprawdzić oba, a także Caps Lock.
 
 unlock-forgot-mainOnly = Odzyskiwanie kluczem, usuwanie i przywracanie kopii zapasowej dotyczą tutaj sejfu o nazwie Main. Wyczyść nazwę powyżej lub wpisz Main, aby je zobaczyć.
 
@@ -1455,11 +1459,11 @@ newVault-intro = Nowy sejf na tym urządzeniu ma własne hasło główne, klucz 
 
 newVault-others = Twoje inne sejfy nie są zmieniane: każdy zachowuje własne hasło główne i klucz odzyskiwania.
 
-newVault-name-label = Nazwa tego sejfu
+newVault-name-label = Nazwa użytkownika sejfu
 
-newVault-name-hint = Wpisujesz tę nazwę na ekranie odblokowania, aby otworzyć ten sejf. To nie jest hasło: każdy, kto ma to urządzenie i kopię jego plików, mógłby próbować zgadywać, więc nie zastępuje ona hasła głównego.
+newVault-name-hint = Wpisujesz tę nazwę użytkownika na ekranie odblokowania, aby otworzyć ten sejf. To nie jest hasło: każdy, kto ma to urządzenie i kopię jego plików, mógłby próbować zgadywać, więc nie zastępuje ona hasła głównego.
 
-newVault-name-invalid = Wybierz nazwę o długości od 1 do 64 znaków.
+newVault-name-invalid = Wybierz nazwę użytkownika o długości od 1 do 64 znaków.
 
 newVault-lockNote = Wybranie opcji Utwórz sejf blokuje ten sejf, a potem otwiera nowy.
 
@@ -1477,7 +1481,7 @@ security-newVault-body = Utwórz osobny sejf z własną nazwą, hasłem główny
 
 security-newVault-button = Utwórz nowy sejf…
 
-notice-newVaultReady = Nowy sejf jest gotowy. Zablokuj go po skończeniu, a potem odblokuj ponownie jego nazwą i hasłem głównym.
+notice-newVaultReady = Nowy sejf jest gotowy. Zablokuj go po skończeniu, a potem odblokuj ponownie jego nazwą użytkownika i hasłem głównym.
 
 unlock-waiting =
     { $count ->

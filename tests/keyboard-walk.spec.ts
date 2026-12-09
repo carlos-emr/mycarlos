@@ -104,6 +104,7 @@ test("unlocking works from the keyboard alone", async ({ page }) => {
     await page.keyboard.press("Enter");
   }
 
+  await page.getByLabel("Vault username", { exact: true }).fill("Main");
   await page.getByLabel("Passphrase", { exact: true }).focus();
   await page.keyboard.type("FAKE passphrase for the fake");
   await page.keyboard.press("Enter");
@@ -117,6 +118,7 @@ test("a vault without a recovery key offers one, and Escape puts it off", async 
 }) => {
   await fakeVault(page, "locked", { recoveryKey: false });
   await page.goto("/");
+  await page.getByLabel("Vault username", { exact: true }).fill("Main");
   await page.getByLabel("Passphrase", { exact: true }).focus();
   await page.keyboard.type("FAKE passphrase for the fake");
   await page.keyboard.press("Enter");
@@ -292,6 +294,7 @@ test("focus is never left on the page itself after an action (#90)", async ({
     exact: true,
   });
 
+  await page.getByLabel("Vault username", { exact: true }).fill("Main");
   await page.getByLabel("Passphrase", { exact: true }).focus();
   await page.keyboard.type("FAKE passphrase for the fake");
   await page.keyboard.press("Enter");
@@ -371,6 +374,7 @@ test("library focus recovery leaves the unlock recovery offer in control (#90)",
 }) => {
   await fakeVault(page, "locked", { recoveryKey: false });
   await page.goto("/");
+  await page.getByLabel("Vault username", { exact: true }).fill("Main");
   await page
     .getByLabel("Passphrase", { exact: true })
     .fill("FAKE passphrase for the fake");
@@ -514,11 +518,15 @@ test("locking, by hand or automatically, leaves focus where unlocking starts", a
     .first()
     .focus();
   await page.keyboard.press("Enter");
-  const passphrase = page.getByLabel("Passphrase", { exact: true });
-  await expect(passphrase).toBeFocused();
+  // The username comes first now (#489): the screen opens on it.
+  const username = page.getByLabel("Vault username", { exact: true });
+  await expect(username).toBeFocused();
   // Said as the field's description: the screen opens with it (VaultAuth.tsx).
-  await expect(passphrase).toHaveAccessibleDescription(/Vault locked\./);
+  await expect(username).toHaveAccessibleDescription(/Vault locked\./);
 
+  await page.keyboard.type("Main");
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Passphrase", { exact: true })).toBeFocused();
   await page.keyboard.type("FAKE passphrase for the fake");
   await page.keyboard.press("Enter");
   const search = page.getByRole("searchbox", {
@@ -543,8 +551,8 @@ test("locking, by hand or automatically, leaves focus where unlocking starts", a
 
   // Left alone, it locks, and says why.
   await page.clock.runFor(5 * 60 * 1000 + 1000);
-  await expect(passphrase).toBeFocused();
-  await expect(passphrase).toHaveAccessibleDescription(
+  await expect(username).toBeFocused();
+  await expect(username).toHaveAccessibleDescription(
     messagePattern("en", "notice.lockedIdle", { count: 5 }),
   );
   await expectOnlyFakedCommands(page);

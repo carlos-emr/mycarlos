@@ -12,8 +12,8 @@ import {
   scriptFake,
 } from "./support/vaultFake";
 
-// Several vaults on one device (#357): the unlock screen asks for a Vault name (pre-filled "Main")
-// and a passphrase, like a username and a password, with no list and no link to another vault, and
+// Several vaults on one device (#357): the unlock screen asks for a Vault username (empty and
+// required, #489) and a passphrase, with no list and no link to another vault, and
 // the setup screen, which the native add reaches from an open vault (it locks it first) or from the
 // lock screen. The native side is faked (support/vaultFake.ts); the real rules are Rust tests.
 
@@ -27,18 +27,18 @@ const nameBox = (page: import("@playwright/test").Page) =>
 const passphraseBox = (page: import("@playwright/test").Page) =>
   page.getByLabel(en("passphrase.label"), { exact: true });
 
-test("the lock screen asks for a name, starting as Main, and a vault is opened by typing its name, by keyboard alone", async ({
+test("the lock screen asks for a username, empty and first, and a vault is opened by typing its username, by keyboard alone", async ({
   page,
 }) => {
   await fakeVaultWith(page, { start: "locked" });
   await page.goto("/");
   await fakeOtherVault(page, "FAKE Garden", "FAKE garden passphrase");
-  // The name is on the screen, pre-filled; there is no list and no link to another vault.
+  // The username is on the screen, empty and first; there is no list and no link to another vault.
   await expect(nameBox(page)).toBeVisible();
-  await expect(nameBox(page)).toHaveValue("Main");
+  await expect(nameBox(page)).toHaveValue("");
+  await expect(nameBox(page)).toBeFocused();
+  await expect(nameBox(page)).toHaveAttribute("autocomplete", "username");
   await expectNoAxeViolations(page, "the unlock screen with the name field");
-  await nameBox(page).focus();
-  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.type("  fake garden ");
   await passphraseBox(page).focus();
   await page.keyboard.type("FAKE garden passphrase");
@@ -51,13 +51,24 @@ test("the lock screen asks for a name, starting as Main, and a vault is opened b
   });
 });
 
-test("the pre-filled name opens the main vault, as the first vault is called Main", async ({
+test("nothing is tried without a username: the screen says so beside it, and Main opens a vault made before usernames", async ({
   page,
 }) => {
   await fakeVaultWith(page, { start: "locked" });
   await page.goto("/");
-  await expect(nameBox(page)).toHaveValue("Main");
   await passphraseBox(page).fill(FAKE_PASSPHRASE);
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByText(en("unlock.vaultName.missing"), { exact: true }),
+  ).toBeVisible();
+  await expect(nameBox(page)).toBeFocused();
+  await expect(nameBox(page)).toHaveAttribute("aria-invalid", "true");
+  await expectNoAxeViolations(page, "the unlock screen asking for a username");
+  expect(await fakeCalls(page, "vault_unlock_named")).toEqual([]);
+  expect(await fakeCalls(page, "vault_unlock")).toEqual([]);
+  // The passphrase was kept: only the username is added.
+  await expect(passphraseBox(page)).toHaveValue(FAKE_PASSPHRASE);
+  await page.keyboard.type("Main");
   await page.keyboard.press("Enter");
   await expect(myRecords(page)).toBeVisible();
   expect(await fakeCalls(page, "vault_unlock_named")).toEqual([
@@ -65,7 +76,7 @@ test("the pre-filled name opens the main vault, as the first vault is called Mai
   ]);
 });
 
-test("a wrong name and a wrong passphrase are one and the same refusal", async ({
+test("a wrong username and a wrong passphrase are one and the same refusal, which names both", async ({
   page,
 }) => {
   await fakeVaultWith(page, { start: "locked" });
@@ -80,7 +91,7 @@ test("a wrong name and a wrong passphrase are one and the same refusal", async (
   await submit.click();
   // The unlock screen's one message line.
   const message = page.locator("#auth-notice");
-  await expect(message).not.toBeEmpty();
+  await expect(message).toHaveText(en("unlock.failed"));
   const wrongName = await message.innerText();
   await nameBox(page).fill("FAKE Garden");
   await passphraseBox(page).fill("wrong passphrase");
@@ -123,9 +134,10 @@ for (const entry of ["library", "security"] as const) {
     await expect(
       page.getByText(en("notice.signedOut"), { exact: true }),
     ).toBeVisible();
-    // The same screen as any other lock: the name (Main) and the passphrase, nothing highlighted.
-    await expect(nameBox(page)).toHaveValue("Main");
-    await expect(passphraseBox(page)).toBeFocused();
+    // The same screen as any other lock: the username (empty, first) and the passphrase, nothing
+    // highlighted.
+    await expect(nameBox(page)).toHaveValue("");
+    await expect(nameBox(page)).toBeFocused();
     await expect(page.locator("[data-highlighted]")).toHaveCount(0);
     await expect(
       page.getByText("FAKE Letter.pdf", { exact: true }),
@@ -151,6 +163,7 @@ for (const entry of ["library", "security"] as const) {
         },
       ]);
     } else {
+      await nameBox(page).fill("Main");
       await passphraseBox(page).fill(FAKE_PASSPHRASE);
       await submit.click();
       await expect(
@@ -197,7 +210,7 @@ test("a successful retry keeps the sign-out landing after a refused lock", async
   await expect(
     page.getByText(en("notice.signedOut"), { exact: true }),
   ).toBeVisible();
-  await expect(nameBox(page)).toHaveValue("Main");
+  await expect(nameBox(page)).toHaveValue("");
   await expect(page.locator("[data-highlighted]")).toHaveCount(0);
   expect(await fakeCalls(page, "vault_lock")).toHaveLength(2);
 });

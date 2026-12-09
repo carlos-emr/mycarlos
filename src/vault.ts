@@ -767,9 +767,12 @@ export interface VaultBridge {
     passphrase: string,
     initialProfileName: string,
   ): Promise<PassphraseRules>;
+  /** `vaultName` is the vault username the person chose (#489), given where
+   * the device opens vaults by username (`unlockNamed`). */
   create(
     passphrase: string,
     initialProfileName: string,
+    vaultName?: string,
   ): Promise<VaultSnapshot>;
   unlock(passphrase: string): Promise<VaultSnapshot>;
   /** Several vaults on one device (#357). Opens the vault of that name with
@@ -1532,9 +1535,10 @@ export function createVaultBridge(): VaultBridge {
       invoke<PassphraseRules>("vault_passphrase_rules", {
         request: { passphrase, initialProfileName },
       }),
-    create: (passphrase, initialProfileName) =>
+    create: (passphrase, initialProfileName, vaultName) =>
       invoke<VaultSnapshot>("vault_create", {
-        request: { passphrase, initialProfileName },
+        // An undefined `vaultName` is left out of the JSON: the vault is made as before.
+        request: { passphrase, initialProfileName, vaultName },
       }),
     unlock: (passphrase) =>
       invoke<VaultSnapshot>("vault_unlock", { request: { passphrase } }),

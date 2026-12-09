@@ -1377,9 +1377,13 @@ unlock-submit = Unlock
 
 unlock-title = Unlock your vault
 
-unlock-vaultName = Vault name
+unlock-vaultName = Vault username
 
-unlock-vaultName-hint = The name you gave your vault. The first vault on this device is called Main. A name is not a password. myCarlos keeps no list of vaults, so it cannot show you their names.
+unlock-vaultName-hint = The username you chose for your vault. It is not a password. myCarlos keeps no list of vaults, so it cannot show you their usernames.
+
+unlock-vaultName-missing = Enter your vault username.
+
+unlock-failed = That vault username and passphrase didn't open a vault on this device. Check both, and Caps Lock.
 
 unlock-forgot-mainOnly = Recovering with a key, erasing and restoring a backup here are for the vault called Main. Clear the name above, or type Main, to see them.
 
@@ -1389,11 +1393,11 @@ newVault-intro = A new vault on this device has its own passphrase, recovery key
 
 newVault-others = Your other vaults are not touched: each keeps its own passphrase and recovery key.
 
-newVault-name-label = Name for this vault
+newVault-name-label = Vault username
 
-newVault-name-hint = You type this name on the unlock screen to open this vault. It is not a password: anyone who holds this device and a copy of its files could try guesses at it, so it does not replace the passphrase.
+newVault-name-hint = You type this username on the unlock screen to open this vault. It is not a password: anyone who holds this device and a copy of its files could try guesses at it, so it does not replace the passphrase.
 
-newVault-name-invalid = Choose a name of 1 to 64 characters.
+newVault-name-invalid = Choose a username of 1 to 64 characters.
 
 newVault-lockNote = Choosing Set up vault locks this vault, then opens the new one.
 
@@ -1411,7 +1415,7 @@ security-newVault-body = Set up a separate vault with its own name, passphrase a
 
 security-newVault-button = Set up a new vault…
 
-notice-newVaultReady = The new vault is ready. Lock it when you are done, and unlock it again with its name and passphrase.
+notice-newVaultReady = The new vault is ready. Lock it when you are done, and unlock it again with its username and passphrase.
 
 unlock-waiting =
     { $count ->

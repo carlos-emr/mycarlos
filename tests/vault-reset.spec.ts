@@ -9,6 +9,7 @@ import {
   myRecords,
   refusal,
   scriptFake,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
 // Setting the vault aside (#71), from the unlock screen only, when the
@@ -90,6 +91,7 @@ test("Set vault aside: the native side keeping the vault, or refusing, changes n
   ]);
 
   // Still the same vault: the passphrase opens it.
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);
@@ -135,6 +137,9 @@ test("Set vault aside erases the vault: myCarlos starts again from the comfort s
     page.getByRole("heading", { name: en("create.title"), exact: true }),
   ).toBeVisible();
   await page
+    .getByLabel(en("newVault.name.label"), { exact: true })
+    .fill(NEW_PATIENT);
+  await page
     .getByRole("textbox", { name: en("create.profile.label"), exact: true })
     .fill(NEW_PATIENT);
   await page
@@ -157,6 +162,7 @@ test("Set vault aside erases the vault: myCarlos starts again from the comfort s
   expect(created[0].request).toMatchObject({
     initialProfileName: NEW_PATIENT,
     passphrase: NEW_PASSPHRASE,
+    vaultName: NEW_PATIENT,
   });
   // Nothing of the old vault came along: its documents, its people, its key.
   const fresh = await fakeSnapshot(page);

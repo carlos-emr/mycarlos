@@ -1410,9 +1410,13 @@ unlock-submit = Desbloquear
 
 unlock-title = Desbloquee su bóveda
 
-unlock-vaultName = Nombre de la bóveda
+unlock-vaultName = Nombre de usuario de la bóveda
 
-unlock-vaultName-hint = El nombre que le dio a su bóveda. La primera bóveda de este dispositivo se llama Main. Un nombre no es una contraseña. myCarlos no guarda una lista de bóvedas, así que no puede mostrarle sus nombres.
+unlock-vaultName-hint = El nombre de usuario que eligió para su bóveda. No es una contraseña. myCarlos no guarda una lista de bóvedas, así que no puede mostrarle sus nombres de usuario.
+
+unlock-vaultName-missing = Escriba el nombre de usuario de su bóveda.
+
+unlock-failed = Ese nombre de usuario de bóveda y esa frase de contraseña no abrieron ninguna bóveda en este dispositivo. Compruebe ambos, y Bloq Mayús.
 
 unlock-forgot-mainOnly = Aquí, recuperar con una clave, borrar y restaurar una copia de seguridad se refieren a la bóveda llamada Main. Borre el nombre de arriba, o escriba Main, para verlos.
 
@@ -1422,11 +1426,11 @@ newVault-intro = Una bóveda nueva en este dispositivo tiene su propia frase de 
 
 newVault-others = Sus otras bóvedas no se tocan: cada una conserva su propia frase de contraseña y su clave de recuperación.
 
-newVault-name-label = Nombre de esta bóveda
+newVault-name-label = Nombre de usuario de la bóveda
 
-newVault-name-hint = Escribirá este nombre en la pantalla de desbloqueo para abrir esta bóveda. No es una contraseña: quien tenga este dispositivo y una copia de sus archivos podría probar suposiciones, así que no reemplaza la frase de contraseña.
+newVault-name-hint = Escribirá este nombre de usuario en la pantalla de desbloqueo para abrir esta bóveda. No es una contraseña: quien tenga este dispositivo y una copia de sus archivos podría probar suposiciones, así que no reemplaza la frase de contraseña.
 
-newVault-name-invalid = Elija un nombre de 1 a 64 caracteres.
+newVault-name-invalid = Elija un nombre de usuario de 1 a 64 caracteres.
 
 newVault-lockNote = Al elegir Crear bóveda se bloquea esta bóveda y luego se abre la nueva.
 
@@ -1444,7 +1448,7 @@ security-newVault-body = Cree una bóveda aparte con su propio nombre, frase de 
 
 security-newVault-button = Crear una bóveda nueva…
 
-notice-newVaultReady = La bóveda nueva está lista. Bloquéela cuando termine y vuelva a desbloquearla con su nombre y su frase de contraseña.
+notice-newVaultReady = La bóveda nueva está lista. Bloquéela cuando termine y vuelva a desbloquearla con su nombre de usuario y su frase de contraseña.
 
 unlock-waiting =
     { $count ->

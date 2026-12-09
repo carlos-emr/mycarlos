@@ -795,12 +795,20 @@ impl Drop for PassphraseRulesRequest {
 struct CreateVaultRequest {
     passphrase: String,
     initial_profile_name: String,
+    /// The vault username the person chose (#489): given wherever the screen asks for one, and
+    /// then the vault is opened by it, as by any vault added later. Without it the vault is made
+    /// as before and is opened by the default username.
+    #[serde(default)]
+    vault_name: Option<String>,
 }
 
 // Wiped however the command ends.
 impl Drop for CreateVaultRequest {
     fn drop(&mut self) {
         self.passphrase.zeroize();
+        if let Some(name) = self.vault_name.as_mut() {
+            name.zeroize();
+        }
     }
 }
 
@@ -3560,15 +3568,39 @@ async fn vault_create(
     let started = desktop_background::close_locks();
     let relock = Arc::clone(picks.inner());
     let picks = Arc::clone(picks.inner());
-    let created = run_blocking(store.arc(), move |store| {
-        let result = store
-            .create(&request.passphrase, &request.initial_profile_name, now_ms())
-            .inspect(|_| picks.clear())
-            .and_then(|_| store.snapshot());
-        request.passphrase.zeroize();
-        result
-    })
-    .await;
+    let created = match request.vault_name.take() {
+        // A username for the vault (#489): the vault is made, then its username written, by the
+        // source, which can reach the registry.
+        Some(name) => {
+            let name = zeroize::Zeroizing::new(name);
+            let passphrase = zeroize::Zeroizing::new(std::mem::take(&mut request.passphrase));
+            let profile = std::mem::take(&mut request.initial_profile_name);
+            drop(request);
+            let vaults = store.clone();
+            let made = tauri::async_runtime::spawn_blocking(move || {
+                vaults
+                    .create_named(&name, &passphrase, &profile, now_ms())
+                    .inspect(|_| picks.clear())
+            })
+            .await
+            .map_err(|_| PublicError::from(VaultError::Storage))?;
+            match made {
+                Ok(()) => run_blocking(store.arc(), VaultStore::snapshot).await,
+                Err(error) => Err(error.into()),
+            }
+        }
+        None => {
+            run_blocking(store.arc(), move |store| {
+                let result = store
+                    .create(&request.passphrase, &request.initial_profile_name, now_ms())
+                    .inspect(|_| picks.clear())
+                    .and_then(|_| store.snapshot());
+                request.passphrase.zeroize();
+                result
+            })
+            .await
+        }
+    };
     // Wrong tries at an earlier vault say nothing about this one.
     if created.is_ok() {
         forget_vault(throttle.inner(), &store).await;

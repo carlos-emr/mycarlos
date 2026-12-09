@@ -1410,9 +1410,13 @@ unlock-submit = Déverrouiller
 
 unlock-title = Déverrouiller votre coffre-fort
 
-unlock-vaultName = Nom du coffre-fort
+unlock-vaultName = Nom d’utilisateur du coffre-fort
 
-unlock-vaultName-hint = Le nom que vous avez donné à votre coffre-fort. Le premier coffre-fort de cet appareil s’appelle Main. Un nom n’est pas un mot de passe. myCarlos ne garde aucune liste de coffres-forts : il ne peut donc pas vous en montrer les noms.
+unlock-vaultName-hint = Le nom d’utilisateur que vous avez choisi pour votre coffre-fort. Ce n’est pas un mot de passe. myCarlos ne garde aucune liste de coffres-forts : il ne peut donc pas vous en montrer les noms d’utilisateur.
+
+unlock-vaultName-missing = Saisissez le nom d’utilisateur de votre coffre-fort.
+
+unlock-failed = Ce nom d’utilisateur et cette phrase secrète n’ont ouvert aucun coffre-fort sur cet appareil. Vérifiez les deux, ainsi que la touche Verr. maj.
 
 unlock-forgot-mainOnly = Ici, la récupération par clé, l’effacement et la restauration d’une sauvegarde concernent le coffre-fort appelé Main. Effacez le nom ci-dessus, ou saisissez Main, pour les voir.
 
@@ -1422,11 +1426,11 @@ newVault-intro = Un nouveau coffre-fort sur cet appareil a sa propre phrase secr
 
 newVault-others = Vos autres coffres-forts ne sont pas touchés : chacun garde sa propre phrase secrète et sa clé de récupération.
 
-newVault-name-label = Nom de ce coffre-fort
+newVault-name-label = Nom d’utilisateur du coffre-fort
 
-newVault-name-hint = Vous saisissez ce nom sur l’écran de déverrouillage pour ouvrir ce coffre-fort. Ce n’est pas un mot de passe : quiconque détient cet appareil et une copie de ses fichiers pourrait essayer des suppositions, il ne remplace donc pas la phrase secrète.
+newVault-name-hint = Vous saisissez ce nom d’utilisateur sur l’écran de déverrouillage pour ouvrir ce coffre-fort. Ce n’est pas un mot de passe : quiconque détient cet appareil et une copie de ses fichiers pourrait essayer des suppositions, il ne remplace donc pas la phrase secrète.
 
-newVault-name-invalid = Choisissez un nom de 1 à 64 caractères.
+newVault-name-invalid = Choisissez un nom d’utilisateur de 1 à 64 caractères.
 
 newVault-lockNote = Choisir Configurer le coffre-fort verrouille ce coffre-fort, puis ouvre le nouveau.
 
@@ -1444,7 +1448,7 @@ security-newVault-body = Configurez un coffre-fort distinct, avec son propre nom
 
 security-newVault-button = Configurer un nouveau coffre-fort…
 
-notice-newVaultReady = Le nouveau coffre-fort est prêt. Verrouillez-le quand vous avez terminé, puis déverrouillez-le de nouveau avec son nom et sa phrase secrète.
+notice-newVaultReady = Le nouveau coffre-fort est prêt. Verrouillez-le quand vous avez terminé, puis déverrouillez-le de nouveau avec son nom d’utilisateur et sa phrase secrète.
 
 unlock-waiting =
     { $count ->

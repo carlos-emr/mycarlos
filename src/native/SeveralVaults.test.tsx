@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { humanText } from "../test/humanText";
 import { CreateVault, UnlockVault } from "./VaultAuth";
 
-// Several vaults on one device (#357), the screens: the unlock screen asks for a Vault name (pre-filled
-// "Main") and a passphrase, like a username and a password, and the screen that sets up another vault.
+// Several vaults on one device (#357), the screens: the unlock screen asks for a Vault username (empty,
+// and required, #489) and a passphrase, and the screens that set up a vault ask for its username.
 // There is no list, no count and no "use a different vault" link (Ben, 30 Nov). FAKE values only.
 
 const PASS = "river-azimuth-cobalt-sparrow-934";
@@ -41,20 +41,24 @@ function unlockScreen(
 }
 
 const passphrase = () => screen.getByLabelText(humanText("Passphrase"));
-const nameBox = () => screen.getByLabelText(humanText("Vault name"));
+const nameBox = () => screen.getByLabelText(humanText("Vault username"));
 const unlock = () => screen.getByRole("button", { name: humanText("Unlock") });
 
 describe("the unlock screen with several vaults", () => {
   afterEach(cleanup);
 
-  it("asks for a vault name, pre-filled Main, and a passphrase, with no list, count or link to another vault", () => {
+  it("asks for a vault username, empty and first, and a passphrase, with no list, count or link to another vault", () => {
     unlockScreen();
     expect(nameBox()).toBeVisible();
-    expect(nameBox()).toHaveValue("Main");
+    expect(nameBox()).toHaveValue("");
+    expect(nameBox()).toHaveFocus();
+    // A password manager can fill it, as the username of the passphrase beside it.
+    expect(nameBox()).toHaveAttribute("autocomplete", "username");
+    expect(nameBox()).toHaveAttribute("aria-required", "true");
     expect(passphrase()).toBeVisible();
-    expect(
-      screen.getByText(humanText(/A name is not a password/)),
-    ).toBeVisible();
+    expect(screen.getByText(humanText(/It is not a password/))).toBeVisible();
+    // No vault is special: nothing on the screen names one.
+    expect(document.body.textContent).not.toMatch(/\bMain\b/);
     // Nothing says how many vaults there are or what any is called, and nothing offers a search.
     expect(document.body.textContent).not.toMatch(/\d+ vaults?\b/);
     expect(screen.queryByRole("list")).toBeNull();
@@ -65,20 +69,34 @@ describe("the unlock screen with several vaults", () => {
 
   it("is as it always was where the native side cannot open a vault by name", () => {
     unlockScreen({ severalVaults: false });
-    expect(screen.queryByLabelText(humanText("Vault name"))).toBeNull();
-    expect(
-      screen.queryByText(humanText(/A name is not a password/)),
-    ).toBeNull();
+    expect(screen.queryByLabelText(humanText("Vault username"))).toBeNull();
+    expect(screen.queryByText(humanText(/It is not a password/))).toBeNull();
+    expect(passphrase()).toHaveFocus();
   });
 
-  it("unlocks the vault called Main with the pre-filled name and clears the passphrase", async () => {
+  it("sends nothing without a username: says so beside the field, keeps the passphrase and goes to the field", async () => {
     const user = userEvent.setup();
     const { onUnlock } = unlockScreen();
     await user.type(passphrase(), PASS);
     await user.click(unlock());
+    expect(onUnlock).not.toHaveBeenCalled();
+    const missing = screen.getByRole("alert");
+    expect(missing).toHaveTextContent("Enter your vault username.");
+    expect(nameBox()).toHaveAttribute("aria-invalid", "true");
+    expect(nameBox().getAttribute("aria-describedby")).toContain(missing.id);
+    expect(nameBox()).toHaveFocus();
+    expect(passphrase()).toHaveValue(PASS);
+    // Spaces alone are no username either.
+    await user.type(nameBox(), "   ");
+    await user.click(unlock());
+    expect(onUnlock).not.toHaveBeenCalled();
+    // Typing one takes the message away, and Unlock sends both.
+    await user.type(nameBox(), "Main");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(nameBox()).not.toHaveAttribute("aria-invalid");
+    await user.click(unlock());
     expect(onUnlock).toHaveBeenCalledExactlyOnceWith(PASS, "Main");
     expect(passphrase()).toHaveValue("");
-    expect(nameBox()).toHaveValue("Main");
   });
 
   it("unlocks the vault of the name typed, without its spaces, clears the passphrase and keeps the name for another try", async () => {
@@ -94,16 +112,6 @@ describe("the unlock screen with several vaults", () => {
     expect(nameBox()).toHaveValue("  FAKE Garden  ");
   });
 
-  it("opens the device's own vault, with no name at all, when the name box is emptied", async () => {
-    const user = userEvent.setup();
-    const { onUnlock } = unlockScreen();
-    await user.clear(nameBox());
-    await user.type(passphrase(), PASS);
-    await user.click(unlock());
-    // Exactly one argument: no name, not even an empty one.
-    expect(onUnlock.mock.calls[0]).toEqual([PASS]);
-  });
-
   it("shows recovery, erasing and restoring only while the name says Main or is empty, since they act on the screen's own vault", async () => {
     const user = userEvent.setup();
     unlockScreen();
@@ -111,7 +119,7 @@ describe("the unlock screen with several vaults", () => {
       screen.queryByText(humanText("Forgot your passphrase?"));
     const note = () =>
       screen.queryByText(humanText(/are for the vault called Main/));
-    // Main, as pre-filled: the controls are there.
+    // Empty, as the screen starts: the controls are there.
     expect(forgot()).toBeVisible();
     expect(note()).toBeNull();
     // Another vault's name: they are not offered, and the screen says what they are for.
@@ -183,8 +191,7 @@ describe("setting up another vault", () => {
   };
   const person = () =>
     screen.getByLabelText(humanText("Whose records will you keep here?"));
-  const vaultName = () =>
-    screen.getByLabelText(humanText("Name for this vault"));
+  const vaultName = () => screen.getByLabelText(humanText("Vault username"));
   const create = () =>
     screen.getByRole("button", { name: humanText("Set up vault") });
 
@@ -252,14 +259,15 @@ describe("setting up another vault", () => {
     ).toBeVisible();
   });
 
-  it("needs a name of 1 to 64 characters, and hands name, passphrase and person on", () => {
+  it("needs a username of 1 to 64 characters, and hands username, passphrase and person on", () => {
     const { onCreate } = setUp();
+    expect(vaultName()).toHaveAttribute("autocomplete", "username");
     fireEvent.change(person(), { target: { value: "FAKE Robin" } });
     fillPassphrases();
     expect(create()).toBeDisabled();
     fireEvent.change(vaultName(), { target: { value: "x".repeat(65) } });
     expect(
-      screen.getByText(humanText("Choose a name of 1 to 64 characters.")),
+      screen.getByText(humanText("Choose a username of 1 to 64 characters.")),
     ).toBeVisible();
     expect(create()).toBeDisabled();
     fireEvent.change(vaultName(), { target: { value: "  FAKE Garden " } });
@@ -280,7 +288,7 @@ describe("setting up another vault", () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
-  it("the first vault's own setup screen has no name field and no Cancel", () => {
+  it("the first vault's own setup screen has no username field where vaults are not opened by one, and no Cancel", () => {
     render(
       <CreateVault
         busy={false}
@@ -290,14 +298,47 @@ describe("setting up another vault", () => {
         onCreate={vi.fn()}
       />,
     );
-    expect(
-      screen.queryByLabelText(humanText("Name for this vault")),
-    ).toBeNull();
+    expect(screen.queryByLabelText(humanText("Vault username"))).toBeNull();
     expect(
       screen.queryByRole("button", { name: humanText("Cancel") }),
     ).toBeNull();
     expect(
       screen.getByRole("button", { name: humanText("Create vault") }),
     ).toBeVisible();
+  });
+
+  it("the first vault's setup screen asks for its username where vaults are opened by one, and hands it on", () => {
+    const onCreate = vi.fn().mockResolvedValue(undefined);
+    render(
+      <CreateVault
+        busy={false}
+        notice=""
+        restoreBridge={restoreBridge}
+        onRestored={vi.fn()}
+        onCreate={onCreate}
+        askVaultName
+      />,
+    );
+    const createVault = () =>
+      screen.getByRole("button", { name: humanText("Create vault") });
+    // Still the first vault's screen: no Cancel, and nothing about other vaults.
+    expect(
+      screen.queryByRole("button", { name: humanText("Cancel") }),
+    ).toBeNull();
+    expect(screen.queryByText(humanText(/other vaults/))).toBeNull();
+    fireEvent.change(person(), { target: { value: "FAKE Robin" } });
+    fillPassphrases();
+    // Required: Create waits for it.
+    expect(vaultName()).toBeRequired();
+    expect(createVault()).toBeDisabled();
+    fireEvent.change(vaultName(), { target: { value: " FAKE Robin " } });
+    expect(createVault()).toBeEnabled();
+    fireEvent.click(createVault());
+    expect(onCreate).toHaveBeenCalledExactlyOnceWith(
+      "FAKE Robin",
+      PASS,
+      undefined,
+      "FAKE Robin",
+    );
   });
 });

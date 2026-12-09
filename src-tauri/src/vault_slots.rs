@@ -412,6 +412,51 @@ impl VaultSlots {
         Ok(new)
     }
 
+    /// Makes the screen's vault, which does not exist yet (the device's first, or a slot emptied by
+    /// a set-aside), and gives it the username `name` (#489), so it is opened by the username the
+    /// person chose and no longer by the default one. The order is that of an add (#562 review F5):
+    /// **everything that can be refused is refused before anything is made** (a username that
+    /// cannot be one, a registry that cannot be read, a username another vault holds), **then the
+    /// vault, then its username**. A vault that exists is refused by `create` as ever, so this can
+    /// never rename one. If the username cannot be written after the vault was made (no room, a
+    /// failed write, another window taking it in between), the vault is locked again and the
+    /// error given: it is left made, opened by the username it had before.
+    pub(crate) fn create_named(
+        &self,
+        name: &str,
+        passphrase: &str,
+        initial_profile_name: &str,
+        now_ms: u64,
+    ) -> Result<(), VaultError> {
+        if !crate::vault_registry::name_is_valid(name) {
+            return Err(VaultError::Invalid);
+        }
+        if self.registry_problem().is_some() {
+            return Err(VaultError::Storage);
+        }
+        let slot = self.current_slot();
+        let name_it = |registry: &mut Registry| registry.set_name(slot, Some(name));
+        // The refusals the write below would give, found on a copy first. No file: the device's
+        // one vault, whose entry the write creates.
+        match Registry::load(&self.data_dir) {
+            Ok(Some(mut registry)) => name_it(&mut registry).map_err(registry_refusal)?,
+            Ok(None) => {}
+            Err(_) => return Err(VaultError::Storage),
+        }
+        let store = self.current();
+        store.create(passphrase, initial_profile_name, now_ms)?;
+        if let Err(error) = Registry::update(
+            &self.data_dir,
+            || Registry::with_main(HashCost::DEVICE),
+            name_it,
+        ) {
+            store.lock();
+            return Err(registry_refusal(error));
+        }
+        self.reload_registry();
+        Ok(())
+    }
+
     /// Makes a new vault the owner will find by `name`, creates it with `passphrase` and its first
     /// person, and makes it the vault the screen is on (#357 4c). The order is the vault first, then
     /// its name (#562 review F5): **the vault is created in a slot folder of its own, and only then is
@@ -933,6 +978,16 @@ impl VaultSource for VaultSlots {
             now_ms,
             stop_work,
         )
+    }
+
+    fn create_named(
+        &self,
+        name: &str,
+        passphrase: &str,
+        initial_profile_name: &str,
+        now_ms: u64,
+    ) -> Result<(), VaultError> {
+        VaultSlots::create_named(self, name, passphrase, initial_profile_name, now_ms)
     }
 
     fn unlisted_vault_exists(&self) -> bool {
@@ -1647,6 +1702,76 @@ mod tests {
             Err(VaultError::WrongPassphrase)
         ));
         assert!(slots.unlock_named("", PASSWORD, || {}).is_ok());
+    }
+
+    // ---- the first vault's username (#489) ----
+
+    #[test]
+    fn given_no_vault_when_made_with_a_username_then_that_username_opens_it_and_main_does_not() {
+        let temp = tempfile::tempdir().unwrap();
+        let slots = slots_in(temp.path());
+        slots
+            .create_named(" Robin ", PASSWORD, "FAKE Person", 1)
+            .unwrap();
+        // Made and open, on the screen's slot, and its username written.
+        assert_eq!(slots.current_slot(), SlotId::Main);
+        assert_eq!(open_vaults(&slots), vec![SlotId::Main]);
+        assert_eq!(registry_slots(temp.path()), vec![SlotId::Main]);
+        slots.current().lock();
+        // The username finds it at once (the registry in memory was read again); the default
+        // username no longer does, and both refusals are the one wrong-passphrase answer.
+        assert!(matches!(
+            slots.unlock_named("Main", PASSWORD, || {}),
+            Err(VaultError::WrongPassphrase)
+        ));
+        assert!(matches!(
+            slots.unlock_named("robin", OTHER_PASSWORD, || {}),
+            Err(VaultError::WrongPassphrase)
+        ));
+        let opened = slots.unlock_named("ROBIN", PASSWORD, || {}).unwrap();
+        assert!(Arc::ptr_eq(&opened, slots.store_of(SlotId::Main).unwrap()));
+        // And after a restart, from the file.
+        opened.lock();
+        let again = slots_in(temp.path());
+        assert!(again.unlock_named("robin", PASSWORD, || {}).is_ok());
+    }
+
+    #[test]
+    fn given_a_vault_that_exists_when_made_with_a_username_then_it_is_refused_and_not_renamed() {
+        let temp = tempfile::tempdir().unwrap();
+        let slots = slots_in(temp.path());
+        make_vault(&slots, SlotId::Main);
+        assert!(slots
+            .create_named("Robin", OTHER_PASSWORD, "FAKE Person", 1)
+            .is_err());
+        // No username was written: no registry file, and the vault still opens by the default.
+        assert!(!temp.path().join(FILE_NAME).exists());
+        assert!(slots.unlock_named("Main", PASSWORD, || {}).is_ok());
+    }
+
+    #[test]
+    fn given_a_username_that_cannot_be_one_or_is_taken_when_made_then_nothing_is_made_or_written() {
+        let temp = tempfile::tempdir().unwrap();
+        // The screen is on Main, which has no vault; another vault holds "Second".
+        let mut registry = Registry::with_main(HashCost::TEST).unwrap();
+        let second = registry.add_extra("Second").unwrap();
+        registry.save(temp.path()).unwrap();
+        let slots = slots_in(temp.path());
+        make_vault_with(&slots, second, OTHER_PASSWORD);
+        let before = fs::read(temp.path().join(FILE_NAME)).unwrap();
+        let too_long = "x".repeat(65);
+        for (name, taken) in [("   ", false), (too_long.as_str(), false), (" second ", true)] {
+            let error = slots
+                .create_named(name, PASSWORD, "FAKE Person", 1)
+                .unwrap_err();
+            if taken {
+                assert!(matches!(error, VaultError::AlreadyExists), "{error:?}");
+            } else {
+                assert!(matches!(error, VaultError::Invalid), "{name:?}: {error:?}");
+            }
+            assert!(!slots.store_of(SlotId::Main).unwrap().holds_vault_header());
+            assert_eq!(fs::read(temp.path().join(FILE_NAME)).unwrap(), before);
+        }
     }
 
     // ---- add a vault (#357 4c) ----

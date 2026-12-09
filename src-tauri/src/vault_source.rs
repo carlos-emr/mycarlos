@@ -100,6 +100,19 @@ pub(crate) trait VaultSource: Send + Sync + 'static {
     /// written, a registry that was lost): such a vault is another vault for what a right
     /// passphrase may clear (#562 review). A doubt (a registry that cannot be read) is `true`. The
     /// one vault has no registry and nothing unlisted.
+    /// Makes the screen's vault, which does not exist yet, and gives it the username `name`
+    /// (#489): the device's first vault is opened by a username the person chose, as every vault
+    /// added later is. A source with no registry has no usernames: refused, nothing made.
+    fn create_named(
+        &self,
+        _name: &str,
+        _passphrase: &str,
+        _initial_profile_name: &str,
+        _now_ms: u64,
+    ) -> Result<(), VaultError> {
+        Err(VaultError::Invalid)
+    }
+
     fn unlisted_vault_exists(&self) -> bool {
         false
     }
@@ -221,6 +234,18 @@ impl StoreHandle {
             now_ms,
             &mut stop_work,
         )
+    }
+
+    /// See [`VaultSource::create_named`]. Goes to the source: only it can write the username.
+    pub(crate) fn create_named(
+        &self,
+        name: &str,
+        passphrase: &str,
+        initial_profile_name: &str,
+        now_ms: u64,
+    ) -> Result<(), VaultError> {
+        self.source
+            .create_named(name, passphrase, initial_profile_name, now_ms)
     }
 
     /// See [`VaultSource::unlisted_vault_exists`].

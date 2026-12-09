@@ -11,6 +11,7 @@ import {
   fakeVaultWith,
   myRecords,
   sidebar,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
 // Replacing a recovery key the vault already has, from Security: the dialog
@@ -178,6 +179,7 @@ test("a key whose kit may have been lost or seen is replaced: the older backups'
   // A reload (the vault locked, as a restart leaves it) keeps the steps:
   // they are in webview storage, not in the vault.
   await page.reload();
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);

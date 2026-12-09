@@ -1245,9 +1245,13 @@ unlock-submit = 解锁
 
 unlock-title = 解锁保险库
 
-unlock-vaultName = 保险库名称
+unlock-vaultName = 保险库用户名
 
-unlock-vaultName-hint = 您给保险库起的名称。此设备上的第一个保险库名为 Main。名称不是密码。myCarlos 不保存保险库列表，因此无法向您显示它们的名称。
+unlock-vaultName-hint = 您为保险库选择的用户名。它不是密码。myCarlos 不保存保险库列表，因此无法向您显示它们的用户名。
+
+unlock-vaultName-missing = 请输入您的保险库用户名。
+
+unlock-failed = 该保险库用户名和密码短语无法打开此设备上的任何保险库。请检查两者，以及 Caps Lock。
 
 unlock-forgot-mainOnly = 在此恢复密钥、清除和还原备份仅针对名为 Main 的保险库。清除上方的名称或输入 Main 即可看到它们。
 
@@ -1257,11 +1261,11 @@ newVault-intro = 此设备上的新保险库有自己的密码短语、恢复密
 
 newVault-others = 您的其他保险库不受影响：每个保险库保留各自的密码短语和恢复密钥。
 
-newVault-name-label = 此保险库的名称
+newVault-name-label = 保险库用户名
 
-newVault-name-hint = 您在解锁屏幕输入此名称来打开这个保险库。它不是密码：任何持有此设备及其文件副本的人都可以尝试猜测，所以它不能取代密码短语。
+newVault-name-hint = 您在解锁屏幕输入此用户名来打开这个保险库。它不是密码：任何持有此设备及其文件副本的人都可以尝试猜测，所以它不能取代密码短语。
 
-newVault-name-invalid = 请选择 1 至 64 个字符的名称。
+newVault-name-invalid = 请选择 1 至 64 个字符的用户名。
 
 newVault-lockNote = 选择「设置保险库」会先锁定此保险库，然后打开新的保险库。
 
@@ -1279,7 +1283,7 @@ security-newVault-body = 设置一个单独的保险库，有自己的名称、�
 
 security-newVault-button = 设置新保险库…
 
-notice-newVaultReady = 新保险库已就绪。完成后请将其锁定，之后用它的名称和密码短语再次解锁。
+notice-newVaultReady = 新保险库已就绪。完成后请将其锁定，之后用它的用户名和密码短语再次解锁。
 
 unlock-waiting = 有 { $count } 个分享文件正在等候。解锁后，myCarlos 会先询问，再将它们加入「{ $folder }」。如果 myCarlos 先关闭，文件就不会保留，请重新分享。
 
