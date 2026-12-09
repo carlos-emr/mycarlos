@@ -60,10 +60,13 @@ describe("CreateVault: the first person's details (#234)", () => {
     enterBirthDate(birthDate(), "1980-04-12");
     expect(create).toBeEnabled();
     fireEvent.click(create);
-    expect(onCreate).toHaveBeenCalledWith("FAKE Robin", PASS, {
-      fullName: "FAKE Robin Example",
-      birthDate: "1980-04-12",
-    });
+    // The last argument is the vault's username, asked only where one opens vaults.
+    expect(onCreate).toHaveBeenCalledWith(
+      "FAKE Robin",
+      PASS,
+      { fullName: "FAKE Robin Example", birthDate: "1980-04-12" },
+      undefined,
+    );
   });
 
   it("refuses a date in the future and takes an unknown one", () => {
@@ -81,9 +84,12 @@ describe("CreateVault: the first person's details (#234)", () => {
     );
     expect(create).toBeEnabled();
     fireEvent.click(create);
-    expect(onCreate).toHaveBeenCalledWith("FAKE Robin", PASS, {
-      fullName: "FAKE Robin Example",
-    });
+    expect(onCreate).toHaveBeenCalledWith(
+      "FAKE Robin",
+      PASS,
+      { fullName: "FAKE Robin Example" },
+      undefined,
+    );
   });
 
   it("says nothing in red before the details are started, unless only they hold Create back", () => {

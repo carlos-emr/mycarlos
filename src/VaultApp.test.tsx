@@ -959,9 +959,11 @@ describe("durable vault UI", () => {
     );
 
     await screen.findByRole("heading", { name: humanText("My records") });
+    // No username is asked where vaults are not opened by one (no unlockNamed).
     expect(bridge.create).toHaveBeenCalledWith(
       "river-azimuth-cobalt-sparrow-934",
       "Jamie",
+      undefined,
     );
   });
 
