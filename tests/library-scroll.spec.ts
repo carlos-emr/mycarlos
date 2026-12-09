@@ -260,7 +260,7 @@ for (const width of [899, 900, 901])
     expect(sidebarShown).toBe(width > 900);
   });
 
-test("with 160% text the list region keeps at least 14rem, and the main area is ready to scroll", async ({
+test("with 160% text the list region keeps 14rem, and the main area scrolls when the head grows", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -286,12 +286,29 @@ test("with 160% text the list region keeps at least 14rem, and the main area is 
     };
   });
   // 14rem at 26px: the region is not squeezed below it, and the page itself has nothing to
-  // scroll. Should what stays above the region grow (a long name, more text), the main area
-  // scrolls as a whole rather than squeezing the region. Since the notices moved into the region,
-  // this window no longer needs that: the head alone leaves the region more than 14rem.
+  // scroll. Since the notices moved into the region, this head leaves the region more than 14rem.
   expect(state.region).toBeGreaterThanOrEqual(14 * 26 - 1);
   expect(state.mainOverflow).toBe("auto");
   expect(state.pageRoom).toBeLessThanOrEqual(1);
+  // When what stays above the region grows (a long name, a wrapped line, a larger text size), the
+  // main area scrolls as a whole rather than squeezing the region below 14rem. The wide layout
+  // needs a window at least 32em tall, and at 26px that is 832px, so a shorter window cannot show
+  // this; a 240px block above the region stands in for the taller head.
+  const grown = await page.evaluate(() => {
+    const region = document.querySelector(".library-list-scroll")!;
+    const main = document.querySelector("main.library-main")!;
+    const block = document.createElement("div");
+    block.style.height = "240px";
+    main.insertBefore(block, main.firstChild);
+    return {
+      region: region.clientHeight,
+      mainRoom: main.scrollHeight - main.clientHeight,
+      pageRoom: document.scrollingElement!.scrollHeight - innerHeight,
+    };
+  });
+  expect(grown.region).toBeGreaterThanOrEqual(14 * 26 - 1);
+  expect(grown.mainRoom).toBeGreaterThan(0);
+  expect(grown.pageRoom).toBeLessThanOrEqual(1);
   // The last document can still be reached, by scrolling the main area and then the region.
   await page.locator("main.library-main").evaluate((main) => {
     main.scrollTop = main.scrollHeight;
