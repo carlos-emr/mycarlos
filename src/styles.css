@@ -3295,6 +3295,12 @@ p {
   color: var(--ink-faint);
   font-size: 0.875rem;
 }
+.native-notifications-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
 .native-notifications-cleared summary {
   min-height: 44px;
   display: flex;

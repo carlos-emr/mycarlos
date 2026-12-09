@@ -2824,12 +2824,15 @@ describe("the New marker", () => {
     // The count is not above the list any more: it is on the Notifications page.
     expect(stripHeading()).toBeNull();
     openNotifications();
-    expect(stripHeading()).toHaveHumanTextContent("2 new from your clinic");
-    // The strip and the tag use words only: no clinic's name, no document's name.
+    // On the page: one row per new document; the hidden one and the old one are not there.
     const region = screen.getByRole("region", {
-      name: humanText(/ new from your clinic/),
+      name: humanText("New from your clinic"),
     });
-    expect(region.textContent).not.toMatch(/FAKE/);
+    expect(
+      [...region.querySelectorAll("li strong")].map((name) => name.textContent),
+    ).toEqual(["FAKE Blood test.pdf", "FAKE X-ray.pdf"]);
+    // The bell carries a number only: no clinic's name, no document's name.
+    expect(bellButton().textContent).not.toMatch(/FAKE/);
   });
 
   it("says clinics when the new documents come from more than one", () => {
@@ -2842,7 +2845,11 @@ describe("the New marker", () => {
         }),
       ]),
     );
+    // The strip comes back above the list while it shows only the new documents.
     openNotifications();
+    fireEvent.click(
+      screen.getByRole("button", { name: humanText(/^Show them/) }),
+    );
     expect(stripHeading()).toHaveHumanTextContent("2 new from your clinics");
   });
 
@@ -2926,25 +2933,53 @@ describe("the New marker", () => {
     expect(markSeen).toHaveBeenCalledWith(["a"]);
   });
 
-  it("Mark all as seen asks the vault, and the heading of the list takes the focus", async () => {
+  it("Clear all asks the vault to mark every one seen, and the page's heading takes the focus", async () => {
     const user = userEvent.setup();
     const markAllSeen = vi.fn().mockResolvedValue(undefined);
     const view = renderLibrary(
+      withRecords([
+        clinicRecord("a", "FAKE New.pdf", { isNew: true }),
+        clinicRecord("b", "FAKE Newer.pdf", { isNew: true }),
+      ]),
+      0,
+      { markAllSeen },
+    );
+    openNotifications();
+    await user.click(
+      screen.getByRole("button", { name: humanText("Clear all") }),
+    );
+    expect(markAllSeen).toHaveBeenCalledOnce();
+    // The vault's answer: nothing is new any more, and the group leaves the page.
+    view.rerenderSnapshot(
+      withRecords([
+        clinicRecord("a", "FAKE New.pdf"),
+        clinicRecord("b", "FAKE Newer.pdf"),
+      ]),
+    );
+    expect(
+      screen.queryByRole("region", { name: humanText("New from your clinic") }),
+    ).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1 })).toHaveFocus(),
+    );
+  });
+
+  it("Mark all as seen on the strip above the filtered list still asks the vault", async () => {
+    const user = userEvent.setup();
+    const markAllSeen = vi.fn().mockResolvedValue(undefined);
+    renderLibrary(
       withRecords([clinicRecord("a", "FAKE New.pdf", { isNew: true })]),
       0,
       { markAllSeen },
     );
     openNotifications();
     await user.click(
+      screen.getByRole("button", { name: humanText(/^Show them/) }),
+    );
+    await user.click(
       screen.getByRole("button", { name: humanText(/^Mark all as seen/) }),
     );
     expect(markAllSeen).toHaveBeenCalledOnce();
-    // The vault's answer: nothing is new any more, and the strip leaves the page.
-    view.rerenderSnapshot(withRecords([clinicRecord("a", "FAKE New.pdf")]));
-    expect(stripHeading()).toBeNull();
-    await waitFor(() =>
-      expect(screen.getByRole("heading", { level: 1 })).toHaveFocus(),
-    );
   });
 
   it("says a rise in the count politely and once, and says nothing at unlock or on a fall", () => {
@@ -2995,19 +3030,20 @@ describe("the New marker", () => {
       expect(
         screen.getByRole("heading", {
           level: 2,
-          name: humanText(
-            translate(locale, "interface.clinicNew.fromClinic", { count: 1 }),
-          ),
+          name: humanText(translate(locale, "notificationsPage.newFromClinic")),
         }),
       ).toBeVisible();
-      expect(
-        screen.getByRole("button", {
-          name: (name) =>
-            visibleText(name).startsWith(
-              visibleText(translate(locale, "interface.clinicNew.markAll")),
-            ),
-        }),
-      ).toBeVisible();
+      for (const key of [
+        "notificationsPage.open",
+        "notificationsPage.clear",
+        "interface.clinicNew.showThem",
+      ] as const)
+        expect(
+          screen.getByRole("button", {
+            name: (name) =>
+              visibleText(name).startsWith(visibleText(translate(locale, key))),
+          }),
+        ).toBeVisible();
     },
   );
 });
@@ -3469,7 +3505,7 @@ describe("the Notifications bell and page", () => {
     expect(bellButton().querySelector(".native-bell-count")).toBeNull();
   });
 
-  it("opens a page with the heading in focus and every waiting thing under Needs you and the clinic strip", async () => {
+  it("opens a page with the heading in focus, every reminder under Needs you and each new document under New from your clinic", async () => {
     renderLibrary(waiting(), 0, extras);
     openNotifications();
     const heading = screen.getByRole("heading", {
@@ -3487,12 +3523,17 @@ describe("the Notifications bell and page", () => {
       within(group).getByRole("note", { name: humanText("Backup reminder") }),
     ).toBeVisible();
     expect(within(group).getByText(/No recovery key yet/)).toBeVisible();
-    expect(stripRegion()).toHaveHumanTextContent("2 new from your clinic");
-    expect(bellButton()).toHaveAttribute("aria-current", "page");
-    // Nothing on the page names a person or a document.
+    const fresh = screen.getByRole("region", {
+      name: humanText("New from your clinic"),
+    });
+    // One row per new document, by name, with the day it was filed; the old one is not there.
     expect(
-      document.querySelector(".native-notifications")!.textContent,
-    ).not.toMatch(/FAKE Letter/);
+      [...fresh.querySelectorAll("li strong")].map((name) => name.textContent),
+    ).toEqual(["FAKE Letter 0.pdf", "FAKE Letter 1.pdf"]);
+    expect(within(fresh).getAllByText(/^Filed /)).toHaveLength(2);
+    // The strip is not drawn on the page: its rows replace it.
+    expect(stripRegion()).toBeNull();
+    expect(bellButton()).toHaveAttribute("aria-current", "page");
   });
 
   it("lowers the number when a reminder is put off, and the page says nothing waits once all are dealt with", async () => {
@@ -3534,17 +3575,142 @@ describe("the Notifications bell and page", () => {
     expect(listedNamesOf()).toHaveLength(3);
   });
 
-  it("Show them on the page lists the new documents and the strip stays there as the way out", async () => {
+  it("Clear on a row marks that one document seen, and Clear all marks every one", async () => {
     const user = userEvent.setup();
-    renderLibrary(waiting(), 0, extras);
+    const markSeen = vi.fn().mockResolvedValue(undefined);
+    const markAllSeen = vi.fn().mockResolvedValue(undefined);
+    renderLibrary(waiting(), 0, { ...extras, markSeen, markAllSeen });
     openNotifications();
     await user.click(
-      screen.getByRole("button", { name: humanText(/^Show them/) }),
+      screen.getByRole("button", {
+        name: humanText(/^Clear, FAKE Letter 1\.pdf/),
+      }),
     );
-    expect(listedNamesOf()).toHaveLength(2);
+    await waitFor(() => expect(markSeen).toHaveBeenCalledOnce());
+    expect(markSeen).toHaveBeenCalledWith(["FAKE-bell-1"]);
+    await user.click(
+      screen.getByRole("button", { name: humanText("Clear all") }),
+    );
+    await waitFor(() => expect(markAllSeen).toHaveBeenCalledOnce());
+  });
+
+  it("offers Clear all only when more than one document is new", () => {
+    renderLibrary(
+      {
+        ...waiting(),
+        records: waiting().records.map((entry, index) => ({
+          ...entry,
+          isNew: index === 0,
+        })),
+      },
+      0,
+      extras,
+    );
+    openNotifications();
     expect(
-      screen.getByRole("button", { name: humanText("Show all documents") }),
+      screen.queryByRole("button", { name: humanText("Clear all") }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: humanText(/^Clear, FAKE Letter 0/) }),
     ).toBeVisible();
+  });
+
+  it("keeps the documents already seen in a closed Cleared list, newest first, each still openable", async () => {
+    const user = userEvent.setup();
+    const seen = (id: string, name: string, importedAtMs: number) => ({
+      ...record(id, name, []),
+      importedAtMs,
+      verifiedClinicName: "FAKE Clinic One",
+    });
+    renderLibrary(
+      {
+        ...snapshot,
+        recoveryKeySetAtMs: 1,
+        records: [
+          seen("FAKE-old", "FAKE Older.pdf", Date.UTC(2026, 0, 2)),
+          seen("FAKE-new", "FAKE Newer.pdf", Date.UTC(2026, 5, 2)),
+          // Not from a clinic: never a notification.
+          { ...record("FAKE-own", "FAKE Own scan.pdf", []), importedAtMs: 9 },
+        ],
+      },
+      0,
+      { updateProfileDetails: undefined },
+    );
+    openNotifications();
+    const cleared = document.querySelector<HTMLDetailsElement>(
+      ".native-notifications-cleared",
+    )!;
+    expect(cleared.open).toBe(false);
+    expect(
+      [...cleared.querySelectorAll("li strong")].map(
+        (name) => name.textContent,
+      ),
+    ).toEqual(["FAKE Newer.pdf", "FAKE Older.pdf"]);
+    await user.click(within(cleared).getByText("Cleared"));
+    await user.click(
+      within(cleared).getByRole("button", {
+        name: humanText(/^Open, FAKE Older\.pdf/),
+      }),
+    );
+    expect(
+      await screen.findByRole("dialog", { name: humanText(/FAKE Older\.pdf/) }),
+    ).toBeVisible();
+  });
+
+  it("opens a new document filed under another person in that person's place", async () => {
+    const user = userEvent.setup();
+    renderLibrary(
+      {
+        ...snapshot,
+        recoveryKeySetAtMs: 1,
+        profiles: [
+          ...snapshot.profiles,
+          { id: "profile-2", displayName: "FAKE Blake", createdAtMs: 2 },
+        ],
+        records: [
+          {
+            ...record("FAKE-blake-1", "FAKE Blake's letter.pdf", []),
+            profileId: "profile-2",
+            importedAtMs: Date.now(),
+            verifiedClinicName: "FAKE Clinic One",
+            isNew: true,
+          },
+        ],
+      },
+      0,
+      { updateProfileDetails: undefined },
+    );
+    openNotifications();
+    await user.click(
+      screen.getByRole("button", {
+        name: humanText(/^Open, FAKE Blake's letter\.pdf/),
+      }),
+    );
+    expect(
+      await screen.findByRole("dialog", {
+        name: humanText(/FAKE Blake's letter\.pdf/),
+      }),
+    ).toBeVisible();
+  });
+
+  it("lists a put-off backup reminder under Cleared with the day it comes back", () => {
+    const today = dayOf(Date.now());
+    renderLibrary(
+      {
+        ...waiting(),
+        recoveryKeySetAtMs: 1,
+        backupReminder: { snoozedUntilDay: today + 3 },
+      },
+      0,
+      { updateProfileDetails: undefined },
+    );
+    openNotifications();
+    expect(
+      screen.queryByRole("note", { name: humanText("Backup reminder") }),
+    ).toBeNull();
+    expect(
+      document.querySelector(".native-notifications-cleared")!.textContent,
+    ).toMatch(/Backup reminder: back on /);
   });
 });
 

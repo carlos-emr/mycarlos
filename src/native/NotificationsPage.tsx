@@ -46,6 +46,9 @@ export function NotificationsPage({
     onOpen: (id: string) => void;
     onClear: (id: string) => void;
     onClearAll: () => void;
+    /** Shows the list with only the new documents, wherever they are filed (the New marker's
+     * "Show them"), with its "Show all documents" way back. */
+    onShowInList?: () => void;
     busy?: boolean;
   };
   /** Clinic documents already seen (any order: the page sorts and caps them), and how to open one. */
@@ -113,9 +116,7 @@ export function NotificationsPage({
           className="native-notifications-group"
           aria-labelledby="notifications-new"
         >
-          <h2 id="notifications-new">
-            {t("notificationsPage.newFromClinic")}
-          </h2>
+          <h2 id="notifications-new">{t("notificationsPage.newFromClinic")}</h2>
           <ul className="native-notifications-list">
             {fresh.map((document) => (
               <li key={document.id}>
@@ -135,7 +136,10 @@ export function NotificationsPage({
                   className="button"
                   type="button"
                   disabled={newDocuments.busy}
-                  aria-label={named(t("notificationsPage.clear"), document.name)}
+                  aria-label={named(
+                    t("notificationsPage.clear"),
+                    document.name,
+                  )}
                   onClick={() => newDocuments.onClear(document.id)}
                 >
                   {t("notificationsPage.clear")}
@@ -143,16 +147,31 @@ export function NotificationsPage({
               </li>
             ))}
           </ul>
-          {fresh.length > 1 && (
-            <button
-              className="button"
-              type="button"
-              disabled={newDocuments.busy}
-              onClick={newDocuments.onClearAll}
-            >
-              {t("notificationsPage.clearAll")}
-            </button>
-          )}
+          <div className="native-notifications-actions">
+            {newDocuments.onShowInList && (
+              <button
+                className="button"
+                type="button"
+                aria-label={named(
+                  t("interface.clinicNew.showThem"),
+                  t("notificationsPage.newFromClinic"),
+                )}
+                onClick={newDocuments.onShowInList}
+              >
+                {t("interface.clinicNew.showThem")}
+              </button>
+            )}
+            {fresh.length > 1 && (
+              <button
+                className="button"
+                type="button"
+                disabled={newDocuments.busy}
+                onClick={newDocuments.onClearAll}
+              >
+                {t("notificationsPage.clearAll")}
+              </button>
+            )}
+          </div>
         </section>
       )}
       {(seen.length > 0 || putOff.length > 0) && (
@@ -176,7 +195,10 @@ export function NotificationsPage({
                   <button
                     className="button"
                     type="button"
-                    aria-label={named(t("notificationsPage.open"), document.name)}
+                    aria-label={named(
+                      t("notificationsPage.open"),
+                      document.name,
+                    )}
                     onClick={() => cleared.onOpen(document.id)}
                   >
                     {t("notificationsPage.open")}

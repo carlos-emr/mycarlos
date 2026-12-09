@@ -1455,7 +1455,16 @@ export function VaultLibrary({
   });
   // Open on the Notifications page does what opening the document from the list does: its details,
   // and it stops being new on this device.
+  // The details dialog finds a document only among the records of the place on show, so the
+  // document's own place opens first: the person it is filed under (and its first folder), or
+  // Shared with me. A document of another person would otherwise open nothing.
   const openFromNotifications = (recordId: string) => {
+    const record = snapshot.records.find(
+      (candidate) => candidate.id === recordId,
+    );
+    if (!record) return;
+    if (record.profileId === sharedProfileId) openShared();
+    else openPerson(record.profileId, record.folderIds[0] ?? null);
     setNotice("");
     setActiveRecordId(recordId);
     markOpened(recordId);
@@ -3488,6 +3497,7 @@ export function VaultLibrary({
                       );
                     }),
                   onClearAll: () => void markAllSeen(),
+                  onShowInList: showNewDocuments,
                 }}
                 cleared={{
                   // Delivered by a clinic and no longer new: derived, nothing new is stored.
