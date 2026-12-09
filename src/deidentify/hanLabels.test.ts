@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { deidentify } from "./deidentify";
+
+// Synthetic names and numbers only (the resident ID check characters are computed, the people are
+// made up). Chinese field labels and the 18-character resident identity number.
+const send = (text: string) => deidentify(text, { knownNames: [] }).toSend;
+
+describe("a Han name after a Chinese field label", () => {
+  it.each([
+    ["姓名：张伟", "张伟"],
+    ["患者姓名: 陈大文，男", "陈大文"],
+    ["紧急联系人：李娜（女儿）", "李娜"],
+    ["主治医生：王芳\n诊断：高血压", "王芳"],
+    ["家屬：黃志明。", "黃志明"],
+    ["签名：欧阳明澈", "欧阳明澈"],
+  ])("removes the name in %j", (text, name) => {
+    expect(send(text)).not.toContain(name);
+  });
+
+  it.each([
+    // Not a name: no known surname starts it, or it is a care topic.
+    "诊断：高血压",
+    "医生：请复诊",
+    "患者：无不适",
+  ])("keeps %j", (text) => {
+    expect(send(text)).toBe(text);
+  });
+});
+
+describe("a Chinese resident identity number", () => {
+  it.each([
+    ["身份证号：11010519491231002X", "11010519491231002X"],
+    ["身份证号11010519491231002x。", "11010519491231002x"],
+    ["ID 440306193208151239, seen today.", "440306193208151239"],
+    ["证件号码 510107192802290046", "510107192802290046"],
+  ])("removes it from %j", (text, number) => {
+    expect(send(text)).not.toContain(number);
+  });
+
+  it.each([
+    // The check character is wrong.
+    "身份证号：110105194912310021",
+    // Part of a longer run of digits.
+    "批号 9440306193208151239",
+  ])("keeps a number that is not one: %j", (text) => {
+    expect(send(text)).toBe(text);
+  });
+});

@@ -2095,6 +2095,8 @@ interface Rule {
   uncuedHeader?: true;
   /** A Han name: taken only when it reads as a known surname and a given name (`isLikelyHanName`). */
   surnameGate?: true;
+  /** A number with a check digit: taken only when `valid` accepts it. */
+  valid?: (detail: string) => boolean;
   /** A name in a header's column: refused for a section heading ("PATIENT INFORMATION"). */
   columnLabel?: true;
   /** A town in brackets: refused for a bracket note or a medical word. */
@@ -3288,6 +3290,17 @@ const RULES: Rule[] = [
       /(?<![\p{L}])(?:[Tt]arjeta sanitaria(?: individual)?|TSI|CIP|CNS|[Cc]art[ãa]o (?:[Nn]acional de [Ss]a[úu]de|SUS|do SUS))[ \t]*(?:n[º°o.][ \t]*)?[:#]?[ \t]*((?=(?:[A-Z -]*\d){8})[A-Z0-9][A-Z0-9 -]{7,22}[A-Z0-9])(?![\p{L}\d])/gu,
     group: 1,
   },
+  // A Chinese resident identity number: 18 characters, an area code, the date of birth
+  // (YYYYMMDD), a sequence number and a check character (a digit or X). Fixed shape, so it is
+  // taken with no label, but only when its check character is right (`residentIdValid`).
+  {
+    kind: "sin",
+    pattern:
+      // No digit or Latin letter on either side; a Han label may touch it ("身份证号1101…").
+      /(?<![\dA-Za-z])([1-9]\d{5}(?:18|19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?![\dA-Za-z])/gu,
+    group: 1,
+    valid: residentIdValid,
+  },
   // A social insurance number: nine digits in threes (joined by a space, a
   // hyphen or, as French documents write it, a point), or after its label.
   {
@@ -3902,6 +3915,21 @@ const RULES: Rule[] = [
     kind: "name",
     pattern: new RegExp(
       `(?<=(?:^|\\n)[ \\t]*[^\\n]{0,24}(?:计划|計劃|方案|总结|總結|小结|小結|报告|報告|评估|評估|记录|記錄|病历|病歷|转诊|轉診|出院)[ \\t]*(?:for|为|為|给|給|针对|針對|对于|對於)[ \\t]*)(\\p{Script=Han}{2,4})(?!\\p{Script=Han})`,
+      "gu",
+    ),
+    group: 1,
+    surnameGate: true,
+  },
+  // A Han name after a Chinese field label and its colon: "姓名：张伟", "患者：陈大文",
+  // "紧急联系人：李娜", "主治医生：王芳". The name must end there (punctuation, a space, a Latin
+  // letter or the line's end) and read as a name (`surnameGate`). The label is part of the
+  // match and the name is the group: a look-behind would scan a long run of spaces again from
+  // every position. A name run straight into more Han text ("患者：张伟主诉头痛") is left: the
+  // gate cannot tell where it ends.
+  {
+    kind: "name",
+    pattern: new RegExp(
+      `(?<!\\p{Script=Han})(?:患者姓名|病人姓名|姓名|患者|病人|病患|家属|家屬|紧急联系人|緊急聯絡人|联系人|聯絡人|聯繫人|主治医生|主治醫生|主治医师|主治醫師|医生|醫生|医师|醫師|签名|簽名|签字|簽字)[ \\t]*[:：][ \\t]*(\\p{Script=Han}{2,4})(?!\\p{Script=Han})`,
       "gu",
     ),
     group: 1,
@@ -4610,6 +4638,7 @@ function ruleFindings(text: string, options: DeidentifyOptions): Finding[] {
           continue;
       }
       if (rule.surnameGate && !isLikelyHanName(trimmed)) continue;
+      if (rule.valid && !rule.valid(trimmed)) continue;
       if (rule.columnLabel) {
         const words = trimmed
           .split(/[^\p{L}'’]+/u)
@@ -4886,7 +4915,7 @@ function find(text: string, options: DeidentifyOptions): Finding[] {
         ? nameOrders(parts)
         : [parts.join("\\s+")])
         for (const match of text.matchAll(
-          new RegExp(`(?<![\\p{L}])${order}(?![\\p{L}])`, "giu"),
+          new RegExp(hanAwareBounds(order), "giu"),
         ))
           found.push({
             kind,
@@ -5100,6 +5129,37 @@ function nameOrders(parts: string[]): string[] {
 
 /** A capital first: "Avery", "AVERY", "O'Neil-Smith", "d'Amours". */
 const writtenAsName = (word: string) => /^(?:[dD]['’])?\p{Lu}/u.test(word);
+
+/**
+ * A name pattern bounded on each side by "no letter other than Han". Han text has no spaces
+ * between words, so a name stands right against Han characters: "请王小明医生复诊",
+ * "请Blake Sample医生复诊". A side that is itself a Han character takes no boundary at all. The
+ * pattern is already escaped; escaping never touches a Han character, so its first and last
+ * characters are the name's own.
+ */
+const hanAwareBounds = (pattern: string) => {
+  const chars = [...pattern];
+  const before = HAN.test(chars[0] ?? "")
+    ? ""
+    : "(?<![^\\P{L}\\p{Script=Han}])";
+  const after = HAN.test(chars.at(-1) ?? "")
+    ? ""
+    : "(?![^\\P{L}\\p{Script=Han}])";
+  return `${before}${pattern}${after}`;
+};
+
+/**
+ * Whether an 18-character Chinese resident identity number has the right check character
+ * (GB 11643-1999: weights 2^(17-i) mod 11 over the first 17 digits, the sum mod 11 indexing
+ * "10X98765432").
+ */
+function residentIdValid(value: string): boolean {
+  if (!/^\d{17}[\dXx]$/u.test(value)) return false;
+  const weights = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
+  let sum = 0;
+  for (let i = 0; i < 17; i++) sum += Number(value[i]) * weights[i];
+  return "10X98765432"[sum % 11] === value[17].toUpperCase();
+}
 
 // Han text has no spaces between words, so a Han name stands anywhere.
 const wordPattern = (word: string) =>
@@ -5551,7 +5611,7 @@ export function deidentify(
   const labels = { ...DEFAULT_LABELS, ...options.labels };
   const notes = { ...DEFAULT_NOTES, ...options.notes };
   const cleaned = cleanText(text);
-  const matching = matchingCopy(cleaned.text);
+  const matching = matchingCopy(cleaned.text, { capBlankRuns: true });
   const copy = matching.copy;
   const found = resolve(find(copy, options));
   const findings = resolve([
