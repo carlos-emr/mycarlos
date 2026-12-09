@@ -4,7 +4,7 @@ import { fakeCalls, fakeVaultWith } from "./support/vaultFake";
 
 // The Notifications bell and page: what waits for the patient (a person's details, a backup, the
 // recovery key, new clinic documents) is one number on the bell and one page, not a stack of
-// notes above the list of documents. FAKE data throughout; no name or document is on the page.
+// notes above the list of documents. FAKE data throughout.
 
 const bell = (page: Page) =>
   page.getByRole("button", { name: /^Notifications/ });
@@ -46,12 +46,14 @@ for (const [label, width, height] of [
     await bell(page).click();
     await expect(heading(page)).toBeFocused();
     await expect(bell(page)).toHaveAttribute("aria-current", "page");
-    // Needs you, and the clinic strip, with nothing of anyone's name.
+    // Needs you, and one row per new clinic document; the strip is not drawn on the page.
     await expect(page.getByRole("region", { name: "Needs you" })).toBeVisible();
-    await expect(page.locator(".clinic-new-strip")).toBeVisible();
-    await expect(page.locator(".native-notifications")).not.toContainText(
-      "FAKE Clinic",
-    );
+    await expect(
+      page
+        .getByRole("region", { name: "New from your clinic" })
+        .getByRole("listitem"),
+    ).toHaveCount(3);
+    await expect(page.locator(".clinic-new-strip")).toHaveCount(0);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
@@ -76,7 +78,78 @@ for (const [label, width, height] of [
   });
 }
 
-test("acting on the page lowers the number, and Back to your documents leaves it", async ({
+for (const [label, width, height] of [
+  ["1280x800", 1280, 800],
+  ["390x844", 390, 844],
+] as const) {
+  test(`clearing, opening from Cleared and putting the backup off, at ${label}`, async ({
+    page,
+  }, info) => {
+    test.skip(
+      info.project.name === "phone" && width > 500,
+      "a wide window is measured on the desktop project",
+    );
+    await page.setViewportSize({ width, height });
+    await fakeVaultWith(page, { start: "unlocked", newClinicDocuments: 2 });
+    await page.goto("/");
+    await expect(page.locator(".record-open").first()).toBeVisible();
+    const waiting = async () =>
+      Number(
+        /\d+/.exec((await bell(page).getAttribute("aria-label")) ?? "")?.[0] ??
+          0,
+      );
+    const before = await waiting();
+    await bell(page).click();
+    await expect(heading(page)).toBeFocused();
+
+    // Clear one delivery: the vault is asked to mark that one seen, and the bell falls by one.
+    await page
+      .getByRole("button", { name: /^Clear, FAKE Clinic note 1\.pdf/ })
+      .click();
+    expect(await fakeCalls(page, "vault_mark_seen")).toHaveLength(1);
+    await expect.poll(waiting).toBe(before - 1);
+    await expect(
+      page
+        .getByRole("region", { name: "New from your clinic" })
+        .getByRole("listitem"),
+    ).toHaveCount(1);
+
+    // It is under Cleared now, and still opens.
+    const cleared = page.locator(".native-notifications-cleared");
+    await cleared.getByText("Cleared", { exact: true }).click();
+    await cleared
+      .getByRole("button", { name: /^Open, FAKE Clinic note 1\.pdf/ })
+      .click();
+    const details = page.getByRole("dialog", {
+      name: /FAKE Clinic note 1\.pdf/,
+    });
+    await expect(details).toBeVisible();
+    await details
+      .getByRole("button", { name: "Close document details", exact: true })
+      .click();
+
+    // The backup reminder's Not now asks the vault to put it off, and says so.
+    await bell(page).click();
+    await page
+      .getByRole("note", { name: "Backup reminder" })
+      .getByRole("button", { name: "Not now" })
+      .click();
+    expect(await fakeCalls(page, "vault_backup_reminder_snooze")).toHaveLength(
+      1,
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await expectNoAxeViolations(
+      page,
+      `the Notifications page after acting on it at ${label}`,
+    );
+  });
+}
+
+test("Clear all lowers the number by every new document, and Back to your documents leaves it", async ({
   page,
 }) => {
   await fakeVaultWith(page, { start: "unlocked", newClinicDocuments: 2 });
@@ -86,9 +159,7 @@ test("acting on the page lowers the number, and Back to your documents leaves it
     /\d+/.exec((await bell(page).getAttribute("aria-label")) ?? "")?.[0],
   );
   await bell(page).click();
-  await page
-    .getByRole("button", { name: /Mark all as seen.*2.*new from your clinic/ })
-    .click();
+  await page.getByRole("button", { name: "Clear all", exact: true }).click();
   expect(await fakeCalls(page, "vault_mark_all_seen")).toHaveLength(1);
   // Two documents fewer waiting: the number on the bell fell by two.
   await expect(bell(page)).toHaveAttribute(
