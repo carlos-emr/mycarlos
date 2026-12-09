@@ -6041,36 +6041,37 @@ button:disabled,
    pushed the group (kept at the sidebar's foot by its auto margin) far below the window. A long
    list of people and folders scrolls inside the sidebar, with the Settings group held at its foot.
    Narrow windows have no sidebar (the section tabs instead) and still scroll the document, and
-   printing keeps the document flow (screen only). */
+   printing keeps the document flow (screen only). The library only: the set-up and unlock screens
+   share the frame's class and keep scrolling the window. */
 @media screen and (min-width: 56.3125em) {
-  .native-vault-page {
+  .native-library-page {
     display: flex;
     flex-direction: column;
     height: 100vh;
   }
-  .native-vault-page > .page-wrap {
+  .native-library-page > .page-wrap {
     display: flex;
     flex: 1;
     flex-direction: column;
     width: 100%;
     min-height: 0;
   }
-  .native-vault-page .app-window {
+  .native-library-page .app-window {
     display: flex;
     flex: 1;
     flex-direction: column;
     min-height: 0;
   }
-  .native-vault-page .app-body {
+  .native-library-page .app-body {
     flex: 1;
     grid-template-rows: minmax(0, 1fr);
     min-height: 0;
   }
-  .native-vault-page .sidebar {
+  .native-library-page .sidebar {
     min-height: 0;
     overflow-y: auto;
   }
-  .native-vault-page .side-settings {
+  .native-library-page .side-settings {
     position: sticky;
     bottom: 0;
     background: var(--canvas);
@@ -6079,7 +6080,7 @@ button:disabled,
      (align-self: start) and would scroll the window again. Positioned, so the
      screen-reader-only text inside (position: absolute) scrolls with the pane
      instead of lengthening the window. */
-  .native-vault-page .library-main {
+  .native-library-page .library-main {
     position: relative;
     align-self: stretch;
     min-height: 0;
