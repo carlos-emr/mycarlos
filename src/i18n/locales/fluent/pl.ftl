@@ -926,7 +926,9 @@ native-restore-title = Zastąpić sejf na tym urządzeniu?
 
 native-restore-unreadable = Nie udało się odczytać sejfu na tym urządzeniu, więc myCarlos nie może stwierdzić, czy to sejf, z którego utworzono tę kopię zapasową. Przywrócenie odstawia sejf na tym urządzeniu na bok i umieszcza kopię zapasową ({ $documents }) w jego miejscu. { $kept }
 
-native-setAside-confirm = Odstaw na bok
+native-restoreNamed-title = Zastąpić sejf „{ $name }” na tym urządzeniu?
+
+native-setAside-confirm =Odstaw na bok
 
 native-setAside-desktop = Aby usunąć odstawiony sejf i zwolnić miejsce, proszę zamknąć myCarlos i usunąć jego folder w { $folder }.
 
@@ -1223,7 +1225,9 @@ restore-method-passphrase = Jej hasła głównego
 
 restore-method-recoveryKey = Jej klucza odzyskiwania
 
-restore-openWith = Otwórz za pomocą
+restore-namedHere = Przywrócony sejf otwiera się nazwą użytkownika wpisaną powyżej, niezależnie od tego, jak nazywał się wcześniej.
+
+restore-openWith =Otwórz za pomocą
 
 restore-passphrase-label = Hasło główne kopii zapasowej
 
@@ -1460,6 +1464,8 @@ unlock-failed = Ta nazwa użytkownika sejfu i to hasło główne nie otworzyły 
 unlock-recoverFailed = Ta nazwa użytkownika sejfu i ten klucz odzyskiwania nie otworzyły żadnego sejfu na tym urządzeniu. Proszę sprawdzić oba.
 
 unlock-eraseUnknown = Żaden sejf na tym urządzeniu nie ma takiej nazwy użytkownika. Nic nie zostało odstawione na bok.
+
+unlock-restoreFailed = Ta nazwa użytkownika sejfu oraz hasło główne lub klucz odzyskiwania kopii zapasowej do siebie nie pasują. Proszę sprawdzić oba.
 
 newVault-title = Utwórz nowy sejf
 

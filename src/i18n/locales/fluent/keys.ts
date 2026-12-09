@@ -390,6 +390,7 @@ export const MESSAGE_KEYS = [
   "native.restore.same",
   "native.restore.title",
   "native.restore.unreadable",
+  "native.restoreNamed.title",
   "native.setAside.confirm",
   "native.setAside.desktop",
   "native.setAside.kept",
@@ -526,6 +527,7 @@ export const MESSAGE_KEYS = [
   "restore.intro",
   "restore.method.passphrase",
   "restore.method.recoveryKey",
+  "restore.namedHere",
   "restore.openWith",
   "restore.passphrase.label",
   "restore.passphrase.show",
@@ -627,6 +629,7 @@ export const MESSAGE_KEYS = [
   "unlock.failed",
   "unlock.recoverFailed",
   "unlock.eraseUnknown",
+  "unlock.restoreFailed",
   "newVault.title",
   "newVault.intro",
   "newVault.others",
@@ -2074,6 +2077,7 @@ const FLUENT_IDS_BY_KEY = {
   "native.restore.same": "native-restore-same",
   "native.restore.title": "native-restore-title",
   "native.restore.unreadable": "native-restore-unreadable",
+  "native.restoreNamed.title": "native-restoreNamed-title",
   "native.setAside.confirm": "native-setAside-confirm",
   "native.setAside.desktop": "native-setAside-desktop",
   "native.setAside.kept": "native-setAside-kept",
@@ -2210,6 +2214,7 @@ const FLUENT_IDS_BY_KEY = {
   "restore.intro": "restore-intro",
   "restore.method.passphrase": "restore-method-passphrase",
   "restore.method.recoveryKey": "restore-method-recoveryKey",
+  "restore.namedHere": "restore-namedHere",
   "restore.openWith": "restore-openWith",
   "restore.passphrase.label": "restore-passphrase-label",
   "restore.passphrase.show": "restore-passphrase-show",
@@ -2313,6 +2318,7 @@ const FLUENT_IDS_BY_KEY = {
   "unlock.failed": "unlock-failed",
   "unlock.recoverFailed": "unlock-recoverFailed",
   "unlock.eraseUnknown": "unlock-eraseUnknown",
+  "unlock.restoreFailed": "unlock-restoreFailed",
   "newVault.title": "newVault-title",
   "newVault.intro": "newVault-intro",
   "newVault.others": "newVault-others",
@@ -3908,6 +3914,7 @@ export interface MessageArgsByKey {
     documents: FluentArgument;
     kept: FluentArgument;
   };
+  "native.restoreNamed.title": { name: FluentArgument };
   "native.setAside.confirm": undefined;
   "native.setAside.desktop": { folder: FluentArgument };
   "native.setAside.kept": undefined;
@@ -4048,6 +4055,7 @@ export interface MessageArgsByKey {
   "restore.intro": undefined;
   "restore.method.passphrase": undefined;
   "restore.method.recoveryKey": undefined;
+  "restore.namedHere": undefined;
   "restore.openWith": undefined;
   "restore.passphrase.label": undefined;
   "restore.passphrase.show": undefined;
@@ -4166,6 +4174,7 @@ export interface MessageArgsByKey {
   "unlock.failed": undefined;
   "unlock.recoverFailed": undefined;
   "unlock.eraseUnknown": undefined;
+  "unlock.restoreFailed": undefined;
   "newVault.title": undefined;
   "newVault.intro": undefined;
   "newVault.others": undefined;

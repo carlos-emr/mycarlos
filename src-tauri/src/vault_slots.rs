@@ -507,6 +507,21 @@ impl VaultSlots {
         initial_profile_name: &str,
         now_ms: u64,
     ) -> Result<(), VaultError> {
+        self.check_first_name(name)?;
+        let store = self.current();
+        store.create(passphrase, initial_profile_name, now_ms)?;
+        if let Err(error) = self.write_first_name(name) {
+            store.lock();
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    /// The refusals giving the screen's empty slot the username `name` would meet, found before
+    /// anything is made (`create_named`, and a restore onto a device with no vault, #489): a
+    /// username that cannot be one, a registry that cannot be read, a username another vault
+    /// holds. Read on a copy: nothing is written.
+    pub(crate) fn check_first_name(&self, name: &str) -> Result<(), VaultError> {
         if !crate::vault_registry::name_is_valid(name) {
             return Err(VaultError::Invalid);
         }
@@ -514,24 +529,26 @@ impl VaultSlots {
             return Err(VaultError::Storage);
         }
         let slot = self.current_slot();
-        let name_it = |registry: &mut Registry| registry.set_name(slot, Some(name));
-        // The refusals the write below would give, found on a copy first. No file: the device's
-        // one vault, whose entry the write creates.
+        // No file: the device's one vault, whose entry the write creates.
         match Registry::load(&self.data_dir) {
-            Ok(Some(mut registry)) => name_it(&mut registry).map_err(registry_refusal)?,
-            Ok(None) => {}
-            Err(_) => return Err(VaultError::Storage),
+            Ok(Some(mut registry)) => registry
+                .set_name(slot, Some(name))
+                .map_err(registry_refusal),
+            Ok(None) => Ok(()),
+            Err(_) => Err(VaultError::Storage),
         }
-        let store = self.current();
-        store.create(passphrase, initial_profile_name, now_ms)?;
-        if let Err(error) = Registry::update(
+    }
+
+    /// Gives the screen's slot, whose vault was just made or restored, the username `name`, under
+    /// the device lock. On an error the vault stays, opened by the username it had before.
+    pub(crate) fn write_first_name(&self, name: &str) -> Result<(), VaultError> {
+        let slot = self.current_slot();
+        Registry::update(
             &self.data_dir,
             || Registry::with_main(HashCost::DEVICE),
-            name_it,
-        ) {
-            store.lock();
-            return Err(registry_refusal(error));
-        }
+            |registry| registry.set_name(slot, Some(name)),
+        )
+        .map_err(registry_refusal)?;
         self.reload_registry();
         Ok(())
     }
@@ -1097,6 +1114,14 @@ impl VaultSource for VaultSlots {
 
     fn vaults_folder(&self) -> Option<std::path::PathBuf> {
         Some(self.data_dir.clone())
+    }
+
+    fn check_first_name(&self, name: &str) -> Result<(), VaultError> {
+        VaultSlots::check_first_name(self, name)
+    }
+
+    fn write_first_name(&self, name: &str) -> Result<(), VaultError> {
+        VaultSlots::write_first_name(self, name)
     }
 
     fn find_unlisted_vaults(

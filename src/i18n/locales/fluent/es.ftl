@@ -903,7 +903,9 @@ native-restore-title = ¿Reemplazar la bóveda de este dispositivo?
 
 native-restore-unreadable = No se pudo leer la bóveda de este dispositivo, por lo que myCarlos no puede saber si es aquella de la que se creó esta copia de seguridad. Al restaurar se aparta la bóveda de este dispositivo y se coloca la copia de seguridad ({ $documents }) en su lugar. { $kept }
 
-native-setAside-confirm = Apartarla
+native-restoreNamed-title = ¿Reemplazar la bóveda «{ $name }» de este dispositivo?
+
+native-setAside-confirm =Apartarla
 
 native-setAside-desktop = Para eliminar una bóveda apartada y liberar su espacio, cierre myCarlos y elimine su carpeta en { $folder }.
 
@@ -1196,7 +1198,9 @@ restore-method-passphrase = Su frase de contraseña
 
 restore-method-recoveryKey = Su clave de recuperación
 
-restore-openWith = Abrirla con
+restore-namedHere = La bóveda restaurada se abre con el nombre de usuario escrito arriba, sea cual sea su nombre anterior.
+
+restore-openWith =Abrirla con
 
 restore-passphrase-label = Frase de contraseña de la copia de seguridad
 
@@ -1427,6 +1431,8 @@ unlock-failed = Ese nombre de usuario de bóveda y esa frase de contraseña no a
 unlock-recoverFailed = Ese nombre de usuario de bóveda y esa clave de recuperación no abrieron ninguna bóveda en este dispositivo. Compruebe ambos.
 
 unlock-eraseUnknown = Ninguna bóveda de este dispositivo tiene ese nombre de usuario. No se apartó nada.
+
+unlock-restoreFailed = Ese nombre de usuario de bóveda y la frase de contraseña o la clave de recuperación de la copia de seguridad no coinciden. Compruebe ambos.
 
 newVault-title = Crear una bóveda nueva
 

@@ -788,7 +788,9 @@ native-restore-title = 要取代此裝置上的保險庫嗎？
 
 native-restore-unreadable = 無法讀取此裝置上的保險庫，因此 myCarlos 無法判斷它是否為建立此備份時使用的保險庫。還原會擱置此裝置上的保險庫，並以備份（{ $documents }）取代。{ $kept }
 
-native-setAside-confirm = 擱置保險庫
+native-restoreNamed-title = 要取代此裝置上的保險庫「{ $name }」嗎？
+
+native-setAside-confirm =擱置保險庫
 
 native-setAside-desktop = 若要移除擱置的保險庫並釋出空間，請關閉 myCarlos，然後刪除 { $folder } 中的資料夾。
 
@@ -1061,7 +1063,9 @@ restore-method-passphrase = 備份的密語
 
 restore-method-recoveryKey = 備份的復原金鑰
 
-restore-openWith = 開啟方式
+restore-namedHere = 還原的保險庫將使用上方輸入的保險庫使用者名稱開啟，無論它之前叫什麼。
+
+restore-openWith =開啟方式
 
 restore-passphrase-label = 備份密語
 
@@ -1262,6 +1266,8 @@ unlock-failed = 該保險庫使用者名稱和密語無法開啟此裝置上的�
 unlock-recoverFailed = 該保險庫使用者名稱和復原金鑰無法開啟此裝置上的任何保險庫。請檢查兩者。
 
 unlock-eraseUnknown = 此裝置上沒有保險庫使用該使用者名稱。未擱置任何內容。
+
+unlock-restoreFailed = 該保險庫使用者名稱與備份的密語或復原金鑰不相符。請檢查兩者。
 
 newVault-title = 設定新保險庫
 

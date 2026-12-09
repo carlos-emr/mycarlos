@@ -938,18 +938,22 @@ export interface VaultBridge {
   }): Promise<ProfileImportOutcome>;
   /** Asks which backup to restore, while no vault is open. */
   pickRestoreSource(): Promise<string | null>;
-  /** Opens the chosen backup and says what restoring it would replace. */
+  /** Opens the chosen backup and says what restoring it would replace. `vaultName` (#489): the
+   * vault username typed with it; the backup goes into that vault, or, on a device with no
+   * vault yet, becomes its first vault under that username. Without one, the screen's vault. */
   inspectRestore(
     pickId: string,
     credential: RestoreCredential,
+    vaultName?: string,
   ): Promise<RestorePreview>;
   /** Restores it. `replace` says the patient agreed to replacing the vault
    * on this device, which a native dialog then confirms; false if they
-   * cancelled there. The vault is left locked. */
+   * cancelled there. The vault is left locked. `vaultName` as for `inspectRestore`. */
   restore(
     pickId: string,
     credential: RestoreCredential,
     replace: boolean,
+    vaultName?: string,
   ): Promise<boolean>;
   createProfile(displayName: string, details?: PersonDetails): Promise<string>;
   renameProfile(profileId: string, displayName: string): Promise<void>;
@@ -1665,11 +1669,11 @@ export function createVaultBridge(): VaultBridge {
       invoke<ProfileImportOutcome>("vault_profile_import", { request }),
     pickRestoreSource: () =>
       invoke<string | null>("vault_restore_pick", { locale: getLocale() }),
-    inspectRestore: (pickId, credential) =>
+    inspectRestore: (pickId, credential, vaultName) =>
       invoke<RestorePreview>("vault_restore_inspect", {
-        request: { pickId, ...credential },
+        request: { pickId, ...credential, name: vaultName },
       }),
-    restore: (pickId, credential, replace) =>
+    restore: (pickId, credential, replace, vaultName) =>
       invoke<boolean>("vault_restore", {
         locale: getLocale(),
         request: {
@@ -1677,6 +1681,7 @@ export function createVaultBridge(): VaultBridge {
           ...credential,
           replace,
           localDate: localDateText(new Date()),
+          name: vaultName,
         },
       }),
     createProfile: (displayName, details = {}) =>

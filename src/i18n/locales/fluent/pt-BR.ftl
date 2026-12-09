@@ -903,7 +903,9 @@ native-restore-title = Substituir o cofre neste dispositivo?
 
 native-restore-unreadable = Não foi possível ler o cofre neste dispositivo, então o myCarlos não consegue saber se ele é o cofre de onde esta cópia de segurança foi feita. Restaurar deixa o cofre neste dispositivo de lado e coloca a cópia de segurança ({ $documents }) no lugar dele. { $kept }
 
-native-setAside-confirm = Deixar de lado
+native-restoreNamed-title = Substituir o cofre “{ $name }” neste dispositivo?
+
+native-setAside-confirm =Deixar de lado
 
 native-setAside-desktop = Para remover um cofre deixado de lado e liberar espaço, feche o myCarlos e exclua a pasta dele em { $folder }.
 
@@ -1196,7 +1198,9 @@ restore-method-passphrase = A frase secreta dela
 
 restore-method-recoveryKey = A chave de recuperação dela
 
-restore-openWith = Abrir com
+restore-namedHere = O cofre restaurado abre com o nome de usuário digitado acima, seja qual for o nome que tinha antes.
+
+restore-openWith =Abrir com
 
 restore-passphrase-label = Frase secreta da cópia de segurança
 
@@ -1427,6 +1431,8 @@ unlock-failed = Esse nome de usuário e essa frase secreta não abriram nenhum c
 unlock-recoverFailed = Esse nome de usuário e essa chave de recuperação não abriram nenhum cofre neste dispositivo. Verifique os dois.
 
 unlock-eraseUnknown = Nenhum cofre neste dispositivo tem esse nome de usuário. Nada foi deixado de lado.
+
+unlock-restoreFailed = Esse nome de usuário e a frase secreta ou a chave de recuperação da cópia de segurança não combinam. Verifique os dois.
 
 newVault-title = Configurar um novo cofre
 

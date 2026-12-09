@@ -880,7 +880,10 @@ native-restore-title = Replace the vault on this device?
 
 native-restore-unreadable = The vault on this device could not be read, so myCarlos cannot tell whether it is the one this backup was made from. Restoring sets the vault on this device aside and puts the backup ({ $documents }) in its place. { $kept }
 
-native-setAside-confirm = Set it aside
+# Restoring a backup into the vault of a typed username (#489).
+native-restoreNamed-title = Replace the vault “{ $name }” on this device?
+
+native-setAside-confirm =Set it aside
 
 native-setAside-desktop = To remove a vault set aside, and free its space, close myCarlos and delete its folder in { $folder }.
 
@@ -1172,7 +1175,11 @@ restore-method-passphrase = Its passphrase
 
 restore-method-recoveryKey = Its recovery key
 
-restore-openWith = Open it with
+# On the set-up screen, when the device has no vault yet (#489): a backup restored here becomes
+# the device's first vault, opened by the username typed in the form above it.
+restore-namedHere = The restored vault opens with the vault username typed above, whatever it was called before.
+
+restore-openWith =Open it with
 
 restore-passphrase-label = Backup passphrase
 
@@ -1399,6 +1406,9 @@ unlock-recoverFailed = That vault username and recovery key didn't open a vault 
 
 # Said only after the person confirmed the set-aside dialog, at most once every five minutes.
 unlock-eraseUnknown = No vault on this device has that username. Nothing was set aside.
+
+# A backup that could not be restored by a username: one answer, as the device cannot say which was wrong.
+unlock-restoreFailed = That vault username and the backup's passphrase or recovery key don't go together. Check both.
 
 newVault-title = Set up a new vault
 

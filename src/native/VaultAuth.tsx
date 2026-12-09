@@ -201,6 +201,14 @@ export function CreateVault({
     asksVaultName &&
     (!vaultName.trim() ||
       Array.from(vaultName.trim()).length > MAX_VAULT_NAME_CHARS);
+  const newVaultNameRef = useRef<HTMLInputElement | null>(null);
+  // A backup restored here is opened by the username typed in this form (#489): it must be one
+  // a vault can have, as for Create; otherwise the focus goes to that field.
+  const restoreVaultName = (): string | null => {
+    if (!vaultNameInvalid) return vaultName.trim();
+    newVaultNameRef.current?.focus();
+    return null;
+  };
   const [details, setDetails] = useState<PersonDetails>({});
   const [birthDateUnknown, setBirthDateUnknown] = useState(false);
   const [detailsLater, setDetailsLater] = useState(false);
@@ -297,6 +305,7 @@ export function CreateVault({
               <label>
                 {t("newVault.name.label")}
                 <input
+                  ref={newVaultNameRef}
                   required
                   autoComplete="username"
                   maxLength={NAME_INPUT_MAX_LENGTH}
@@ -429,7 +438,14 @@ export function CreateVault({
         {!newVault && (
           <details className="vault-reset">
             <summary>{t("restore.summary")}</summary>
-            <RestoreBackup bridge={restoreBridge} onRestored={onRestored} />
+            {/* On a device with no vault yet the backup becomes its first vault, opened by the
+                username typed above (#489): a new device's way back to its records. */}
+            <RestoreBackup
+              bridge={restoreBridge}
+              onRestored={onRestored}
+              vaultName={asksVaultName ? restoreVaultName : undefined}
+              note={asksVaultName ? "restore.namedHere" : undefined}
+            />
           </details>
         )}
       </section>
@@ -654,6 +670,8 @@ export function UnlockVault({
           <summary>{t("restore.summary")}</summary>
           <RestoreBackup
             bridge={restoreBridge}
+            vaultName={typedVaultName}
+            namedRefusal="unlock.restoreFailed"
             onRestored={() => {
               // Its message belongs by the Passphrase field, which is next,
               // and the button that had focus is gone.

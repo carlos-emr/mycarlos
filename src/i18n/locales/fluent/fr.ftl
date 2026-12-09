@@ -903,7 +903,9 @@ native-restore-title = Remplacer le coffre-fort de cet appareil?
 
 native-restore-unreadable = Le coffre-fort de cet appareil n’a pas pu être lu. myCarlos ne peut donc pas savoir s’il s’agit de celui dont provient cette sauvegarde. La restauration met le coffre-fort de cet appareil de côté et le remplace par la sauvegarde ({ $documents }). { $kept }
 
-native-setAside-confirm = Le mettre de côté
+native-restoreNamed-title = Remplacer le coffre-fort « { $name } » de cet appareil?
+
+native-setAside-confirm =Le mettre de côté
 
 native-setAside-desktop = Pour supprimer un coffre-fort mis de côté et libérer son espace, fermez myCarlos et supprimez son dossier dans { $folder }.
 
@@ -1196,7 +1198,9 @@ restore-method-passphrase = Sa phrase secrète
 
 restore-method-recoveryKey = Sa clé de récupération
 
-restore-openWith = L’ouvrir avec
+restore-namedHere = Le coffre-fort restauré s’ouvre avec le nom d’utilisateur saisi ci-dessus, quel que soit son nom précédent.
+
+restore-openWith =L’ouvrir avec
 
 restore-passphrase-label = Phrase secrète de la sauvegarde
 
@@ -1427,6 +1431,8 @@ unlock-failed = Ce nom d’utilisateur et cette phrase secrète n’ont ouvert a
 unlock-recoverFailed = Ce nom d’utilisateur et cette clé de récupération n’ont ouvert aucun coffre-fort sur cet appareil. Vérifiez les deux.
 
 unlock-eraseUnknown = Aucun coffre-fort de cet appareil n’a ce nom d’utilisateur. Rien n’a été mis de côté.
+
+unlock-restoreFailed = Ce nom d’utilisateur et la phrase secrète ou la clé de récupération de la sauvegarde ne vont pas ensemble. Vérifiez les deux.
 
 newVault-title = Configurer un nouveau coffre-fort
 

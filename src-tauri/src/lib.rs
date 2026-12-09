@@ -945,6 +945,51 @@ struct RestoreRequest {
     /// does for a backup saved (a restore counts as one).
     #[serde(default)]
     local_date: Option<String>,
+    /// The vault username typed with it (#489): see [`restore_target`]. Empty: the vault the
+    /// screen is on, as before.
+    #[serde(default)]
+    name: String,
+}
+
+/// Where a restore goes, from the vault username typed with it (#489).
+enum RestoreTarget {
+    /// No username: the vault the screen is on, as before.
+    Screen,
+    /// The screen's slot holds no vault (a new device, a fresh install, or the default vault
+    /// set aside): the backup becomes that vault, opened from then on by the typed username,
+    /// whatever its vault was called where the backup was made.
+    First(String),
+    /// The vault of that username, which the backup replaces after the native confirmation.
+    Named(StoreHandle),
+    /// No vault has that username. The backup is opened all the same (the same work as for a
+    /// known username), and the answer is that of a wrong passphrase or recovery key, counted as
+    /// one: a picked backup cannot be used to learn which usernames exist.
+    Unknown,
+}
+
+fn restore_target(store: &StoreHandle, name: &str) -> Result<RestoreTarget, VaultError> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Ok(RestoreTarget::Screen);
+    }
+    if !store.holds_vault_header() {
+        // The refusals naming it would meet, before anything is read (as for a new vault).
+        store.check_first_name(name)?;
+        return Ok(RestoreTarget::First(name.to_owned()));
+    }
+    Ok(match store.named(name) {
+        Some((_, named)) => RestoreTarget::Named(named),
+        None => RestoreTarget::Unknown,
+    })
+}
+
+/// The answer to a backup opened for a username no vault has: that of a wrong secret of the
+/// kind typed.
+fn wrong_backup_secret(credential: &RestoreCredential<'_>) -> VaultError {
+    match credential {
+        RestoreCredential::Passphrase(_) => VaultError::WrongPassphrase,
+        RestoreCredential::RecoveryKey(_) => VaultError::WrongRecoveryKey,
+    }
 }
 
 impl RestoreRequest {
@@ -6275,14 +6320,26 @@ async fn vault_restore_inspect(
         .restores
         .peek_within(request.pick_id, picks.session(), RESTORE_PICK_TTL)
         .ok_or(VaultError::NotFound)?;
+    // A vault username (#489): the preview is of the vault it names, or of none.
+    let (into, unknown) = match restore_target(&store, &request.name)? {
+        RestoreTarget::Screen | RestoreTarget::First(_) => (store.clone(), false),
+        RestoreTarget::Named(named) => (named, false),
+        RestoreTarget::Unknown => (store.clone(), true),
+    };
     tried(
         throttle.inner(),
         Attempt::Backup,
         Holds::of(&store),
         async move {
-            run_blocking(store.arc(), move |store| {
+            run_blocking(into.arc(), move |store| {
                 let result = request.credential().and_then(|credential| {
-                    store.inspect_backup(open_restore_source(&app, source)?, credential)
+                    let wrong = wrong_backup_secret(&credential);
+                    let preview =
+                        store.inspect_backup(open_restore_source(&app, source)?, credential)?;
+                    if unknown {
+                        return Err(wrong);
+                    }
+                    Ok(preview)
                 });
                 request.zeroize();
                 result
@@ -6327,6 +6384,11 @@ fn restore_warning_in(
 /// for a reset, a trusted native dialog confirms that first, and says what
 /// would change; the renderer's own agreement is not enough. Returns false if the
 /// patient cancelled there.
+///
+/// With a vault username (#489, [`restore_target`]) it restores into the vault of that username,
+/// whose dialog names it; onto a device with no vault in the screen's slot it makes the backup
+/// that vault and gives it the typed username, after the restore (as a new vault is named after it
+/// is made); and a username no vault has is answered as a wrong secret.
 #[tauri::command]
 async fn vault_restore(
     app: tauri::AppHandle,
@@ -6346,6 +6408,14 @@ async fn vault_restore(
         .restores
         .peek_within(request.pick_id, picks.session(), RESTORE_PICK_TTL)
         .ok_or(VaultError::NotFound)?;
+    // A vault username (#489): from here on, `store` is the vault the backup goes into.
+    let (store, unknown, first_name) = match restore_target(&store, &request.name)? {
+        RestoreTarget::Screen => (store, false, None),
+        RestoreTarget::First(name) => (store, false, Some(name)),
+        RestoreTarget::Named(named) => (named, false, None),
+        RestoreTarget::Unknown => (store, true, None),
+    };
+    let named = request.name.trim().to_owned();
     let request = Arc::new(request);
     let preview = {
         let (app, request) = (app.clone(), Arc::clone(&request));
@@ -6354,7 +6424,13 @@ async fn vault_restore(
             Attempt::Backup,
             Holds::of(&store),
             run_blocking(store.arc(), move |store| {
-                store.inspect_backup(open_restore_source(&app, source)?, request.credential()?)
+                let credential = request.credential()?;
+                let wrong = wrong_backup_secret(&credential);
+                let preview = store.inspect_backup(open_restore_source(&app, source)?, credential)?;
+                if unknown {
+                    return Err(wrong);
+                }
+                Ok(preview)
             }),
         )
         .await
@@ -6365,7 +6441,12 @@ async fn vault_restore(
         if !request.replace {
             return Err(PublicError::from(VaultError::AlreadyExists));
         }
-        let title = locale.text(MessageId::NativeRestoreTitle)?;
+        // The vault it replaces is named as typed, when it was chosen by its username.
+        let title = if named.is_empty() {
+            locale.text(MessageId::NativeRestoreTitle)?
+        } else {
+            locale.render(MessageId::NativeRestoreNamedTitle, &[("name", &named)])?
+        };
         let keep = locale.text(MessageId::NativeVaultKeep)?;
         let replace = locale.text(MessageId::NativeRestoreReplace)?;
         let cancel = locale.text(MessageId::NativeCancel)?;
@@ -6400,6 +6481,14 @@ async fn vault_restore(
     .map_err(PublicError::of_restore)?;
     // The vault the counts were about is replaced, or there was none.
     forget_vault(throttle.inner(), &store).await;
+    // The device's first vault is opened by the username typed with it (#489), as a new one is:
+    // named after it exists. If that write fails, the vault stays, under the name it had.
+    if let Some(name) = first_name {
+        let naming = store.clone();
+        tauri::async_runtime::spawn_blocking(move || naming.write_first_name(&name))
+            .await
+            .unwrap_or(Err(VaultError::Storage))?;
+    }
     Ok(true)
 }
 
@@ -11516,7 +11605,8 @@ mod tests {
             ),
             (
                 "async fn vault_restore(",
-                ".map_err(PublicError::of_restore)?; forget_vault(throttle.inner(), &store).await; Ok(true)",
+                // A first vault restored by username (#489) is named after this.
+                ".map_err(PublicError::of_restore)?; forget_vault(throttle.inner(), &store).await; if let Some(name) = first_name {",
             ),
         ] {
             let body = source.split(command).nth(1).unwrap();
@@ -14028,6 +14118,80 @@ mod tests {
         ] {
             assert!(!agreed_natively(&answer, "Set it aside"), "{answer:?}");
         }
+    }
+
+    /// Where a restore by vault username goes (#489): the screen's vault with none, a new
+    /// device's first vault, the vault of that username, or no vault (answered as a wrong secret).
+    #[test]
+    fn a_restore_by_username_goes_to_that_vault_or_a_new_device_s_first_or_nowhere() {
+        use crate::vault_registry::{HashCost, Registry, SlotId, FILE_NAME};
+        use crate::vault_slots::VaultSlots;
+        const PASSWORD: &str = "river-azimuth-cobalt-sparrow-934";
+        let open = |dir: &std::path::Path| {
+            let slots = Arc::new(VaultSlots::open(dir.to_path_buf(), "FAKE.app".into()));
+            (StoreHandle::from_source(slots.clone()), slots)
+        };
+
+        // A new device, or a fresh install: no vault, no registry. A username makes the backup the
+        // first vault, under that username; nothing is written by looking.
+        let fresh = tempfile::tempdir().unwrap();
+        let (store, _slots) = open(fresh.path());
+        assert!(matches!(
+            restore_target(&store, "  "),
+            Ok(RestoreTarget::Screen)
+        ));
+        assert!(matches!(
+            restore_target(&store, " Alex "),
+            Ok(RestoreTarget::First(name)) if name == "Alex"
+        ));
+        assert!(matches!(
+            restore_target(&store, &"x".repeat(65)),
+            Err(VaultError::Invalid)
+        ));
+        assert!(!fresh.path().join(FILE_NAME).exists());
+
+        // A device with vaults: a username is its vault, made or not; another is none.
+        let several = tempfile::tempdir().unwrap();
+        let mut registry = Registry::with_main(HashCost::TEST).unwrap();
+        let second = registry.add_extra("Second").unwrap();
+        registry.save(several.path()).unwrap();
+        let (store, slots) = open(several.path());
+        let main = slots.store_of(SlotId::Main).unwrap();
+        main.create(PASSWORD, "FAKE Person", 1).unwrap();
+        main.lock();
+        match restore_target(&store, "main") {
+            Ok(RestoreTarget::Named(named)) => assert!(Arc::ptr_eq(named.arc(), main)),
+            _ => panic!("Main is a vault"),
+        }
+        match restore_target(&store, " SECOND ") {
+            Ok(RestoreTarget::Named(named)) => {
+                assert!(Arc::ptr_eq(named.arc(), slots.store_of(second).unwrap()))
+            }
+            _ => panic!("Second is a vault's username"),
+        }
+        assert!(matches!(
+            restore_target(&store, "nobody"),
+            Ok(RestoreTarget::Unknown)
+        ));
+
+        // The default vault set aside, another vault there: the backup takes the default's place,
+        // under a username no other vault has.
+        let emptied = tempfile::tempdir().unwrap();
+        let mut registry = Registry::with_main(HashCost::TEST).unwrap();
+        let second = registry.add_extra("Second").unwrap();
+        registry.save(emptied.path()).unwrap();
+        let (store, slots) = open(emptied.path());
+        let other = slots.store_of(second).unwrap();
+        other.create(PASSWORD, "FAKE Person", 1).unwrap();
+        other.lock();
+        assert!(matches!(
+            restore_target(&store, "second"),
+            Err(VaultError::AlreadyExists)
+        ));
+        assert!(matches!(
+            restore_target(&store, "Alex"),
+            Ok(RestoreTarget::First(name)) if name == "Alex"
+        ));
     }
 
     #[test]

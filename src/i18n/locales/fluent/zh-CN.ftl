@@ -788,7 +788,9 @@ native-restore-title = 要取代此设备上的保险库吗？
 
 native-restore-unreadable = 无法读取此设备上的保险库，因此 myCarlos 无法判断它是否为创建此备份时使用的保险库。还原会搁置此设备上的保险库，并以备份（{ $documents }）取代。{ $kept }
 
-native-setAside-confirm = 搁置保险库
+native-restoreNamed-title = 要取代此设备上的保险库“{ $name }”吗？
+
+native-setAside-confirm =搁置保险库
 
 native-setAside-desktop = 若要移除搁置的保险库并释放空间，请关闭 myCarlos，然后删除 { $folder } 中的文件夹。
 
@@ -1061,7 +1063,9 @@ restore-method-passphrase = 备份的密码短语
 
 restore-method-recoveryKey = 备份的恢复密钥
 
-restore-openWith = 打开方式
+restore-namedHere = 还原的保险库将使用上方输入的保险库用户名打开，无论它之前叫什么。
+
+restore-openWith =打开方式
 
 restore-passphrase-label = 备份密码短语
 
@@ -1262,6 +1266,8 @@ unlock-failed = 该保险库用户名和密码短语无法打开此设备上的�
 unlock-recoverFailed = 该保险库用户名和恢复密钥无法打开此设备上的任何保险库。请检查两者。
 
 unlock-eraseUnknown = 此设备上没有保险库使用该用户名。未搁置任何内容。
+
+unlock-restoreFailed = 该保险库用户名与备份的密码短语或恢复密钥不匹配。请检查两者。
 
 newVault-title = 设置新保险库
 

@@ -103,6 +103,23 @@ pub(crate) trait VaultSource: Send + Sync + 'static {
         self.current().set_aside_folder()
     }
 
+    /// Whether the screen's empty slot could be given the username `name` (see
+    /// `VaultSlots::check_first_name`). The one vault has no usernames: any valid one is fine,
+    /// and it is not kept.
+    fn check_first_name(&self, name: &str) -> Result<(), VaultError> {
+        if crate::vault_registry::name_is_valid(name) {
+            Ok(())
+        } else {
+            Err(VaultError::Invalid)
+        }
+    }
+
+    /// Gives the screen's slot the username `name` (see `VaultSlots::write_first_name`). The one
+    /// vault has no usernames: nothing to write.
+    fn write_first_name(&self, _name: &str) -> Result<(), VaultError> {
+        Ok(())
+    }
+
     /// Looks for vaults the registry does not list (see `VaultSlots::find_unlisted_vaults`). The
     /// one vault has none to find: nothing is searched or counted.
     fn find_unlisted_vaults(
@@ -261,6 +278,16 @@ impl StoreHandle {
     /// See [`VaultSource::vaults_folder`].
     pub(crate) fn vaults_folder(&self) -> Option<std::path::PathBuf> {
         self.source.vaults_folder()
+    }
+
+    /// See [`VaultSource::check_first_name`].
+    pub(crate) fn check_first_name(&self, name: &str) -> Result<(), VaultError> {
+        self.source.check_first_name(name)
+    }
+
+    /// See [`VaultSource::write_first_name`].
+    pub(crate) fn write_first_name(&self, name: &str) -> Result<(), VaultError> {
+        self.source.write_first_name(name)
     }
 
     /// See [`VaultSource::recover_named`]. Goes to the source even on a pinned handle, as
