@@ -2649,7 +2649,7 @@ export function VaultLibrary({
               <span className="titlebar-logo">
                 <img src={carlosLogo} alt="" width="24" height="24" />
               </span>
-              myCarlos
+              <span className="window-title-word">myCarlos</span>
             </span>
             {/* The pill shows the vault's state, then the button. The button
                 shows exactly the words it is named by, "Lock now", so voice

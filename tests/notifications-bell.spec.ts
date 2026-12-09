@@ -11,6 +11,50 @@ const bell = (page: Page) =>
 const heading = (page: Page) =>
   page.getByRole("heading", { level: 1, name: "Notifications" });
 
+// A phone's title bar is one line: the logo, the bell with its number, and the lock icon with
+// "Lock now". The words "myCarlos" and "Unlocked" leave the screen but not the page, so a screen
+// reader still hears them. With text at 200% it may wrap, but nothing leaves the window.
+for (const [width, height] of [
+  [390, 844],
+  [360, 780],
+] as const) {
+  test(`the title bar is one line at ${width}x${height}, and nothing leaves the window at 200% text`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await fakeVaultWith(page, { start: "unlocked", newClinicDocuments: 3 });
+    await page.goto("/");
+    await expect(page.locator(".record-open").first()).toBeVisible();
+    const pill = page.locator(".native-lock-pill");
+    await expect(pill).toBeInViewport({ ratio: 1 });
+    await expect(bell(page)).toBeInViewport({ ratio: 1 });
+    const middle = async (selector: string) => {
+      const box = await page.locator(selector).first().boundingBox();
+      return (box?.y ?? 0) + (box?.height ?? 0) / 2;
+    };
+    const logo = await middle(".titlebar-logo");
+    expect(Math.abs((await middle(".native-bell-button")) - logo)).toBeLessThan(
+      8,
+    );
+    expect(Math.abs((await middle(".native-lock-pill")) - logo)).toBeLessThan(
+      8,
+    );
+    // Off the screen, still named: the title and the vault's state.
+    await expect(page.locator(".titlebar")).toMatchAriaSnapshot(
+      `- text: myCarlos`,
+    );
+    await expect(pill).toMatchAriaSnapshot(`- text: Unlocked`);
+    await expect(
+      pill.getByRole("button", { name: "Lock now", exact: true }),
+    ).toBeVisible();
+    await page.locator("html").evaluate((element) => {
+      element.style.fontSize = "200%";
+    });
+    await expect(pill).toBeInViewport({ ratio: 1 });
+    await expect(bell(page)).toBeInViewport({ ratio: 1 });
+  });
+}
+
 for (const [label, width, height] of [
   ["1280x800", 1280, 800],
   ["390x844", 390, 844],

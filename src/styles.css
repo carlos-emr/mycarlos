@@ -3283,6 +3283,22 @@ p {
     row-gap: 6px;
   }
 }
+/* One line on a phone (360 to 390 px wide): the logo without the word "myCarlos", and the lock
+   pill as its icon and "Lock now". The two words stay for screen readers (hidden as .sr-only hides,
+   not removed), so the title still says "myCarlos" and the pill still says "Unlocked". The pill
+   only shows "Lock now" while the vault is unlocked, so its state stays plain on screen too. */
+@media (max-width: 36em) {
+  .native-vault-page .window-title-word,
+  .native-vault-page .native-lock-state {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
 /* The Notifications page's lists: one row per document, its name and date, then its buttons. */
 .native-notifications-list {
   margin: 0 0 12px;
