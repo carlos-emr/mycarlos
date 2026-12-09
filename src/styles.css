@@ -2095,6 +2095,13 @@ p {
   flex: 1;
   min-width: 0;
 }
+/* A row's status column (AI helper > Warning on AI answers: a sentence and a button that come
+   only after "Don't show this again") is as wide as what it holds, so the row's own words keep
+   the width (with the 700px cap on its paragraphs) instead of half of it, empty or not. */
+.setting-row > .setting-row-status {
+  flex: 0 1 auto;
+  max-width: 40%;
+}
 .hidden-settings-entry {
   max-width: 100%;
 }

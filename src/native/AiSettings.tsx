@@ -77,7 +77,7 @@ export function AiSettings({
             </h2>
             <p>{t("ai.label.settingsBody")}</p>
           </div>
-          <div>
+          <div className="setting-row-status">
             {/* Always on the page, so that its words are read out when they come; the sentence and
                 the button go when there is nothing to bring back, and the focus goes to the row's
                 heading. */}
