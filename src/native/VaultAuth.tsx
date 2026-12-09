@@ -65,6 +65,9 @@ export function VaultAuthFrame({
   children: ReactNode;
 }) {
   const { t } = useI18n();
+  // The unlock and set-up screens have no title bar (Ben, #489): the form starts at the top. Its
+  // words stay for screen readers, as the window's name and state.
+  const bare = split || state === "Setting up";
   return (
     <div
       className={`evaluation-page native-vault-page${split ? " native-auth-split" : ""}`}
@@ -75,10 +78,10 @@ export function VaultAuthFrame({
       </div>
       <div className="page-wrap native-auth-wrap">
         <section
-          className="app-window native-auth-window"
+          className={`app-window native-auth-window${bare ? " native-auth-bare" : ""}`}
           aria-label={t("frame.window.label")}
         >
-          <header className="titlebar">
+          <header className={bare ? "sr-only" : "titlebar"}>
             <span className="window-title">myCarlos</span>
             <span className="native-auth-state">
               <Icon name="shield" /> {t(FRAME_STATES[state])}

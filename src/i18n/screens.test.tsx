@@ -429,9 +429,13 @@ describe("the first setup's comfort screen in each language", () => {
       ).toBeVisible();
       expect(screen.getByText(tr("comfort.intro"), exactly)).toBeVisible();
       expect(screen.getByText(tr("auth.kicker"), exactly)).toBeVisible();
+      // No title bar on the set-up screens (#489): the state is said to screen readers only.
       expect(
-        screen.getByText(tr("frame.state.settingUp"), exactly),
-      ).toBeVisible();
+        screen
+          .getByText(tr("frame.state.settingUp"), exactly)
+          .closest(".sr-only"),
+      ).not.toBeNull();
+      expect(document.querySelector(".titlebar")).toBeNull();
       // Outside the app, text size follows the device, and the setup page says nothing about it
       // (Ben: "the text is unneeded, it just takes up more space"): the sentence and its empty row
       // are in Preferences only.
