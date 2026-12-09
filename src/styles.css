@@ -3374,8 +3374,12 @@ p {
   color: var(--ink);
   font: inherit;
 }
+/* A pill on its own line under the count. Inline-block, so that its padding takes room: as
+   running text the pill's background rode 5px up over the count line above it. */
 .native-location-chip {
-  padding: 5px 10px;
+  display: inline-block;
+  margin-top: 8px;
+  padding: 4px 10px;
   border-radius: 999px;
   background: var(--canvas-2);
   color: var(--ink-soft);
