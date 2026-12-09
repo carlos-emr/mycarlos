@@ -1504,6 +1504,21 @@ export const MESSAGE_KEYS = [
   "reader.panel.label",
   "reader.panel.more",
   "reader.panel.ai",
+  "reader.close",
+  "reader.details",
+  "reader.saveCopy",
+  "reader.more",
+  "reader.tabs",
+  "reader.tab.document",
+  "reader.tab.summary",
+  "reader.pageBox",
+  "reader.pageOf",
+  "reader.zoomOut",
+  "reader.zoomIn",
+  "reader.fit",
+  "reader.pages",
+  "reader.closeSummary",
+  "reader.closeDetails",
   "interface.VaultLibrary.help",
   "interface.VaultLibrary.helpButtonName",
   "native.backupExclusionFailed",
@@ -3353,6 +3368,21 @@ const FLUENT_IDS_BY_KEY = {
   "reader.panel.label": "reader-panel-label",
   "reader.panel.more": "reader-panel-more",
   "reader.panel.ai": "reader-panel-ai",
+  "reader.close": "reader-close",
+  "reader.details": "reader-details",
+  "reader.saveCopy": "reader-saveCopy",
+  "reader.more": "reader-more",
+  "reader.tabs": "reader-tabs",
+  "reader.tab.document": "reader-tab-document",
+  "reader.tab.summary": "reader-tab-summary",
+  "reader.pageBox": "reader-pageBox",
+  "reader.pageOf": "reader-pageOf",
+  "reader.zoomOut": "reader-zoomOut",
+  "reader.zoomIn": "reader-zoomIn",
+  "reader.fit": "reader-fit",
+  "reader.pages": "reader-pages",
+  "reader.closeSummary": "reader-closeSummary",
+  "reader.closeDetails": "reader-closeDetails",
   "interface.VaultLibrary.help": "interface-VaultLibrary-help",
   "interface.VaultLibrary.helpButtonName":
     "interface-VaultLibrary-helpButtonName",
@@ -5050,6 +5080,21 @@ export interface MessageArgsByKey {
   "reader.panel.label": undefined;
   "reader.panel.more": undefined;
   "reader.panel.ai": undefined;
+  "reader.close": undefined;
+  "reader.details": undefined;
+  "reader.saveCopy": undefined;
+  "reader.more": undefined;
+  "reader.tabs": undefined;
+  "reader.tab.document": undefined;
+  "reader.tab.summary": undefined;
+  "reader.pageBox": undefined;
+  "reader.pageOf": { total: FluentArgument };
+  "reader.zoomOut": undefined;
+  "reader.zoomIn": undefined;
+  "reader.fit": { percent: FluentArgument };
+  "reader.pages": undefined;
+  "reader.closeSummary": undefined;
+  "reader.closeDetails": undefined;
   "interface.VaultLibrary.help": undefined;
   "interface.VaultLibrary.helpButtonName": undefined;
   "native.backupExclusionFailed": undefined;

@@ -3140,6 +3140,43 @@ reader-panel-more = More…
 
 reader-panel-ai = Explain with AI
 
+# The reader's toolbar (#489, style B). Close is the X at the top right.
+reader-close = Close
+
+# Opens the document's details: its facts, and move, rename, hide and the rest.
+reader-details = Details
+
+reader-saveCopy = Save a copy
+
+# The More menu (⋯) on a phone: Details, Save a copy and the size.
+reader-more = More
+
+# On a phone: the tabs under the toolbar, the document's pages or its summary.
+reader-tabs = Document and summary
+
+reader-tab-document = Document
+
+reader-tab-summary = Summary
+
+# The page box: the page number is typed in it, then "of 3" follows.
+reader-pageBox = Page
+
+reader-pageOf = of { $total }
+
+reader-zoomOut = Zoom out
+
+reader-zoomIn = Zoom in
+
+# The button that shows the size ("125%") and fits the page to the reading width again.
+reader-fit = Fit width, now { $percent }%
+
+# The scrolled column of the document's pages.
+reader-pages = Document pages
+
+reader-closeSummary = Close the summary
+
+reader-closeDetails = Close the details
+
 interface-VaultLibrary-help = Help
 
 interface-VaultLibrary-helpButtonName = Help: this screen

@@ -436,7 +436,7 @@ describe("a document's status before its source (#135)", PER_LANGUAGE, () => {
     [320, "32px"],
   ] as const)
     for (const withAid of [false, true])
-      it(`keeps the reader header (Back, then the title) before the source at ${width}px and ${text} text, ${withAid ? "with" : "without"} a reading aid, in every language`, async () => {
+      it(`keeps the reader's toolbar (the title and the source, Close at the end) whole at ${width}px and ${text} text, ${withAid ? "with" : "without"} a reading aid, in every language`, async () => {
         await page.viewport(width, 2400);
         document.documentElement.style.fontSize = text;
         useWideFont();
@@ -465,37 +465,37 @@ describe("a document's status before its source (#135)", PER_LANGUAGE, () => {
           const title = screen.getByRole("heading", {
             name: shownRecord.displayName,
           });
-          const back = screen.getByRole("button", {
-            name: translate(locale, "reader.back"),
+          const close = screen.getByRole("button", {
+            name: translate(locale, "reader.close"),
           });
           const trust = document.getElementById("reader-trust")!;
-          expectInView(back);
-          if (withAid)
-            expectInView(
-              screen.getByRole("button", {
-                name: translate(locale, "readingAid.open"),
-              }),
-            );
-          const controls = back.getBoundingClientRect();
-          const heading = title.getBoundingClientRect();
-          // Back leads the header: beside the title, or on a narrow screen on a row of its own
-          // above it when the title leaves no room (#312). Never over the title.
-          // The actions never overlap the status/source row under them.
-          expect(controls.bottom).toBeLessThanOrEqual(
-            trust.getBoundingClientRect().top + 0.5,
-          );
-          if (withAid)
-            expect(
-              screen
-                .getByRole("button", {
-                  name: translate(locale, "readingAid.open"),
-                })
-                .getBoundingClientRect().bottom,
-            ).toBeLessThanOrEqual(trust.getBoundingClientRect().top + 0.5);
-          const besideTitle = controls.right <= heading.left + 0.5;
-          if (width > 640) expect(besideTitle).toBe(true);
-          if (!besideTitle)
-            expect(controls.bottom).toBeLessThanOrEqual(heading.top + 0.5);
+          const bar = close.closest<HTMLElement>(".native-reader-bar")!;
+          expectInView(close);
+          // On a wide window the reading aid is a button in the bar; on a phone it is in More.
+          const aidButton = screen.queryByRole("button", {
+            name: translate(locale, "readingAid.open"),
+          });
+          if (withAid && width > 700) expect(aidButton).not.toBeNull();
+          if (aidButton) expectInView(aidButton);
+          // Close is at the end edge of its row, however the bar wraps, and nothing in the bar
+          // runs over the title or the status and source under it.
+          const end = close.getBoundingClientRect();
+          const barBox = bar.getBoundingClientRect();
+          const style = getComputedStyle(bar);
+          expect(
+            Math.abs(barBox.right - parseFloat(style.paddingRight) - end.right),
+          ).toBeLessThanOrEqual(1);
+          const overlaps = (a: DOMRect, b: DOMRect) =>
+            a.left < b.right - 1 &&
+            a.right > b.left + 1 &&
+            a.top < b.bottom - 1 &&
+            a.bottom > b.top + 1;
+          for (const control of within(bar).getAllByRole("button")) {
+            const shape = control.getBoundingClientRect();
+            expect(overlaps(shape, title.getBoundingClientRect())).toBe(false);
+            expect(overlaps(shape, trust.getBoundingClientRect())).toBe(false);
+          }
+          expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
           const [, status, source] = expected(locale)[0];
           expectWholeSource(trust, status, source);
           expectInView(trust);
