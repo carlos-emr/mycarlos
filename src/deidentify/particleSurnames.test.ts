@@ -41,4 +41,25 @@ describe("a surname that starts with a lower-case particle", () => {
     expect(out).toContain("par le Dr");
     expect(out).not.toContain("Ardleigh");
   });
+
+  it.each([
+    "Revisado por el Servicio de Cardiología.",
+    "Firmado por el Médico de Guardia.",
+  ])("leaves a Spanish article after por alone: %j", (text) => {
+    expect(send(text)).toBe(text);
+  });
+
+  it("keeps the article before a titled doctor after por", () => {
+    const out = send("Revisado por el Dr. Quillfeather Ardleigh.");
+    expect(out).toContain("por el Dr.");
+    expect(out).not.toContain("Quillfeather");
+  });
+
+  it.each([
+    ["Seen by Dr. el Quillfeather.", "Quillfeather"],
+    ["Sr. del Ardleigh llamó.", "Ardleigh"],
+    ["Reviewed by al Nordwick.", "Nordwick"],
+  ])("still removes the name after a title or al in %j", (text, surname) => {
+    expect(send(text)).not.toContain(surname);
+  });
 });

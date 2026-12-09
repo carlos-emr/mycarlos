@@ -86,6 +86,10 @@ describe("a person whose full name is also an eponym of several names", () => {
     ["Her daughter Marcus Gunn called.", "Gunn"],
     ["Her neighbour Graham Steell called.", "Steell"],
     ["Next of kin: Ramsay Hunt, phone 416-555-0134.", "Hunt"],
+    // A history label, but contact details right after say the words are a person.
+    ["Daughter: Mallory Weiss, 416-555-0100", "Weiss"],
+    ["Daughter: Mallory Weiss, 555-0100", "Weiss"],
+    ["Son: Graham Steell (son), call after 5.", "Steell"],
   ])("removes the relative in %j", (text, surname) => {
     gone(text, surname);
   });
@@ -98,8 +102,21 @@ describe("a person whose full name is also an eponym of several names", () => {
     "A Grey Turner sign was absent.",
     "An Austin Flint murmur was heard.",
     "The ECG shows Wolff-Parkinson-White.",
+    // History after a label, and an eponym of three names, which no person is called.
+    "Mother: Ehlers Danlos.",
+    "Patient: Guillain Barre, recovering.",
+    "Patient: Wolff Parkinson White pattern on ECG.",
+    "Her son Wolff Parkinson White pattern noted.",
   ])("keeps the clinical phrase %j", (text) => {
     expect(send(text).replace(/\[DATE \d+\]/gu, "2019")).toBe(text);
+  });
+
+  it.each([
+    // A date or a year range after the names is not a phone number: still history.
+    ["Patient: Guillain Barre, 2015-03-01 admission.", "Guillain Barre"],
+    ["Mother: Ehlers Danlos, 2019-2021 flare.", "Ehlers Danlos"],
+  ])("keeps the eponym before a date in %j", (text, eponym) => {
+    expect(send(text)).toContain(eponym);
   });
 });
 

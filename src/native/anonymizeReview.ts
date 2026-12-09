@@ -116,10 +116,12 @@ const MONTHS: ReadonlySet<string> = new Set([
 
 // A number next to the month ("June 3", "June 2024", "3 June", "1er mai"), or a word that puts a
 // time before it ("in May", "since April", "depuis juin"). "Seen with June Smith" has neither.
+// "by", "from" and "of" also stand before a person ("Call from May", "Referred by April"), so
+// after them the month needs its number ("by May 2024", "of June 3").
 const NUMBER_AFTER = /^[ \t]*,?[ \t]*\d/u;
 const NUMBER_BEFORE = /\d(?:st|nd|rd|th|er|e)?[ \t.,\-/]*$/iu;
 const TIME_WORD_BEFORE =
-  /(?<![\p{L}])(?:in|since|until|till|by|from|of|through|early|late|mid|next|last|this|en|depuis|jusqu['’]en|de|d['’]|du|au|desde|hasta|em)[ \t]*-?[ \t]*$/iu;
+  /(?<![\p{L}])(?:in|since|until|till|through|early|late|mid|next|last|this|en|depuis|jusqu['’]en|de|d['’]|du|au|desde|hasta|em)[ \t]*-?[ \t]*$/iu;
 
 function standsInADate(text: string, start: number, end: number): boolean {
   const before = text.slice(Math.max(0, start - 24), start);
