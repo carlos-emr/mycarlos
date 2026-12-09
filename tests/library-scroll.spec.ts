@@ -264,3 +264,24 @@ test("Security, Preferences and Hidden scroll inside the window, as the page did
     await expect(last).toBeInViewport();
   }
 });
+
+test("printed, the library is one long page with every document, not the window's scroll region", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name === "phone",
+    "a phone's page scrolls as a whole already",
+  );
+  // Landscape paper is wider than the wide-window rule's 56.25em, so only "screen" keeps it out.
+  await openLibrary(page, 1280, 800);
+  await page.emulateMedia({ media: "print" });
+  const printed = await scrolls(page);
+  expect(printed.list?.overflowY).not.toBe("auto");
+  expect(printed.list?.room ?? 0).toBeLessThanOrEqual(1);
+  // The whole list is in the page's own flow, so it runs on past the first sheet.
+  expect(printed.page.room).toBeGreaterThan(1000);
+  await page.emulateMedia({ media: "screen" });
+  const shown = await scrolls(page);
+  expect(shown.list?.overflowY).toBe("auto");
+  expect(shown.page.room).toBeLessThanOrEqual(1);
+});
