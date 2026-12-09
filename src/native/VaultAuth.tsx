@@ -482,7 +482,17 @@ export function UnlockVault({
   const passphraseRef = useRef<HTMLInputElement | null>(null);
   const unlockNotice = source === "unlock" ? notice : "";
   // The controls under the form are about the screen's own vault, the one called Main.
-  const typedName = vaultName.trim().toLowerCase();
+  // Read as the native side reads a name (`normalise_name`): a compatibility form such as fullwidth
+  // letters, or an invisible character, does not make Main another name. This is not the whole of
+  // `normalise_name` (which also case-folds fully and collapses inner spaces): it gives the same
+  // answer for this one comparison with "Main" only, so do not reuse it as the general rule.
+  const typedName = vaultName
+    .normalize("NFKC")
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+    // Trimmed as `split_whitespace` trims: `\s` covers every other White_Space character, but
+    // JavaScript leaves U+0085 (next line) out of both `\s` and `trim()`.
+    .replace(/^[\s\u0085]+|[\s\u0085]+$/gu, "")
+    .toLowerCase();
   const forDefaultVault =
     !severalVaults ||
     typedName === "" ||

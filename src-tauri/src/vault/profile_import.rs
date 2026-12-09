@@ -2207,7 +2207,7 @@ mod tests {
         assert!(plan[..shown]
             .iter()
             .all(|&plan| plan == (true, false, EXPLAIN)));
-        // The same on the hidden side (agent 1's review): one question answered so often that a
+        // The same on the hidden side (found in review): one question answered so often that a
         // document keeps exactly the hidden cap, then the newest answer of all, of an unknown tool
         // and marked hidden. It is left and takes none of the hidden places.
         let hidden = ai_results::MAX_HIDDEN_AI_RESULTS_PER_RECORD;

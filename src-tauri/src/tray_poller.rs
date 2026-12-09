@@ -5,7 +5,7 @@
 //! key), and what it learns is "waiting" or "not". Nothing about a clinic, a person or a
 //! document reaches it, so none can reach the notice.
 //!
-//! Supervisor default while Ben is away (#230): every 5 minutes with up to 20 % jitter either
+//! Maintainer default until the owner decides otherwise (#230): every 5 minutes with up to 20 % jitter either
 //! way, never sooner than 2 minutes (the Portal itself answers at most once in 120 s), doubling
 //! after a failure up to an hour, and only in the tray: the poller is told whether it may run
 //! (`Conditions`) and never starts a check on its own authority.

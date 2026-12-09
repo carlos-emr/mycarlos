@@ -1,4 +1,4 @@
-//! The vault's refusals while it is read-only, and what a read-only vault still lets out (agent 4's
+//! The vault's refusals while it is read-only, and what a read-only vault still lets out (a
 //! coverage batch for the vault side). FAKE data only.
 //!
 //! Read-only recovery (`recovery` set on the unlocked session) exists so that a damaged vault can

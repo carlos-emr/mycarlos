@@ -129,6 +129,16 @@ try {
     await expect
       .poll(async () => (original = await foreground())?.packageName)
       .toBe(app);
+    // Every record the vault holds, from the native side, not only the row of the document imported
+    // above: a record a cancelled pick added under another name must not pass, and a locked
+    // vault's hidden library shows no rows at all.
+    const recordCount = () =>
+      page.evaluate(
+        async () =>
+          (await window.__TAURI_INTERNALS__.invoke("vault_snapshot")).records
+            .length,
+      );
+    const recordsBefore = await recordCount();
     // Back from the picker is not leaving the app: the pick is cancelled and the vault stays open.
     const nothingChosen = page.getByText(
       "No files selected. Nothing changed.",
@@ -247,6 +257,22 @@ try {
       console.log(
         "PENDING Home restored the system picker; return to the app after background settlement still needs device evidence",
       );
+      // The app is behind the picker, but its page may still answer. When it does, the cancelled
+      // pick must have added no record; when it does not, that is said, not passed over.
+      const behind = await recordCount().then(
+        (count) => count,
+        () => undefined,
+      );
+      if (behind === undefined)
+        console.log(
+          "PENDING the vault's records could not be read behind the picker (locked, or the page did not answer)",
+        );
+      else
+        assert.equal(
+          behind,
+          recordsBefore,
+          "The cancelled pick must add no record",
+        );
     } else {
       assert.deepEqual(
         resumed,
@@ -289,15 +315,23 @@ try {
         );
       }
       console.log("PASS Home with the picker open returned to a locked vault");
+      // A locked vault lists nothing, so it is opened again with this run's synthetic passphrase
+      // and what it holds is counted: the cancelled pick must have added no record.
+      await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
+      await button("Unlock").click();
+      await expect(row).toBeVisible({ timeout: 30_000 });
+      assert.equal(
+        await recordCount(),
+        recordsBefore,
+        "The cancelled pick must add no record",
+      );
+      console.log("PASS unlocked again, the vault holds no new record");
 
       // The recent-apps key with the picker open: recorded, not asserted. The notice keeps only the
       // Home button's reason, and what this key leaves is not yet known.
       // Being a record only, a step that cannot be driven is reported and does not fail the run.
       try {
-        await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
-        await button("Unlock").click();
-        await expect(row).toBeVisible({ timeout: 30_000 });
-        // This unlock offers the recovery key that first setup left out, over the whole page.
+        // The unlock above offers the recovery key that first setup left out, over the whole page.
         await button("Set up later")
           .click({ timeout: 15_000 })
           .catch(() => {});

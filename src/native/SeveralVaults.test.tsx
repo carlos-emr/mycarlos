@@ -124,6 +124,15 @@ describe("the unlock screen with several vaults", () => {
     await user.clear(nameBox());
     await user.type(nameBox(), "  main ");
     expect(forgot()).toBeVisible();
+    // Main as the native side reads it: fullwidth letters, or an invisible character inside, or
+    // a next-line character (U+0085) at either end (white space to Rust, which JavaScript's trim
+    // does not remove).
+    for (const main of ["Ｍａｉｎ", "Ma​in", "\u0085Main", "Main\u0085"]) {
+      await user.clear(nameBox());
+      await user.type(nameBox(), main);
+      expect(forgot()).toBeVisible();
+      expect(note()).toBeNull();
+    }
     await user.clear(nameBox());
     expect(forgot()).toBeVisible();
     expect(note()).toBeNull();
