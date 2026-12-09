@@ -2185,6 +2185,10 @@ struct AiResultRequest {
 #[serde(deny_unknown_fields)]
 struct ResetRequest {
     confirmation: String,
+    /// The vault username typed on the unlock screen (#489). Empty: the vault the screen is on, as
+    /// an erase always was.
+    #[serde(default)]
+    name: String,
 }
 
 fn current_runtime_info() -> RuntimeInfo {
@@ -9618,6 +9622,48 @@ fn set_aside_vault_warning_in(
     )
 }
 
+/// The set-aside warning of an erase by username (#489): the vault named as typed, and on a
+/// desktop the folder that holds every vault ([`StoreHandle::vaults_folder`]), never the vault's
+/// own, so the dialog is the same whether the username is a vault's or not.
+fn set_aside_named_warning_in(
+    folder: &std::path::Path,
+    name: &str,
+    locale: UiLocale,
+) -> Result<String, ui_text::UiTextError> {
+    let removal = if cfg!(any(target_os = "android", target_os = "ios")) {
+        locale.text(MessageId::NativeSetAsideMobile)?
+    } else {
+        locale.render(
+            MessageId::NativeSetAsideDesktop,
+            &[("folder", &folder.display().to_string())],
+        )?
+    };
+    locale.render(
+        MessageId::NativeSetAsideNamedWarning,
+        &[
+            ("name", name),
+            ("kept", &locale.text(MessageId::NativeSetAsideKept)?),
+            ("removal", &removal),
+        ],
+    )
+}
+
+/// When the last erase by username began (milliseconds, 0 when none has since the app started):
+/// at most one every [`ADD_INTERVAL_MS`] (#489). After its dialog is confirmed, an erase by a
+/// username no vault has says so, which tells whether a username exists; this limit makes that a
+/// visible act at most once every five minutes. A declined dialog keeps the place for
+/// [`DECLINE_COOLDOWN_MS`], as an add does, so the dialogs themselves are metered.
+static LAST_NAMED_ERASE_MS: AtomicU64 = AtomicU64::new(0);
+
+/// Sets a vault aside ("erase") from the unlock screen, after the typed phrase and a trusted
+/// native confirmation. Returns false when the dialog was declined.
+///
+/// With a vault username (#489) it acts on the vault of that username, not the screen's: the
+/// dialog names it as typed, and is the same for a username no vault has, which is refused only
+/// after it (`not_found`). A vault other than the default is then taken off the device's list,
+/// so its username is free again (`VaultSlots::set_aside_named`); the default keeps its entry,
+/// and the screen sets up a new vault in its place, as before. At most one erase by username
+/// every five minutes ([`LAST_NAMED_ERASE_MS`]).
 #[tauri::command]
 async fn vault_reset(
     app: tauri::AppHandle,
@@ -9632,14 +9678,32 @@ async fn vault_reset(
     if !locale.reset_phrase_matches(&request.confirmation)? {
         return Err(PublicError::from(VaultError::Invalid));
     }
-    let warning = set_aside_vault_warning_in(
-        &store.set_aside_folder().ok_or(VaultError::Storage)?,
-        locale,
-    )?;
-    let title = locale.text(MessageId::NativeSetAsideTitle)?;
+    let name = request.name.trim();
+    let named = !name.is_empty();
+    let (title, warning) = if named {
+        let folder = store.vaults_folder().ok_or(VaultError::Storage)?;
+        (
+            locale.render(MessageId::NativeSetAsideNamedTitle, &[("name", name)])?,
+            set_aside_named_warning_in(&folder, name, locale)?,
+        )
+    } else {
+        let folder = store.set_aside_folder().ok_or(VaultError::Storage)?;
+        (
+            locale.text(MessageId::NativeSetAsideTitle)?,
+            set_aside_vault_warning_in(&folder, locale)?,
+        )
+    };
     let keep = locale.text(MessageId::NativeVaultKeep)?;
     let confirm = locale.text(MessageId::NativeSetAsideConfirm)?;
     let cancel = locale.text(MessageId::NativeCancel)?;
+    // The place is taken before the username is looked up, so the lookup is metered too.
+    let started = now_ms();
+    let reserved = if named {
+        Some(reserve_add(&LAST_NAMED_ERASE_MS, started).map_err(PublicError::wait)?)
+    } else {
+        None
+    };
+    let target = if named { store.named(name) } else { None };
     let dialog_app = app.clone();
     let confirmed = tauri::async_runtime::spawn_blocking(move || {
         confirmed_natively(&dialog_app, &title, warning, &keep, &confirm, &cancel)
@@ -9647,8 +9711,17 @@ async fn vault_reset(
     .await
     .map_err(|_| PublicError::from(VaultError::Storage))?;
     if !confirmed {
+        if named {
+            hold_add_after_decline(&LAST_NAMED_ERASE_MS, started, now_ms());
+        }
         return Ok(false);
     }
+    // After the dialog, never before: the place stays taken (one such answer every five minutes).
+    let (store, slot) = match (named, target) {
+        (false, _) => (store, None),
+        (true, Some((slot, target))) => (target, Some(slot)),
+        (true, None) => return Err(PublicError::from(VaultError::NotFound)),
+    };
     picks.clear();
     // The id the vault has now, for its notice keys after it is gone (#357).
     let reset_id = run_blocking(store.arc(), |vault| Ok(vault.notice_key_vault().id())).await?;
@@ -9670,7 +9743,21 @@ async fn vault_reset(
         })
         .await;
     }
-    run_blocking(store.arc(), VaultStore::reset).await?;
+    if let Some(slot) = slot {
+        let source = store.clone();
+        let set_aside = tauri::async_runtime::spawn_blocking(move || source.set_aside_named(slot))
+            .await
+            .unwrap_or(Err(VaultError::Storage));
+        if let Err(error) = set_aside {
+            // Nothing was set aside (or only its entry could not go): the place is given back.
+            if let Some(before) = reserved {
+                release_add(&LAST_NAMED_ERASE_MS, started, before);
+            }
+            return Err(PublicError::from(error));
+        }
+    } else {
+        run_blocking(store.arc(), VaultStore::reset).await?;
+    }
     // Its notice keys go with it (#230); another vault's stay (#357).
     wipe_notice_keys_of_reset_vault(store.arc(), store.all(), reset_id).await;
     // The vault the counts were about is gone.
@@ -11420,8 +11507,9 @@ mod tests {
             ),
             (
                 "async fn vault_reset(",
+                // The erase by username (#489) returns its error before this, in its own branch.
                 concat!(
-                    "VaultStore::reset).await?; ",
+                    "VaultStore::reset).await?; } ",
                     "wipe_notice_keys_of_reset_vault(store.arc(), store.all(), reset_id).await; ",
                     "forget_vault(throttle.inner(), &store).await; Ok(true)",
                 ),

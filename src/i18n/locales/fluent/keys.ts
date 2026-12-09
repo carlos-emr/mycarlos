@@ -396,6 +396,8 @@ export const MESSAGE_KEYS = [
   "native.setAside.mobile",
   "native.setAside.title",
   "native.setAside.warning",
+  "native.setAsideNamed.title",
+  "native.setAsideNamed.warning",
   "native.vault.keep",
   "notice.autoLockSet",
   "notice.backupCutOff",
@@ -410,6 +412,7 @@ export const MESSAGE_KEYS = [
   "notice.recovered",
   "notice.recoveredReadOnly",
   "notice.restored",
+  "notice.setAsideNamed",
   "notice.signedOut",
   "notice.transferUnfinished",
   "notice.unlocked",
@@ -623,7 +626,7 @@ export const MESSAGE_KEYS = [
   "unlock.vaultName.missing",
   "unlock.failed",
   "unlock.recoverFailed",
-  "unlock.forgot.mainOnly",
+  "unlock.eraseUnknown",
   "newVault.title",
   "newVault.intro",
   "newVault.others",
@@ -2077,6 +2080,8 @@ const FLUENT_IDS_BY_KEY = {
   "native.setAside.mobile": "native-setAside-mobile",
   "native.setAside.title": "native-setAside-title",
   "native.setAside.warning": "native-setAside-warning",
+  "native.setAsideNamed.title": "native-setAsideNamed-title",
+  "native.setAsideNamed.warning": "native-setAsideNamed-warning",
   "native.vault.keep": "native-vault-keep",
   "notice.autoLockSet": "notice-autoLockSet",
   "notice.backupCutOff": "notice-backupCutOff",
@@ -2091,6 +2096,7 @@ const FLUENT_IDS_BY_KEY = {
   "notice.recovered": "notice-recovered",
   "notice.recoveredReadOnly": "notice-recoveredReadOnly",
   "notice.restored": "notice-restored",
+  "notice.setAsideNamed": "notice-setAsideNamed",
   "notice.signedOut": "notice-signedOut",
   "notice.transferUnfinished": "notice-transferUnfinished",
   "notice.unlocked": "notice-unlocked",
@@ -2306,7 +2312,7 @@ const FLUENT_IDS_BY_KEY = {
   "unlock.vaultName.missing": "unlock-vaultName-missing",
   "unlock.failed": "unlock-failed",
   "unlock.recoverFailed": "unlock-recoverFailed",
-  "unlock.forgot.mainOnly": "unlock-forgot-mainOnly",
+  "unlock.eraseUnknown": "unlock-eraseUnknown",
   "newVault.title": "newVault-title",
   "newVault.intro": "newVault-intro",
   "newVault.others": "newVault-others",
@@ -3908,6 +3914,12 @@ export interface MessageArgsByKey {
   "native.setAside.mobile": undefined;
   "native.setAside.title": undefined;
   "native.setAside.warning": { kept: FluentArgument; removal: FluentArgument };
+  "native.setAsideNamed.title": { name: FluentArgument };
+  "native.setAsideNamed.warning": {
+    kept: FluentArgument;
+    name: FluentArgument;
+    removal: FluentArgument;
+  };
   "native.vault.keep": undefined;
   "notice.autoLockSet": { count: FluentArgument };
   "notice.backupCutOff": { note: FluentArgument };
@@ -3922,6 +3934,7 @@ export interface MessageArgsByKey {
   "notice.recovered": undefined;
   "notice.recoveredReadOnly": undefined;
   "notice.restored": undefined;
+  "notice.setAsideNamed": { name: FluentArgument };
   "notice.signedOut": undefined;
   "notice.transferUnfinished": undefined;
   "notice.unlocked": undefined;
@@ -4152,7 +4165,7 @@ export interface MessageArgsByKey {
   "unlock.vaultName.missing": undefined;
   "unlock.failed": undefined;
   "unlock.recoverFailed": undefined;
-  "unlock.forgot.mainOnly": undefined;
+  "unlock.eraseUnknown": undefined;
   "newVault.title": undefined;
   "newVault.intro": undefined;
   "newVault.others": undefined;

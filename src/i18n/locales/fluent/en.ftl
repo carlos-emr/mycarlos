@@ -892,7 +892,13 @@ native-setAside-title = Set this myCarlos vault aside and start again?
 
 native-setAside-warning = This sets the whole vault aside and starts again with an empty one. { $kept } myCarlos never deletes it. If you are starting again because someone else may know your passphrase, they can still open it, so remove it. { $removal }
 
-native-vault-keep = Keep this vault
+# Erasing by vault username from the unlock screen (#489). The same dialog whatever the username
+# is, known or not, so it says nothing about which usernames exist.
+native-setAsideNamed-title = Set the myCarlos vault “{ $name }” aside?
+
+native-setAsideNamed-warning = This sets the whole vault “{ $name }” aside, with everything in it. { $kept } myCarlos never deletes it. If you are setting it aside because someone else may know its passphrase, they can still open it, so remove it. { $removal }
+
+native-vault-keep =Keep this vault
 native-notice-arrival = A clinic document has arrived in myCarlos. Open myCarlos to read it.
 
 notice-autoLockSet =
@@ -915,7 +921,10 @@ notice-iosKeepOpen = Keep myCarlos open: switching apps pauses this transfer.
 
 notice-locked = Vault locked.
 
-notice-signedOut = Signed out.
+# After a vault other than the device's default was set aside by its username (#489).
+notice-setAsideNamed = The vault “{ $name }” was set aside, and its username is free again. It stays on this device, encrypted, but myCarlos can't bring it back yet.
+
+notice-signedOut =Signed out.
 
 notice-lockedHidden = Locked because myCarlos was minimized or sent to the background.
 
@@ -1388,7 +1397,8 @@ unlock-failed = That vault username and passphrase didn't open a vault on this d
 # A failed "Forgot your passphrase?" with a username: one answer, naming both.
 unlock-recoverFailed = That vault username and recovery key didn't open a vault on this device. Check both.
 
-unlock-forgot-mainOnly = Recovering with a key, erasing and restoring a backup here are for the vault called Main. Clear the name above, or type Main, to see them.
+# Said only after the person confirmed the set-aside dialog, at most once every five minutes.
+unlock-eraseUnknown = No vault on this device has that username. Nothing was set aside.
 
 newVault-title = Set up a new vault
 

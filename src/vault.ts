@@ -1238,7 +1238,9 @@ export interface VaultBridge {
   aiResults(recordId: string): Promise<AiResultInfo[]>;
   /** One kept answer's text. */
   readAiResult(recordId: string, resultId: string): Promise<string>;
-  reset(confirmation: string): Promise<boolean>;
+  /** Sets a vault aside after a native confirmation; false when it was declined. `vaultName`: the
+   * vault username typed on the unlock screen (#489); without one, the vault the screen is on. */
+  reset(confirmation: string, vaultName?: string): Promise<boolean>;
 }
 
 /** What the vault knows about a document's patient (#72 part B). */
@@ -2020,10 +2022,10 @@ export function createVaultBridge(): VaultBridge {
           ...(hiddenFolderDocuments > 0 ? { hiddenFolderDocuments } : {}),
         },
       }),
-    reset: (confirmation) =>
+    reset: (confirmation, vaultName) =>
       invoke<boolean>("vault_reset", {
         locale: getLocale(),
-        request: { confirmation },
+        request: { confirmation, name: vaultName },
       }),
   };
 }

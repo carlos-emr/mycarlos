@@ -915,7 +915,11 @@ native-setAside-title = ¿Apartar esta bóveda de myCarlos y empezar de nuevo?
 
 native-setAside-warning = Esto aparta la bóveda entera y empieza de nuevo con una vacía. { $kept } myCarlos nunca la elimina. Si está empezando de nuevo porque otra persona podría conocer su frase de contraseña, esa persona todavía puede abrir la bóveda apartada, así que elimine esa bóveda. { $removal }
 
-native-vault-keep = Conservar esta bóveda
+native-setAsideNamed-title = ¿Apartar la bóveda de myCarlos «{ $name }»?
+
+native-setAsideNamed-warning = Esto aparta la bóveda «{ $name }» entera, con todo lo que contiene. { $kept } myCarlos nunca la elimina. Si la está apartando porque otra persona podría conocer su frase de contraseña, esa persona todavía puede abrirla, así que elimínela. { $removal }
+
+native-vault-keep =Conservar esta bóveda
 native-notice-arrival = Ha llegado un documento de la clínica a myCarlos. Abra myCarlos para leerlo.
 
 notice-autoLockSet =
@@ -939,7 +943,9 @@ notice-iosKeepOpen = Mantenga myCarlos abierto: cambiar de aplicación pausa est
 
 notice-locked = Bóveda bloqueada.
 
-notice-signedOut = Has cerrado la sesión.
+notice-setAsideNamed = La bóveda «{ $name }» se apartó y su nombre de usuario vuelve a estar libre. Sigue en este dispositivo, cifrada, pero myCarlos todavía no puede recuperarla.
+
+notice-signedOut =Has cerrado la sesión.
 
 notice-lockedHidden = Bloqueada porque myCarlos se minimizó o pasó a segundo plano.
 
@@ -1420,7 +1426,7 @@ unlock-failed = Ese nombre de usuario de bóveda y esa frase de contraseña no a
 
 unlock-recoverFailed = Ese nombre de usuario de bóveda y esa clave de recuperación no abrieron ninguna bóveda en este dispositivo. Compruebe ambos.
 
-unlock-forgot-mainOnly = Aquí, recuperar con una clave, borrar y restaurar una copia de seguridad se refieren a la bóveda llamada Main. Borre el nombre de arriba, o escriba Main, para verlos.
+unlock-eraseUnknown = Ninguna bóveda de este dispositivo tiene ese nombre de usuario. No se apartó nada.
 
 newVault-title = Crear una bóveda nueva
 

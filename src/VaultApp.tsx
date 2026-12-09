@@ -2283,9 +2283,35 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
             });
           }, ["box.recoveryKey", "box.newPassphrase"])
         }
-        onReset={(confirmation) =>
+        onReset={(confirmation, vaultName) =>
           run(async () => {
-            if (await bridge.reset(confirmation)) {
+            const setAside = await bridge
+              .reset(confirmation, vaultName)
+              .catch((error: unknown) => {
+                // Said only after the native dialog was confirmed, at most once every five
+                // minutes (#489).
+                if (
+                  vaultName !== undefined &&
+                  hasVaultErrorCode(error, "not_found")
+                )
+                  throw new UiError(
+                    deferredText(() => translateNow("unlock.eraseUnknown")),
+                  );
+                throw error;
+              });
+            // A vault other than the screen's own was set aside by its username (#489): the
+            // screen's vault is still there, locked, and nothing held for it is forgotten.
+            if (
+              setAside &&
+              vaultName !== undefined &&
+              (await bridge.status().catch(() => "absent")) !== "absent"
+            ) {
+              setNotice(
+                deferredText(() =>
+                  translateNow("notice.setAsideNamed", { name: vaultName }),
+                ),
+              );
+            } else if (setAside) {
               // The one path for "this vault is gone", as for a restore over it: it forgets
               // every note held for the vault's next unlock (the unfinished handover too, which
               // this path used to leave to be told at the next vault's unlock).

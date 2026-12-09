@@ -938,7 +938,11 @@ native-setAside-title = Odstawić ten sejf myCarlos na bok i zacząć od nowa?
 
 native-setAside-warning = Cały sejf zostanie odstawiony na bok i rozpocznie się praca z pustym sejfem. { $kept } myCarlos nigdy go nie usuwa. Jeśli powodem rozpoczęcia od nowa jest podejrzenie, że ktoś zna Twoje hasło główne, ta osoba nadal może go otworzyć, więc proszę go usunąć. { $removal }
 
-native-vault-keep = Zachowaj ten sejf
+native-setAsideNamed-title = Odstawić sejf myCarlos „{ $name }” na bok?
+
+native-setAsideNamed-warning = Cały sejf „{ $name }” zostanie odstawiony na bok, ze wszystkim, co zawiera. { $kept } myCarlos nigdy go nie usuwa. Jeśli powodem jest podejrzenie, że ktoś zna jego hasło główne, ta osoba nadal może go otworzyć, więc proszę go usunąć. { $removal }
+
+native-vault-keep =Zachowaj ten sejf
 native-notice-arrival = Do myCarlos dotarł dokument z przychodni. Otwórz myCarlos, aby go przeczytać.
 
 notice-autoLockSet =
@@ -963,7 +967,9 @@ notice-iosKeepOpen = Proszę nie zamykać myCarlos: przełączenie aplikacji wst
 
 notice-locked = Sejf zablokowany.
 
-notice-signedOut = Wylogowano.
+notice-setAsideNamed = Sejf „{ $name }” został odstawiony na bok, a jego nazwa użytkownika jest znowu wolna. Pozostaje na tym urządzeniu, zaszyfrowany, ale myCarlos nie może go jeszcze przywrócić.
+
+notice-signedOut =Wylogowano.
 
 notice-lockedHidden = Zablokowano, ponieważ myCarlos został zminimalizowany lub przeniesiony do tła.
 
@@ -1453,7 +1459,7 @@ unlock-failed = Ta nazwa użytkownika sejfu i to hasło główne nie otworzyły 
 
 unlock-recoverFailed = Ta nazwa użytkownika sejfu i ten klucz odzyskiwania nie otworzyły żadnego sejfu na tym urządzeniu. Proszę sprawdzić oba.
 
-unlock-forgot-mainOnly = Odzyskiwanie kluczem, usuwanie i przywracanie kopii zapasowej dotyczą tutaj sejfu o nazwie Main. Wyczyść nazwę powyżej lub wpisz Main, aby je zobaczyć.
+unlock-eraseUnknown = Żaden sejf na tym urządzeniu nie ma takiej nazwy użytkownika. Nic nie zostało odstawione na bok.
 
 newVault-title = Utwórz nowy sejf
 

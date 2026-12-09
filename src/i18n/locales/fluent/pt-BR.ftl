@@ -915,7 +915,11 @@ native-setAside-title = Deixar este cofre do myCarlos de lado e começar de novo
 
 native-setAside-warning = Isso deixa todo o cofre de lado e começa de novo com um cofre vazio. { $kept } O myCarlos nunca o exclui. Se você está começando de novo porque outra pessoa pode saber sua frase secreta, ela ainda pode abri-lo, então remova-o. { $removal }
 
-native-vault-keep = Manter este cofre
+native-setAsideNamed-title = Deixar o cofre do myCarlos “{ $name }” de lado?
+
+native-setAsideNamed-warning = Isso deixa todo o cofre “{ $name }” de lado, com tudo o que há nele. { $kept } O myCarlos nunca o exclui. Se você o está deixando de lado porque outra pessoa pode saber a frase secreta dele, ela ainda pode abri-lo, então remova-o. { $removal }
+
+native-vault-keep =Manter este cofre
 native-notice-arrival = Um documento da clínica chegou ao myCarlos. Abra o myCarlos para lê-lo.
 
 notice-autoLockSet =
@@ -939,7 +943,9 @@ notice-iosKeepOpen = Mantenha o myCarlos aberto: trocar de app pausa esta transf
 
 notice-locked = Cofre bloqueado.
 
-notice-signedOut = Você saiu do cofre.
+notice-setAsideNamed = O cofre “{ $name }” foi deixado de lado, e o nome de usuário dele está livre de novo. Ele continua neste dispositivo, criptografado, mas o myCarlos ainda não consegue recuperá-lo.
+
+notice-signedOut =Você saiu do cofre.
 
 notice-lockedHidden = Bloqueado porque o myCarlos foi minimizado ou enviado para segundo plano.
 
@@ -1420,7 +1426,7 @@ unlock-failed = Esse nome de usuário e essa frase secreta não abriram nenhum c
 
 unlock-recoverFailed = Esse nome de usuário e essa chave de recuperação não abriram nenhum cofre neste dispositivo. Verifique os dois.
 
-unlock-forgot-mainOnly = Aqui, recuperar com uma chave, apagar e restaurar um backup se referem ao cofre chamado Main. Apague o nome acima, ou digite Main, para vê-los.
+unlock-eraseUnknown = Nenhum cofre neste dispositivo tem esse nome de usuário. Nada foi deixado de lado.
 
 newVault-title = Configurar um novo cofre
 

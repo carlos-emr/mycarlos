@@ -915,7 +915,11 @@ native-setAside-title = Mettre ce coffre-fort myCarlos de côté et recommencer?
 
 native-setAside-warning = Cela met tout le coffre-fort de côté et recommence avec un coffre-fort vide. { $kept } myCarlos ne le supprime jamais. Si vous recommencez parce qu’une autre personne pourrait connaître votre phrase secrète, elle peut toujours ouvrir le coffre-fort mis de côté; supprimez donc celui-ci. { $removal }
 
-native-vault-keep = Conserver ce coffre-fort
+native-setAsideNamed-title = Mettre le coffre-fort myCarlos « { $name } » de côté?
+
+native-setAsideNamed-warning = Cela met tout le coffre-fort « { $name } » de côté, avec tout ce qu’il contient. { $kept } myCarlos ne le supprime jamais. Si vous le mettez de côté parce qu’une autre personne pourrait connaître sa phrase secrète, elle peut toujours l’ouvrir; supprimez-le donc. { $removal }
+
+native-vault-keep =Conserver ce coffre-fort
 native-notice-arrival = Un document de la clinique est arrivé dans myCarlos. Ouvrez myCarlos pour le lire.
 
 notice-autoLockSet =
@@ -939,7 +943,9 @@ notice-iosKeepOpen = Gardez myCarlos ouvert : changer d’application met ce tr
 
 notice-locked = Coffre-fort verrouillé.
 
-notice-signedOut = Vous êtes déconnecté.
+notice-setAsideNamed = Le coffre-fort « { $name } » a été mis de côté, et son nom d’utilisateur est de nouveau libre. Il reste sur cet appareil, chiffré, mais myCarlos ne peut pas encore le récupérer.
+
+notice-signedOut =Vous êtes déconnecté.
 
 notice-lockedHidden = Verrouillé parce que myCarlos a été réduit ou envoyé en arrière-plan.
 
@@ -1420,7 +1426,7 @@ unlock-failed = Ce nom d’utilisateur et cette phrase secrète n’ont ouvert a
 
 unlock-recoverFailed = Ce nom d’utilisateur et cette clé de récupération n’ont ouvert aucun coffre-fort sur cet appareil. Vérifiez les deux.
 
-unlock-forgot-mainOnly = Ici, la récupération par clé, l’effacement et la restauration d’une sauvegarde concernent le coffre-fort appelé Main. Effacez le nom ci-dessus, ou saisissez Main, pour les voir.
+unlock-eraseUnknown = Aucun coffre-fort de cet appareil n’a ce nom d’utilisateur. Rien n’a été mis de côté.
 
 newVault-title = Configurer un nouveau coffre-fort
 

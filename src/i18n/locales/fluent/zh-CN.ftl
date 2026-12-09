@@ -800,7 +800,11 @@ native-setAside-title = 要搁置此 myCarlos 保险库并重新开始吗？
 
 native-setAside-warning = 这会搁置整个保险库，并以空白保险库重新开始。{ $kept } myCarlos 绝不会删除搁置的保险库。如果您是因为担心他人知道密码短语而重新开始，对方仍能打开旧保险库，因此请将它移除。{ $removal }
 
-native-vault-keep = 保留此保险库
+native-setAsideNamed-title = 要搁置 myCarlos 保险库“{ $name }”吗？
+
+native-setAsideNamed-warning = 这会搁置整个保险库“{ $name }”及其中的全部内容。{ $kept } myCarlos 绝不会删除搁置的保险库。如果您是因为担心他人知道其密码短语而搁置它，对方仍能打开它，因此请将它移除。{ $removal }
+
+native-vault-keep =保留此保险库
 native-notice-arrival = 一份诊所文档已送达 myCarlos。请打开 myCarlos 阅读。
 
 notice-autoLockSet = 自动锁定时间已设为 { $count } 分钟。
@@ -819,7 +823,9 @@ notice-iosKeepOpen = 请保持 myCarlos 打开：切换应用会暂停此传输�
 
 notice-locked = 保险库已锁定。
 
-notice-signedOut = 已退出登录。
+notice-setAsideNamed = 保险库“{ $name }”已搁置，其用户名已可再次使用。它仍以加密形式保留在此设备上，但 myCarlos 目前还无法将其恢复。
+
+notice-signedOut =已退出登录。
 
 notice-lockedHidden = myCarlos 缩到最小或移至背景，因此保险库已锁定。
 
@@ -1255,7 +1261,7 @@ unlock-failed = 该保险库用户名和密码短语无法打开此设备上的�
 
 unlock-recoverFailed = 该保险库用户名和恢复密钥无法打开此设备上的任何保险库。请检查两者。
 
-unlock-forgot-mainOnly = 在此恢复密钥、清除和还原备份仅针对名为 Main 的保险库。清除上方的名称或输入 Main 即可看到它们。
+unlock-eraseUnknown = 此设备上没有保险库使用该用户名。未搁置任何内容。
 
 newVault-title = 设置新保险库
 
