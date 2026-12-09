@@ -364,10 +364,22 @@ interface-receive-dropped =
     *[other] { $count } shared items were not received: myCarlos accepts PDF files only.
     }
 
+interface-receive-notKept =
+    { $count ->
+    [one] One shared file could not be kept. Share it again.
+    *[other] { $count } shared files could not be kept. Share them again.
+    }
+
 interface-receive-refused =
     { $count ->
     [one] A share was not received: no more than 100 shared files can wait at once. Unlock, so the waiting files go into Shared with me, then share again.
     *[other] { $count } shares were not received: no more than 100 shared files can wait at once. Unlock, so the waiting files go into Shared with me, then share again.
+    }
+
+interface-receive-sealed =
+    { $count ->
+    [one] One shared file is kept, encrypted, for up to 7 days. Unlock myCarlos to add it.
+    *[other] { $count } shared files are kept, encrypted, for up to 7 days. Unlock myCarlos to add them.
     }
 
 interface-RecordDetails-closeDocumentDetails = Close document details
@@ -1864,6 +1876,11 @@ interface-history-to = To
 
 interface-SecuritySettings-myCarlosAlsoKeepsAHistoryWhenThe = myCarlos also keeps a history: when the vault was opened; when its passphrase or recovery key was set or changed, and when a backup was saved or restored; when each patient profile was added and each folder made, renamed or moved; and when each document was added, renamed, moved, hidden, restored or saved outside myCarlos, and where. It is encrypted with everything else. You can read it here; myCarlos never changes or removes it.
 
+reader-iphone-failed = myCarlos could not show this document. Save a copy to read it in another app.
+
+reader-iphone-opening = Opening document…
+
+reader-iphone-tooLarge = This PDF is larger than 10 MB. Save a copy to read it in another app.
 portal-checkAgain = To check again, choose { $button }.
 
 portal-unlockCheckConsent = After each unlock, myCarlos contacts linked clinic portals to check for approval updates and new documents when the clinic has approved the device or an approval request is still open.
@@ -3194,6 +3211,25 @@ androidNotices-checkNow = Check now (test builds only)
 androidNotices-checkAsked = A check was started. A notice shows only if a document is waiting.
 
 androidNotices-checkFailed = The check could not be started.
+
+interface-received-notNow = Not now
+
+
+interface-received-confirmBodySealed = These files were shared while myCarlos was locked and are kept here, encrypted. Nothing is added until you choose Import. Not now keeps them for up to 7 days. Delete removes them from this device for good: this cannot be undone.
+
+interface-receive-inboxRemoved =
+    { $count ->
+    [one] One shared file kept for you was removed: it was more than 7 days old or could not be read.
+    *[other] { $count } shared files kept for you were removed: they were more than 7 days old or could not be read.
+    }
+
+interface-receive-inboxKeyChanged = The key that keeps shared files while myCarlos is locked was changed by something else, and has been put right. Files shared since then were not kept. Share them again.
+
+interface-received-removeKept =
+    { $count ->
+    [one] Delete the kept file
+    *[other] Delete the { $count } kept files
+    }
 
 native-backupExclusionFailed = This phone could not keep the vault out of device backups. Try again.
 

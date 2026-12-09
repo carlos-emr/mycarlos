@@ -437,6 +437,141 @@ export function keepPageClearOfSystemBars(source) {
   return patched;
 }
 
+// Home pressed while a picker is open. A system picker hides the page on every ordinary pick, so
+// hiding cannot tell "left the app" from "choosing a file"; Android's "close system dialogs"
+// broadcast carries the reason "homekey" for the Home button, and that is what the page needs
+// (src/androidHomeKey.ts). Measured on the emulator with the Home key before this was written: one
+// such broadcast, reason homekey, 10 ms before the activity restarted, and none for a plain pick,
+// Save a copy or the second picker. Gesture-navigation Home is not measured.
+//
+// Who can send it: it is not a protected broadcast. Android 12 and later drop it from ordinary apps
+// (with exceptions such as instrumentation); on older versions another app may send it. The worst
+// that does here is an unwanted lock while a picker is open.
+//
+// The page arms the notice when a picker opens and takes it when the picker settles. The receiver
+// keeps a press for that poll only while armed. Android can also deliver the broadcast late: in a CI
+// run it came about 400 ms after the press, after the app was back in front and after the picker had
+// settled, so the poll said no and the vault stayed open. So every press is also pushed to the page
+// as a window event with nothing in it (src/androidHomeKey.ts, HOME_KEY_EVENT), and the page locks on
+// whichever of the two it sees. A paused page may run the pushed event only on resume, which is why
+// the poll stays. Only reason "homekey" counts: the recent-apps key (reason "recentapps") is not
+// measured here and keeps the hidden-page rule alone, as before.
+const HOME_KEY_MARKER = "mycarlos: Home pressed while a picker is open";
+const HOME_KEY_IMPORTS = [
+  "import android.content.BroadcastReceiver",
+  "import android.content.Context",
+  "import android.content.Intent",
+  "import android.content.IntentFilter",
+  "import android.util.Log",
+  "import android.webkit.JavascriptInterface",
+  "import android.webkit.WebView",
+  "import androidx.core.content.ContextCompat",
+];
+const HOME_KEY_METHOD = `    // ${HOME_KEY_MARKER}
+    // What the page may ask: to start listening for Home, and whether it was pressed. Nothing else.
+    inner class HomeKeyNotice {
+        @Volatile private var listening = false
+        @Volatile private var pressed = false
+
+        fun onHomeKey() {
+            // The only trace: that Home was pressed and whether a picker was open. No names, no content.
+            Log.i("MyCarlosHomeKey", "Home pressed, picker open=" + listening)
+            if (listening) pressed = true
+        }
+
+        @JavascriptInterface
+        fun arm() {
+            pressed = false
+            listening = true
+        }
+
+        @JavascriptInterface
+        fun take(): Boolean {
+            val was = pressed
+            listening = false
+            pressed = false
+            return was
+        }
+    }
+
+    private val homeKeyNotice = HomeKeyNotice()
+    private var homeKeyPage: WebView? = null
+
+    private val homeKeyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            // Only the Home button: the system also sends this for the recent-apps key and others.
+            if (intent?.getStringExtra("reason") == "homekey") {
+                homeKeyNotice.onHomeKey()
+                // Also told to the page at once, armed or not, as an event that carries nothing but
+                // the press: a late broadcast still reaches it. Receivers run on the main thread.
+                homeKeyPage?.evaluateJavascript(
+                    "window.dispatchEvent(new Event(\\"mycarlos-home-key\\"))", null
+                )
+            }
+        }
+    }
+
+    private fun listenForHomeKey(webView: WebView) {
+        homeKeyPage = webView
+        webView.addJavascriptInterface(homeKeyNotice, "MyCarlosHomeKey")
+        // Exported so the system can deliver it. Another app may be able to send it on older Android;
+        // that can only lock a session a picker was opened in, never keep one open.
+        ContextCompat.registerReceiver(
+            this, homeKeyReceiver, IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS), ContextCompat.RECEIVER_EXPORTED
+        )
+    }
+
+    override fun onDestroy() {
+        try { unregisterReceiver(homeKeyReceiver) } catch (e: IllegalArgumentException) { }
+        homeKeyPage = null
+        super.onDestroy()
+    }
+`;
+
+/** The generated MainActivity with the Home-key notice added, once. */
+export function addHomeKeyNotice(source) {
+  if (source.includes(HOME_KEY_MARKER)) return source;
+  const call = "        super.onWebViewCreate(webView)\n";
+  if (!source.includes(call))
+    throw new Error("Home key notice: onWebViewCreate not found");
+  if (/override\s+fun\s+onDestroy\b/.test(source)) {
+    throw new Error(
+      "MainActivity already overrides onDestroy; review it before patching",
+    );
+  }
+  let patched = source.replace(
+    call,
+    `${call}        listenForHomeKey(webView)\n`,
+  );
+  // Before the class's own closing brace (found by counting braces), so anything declared after the
+  // class stays where it is.
+  const classMatch = /class\s+MainActivity\b[^{\n]*\{/.exec(patched);
+  if (!classMatch) throw new Error("MainActivity class body not found");
+  let depth = 0;
+  let close = -1;
+  for (
+    let i = classMatch.index + classMatch[0].length - 1;
+    i < patched.length;
+    i++
+  ) {
+    if (patched[i] === "{") depth++;
+    if (patched[i] === "}" && --depth === 0) {
+      close = i;
+      break;
+    }
+  }
+  if (close < 0) throw new Error("MainActivity class body is not closed");
+  patched = `${patched.slice(0, close).replace(/\s*$/, "")}\n\n${HOME_KEY_METHOD}${patched.slice(close)}`;
+  const missing = HOME_KEY_IMPORTS.filter((line) => !patched.includes(line));
+  if (missing.length > 0) {
+    patched = patched.replace(
+      /^(package\s+[\w.]+[^\n]*\n)/m,
+      `$1\n${missing.join("\n")}\n`,
+    );
+  }
+  return patched;
+}
+
 async function findMainActivity(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
@@ -556,7 +691,9 @@ export async function configureAndroidSecurity(
   }
   await writeFile(
     activity,
-    keepPageClearOfSystemBars(await readFile(activity, "utf8")),
+    addHomeKeyNotice(
+      keepPageClearOfSystemBars(await readFile(activity, "utf8")),
+    ),
     "utf8",
   );
 }

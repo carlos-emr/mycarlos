@@ -378,11 +378,25 @@ interface-receive-dropped =
     [many] { $count } éléments partagés n’ont pas été reçus : myCarlos n’accepte que les fichiers PDF.
     }
 
+interface-receive-notKept =
+    { $count ->
+    [one] Un fichier partagé n’a pas pu être conservé. Partagez-le de nouveau.
+    *[other] { $count } fichiers partagés n’ont pas pu être conservés. Partagez-les de nouveau.
+    [many] { $count } fichiers partagés n’ont pas pu être conservés. Partagez-les de nouveau.
+    }
+
 interface-receive-refused =
     { $count ->
     [one] Un partage n’a pas été reçu : pas plus de 100 fichiers partagés peuvent être en attente à la fois. Déverrouillez le coffre-fort pour que les fichiers en attente arrivent dans Partagés avec moi, puis partagez-les de nouveau.
     *[other] { $count } partages n’ont pas été reçus : pas plus de 100 fichiers partagés peuvent être en attente à la fois. Déverrouillez le coffre-fort pour que les fichiers en attente arrivent dans Partagés avec moi, puis partagez-les de nouveau.
     [many] { $count } partages n’ont pas été reçus : pas plus de 100 fichiers partagés peuvent être en attente à la fois. Déverrouillez le coffre-fort pour que les fichiers en attente arrivent dans Partagés avec moi, puis partagez-les de nouveau.
+    }
+
+interface-receive-sealed =
+    { $count ->
+    [one] Un fichier partagé est conservé, chiffré, pendant 7 jours au plus. Déverrouillez myCarlos pour l’ajouter.
+    *[other] { $count } fichiers partagés sont conservés, chiffrés, pendant 7 jours au plus. Déverrouillez myCarlos pour les ajouter.
+    [many] { $count } fichiers partagés sont conservés, chiffrés, pendant 7 jours au plus. Déverrouillez myCarlos pour les ajouter.
     }
 
 interface-RecordDetails-closeDocumentDetails = Fermer les détails du document
@@ -1900,6 +1914,11 @@ interface-history-to = Vers
 
 interface-SecuritySettings-myCarlosAlsoKeepsAHistoryWhenThe = myCarlos conserve aussi un historique : les ouvertures du coffre-fort; la définition ou la modification de sa phrase secrète ou de sa clé de récupération, ainsi que l’enregistrement ou la restauration d’une sauvegarde; l’ajout de chaque profil patient et la création, le changement de nom ou le déplacement de chaque dossier; l’ajout, le changement de nom, le déplacement, le masquage ou la restauration de chaque document, ainsi que son enregistrement en dehors de myCarlos et l’emplacement choisi. Cet historique est chiffré avec le reste. Vous pouvez le consulter ici ; myCarlos ne le modifie et ne le supprime jamais.
 
+reader-iphone-failed = myCarlos n’a pas pu afficher ce document. Enregistrez une copie pour le lire dans une autre application.
+
+reader-iphone-opening = Ouverture du document…
+
+reader-iphone-tooLarge = Ce PDF dépasse 10 Mo. Enregistrez une copie pour le lire dans une autre application.
 portal-checkAgain = Pour vérifier de nouveau, choisissez { $button }.
 
 portal-unlockCheckConsent = Après chaque déverrouillage, myCarlos communique avec les portails des cliniques associées pour vérifier les mises à jour de l’approbation et rechercher de nouveaux documents si la clinique a approuvé l’appareil ou si une demande d’approbation est encore en cours.
@@ -3230,6 +3249,27 @@ androidNotices-checkNow = Vérifier maintenant (versions de test seulement)
 androidNotices-checkAsked = Une vérification a été lancée. Un avis ne s’affiche que si un document est en attente.
 
 androidNotices-checkFailed = La vérification n’a pas pu être lancée.
+
+interface-received-notNow = Pas maintenant
+
+
+interface-received-confirmBodySealed = Ces fichiers ont été partagés pendant que myCarlos était verrouillé et sont conservés ici, chiffrés. Rien n’est ajouté tant que vous n’avez pas choisi Importer. Pas maintenant les conserve jusqu’à 7 jours. Supprimer les efface définitivement de cet appareil : cette action est irréversible.
+
+interface-receive-inboxRemoved =
+    { $count ->
+    [one] Un fichier partagé conservé pour vous a été supprimé : il avait plus de 7 jours ou n’a pas pu être lu.
+    [many] { $count } fichiers partagés conservés pour vous ont été supprimés : ils avaient plus de 7 jours ou n’ont pas pu être lus.
+    *[other] { $count } fichiers partagés conservés pour vous ont été supprimés : ils avaient plus de 7 jours ou n’ont pas pu être lus.
+    }
+
+interface-receive-inboxKeyChanged = La clé qui conserve les fichiers partagés pendant que myCarlos est verrouillé a été modifiée par autre chose, et a été rétablie. Les fichiers partagés depuis ne sont pas conservés. Partagez-les de nouveau.
+
+interface-received-removeKept =
+    { $count ->
+    [one] Supprimer le fichier conservé
+    [many] Supprimer les { $count } fichiers conservés
+    *[other] Supprimer les { $count } fichiers conservés
+    }
 
 native-backupExclusionFailed = Ce téléphone n’a pas pu garder le coffre-fort hors des sauvegardes de l’appareil. Veuillez réessayer.
 

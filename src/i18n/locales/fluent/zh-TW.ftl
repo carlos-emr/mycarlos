@@ -509,7 +509,11 @@ interface-reader-zoom = { $percent }%
 
 interface-receive-dropped = 有 { $count } 個分享項目未接收：myCarlos 只接受 PDF 檔案。
 
+interface-receive-notKept = 有 { $count } 個分享檔案無法保存。請重新分享。
+
 interface-receive-refused = 有 { $count } 個分享項目未接收：等待中的分享檔案一次最多只能有 100 個。請解鎖，讓等候中的檔案進入「與我分享」，然後重新分享。
+
+interface-receive-sealed = 有 { $count } 個分享檔案已加密保存，最長 7 天。請解鎖 myCarlos 以新增。
 
 interface-recordPresentation-imaging = 影像檢查
 
@@ -1716,6 +1720,11 @@ interface-history-to = 目標
 
 interface-SecuritySettings-myCarlosAlsoKeepsAHistoryWhenThe = myCarlos 也會保存操作紀錄：保險庫何時開啟；密語或復原金鑰何時設定或變更；備份何時儲存或還原；各病患檔案何時新增，以及各資料夾何時建立、重新命名或移動；每份文件何時新增、重新命名、移動、隱藏、還原或儲存在 myCarlos 外部，以及儲存位置。這些紀錄會和其他內容一起加密。您可以在此查看這些紀錄；myCarlos 絕不會變更或移除它們。
 
+reader-iphone-failed = myCarlos 無法顯示此文件。請儲存副本，以便在其他 App 中閱讀。
+
+reader-iphone-opening = 正在開啟文件…
+
+reader-iphone-tooLarge = 此 PDF 超過 10 MB。請儲存副本，以便在其他 App 中閱讀。
 portal-checkAgain = 若要再次檢查，請選擇「{ $button }」。
 
 portal-unlockCheckConsent = 每次解鎖後，如果診所已核准該裝置，或核准請求仍未結束，myCarlos 就會聯絡已連結的診所入口網站，檢查核准狀態更新和新文件。
@@ -2913,6 +2922,17 @@ androidNotices-checkNow = 立即檢查（僅限測試版本）
 androidNotices-checkAsked = 已開始檢查。僅當有文件正在等待時才會顯示通知。
 
 androidNotices-checkFailed = 無法開始檢查。
+
+interface-received-notNow = 暫不
+
+
+interface-received-confirmBodySealed = 這些檔案是在 myCarlos 鎖定時分享的，已加密保存在此處。在您選擇「匯入」之前不會新增任何內容。選擇「暫不」會將它們保留最多 7 天；選擇「刪除」會將它們從此裝置永久刪除，且無法復原。
+
+interface-receive-inboxRemoved = 有 { $count } 個為您保存的分享檔案已被移除：已超過 7 天或無法讀取。
+
+interface-receive-inboxKeyChanged = myCarlos 鎖定時用來保存分享檔案的金鑰被其他程式更改，現已恢復。此後分享的檔案未被保存。請重新分享。
+
+interface-received-removeKept = 刪除這 { $count } 個已保存的檔案
 
 native-backupExclusionFailed = 這支手機無法讓保險庫不被裝置備份。請再試一次。
 
