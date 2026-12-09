@@ -13,6 +13,12 @@ describe("a Han name after a Chinese field label", () => {
     ["主治医生：王芳\n诊断：高血压", "王芳"],
     ["聯絡人：黃志明。", "黃志明"],
     ["签名：欧阳明澈", "欧阳明澈"],
+    // A bare role, when what follows says the words are a person: a sex and an age, a relation
+    // in brackets, or nothing more on the line.
+    ["患者：陈大文，男，45岁。", "陈大文"],
+    ["家属：李娜（女儿）", "李娜"],
+    ["医生：王芳", "王芳"],
+    ["医生：王芳\n诊断：高血压", "王芳"],
   ])("removes the name in %j", (text, name) => {
     expect(send(text)).not.toContain(name);
   });
@@ -34,6 +40,8 @@ describe("a Han name after a Chinese field label", () => {
     "医生：周一复诊。",
     "医师：方案调整。",
     "家属：同意。",
+    "患者：高热（38度），咳嗽。",
+    "患者：高热，女性多见。",
   ])("keeps %j", (text) => {
     expect(send(text)).toBe(text);
   });

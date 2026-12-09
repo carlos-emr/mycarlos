@@ -29,12 +29,15 @@ describe("an Ontario version code apart from its card", () => {
     expect(send(text)).not.toMatch(/\b(?:KX|QZ)\b/);
   });
 
-  it.each(["FVC 3.2 L, VC 85% predicted.", "Vital capacity (VC) normal."])(
-    "keeps %j",
-    (text) => {
-      expect(send(text)).toBe(text);
-    },
-  );
+  it.each([
+    "FVC 3.2 L, VC 85% predicted.",
+    "Vital capacity (VC) normal.",
+    // "VC" after some other number is not a version code.
+    "FVC 3.2, VC OK.",
+    "Dose 2 VC IV given.",
+  ])("keeps %j", (text) => {
+    expect(send(text)).toBe(text);
+  });
 });
 
 describe("a surname after initials with no full stop", () => {
@@ -44,6 +47,12 @@ describe("a surname after initials with no full stop", () => {
     ["Reviewed by J R Okafor.", "Okafor"],
   ])("removes the surname in %j", (text, surname) => {
     expect(send(text)).not.toContain(surname);
+  });
+
+  it("keeps a department after by", () => {
+    expect(send("Checked by X Ray Department.")).toBe(
+      "Checked by X Ray Department.",
+    );
   });
 });
 
@@ -60,5 +69,14 @@ describe("a known name joined to another surname by a hyphen", () => {
     expect(
       send("Example-like symptoms resolved.", ["Avery Example"]),
     ).toContain("-like symptoms resolved.");
+  });
+
+  it("keeps a prefix and a syndrome's other names", () => {
+    const anti = send("Anti-Smith antibody negative.", ["Jordan Smith"]);
+    expect(anti).toContain("Anti-");
+    expect(anti).toContain("antibody negative.");
+    expect(
+      send("Smith-Lemli-Opitz syndrome was ruled out.", ["Jordan Smith"]),
+    ).toContain("Lemli-Opitz");
   });
 });

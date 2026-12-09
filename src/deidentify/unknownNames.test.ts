@@ -86,6 +86,9 @@ describe("a person whose full name is also an eponym of several names", () => {
     ["Her daughter Marcus Gunn called.", "Gunn"],
     ["Her neighbour Graham Steell called.", "Steell"],
     ["Next of kin: Ramsay Hunt, phone 416-555-0134.", "Hunt"],
+    // A history label, but contact details right after say the words are a person.
+    ["Daughter: Mallory Weiss, 416-555-0100", "Weiss"],
+    ["Son: Graham Steell (son), call after 5.", "Steell"],
   ])("removes the relative in %j", (text, surname) => {
     gone(text, surname);
   });

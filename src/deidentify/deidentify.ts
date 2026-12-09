@@ -988,7 +988,8 @@ const INITIALS = `(?:${UPPER}\\.[ \\t]*)*`;
 // One or two initials before a surname after "by", with or without a full stop: "Dictated by
 // M Chen", "Seen by J. R. Okafor". A lone "A" or "I" is an article or a pronoun, never taken
 // without its full stop ("seen by A Smith" reads "a Smith"; "checked by I Think" is no name).
-const BY_INITIALS = `(?:(?:${UPPER}\\.[ \\t]*|(?![AI][ \\t])${UPPER}[ \\t]+)){1,2}`;
+// "X Ray" is a department, not an initial and a surname ("Checked by X Ray Department").
+const BY_INITIALS = `(?:(?:${UPPER}\\.[ \\t]*|(?![AI][ \\t])(?!X[ \\t]+[Rr]ay(?![\\p{L}]))${UPPER}[ \\t]+)){1,2}`;
 // Lower-case particles that START a surname written after a title or initials ("Dr. de Souza",
 // "Mme de la Fontaine", "P. van der Berg"): a capitalised name word must still follow them. The
 // first is never the article le, la or les: "M. le Directeur" and "vu par le Dr Tremblay" put a
@@ -3132,12 +3133,13 @@ const RULES: Rule[] = [
       /\b\d{4}[- ]\d{3}[- ]\d{3}(?:[- ]?[A-Z]{2})?\b|\b\d{10}[- ]?[A-Z]{2}\b|\b[A-Z]{4}[ -]?\d{4}[ -]?\d{4}\b/g,
   },
   // An Ontario version code written apart from its card ("version code KX", "1234 567 890, VC
-  // KX"): the two letters belong to the card. "VC" alone is taken only right after a number,
-  // so a "VC" meaning something else (vital capacity) is left.
+  // KX"): the two letters belong to the card. "VC" alone is taken only right after a card's own
+  // digits (4-3-3 or ten in a row), so a "VC" meaning something else is left: "FVC 3.2, VC OK",
+  // "Dose 2 VC IV given".
   {
     kind: "healthCard",
     pattern:
-      /(?:(?<![\p{L}])[Vv]ersion[ \t]+[Cc]ode|(?<=\d[ \t,;]{0,3})VC)[ \t]*[:#]?[ \t]*([A-Z]{2})(?![\p{L}\d])/gu,
+      /(?:(?<![\p{L}])[Vv]ersion[ \t]+[Cc]ode|(?<=(?<![\d-])(?:\d{4}[- ]\d{3}[- ]\d{3}|\d{10})[ \t,;]{1,3})VC)[ \t]*[:#]?[ \t]*([A-Z]{2})(?![\p{L}\d])/gu,
     group: 1,
   },
   {
@@ -3949,6 +3951,19 @@ const RULES: Rule[] = [
     kind: "name",
     pattern: new RegExp(
       `(?<!\\p{Script=Han})(?:患者姓名|病人姓名|姓名|紧急联系人|緊急聯絡人|联系人|聯絡人|聯繫人|主治医生|主治醫生|主治医师|主治醫師|签名|簽名|签字|簽字)[ \\t]*[:：][ \\t]*(\\p{Script=Han}{2,4})(?!\\p{Script=Han})`,
+      "gu",
+    ),
+    group: 1,
+    surnameGate: true,
+  },
+  // A bare role ("患者：", "家属：", "医生：") heads a name only when what follows says the words
+  // are a person: a sex or an age ("患者：陈大文，男，45岁。"), a relation in brackets ("家属：李娜
+  // （女儿）"), or nothing more on the line ("医生：王芳"). A symptom, a herb or a plain word there
+  // is followed by more care text ("患者：高热，咳嗽三天。"), and is left.
+  {
+    kind: "name",
+    pattern: new RegExp(
+      `(?<!\\p{Script=Han})(?:患者|病人|病患|家属|家屬|医生|醫生|医师|醫師)[ \\t]*[:：][ \\t]*(\\p{Script=Han}{2,4})(?=[ \\t]*(?:[，,、][ \\t]*(?:[男女]性?(?!\\p{Script=Han})|\\d{1,3}[ \\t]*[岁歲]|性[别別])|[（(][ \\t]*(?:女儿|女兒|儿子|兒子|妻子|丈夫|母亲|母親|父亲|父親|配偶|姐姐|妹妹|哥哥|弟弟|孙女|孫女|孙子|孫子|本人)[ \\t]*[）)]|\\r?\\n|$))`,
       "gu",
     ),
     group: 1,
@@ -5194,20 +5209,28 @@ const wordPattern = (word: string) =>
 
 // A known surname hyphen-joined to another ("Avery Example-Nordwick", "Nordwick-Example") is one
 // surname, and leaving the other half would leave half the name. The joined part is taken only
-// when it is capitalised (no i flag), so "Example-like" or "Example-related" keeps its word.
+// when it is capitalised (no i flag), so "Example-like" or "Example-related" keeps its word. A
+// prefix is not a surname ("Anti-Smith antibody" keeps "Anti-"), and a join that makes a public
+// medical term is not made ("Smith-Lemli-Opitz" is a syndrome, not a person's two surnames).
 const JOINED_AFTER = /^[-‐‑]\p{Lu}[\p{L}'’]+(?![\p{L}])/u;
 const JOINED_BEFORE = /(?<![\p{L}])\p{Lu}[\p{L}'’]+[-‐‑]$/u;
+const NOT_A_SURNAME_BEFORE =
+  /^(?:Anti|Non|Pre|Post|Pro|Para|Pseudo|Neo|Mid|Ex|Sub|Peri|Inter|Intra|Trans|Co)[-‐‑]$/u;
 function withJoinedSurname(
   text: string,
   start: number,
   end: number,
 ): { start: number; end: number } {
   const after = JOINED_AFTER.exec(text.slice(end, end + 64));
-  const before = JOINED_BEFORE.exec(text.slice(Math.max(0, start - 64), start));
-  return {
+  let before = JOINED_BEFORE.exec(text.slice(Math.max(0, start - 64), start));
+  if (before && NOT_A_SURNAME_BEFORE.test(before[0])) before = null;
+  const joined = {
     start: before ? start - before[0].length : start,
     end: after ? end + after[0].length : end,
   };
+  if ((before || after) && isMedicalTerm(text, joined.start, joined.end))
+    return { start, end };
+  return joined;
 }
 
 /**
@@ -5336,21 +5359,28 @@ const TITLE_RIGHT_BEFORE =
 // eponym ("Next of kin: Ramsay Hunt").
 const PERSON_FIELD_BEFORE =
   /(?<![\p{L}])(?:next of kin|(?:emergency[ \t]+)?contact|name|substitute decision[- ]maker|SDM|POA|power of attorney|guardian|nom|nombre|nome)[ \t]*:[ \t]*$/iu;
+// Contact details or a relation in brackets right after the words.
+const PERSON_DETAILS_AFTER =
+  /^[ \t]*[,;]?[ \t]*(?:\(?\+?\d[\d \t().-]{6,}\d|[\w.+-]+@[\w-]+\.|\([ \t]*(?:daughter|son|wife|husband|mother|father|partner|spouse|sister|brother|friend|neighbour|neighbor|self)[ \t]*\))/iu;
 /**
  * Whether an eponym's bare form ("guillain barre") still guards a word a rule found after a
  * relation, a role or a label. It does for an eponym of three names or more ("Wolff Parkinson
  * White", "Charcot Marie Tooth"), which no person is called, and after a label's colon that is
  * not a person field: "Mother: Ehlers Danlos." and "Patient: Guillain Barre, recovering." are
- * family and personal history, not names.
+ * family and personal history, not names. After a label, contact details or a relation in
+ * brackets right after the words say they are a person: "Daughter: Mallory Weiss, 555-0100".
  */
 function bareFormStillGuards(
   text: string,
   start: number,
+  end: number,
   form: string,
 ): boolean {
   if (form.split(/[ -]+/u).length >= 3) return true;
   const before = text.slice(Math.max(0, start - 48), start);
-  return /:[ \t]*$/u.test(before) && !PERSON_FIELD_BEFORE.test(before);
+  if (!/:[ \t]*$/u.test(before) || PERSON_FIELD_BEFORE.test(before))
+    return false;
+  return !PERSON_DETAILS_AFTER.test(text.slice(end, end + 48));
 }
 /** `afterPerson`: a name rule found the word right after a role, a relation or a title. */
 function isMedicalTerm(
@@ -5387,7 +5417,7 @@ function isMedicalTerm(
       if (
         afterPerson &&
         BARE_NAME_FORMS.has(form) &&
-        !bareFormStillGuards(text, start, form)
+        !bareFormStillGuards(text, start, end, form)
       )
         continue;
       for (
