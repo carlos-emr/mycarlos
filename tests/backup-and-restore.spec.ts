@@ -15,6 +15,7 @@ import {
   scriptFake,
   sidebar,
   fillVaultUsername,
+  FAKE_VAULT_USERNAME,
 } from "./support/vaultFake";
 
 // The two halves of keeping a vault safe: saving an encrypted backup from
@@ -234,7 +235,9 @@ test("Restore from a backup: a wrong passphrase is said, the check says what res
   await expect(myRecords(page)).toBeVisible();
   await lockNow(page);
 
-  // The restore form is folded under the unlock form.
+  // The restore form is folded under the unlock form, and acts on the vault whose username is
+  // typed above it (#489).
+  await fillVaultUsername(page);
   await page.getByText(en("restore.summary"), { exact: true }).click();
   const form = page.locator("form.restore-backup");
   await expect(
@@ -252,10 +255,11 @@ test("Restore from a backup: a wrong passphrase is said, the check says what res
     exact: true,
   });
 
-  // The vault's own passphrase is not the backup's: refused, in the form.
+  // The vault's own passphrase is not the backup's: refused, in the form, in the words that also
+  // answer a username no vault has (#489), so that a backup cannot tell which usernames exist.
   await secret.fill(FAKE_PASSPHRASE);
   await check.click();
-  await expect(form.getByRole("alert")).toHaveText(en("native.error.08"));
+  await expect(form.getByRole("alert")).toHaveText(en("unlock.restoreFailed"));
   await expect(
     form.getByRole("button", { name: en("restore.submit"), exact: true }),
   ).toHaveCount(0);
@@ -287,6 +291,7 @@ test("Restore from a backup: a wrong passphrase is said, the check says what res
         passphrase: BACKUP_PASSPHRASE,
         replace: true,
         localDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        name: FAKE_VAULT_USERNAME,
       },
     },
   ]);
@@ -334,6 +339,7 @@ test("restores a backup with its recovery key, then uses the same key to set a n
     },
   });
   await page.goto("/");
+  await fillVaultUsername(page);
   await page.getByText(en("restore.summary"), { exact: true }).click();
   const form = page.locator("form.restore-backup");
   await form
@@ -356,7 +362,13 @@ test("restores a backup with its recovery key, then uses the same key to set a n
     }),
   );
   expect(await fakeCalls(page, "vault_restore_inspect")).toEqual([
-    { request: { pickId: FAKE_IDS.restorePick, recoveryKey: key } },
+    {
+      request: {
+        pickId: FAKE_IDS.restorePick,
+        recoveryKey: key,
+        name: FAKE_VAULT_USERNAME,
+      },
+    },
   ]);
   const restore = form.getByRole("button", {
     name: en("restore.submit"),
@@ -383,6 +395,7 @@ test("restores a backup with its recovery key, then uses the same key to set a n
         recoveryKey: key,
         replace: true,
         localDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        name: FAKE_VAULT_USERNAME,
       },
     },
   ]);
@@ -418,7 +431,7 @@ test("restores a backup with its recovery key, then uses the same key to set a n
     page.getByRole("button", { name: "FAKE Letter.pdf", exact: true }),
   ).toHaveCount(0);
   expect(await fakeCalls(page, "vault_recover")).toEqual([
-    { request: { recoveryKey: key, newPassphrase } },
+    { request: { name: FAKE_VAULT_USERNAME, recoveryKey: key, newPassphrase } },
   ]);
   expect(await fakeCalls(page, "vault_unlock")).toEqual([]);
 
@@ -466,6 +479,7 @@ test("restoring another vault's backup needs the patient's agreement first, and 
     backup: { replaces: "otherVault", documents: ["FAKE Other.pdf"] },
   });
   await page.goto("/");
+  await fillVaultUsername(page);
   await page.getByText(en("restore.summary"), { exact: true }).click();
   const form = page.locator("form.restore-backup");
   await form

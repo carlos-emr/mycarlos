@@ -10,6 +10,7 @@ import {
   refusal,
   scriptFake,
   fillVaultUsername,
+  FAKE_VAULT_USERNAME,
 } from "./support/vaultFake";
 
 // Setting the vault aside (#71), from the unlock screen only, when the
@@ -39,6 +40,8 @@ async function typeTheWords(page: Parameters<typeof fakeVaultWith>[0]) {
   await expect(
     page.getByRole("heading", { name: en("unlock.title"), exact: true }),
   ).toBeVisible();
+  // The vault to set aside is the one whose username is typed (#489).
+  await fillVaultUsername(page);
   await page.getByText(en("unlock.forgot.summary"), { exact: true }).click();
   const setAside = page.getByRole("button", {
     name: en("reset.submit"),
@@ -68,7 +71,10 @@ test("Set vault aside: the native side keeping the vault, or refusing, changes n
   ).toBeVisible();
   const asked = await fakeCalls(page, "vault_reset");
   expect(asked).toHaveLength(1);
-  expect(asked[0].request).toEqual({ confirmation: PHRASE });
+  expect(asked[0].request).toEqual({
+    confirmation: PHRASE,
+    name: FAKE_VAULT_USERNAME,
+  });
   // The typed words stay, so a second try needs no retyping.
   await expect(words).toHaveValue(PHRASE);
   await expect(setAside).toBeEnabled();

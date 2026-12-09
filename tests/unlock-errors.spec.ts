@@ -8,6 +8,7 @@ import { messagePattern, translate } from "./support/fluent";
 import {
   FAKE_PASSPHRASE,
   FAKE_VAULT_KEY,
+  FAKE_VAULT_USERNAME,
   escapeRegExp,
   fakeCalls,
   fakeVaultWith,
@@ -144,6 +145,8 @@ test("Forgot your passphrase: a wrong recovery key is said in that form and kept
   await page.goto("/");
   const { heading, passphrase } = unlockScreen(page);
   await expect(heading).toBeVisible();
+  // The key is tried on the vault whose username is typed (#489).
+  await fillVaultUsername(page);
 
   const summary = en("unlock.forgot.summary");
   await page.getByText(summary, { exact: true }).click();
@@ -169,7 +172,8 @@ test("Forgot your passphrase: a wrong recovery key is said in that form and kept
   await newPassphrase.fill(NEW_PASSPHRASE);
   await confirmNew.fill(NEW_PASSPHRASE);
   await submit.click();
-  const refused = en("native.error.44");
+  // With a username typed, the one answer for a wrong key and a username no vault has (#489).
+  const refused = en("unlock.recoverFailed");
   await expect(forgot.getByRole("status")).toHaveText(refused);
   await expect(passphrase).not.toHaveAccessibleDescription(escaped(refused));
   await expect(keyBox).toHaveValue(typo);
@@ -177,7 +181,13 @@ test("Forgot your passphrase: a wrong recovery key is said in that form and kept
   await expect(confirmNew).toHaveValue("");
   await expect(heading).toBeVisible();
   expect(await fakeCalls(page, "vault_recover")).toEqual([
-    { request: { recoveryKey: typo, newPassphrase: NEW_PASSPHRASE } },
+    {
+      request: {
+        name: FAKE_VAULT_USERNAME,
+        recoveryKey: typo,
+        newPassphrase: NEW_PASSPHRASE,
+      },
+    },
   ]);
 
   // The right key, typed in groups with spaces, opens the vault and replaces
@@ -193,10 +203,15 @@ test("Forgot your passphrase: a wrong recovery key is said in that form and kept
   await expect(
     page.getByText(en("notice.recovered"), { exact: true }),
   ).toBeVisible();
-  expect(await fakeCalls(page, "vault_recover")).toEqual([
-    { request: { recoveryKey: typo, newPassphrase: NEW_PASSPHRASE } },
-    { request: { recoveryKey: typed, newPassphrase: NEW_PASSPHRASE } },
-  ]);
+  expect(await fakeCalls(page, "vault_recover")).toEqual(
+    [typo, typed].map((recoveryKey) => ({
+      request: {
+        name: FAKE_VAULT_USERNAME,
+        recoveryKey,
+        newPassphrase: NEW_PASSPHRASE,
+      },
+    })),
+  );
   // Opened with its key, the vault is not offered another one.
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expectOnlyFakedCommands(page);

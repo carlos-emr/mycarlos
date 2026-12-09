@@ -1626,7 +1626,11 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             return captured();
           }
           case "vault_recover":
+            // By username (#489): only the screen's own vault has a key in the fake; any other
+            // username is the one refusal, as natively.
             if (
+              ((request.name ?? "").trim() !== "" &&
+                (request.name ?? "").trim().toLowerCase() !== state.ownName) ||
               !state.recoveryKey ||
               symbolsOf(request.recoveryKey ?? "") !==
                 symbolsOf(state.recoveryKey)
@@ -1650,6 +1654,21 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               throw refuse("invalid", "native.error.19");
             if (state.status === "absent")
               throw refuse("missing", "native.error.13");
+            // By the username of another vault (#489): that vault is set aside and its username
+            // freed; the screen's vault stays. A username no vault has is refused after the
+            // dialog (the fake agrees to it).
+            if (
+              (request.name ?? "").trim() !== "" &&
+              (request.name ?? "").trim().toLowerCase() !== state.ownName
+            ) {
+              const named = (request.name ?? "").trim().toLowerCase();
+              const index = state.otherVaults.findIndex(
+                (vault) => vault.name === named,
+              );
+              if (index < 0) throw refuse("not_found", "native.error.18");
+              state.otherVaults.splice(index, 1);
+              return true;
+            }
             cancelViews();
             // The capture epoch and sequence carry on across the reset here;
             // the native side likely starts a new epoch with the new vault.
@@ -2265,6 +2284,17 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               throw refuse("invalid", "native.error.19");
             const backup = setup.backup;
             if (!backup) throw refuse("not_found", "native.error.18");
+            // A vault username (#489), as natively: on a device with no vault the backup becomes
+            // its first vault under that username; otherwise it is the screen's own vault's
+            // username, and any other is answered as a wrong secret once the backup is opened.
+            // (The fake's other vaults have no backups.)
+            const named = (request.name ?? "").trim().toLowerCase();
+            if (state.status === "absent" && Array.from(named).length > 64)
+              throw refuse("invalid", "native.error.19");
+            const unknownName =
+              named !== "" &&
+              state.status !== "absent" &&
+              named !== state.ownName;
             if (request.recoveryKey !== undefined) {
               if (
                 !state.recoveryKey ||
@@ -2275,6 +2305,10 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               request.passphrase !== (backup.passphrase ?? state.passphrase)
             )
               throw refuse("wrong_passphrase", "native.error.08");
+            if (unknownName)
+              throw request.recoveryKey !== undefined
+                ? refuse("wrong_recovery_key", "native.error.07")
+                : refuse("wrong_passphrase", "native.error.08");
             if (command === "vault_restore_inspect")
               return {
                 replaces: backup.replaces,
@@ -2287,6 +2321,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               throw refuse("changed", "native.error.42");
             pick(request.pickId, "restore", true);
             state.picks = {};
+            // The device's first vault is opened by the username typed with it.
+            if (state.status === "absent" && named !== "")
+              state.ownName = named;
             state.status = "locked";
             state.passphrase = backup.passphrase ?? state.passphrase;
             snapshot.records = backup.documents.map((name) =>
