@@ -977,6 +977,9 @@ impl Drop for RestoreRequest {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct RecoverRequest {
+    /// The vault's username, as typed on the unlock screen (#489); empty is the default vault.
+    #[serde(default)]
+    name: String,
     recovery_key: String,
     new_passphrase: String,
 }
@@ -984,6 +987,7 @@ struct RecoverRequest {
 // Wiped however the command ends, including a try refused before it runs.
 impl Drop for RecoverRequest {
     fn drop(&mut self) {
+        self.name.zeroize();
         self.recovery_key.zeroize();
         self.new_passphrase.zeroize();
     }
@@ -5222,10 +5226,16 @@ async fn vault_recovery_key_cancel(store: State<'_, StoreHandle>) -> CommandResu
     .await
 }
 
+/// "Forgot your passphrase?": opens the vault whose username is typed with its recovery key and
+/// sets a new passphrase (#489). The vault is found as `vault_unlock_named` finds it
+/// (`VaultSlots::recover_named`): an unknown username, a vault that cannot be read and a wrong key
+/// are one answer, and every attempt is one counted recovery-key try, taken before the lookup.
 #[tauri::command]
 async fn vault_recover(
+    app: tauri::AppHandle,
     store: State<'_, StoreHandle>,
     picks: State<'_, Arc<PendingPicks>>,
+    received: State<'_, Arc<ReceivedFiles>>,
     throttle: State<'_, Arc<AttemptThrottle>>,
     mut request: RecoverRequest,
 ) -> CommandResult<RecoverResponse> {
@@ -5236,26 +5246,38 @@ async fn vault_recover(
     let started = desktop_background::close_locks();
     let relock = Arc::clone(picks.inner());
     let picks = Arc::clone(picks.inner());
-    let passphrase_replaced = tried(
+    let received = Arc::clone(received.inner());
+    let back_received = Arc::clone(&received);
+    let vaults = store.clone();
+    let (opened, passphrase_replaced) = tried(
         throttle.inner(),
         Attempt::RecoveryKey,
         Holds::of(&store),
-        run_blocking(store.arc(), move |store| {
-            let result = store
-                .recover(&request.recovery_key, &request.new_passphrase)
-                // As for unlock: a pick from the session that ended stays there.
-                .inspect(|_| picks.clear());
-            request.recovery_key.zeroize();
-            request.new_passphrase.zeroize();
-            result
-        }),
+        async move {
+            let name = zeroize::Zeroizing::new(std::mem::take(&mut request.name));
+            let key = zeroize::Zeroizing::new(std::mem::take(&mut request.recovery_key));
+            let passphrase = zeroize::Zeroizing::new(std::mem::take(&mut request.new_passphrase));
+            drop(request);
+            tauri::async_runtime::spawn_blocking(move || {
+                vaults
+                    .recover_named(&name, &key, &passphrase, || {
+                        cancel_native_pdf(&app);
+                        stop_work_for_switch(&picks, &received)
+                    })
+                    // As for unlock: a pick from the session that ended stays there.
+                    .inspect(|_| picks.clear())
+            })
+            .await
+            .map_err(|_| PublicError::from(VaultError::Storage))?
+            .map_err(Into::into)
+        },
     )
     .await?;
-    refuse_unlock_closed_meanwhile(store.arc(), &relock, started).await?;
-    after_open(store.arc(), &store.all());
+    refuse_moved_unlock_closed_meanwhile(&opened, &store, &relock, &back_received, started).await?;
+    after_open(&opened, &store.all());
     Ok(RecoverResponse {
         passphrase_replaced,
-        snapshot: run_blocking(store.arc(), VaultStore::snapshot).await?,
+        snapshot: run_blocking(&opened, VaultStore::snapshot).await?,
     })
 }
 
@@ -11422,12 +11444,22 @@ mod tests {
         }
         // What follows a right secret is outside the try, so that its failure
         // does not leave the count.
-        for command in ["async fn vault_unlock(", "async fn vault_recover("] {
+        // A recovery by username (#489) snapshots the vault it opened, as an unlock by name does.
+        for (command, snapshot) in [
+            (
+                "async fn vault_unlock(",
+                "run_blocking(store.arc(), VaultStore::snapshot)",
+            ),
+            (
+                "async fn vault_recover(",
+                "run_blocking(&opened, VaultStore::snapshot)",
+            ),
+        ] {
             let body = source.split(command).nth(1).unwrap();
             let body = &body[..body.find("\n}\n").unwrap()];
             let tried = &body[body.find("tried(").unwrap()..body.find(".await?;").unwrap()];
             assert!(!tried.contains("snapshot"), "{command}");
-            assert!(body.contains("run_blocking(store.arc(), VaultStore::snapshot)"));
+            assert!(body.contains(snapshot), "{command}");
         }
         // The restore clears them at its very end, past every early return.
         let restore = source.split("async fn vault_restore(").nth(1).unwrap();

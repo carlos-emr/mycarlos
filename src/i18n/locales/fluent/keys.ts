@@ -622,6 +622,7 @@ export const MESSAGE_KEYS = [
   "unlock.vaultName.hint",
   "unlock.vaultName.missing",
   "unlock.failed",
+  "unlock.recoverFailed",
   "unlock.forgot.mainOnly",
   "newVault.title",
   "newVault.intro",
@@ -2304,6 +2305,7 @@ const FLUENT_IDS_BY_KEY = {
   "unlock.vaultName.hint": "unlock-vaultName-hint",
   "unlock.vaultName.missing": "unlock-vaultName-missing",
   "unlock.failed": "unlock-failed",
+  "unlock.recoverFailed": "unlock-recoverFailed",
   "unlock.forgot.mainOnly": "unlock-forgot-mainOnly",
   "newVault.title": "newVault-title",
   "newVault.intro": "newVault-intro",
@@ -4149,6 +4151,7 @@ export interface MessageArgsByKey {
   "unlock.vaultName.hint": undefined;
   "unlock.vaultName.missing": undefined;
   "unlock.failed": undefined;
+  "unlock.recoverFailed": undefined;
   "unlock.forgot.mainOnly": undefined;
   "newVault.title": undefined;
   "newVault.intro": undefined;

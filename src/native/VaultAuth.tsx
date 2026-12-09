@@ -471,11 +471,15 @@ export function UnlockVault({
    * nothing about the document, the clinic or the person. */
   trayWaiting?: boolean;
   autoLockMinutes: number;
-  /** `vaultName` is given whenever the screen asks for one (several vaults): the typed name,
-   * "Main" unless the person changed it. Without it, this is the device's own vault, exactly as
-   * before. */
+  /** `vaultName` is given whenever the screen asks for one (several vaults): the typed username,
+   * never empty. Without it, this is the device's own vault, exactly as before. */
   onUnlock: (passphrase: string, vaultName?: string) => Promise<void>;
-  onRecover: (recoveryKey: string, newPassphrase: string) => Promise<void>;
+  /** `vaultName` as for `onUnlock`: the vault whose username is typed (#489). */
+  onRecover: (
+    recoveryKey: string,
+    newPassphrase: string,
+    vaultName?: string,
+  ) => Promise<void>;
   onReset: (confirmation: string) => Promise<void>;
   restoreBridge: RestoreBridge;
   onRestored: () => void;
@@ -629,7 +633,17 @@ export function UnlockVault({
                 notice={source === "forgot" ? notice : ""}
                 onRecover={(recoveryKey, newPassphrase) => {
                   setSource("forgot");
-                  return onRecover(recoveryKey, newPassphrase);
+                  // The vault is the one whose username is typed above (#489):
+                  // required, as for Unlock, and checked here alone.
+                  if (!severalVaults)
+                    return onRecover(recoveryKey, newPassphrase);
+                  const named = vaultName.trim();
+                  if (named === "") {
+                    setNameMissing(true);
+                    vaultNameRef.current?.focus();
+                    return Promise.resolve();
+                  }
+                  return onRecover(recoveryKey, newPassphrase, named);
                 }}
               />
               <h2 className="vault-reset-heading">

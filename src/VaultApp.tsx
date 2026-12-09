@@ -2250,10 +2250,22 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
             });
           }, ["box.passphrase"])
         }
-        onRecover={(recoveryKey, newPassphrase) =>
+        onRecover={(recoveryKey, newPassphrase, vaultName) =>
           run(async () => {
-            const { passphraseReplaced, snapshot: current } =
-              await bridge.recover(recoveryKey, newPassphrase);
+            const { passphraseReplaced, snapshot: current } = await bridge
+              .recover(recoveryKey, newPassphrase, vaultName)
+              .catch((error: unknown) => {
+                // As for an unlock by username (#489): one answer naming both,
+                // since the device cannot say which was wrong.
+                if (
+                  vaultName !== undefined &&
+                  hasVaultErrorCode(error, "wrong_recovery_key")
+                )
+                  throw new UiError(
+                    deferredText(() => translateNow("unlock.recoverFailed")),
+                  );
+                throw error;
+              });
             // A vault opened with its recovery key has one.
             setOpeningRecoverySetup(null);
             installOpeningSnapshot(current);

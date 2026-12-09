@@ -1451,6 +1451,8 @@ unlock-vaultName-missing = Proszę wpisać nazwę użytkownika sejfu.
 
 unlock-failed = Ta nazwa użytkownika sejfu i to hasło główne nie otworzyły żadnego sejfu na tym urządzeniu. Proszę sprawdzić oba, a także Caps Lock.
 
+unlock-recoverFailed = Ta nazwa użytkownika sejfu i ten klucz odzyskiwania nie otworzyły żadnego sejfu na tym urządzeniu. Proszę sprawdzić oba.
+
 unlock-forgot-mainOnly = Odzyskiwanie kluczem, usuwanie i przywracanie kopii zapasowej dotyczą tutaj sejfu o nazwie Main. Wyczyść nazwę powyżej lub wpisz Main, aby je zobaczyć.
 
 newVault-title = Utwórz nowy sejf

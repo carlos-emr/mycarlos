@@ -1253,6 +1253,8 @@ unlock-vaultName-missing = 请输入您的保险库用户名。
 
 unlock-failed = 该保险库用户名和密码短语无法打开此设备上的任何保险库。请检查两者，以及 Caps Lock。
 
+unlock-recoverFailed = 该保险库用户名和恢复密钥无法打开此设备上的任何保险库。请检查两者。
+
 unlock-forgot-mainOnly = 在此恢复密钥、清除和还原备份仅针对名为 Main 的保险库。清除上方的名称或输入 Main 即可看到它们。
 
 newVault-title = 设置新保险库

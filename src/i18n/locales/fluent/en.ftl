@@ -1385,6 +1385,9 @@ unlock-vaultName-missing = Enter your vault username.
 
 unlock-failed = That vault username and passphrase didn't open a vault on this device. Check both, and Caps Lock.
 
+# A failed "Forgot your passphrase?" with a username: one answer, naming both.
+unlock-recoverFailed = That vault username and recovery key didn't open a vault on this device. Check both.
+
 unlock-forgot-mainOnly = Recovering with a key, erasing and restoring a backup here are for the vault called Main. Clear the name above, or type Main, to see them.
 
 newVault-title = Set up a new vault

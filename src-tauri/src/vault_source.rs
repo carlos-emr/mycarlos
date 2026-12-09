@@ -60,6 +60,26 @@ pub(crate) trait VaultSource: Send + Sync + 'static {
         Ok(Arc::clone(store))
     }
 
+    /// Opens the vault a typed `name` stands for with its recovery key, sets `new_passphrase`, and
+    /// makes it the current one (see `VaultSlots::recover_named`), giving its store and whether the
+    /// passphrase was replaced. With the one vault: a key typed wrongly is refused first, an empty
+    /// name is that vault's own recovery, and any other is "no such vault", a wrong key.
+    fn recover_named(
+        &self,
+        name: &str,
+        recovery_key: &str,
+        new_passphrase: &str,
+        _stop_work: &mut dyn FnMut(),
+    ) -> Result<(Arc<VaultStore>, bool), VaultError> {
+        let store = self.current();
+        crate::vault::decode_recovery_key(recovery_key)?;
+        if !crate::vault_registry::normalise_name(name).is_empty() {
+            return Err(VaultError::WrongRecoveryKey);
+        }
+        let replaced = store.recover(recovery_key, new_passphrase)?;
+        Ok((Arc::clone(store), replaced))
+    }
+
     /// Looks for vaults the registry does not list (see `VaultSlots::find_unlisted_vaults`). The
     /// one vault has none to find: nothing is searched or counted.
     fn find_unlisted_vaults(
@@ -194,6 +214,19 @@ impl StoreHandle {
         mut stop_work: impl FnMut(),
     ) -> Result<Arc<VaultStore>, VaultError> {
         self.source.unlock_named(name, passphrase, &mut stop_work)
+    }
+
+    /// See [`VaultSource::recover_named`]. Goes to the source even on a pinned handle, as
+    /// `unlock_named` does: it moves the screen to the vault the name stands for.
+    pub(crate) fn recover_named(
+        &self,
+        name: &str,
+        recovery_key: &str,
+        new_passphrase: &str,
+        mut stop_work: impl FnMut(),
+    ) -> Result<(Arc<VaultStore>, bool), VaultError> {
+        self.source
+            .recover_named(name, recovery_key, new_passphrase, &mut stop_work)
     }
 
     /// See [`VaultSource::find_unlisted_vaults`].

@@ -621,6 +621,7 @@
   "unlock.vaultName.hint",
   "unlock.vaultName.missing",
   "unlock.failed",
+  "unlock.recoverFailed",
   "unlock.forgot.mainOnly",
   "newVault.title",
   "newVault.intro",

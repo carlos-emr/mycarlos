@@ -5671,6 +5671,104 @@ impl VaultStore {
         self.cancel_io.store(false, Ordering::Release);
         let (header, master_key, header_unreadable) =
             read_header_for_recovery_key(&self.root, &key)?;
+        self.finish_recovery(
+            &mut guard,
+            storage_lock,
+            header,
+            master_key,
+            header_unreadable,
+            new_passphrase,
+        )
+    }
+
+    /// The first half of a recovery, for a recovery by NAME (#489), as
+    /// [`derive_for_unlock`](Self::derive_for_unlock) is for an unlock: opens this vault's master
+    /// key with `recovery_key` from the headers [`pre_read_headers`](Self::pre_read_headers) read,
+    /// and opens nothing, reads no file and takes no session lock. Marked as key work, so a switch
+    /// is refused meanwhile. `derived` in a failure says whether the key was tried at all (a vault
+    /// with no header file is not tried: the recovery by name puts a decoy in its place).
+    pub(crate) fn derive_for_recovery(
+        &self,
+        recovery_key: &[u8; RECOVERY_KEY_BYTES],
+        pre: PreReadHeaders,
+    ) -> Result<DerivedRecovery, DeriveFailure> {
+        let _work = self.start_kdf_work().map_err(|error| DeriveFailure {
+            error,
+            derived: false,
+        })?;
+        let nothing_to_try = pre.files.candidates.is_empty();
+        let with_key = pre
+            .files
+            .candidates
+            .iter()
+            .filter(|header| header.recovery.is_some())
+            .count();
+        match header_for_recovery_key(&self.root, pre.files, recovery_key) {
+            Ok((header, master_key, header_unreadable)) => Ok(DerivedRecovery {
+                header,
+                master_key,
+                header_unreadable,
+            }),
+            Err(error) => {
+                // A failed try makes as many unwraps as a vault has copies, whether or not this
+                // vault has a recovery key, so a vault without one looks like any wrong key.
+                if !nothing_to_try {
+                    recovery_decoy_copies(recovery_key, HEADER_COPIES.saturating_sub(with_key));
+                }
+                Err(DeriveFailure {
+                    error,
+                    derived: !nothing_to_try,
+                })
+            }
+        }
+    }
+
+    /// The second half: what [`recover`](Self::recover) does once its header is opened, from a key
+    /// [`derive_for_recovery`](Self::derive_for_recovery) opened. Returns whether the passphrase
+    /// was replaced, as `recover` does. The key is zeroized on every path out.
+    pub(crate) fn install_recovery(
+        &self,
+        derived: DerivedRecovery,
+        new_passphrase: &str,
+    ) -> Result<bool, VaultError> {
+        let DerivedRecovery {
+            header,
+            master_key,
+            header_unreadable,
+        } = derived;
+        // The new passphrase's key is an Argon2 derivation.
+        let _work = self.start_kdf_work()?;
+        if new_passphrase.len() > MAX_PASSPHRASE_BYTES {
+            return Err(VaultError::Invalid);
+        }
+        let mut guard = self.session();
+        if guard.is_some() {
+            return Err(VaultError::Invalid);
+        }
+        let storage_lock = acquire_storage_lock(&self.root)?;
+        finish_pending_resets(&self.root)?;
+        self.cancel_io.store(false, Ordering::Release);
+        self.finish_recovery(
+            &mut guard,
+            storage_lock,
+            header,
+            master_key,
+            header_unreadable,
+            new_passphrase,
+        )
+    }
+
+    /// The rest of a recovery, once a recovery key has opened `header`: read-only when nothing may
+    /// be rewritten, else the new passphrase written and the vault opened as an unlock would.
+    fn finish_recovery(
+        &self,
+        guard: &mut Option<UnlockedVault>,
+        storage_lock: Arc<File>,
+        header: VaultHeader,
+        master_key: SecretKey,
+        header_unreadable: bool,
+        new_passphrase: &str,
+    ) -> Result<bool, VaultError> {
         let slots = read_manifest_slots(&self.root, &master_key, header.vault_id)?;
         let selected =
             select_manifest(&slots).map_err(|error| not_damage_if(header_unreadable, error))?;
@@ -5683,7 +5781,7 @@ impl VaultStore {
                 selected.recovery
             };
             self.open_session(
-                &mut guard,
+                guard,
                 UnlockedVault {
                     inbox_checked: false,
                     storage_lock,
@@ -5727,7 +5825,7 @@ impl VaultStore {
             // documents can be saved.
             Err(VaultError::NoSpace | VaultError::Storage) => {
                 self.open_session(
-                    &mut guard,
+                    guard,
                     UnlockedVault {
                         inbox_checked: false,
                         storage_lock,
@@ -5753,19 +5851,12 @@ impl VaultStore {
         // error from here on is reported although the passphrase is already
         // replaced; the recovery key still opens the vault.
         // Both header slots were read before they were written.
-        self.open_with_header(
-            &mut guard,
-            storage_lock,
-            first,
-            master_key,
-            wrapping_key,
-            false,
-        )?;
+        self.open_with_header(guard, storage_lock, first, master_key, wrapping_key, false)?;
         // Opened with the recovery key, which replaced the passphrase: both
         // in one commit, the unlock first, as it begins the session.
         let mut changed = HistoryEntry::new(HistoryEvent::PassphraseChanged, crate::now_ms());
         changed.how = Some("recoveryKey".to_owned());
-        self.record_unlock_with(&mut guard, "recoveryKey", vec![changed]);
+        self.record_unlock_with(guard, "recoveryKey", vec![changed]);
         Ok(true)
     }
 
@@ -7621,6 +7712,14 @@ impl DerivedUnlock {
     }
 }
 
+/// A vault's master key, opened with a recovery key and not yet installed (see
+/// `VaultStore::derive_for_recovery`), with the header it came from. Zeroized when dropped.
+pub(crate) struct DerivedRecovery {
+    header: VaultHeader,
+    master_key: SecretKey,
+    header_unreadable: bool,
+}
+
 /// Why `derive_for_unlock` made no key, and whether a derivation was made all the same (the
 /// passphrase did not open the vault) or none could be (no vault, a busy key derivation, a reset
 /// that could not be finished): the unlock by name replaces a missing derivation with a decoy.
@@ -7704,6 +7803,14 @@ thread_local! {
     /// Passphrase derivations (real and decoy) made on this thread, for the tests that count the
     /// work of an unlock by name.
     pub(crate) static DERIVATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Recovery-key expansions (a try against a header copy, or a decoy's) made on this thread,
+    /// for the tests that count the work of a recovery by name.
+    pub(crate) static RECOVERY_EXPANSIONS: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
 }
 
 /// The salt decoys derive with: fixed, and not any vault's.
@@ -7928,7 +8035,9 @@ fn key_check(key: &[u8; RECOVERY_KEY_BYTES], label: &[u8]) -> u16 {
 /// Reads a recovery key as typed: case, and anything but a letter or digit
 /// (spaces, dashes, other punctuation), do not matter, and I, L and O are
 /// read as 1, 1 and 0, as Crockford base32 allows.
-fn decode_recovery_key(text: &str) -> Result<Zeroizing<[u8; RECOVERY_KEY_BYTES]>, VaultError> {
+pub(crate) fn decode_recovery_key(
+    text: &str,
+) -> Result<Zeroizing<[u8; RECOVERY_KEY_BYTES]>, VaultError> {
     decode_key_text(text, RECOVERY_KEY_CHECK_LABEL)
 }
 
@@ -8031,6 +8140,8 @@ fn recovery_wrap_key(
     vault_id: Uuid,
     key_id: Uuid,
 ) -> Result<SecretKey, VaultError> {
+    #[cfg(test)]
+    RECOVERY_EXPANSIONS.with(|count| count.set(count.get() + 1));
     let mut salt = [0_u8; 32];
     salt[..16].copy_from_slice(vault_id.as_bytes());
     salt[16..].copy_from_slice(key_id.as_bytes());
@@ -8039,6 +8150,45 @@ fn recovery_wrap_key(
     hkdf.expand(b"mycarlos/recovery-wrap/v1", key.as_mut())
         .map_err(|_| VaultError::Storage)?;
     Ok(key)
+}
+
+/// How many header copies a vault keeps, and so how many unwraps a wrong recovery key makes
+/// against one (`header_for_recovery_key` tries each copy before it refuses).
+const HEADER_COPIES: usize = 2;
+
+/// The work a wrong recovery key does against one vault, done against none: for a recovery by
+/// name whose name matched no vault (or a vault that cannot be read now), so the attempt does the
+/// same key expansions and unwraps whatever the name was (#489). The recovery wrap is HKDF over a
+/// 128-bit key, not Argon2, so this is microseconds; what matters is that the count of steps is
+/// the same. Nothing is read or written, and the result is dropped.
+pub(crate) fn recovery_decoy(recovery_key: &[u8; RECOVERY_KEY_BYTES]) {
+    recovery_decoy_copies(recovery_key, HEADER_COPIES);
+}
+
+/// [`recovery_decoy`] for `copies` header copies: what a failed try against a vault adds when it
+/// tried fewer copies than a vault has (a vault with no recovery key tries none), so every
+/// failed try makes [`HEADER_COPIES`] expansions and unwraps.
+fn recovery_decoy_copies(recovery_key: &[u8; RECOVERY_KEY_BYTES], copies: usize) {
+    // One envelope, made once, under a random key nobody has: each copy below is then exactly
+    // what a wrong key does against a real copy, one expansion and one unwrap that fails.
+    static DECOY: std::sync::OnceLock<Option<(Uuid, Uuid, WrappedSecret)>> =
+        std::sync::OnceLock::new();
+    let Some((vault_id, key_id, wrapped)) = DECOY.get_or_init(|| {
+        let (vault_id, key_id) = (Uuid::new_v4(), Uuid::new_v4());
+        let mut nobody = Zeroizing::new([0_u8; RECOVERY_KEY_BYTES]);
+        OsRng.fill_bytes(nobody.as_mut());
+        let wrap_key = recovery_wrap_key(&nobody, vault_id, key_id).ok()?;
+        let secret = Zeroizing::new([0_u8; 32]);
+        let wrapped = wrap_secret(&wrap_key, &secret, &recovery_aad(vault_id, key_id)).ok()?;
+        Some((vault_id, key_id, wrapped))
+    }) else {
+        return;
+    };
+    for _ in 0..copies {
+        if let Ok(wrap_key) = recovery_wrap_key(recovery_key, *vault_id, *key_id) {
+            let _ = unwrap_secret(&wrap_key, wrapped, &recovery_aad(*vault_id, *key_id));
+        }
+    }
 }
 
 fn recovery_aad(vault_id: Uuid, key_id: Uuid) -> Vec<u8> {
@@ -8339,11 +8489,22 @@ fn read_header_for_recovery_key(
     root: &Path,
     recovery_key: &[u8; RECOVERY_KEY_BYTES],
 ) -> Result<(VaultHeader, SecretKey, bool), VaultError> {
+    header_for_recovery_key(root, read_header_files(root), recovery_key)
+}
+
+/// The second half of [`read_header_for_recovery_key`], on header files already read, as
+/// [`header_for_passphrase`] is for a passphrase: a recovery by name reads every vault's files
+/// first and tries the key afterwards (`VaultStore::derive_for_recovery`).
+fn header_for_recovery_key(
+    root: &Path,
+    files: HeaderFiles,
+    recovery_key: &[u8; RECOVERY_KEY_BYTES],
+) -> Result<(VaultHeader, SecretKey, bool), VaultError> {
     let HeaderFiles {
         mut candidates,
         slot_unreadable,
         file_unreadable,
-    } = read_header_files(root);
+    } = files;
     if candidates.is_empty() {
         return Err(if !root.exists() {
             VaultError::Missing

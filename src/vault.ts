@@ -881,8 +881,13 @@ export interface VaultBridge {
    * secret. */
   recoveryKeyLabel(): Promise<string>;
   cancelRecoveryKey(): Promise<void>;
-  /** Opens a locked vault with its recovery key and a new passphrase. */
-  recover(recoveryKey: string, newPassphrase: string): Promise<RecoverOutcome>;
+  /** Opens a locked vault with its recovery key and a new passphrase. `vaultName` is the
+   * vault's username as typed on the unlock screen (#489); without one, the default vault. */
+  recover(
+    recoveryKey: string,
+    newPassphrase: string,
+    vaultName?: string,
+  ): Promise<RecoverOutcome>;
   /** Asks where to save an encrypted backup; null if the picker was
    * cancelled. */
   /** `localDate`: today on the patient's calendar, `YYYY-MM-DD`, for the
@@ -1612,9 +1617,9 @@ export function createVaultBridge(): VaultBridge {
     benchmarkKdf: () => invoke<SpeedTestReport>("kdf_benchmark"),
     recoveryKeyLabel: () => invoke<string>("vault_recovery_key_label"),
     cancelRecoveryKey: () => invoke<void>("vault_recovery_key_cancel"),
-    recover: (recoveryKey, newPassphrase) =>
+    recover: (recoveryKey, newPassphrase, vaultName) =>
       invoke<RecoverOutcome>("vault_recover", {
-        request: { recoveryKey, newPassphrase },
+        request: { name: vaultName, recoveryKey, newPassphrase },
       }),
     pickBackupDestination: (localDate) =>
       invoke<string | null>("vault_backup_pick", { request: { localDate } }),

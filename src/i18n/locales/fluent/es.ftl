@@ -1418,6 +1418,8 @@ unlock-vaultName-missing = Escriba el nombre de usuario de su bóveda.
 
 unlock-failed = Ese nombre de usuario de bóveda y esa frase de contraseña no abrieron ninguna bóveda en este dispositivo. Compruebe ambos, y Bloq Mayús.
 
+unlock-recoverFailed = Ese nombre de usuario de bóveda y esa clave de recuperación no abrieron ninguna bóveda en este dispositivo. Compruebe ambos.
+
 unlock-forgot-mainOnly = Aquí, recuperar con una clave, borrar y restaurar una copia de seguridad se refieren a la bóveda llamada Main. Borre el nombre de arriba, o escriba Main, para verlos.
 
 newVault-title = Crear una bóveda nueva

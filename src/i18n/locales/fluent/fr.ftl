@@ -1418,6 +1418,8 @@ unlock-vaultName-missing = Saisissez le nom d’utilisateur de votre coffre-fort
 
 unlock-failed = Ce nom d’utilisateur et cette phrase secrète n’ont ouvert aucun coffre-fort sur cet appareil. Vérifiez les deux, ainsi que la touche Verr. maj.
 
+unlock-recoverFailed = Ce nom d’utilisateur et cette clé de récupération n’ont ouvert aucun coffre-fort sur cet appareil. Vérifiez les deux.
+
 unlock-forgot-mainOnly = Ici, la récupération par clé, l’effacement et la restauration d’une sauvegarde concernent le coffre-fort appelé Main. Effacez le nom ci-dessus, ou saisissez Main, pour les voir.
 
 newVault-title = Configurer un nouveau coffre-fort

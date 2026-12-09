@@ -1253,6 +1253,8 @@ unlock-vaultName-missing = 請輸入您的保險庫使用者名稱。
 
 unlock-failed = 該保險庫使用者名稱和密語無法開啟此裝置上的任何保險庫。請檢查兩者，以及 Caps Lock。
 
+unlock-recoverFailed = 該保險庫使用者名稱和復原金鑰無法開啟此裝置上的任何保險庫。請檢查兩者。
+
 unlock-forgot-mainOnly = 在此以金鑰復原、清除和還原備份僅針對名為 Main 的保險庫。清除上方的名稱或輸入 Main 即可看到它們。
 
 newVault-title = 設定新保險庫

@@ -1418,6 +1418,8 @@ unlock-vaultName-missing = Digite o nome de usuário do seu cofre.
 
 unlock-failed = Esse nome de usuário e essa frase secreta não abriram nenhum cofre neste dispositivo. Verifique os dois e a tecla Caps Lock.
 
+unlock-recoverFailed = Esse nome de usuário e essa chave de recuperação não abriram nenhum cofre neste dispositivo. Verifique os dois.
+
 unlock-forgot-mainOnly = Aqui, recuperar com uma chave, apagar e restaurar um backup se referem ao cofre chamado Main. Apague o nome acima, ou digite Main, para vê-los.
 
 newVault-title = Configurar um novo cofre
