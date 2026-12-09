@@ -985,6 +985,12 @@ const AS_WRITTEN = `${LABEL_PART}(?:[ \\t]+(?:${PARTICLE_ANY_CASE}[ \\t]+)*${LAB
 const LABELLED_NAME = `(?:${SURNAME_FIRST}|${AS_WRITTEN})`;
 // Initials before a name: "Dr. J. Smith", "cc: Dr. A. Patel" (#80 review).
 const INITIALS = `(?:${UPPER}\\.[ \\t]*)*`;
+// Lower-case particles that START a surname written after a title or initials ("Dr. de Souza",
+// "Mme de la Fontaine", "P. van der Berg"): a capitalised name word must still follow them. The
+// first is never the article le, la or les: "M. le Directeur" and "vu par le Dr Tremblay" put a
+// role or a title there, not a surname.
+const FIRST_PARTICLE = `(?!(?:le|la|les)[ \\t])${PARTICLE}`;
+const LEADING_PARTICLES = `(?:${FIRST_PARTICLE}[ \\t]+(?:${PARTICLE}[ \\t]+){0,2})?`;
 // A word of a name after a cue such as "Patient": in title case, not a run of capitals ("MRN"),
 // and one space between words, so that a header's column gap does not join the next field.
 const CUED_NAME_WORD = `(?!\\p{Lu}{2,}(?![\\p{L}]))${NAME_PART}`;
@@ -1019,7 +1025,7 @@ function cuedNameOk(candidate: string, skipCommonWords: boolean): boolean {
 const ABBREVIATED_FIRST = `(?:(?:St|Ste|Mt|Wm|Jas|Chas|Thos|Geo|Robt)\\.[ \\t]+)?`;
 // A clinician after a title or a label: initials and a name, or surname
 // first ("Okafor, Margaret").
-const CLINICIAN_NAME = `(?:${SURNAME_FIRST}|${INITIALS}${AS_WRITTEN})`;
+const CLINICIAN_NAME = `(?:${SURNAME_FIRST}|${INITIALS}${LEADING_PARTICLES}${AS_WRITTEN})`;
 // Credentials after a name: "Jane Doe, MD", "OKAFOR, MARGARET, NP".
 const CREDENTIAL =
   "(?:MD|M\\.D\\.|NP|RN|RPN|FRCPC|FRCSC|CCFP|PhD|Ph\\.D\\.|PharmD|RPh|MSW|RSW)";
@@ -3632,7 +3638,7 @@ const RULES: Rule[] = [
   {
     kind: "doctor",
     pattern: new RegExp(
-      `(?<![\\p{L}])(?:Dr|Dra|Dre|dr|Doctor|Doctora|Docteur|Docteure|Doutor|Doutora|(?:prof\\.[ \\t]*)?dr[ \\t]+hab\\.[ \\t]*n\\.[ \\t]*med|dr[ \\t]+n\\.[ \\t]*med|dr[ \\t]+hab|prof\\.[ \\t]*dr[ \\t]+hab|[Ll]ek\\.[ \\t]*(?:med|dent)\\.|(?<!(?:[Jj]eden|[Nn]owy|[Tt]en|[Ii]nny|[Kk]ażdy|[Dd]rugi|[Kk]olejny|[Jj]akiś|[Dd]any|[Tt]amten)[ \\t]+)lek\\.|[Mm]gr[ \\t]+(?:farm|inż)|[Mm]gr)\\.?[ \\t]+(${INITIALS}${CAPITALIZED_NAME})`,
+      `(?<![\\p{L}])(?:Dr|Dra|Dre|dr|Doctor|Doctora|Docteur|Docteure|Doutor|Doutora|(?:prof\\.[ \\t]*)?dr[ \\t]+hab\\.[ \\t]*n\\.[ \\t]*med|dr[ \\t]+n\\.[ \\t]*med|dr[ \\t]+hab|prof\\.[ \\t]*dr[ \\t]+hab|[Ll]ek\\.[ \\t]*(?:med|dent)\\.|(?<!(?:[Jj]eden|[Nn]owy|[Tt]en|[Ii]nny|[Kk]ażdy|[Dd]rugi|[Kk]olejny|[Jj]akiś|[Dd]any|[Tt]amten)[ \\t]+)lek\\.|[Mm]gr[ \\t]+(?:farm|inż)|[Mm]gr)\\.?[ \\t]+(${INITIALS}${LEADING_PARTICLES}${CAPITALIZED_NAME})`,
       "gu",
     ),
     group: 1,
@@ -3640,7 +3646,7 @@ const RULES: Rule[] = [
   {
     kind: "name",
     pattern: new RegExp(
-      `(?<![\\p{L}])(?:(?:Mr|Mrs|Ms|Miss|Mx|Prof|Pr|Rev|Reverend|Mme|Mlle|Sra|Srta|Sr|Don|Doña|Doña|Pani|Pan(?![ \\t]+Am(?:erican)?(?![\\p{L}])))\\.?|M\\.)[ \\t]+(${INITIALS}${ABBREVIATED_FIRST}${CAPITALIZED_NAME})`,
+      `(?<![\\p{L}])(?:(?:Mr|Mrs|Ms|Miss|Mx|Prof|Pr|Rev|Reverend|Mme|Mlle|Sra|Srta|Sr|Don|Doña|Doña|Pani|Pan(?![ \\t]+Am(?:erican)?(?![\\p{L}])))\\.?|M\\.)[ \\t]+(${INITIALS}${ABBREVIATED_FIRST}${LEADING_PARTICLES}${CAPITALIZED_NAME})`,
       "gu",
     ),
     group: 1,
@@ -3717,7 +3723,7 @@ const RULES: Rule[] = [
   {
     kind: "doctor",
     pattern: new RegExp(
-      `(?<![\\p{L}])${BY}[ \\t]+(${SURNAME_FIRST}|${INITIALS}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){1,3})`,
+      `(?<![\\p{L}])${BY}[ \\t]+(${SURNAME_FIRST}|${INITIALS}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){1,3}|${INITIALS}${FIRST_PARTICLE}[ \\t]+(?:${PARTICLE}[ \\t]+){0,2}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){0,2})`,
       "gu",
     ),
     group: 1,
