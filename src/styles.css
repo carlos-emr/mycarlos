@@ -3194,6 +3194,10 @@ p {
 .native-auth-window .vault-auth {
   min-height: calc(100vh - 123px);
 }
+/* The unlock and set-up screens have no title bar (#489): the form takes its height too. */
+.native-auth-bare .vault-auth {
+  min-height: calc(100vh - 76px);
+}
 .native-auth-state {
   display: inline-flex;
   align-items: center;
