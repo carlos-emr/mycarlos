@@ -42,6 +42,11 @@ describe("a Han name after a Chinese field label", () => {
     "家属：同意。",
     "患者：高热（38度），咳嗽。",
     "患者：高热，女性多见。",
+    // A one-line answer after a patient's role: a diagnosis or a herb as often as a name.
+    "患者：石淋",
+    "患者：高热\n咳嗽三天。",
+    "患者：黄芪\n",
+    "医生：建议复查",
   ])("keeps %j", (text) => {
     expect(send(text)).toBe(text);
   });

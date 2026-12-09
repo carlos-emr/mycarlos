@@ -3957,13 +3957,26 @@ const RULES: Rule[] = [
     surnameGate: true,
   },
   // A bare role ("患者：", "家属：", "医生：") heads a name only when what follows says the words
-  // are a person: a sex or an age ("患者：陈大文，男，45岁。"), a relation in brackets ("家属：李娜
-  // （女儿）"), or nothing more on the line ("医生：王芳"). A symptom, a herb or a plain word there
-  // is followed by more care text ("患者：高热，咳嗽三天。"), and is left.
+  // are a person: a sex or an age ("患者：陈大文，男，45岁。") or a relation in brackets ("家属：李娜
+  // （女儿）"). A symptom, a herb or a plain word there is followed by more care text ("患者：高热，
+  // 咳嗽三天。") or by nothing: a one-line answer after "患者：" ("患者：石淋", "患者：黄芪") is as
+  // often a diagnosis or a herb as a name, so it is left.
   {
     kind: "name",
     pattern: new RegExp(
-      `(?<!\\p{Script=Han})(?:患者|病人|病患|家属|家屬|医生|醫生|医师|醫師)[ \\t]*[:：][ \\t]*(\\p{Script=Han}{2,4})(?=[ \\t]*(?:[，,、][ \\t]*(?:[男女]性?(?!\\p{Script=Han})|\\d{1,3}[ \\t]*[岁歲]|性[别別])|[（(][ \\t]*(?:女儿|女兒|儿子|兒子|妻子|丈夫|母亲|母親|父亲|父親|配偶|姐姐|妹妹|哥哥|弟弟|孙女|孫女|孙子|孫子|本人)[ \\t]*[）)]|\\r?\\n|$))`,
+      `(?<!\\p{Script=Han})(?:患者|病人|病患|家属|家屬|医生|醫生|医师|醫師)[ \\t]*[:：][ \\t]*(\\p{Script=Han}{2,4})(?=[ \\t]*(?:[，,、][ \\t]*(?:[男女]性?(?!\\p{Script=Han})|\\d{1,3}[ \\t]*[岁歲]|性[别別])|[（(][ \\t]*(?:女儿|女兒|儿子|兒子|妻子|丈夫|母亲|母親|父亲|父親|配偶|姐姐|妹妹|哥哥|弟弟|孙女|孫女|孙子|孫子|本人)[ \\t]*[）)]))`,
+      "gu",
+    ),
+    group: 1,
+    surnameGate: true,
+  },
+  // After a doctor's role alone, two to four Han characters that are all the line holds are the
+  // doctor's name ("医生：王芳"): a doctor's line names who, and care text after it says more
+  // ("医生：建议复查" does not read as a name).
+  {
+    kind: "name",
+    pattern: new RegExp(
+      `(?<!\\p{Script=Han})(?:医生|醫生|医师|醫師)[ \\t]*[:：][ \\t]*(\\p{Script=Han}{2,4})(?=[ \\t]*(?:\\r?\\n|$))`,
       "gu",
     ),
     group: 1,
@@ -5359,9 +5372,11 @@ const TITLE_RIGHT_BEFORE =
 // eponym ("Next of kin: Ramsay Hunt").
 const PERSON_FIELD_BEFORE =
   /(?<![\p{L}])(?:next of kin|(?:emergency[ \t]+)?contact|name|substitute decision[- ]maker|SDM|POA|power of attorney|guardian|nom|nombre|nome)[ \t]*:[ \t]*$/iu;
-// Contact details or a relation in brackets right after the words.
+// Contact details or a relation in brackets right after the words. A phone number has a phone's
+// shape (3-3-4, or a local 3-4), so a date ("2015-03-01") or a year range ("2019-2021") after a
+// condition is not taken for one.
 const PERSON_DETAILS_AFTER =
-  /^[ \t]*[,;]?[ \t]*(?:\(?\+?\d[\d \t().-]{6,}\d|[\w.+-]+@[\w-]+\.|\([ \t]*(?:daughter|son|wife|husband|mother|father|partner|spouse|sister|brother|friend|neighbour|neighbor|self)[ \t]*\))/iu;
+  /^[ \t]*[,;]?[ \t]*(?:(?:\+\d{1,3}[ .-]?)?(?:\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}|\d{3}[ .-]\d{4})(?!\d)|[\w.+-]+@[\w-]+\.|\([ \t]*(?:daughter|son|wife|husband|mother|father|partner|spouse|sister|brother|friend|neighbour|neighbor|self)[ \t]*\))/iu;
 /**
  * Whether an eponym's bare form ("guillain barre") still guards a word a rule found after a
  * relation, a role or a label. It does for an eponym of three names or more ("Wolff Parkinson
