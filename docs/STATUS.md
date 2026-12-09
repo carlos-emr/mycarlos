@@ -79,10 +79,11 @@ installed app and uses Playwright attached to WebView2 to check bundled-page nav
 IPC, and refusal of external navigation and popup requests. This is an automated smoke test;
 it does not establish device, screen-reader, or full vault-workflow readiness.
 On Android, the emulator workflow (`mycarlos-android-emulator.yml`, run on demand and on pull requests that change
-it) installs the debug APK in a fresh emulator, launches it, checks its first screen and moves a vault through the
-system picker; the picker journey adds Back, Home and the recent-apps key. No person has run it on a phone, and
-nothing on iOS has been launched: the iPhone file pickers' behaviour has been reasoned from platform documentation
-but not observed. Physical-device, lifecycle, and backup/restore checks are tracked in
+it or the scripts it runs) installs the debug APK in a fresh emulator, launches it, checks its first screen and moves
+a vault through the system picker. The picker journey checks that Back from the picker leaves the vault open and that
+Home with the picker open locks it and adds no record; what the recent-apps key does is recorded, not checked. No person
+has run it on a phone, and nothing on iOS has been launched: the iPhone file pickers' behaviour has been reasoned from
+platform documentation but not observed. Physical-device, lifecycle, and backup/restore checks are tracked in
 [the checklists below](#implemented) and issues #4 to #13.
 
 ### What it demonstrates
