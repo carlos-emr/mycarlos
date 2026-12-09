@@ -213,15 +213,37 @@ function foldCodePoint(character: string): string {
   return folded;
 }
 
-/** The copy the remover's rules run on. */
-export function matchingCopy(source: string): MatchingCopy {
+/**
+ * The most spaces and tabs in a row the remover's rules see (`capBlankRuns`). A page read with
+ * padding can hold thousands on one line, and a rule that looks back over a run of them is tried
+ * at every position in it: 2000 spaces took seconds in an engine with no fallback (WebKit, Node).
+ * Sixteen still holds every column gap and every padded "Sex: female        92".
+ */
+export const BLANK_RUN_CAP = 16;
+
+/**
+ * The copy the remover's rules run on. With `capBlankRuns`, a run of spaces and tabs keeps only
+ * its first `BLANK_RUN_CAP` characters; the rest are left out of the copy as a dropped format
+ * character is, so every range still maps back to whole characters of the cleaned text, and the
+ * text sent is never shortened.
+ */
+export function matchingCopy(
+  source: string,
+  { capBlankRuns = false }: { capBlankRuns?: boolean } = {},
+): MatchingCopy {
   let copy = "";
   const starts: number[] = [];
   const ends: number[] = [];
+  let blankRun = 0;
   for (let index = 0; index < source.length; ) {
     const codePoint = source.codePointAt(index) as number;
     const length = codePoint > 0xffff ? 2 : 1;
     const character = source.slice(index, index + length);
+    blankRun = character === " " || character === "\t" ? blankRun + 1 : 0;
+    if (capBlankRuns && blankRun > BLANK_RUN_CAP) {
+      index += length;
+      continue;
+    }
     const folded = /^[\x00-\x7f]$/.test(character)
       ? character
       : foldCodePoint(character);
