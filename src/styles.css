@@ -4337,11 +4337,25 @@ p {
   cursor: grabbing;
   user-select: none;
 }
-/* #135: from 63.5em down, not 56.25em: the five columns at their least (44px, 10rem, 8.5rem and
-   9.5rem, then the widest Rename or Details in the five languages, the Spanish "Cambiar nombre",
-   about 143px in regular DejaVu Sans; with four 12px gaps and 14px padding each side) need a 711px list,
-   and the page takes 304px around it while the sidebar is shown, so they fit from 1015px up. */
-@media (max-width: 63.5em) {
+/* #135: the five columns at their least (44px, 10rem, 8.5rem and 9.5rem, then the widest last
+   column in the languages; with four 12px gaps and 14px padding each side) need 120px + 28rem and
+   that last column. The widest is a folder's Rename and Hide side by side in Spanish, "Cambiar
+   nombre" and "Ocultar": a folder row then takes 762px at 16px text in regular DejaVu Sans (as
+   measured at the app's 125% zoom). 120px + 40.5rem, 768px at 16px text, leaves a few pixels for
+   other machines' rounding. Below that the row has the narrow layout. The list's own width decides
+   it, not the window's: the pane beside the sidebar scrolls on its own, so a row wider than the
+   list would be cut off at the pane's edge (larger text on a wide window did that), and the sidebar
+   and the page around the list are not the same width at every text size. Inline-size containment
+   also stops the list growing to its rows' width. At 16px text, with the sidebar, a 1072px window
+   gives a 768px list.
+   Where the sidebar is hidden (56.25em and down) the list is wider again, but the phone rule for
+   every file list hides its columns there, the Source column included; so the narrow layout is
+   kept there too, by the same rules repeated in the window rule below. CSS cannot join a window
+   rule and a list rule in one condition: change both blocks together. */
+.native-filelist {
+  container: native-filelist / inline-size;
+}
+@container native-filelist (max-width: calc(120px + 40.5rem)) {
   .native-filelist .file-head,
   .native-filelist .file-row {
     grid-template-columns: 44px minmax(0, 1fr) minmax(4.5rem, auto);
@@ -4372,7 +4386,34 @@ p {
     overflow: visible;
   }
 }
-/* After the rule above, which it narrows further (see #84 above). */
+/* The same narrow layout where the sidebar is hidden (see the rule above; keep the two blocks
+   the same). */
+@media (max-width: 56.25em) {
+  .native-filelist .file-head,
+  .native-filelist .file-row {
+    grid-template-columns: 44px minmax(0, 1fr) minmax(4.5rem, auto);
+  }
+  .native-filelist :is(.file-head, .file-row) > :last-child {
+    min-width: 0;
+  }
+  .native-filelist :is(.file-head, .file-row) > .column {
+    display: none;
+  }
+  .native-filelist :is(.record-open, .name-copy strong) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .native-filelist .file-row {
+    row-gap: 4px;
+  }
+  .native-filelist .file-row > .record-source {
+    display: flex;
+    grid-column: 2 / -1;
+    grid-row: 2;
+    overflow: visible;
+  }
+}
+/* After the rules above, which it narrows further (see #84 above). */
 @media (max-width: 22em) {
   .native-filelist .file-head,
   .native-filelist .file-row {
