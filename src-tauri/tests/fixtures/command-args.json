@@ -1445,6 +1445,10 @@
         "passphrase": {
           "optional": false,
           "struct": null
+        },
+        "vaultName": {
+          "optional": true,
+          "struct": null
         }
       },
       "open": false
