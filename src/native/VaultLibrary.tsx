@@ -83,6 +83,7 @@ import { CameraDialog } from "./CameraDialog";
 import { PhotoViewer } from "./PhotoViewer";
 import { RecordDialog, type RecordEnd } from "./RecordDialog";
 import { AddVideoStatus, type AddVideoApi } from "./AddVideo";
+import { importCanTakeVideo } from "./useAddVideo";
 import { VideoViewer } from "./VideoViewer";
 import { VideoHelp } from "./VideoHelp";
 import { RecordingRecovery } from "./RecordingRecovery";
@@ -1348,12 +1349,12 @@ export function VaultLibrary({
       // own), anything else keeps the document path.
       let pickId: string | null;
       if (
-        cameraPlatform !== "ios" &&
-        addVideo?.canAdd &&
+        addVideo &&
+        bridge.pickImportAny &&
+        importCanTakeVideo(cameraPlatform, addVideo, bridge) &&
         // A video is being added: a second video could not be taken (one at a time), so the picker
         // that may hand one over is not opened. Documents and pictures can still be added.
-        !addVideo.working &&
-        bridge.pickImportAny
+        !addVideo.working
       ) {
         const picked = await bridge.pickImportAny(profileId, folderIds);
         if (picked?.kind === "videoAlone") {
@@ -2211,10 +2212,19 @@ export function VaultLibrary({
     if (section !== "records") openPerson(profileId, null);
     action();
   };
+  // One way in for files (Ben, #489): where a video can be added, the import's one picker takes
+  // PDFs, pictures and videos (see `importFiles`), and says so; on an iPhone, or a bridge without
+  // the video import, it takes documents and pictures. The label does not change while a video is
+  // being added, though the picker then offers documents and pictures only.
+  const importTakesVideo = importCanTakeVideo(cameraPlatform, addVideo, bridge);
   const addItems: AddMenuItem[] = [
     {
       id: "import",
-      label: translateNow("interface.AddMenu.importFile"),
+      label: translateNow(
+        importTakesVideo
+          ? "interface.AddMenu.importFileOrVideo"
+          : "interface.AddMenu.importFile",
+      ),
       icon: "plus",
       disabled: busy || readOnly || !profileId,
       onChoose: () => {
@@ -2254,27 +2264,8 @@ export function VaultLibrary({
           },
         ]
       : []),
-    // Adding a video (main's #490), here in the menu with the other ways to add: its progress and
-    // answer show under the head (AddVideoStatus), whichever section it was started from.
-    ...(cameraPlatform !== "ios" && addVideo?.canAdd
-      ? [
-          {
-            id: "add-video",
-            label: translateNow("interface.AddVideo.add"),
-            icon: "video" as const,
-            disabled: busy || readOnly || !profileId || addVideo.working,
-            onChoose: addHere(
-              () =>
-                void addVideo.start(
-                  profileId,
-                  section === "records" && currentFolderId
-                    ? [currentFolderId]
-                    : [],
-                ),
-            ),
-          },
-        ]
-      : []),
+    // No separate "Add a video" (main's #490): the import above takes a video, and its progress
+    // and answer still show under the head (AddVideoStatus), whichever section it was started from.
     {
       id: "folder",
       label: translateNow("interface.VaultLibrary.newFolder"),

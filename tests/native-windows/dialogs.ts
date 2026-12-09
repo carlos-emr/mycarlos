@@ -394,9 +394,12 @@ export async function testNativeDialogs(
           "41e61a36137b8f4c79a284a73adb36d634708625831c88c60e05e961756d51a9",
         );
         // The overhaul's one Add document menu replaced the "New" button: open it and press
-        // its "Import a file" item (the same helper the browser specs use).
+        // its import item (the same helper the browser specs use).
         const imported = await Promise.allSettled([
-          chooseAdd(page, translate("en", "interface.AddMenu.importFile")),
+          chooseAdd(
+            page,
+            translate("en", "interface.AddMenu.importFileOrVideo"),
+          ),
           native("FILE_OPEN", "file", pdfPath),
         ]);
         for (const result of imported)
@@ -738,7 +741,10 @@ export async function testNativeDialogs(
           "ddee7f163612ef7b893fafa12baeaf9970650850dcc5fcc65789b8b6f230cc72",
         );
         const importedSpaced = await Promise.allSettled([
-          chooseAdd(page, translate("en", "interface.AddMenu.importFile")),
+          chooseAdd(
+            page,
+            translate("en", "interface.AddMenu.importFileOrVideo"),
+          ),
           native("FILE_OPEN", "file", spacedPath),
         ]);
         for (const result of importedSpaced)

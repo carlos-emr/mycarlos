@@ -188,11 +188,14 @@ test("after typing in Search, pointer actions leave focus on the page (#90)", as
   await expect(search).toBeFocused();
   await page.keyboard.type("Letter");
 
-  // The Add document menu: press the button, then its Import a file item.
+  // The Add document menu: press the button, then its import item.
   const importer = addButton(page);
   await press(importer);
   await press(
-    page.getByRole("menuitem", { name: "Import a file", exact: true }),
+    page.getByRole("menuitem", {
+      name: "Import PDFs, pictures or videos",
+      exact: true,
+    }),
   );
   await expect(
     page.getByText(

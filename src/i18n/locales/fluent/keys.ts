@@ -1493,6 +1493,7 @@ export const MESSAGE_KEYS = [
   "preferences.moreBackground",
   "interface.AddMenu.addDocument",
   "interface.AddMenu.importFile",
+  "interface.AddMenu.importFileOrVideo",
   "sidebar.folders",
   "sidebar.foldersOf",
   "sidebar.people",
@@ -3341,6 +3342,7 @@ const FLUENT_IDS_BY_KEY = {
   "preferences.moreBackground": "preferences-moreBackground",
   "interface.AddMenu.addDocument": "interface-AddMenu-addDocument",
   "interface.AddMenu.importFile": "interface-AddMenu-importFile",
+  "interface.AddMenu.importFileOrVideo": "interface-AddMenu-importFileOrVideo",
   "sidebar.folders": "sidebar-folders",
   "sidebar.foldersOf": "sidebar-foldersOf",
   "sidebar.people": "sidebar-people",
@@ -5039,6 +5041,7 @@ export interface MessageArgsByKey {
   "preferences.moreBackground": undefined;
   "interface.AddMenu.addDocument": undefined;
   "interface.AddMenu.importFile": undefined;
+  "interface.AddMenu.importFileOrVideo": undefined;
   "sidebar.folders": undefined;
   "sidebar.foldersOf": { name: FluentArgument };
   "sidebar.people": undefined;

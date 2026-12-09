@@ -2035,6 +2035,8 @@ interface-AddMenu-addDocument = 添加文档
 
 interface-AddMenu-importFile = 导入文件
 
+interface-AddMenu-importFileOrVideo = 导入 PDF、图片或视频
+
 interface-AnonymizePreview-title = 已移除身份信息的文本
 
 interface-AnonymizePreview-reading = 正在读取文档…
