@@ -884,6 +884,11 @@ impl VaultSource for VaultSlots {
         self.nodes().map(|node| Arc::clone(&node.store)).collect()
     }
 
+    fn may_hold_unlisted(&self) -> bool {
+        self.unlisted_slots()
+            .map_or(true, |unlisted| !unlisted.is_empty())
+    }
+
     fn return_to_default(&self, stop_work: &mut dyn FnMut()) {
         VaultSlots::return_to_default(self, stop_work);
     }
@@ -970,6 +975,22 @@ mod tests {
         let store = slots.store_of(slot).unwrap();
         store.create(PASSWORD, "FAKE Person", 1).unwrap();
         store.lock();
+    }
+
+    #[test]
+    fn given_a_vault_folder_the_registry_does_not_list_then_a_locked_share_has_no_only_vault() {
+        use crate::inbox_receipt::{lock_screen_of, LockScreen};
+        use crate::vault_source::StoreHandle;
+        let temp = tempfile::tempdir().unwrap();
+        let slots = slots_in(temp.path());
+        make_vault(&slots, SlotId::Main);
+        let handle = StoreHandle::from_source(Arc::new(slots));
+        assert!(matches!(lock_screen_of(&handle), LockScreen::OnlyVault(_)));
+        // What a crashed add leaves: a second vault's folder that no registry names.
+        let stray = SlotId::Extra(Uuid::from_u128(7));
+        fs::create_dir_all(slot_home(temp.path(), stray)).unwrap();
+        assert_eq!(handle.all().len(), 1);
+        assert_eq!(lock_screen_of(&handle), LockScreen::NotSingle);
     }
 
     #[test]
