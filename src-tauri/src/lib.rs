@@ -968,6 +968,7 @@ enum RestoreTarget {
 }
 
 fn restore_target(store: &StoreHandle, name: &str) -> Result<RestoreTarget, VaultError> {
+    let store = store.pin();
     let name = name.trim();
     if name.is_empty() {
         return Ok(RestoreTarget::Screen);
@@ -6426,7 +6427,8 @@ async fn vault_restore(
             run_blocking(store.arc(), move |store| {
                 let credential = request.credential()?;
                 let wrong = wrong_backup_secret(&credential);
-                let preview = store.inspect_backup(open_restore_source(&app, source)?, credential)?;
+                let preview =
+                    store.inspect_backup(open_restore_source(&app, source)?, credential)?;
                 if unknown {
                     return Err(wrong);
                 }
@@ -11639,10 +11641,27 @@ mod tests {
             assert!(!tried.contains("snapshot"), "{command}");
             assert!(body.contains(snapshot), "{command}");
         }
-        // The restore clears them at its very end, past every early return.
+        // The restore clears them at its very end, past every early return of the restore itself.
+        // Only the device's first vault's username is written after it (#489): the backup was
+        // opened by a right secret and is in place, so a failed write of the name is not a wrong
+        // secret. The tail is pinned whole, so nothing else can move behind the clear.
         let restore = source.split("async fn vault_restore(").nth(1).unwrap();
         let restore = &restore[..restore.find("\n}\n").unwrap()];
-        assert!(restore.ends_with("forget_vault(throttle.inner(), &store).await;\n    Ok(true)"));
+        let tail = restore[restore.rfind("forget_vault(").unwrap()..]
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with("//"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert_eq!(
+            tail,
+            concat!(
+                "forget_vault(throttle.inner(), &store).await; ",
+                "if let Some(name) = first_name { let naming = store.clone(); ",
+                "tauri::async_runtime::spawn_blocking(move || naming.write_first_name(&name)) ",
+                ".await .unwrap_or(Err(VaultError::Storage))?; } Ok(true)",
+            )
+        );
     }
 
     /// An add of a vault, from the lock screen or from an open vault, goes through the same gates in

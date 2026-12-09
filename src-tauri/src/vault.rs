@@ -8142,6 +8142,17 @@ fn recovery_wrap_key(
 ) -> Result<SecretKey, VaultError> {
     #[cfg(test)]
     RECOVERY_EXPANSIONS.with(|count| count.set(count.get() + 1));
+    expand_recovery_wrap_key(recovery_key, vault_id, key_id)
+}
+
+/// The derivation of [`recovery_wrap_key`], uncounted: only for the decoy's envelope, made once
+/// per process. Counted, that one-time set-up would add an expansion to whichever failed
+/// recovery first needed the decoy, a wrong key on a real vault included.
+fn expand_recovery_wrap_key(
+    recovery_key: &[u8; RECOVERY_KEY_BYTES],
+    vault_id: Uuid,
+    key_id: Uuid,
+) -> Result<SecretKey, VaultError> {
     let mut salt = [0_u8; 32];
     salt[..16].copy_from_slice(vault_id.as_bytes());
     salt[16..].copy_from_slice(key_id.as_bytes());
@@ -8177,7 +8188,7 @@ fn recovery_decoy_copies(recovery_key: &[u8; RECOVERY_KEY_BYTES], copies: usize)
         let (vault_id, key_id) = (Uuid::new_v4(), Uuid::new_v4());
         let mut nobody = Zeroizing::new([0_u8; RECOVERY_KEY_BYTES]);
         OsRng.fill_bytes(nobody.as_mut());
-        let wrap_key = recovery_wrap_key(&nobody, vault_id, key_id).ok()?;
+        let wrap_key = expand_recovery_wrap_key(&nobody, vault_id, key_id).ok()?;
         let secret = Zeroizing::new([0_u8; 32]);
         let wrapped = wrap_secret(&wrap_key, &secret, &recovery_aad(vault_id, key_id)).ok()?;
         Some((vault_id, key_id, wrapped))

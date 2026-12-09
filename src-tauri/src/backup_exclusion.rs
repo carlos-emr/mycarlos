@@ -206,6 +206,8 @@ mod tests {
                 .into_iter()
                 .chain(body.find("run_blocking("))
                 .chain(body.find("store.clone()"))
+                // A restore by vault username first reads the pinned store to choose its vault.
+                .chain(body.find("restore_target(&store"))
                 .min()
                 .expect("it uses the store");
             assert!(

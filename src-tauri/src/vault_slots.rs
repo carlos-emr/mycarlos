@@ -3076,27 +3076,6 @@ mod tests {
 
     // ---- erase by username (#489) ---------------------------------------------------------------
 
-    /// Every file under `dir` with its bytes, by path relative to `dir`.
-    fn tree(dir: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
-        let mut files = std::collections::BTreeMap::new();
-        let mut pending = vec![dir.to_path_buf()];
-        while let Some(folder) = pending.pop() {
-            let Ok(reader) = fs::read_dir(&folder) else {
-                continue;
-            };
-            for entry in reader {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    pending.push(path);
-                } else {
-                    let bytes = fs::read(&path).unwrap();
-                    files.insert(path.strip_prefix(dir).unwrap().to_path_buf(), bytes);
-                }
-            }
-        }
-        files
-    }
-
     /// The slot a username stands for in the registry file on disk, as a new run would read it.
     fn slot_on_disk(dir: &Path, name: &str) -> Option<SlotId> {
         Registry::load(dir)

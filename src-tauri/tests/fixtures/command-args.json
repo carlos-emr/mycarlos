@@ -2047,6 +2047,10 @@
       "ambiguous": false,
       "denyUnknown": true,
       "fields": {
+        "name": {
+          "optional": true,
+          "struct": null
+        },
         "newPassphrase": {
           "optional": false,
           "struct": null
@@ -2110,6 +2114,10 @@
         "confirmation": {
           "optional": false,
           "struct": null
+        },
+        "name": {
+          "optional": true,
+          "struct": null
         }
       },
       "open": false
@@ -2119,6 +2127,10 @@
       "denyUnknown": true,
       "fields": {
         "localDate": {
+          "optional": true,
+          "struct": null
+        },
+        "name": {
           "optional": true,
           "struct": null
         },
