@@ -27,7 +27,7 @@ export function PreferencesSettings({
         </div>
       </div>
       <div className="setting-list setting-cards">
-        <LanguageSetting />
+        <LanguageSetting collapsible />
         <AppearanceSetting />
         {native ? (
           <TextSizeSetting zoom={native.zoom} mac={native.mac} />

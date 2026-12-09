@@ -639,6 +639,15 @@ language-system = System default
 
 language-title = Language
 
+# Preferences: before the language in use, e.g. "Now: English".
+language-current = Now:
+
+# Preferences: opens the list of languages in place.
+language-change = Change
+
+# Preferences: closes the list of languages again.
+language-changeDone = Done
+
 library-column-added = Date added
 
 library-column-name = Name

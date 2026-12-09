@@ -571,6 +571,12 @@ language-system = 跟随系统
 
 language-title = 语言
 
+language-current = 当前：
+
+language-change = 更改
+
+language-changeDone = 完成
+
 library-column-added = 添加日期
 
 library-column-name = 名称

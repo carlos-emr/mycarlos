@@ -283,6 +283,12 @@ describe("Preferences choices keep their focus ring and their words whole", () =
         </AppearanceProvider>
       </div>,
     );
+    // Preferences shows the language list once Change is pressed: open it, so its buttons are
+    // checked too (the 12 radios are Appearance's 4 and Language's 8).
+    for (const change of document.querySelectorAll<HTMLButtonElement>(
+      '.language-current button[aria-expanded="false"]',
+    ))
+      act(() => change.click());
   }
 
   /** The first ancestor that clips the focus ring of `radio`, or null. */

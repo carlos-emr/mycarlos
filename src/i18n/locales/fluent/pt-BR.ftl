@@ -656,6 +656,12 @@ language-system = Padrão do sistema
 
 language-title = Idioma
 
+language-current = Agora:
+
+language-change = Alterar
+
+language-changeDone = Concluído
+
 library-column-added = Adicionado em
 
 library-column-name = Nome

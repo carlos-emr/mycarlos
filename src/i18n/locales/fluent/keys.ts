@@ -285,6 +285,9 @@ export const MESSAGE_KEYS = [
   "language.help",
   "language.system",
   "language.title",
+  "language.current",
+  "language.change",
+  "language.changeDone",
   "library.column.added",
   "library.column.name",
   "library.column.source",
@@ -1943,6 +1946,9 @@ const FLUENT_IDS_BY_KEY = {
   "language.help": "language-help",
   "language.system": "language-system",
   "language.title": "language-title",
+  "language.current": "language-current",
+  "language.change": "language-change",
+  "language.changeDone": "language-changeDone",
   "library.column.added": "library-column-added",
   "library.column.name": "library-column-name",
   "library.column.source": "library-column-source",
@@ -3732,6 +3738,9 @@ export interface MessageArgsByKey {
   "language.help": undefined;
   "language.system": undefined;
   "language.title": undefined;
+  "language.current": undefined;
+  "language.change": undefined;
+  "language.changeDone": undefined;
   "library.column.added": undefined;
   "library.column.name": undefined;
   "library.column.source": undefined;

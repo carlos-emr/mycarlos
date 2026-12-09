@@ -673,6 +673,12 @@ language-system = Język systemu
 
 language-title = Język
 
+language-current = Teraz:
+
+language-change = Zmień
+
+language-changeDone = Gotowe
+
 library-column-added = Data dodania
 
 library-column-name = Nazwa

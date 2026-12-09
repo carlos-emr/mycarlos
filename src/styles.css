@@ -6007,39 +6007,95 @@ button:disabled,
   mix-blend-mode: multiply;
 }
 
-/* Preferences > Language: one button for each language and System default, as on main, but
-   smaller: each as wide as its own name, in a row that wraps, instead of a grid of wide cells,
-   so every choice is on view and the card stays short. A finger still gets 44px (a mouse 32px).
-   The language dialog (unlock screen) keeps its grid. */
-.setting-cards .choice-row .appearance-choice.language-choice {
+/* Preferences > Language (#489, Ben's review): the language in use and a Change button; Change
+   opens the choices in place as a compact list with a tick: rows with a line under each, no
+   boxes, two columns (four with room, one with very large text). They are the same real radio
+   buttons, with the same names; only the look differs from the language dialog's grid. */
+.language-collapsible .language-current {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 44px;
 }
-.setting-cards .choice-row .language-choice .appearance-option {
-  flex: 0 1 auto;
-  justify-content: center;
-  padding: 4px 1.25rem;
-  font-size: 0.875rem;
-  text-align: center;
+.language-collapsible .language-current p {
+  margin: 0;
 }
-/* As in the Appearance row: the check mark sits in the button's left padding, so the words stay
-   centred and choosing moves nothing; the Mandarin hint stays on the name's line. */
-.setting-cards .choice-row .language-choice .choice-check {
-  position: absolute;
-  inset-inline-start: -1.125rem;
-  top: 50%;
-  margin-top: -0.5rem;
+.language-current-label {
+  color: var(--ink-soft);
 }
-.setting-cards .choice-row .language-choice .choice-hint {
+/* The list has its own display (grid), which would show it through the hidden attribute. */
+.language-collapsible .language-choices-list[hidden] {
+  display: none;
+}
+.language-collapsible .appearance-choice.language-choices-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+@container (max-width: 15.99rem) {
+  .language-collapsible .appearance-choice.language-choices-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (min-width: 40rem) {
+  .language-collapsible .appearance-choice.language-choices-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.language-collapsible .language-choices-list .appearance-option {
+  padding: 0 4px;
+  border-radius: 0;
+  font-weight: 500;
+}
+.language-collapsible
+  .appearance-choice.language-choices-list
+  .appearance-option
+  input {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+}
+.language-collapsible
+  .appearance-choice.language-choices-list
+  .appearance-option
+  input:checked {
+  border-color: var(--line);
+  background: none;
+  box-shadow: none;
+}
+/* The chosen one: its tick (above) and its words in green, so it is told apart by more than colour. */
+.language-collapsible
+  .language-choices-list
+  .appearance-option
+  input:checked
+  + span {
+  color: var(--green);
+}
+.language-collapsible .language-choices-list .choice-check {
+  margin-inline-end: 2px;
+}
+.language-collapsible .language-choices-list .choice-hint {
   display: inline;
 }
-.setting-cards .choice-row .language-choice .appearance-error {
-  flex-basis: 100%;
+.language-collapsible .language-choices-list .appearance-error {
+  grid-column: 1 / -1;
 }
-@media (pointer: fine) and (not (any-pointer: coarse)) {
-  .setting-cards .choice-row .language-choice .appearance-option {
-    min-height: 32px;
+/* Forced colours: the chosen row keeps the system's selection fill and its matching words. */
+@media (forced-colors: active) {
+  .language-collapsible
+    .appearance-choice.language-choices-list
+    .appearance-option
+    input:checked {
+    background: Highlight;
+  }
+  .language-collapsible
+    .language-choices-list
+    .appearance-option
+    input:checked
+    + span {
+    color: HighlightText;
   }
 }
 

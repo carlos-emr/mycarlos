@@ -571,6 +571,12 @@ language-system = 系統預設
 
 language-title = 語言
 
+language-current = 目前：
+
+language-change = 變更
+
+language-changeDone = 完成
+
 library-column-added = 新增日期
 
 library-column-name = 名稱

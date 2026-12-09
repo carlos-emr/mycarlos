@@ -29,6 +29,9 @@ test("language choices persist, preserve High contrast and work from the keyboar
   await page.goto("/");
   await preferences(page);
   await page.locator('.appearance-choice input[value="high-contrast"]').check();
+  await page
+    .getByRole("button", { name: translate("en", "language.change") })
+    .click();
   const english = page.getByRole("radio", { name: "English", exact: true });
   await english.check();
   await expect(english).toBeChecked();
@@ -63,6 +66,11 @@ test("language choices persist, preserve High contrast and work from the keyboar
     "zh-TW",
   );
   await preferences(page);
+  // Closed again after the reload: the language in use is named, in its own script.
+  await expect(page.locator(".language-current strong")).toHaveText("繁體中文");
+  await page
+    .getByRole("button", { name: translate("zh-TW", "language.change") })
+    .click();
   await expect(page.getByRole("radio", { name: "繁體中文" })).toBeChecked();
   await expect(
     page.locator('.appearance-choice input[value="high-contrast"]'),
@@ -347,10 +355,9 @@ test("the language dialog's Close stays at the top right of its title with 200% 
   expect(problems).toEqual([]);
 });
 
-// The language list in Preferences is a row of real radio buttons, each as wide as its own
-// name, that wraps: on a wide window it takes one or two lines, on a narrow one or with enlarged
-// text it wraps to more, and nothing runs past the window. A name stays on one line (only a
-// 320px window with text at 200% may break one), and a finger still gets 44px.
+// Preferences names the language in use beside a Change button; Change opens the real radio
+// buttons in place as a compact list with a tick: two columns, four with room, one with very
+// large text, and nothing runs past the window. A finger still gets 44px. Done closes it.
 for (const [width, zoom] of [
   [320, ""],
   [412, ""],
@@ -358,7 +365,7 @@ for (const [width, zoom] of [
   [1100, "200%"],
   [320, "200%"],
 ] as const) {
-  test(`Preferences lays the language buttons out by the room they have at ${width}px${zoom ? " with text at " + zoom : ""}`, async ({
+  test(`Preferences opens the language list from Change and lays it out by its room at ${width}px${zoom ? " with text at " + zoom : ""}`, async ({
     page,
   }, info) => {
     test.skip(
@@ -373,6 +380,21 @@ for (const [width, zoom] of [
       await page.locator("html").evaluate((element, size) => {
         element.style.fontSize = size;
       }, zoom);
+    // Closed: the language in use and Change, no list.
+    const change = page.getByRole("button", { name: "Change", exact: true });
+    await expect(change).toHaveAttribute("aria-expanded", "false");
+    await expect(change).toHaveAccessibleDescription(
+      "Now: System default (English)",
+    );
+    await expect(page.getByRole("radio", { name: "English" })).toHaveCount(0);
+    const closedBox = (await change.boundingBox())!;
+    expect(closedBox.height).toBeGreaterThanOrEqual(
+      info.project.name === "phone" ? 44 : 32,
+    );
+    await change.click();
+    const done = page.getByRole("button", { name: "Done", exact: true });
+    await expect(done).toHaveAttribute("aria-expanded", "true");
+    await expect(done).toBeFocused();
     const group = page.getByRole("group", { name: "Language" });
     await expect(group.getByRole("radio")).toHaveCount(8);
     const layout = await group.evaluate((fieldset) => {
@@ -384,7 +406,7 @@ for (const [width, zoom] of [
       const minimum = matchMedia(
         "(pointer: fine) and (not (any-pointer: coarse))",
       ).matches
-        ? 32
+        ? 36
         : 44;
       const lines = (label: Element) => {
         const words = label.querySelector(":scope > span > span:last-child")!;
@@ -401,8 +423,8 @@ for (const [width, zoom] of [
       };
       return {
         room,
-        rows: new Set(
-          labels.map((l) => Math.round(l.getBoundingClientRect().top)),
+        columns: new Set(
+          labels.map((l) => Math.round(l.getBoundingClientRect().left)),
         ).size,
         oneLine: labels.every((l) => lines(l) === 1),
         inside: labels.every((l) => {
@@ -415,8 +437,11 @@ for (const [width, zoom] of [
         sideways: document.documentElement.scrollWidth <= innerWidth,
       };
     });
-    if (width === 1100 && !zoom) expect(layout.rows).toBeLessThanOrEqual(2);
-    if (!(width === 320 && zoom)) expect(layout.oneLine).toBe(true);
+    // Columns follow the list's own room, in rem (the card's container queries).
+    expect(layout.columns).toBe(
+      layout.room >= 40 ? 4 : layout.room < 16 ? 1 : 2,
+    );
+    if (width === 1100 && !zoom) expect(layout.oneLine).toBe(true);
     expect(layout.inside).toBe(true);
     expect(layout.tallEnough).toBe(true);
     expect(layout.sideways).toBe(true);
@@ -425,5 +450,10 @@ for (const [width, zoom] of [
       group.getByRole("radio", { name: "System default" }),
     ).toBeChecked();
     await expect(group.locator('[lang="zh-CN"]')).toHaveText("简体中文");
+    await expectNoAxeViolations(page, "Preferences, language list open");
+    await page.screenshot({ path: info.outputPath("language-open.png") });
+    await done.click();
+    await expect(page.getByRole("radio", { name: "English" })).toHaveCount(0);
+    await expect(change).toBeFocused();
   });
 }
