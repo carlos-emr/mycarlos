@@ -246,7 +246,8 @@ for (const width of [899, 900, 901])
       "measured on the desktop project",
     );
     await openLibrary(page, width, 800);
-    const sidebarShown = await sidebar(page).isVisible();
+    // The sidebar column itself (the narrow layout hides it and shows a section picker instead).
+    const sidebarShown = await page.locator("aside.sidebar").isVisible();
     const state = await scrolls(page);
     // With the sidebar: only the list scrolls. Without it (the narrow layout): the page scrolls.
     if (sidebarShown) {
@@ -259,7 +260,7 @@ for (const width of [899, 900, 901])
     expect(sidebarShown).toBe(width > 900);
   });
 
-test("with 160% text the list region keeps 14rem and the main area scrolls instead", async ({
+test("with 160% text the list region keeps at least 14rem, and the main area is ready to scroll", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -284,11 +285,12 @@ test("with 160% text the list region keeps 14rem and the main area scrolls inste
       pageRoom: document.scrollingElement!.scrollHeight - innerHeight,
     };
   });
-  // 14rem at 26px: the region is not squeezed below it, so the main area scrolls as a whole, and
-  // the page itself still has nothing to scroll.
+  // 14rem at 26px: the region is not squeezed below it, and the page itself has nothing to
+  // scroll. Should what stays above the region grow (a long name, more text), the main area
+  // scrolls as a whole rather than squeezing the region. Since the notices moved into the region,
+  // this window no longer needs that: the head alone leaves the region more than 14rem.
   expect(state.region).toBeGreaterThanOrEqual(14 * 26 - 1);
   expect(state.mainOverflow).toBe("auto");
-  expect(state.mainRoom).toBeGreaterThan(0);
   expect(state.pageRoom).toBeLessThanOrEqual(1);
   // The last document can still be reached, by scrolling the main area and then the region.
   await page.locator("main.library-main").evaluate((main) => {

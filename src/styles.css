@@ -5560,10 +5560,12 @@ button:disabled,
    as before. If what stays above the region ever leaves it less than 14rem (very large text), the
    main area scrolls as a whole instead of squeezing the region to nothing. On screen only: a
    printed library is a page like any other, so it prints every document, not one window's worth.
-   From just over 56.25em: at exactly 56.25em (900px) the narrow layout's max-width rules still
-   apply (no sidebar), so this one starts where they stop. (A "width > 56.25em" range would say it
+   From 56.3125em (901px): up to 56.25em (900px) the narrow layout's max-width rules apply (no
+   sidebar), so this one starts above them. Not 56.2501em: Chromium measures these widths in
+   1/64px steps, so that still matched at 900px. A zoomed window between 900 and 901px gets the
+   sidebar with the page scrolling, as a short window does. (A "width > 56.25em" range would say it
    directly, but iOS before 16.4 does not read that syntax.) */
-@media screen and (min-width: 56.2501em) and (min-height: 32em) {
+@media screen and (min-width: 56.3125em) and (min-height: 32em) {
   .native-vault-page {
     /* Positioned, so that what is placed absolutely inside it (the screen-reader-only lines) is
        clipped with it and cannot make the document itself scroll. */
