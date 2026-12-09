@@ -112,29 +112,41 @@ describe("the unlock screen with several vaults", () => {
     expect(nameBox()).toHaveValue("  FAKE Garden  ");
   });
 
-  it("shows recovery, erasing and restoring only while the name says Main or is empty, since they act on the screen's own vault", async () => {
+  it("shows recovery, erasing and restoring whatever username is typed, since they act on the vault whose username it is (#489)", async () => {
     const user = userEvent.setup();
     unlockScreen();
-    const forgot = () =>
-      screen.queryByText(humanText("Forgot your passphrase?"));
-    const note = () =>
-      screen.queryByText(humanText(/are for the vault called Main/));
-    // Empty, as the screen starts: the controls are there.
-    expect(forgot()).toBeVisible();
-    expect(note()).toBeNull();
-    // Another vault's name: they are not offered, and the screen says what they are for.
+    const offered = () => {
+      expect(
+        screen.getByText(humanText("Forgot your passphrase?")),
+      ).toBeVisible();
+      expect(
+        screen.getByText(humanText("Restore from a backup")),
+      ).toBeVisible();
+      // No note that they are for Main only: the typed username chooses the vault natively.
+      expect(
+        screen.queryByText(humanText(/are for the vault called Main/)),
+      ).toBeNull();
+    };
+    // Empty, as the screen starts.
+    offered();
+    // Another vault's username, Main in any case or with spaces, and the forms the native side
+    // reads as Main (fullwidth letters, an invisible character inside, a next-line character at
+    // either end): the controls stay, with nothing hidden or shown by what is typed, so the screen
+    // says nothing about which usernames exist.
+    for (const typed of [
+      "FAKE Garden",
+      "  main ",
+      "Ｍａｉｎ",
+      "Ma​in",
+      "\u0085Main",
+      "Main\u0085",
+    ]) {
+      await user.clear(nameBox());
+      await user.type(nameBox(), typed);
+      offered();
+    }
     await user.clear(nameBox());
-    await user.type(nameBox(), "FAKE Garden");
-    expect(forgot()).toBeNull();
-    expect(screen.queryByText(humanText("Restore from a backup"))).toBeNull();
-    expect(note()).toBeVisible();
-    // Main in any case or with spaces, or an emptied name (the device's own vault): back.
-    await user.clear(nameBox());
-    await user.type(nameBox(), "  main ");
-    expect(forgot()).toBeVisible();
-    await user.clear(nameBox());
-    expect(forgot()).toBeVisible();
-    expect(note()).toBeNull();
+    offered();
   });
 
   it("keeps the name typed after a submit so only the passphrase has to be typed again", async () => {

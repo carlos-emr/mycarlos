@@ -7,7 +7,7 @@ import {
   removeMore,
 } from "./deidentify";
 
-// Edges of the de-identification API that no other test reached (agent 1, 4 Dec 2026, from a node-mode
+// Edges of the de-identification API that no other test reached (4 Dec 2026, from a node-mode
 // coverage run of the pure modules). FAKE names only.
 
 const TWICE = "Peter Bell: Bell's palsy. Earlier note: Bell's palsy.";
@@ -46,7 +46,7 @@ describe("the kept-term ranges named to the native re-check (#366)", () => {
   });
 
   it("names the kept phrases in text order, not in the order they were kept", () => {
-    // Agent 2's review of #663: with one phrase, the search alone yields text order. Two phrases
+    // A review of #663: with one phrase, the search alone yields text order. Two phrases
     // kept in the opposite order to the text are what show that the ranges are sorted.
     const both = run(
       "Mary Graves, Peter Bell: Graves' disease. Later: Bell's palsy.",

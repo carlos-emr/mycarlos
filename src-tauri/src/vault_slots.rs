@@ -205,6 +205,30 @@ impl VaultSlots {
         store
     }
 
+    /// Removes the slot folder of a vault an add has just created and could not name: empty, and
+    /// out of the app's reach for good. Only when the registry, read again, does not list the slot:
+    /// a write that failed after it landed must not leave a name with no vault. The check and the
+    /// removal both happen under the device lock, so another process cannot register the slot
+    /// between them (`register_found` also looks for the folder under the same lock). A registry
+    /// that cannot be read, or a removal that fails, leaves the folder as it is (locked, unlisted).
+    fn remove_unnamed_new_vault(&self, slot: SlotId) {
+        let SlotId::Extra(_) = slot else {
+            return;
+        };
+        let Some(folder) = slot_home(&self.data_dir, slot).parent().map(PathBuf::from) else {
+            return;
+        };
+        let _ = Registry::while_unlisted(&self.data_dir, slot, || {
+            #[cfg(test)]
+            tests::AFTER_UNLISTED_CHECK.with(|hook| {
+                if let Some(run) = hook.take() {
+                    run();
+                }
+            });
+            let _ = crate::vault::remove_unnamed_new_vault(&folder);
+        });
+    }
+
     /// Why the registry could not be read, when it could not: the Main vault is then the only one
     /// offered and the file has been left alone.
     pub(crate) fn registry_problem(&self) -> Option<RegistryError> {
@@ -753,8 +777,9 @@ impl VaultSlots {
         // The vault FIRST, its name second (#562 review F5). A name that was written before the
         // vault could be left with no vault behind it (the create failing, the removal of the entry
         // failing too, or a crash between the two): typing it would be a silent wrong passphrase.
-        // Made in this order, every failure leaves at worst a vault with no name, which "Find my
-        // other vaults" lists (`unregistered_slot_folders`), and never a name with no vault.
+        // Made in this order, a name that cannot be written takes the new, still empty vault away
+        // again (below), and only a crash between the two leaves a vault with no name (which
+        // `unregistered_slot_folders` lists); never a name with no vault.
         let slot = SlotId::new_extra();
         let store = Self::new_store(&self.data_dir, &self.app_id, slot);
         store.create(passphrase, initial_profile_name, now_ms)?;
@@ -767,14 +792,21 @@ impl VaultSlots {
         }
         // Listed now, under the device lock; `add_recovered` is the same checks as `add_extra` (the
         // name, its cap, the device's cap) for a slot that already exists. Refused, or failing to
-        // write (another window took the name's last place, no room), it leaves the new vault
-        // made and unlisted, locked again, and says so.
+        // write (another window took the name's last place, no room), it locks the new vault again,
+        // removes it (#562: the shipped app could never reach a vault with no name) and says so.
         if let Err(error) = Registry::update(
             &self.data_dir,
             || Registry::with_main(HashCost::DEVICE),
-            |registry| registry.add_recovered(slot, name),
+            |registry| {
+                #[cfg(test)]
+                if tests::FAIL_NAME_WRITE.with(std::cell::Cell::take) {
+                    return Err(RegistryError::Io);
+                }
+                registry.add_recovered(slot, name)
+            },
         ) {
             store.lock();
+            self.remove_unnamed_new_vault(slot);
             return Err(registry_refusal(error));
         }
         self.reload_registry();
@@ -958,17 +990,7 @@ impl VaultSlots {
                 Err(_) => return Err(VaultError::Storage),
             }
         }
-        Registry::update(
-            &self.data_dir,
-            || Registry::with_main(HashCost::DEVICE),
-            |registry| {
-                for (slot, name) in named {
-                    registry.add_recovered(*slot, name)?;
-                }
-                Ok(())
-            },
-        )
-        .map_err(registry_refusal)?;
+        write_found(&self.data_dir, named).map_err(registry_refusal)?;
         *self
             .registry_problem
             .lock()
@@ -1055,6 +1077,28 @@ pub(crate) enum FindError {
         found: FoundVaults,
     },
     Vault(VaultError),
+}
+
+/// Lists the vaults a search found, under the device lock. Each folder is looked for again under
+/// that lock: a cleanup that removed an unnamed new vault (`remove_unnamed_new_vault`) holds the
+/// same lock while it removes the folder, so a slot is never listed after its folder was taken away.
+fn write_found(
+    data_dir: &std::path::Path,
+    named: &[(SlotId, String)],
+) -> Result<(), RegistryError> {
+    Registry::update(
+        data_dir,
+        || Registry::with_main(HashCost::DEVICE),
+        |registry| {
+            for (slot, name) in named {
+                if !slot_store_root(data_dir, *slot).exists() {
+                    return Err(RegistryError::Io);
+                }
+                registry.add_recovered(*slot, name)?;
+            }
+            Ok(())
+        },
+    )
 }
 
 /// What a registry refusal is to the app: the owner's own mistakes keep their words, and everything
@@ -2524,6 +2568,13 @@ mod tests {
         /// Makes the next add stop right after the vault was created and before its name is
         /// written, as a crash there would (see `add_vault`).
         pub(super) static CRASH_AFTER_CREATE: Cell<bool> = const { Cell::new(false) };
+        /// Makes the next add's registry write fail after the vault was created, as a full disk or
+        /// a name taken meanwhile by another window would.
+        pub(super) static FAIL_NAME_WRITE: Cell<bool> = const { Cell::new(false) };
+        /// Runs once inside the cleanup of an unnamed new vault, after it found the slot unlisted
+        /// and before it removes the folder: where another process could act.
+        pub(super) static AFTER_UNLISTED_CHECK: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+            const { std::cell::RefCell::new(None) };
     }
 
     /// Every file under `dir` with its bytes, and every folder (as an empty entry): what a search
@@ -2609,6 +2660,119 @@ mod tests {
             .unwrap();
         assert_eq!(registry_slots(temp.path()).len(), 3);
         assert_eq!(slots_in(temp.path()).plan_for("Garden").real.len(), 1);
+    }
+
+    #[test]
+    fn given_a_name_that_cannot_be_written_when_a_vault_is_added_then_the_new_vault_is_removed_and_none_is_left_unreachable(
+    ) {
+        let temp = tempfile::tempdir().unwrap();
+        let (slots, second) = two_vault_device(temp.path());
+        slots.current().unlock(PASSWORD).unwrap();
+        let registry_before = fs::read(temp.path().join("vaults.v1")).unwrap();
+        FAIL_NAME_WRITE.with(|fail| fail.set(true));
+
+        let outcome = slots.add_vault("Garden", PASSWORD, "FAKE Gardener", 5, || {});
+
+        assert!(matches!(outcome, Err(VaultError::Storage)));
+        assert_eq!(
+            fs::read(temp.path().join("vaults.v1")).unwrap(),
+            registry_before
+        );
+        assert_eq!(slots.slots().len(), 2);
+        assert!(slots.plan_for("Garden").real.is_empty());
+        // No slot folder is left that the registry does not list: the vault the add made is gone
+        // with its name, so there is nothing the app could no longer reach.
+        let registry = Registry::load(temp.path()).unwrap().unwrap();
+        assert_eq!(
+            unregistered_slot_folders(temp.path(), &registry).unwrap(),
+            Vec::<std::path::PathBuf>::new()
+        );
+        let (result, _) = find(&slots, PASSWORD);
+        let found = result.unwrap();
+        assert!(found.found.is_empty());
+        assert_eq!((found.not_opened, found.empty), (0, 0));
+        // The listed vaults are untouched: the other registered vault still holds its vault and
+        // opens with its own passphrase, and the next add works (from an open vault, as ever).
+        assert!(slots.store_of(second).unwrap().holds_vault_header());
+        slots
+            .store_of(second)
+            .unwrap()
+            .unlock(OTHER_PASSWORD)
+            .unwrap();
+        slots.store_of(second).unwrap().lock();
+        slots.current().unlock(PASSWORD).unwrap();
+        assert!(slots
+            .add_vault("Garden", PASSWORD, "FAKE Gardener", 6, || {})
+            .is_ok());
+        assert_eq!(registry_slots(temp.path()).len(), 3);
+    }
+
+    #[test]
+    fn given_another_process_listing_the_slot_during_the_cleanup_then_no_name_is_left_without_its_vault(
+    ) {
+        let temp = tempfile::tempdir().unwrap();
+        let (slots, _second) = two_vault_device(temp.path());
+        slots.current().unlock(PASSWORD).unwrap();
+        FAIL_NAME_WRITE.with(|fail| fail.set(true));
+        let racer = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let dir = temp.path().to_path_buf();
+        let handle = std::rc::Rc::clone(&racer);
+        AFTER_UNLISTED_CHECK.with(|hook| {
+            *hook.borrow_mut() = Some(Box::new(move || {
+                // Another process that found the unnamed vault with its passphrase lists it now.
+                let registry = Registry::load(&dir).unwrap().unwrap();
+                let folder = unregistered_slot_folders(&dir, &registry)
+                    .unwrap()
+                    .remove(0);
+                let slot = SlotId::parse(folder.file_name().unwrap().to_str().unwrap()).unwrap();
+                let (done, finished) = std::sync::mpsc::channel();
+                let thread_dir = dir.clone();
+                *handle.borrow_mut() = Some(std::thread::spawn(move || {
+                    let result = write_found(&thread_dir, &[(slot, "Other window".into())]);
+                    let _ = done.send(());
+                    result
+                }));
+                // Where nothing holds the device lock it lands at once; under the lock it waits.
+                let _ = finished.recv_timeout(std::time::Duration::from_millis(500));
+            }));
+        });
+
+        let outcome = slots.add_vault("Garden", PASSWORD, "FAKE Gardener", 5, || {});
+
+        assert!(matches!(outcome, Err(VaultError::Storage)));
+        if let Some(thread) = racer.borrow_mut().take() {
+            let _ = thread.join();
+        }
+        let registry = Registry::load(temp.path()).unwrap().unwrap();
+        for slot in registry.slots() {
+            assert!(
+                slot_store_root(temp.path(), slot).exists(),
+                "a listed vault has no folder: {slot:?}"
+            );
+        }
+        assert_eq!(registry.slots().len(), 2);
+    }
+
+    #[test]
+    fn given_a_removal_that_fails_half_way_when_an_unnamed_vault_is_cleaned_up_then_no_folder_is_left_under_a_slot_name(
+    ) {
+        let temp = tempfile::tempdir().unwrap();
+        let (slots, _second) = two_vault_device(temp.path());
+        slots.current().unlock(PASSWORD).unwrap();
+        FAIL_NAME_WRITE.with(|fail| fail.set(true));
+        crate::vault::tests_hooks::FAIL_UNNAMED_REMOVAL.with(|fail| fail.set(true));
+
+        let outcome = slots.add_vault("Garden", PASSWORD, "FAKE Gardener", 5, || {});
+
+        assert!(matches!(outcome, Err(VaultError::Storage)));
+        // Whatever the failed removal left is not a slot folder: no search lists it and no count
+        // takes it for a vault the device has.
+        let registry = Registry::load(temp.path()).unwrap().unwrap();
+        assert_eq!(
+            unregistered_slot_folders(temp.path(), &registry).unwrap(),
+            Vec::<std::path::PathBuf>::new()
+        );
+        assert_eq!(slots.unlisted_vault_count(), 0);
     }
 
     // ---- an add on a native confirmation, from the lock screen (Ben's decision on #562) -------------

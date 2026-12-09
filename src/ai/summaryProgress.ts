@@ -5,7 +5,7 @@
  *
  * Counts only ever come in (no text, no word, no page): the helper reads, then
  * writes sentences, then the app checks the answer. The numbers arrive as
- * `ai-answer-progress` events (design note `agent1-summary-progress-design`):
+ * `ai-answer-progress` events (the summary-progress design note):
  * `{ answerId, stage, done, total, estimateSeconds? }`.
  */
 

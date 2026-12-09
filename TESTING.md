@@ -198,7 +198,7 @@ this reader. Instead of step 4, use a separate checkout:
 ```bash
 git clone --no-checkout https://github.com/carlos-emr/mycarlos.git ~/mycarlos-iphone-trial
 cd ~/mycarlos-iphone-trial
-git fetch origin codex/agent2-ios-pdf-reader-20261022
+git fetch origin 098c576986b17c39edc1a8b7dd0f98d118db709b
 git switch --detach 098c576986b17c39edc1a8b7dd0f98d118db709b
 git rev-parse HEAD
 ```
@@ -1020,7 +1020,8 @@ The log (`--log`, JSON lines) holds the method, path and body length, never a bo
 by hand with `python3 scripts/android-portal-fixture.py --mode trusted --port 8443 --log out.jsonl`;
 its own tests are `npm run test:android-portal-fixture`. It uses throwaway test keys that are never
 added to a trust store. The emulator test that drives the app against it is a proposed workflow
-change (not applied; see `for-ben/android-portal-trust-emulator-README-20261126.md`).
+change (not applied; a workflow patch held for the repository owner,
+`android-portal-trust-emulator-README-20261126.md`).
 
 ## Linking a clinic on Android (portal connection, piece 3)
 

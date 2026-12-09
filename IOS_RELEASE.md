@@ -150,8 +150,8 @@ audit row and an entry in the test's list when they merge after this.)
 
 ## TestFlight workflow (draft for Ben: a patch, not applied)
 
-`mycarlos-422-5-ios-release-workflow-20261124.patch` (in `/root/supervisor/for-ben/`, a new file under `.github/`,
-so Ben's to apply) adds `mycarlos-ios-release.yml`: a signed archive for TestFlight. It starts **only by hand**
+`mycarlos-422-5-ios-release-workflow-20261124.patch` (a workflow patch held for the repository owner: a new file
+under `.github/`, so the owner's to apply) adds `mycarlos-ios-release.yml`: a signed archive for TestFlight. It starts **only by hand**
 (`workflow_dispatch`): no `pull_request`, `pull_request_target` or push trigger, so a fork's code can never reach
 the secrets. It runs in the **`ios-release` environment** (create it with required reviewers and "deployment
 branches: main only"; the job also refuses any other ref), reads the repository with `contents: read` only,

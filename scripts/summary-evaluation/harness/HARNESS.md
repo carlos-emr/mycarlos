@@ -137,7 +137,7 @@ python3 scripts/summary-evaluation/harness/compare.py score \
 ### Reusing an earlier run's answers (no model for what has not changed)
 The app decodes greedily, so for the same model file, the same prompt/grammar/caps (the build fingerprint) and the same pages the
 model's answer is the same tokens every time: a run on 11 documents, repeated a fortnight later under a different thread count,
-gave `answerHash` equal on all 11 (agent 4, 1 Dec 2026). What changes between such runs is the app's own steps after the model
+gave `answerHash` equal on all 11 (1 Dec 2026). What changes between such runs is the app's own steps after the model
 (addressee, safety, glossary, the absence drop). So a run records the helper's **raw answer** (`result.rawAnswer`), and a later run
 can reuse it:
 

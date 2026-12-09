@@ -51,7 +51,7 @@ an archive with no native library, or no mode at all is a finding, not a pass.
 
 ## In CI
 
-The workflow steps are patches for Ben under `/root/supervisor/for-ben/`: `mycarlos-422-6-release-safety-workflow-...patch`
+The workflow steps are workflow patches held for the repository owner: `mycarlos-422-6-release-safety-workflow-...patch`
 (tests and `--source` on every pull request; apply after patches 1, 2 and 4) and the iOS release workflow
 (`mycarlos-422-5-...`) runs the gate on the IPA. The Android release script (`scripts/build-android-release.sh`,
 #425) runs it on the bundle before it is copied out.
