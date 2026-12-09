@@ -985,6 +985,10 @@ const AS_WRITTEN = `${LABEL_PART}(?:[ \\t]+(?:${PARTICLE_ANY_CASE}[ \\t]+)*${LAB
 const LABELLED_NAME = `(?:${SURNAME_FIRST}|${AS_WRITTEN})`;
 // Initials before a name: "Dr. J. Smith", "cc: Dr. A. Patel" (#80 review).
 const INITIALS = `(?:${UPPER}\\.[ \\t]*)*`;
+// One or two initials before a surname after "by", with or without a full stop: "Dictated by
+// M Chen", "Seen by J. R. Okafor". A lone "A" or "I" is an article or a pronoun, never taken
+// without its full stop ("seen by A Smith" reads "a Smith"; "checked by I Think" is no name).
+const BY_INITIALS = `(?:(?:${UPPER}\\.[ \\t]*|(?![AI][ \\t])${UPPER}[ \\t]+)){1,2}`;
 // Lower-case particles that START a surname written after a title or initials ("Dr. de Souza",
 // "Mme de la Fontaine", "P. van der Berg"): a capitalised name word must still follow them. The
 // first is never the article le, la or les: "M. le Directeur" and "vu par le Dr Tremblay" put a
@@ -3123,6 +3127,15 @@ const RULES: Rule[] = [
     pattern:
       /\b\d{4}[- ]\d{3}[- ]\d{3}(?:[- ]?[A-Z]{2})?\b|\b\d{10}[- ]?[A-Z]{2}\b|\b[A-Z]{4}[ -]?\d{4}[ -]?\d{4}\b/g,
   },
+  // An Ontario version code written apart from its card ("version code KX", "1234 567 890, VC
+  // KX"): the two letters belong to the card. "VC" alone is taken only right after a number,
+  // so a "VC" meaning something else (vital capacity) is left.
+  {
+    kind: "healthCard",
+    pattern:
+      /(?:(?<![\p{L}])[Vv]ersion[ \t]+[Cc]ode|(?<=\d[ \t,;]{0,3})VC)[ \t]*[:#]?[ \t]*([A-Z]{2})(?![\p{L}\d])/gu,
+    group: 1,
+  },
   {
     kind: "recordNumber",
     pattern:
@@ -3149,7 +3162,7 @@ const RULES: Rule[] = [
   {
     kind: "recordNumber",
     pattern: new RegExp(
-      `(?<![\\p{L}])(?:Insurance policy|Policy|Certificate|Student ID|Student number|Exam|Examen|Visit|Clinic file|Claim|Reference|Référence patient|Référence|Usager|Numéro de police|Numéro scolaire|Numéro d['’]examen|Numéro d['’]usager|IPP|Identifiant patient IPP|NHC|Prontuário|Prontuario|Dossier|Nr księgi głównej|Nr księgi|Número de póliza|Número de apólice|Póliza|Polisa|Apólice|Pedido|N\\.?º de petición|Número de petición|historia clínica|historii choroby|Nr zlecenia|Numer zlecenia|numer prawa wykonywania zawodu|NPWZ|PWZ|Colegiada|Licencia|Licença|Licenca|CNH|CRM|COREN|CRO|CREFITO|Colegiado|Col\\.|Registro profissional)(?:-[A-Z]{2})?(?:[ \\t]+(?:number|no\\.?|nr\\.?|n°|nº|n\\.º|#|numéro|número|numer|de licencia|de licença))?[ \\t]*[:#]?[ \\t]*((?:[A-Z]{1,4}[ ](?=\\d{4}))?(?=(?:[A-Za-z/.-]*\\d){4})[A-Za-z0-9][A-Za-z0-9/.-]*(?:[ ]\\d{3,8})?)(?![ \\t]*(?:mg|mcg|µg|ug|g|kg|ml|l|dl|mmol|umol|µmol|meq|iu|u|%|mm|cm|m|bpm|mmhg|ng|pg|fl|\\/))`,
+      `(?<![\\p{L}])(?:Driver['’]s licen[cs]e|Drivers licen[cs]e|Driving licen[cs]e|Licen[cs]e|Permis de conduire|Passport|Passeport|Pasaporte|Passaporte|Paszport|Insurance policy|Policy|Certificate|Student ID|Student number|Exam|Examen|Visit|Clinic file|Claim|Reference|Référence patient|Référence|Usager|Numéro de police|Numéro scolaire|Numéro d['’]examen|Numéro d['’]usager|IPP|Identifiant patient IPP|NHC|Prontuário|Prontuario|Dossier|Nr księgi głównej|Nr księgi|Número de póliza|Número de apólice|Póliza|Polisa|Apólice|Pedido|N\\.?º de petición|Número de petición|historia clínica|historii choroby|Nr zlecenia|Numer zlecenia|numer prawa wykonywania zawodu|NPWZ|PWZ|Colegiada|Licencia|Licença|Licenca|CNH|CRM|COREN|CRO|CREFITO|Colegiado|Col\\.|Registro profissional)(?:-[A-Z]{2})?(?:[ \\t]+(?:number|no\\.?|nr\\.?|n°|nº|n\\.º|#|ID|numéro|número|numer|de licencia|de licença))?[ \\t]*[:#]?[ \\t]*((?:[A-Z]{1,4}[ ](?=\\d{4}))?(?=(?:[A-Za-z/.-]*\\d){4})[A-Za-z0-9][A-Za-z0-9/.-]*(?:[ ]\\d{3,8})?)(?![ \\t]*(?:mg|mcg|µg|ug|g|kg|ml|l|dl|mmol|umol|µmol|meq|iu|u|%|mm|cm|m|bpm|mmhg|ng|pg|fl|\\/))`,
       "giu",
     ),
     group: 1,
@@ -3736,7 +3749,7 @@ const RULES: Rule[] = [
   {
     kind: "doctor",
     pattern: new RegExp(
-      `(?<![\\p{L}])${BY}[ \\t]+(${SURNAME_FIRST}|${INITIALS}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){1,3}|${INITIALS}${FIRST_PARTICLE}[ \\t]+(?:${PARTICLE}[ \\t]+){0,2}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){0,2})`,
+      `(?<![\\p{L}])${BY}[ \\t]+(${SURNAME_FIRST}|${INITIALS}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){1,3}|${INITIALS}${FIRST_PARTICLE}[ \\t]+(?:${PARTICLE}[ \\t]+){0,2}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){0,2}|${BY_INITIALS}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){0,2})`,
       "gu",
     ),
     group: 1,
@@ -4889,16 +4902,22 @@ function find(text: string, options: DeidentifyOptions): Finding[] {
       ))
         found.push({
           kind: "name",
-          start: match.index,
-          end: match.index + match[0].length,
+          ...withJoinedSurname(
+            text,
+            match.index,
+            match.index + match[0].length,
+          ),
           person,
         });
     for (const word of nameWords(fold(name)))
       for (const match of text.matchAll(wordPattern(word)))
         found.push({
           kind: "name",
-          start: match.index,
-          end: match.index + match[0].length,
+          ...withJoinedSurname(
+            text,
+            match.index,
+            match.index + match[0].length,
+          ),
           person,
         });
   }
@@ -5166,6 +5185,24 @@ const wordPattern = (word: string) =>
   HAN.test(word)
     ? new RegExp(escapeRegExp(word), "gu")
     : new RegExp(`(?<![\\p{L}])${escapeRegExp(word)}(?![\\p{L}])`, "giu");
+
+// A known surname hyphen-joined to another ("Avery Example-Nordwick", "Nordwick-Example") is one
+// surname, and leaving the other half would leave half the name. The joined part is taken only
+// when it is capitalised (no i flag), so "Example-like" or "Example-related" keeps its word.
+const JOINED_AFTER = /^[-‐‑]\p{Lu}[\p{L}'’]+(?![\p{L}])/u;
+const JOINED_BEFORE = /(?<![\p{L}])\p{Lu}[\p{L}'’]+[-‐‑]$/u;
+function withJoinedSurname(
+  text: string,
+  start: number,
+  end: number,
+): { start: number; end: number } {
+  const after = JOINED_AFTER.exec(text.slice(end, end + 64));
+  const before = JOINED_BEFORE.exec(text.slice(Math.max(0, start - 64), start));
+  return {
+    start: before ? start - before[0].length : start,
+    end: after ? end + after[0].length : end,
+  };
+}
 
 /**
  * Public medical terms a name rule must never remove (the allow-list): an eponym's name word
