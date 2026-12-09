@@ -199,10 +199,13 @@ mod tests {
                 .find("backup_exclusion::ensure()")
                 .unwrap_or_else(|| panic!("{command} calls the guard"));
             assert!(pin < guard, "{command}: the store is pinned first");
+            // A command can also hand the store to a blocking task (`store.clone()`, as
+            // `vault_create` does for a vault made with a username).
             let used = body
                 .find("store.arc()")
                 .into_iter()
                 .chain(body.find("run_blocking("))
+                .chain(body.find("store.clone()"))
                 .min()
                 .expect("it uses the store");
             assert!(
