@@ -3257,12 +3257,13 @@ p {
   flex: none;
 }
 .native-bell-count {
-  min-width: 20px;
+  min-width: 22px;
   padding: 0 6px;
   border-radius: 999px;
   background: var(--paper);
   color: var(--green);
-  font-size: 0.75rem;
+  /* 14px, the app's smallest text (the target-size suite checks it). */
+  font-size: 0.875rem;
   font-weight: 700;
   line-height: 20px;
   text-align: center;
