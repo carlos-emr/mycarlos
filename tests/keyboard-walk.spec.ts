@@ -53,6 +53,9 @@ test("first setup works from the keyboard alone", async ({ page }) => {
   ).toBeVisible();
   await walk(page, "create the vault");
 
+  // Vaults are opened by a username and a passphrase (#489): set-up asks for the username first.
+  await page.getByRole("textbox", { name: "Vault username" }).focus();
+  await page.keyboard.type("Main");
   await page.getByRole("textbox", { name: "Whose records" }).focus();
   await page.keyboard.type("FAKE Patient");
   // Then the person's details, or later (#234): Space ticks "Add them later",

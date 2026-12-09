@@ -44,6 +44,8 @@ test("first setup is named and ordered for a screen reader", async ({
   ).toBeVisible();
   await screenReaderSmoke(page, "create the vault");
 
+  // Vaults are opened by a username and a passphrase (#489): set-up asks for the username too.
+  await page.getByRole("textbox", { name: "Vault username" }).fill("Main");
   await page
     .getByRole("textbox", { name: "Whose records" })
     .fill("FAKE Patient");
