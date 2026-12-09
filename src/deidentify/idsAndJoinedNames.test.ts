@@ -71,24 +71,33 @@ describe("a known name joined to another surname by a hyphen", () => {
     ).toContain("-like symptoms resolved.");
   });
 
-  it("keeps a prefix and a syndrome's other names", () => {
+  it("keeps a prefix before the name", () => {
     const anti = send("Anti-Smith antibody negative.", ["Jordan Smith"]);
     expect(anti).toContain("Anti-");
     expect(anti).toContain("antibody negative.");
-    expect(
-      send("Smith-Lemli-Opitz syndrome was ruled out.", ["Jordan Smith"]),
-    ).toContain("Lemli-Opitz");
-    expect(
-      send("Sospecha de síndrome de Smith-Lemli-Opitz.", ["Jordan Smith"]),
-    ).toContain("Lemli-Opitz");
   });
 
   it.each([
-    // Two surnames, or three not called a syndrome, are still one person's name.
-    ["Mrs Nordwick-Example called.", "Nordwick"],
-    ["Avery Example-Nordwick-Lee attended.", "Nordwick"],
-    ["Example-Nordwick syndrome clinic: Avery attended.", "Nordwick"],
-  ])("still removes the joined half in %j", (text, half) => {
-    expect(send(text, ["Avery Example"])).not.toContain(half);
+    // An eponym named for several people, whatever follows it: only the known name goes.
+    ["Smith-Lemli-Opitz syndrome was ruled out.", "-Lemli-Opitz syndrome"],
+    ["Smith-Lemli-Opitz screen negative.", "-Lemli-Opitz screen"],
+    ["Sospecha de síndrome de Smith-Lemli-Opitz.", "-Lemli-Opitz."],
+    ["Smith-Magenis syndrome suspected.", "-Magenis syndrome"],
+    // The allow-list's own.
+    ["Stevens-Johnson syndrome after the rash.", "Stevens-"],
+  ])("keeps the other names of the eponym in %j", (text, kept) => {
+    const sent = send(text, ["Jordan Smith", "Jordan Johnson"]);
+    expect(sent).toContain(kept);
+  });
+
+  it.each([
+    // Every part of a person's surname goes, however many, whatever follows.
+    ["Avery Example-Nordwick-Lee attended.", ["Nordwick", "Lee"]],
+    ["Avery Nordwick-Lee-Example attended.", ["Nordwick", "Lee"]],
+    ["Avery Example-Nordwick-Lee sign the form.", ["Nordwick", "Lee"]],
+    ["Example-Nordwick syndrome clinic: Avery attended.", ["Nordwick"]],
+  ])("removes every joined part in %j", (text, parts) => {
+    const sent = send(text, ["Avery Example"]);
+    for (const part of parts) expect(sent).not.toContain(part);
   });
 });

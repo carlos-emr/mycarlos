@@ -5220,62 +5220,78 @@ const wordPattern = (word: string) =>
     ? new RegExp(escapeRegExp(word), "gu")
     : new RegExp(`(?<![\\p{L}])${escapeRegExp(word)}(?![\\p{L}])`, "giu");
 
-// A known surname hyphen-joined to another ("Avery Example-Nordwick", "Nordwick-Example") is one
-// surname, and leaving the other half would leave half the name. The joined part is taken only
-// when it is capitalised (no i flag), so "Example-like" or "Example-related" keeps its word. A
-// prefix is not a surname ("Anti-Smith antibody" keeps "Anti-"), and a join that makes a public
-// medical term is not made ("Smith-Lemli-Opitz" is a syndrome, not a person's two surnames).
+// A known surname hyphen-joined to others ("Avery Example-Nordwick", "Nordwick-Example",
+// "Example-Nordwick-Lee") is one surname, and leaving any part would leave part of the name: the
+// whole capitalised chain is taken. A part is taken only when it is capitalised (no i flag), so
+// "Example-like" or "Example-related" keeps its word. A prefix is not a surname ("Anti-Smith
+// antibody" keeps "Anti-"). A chain that is as a whole an eponym named for several people
+// ("Smith-Lemli-Opitz", "Mallory-Weiss") is not a person's surnames: there only the known name is
+// taken, whatever words follow.
 const JOINED_AFTER = /^[-‐‑]\p{Lu}[\p{L}'’]+(?![\p{L}])/u;
 const JOINED_BEFORE = /(?<![\p{L}])\p{Lu}[\p{L}'’]+[-‐‑]$/u;
 const NOT_A_SURNAME_BEFORE =
   /^(?:Anti|Non|Pre|Post|Pro|Para|Pseudo|Neo|Mid|Ex|Sub|Peri|Inter|Intra|Trans|Co)[-‐‑]$/u;
+// Eponyms named for several people that the allow-list does not carry, and that hold a common
+// surname. The allow-list's own ("Wolff-Parkinson-White", "Stevens-Johnson") are read from it.
+const MORE_JOINED_EPONYMS = [
+  "Smith-Lemli-Opitz",
+  "Smith-Magenis",
+  "Beckwith-Wiedemann",
+  "Klippel-Feil",
+  "Klippel-Trenaunay",
+  "Klippel-Trénaunay",
+  "Klippel-Trenaunay-Weber",
+  "Klippel-Trénaunay-Weber",
+  "Bardet-Biedl",
+  "Dandy-Walker",
+  "Hand-Schuller-Christian",
+  "Hand-Schüller-Christian",
+  "Rubinstein-Taybi",
+  "Russell-Silver",
+  "Silver-Russell",
+  "Wolf-Hirschhorn",
+  "Kasabach-Merritt",
+  "Jervell-Lange-Nielsen",
+  "Romano-Ward",
+  "Kearns-Sayre",
+  "Miller-Dieker",
+  "Bernard-Soulier",
+  "Chediak-Higashi",
+  "Hermansky-Pudlak",
+  "Fitz-Hugh-Curtis",
+  "Mayer-Rokitansky-Kuster-Hauser",
+  "Mayer-Rokitansky-Küster-Hauser",
+];
+function isJoinedEponym(chain: string): boolean {
+  const key = guardKey(chain).replace(/[‐‑]/gu, "-");
+  return (
+    BARE_NAME_FORMS.has(key) ||
+    MORE_JOINED_EPONYMS.some((name) => guardKey(name) === key)
+  );
+}
 function withJoinedSurname(
   text: string,
   start: number,
   end: number,
 ): { start: number; end: number } {
-  const after = JOINED_AFTER.exec(text.slice(end, end + 64));
-  let before = JOINED_BEFORE.exec(text.slice(Math.max(0, start - 64), start));
-  if (before && NOT_A_SURNAME_BEFORE.test(before[0])) before = null;
-  const joined = {
-    start: before ? start - before[0].length : start,
-    end: after ? end + after[0].length : end,
-  };
-  if ((before || after) && isMedicalTerm(text, joined.start, joined.end))
-    return { start, end };
-  if ((before || after) && namesASyndrome(text, joined.start, joined.end))
-    return { start, end };
-  return joined;
-}
-
-// Three names or more hyphen-joined and called a syndrome or a disease ("Smith-Lemli-Opitz
-// syndrome", "syndrome de Smith-Lemli-Opitz") name the people it is named for, not one person's
-// surnames, whether or not the allow-list has that eponym: only the known name is taken there.
-const CLINICAL_HEAD_AFTER =
-  /^[ \t]+(?:syndrome|disease|anomaly|sequence|malformation|sign|reflex|phenomenon|criteria)(?![\p{L}])/iu;
-const CLINICAL_HEAD_BEFORE =
-  /(?<![\p{L}])(?:syndrome|syndrom|síndrome|sindrome|zespół|maladie|enfermedad|doença|disease)(?:[ \t]+(?:de|du|des|do|da|di|von|of))?[ \t]+$/iu;
-function namesASyndrome(text: string, start: number, end: number): boolean {
-  let parts = (text.slice(start, end).match(/[-‐‑]/gu) ?? []).length + 1;
   let chainStart = start;
   let chainEnd = end;
   let more: RegExpExecArray | null;
-  while ((more = JOINED_AFTER.exec(text.slice(chainEnd, chainEnd + 64)))) {
+  while ((more = JOINED_AFTER.exec(text.slice(chainEnd, chainEnd + 64))))
     chainEnd += more[0].length;
-    parts += 1;
-  }
   const leftOf = (at: number) => text.slice(Math.max(0, at - 64), at);
-  while ((more = JOINED_BEFORE.exec(leftOf(chainStart)))) {
+  while (
+    (more = JOINED_BEFORE.exec(leftOf(chainStart))) &&
+    !NOT_A_SURNAME_BEFORE.test(more[0])
+  )
     chainStart -= more[0].length;
-    parts += 1;
-  }
-  return (
-    parts >= 3 &&
-    (CLINICAL_HEAD_AFTER.test(text.slice(chainEnd, chainEnd + 32)) ||
-      CLINICAL_HEAD_BEFORE.test(
-        text.slice(Math.max(0, chainStart - 32), chainStart),
-      ))
-  );
+  if (chainStart === start && chainEnd === end) return { start, end };
+  if (
+    isJoinedEponym(text.slice(chainStart, chainEnd)) ||
+    isMedicalTerm(text, chainStart, chainEnd)
+  )
+    return { start, end };
+  return { start: chainStart, end: chainEnd };
 }
 
 /**
