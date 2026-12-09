@@ -5243,7 +5243,39 @@ function withJoinedSurname(
   };
   if ((before || after) && isMedicalTerm(text, joined.start, joined.end))
     return { start, end };
+  if ((before || after) && namesASyndrome(text, joined.start, joined.end))
+    return { start, end };
   return joined;
+}
+
+// Three names or more hyphen-joined and called a syndrome or a disease ("Smith-Lemli-Opitz
+// syndrome", "syndrome de Smith-Lemli-Opitz") name the people it is named for, not one person's
+// surnames, whether or not the allow-list has that eponym: only the known name is taken there.
+const CLINICAL_HEAD_AFTER =
+  /^[ \t]+(?:syndrome|disease|anomaly|sequence|malformation|sign|reflex|phenomenon|criteria)(?![\p{L}])/iu;
+const CLINICAL_HEAD_BEFORE =
+  /(?<![\p{L}])(?:syndrome|syndrom|síndrome|sindrome|zespół|maladie|enfermedad|doença|disease)(?:[ \t]+(?:de|du|des|do|da|di|von|of))?[ \t]+$/iu;
+function namesASyndrome(text: string, start: number, end: number): boolean {
+  let parts = (text.slice(start, end).match(/[-‐‑]/gu) ?? []).length + 1;
+  let chainStart = start;
+  let chainEnd = end;
+  let more: RegExpExecArray | null;
+  while ((more = JOINED_AFTER.exec(text.slice(chainEnd, chainEnd + 64)))) {
+    chainEnd += more[0].length;
+    parts += 1;
+  }
+  const leftOf = (at: number) => text.slice(Math.max(0, at - 64), at);
+  while ((more = JOINED_BEFORE.exec(leftOf(chainStart)))) {
+    chainStart -= more[0].length;
+    parts += 1;
+  }
+  return (
+    parts >= 3 &&
+    (CLINICAL_HEAD_AFTER.test(text.slice(chainEnd, chainEnd + 32)) ||
+      CLINICAL_HEAD_BEFORE.test(
+        text.slice(Math.max(0, chainStart - 32), chainStart),
+      ))
+  );
 }
 
 /**

@@ -78,5 +78,17 @@ describe("a known name joined to another surname by a hyphen", () => {
     expect(
       send("Smith-Lemli-Opitz syndrome was ruled out.", ["Jordan Smith"]),
     ).toContain("Lemli-Opitz");
+    expect(
+      send("Sospecha de síndrome de Smith-Lemli-Opitz.", ["Jordan Smith"]),
+    ).toContain("Lemli-Opitz");
+  });
+
+  it.each([
+    // Two surnames, or three not called a syndrome, are still one person's name.
+    ["Mrs Nordwick-Example called.", "Nordwick"],
+    ["Avery Example-Nordwick-Lee attended.", "Nordwick"],
+    ["Example-Nordwick syndrome clinic: Avery attended.", "Nordwick"],
+  ])("still removes the joined half in %j", (text, half) => {
+    expect(send(text, ["Avery Example"])).not.toContain(half);
   });
 });
