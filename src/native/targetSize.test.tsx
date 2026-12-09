@@ -195,9 +195,24 @@ function clipped() {
       // From here on, it is the scrolling box that must show. Only up and down: a list that
       // scrolls sideways to reach a control is a reflow failure, not an excuse.
       // The scroller must have room to show the control (a scroller squeezed to nothing shows
-      // nothing, however much it holds).
-      if (scrolls(style.overflowY) && edge.height >= box.height)
+      // nothing, however much it holds), and its scrolling must be able to reach the control: a
+      // control placed above its content's top or below its end is cut off, not scrolled to.
+      if (scrolls(style.overflowY) && edge.height >= box.height) {
+        if (box.left < edge.left - 1 || box.right > edge.right + 1) {
+          found.push(
+            `${describeControl(control)} reached only sideways in .${outer.className}`,
+          );
+          break;
+        }
+        const top = box.top - edge.top - outer.clientTop + outer.scrollTop;
+        if (top < -1 || top + box.height > outer.scrollHeight + 1) {
+          found.push(
+            `${describeControl(control)} out of reach of .${outer.className}`,
+          );
+          break;
+        }
         box = new DOMRect(box.left, edge.top, box.width, edge.height);
+      }
     }
   }
   return found;
@@ -249,6 +264,45 @@ function useWideFont() {
     ':root { font-family: "DejaVu Sans", Verdana, sans-serif !important; }';
   document.head.append(style);
 }
+
+// The checker itself, on boxes built for it: a scroller excuses a control only when scrolling it
+// up and down can bring that control into view.
+describe("clipped() inside a box that scrolls", () => {
+  const scroller = (inner: string) => {
+    const host = document.createElement("div");
+    host.className = "clip-fixture";
+    host.innerHTML = `<div class="fixture-scroller" style="overflow-y: auto; width: 300px; height: 200px">
+      <div style="height: 600px; position: relative">${inner}</div></div>`;
+    document.body.append(host);
+    return host;
+  };
+  afterEach(() => document.querySelector(".clip-fixture")?.remove());
+
+  it("accepts a control further down the list, which scrolling reaches", () => {
+    scroller(
+      `<button style="position: absolute; top: 500px; width: 120px; height: 44px">Far down</button>`,
+    );
+    expect(clipped()).toEqual([]);
+  });
+
+  it("reports a control that sticks out sideways of the scroller", () => {
+    scroller(
+      `<button style="position: absolute; top: 10px; left: 250px; width: 120px; height: 44px">Sideways</button>`,
+    );
+    expect(clipped()).toEqual([
+      'button "Sideways" reached only sideways in .fixture-scroller',
+    ]);
+  });
+
+  it("reports a control placed above the scroller's content, which no scrolling reaches", () => {
+    scroller(
+      `<button style="position: absolute; top: -300px; width: 120px; height: 44px">Above</button>`,
+    );
+    expect(clipped()).toEqual([
+      'button "Above" out of reach of .fixture-scroller',
+    ]);
+  });
+});
 
 describe("targets and text sizes in the app (#67)", () => {
   for (const [label, width, height] of [
