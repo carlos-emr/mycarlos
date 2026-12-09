@@ -41,6 +41,10 @@ for (const [label, width, height] of [
     const box = await bell(page).boundingBox();
     expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    // The bell must not push the lock pill off the window (at 390 px it once did).
+    await expect(page.locator(".native-lock-pill")).toBeInViewport({
+      ratio: 1,
+    });
     await expectNoAxeViolations(page, `the library with the bell at ${label}`);
 
     await bell(page).click();
@@ -103,8 +107,11 @@ for (const [label, width, height] of [
     await expect(heading(page)).toBeFocused();
 
     // Clear one delivery: the vault is asked to mark that one seen, and the bell falls by one.
+    // (Each row's button names carry Fluent's isolation marks around the action and the name.)
     await page
-      .getByRole("button", { name: /^Clear, FAKE Clinic note 1\.pdf/ })
+      .getByRole("button", {
+        name: /^\u2068?Clear\u2069?, \u2068?FAKE Clinic note 1\.pdf/,
+      })
       .click();
     expect(await fakeCalls(page, "vault_mark_seen")).toHaveLength(1);
     await expect.poll(waiting).toBe(before - 1);
@@ -118,7 +125,9 @@ for (const [label, width, height] of [
     const cleared = page.locator(".native-notifications-cleared");
     await cleared.getByText("Cleared", { exact: true }).click();
     await cleared
-      .getByRole("button", { name: /^Open, FAKE Clinic note 1\.pdf/ })
+      .getByRole("button", {
+        name: /^\u2068?Open\u2069?, \u2068?FAKE Clinic note 1\.pdf/,
+      })
       .click();
     const details = page.getByRole("dialog", {
       name: /FAKE Clinic note 1\.pdf/,

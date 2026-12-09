@@ -3270,6 +3270,19 @@ p {
 .native-bell-button + .unlock-pill {
   margin-left: 8px;
 }
+/* A narrow window (a phone) cannot hold the logo, the bell with its word and the lock pill on one
+   line: at 390 px the lock pill ran off the edge. The word goes; the bell and its number stay, and
+   the button's name still starts with "Notifications". Should even that not fit (large text), the
+   title bar wraps rather than cut anything off. In em, so it follows the reader's text size. */
+@media (max-width: 36em) {
+  .native-bell-word {
+    display: none;
+  }
+  .native-vault-page .titlebar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+}
 /* The Notifications page's lists: one row per document, its name and date, then its buttons. */
 .native-notifications-list {
   margin: 0 0 12px;
