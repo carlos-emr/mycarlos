@@ -905,7 +905,7 @@ native-restore-unreadable = Não foi possível ler o cofre neste dispositivo, en
 
 native-restoreNamed-title = Substituir o cofre “{ $name }” neste dispositivo?
 
-native-setAside-confirm =Deixar de lado
+native-setAside-confirm = Deixar de lado
 
 native-setAside-desktop = Para remover um cofre deixado de lado e liberar espaço, feche o myCarlos e exclua a pasta dele em { $folder }.
 
@@ -921,7 +921,7 @@ native-setAsideNamed-title = Deixar o cofre do myCarlos “{ $name }” de lado?
 
 native-setAsideNamed-warning = Isso deixa todo o cofre “{ $name }” de lado, com tudo o que há nele. { $kept } O myCarlos nunca o exclui. Se você o está deixando de lado porque outra pessoa pode saber a frase secreta dele, ela ainda pode abri-lo, então remova-o. { $removal }
 
-native-vault-keep =Manter este cofre
+native-vault-keep = Manter este cofre
 native-notice-arrival = Um documento da clínica chegou ao myCarlos. Abra o myCarlos para lê-lo.
 
 notice-autoLockSet =
@@ -947,7 +947,7 @@ notice-locked = Cofre bloqueado.
 
 notice-setAsideNamed = O cofre “{ $name }” foi deixado de lado, e o nome de usuário dele está livre de novo. Ele continua neste dispositivo, criptografado, mas o myCarlos ainda não consegue recuperá-lo.
 
-notice-signedOut =Você saiu do cofre.
+notice-signedOut = Você saiu do cofre.
 
 notice-lockedHidden = Bloqueado porque o myCarlos foi minimizado ou enviado para segundo plano.
 
@@ -1200,7 +1200,7 @@ restore-method-recoveryKey = A chave de recuperação dela
 
 restore-namedHere = O cofre restaurado abre com o nome de usuário digitado acima, seja qual for o nome que tinha antes.
 
-restore-openWith =Abrir com
+restore-openWith = Abrir com
 
 restore-passphrase-label = Frase secreta da cópia de segurança
 

@@ -928,7 +928,7 @@ native-restore-unreadable = Nie udało się odczytać sejfu na tym urządzeniu, 
 
 native-restoreNamed-title = Zastąpić sejf „{ $name }” na tym urządzeniu?
 
-native-setAside-confirm =Odstaw na bok
+native-setAside-confirm = Odstaw na bok
 
 native-setAside-desktop = Aby usunąć odstawiony sejf i zwolnić miejsce, proszę zamknąć myCarlos i usunąć jego folder w { $folder }.
 
@@ -944,7 +944,7 @@ native-setAsideNamed-title = Odstawić sejf myCarlos „{ $name }” na bok?
 
 native-setAsideNamed-warning = Cały sejf „{ $name }” zostanie odstawiony na bok, ze wszystkim, co zawiera. { $kept } myCarlos nigdy go nie usuwa. Jeśli powodem jest podejrzenie, że ktoś zna jego hasło główne, ta osoba nadal może go otworzyć, więc proszę go usunąć. { $removal }
 
-native-vault-keep =Zachowaj ten sejf
+native-vault-keep = Zachowaj ten sejf
 native-notice-arrival = Do myCarlos dotarł dokument z przychodni. Otwórz myCarlos, aby go przeczytać.
 
 notice-autoLockSet =
@@ -971,7 +971,7 @@ notice-locked = Sejf zablokowany.
 
 notice-setAsideNamed = Sejf „{ $name }” został odstawiony na bok, a jego nazwa użytkownika jest znowu wolna. Pozostaje na tym urządzeniu, zaszyfrowany, ale myCarlos nie może go jeszcze przywrócić.
 
-notice-signedOut =Wylogowano.
+notice-signedOut = Wylogowano.
 
 notice-lockedHidden = Zablokowano, ponieważ myCarlos został zminimalizowany lub przeniesiony do tła.
 
@@ -1227,7 +1227,7 @@ restore-method-recoveryKey = Jej klucza odzyskiwania
 
 restore-namedHere = Przywrócony sejf otwiera się nazwą użytkownika wpisaną powyżej, niezależnie od tego, jak nazywał się wcześniej.
 
-restore-openWith =Otwórz za pomocą
+restore-openWith = Otwórz za pomocą
 
 restore-passphrase-label = Hasło główne kopii zapasowej
 

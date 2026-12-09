@@ -905,7 +905,7 @@ native-restore-unreadable = No se pudo leer la bóveda de este dispositivo, por 
 
 native-restoreNamed-title = ¿Reemplazar la bóveda «{ $name }» de este dispositivo?
 
-native-setAside-confirm =Apartarla
+native-setAside-confirm = Apartarla
 
 native-setAside-desktop = Para eliminar una bóveda apartada y liberar su espacio, cierre myCarlos y elimine su carpeta en { $folder }.
 
@@ -921,7 +921,7 @@ native-setAsideNamed-title = ¿Apartar la bóveda de myCarlos «{ $name }»?
 
 native-setAsideNamed-warning = Esto aparta la bóveda «{ $name }» entera, con todo lo que contiene. { $kept } myCarlos nunca la elimina. Si la está apartando porque otra persona podría conocer su frase de contraseña, esa persona todavía puede abrirla, así que elimínela. { $removal }
 
-native-vault-keep =Conservar esta bóveda
+native-vault-keep = Conservar esta bóveda
 native-notice-arrival = Ha llegado un documento de la clínica a myCarlos. Abra myCarlos para leerlo.
 
 notice-autoLockSet =
@@ -947,7 +947,7 @@ notice-locked = Bóveda bloqueada.
 
 notice-setAsideNamed = La bóveda «{ $name }» se apartó y su nombre de usuario vuelve a estar libre. Sigue en este dispositivo, cifrada, pero myCarlos todavía no puede recuperarla.
 
-notice-signedOut =Has cerrado la sesión.
+notice-signedOut = Has cerrado la sesión.
 
 notice-lockedHidden = Bloqueada porque myCarlos se minimizó o pasó a segundo plano.
 
@@ -1200,7 +1200,7 @@ restore-method-recoveryKey = Su clave de recuperación
 
 restore-namedHere = La bóveda restaurada se abre con el nombre de usuario escrito arriba, sea cual sea su nombre anterior.
 
-restore-openWith =Abrirla con
+restore-openWith = Abrirla con
 
 restore-passphrase-label = Frase de contraseña de la copia de seguridad
 

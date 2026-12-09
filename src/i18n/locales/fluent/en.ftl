@@ -883,7 +883,7 @@ native-restore-unreadable = The vault on this device could not be read, so myCar
 # Restoring a backup into the vault of a typed username (#489).
 native-restoreNamed-title = Replace the vault “{ $name }” on this device?
 
-native-setAside-confirm =Set it aside
+native-setAside-confirm = Set it aside
 
 native-setAside-desktop = To remove a vault set aside, and free its space, close myCarlos and delete its folder in { $folder }.
 
@@ -901,7 +901,7 @@ native-setAsideNamed-title = Set the myCarlos vault “{ $name }” aside?
 
 native-setAsideNamed-warning = This sets the whole vault “{ $name }” aside, with everything in it. { $kept } myCarlos never deletes it. If you are setting it aside because someone else may know its passphrase, they can still open it, so remove it. { $removal }
 
-native-vault-keep =Keep this vault
+native-vault-keep = Keep this vault
 native-notice-arrival = A clinic document has arrived in myCarlos. Open myCarlos to read it.
 
 notice-autoLockSet =
@@ -927,7 +927,7 @@ notice-locked = Vault locked.
 # After a vault other than the device's default was set aside by its username (#489).
 notice-setAsideNamed = The vault “{ $name }” was set aside, and its username is free again. It stays on this device, encrypted, but myCarlos can't bring it back yet.
 
-notice-signedOut =Signed out.
+notice-signedOut = Signed out.
 
 notice-lockedHidden = Locked because myCarlos was minimized or sent to the background.
 
@@ -1179,7 +1179,7 @@ restore-method-recoveryKey = Its recovery key
 # the device's first vault, opened by the username typed in the form above it.
 restore-namedHere = The restored vault opens with the vault username typed above, whatever it was called before.
 
-restore-openWith =Open it with
+restore-openWith = Open it with
 
 restore-passphrase-label = Backup passphrase
 

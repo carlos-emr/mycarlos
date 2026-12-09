@@ -790,7 +790,7 @@ native-restore-unreadable = 无法读取此设备上的保险库，因此 myCarl
 
 native-restoreNamed-title = 要取代此设备上的保险库“{ $name }”吗？
 
-native-setAside-confirm =搁置保险库
+native-setAside-confirm = 搁置保险库
 
 native-setAside-desktop = 若要移除搁置的保险库并释放空间，请关闭 myCarlos，然后删除 { $folder } 中的文件夹。
 
@@ -806,7 +806,7 @@ native-setAsideNamed-title = 要搁置 myCarlos 保险库“{ $name }”吗？
 
 native-setAsideNamed-warning = 这会搁置整个保险库“{ $name }”及其中的全部内容。{ $kept } myCarlos 绝不会删除搁置的保险库。如果您是因为担心他人知道其密码短语而搁置它，对方仍能打开它，因此请将它移除。{ $removal }
 
-native-vault-keep =保留此保险库
+native-vault-keep = 保留此保险库
 native-notice-arrival = 一份诊所文档已送达 myCarlos。请打开 myCarlos 阅读。
 
 notice-autoLockSet = 自动锁定时间已设为 { $count } 分钟。
@@ -827,7 +827,7 @@ notice-locked = 保险库已锁定。
 
 notice-setAsideNamed = 保险库“{ $name }”已搁置，其用户名已可再次使用。它仍以加密形式保留在此设备上，但 myCarlos 目前还无法将其恢复。
 
-notice-signedOut =已退出登录。
+notice-signedOut = 已退出登录。
 
 notice-lockedHidden = myCarlos 缩到最小或移至背景，因此保险库已锁定。
 
@@ -1065,7 +1065,7 @@ restore-method-recoveryKey = 备份的恢复密钥
 
 restore-namedHere = 还原的保险库将使用上方输入的保险库用户名打开，无论它之前叫什么。
 
-restore-openWith =打开方式
+restore-openWith = 打开方式
 
 restore-passphrase-label = 备份密码短语
 

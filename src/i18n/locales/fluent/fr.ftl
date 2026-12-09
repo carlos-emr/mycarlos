@@ -905,7 +905,7 @@ native-restore-unreadable = Le coffre-fort de cet appareil n’a pas pu être lu
 
 native-restoreNamed-title = Remplacer le coffre-fort « { $name } » de cet appareil?
 
-native-setAside-confirm =Le mettre de côté
+native-setAside-confirm = Le mettre de côté
 
 native-setAside-desktop = Pour supprimer un coffre-fort mis de côté et libérer son espace, fermez myCarlos et supprimez son dossier dans { $folder }.
 
@@ -921,7 +921,7 @@ native-setAsideNamed-title = Mettre le coffre-fort myCarlos « { $name } » de c
 
 native-setAsideNamed-warning = Cela met tout le coffre-fort « { $name } » de côté, avec tout ce qu’il contient. { $kept } myCarlos ne le supprime jamais. Si vous le mettez de côté parce qu’une autre personne pourrait connaître sa phrase secrète, elle peut toujours l’ouvrir; supprimez-le donc. { $removal }
 
-native-vault-keep =Conserver ce coffre-fort
+native-vault-keep = Conserver ce coffre-fort
 native-notice-arrival = Un document de la clinique est arrivé dans myCarlos. Ouvrez myCarlos pour le lire.
 
 notice-autoLockSet =
@@ -947,7 +947,7 @@ notice-locked = Coffre-fort verrouillé.
 
 notice-setAsideNamed = Le coffre-fort « { $name } » a été mis de côté, et son nom d’utilisateur est de nouveau libre. Il reste sur cet appareil, chiffré, mais myCarlos ne peut pas encore le récupérer.
 
-notice-signedOut =Vous êtes déconnecté.
+notice-signedOut = Vous êtes déconnecté.
 
 notice-lockedHidden = Verrouillé parce que myCarlos a été réduit ou envoyé en arrière-plan.
 
@@ -1200,7 +1200,7 @@ restore-method-recoveryKey = Sa clé de récupération
 
 restore-namedHere = Le coffre-fort restauré s’ouvre avec le nom d’utilisateur saisi ci-dessus, quel que soit son nom précédent.
 
-restore-openWith =L’ouvrir avec
+restore-openWith = L’ouvrir avec
 
 restore-passphrase-label = Phrase secrète de la sauvegarde
 
