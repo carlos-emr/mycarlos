@@ -265,7 +265,7 @@ try {
       );
       if (behind === undefined)
         console.log(
-          "PENDING the vault's records could not be read while the picker was in front",
+          "PENDING the vault's records could not be read behind the picker (locked, or the page did not answer)",
         );
       else
         assert.equal(

@@ -887,8 +887,6 @@ pub(crate) enum FindError {
     Vault(VaultError),
 }
 
-/// What a registry refusal is to the app: the owner's own mistakes keep their words, and everything
-/// about the file (damaged, newer, unreadable) is the one storage refusal, never named.
 /// Lists the vaults a search found, under the device lock. Each folder is looked for again under
 /// that lock: a cleanup that removed an unnamed new vault (`remove_unnamed_new_vault`) holds the
 /// same lock while it removes the folder, so a slot is never listed after its folder was taken away.
@@ -911,6 +909,8 @@ fn write_found(
     )
 }
 
+/// What a registry refusal is to the app: the owner's own mistakes keep their words, and everything
+/// about the file (damaged, newer, unreadable) is the one storage refusal, never named.
 fn registry_refusal(error: RegistryError) -> VaultError {
     match error {
         RegistryError::Name(_) => VaultError::Invalid,

@@ -285,6 +285,9 @@ impl AttemptThrottle {
                 // Otherwise a later try began a quarter of an hour or more after this one, when
                 // forgiveness had already taken this try's count off the stored one (`begin` adds
                 // to what still stands). Taking it off again would take off the later try's.
+                // Conservative: only the latest wrong try's time is kept, so with two later tries
+                // the first of them close to this one, this try's count can stay one too many. That
+                // errs toward more waiting, never toward an extra guess.
                 self.keep(&counts);
             }
         }
