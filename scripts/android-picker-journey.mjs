@@ -92,6 +92,7 @@ try {
     await device.tap(document);
     const row = button(source);
     await expect(row).toBeVisible({ timeout: 30_000 });
+    assert.equal(await vaultStatus(), "unlocked");
     console.log(
       "PASS Downloads PDF imported under its filename after 65 seconds in the picker",
     );
@@ -128,6 +129,102 @@ try {
     await expect
       .poll(async () => (original = await foreground())?.packageName)
       .toBe(app);
+    // Back from the picker is not leaving the app: the pick is cancelled and the vault stays open.
+    const nothingChosen = page.getByText(
+      "No files selected. Nothing changed.",
+      {
+        exact: true,
+      },
+    );
+    await button("New").click();
+    await device.wait(native({ desc: "Show roots" }));
+    await expect
+      .poll(
+        async () => {
+          const now = (await foreground())?.packageName;
+          // Only while the system picker is in front: a Back during a transition would go to the app.
+          if (now?.endsWith(".documentsui")) await device.input.press("Back");
+          return now;
+        },
+        { timeout: 20_000, intervals: [1_000] },
+      )
+      .toBe(app);
+    try {
+      await expect(nothingChosen).toBeVisible({ timeout: 30_000 });
+    } catch (error) {
+      // Known product issue mycarlos#706: now and then the cancelled pick never settles, so the
+      // library stays on "Working…" with the vault open. Only that exact picture is named here, so a
+      // red marked with it can be told apart (and rerun); any other failure of this step is thrown as
+      // it came.
+      const stuck = await button("Working…")
+        .isVisible()
+        .catch(() => false);
+      const open = (await vaultStatus().catch(() => null)) === "unlocked";
+      if (!stuck || !open) throw error;
+      console.log(
+        "KNOWN ISSUE mycarlos#706: the cancelled pick never settled; the library is still Working… with the vault open",
+      );
+      throw new Error(
+        "KNOWN ISSUE mycarlos#706: Back from the picker left the import on Working…",
+        { cause: error },
+      );
+    }
+    assert.equal(await vaultStatus(), "unlocked");
+    await expect(lockHeading).toHaveCount(0);
+    await expect(row).toHaveCount(1);
+    console.log("PASS Back from the picker left the vault open");
+
+    // The camera's permission question is Android's own window over the app, held like a picker:
+    // answering it is not leaving either. Where the emulator shows no question, that is said and
+    // the rest of the journey runs.
+    await button("Take a photo").click();
+    await button("Use the camera").click();
+    const allow = {
+      pkg: "com.android.permissioncontroller",
+      res: "com.android.permissioncontroller:id/permission_allow_foreground_only_button",
+    };
+    // Only a wait that timed out means no question; any other failure is the journey's own.
+    // A timeout arrives in one of two shapes: Playwright's own TimeoutError, or, when the
+    // on-device driver gives up first, a plain Error carrying the driver's text (Playwright's
+    // Android transport rejects with `new Error(<driver error>)`, so its name is "Error"). The
+    // client then prefixes every API error's message with the API name ("androidDevice.wait: ").
+    const timedOut = (error) =>
+      error?.name === "TimeoutError" ||
+      /^(?:androidDevice\.wait: )?java\.lang\.RuntimeException: Timed out waiting for selector\b/.test(
+        error?.message ?? "",
+      );
+    const asked = await device.wait(allow, { timeout: 20_000 }).then(
+      () => true,
+      (error) => {
+        if (timedOut(error)) return false;
+        throw error;
+      },
+    );
+    // A question this journey does not recognise must not pass as no question at all.
+    if (!asked) {
+      assert.notEqual(
+        (await foreground())?.packageName,
+        allow.pkg,
+        "a permission question is showing that the journey did not recognise",
+      );
+    }
+    if (asked) {
+      await device.tap(allow);
+      await expect
+        .poll(async () => (await foreground())?.packageName, {
+          timeout: 20_000,
+        })
+        .toBe(app);
+      await delay(3_000);
+      assert.equal(await vaultStatus(), "unlocked");
+      await expect(lockHeading).toHaveCount(0);
+      console.log("PASS The camera permission question left the vault open");
+    } else {
+      console.log("PENDING No camera permission question on this emulator");
+    }
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
     await button("New").click();
     await device.wait(native({ desc: "Show roots" }));
     await device.input.press("Home");
@@ -156,70 +253,73 @@ try {
         original,
         "Home must return to the existing app activity and task",
       );
-      // The app locks on hiding only when the page is still hidden once the picker has closed
-      // (UI-03). Returning through the launcher makes Android finish the picker, so it closes
-      // after the page is visible again: from the page that is a Back press, and an ordinary pick
-      // goes through the same hidden-then-visible steps, so the app cannot lock on it. Either
-      // outcome is therefore recorded; what must never happen is a second record appearing, or a state
-      // that is neither locked nor the cancelled picker with the page visible.
-      const locked = await lockHeading
-        .waitFor({ state: "visible", timeout: 30_000 })
-        .then(
-          () => true,
-          () => false,
-        );
+      // The picker is finished by the launcher after the page is visible again, so the page alone
+      // cannot tell this from Back. Android says Home was pressed (the app's Home-key notice), and
+      // the vault must be locked, with nothing imported.
       try {
-        if (locked) {
-          assert.equal(await vaultStatus(), "locked");
-          await expect(row).toHaveCount(0);
-        } else {
-          assert.equal(await vaultStatus(), "unlocked");
-          // The library is on screen, so it still lists the document imported earlier in this
-          // journey (`row`): one row, the same one, and nothing new from the cancelled pick.
-          await expect(row).toHaveCount(1);
-          assert.equal(
-            await page.evaluate(() => document.visibilityState),
-            "visible",
-          );
-          await expect(
-            page.getByText("No files selected. Nothing changed.", {
-              exact: true,
-            }),
-          ).toBeVisible();
-        }
+        await expect(lockHeading).toBeVisible({ timeout: 30_000 });
+        assert.equal(await vaultStatus(), "locked");
+        await expect(row).toHaveCount(0);
+        // The lock must come from the Home press, not from the older hidden-page rule. Android may
+        // deliver the press before the picker settles (picker open=true: the poll at settlement saw
+        // it) or after (picker open=false: the pushed notice locked). Either must lock; which one
+        // happened is printed for the artifact.
+        const homeLog = (
+          await device.shell("logcat -d -s MyCarlosHomeKey")
+        ).toString();
+        const order = /Home pressed, picker open=(true|false)/.exec(homeLog);
+        assert.ok(order, "the app must have been told Home was pressed");
+        console.log(
+          order[1] === "true"
+            ? "HOME notice arrived while the picker was open"
+            : "HOME notice arrived after the picker settled",
+        );
       } finally {
         // This vault and the record are synthetic. Record states, not file names.
         const observe = (result) => result.catch(() => "unavailable");
-        const [vault, visibility, lock, recordVisible, pickerCancelled] =
-          await Promise.all([
-            observe(vaultStatus()),
-            observe(page.evaluate(() => document.visibilityState)),
-            observe(lockHeading.isVisible()),
-            observe(row.isVisible()),
-            observe(
-              page
-                .getByText("No files selected. Nothing changed.", {
-                  exact: true,
-                })
-                .isVisible(),
-            ),
-          ]);
+        const [vault, visibility, lock, recordVisible] = await Promise.all([
+          observe(vaultStatus()),
+          observe(page.evaluate(() => document.visibilityState)),
+          observe(lockHeading.isVisible()),
+          observe(row.isVisible()),
+        ]);
         console.log(
           "HOME observation:",
-          JSON.stringify({
-            vault,
-            visibility,
-            lock,
-            recordVisible,
-            pickerCancelled,
-          }),
+          JSON.stringify({ vault, visibility, lock, recordVisible }),
         );
       }
-      console.log(
-        locked
-          ? "PASS Home with the picker open returned to a locked vault"
-          : "PASS Home with the picker open returned with the picker cancelled and the page visible; the vault stays unlocked by design, no record was added",
-      );
+      console.log("PASS Home with the picker open returned to a locked vault");
+
+      // The recent-apps key with the picker open: recorded, not asserted. The notice keeps only the
+      // Home button's reason, and what this key leaves is not yet known.
+      // Being a record only, a step that cannot be driven is reported and does not fail the run.
+      try {
+        await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
+        await button("Unlock").click();
+        await expect(row).toBeVisible({ timeout: 30_000 });
+        // This unlock offers the recovery key that first setup left out, over the whole page.
+        await button("Set up later")
+          .click({ timeout: 15_000 })
+          .catch(() => {});
+        await button("New").click();
+        await device.wait(native({ desc: "Show roots" }));
+        await device.input.press("AppSwitch");
+        await delay(3_000);
+        console.log(await launchFromHome(device, original.component));
+        await delay(10_000);
+        console.log(
+          "RECENTS observation:",
+          JSON.stringify({
+            foreground: (await foreground())?.packageName ?? null,
+            vault: await vaultStatus().catch(() => "unavailable"),
+          }),
+        );
+      } catch (error) {
+        console.log(
+          "RECENTS observation unavailable:",
+          String(error?.message ?? error).split("\n")[0],
+        );
+      }
     }
   } finally {
     await device.shell(`rm -f ${directory}/${source} ${directory}/${copy}`);

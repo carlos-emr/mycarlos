@@ -72,6 +72,37 @@ describe("eponyms and drug names are never taken for names", () => {
   });
 });
 
+describe("a person whose full name is also an eponym of several names", () => {
+  // Synthetic people. After a relation, a role or a label the pair is a name; in its clinical
+  // phrase, or as the eponym standing alone, it stays.
+  it.each([
+    ["Her daughter Mallory Weiss was present.", "Weiss"],
+    ["Her mother, Mallory Weiss, has the same condition.", "Weiss"],
+    ["Her friend Lambert Eaton drove.", "Eaton"],
+    ["Accompanied by her partner Reed Sternberg.", "Sternberg"],
+    ["Her son Grey Turner came too.", "Turner"],
+    ["Her son Austin Flint called.", "Flint"],
+    ["Her son Stevens Johnson called.", "Johnson"],
+    ["Her daughter Marcus Gunn called.", "Gunn"],
+    ["Her neighbour Graham Steell called.", "Steell"],
+    ["Next of kin: Ramsay Hunt, phone 416-555-0134.", "Hunt"],
+  ])("removes the relative in %j", (text, surname) => {
+    gone(text, surname);
+  });
+
+  it.each([
+    "History of a Mallory-Weiss tear in 2019.",
+    "Diagnosis: Stevens-Johnson syndrome.",
+    "Lambert-Eaton syndrome was confirmed.",
+    "Ramsay Hunt syndrome on the left.",
+    "A Grey Turner sign was absent.",
+    "An Austin Flint murmur was heard.",
+    "The ECG shows Wolff-Parkinson-White.",
+  ])("keeps the clinical phrase %j", (text) => {
+    expect(send(text).replace(/\[DATE \d+\]/gu, "2019")).toBe(text);
+  });
+});
+
 describe("a drug name that is also a first name", () => {
   // Ella, Yasmin, Diane and Allegra are on the drug allow-list.
   const word = (name: string) =>

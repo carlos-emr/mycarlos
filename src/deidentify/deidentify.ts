@@ -5252,6 +5252,10 @@ function isMedicalTerm(
     if (!forms) continue;
     for (const form of forms) {
       if (titled && form === span) continue;
+      // A form made up from the names alone ("mallory weiss", "stevens-johnson") guards the eponym
+      // standing alone, but not a name a rule found right after a relation, a role or a label: "Her
+      // daughter Mallory Weiss" is a person. Its clinical phrases ("Mallory-Weiss tear") still spare it.
+      if (afterPerson && BARE_NAME_FORMS.has(form)) continue;
       for (
         let at = window.indexOf(form);
         at >= 0;
@@ -5261,6 +5265,21 @@ function isMedicalTerm(
     }
   }
   return false;
+}
+
+/**
+ * Whether the word at `start`..`end` of `text` stands in a public medical term there, as the name
+ * rules see it: an eponym inside one of its clinical phrases ("Wilson's disease"), a look-alike
+ * phrase, or a drug name that reads as a drug. A bare "Wilson" is a name to the rules, so it is not
+ * one here. Read by the preview's list of words that may identify someone, so that the list skips a
+ * word only where the rules would spare it; it decides nothing about what is removed.
+ */
+export function readsAsMedicalTerm(
+  text: string,
+  start: number,
+  end: number,
+): boolean {
+  return isMedicalTerm(text, start, end);
 }
 
 /**
