@@ -1648,6 +1648,22 @@ notificationsPage-empty = Nothing is waiting.
 
 notificationsPage-back = Back to your documents
 
+notificationsPage-newFromClinic = New from your clinic
+
+notificationsPage-filed = Filed { $date }
+
+notificationsPage-open = Open
+
+notificationsPage-clear = Clear
+
+notificationsPage-clearAll = Clear all
+
+notificationsPage-cleared = Cleared
+
+notificationsPage-backupReturns = Backup reminder: back on { $date }
+
+notificationsPage-detailsLater = Details for { $name }: back the next time the vault is unlocked
+
 interface-history-appVersion = myCarlos version
 
 interface-history-approval-accepted = Approved

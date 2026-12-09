@@ -1492,6 +1492,14 @@ export const MESSAGE_KEYS = [
   "notificationsPage.needsYou",
   "notificationsPage.empty",
   "notificationsPage.back",
+  "notificationsPage.newFromClinic",
+  "notificationsPage.filed",
+  "notificationsPage.open",
+  "notificationsPage.clear",
+  "notificationsPage.clearAll",
+  "notificationsPage.cleared",
+  "notificationsPage.backupReturns",
+  "notificationsPage.detailsLater",
   "preferences.moreAutomatic",
   "preferences.moreBackground",
   "interface.AddMenu.addDocument",
@@ -3351,6 +3359,14 @@ const FLUENT_IDS_BY_KEY = {
   "notificationsPage.needsYou": "notificationsPage-needsYou",
   "notificationsPage.empty": "notificationsPage-empty",
   "notificationsPage.back": "notificationsPage-back",
+  "notificationsPage.newFromClinic": "notificationsPage-newFromClinic",
+  "notificationsPage.filed": "notificationsPage-filed",
+  "notificationsPage.open": "notificationsPage-open",
+  "notificationsPage.clear": "notificationsPage-clear",
+  "notificationsPage.clearAll": "notificationsPage-clearAll",
+  "notificationsPage.cleared": "notificationsPage-cleared",
+  "notificationsPage.backupReturns": "notificationsPage-backupReturns",
+  "notificationsPage.detailsLater": "notificationsPage-detailsLater",
   "preferences.moreAutomatic": "preferences-moreAutomatic",
   "preferences.moreBackground": "preferences-moreBackground",
   "interface.AddMenu.addDocument": "interface-AddMenu-addDocument",
@@ -5060,6 +5076,14 @@ export interface MessageArgsByKey {
   "notificationsPage.needsYou": undefined;
   "notificationsPage.empty": undefined;
   "notificationsPage.back": undefined;
+  "notificationsPage.newFromClinic": undefined;
+  "notificationsPage.filed": { date: FluentArgument };
+  "notificationsPage.open": undefined;
+  "notificationsPage.clear": undefined;
+  "notificationsPage.clearAll": undefined;
+  "notificationsPage.cleared": undefined;
+  "notificationsPage.backupReturns": { date: FluentArgument };
+  "notificationsPage.detailsLater": { name: FluentArgument };
   "preferences.moreAutomatic": undefined;
   "preferences.moreBackground": undefined;
   "interface.AddMenu.addDocument": undefined;

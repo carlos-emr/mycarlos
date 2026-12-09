@@ -91,7 +91,12 @@ import { RecordingRecovery } from "./RecordingRecovery";
 import { isNoSpace, videoRecordingAvailable } from "./video";
 import { namedAsPdf, photoName } from "./photo";
 import { BackupReminderNote, type BackupDevice } from "./BackupReminderNote";
-import { dueBackupReminder, SNOOZE_DAYS } from "./backupReminder";
+import {
+  dayOf,
+  dayStartMs,
+  dueBackupReminder,
+  SNOOZE_DAYS,
+} from "./backupReminder";
 import { LibraryItems } from "./LibraryItems";
 import {
   NAME_INPUT_MAX_LENGTH,
@@ -1442,6 +1447,20 @@ export function VaultLibrary({
       );
     });
 
+  // A clinic document as the Notifications page lists it.
+  const notificationDocument = (record: VaultRecord) => ({
+    id: record.id,
+    name: record.displayName,
+    filedAtMs: record.importedAtMs,
+  });
+  // Open on the Notifications page does what opening the document from the list does: its details,
+  // and it stops being new on this device.
+  const openFromNotifications = (recordId: string) => {
+    setNotice("");
+    setActiveRecordId(recordId);
+    markOpened(recordId);
+  };
+
   const importFiles = (inFolder?: string | null) =>
     run(async () => {
       // From another section (the Add menu is always there), the files go to the person's top
@@ -2628,11 +2647,16 @@ export function VaultLibrary({
                 control's "click Lock now" works in every language and the
                 visible label is the whole name (WCAG 2.5.3); the state is
                 plain text beside it, not part of the button (#121, #149). */}
-            {/* The Notifications bell: what waits for the patient, one number. Named by its
-                words and the count ("Notifications, 3 waiting") so the count is not only a
-                dot; the badge is hidden from readers, the name already carries it. */}
+            {/* The Notifications button: a bell, the word and what waits for the patient, one
+                number. Light green like the lock pill when nothing waits, dark green when something
+                does. Its name starts with the visible word ("Notifications, 3 waiting", WCAG 2.5.3);
+                the badge is hidden from readers, the name already carries it. */}
             <button
-              className="native-bell-button"
+              className={
+                waitingCount > 0
+                  ? "native-bell-button waiting"
+                  : "native-bell-button"
+              }
               type="button"
               aria-current={section === "notifications" ? "page" : undefined}
               aria-label={
@@ -2647,6 +2671,9 @@ export function VaultLibrary({
               }}
             >
               <Icon name="bell" />
+              <span className="native-bell-word">
+                {translateNow("notificationsPage.bell")}
+              </span>
               {waitingCount > 0 && (
                 <span className="native-bell-count" aria-hidden="true">
                   {waitingCount}
@@ -3447,16 +3474,54 @@ export function VaultLibrary({
                       ]
                     : []),
                 ]}
-                newFromClinic={
-                  newCount > 0 ? (
-                    <ClinicNewStrip
-                      count={newCount}
-                      clinics={newClinics}
-                      onShow={showNewDocuments}
-                      onMarkAllSeen={() => void markAllSeen()}
-                    />
-                  ) : null
-                }
+                newDocuments={{
+                  documents: newRecords.map(notificationDocument),
+                  busy,
+                  onOpen: openFromNotifications,
+                  onClear: (recordId) =>
+                    void run(async () => {
+                      await bridge.markSeen?.([recordId]);
+                      await refresh();
+                      // The row is gone: keep the place at the page's heading.
+                      window.requestAnimationFrame(() =>
+                        notificationsHeadingRef.current?.focus(),
+                      );
+                    }),
+                  onClearAll: () => void markAllSeen(),
+                }}
+                cleared={{
+                  // Delivered by a clinic and no longer new: derived, nothing new is stored.
+                  documents: snapshot.records
+                    .filter(
+                      (record) =>
+                        record.verifiedClinicName !== undefined &&
+                        record.isNew !== true &&
+                        !record.hidden,
+                    )
+                    .map(notificationDocument),
+                  onOpen: openFromNotifications,
+                }}
+                putOff={[
+                  ...(backupReminder === null &&
+                  !readOnly &&
+                  snapshot.backupReminder?.snoozedUntilDay !== undefined &&
+                  snapshot.backupReminder.snoozedUntilDay > dayOf(Date.now())
+                    ? [
+                        translateNow("notificationsPage.backupReturns", {
+                          date: new Date(
+                            dayStartMs(snapshot.backupReminder.snoozedUntilDay),
+                          ).toLocaleDateString(undefined, { timeZone: "UTC" }),
+                        }),
+                      ]
+                    : []),
+                  ...people
+                    .filter((person) => detailsNotNow.includes(person.id))
+                    .map((person) =>
+                      translateNow("notificationsPage.detailsLater", {
+                        name: person.displayName,
+                      }),
+                    ),
+                ]}
               />
             )}
 

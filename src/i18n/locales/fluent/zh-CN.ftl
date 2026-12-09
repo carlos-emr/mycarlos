@@ -1508,6 +1508,22 @@ notificationsPage-empty = 没有待处理的内容。
 
 notificationsPage-back = 返回文件
 
+notificationsPage-newFromClinic = 来自您诊所的新文件
+
+notificationsPage-filed = 归档于 { $date }
+
+notificationsPage-open = 打开
+
+notificationsPage-clear = 清除
+
+notificationsPage-clearAll = 全部清除
+
+notificationsPage-cleared = 已清除
+
+notificationsPage-backupReturns = 备份提醒：将于 { $date } 再次出现
+
+notificationsPage-detailsLater = { $name } 的资料：下次解锁保险库时再次出现
+
 interface-history-appVersion = myCarlos 版本
 
 interface-history-approval-accepted = 已批准

@@ -1682,6 +1682,22 @@ notificationsPage-empty = No hay nada pendiente.
 
 notificationsPage-back = Volver a sus documentos
 
+notificationsPage-newFromClinic = Nuevo de su clínica
+
+notificationsPage-filed = Archivado el { $date }
+
+notificationsPage-open = Abrir
+
+notificationsPage-clear = Descartar
+
+notificationsPage-clearAll = Descartar todo
+
+notificationsPage-cleared = Descartados
+
+notificationsPage-backupReturns = Recordatorio de copia de seguridad: vuelve el { $date }
+
+notificationsPage-detailsLater = Datos de { $name }: vuelve la próxima vez que desbloquee la bóveda
+
 interface-history-appVersion = Versión de myCarlos
 
 interface-history-approval-accepted = Aprobada

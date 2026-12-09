@@ -1682,6 +1682,22 @@ notificationsPage-empty = Não há nada pendente.
 
 notificationsPage-back = Voltar para seus documentos
 
+notificationsPage-newFromClinic = Novo da sua clínica
+
+notificationsPage-filed = Arquivado em { $date }
+
+notificationsPage-open = Abrir
+
+notificationsPage-clear = Limpar
+
+notificationsPage-clearAll = Limpar tudo
+
+notificationsPage-cleared = Limpos
+
+notificationsPage-backupReturns = Lembrete de backup: volta em { $date }
+
+notificationsPage-detailsLater = Dados de { $name }: voltam na próxima vez que o cofre for desbloqueado
+
 interface-history-appVersion = Versão do myCarlos
 
 interface-history-approval-accepted = Aprovada

@@ -1718,6 +1718,22 @@ notificationsPage-empty = Nic nie czeka.
 
 notificationsPage-back = Wróć do dokumentów
 
+notificationsPage-newFromClinic = Nowe z Twojej przychodni
+
+notificationsPage-filed = Dodano { $date }
+
+notificationsPage-open = Otwórz
+
+notificationsPage-clear = Wyczyść
+
+notificationsPage-clearAll = Wyczyść wszystko
+
+notificationsPage-cleared = Wyczyszczone
+
+notificationsPage-backupReturns = Przypomnienie o kopii zapasowej: wróci { $date }
+
+notificationsPage-detailsLater = Dane osoby { $name }: wrócą przy następnym odblokowaniu sejfu
+
 interface-history-appVersion = Wersja myCarlos
 
 interface-history-approval-accepted = Zatwierdzona

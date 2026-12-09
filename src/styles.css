@@ -3221,49 +3221,86 @@ p {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-/* The Notifications bell sits at the right of the title bar, just before the lock pill (the
-   pill's own auto margin moves to the bell, so the two stay together). A 44px target; the count
-   is a small dark-green badge, and the button's name carries the number for readers. */
+/* The Notifications button sits at the right of the title bar, just before the lock pill (the
+   pill's own auto margin moves to it, so the two stay together). A pill like the lock pill: light
+   green when nothing waits, dark green (the primary button's colour) with a count when something
+   does. At least 44px tall to tap. */
 .native-bell-button {
-  position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-width: 44px;
+  gap: 6px;
   min-height: 44px;
   margin: -6px 0;
   margin-left: auto;
-  padding: 0;
-  border: 0;
+  padding: 4px 12px;
+  border: 1px solid var(--green-line);
   border-radius: 999px;
-  background: none;
-  color: var(--ink-faint);
+  background: var(--green-soft);
+  color: var(--green);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
   cursor: pointer;
 }
-.native-bell-button[aria-current="page"] {
-  color: var(--green);
-  background: var(--green-soft);
-}
-.native-bell-button svg {
-  width: 22px;
-  height: 22px;
-}
-.native-bell-count {
-  position: absolute;
-  top: 3px;
-  right: 1px;
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
+.native-bell-button.waiting {
+  border-color: var(--green);
   background: var(--green);
   color: var(--paper);
-  font-size: 0.6875rem;
+}
+.native-bell-button[aria-current="page"] {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.native-bell-button svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.native-bell-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--green);
+  font-size: 0.75rem;
   font-weight: 700;
-  line-height: 18px;
+  line-height: 20px;
   text-align: center;
 }
 .native-bell-button + .unlock-pill {
-  margin-left: 0;
+  margin-left: 8px;
+}
+/* The Notifications page's lists: one row per document, its name and date, then its buttons. */
+.native-notifications-list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.native-notifications-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.native-notifications-name {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.native-notifications-name span {
+  color: var(--ink-faint);
+  font-size: 0.875rem;
+}
+.native-notifications-cleared summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  cursor: pointer;
 }
 .native-lock-button:disabled {
   cursor: default;

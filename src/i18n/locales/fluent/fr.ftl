@@ -1682,6 +1682,22 @@ notificationsPage-empty = Rien n’est en attente.
 
 notificationsPage-back = Retour à vos documents
 
+notificationsPage-newFromClinic = Nouveau de votre clinique
+
+notificationsPage-filed = Classé le { $date }
+
+notificationsPage-open = Ouvrir
+
+notificationsPage-clear = Effacer
+
+notificationsPage-clearAll = Tout effacer
+
+notificationsPage-cleared = Effacés
+
+notificationsPage-backupReturns = Rappel de sauvegarde : revient le { $date }
+
+notificationsPage-detailsLater = Renseignements de { $name } : reviennent au prochain déverrouillage du coffre-fort
+
 interface-history-appVersion = Version de myCarlos
 
 interface-history-approval-accepted = Approuvée
