@@ -58,6 +58,23 @@ export function canAddVideo(bridge: Partial<AddVideoBridge>): boolean {
 }
 
 /**
+ * Whether the library's import takes a video too (one picker for PDFs, pictures and videos): where
+ * a video can be added at all (never on an iPhone) and the bridge has that picker. The Add menu's
+ * label and the dropped-file notice say what it takes from this.
+ */
+export function importCanTakeVideo(
+  platform: string | null | undefined,
+  addVideo: { canAdd: boolean } | undefined,
+  bridge: { pickImportAny?: unknown },
+): boolean {
+  return (
+    platform !== "ios" &&
+    Boolean(addVideo?.canAdd) &&
+    typeof bridge.pickImportAny === "function"
+  );
+}
+
+/**
  * The state of adding a video, kept by whoever calls this hook: put it ABOVE the screens (VaultApp
  * does), so that leaving the library mid-import keeps the progress, the Cancel and the answer, and
  * `onAdded` still fires when the video is in. Nothing here cancels on unmount: the vault's own lock

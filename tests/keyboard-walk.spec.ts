@@ -303,7 +303,7 @@ test("focus is never left on the page itself after an action (#90)", async ({
   await expect(page.getByRole("heading", { name: "My records" })).toBeVisible();
   await after("unlocking", heading);
 
-  // Import a file is the menu's first item: Enter opens the menu on it, Enter chooses it.
+  // The import is the menu's first item: Enter opens the menu on it, Enter chooses it.
   await addButton(page).focus();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");

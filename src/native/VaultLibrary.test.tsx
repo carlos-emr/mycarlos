@@ -2984,43 +2984,88 @@ describe("VaultLibrary Add a video, an item of the Add document menu (#490)", ()
   const library = (extra: Partial<ComponentProps<typeof VaultLibrary>>) =>
     renderLibrary(snapshot, 0, {}, true, {}, extra);
 
-  it("is offered where a video can be added, and not where it cannot", () => {
-    library({
-      addVideo: addApi(),
-      cameraPlatform: "windows",
-    });
-    expect(queryAddMenuItem("Add a video")).not.toBeNull();
-    cleanup();
-    // An iPhone cannot add a video this way, and a bridge that cannot gives no item.
-    library({
-      addVideo: addApi(),
-      cameraPlatform: "ios",
-    });
+  // One way in (Ben, #489): no "Add a video" item; the import takes a video, and says so.
+  const withPickers = (
+    extra: Partial<ComponentProps<typeof VaultLibrary>>,
+    pickers: Record<string, unknown> = {},
+  ) =>
+    renderLibrary(
+      snapshot,
+      0,
+      {
+        pickImportAny: vi.fn().mockResolvedValue(null),
+        pickImportFiles: vi.fn().mockResolvedValue(null),
+        ...pickers,
+      },
+      true,
+      {},
+      extra,
+    );
+
+  it("offers no separate Add a video, and the import says it takes videos only where it does", () => {
+    withPickers({ addVideo: addApi(), cameraPlatform: "windows" });
     expect(queryAddMenuItem("Add a video")).toBeNull();
+    expect(queryAddMenuItem("Import PDFs, pictures or videos")).not.toBeNull();
     cleanup();
-    library({
-      addVideo: addApi({ canAdd: false }),
-      cameraPlatform: "windows",
-    });
-    expect(queryAddMenuItem("Add a video")).toBeNull();
+    // A computer without a camera platform takes a video the same way.
+    withPickers({ addVideo: addApi(), cameraPlatform: null });
+    expect(queryAddMenuItem("Import PDFs, pictures or videos")).not.toBeNull();
+    cleanup();
+    // An iPhone cannot add a video, nor can a bridge without the video import or the one picker:
+    // the import says what it takes there.
+    for (const [extra, pickers] of [
+      [{ addVideo: addApi(), cameraPlatform: "ios" }, {}],
+      [{ addVideo: addApi({ canAdd: false }), cameraPlatform: "windows" }, {}],
+      [
+        { addVideo: addApi(), cameraPlatform: "windows" },
+        { pickImportAny: undefined },
+      ],
+    ] as const) {
+      withPickers(extra, pickers);
+      expect(queryAddMenuItem("Add a video")).toBeNull();
+      expect(queryAddMenuItem("Import a file")).not.toBeNull();
+      cleanup();
+    }
   });
 
-  it("waits while a video is being added", () => {
-    library({
-      addVideo: addApi({ working: true }),
-      cameraPlatform: "windows",
-    });
-    expect(queryAddMenuItem("Add a video")).toBeDisabled();
-  });
-
-  it("starts in the person's top level, or in the open folder", () => {
+  it("hands a picked video to the video import, in the person's top level or the open folder", async () => {
     const addVideo = addApi();
-    library({ addVideo, cameraPlatform: "windows" });
-    fireEvent.click(addMenuItemNow("Add a video"));
-    expect(addVideo.start).toHaveBeenLastCalledWith("profile-1", []);
+    const pickImportAny = vi
+      .fn()
+      .mockResolvedValue({ kind: "video", pickId: "pick-video" });
+    withPickers({ addVideo, cameraPlatform: "windows" }, { pickImportAny });
+    fireEvent.click(addMenuItemNow("Import PDFs, pictures or videos"));
+    await vi.waitFor(() =>
+      expect(addVideo.addPicked).toHaveBeenLastCalledWith(
+        "pick-video",
+        "profile-1",
+        [],
+      ),
+    );
     openFolder(/^FAKE Letters/);
-    fireEvent.click(addMenuItemNow("Add a video"));
-    expect(addVideo.start).toHaveBeenLastCalledWith("profile-1", ["letters"]);
+    fireEvent.click(addMenuItemNow("Import PDFs, pictures or videos"));
+    await vi.waitFor(() =>
+      expect(addVideo.addPicked).toHaveBeenLastCalledWith(
+        "pick-video",
+        "profile-1",
+        ["letters"],
+      ),
+    );
+    expect(addVideo.start).not.toHaveBeenCalled();
+  });
+
+  it("while a video is being added, keeps its label and opens the documents and pictures picker", async () => {
+    const pickImportAny = vi.fn().mockResolvedValue(null);
+    const pickImportFiles = vi.fn().mockResolvedValue(null);
+    withPickers(
+      { addVideo: addApi({ working: true }), cameraPlatform: "windows" },
+      { pickImportAny, pickImportFiles },
+    );
+    const item = addMenuItemNow("Import PDFs, pictures or videos");
+    expect(item).toBeEnabled();
+    fireEvent.click(item);
+    await vi.waitFor(() => expect(pickImportFiles).toHaveBeenCalledOnce());
+    expect(pickImportAny).not.toHaveBeenCalled();
   });
 
   it("gives the focus to the Add document button when the import ends, and takes none from a person who moved on", () => {

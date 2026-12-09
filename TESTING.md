@@ -292,7 +292,7 @@ On every platform:
    they give the time it was saved instead). Replace the key once more with "I just want a new
    key": the app says to keep the old kit safe, and says nothing about deleting backups. The vault
    does not lock by itself while that dialog is open.
-4. Press **Add document**, choose **Import a file**, and select all five sample PDFs together (on Windows or macOS, select them all in
+4. Press **Add document**, choose **Import PDFs, pictures or videos** (**Import a file** on an iPhone), and select all five sample PDFs together (on Windows or macOS, select them all in
    the folder; on Android, press and hold the first file, then tap the others; on iOS, tap
    **Select**). The app should say `4 file(s) encrypted and imported. 1 duplicate(s) skipped.`:
    the two Bloodwork files are identical.
@@ -441,7 +441,7 @@ unchanged default PDF handling and Windows 11 Share remain separate acceptance w
 
 On Android, also check the items in [issue #4](https://github.com/carlos-emr/mycarlos/issues/4):
 
-- Press **Add document**, choose **Import a file**, then press Home while the picker is open, and
+- Press **Add document**, choose **Import PDFs, pictures or videos**, then press Home while the picker is open, and
   return: the vault should be locked.
 - With the lock delay at 1 minute, browse in the picker for more than a minute, then choose a
   file: it should still import.
@@ -1437,7 +1437,7 @@ the public fixture tests and does not establish a production authenticated clini
 
 Not run on a real device by the authors; the Rust and component tests use small FAKE files. By hand:
 
-1. On a computer, **Add a video** with a short H.264 + AAC MP4 from a phone that has a place set. The
+1. On a computer, add (**Add document ▸ Import PDFs, pictures or videos**) a short H.264 + AAC MP4 from a phone that has a place set. The
    video is added, plays, and its details show no place or device (`ffprobe` on a *Save a copy* shows no
    `©xyz` or `com.apple.quicktime.*` keys; creation times may remain, as the threat model says).
 2. The same with an HEVC (H.265) video, an M4A voice memo and a HEIC photo renamed `.mp4`: each is refused

@@ -41,7 +41,11 @@ import {
 import { receiveNoticeText, sharedAddedText } from "./native/receivedNotice";
 import { VaultAuthFrame, CreateVault, UnlockVault } from "./native/VaultAuth";
 import { LockWarning } from "./native/LockWarning";
-import { useAddVideo } from "./native/useAddVideo";
+import {
+  canAddVideo,
+  importCanTakeVideo,
+  useAddVideo,
+} from "./native/useAddVideo";
 import { ComfortSetup } from "./native/ComfortSetup";
 
 import { ConfirmDialog } from "./native/ConfirmDialog";
@@ -448,8 +452,17 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
         setNotice(
           deferredText(() =>
             translateCurrent("notice.dropRefused", {
-              // The way to import, named as the library shows it: the Add document menu's item.
-              button: `${translateCurrent("interface.AddMenu.addDocument")} › ${translateCurrent("interface.AddMenu.importFile")}`,
+              // The way to import, named as the library shows it: the Add document menu's item,
+              // whose label says whether it takes videos too.
+              button: `${translateCurrent("interface.AddMenu.addDocument")} › ${translateCurrent(
+                importCanTakeVideo(
+                  platformRef.current,
+                  { canAdd: canAddVideo(bridge) },
+                  bridge,
+                )
+                  ? "interface.AddMenu.importFileOrVideo"
+                  : "interface.AddMenu.importFile",
+              )}`,
             }),
           ),
         );

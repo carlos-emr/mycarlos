@@ -40,7 +40,9 @@ test("Add document opens from the keyboard, names what can be added, and Escape 
   });
   await expect(menu).toBeVisible();
   await expect(
-    menu.getByRole("menuitem", { name: en("interface.AddMenu.importFile") }),
+    menu.getByRole("menuitem", {
+      name: en("interface.AddMenu.importFileOrVideo"),
+    }),
   ).toBeFocused();
   await expect(
     menu.getByRole("menuitem", {
@@ -53,7 +55,7 @@ test("Add document opens from the keyboard, names what can be added, and Escape 
   await expect(add).toBeFocused();
 });
 
-test("Import a file adds the chosen files into the open place, and a cancelled picker changes nothing", async ({
+test("the import adds the chosen files into the open place, and a cancelled picker changes nothing", async ({
   page,
 }) => {
   await fakeVaultWith(page, { start: "unlocked" });
@@ -63,7 +65,9 @@ test("Import a file adds the chosen files into the open place, and a cancelled p
     name: en("interface.AddMenu.addDocument"),
   });
   const importFile = () =>
-    page.getByRole("menuitem", { name: en("interface.AddMenu.importFile") });
+    page.getByRole("menuitem", {
+      name: en("interface.AddMenu.importFileOrVideo"),
+    });
   // Cancelled: said, and nothing imported.
   await add.click();
   await importFile().click();

@@ -1492,6 +1492,7 @@
   "preferences.moreBackground",
   "interface.AddMenu.addDocument",
   "interface.AddMenu.importFile",
+  "interface.AddMenu.importFileOrVideo",
   "sidebar.folders",
   "sidebar.foldersOf",
   "sidebar.people",

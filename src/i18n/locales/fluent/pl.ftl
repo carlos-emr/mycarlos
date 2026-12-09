@@ -2284,6 +2284,8 @@ interface-AddMenu-addDocument = Dodaj dokument
 
 interface-AddMenu-importFile = Importuj plik
 
+interface-AddMenu-importFileOrVideo = Importuj pliki PDF, obrazy lub filmy
+
 interface-AnonymizePreview-title = Tekst bez danych identyfikujących
 
 interface-AnonymizePreview-reading = Odczytywanie dokumentu…

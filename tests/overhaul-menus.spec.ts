@@ -56,8 +56,10 @@ test("Add document: Down reaches every item and End the last, Escape closes it a
   await openMenu(page, add);
   const items = page.getByRole("menu").getByRole("menuitem");
   const names = await items.allInnerTexts();
-  // Import a file first, New folder last (Take a photo only where there is a camera).
-  expect(names[0]).toContain(en("interface.AddMenu.importFile"));
+  // The import first, New folder last (Take a photo only where there is a camera), and no separate
+  // Add a video (#489).
+  expect(names[0]).toContain(en("interface.AddMenu.importFileOrVideo"));
+  expect(names.join("\n")).not.toContain(en("interface.AddVideo.add"));
   expect(names.at(-1)).toContain(en("interface.VaultLibrary.newFolder"));
   await expect(items.first()).toBeFocused();
   for (let index = 1; index < names.length; index += 1)
