@@ -6000,12 +6000,40 @@ button:disabled,
   mix-blend-mode: multiply;
 }
 
-/* Preferences > Language: the unlock screen's language button, in the card (its corner placement
-   and its card-wide width do not apply here). */
-.language-preference-control .language-corner {
-  width: auto;
-  margin: 0;
-  justify-content: flex-start;
+/* Preferences > Language: one button for each language and System default, as on main, but
+   smaller: each as wide as its own name, in a row that wraps, instead of a grid of wide cells,
+   so every choice is on view and the card stays short. A finger still gets 44px (a mouse 32px).
+   The language dialog (unlock screen) keeps its grid. */
+.setting-cards .choice-row .appearance-choice.language-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.setting-cards .choice-row .language-choice .appearance-option {
+  flex: 0 1 auto;
+  justify-content: center;
+  padding: 4px 1.25rem;
+  font-size: 0.875rem;
+  text-align: center;
+}
+/* As in the Appearance row: the check mark sits in the button's left padding, so the words stay
+   centred and choosing moves nothing; the Mandarin hint stays on the name's line. */
+.setting-cards .choice-row .language-choice .choice-check {
+  position: absolute;
+  inset-inline-start: -1.125rem;
+  top: 50%;
+  margin-top: -0.5rem;
+}
+.setting-cards .choice-row .language-choice .choice-hint {
+  display: inline;
+}
+.setting-cards .choice-row .language-choice .appearance-error {
+  flex-basis: 100%;
+}
+@media (pointer: fine) and (not (any-pointer: coarse)) {
+  .setting-cards .choice-row .language-choice .appearance-option {
+    min-height: 32px;
+  }
 }
 
 /* Add a video: the button, its progress and its answer, as one item of the library's button row. */
