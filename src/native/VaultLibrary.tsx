@@ -26,6 +26,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -1130,6 +1131,13 @@ export function VaultLibrary({
   // A callback ref on the search row: it measures when the row appears and stops when it goes, so
   // nothing here depends on which screens show it.
   const stickyObserver = useRef<ResizeObserver | null>(null);
+  // The region is one element whichever person, folder or section it shows: opening another one
+  // starts at its top, not at the old list's scroll position (before paint, so the old position is
+  // never seen). A phone's page scrolls as a whole and is not touched here.
+  const listRegionRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (listRegionRef.current) listRegionRef.current.scrollTop = 0;
+  }, [profileId, currentFolderId, section]);
   const searchRowRef = useCallback((row: HTMLDivElement | null) => {
     stickyObserver.current?.disconnect();
     stickyObserver.current = null;
@@ -2656,24 +2664,25 @@ export function VaultLibrary({
                     </div>
                   )}
                 </div>
-                {cameraPlatform !== "ios" && addVideo?.canAdd && (
-                  <AddVideoStatus add={addVideo} />
-                )}
+                {/* On a wide window everything below the head scrolls in this region: the notices
+                    (the add-video status and the pictures note among them), the search (it sticks
+                    to the top of the region) and the list, while the title bar, the sidebar, the
+                    path and the head with its actions stay in view (styles.css, "fits the
+                    window"). A phone's page scrolls as a whole. */}
+                <div className="library-list-scroll" ref={listRegionRef}>
+                  {cameraPlatform !== "ios" && addVideo?.canAdd && (
+                    <AddVideoStatus add={addVideo} />
+                  )}
 
-                {!readOnly && profileId && (
-                  <p className="purpose-note native-pictures-note">
-                    <Icon name="info" />
-                    <span>
-                      {translateNow("interface.VaultLibrary.picturesNote")}
-                    </span>
-                  </p>
-                )}
+                  {!readOnly && profileId && (
+                    <p className="purpose-note native-pictures-note">
+                      <Icon name="info" />
+                      <span>
+                        {translateNow("interface.VaultLibrary.picturesNote")}
+                      </span>
+                    </p>
+                  )}
 
-                {/* On a wide window everything below the head scrolls in this region: the notices,
-                    the search (it sticks to the top of the region) and the list, while the
-                    title bar, the sidebar, the path and the head with its actions stay in view
-                    (styles.css, "fits the window"). A phone's page scrolls as a whole. */}
-                <div className="library-list-scroll">
                   {!inShared && detailsReminder && (
                     <div
                       className="native-details-reminder"

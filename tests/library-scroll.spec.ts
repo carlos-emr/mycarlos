@@ -183,6 +183,82 @@ test("dragging the last document, with the list scrolled, onto a sidebar folder 
   await expect(folder).toContainText("1");
 });
 
+test("opening another folder or person starts at the top of its list, not where the last one was", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name === "phone",
+    "a phone's page scrolls as a whole",
+  );
+  await openLibrary(page, 1280, 800);
+  const list = page.locator(".library-list-scroll");
+  await list.evaluate((region) => {
+    region.scrollTop = 3000;
+  });
+  expect((await scrolls(page)).list!.top).toBeGreaterThan(1000);
+  await sidebar(page)
+    .getByRole("button", { name: /FAKE Letters/ })
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "FAKE Letters",
+  );
+  expect((await scrolls(page)).list!.top).toBe(0);
+  // Back to the person's own list, scrolled before: it starts at its top as well.
+  await list.evaluate((region) => {
+    region.scrollTop = region.scrollHeight;
+  });
+  await sidebar(page)
+    .getByRole("button", { name: /My records/ })
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(
+    "My records",
+  );
+  const back = await scrolls(page);
+  expect(back.list!.room).toBeGreaterThan(1000);
+  expect(back.list!.top).toBe(0);
+});
+
+test("the notices above the search scroll with the list, inside its region", async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name === "phone",
+    "a phone's page scrolls as a whole",
+  );
+  await openLibrary(page, 1280, 800);
+  const note = page.locator(".native-pictures-note");
+  await expect(note).toBeInViewport();
+  await expect(
+    page.locator(".library-list-scroll .native-pictures-note"),
+  ).toHaveCount(1);
+  await page.locator(".library-list-scroll").evaluate((region) => {
+    region.scrollTop = 2000;
+  });
+  await expect(note).not.toBeInViewport();
+});
+
+for (const width of [899, 900, 901])
+  test(`at ${width}px the sidebar and the list's own region come and go together`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name === "phone",
+      "measured on the desktop project",
+    );
+    await openLibrary(page, width, 800);
+    const sidebarShown = await sidebar(page).isVisible();
+    const state = await scrolls(page);
+    // With the sidebar: only the list scrolls. Without it (the narrow layout): the page scrolls.
+    if (sidebarShown) {
+      expect(state.list?.overflowY).toBe("auto");
+      expect(state.page.room).toBeLessThanOrEqual(1);
+    } else {
+      expect(state.list?.overflowY).not.toBe("auto");
+      expect(state.page.room).toBeGreaterThan(1000);
+    }
+    expect(sidebarShown).toBe(width > 900);
+  });
+
 test("with 160% text the list region keeps 14rem and the main area scrolls instead", async ({
   page,
 }, testInfo) => {
