@@ -4570,6 +4570,23 @@ impl VaultStore {
     ) -> Result<(), VaultError> {
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
+        self.read_record_in_session(
+            unlocked,
+            record_id,
+            writer,
+            report_progress,
+            prefer_original,
+        )
+    }
+
+    fn read_record_in_session<W: Write>(
+        &self,
+        unlocked: &UnlockedVault,
+        record_id: Uuid,
+        writer: W,
+        report_progress: bool,
+        prefer_original: bool,
+    ) -> Result<(), VaultError> {
         let record = unlocked
             .manifest
             .records
@@ -4694,12 +4711,25 @@ impl VaultStore {
         mut output: File,
         sync_regular_file: impl FnOnce(&File) -> io::Result<()>,
     ) -> Result<(), VaultError> {
-        self.export(record_id, &mut output)?;
+        let written_session = {
+            let guard = self.session();
+            let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
+            let session = self.portal_link_ticket();
+            self.read_record_in_session(unlocked, record_id, &mut output, true, true)?;
+            session
+        };
         if output.metadata()?.is_file() {
             sync_regular_file(&output)?;
         }
         drop(output);
-        self.record_copy_saved(record_id, place);
+        // Provider I/O can outlive a lock and reopen. A later session must never
+        // receive history for a previous session's bytes, even for the same record ID.
+        let mut guard = self.session();
+        if self.portal_link_ticket() == written_session {
+            if let Some(unlocked) = guard.as_mut() {
+                self.record_copy_saved_in_session(unlocked, record_id, place, None);
+            }
+        }
         Ok(())
     }
 
@@ -4717,6 +4747,16 @@ impl VaultStore {
         let Some(unlocked) = guard.as_mut() else {
             return;
         };
+        self.record_copy_saved_in_session(unlocked, record_id, place, how);
+    }
+
+    fn record_copy_saved_in_session(
+        &self,
+        unlocked: &mut UnlockedVault,
+        record_id: Uuid,
+        place: &str,
+        how: Option<&str>,
+    ) {
         let Some(record) = unlocked
             .manifest
             .records
@@ -15908,6 +15948,25 @@ mod tests {
         assert_eq!(saved.event, HistoryEvent::CopySaved);
         assert_eq!(saved.record_id, Some(record));
         assert_eq!(saved.place.as_deref(), Some(place));
+    }
+
+    #[test]
+    fn provider_export_finishing_after_reopen_keeps_old_copy_out_of_new_session_history() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, record, _, out) = vault_with_one_export(temp.path());
+        let path = out.join("copy.pdf");
+        let output = File::create(&path).unwrap();
+        store
+            .export_to_provider(record, "content://synthetic/old", output, |file| {
+                store.lock();
+                store.unlock(PASSWORD).unwrap();
+                file.sync_all()
+            })
+            .unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"synthetic export record");
+        assert!(!history_events(&store)
+            .iter()
+            .any(|e| e.event == HistoryEvent::CopySaved));
     }
 
     #[cfg(unix)]
