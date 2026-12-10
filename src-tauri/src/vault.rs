@@ -2522,7 +2522,11 @@ impl VaultStore {
         let header_healthy =
             header_redundancy_healthy(&self.root, &header, &wrapping_key, &master_key);
         let mut recovery = None;
-        let manifest = if manifest_healthy {
+        // The two-slot upgrade below also repairs redundancy. An early cloud-send draft
+        // with consent cannot be rewritten under its old format, even to repair a slot.
+        let draft_consent =
+            manifest.format_version < MANIFEST_FORMAT_CLOUD_SEND && manifest.cloud_ai_consent;
+        let manifest = if manifest_healthy || draft_consent {
             manifest
         } else {
             match repair_manifest_redundancy(&self.root, &master_key, manifest.clone()) {
@@ -21049,12 +21053,21 @@ mod tests {
             draft.generation += 1;
             write_manifest_at(temp.path(), &master, &draft).unwrap();
         }
-        store.unlock(PASSWORD).unwrap();
-        assert!(store.cloud_ai_consent().unwrap());
-        assert!(slots(temp.path(), &master, id)
-            .iter()
-            .all(|(format, _, _)| *format == VAULT_FORMAT));
-        assert!(history_events(&store).starts_with(&history_before));
+        for one_slot in [false, true] {
+            let copy = tempfile::tempdir().unwrap();
+            copy_directory(temp.path(), copy.path());
+            if one_slot {
+                fs::remove_file(manifest_path(copy.path(), draft.generation - 1)).unwrap();
+            }
+            let reopened = VaultStore::new(copy.path().to_path_buf());
+            reopened.unlock(PASSWORD).unwrap();
+            assert_eq!(reopened.snapshot().unwrap().recovery, None);
+            assert!(reopened.cloud_ai_consent().unwrap());
+            assert!(slots(copy.path(), &master, id)
+                .iter()
+                .all(|(format, _, _)| *format == VAULT_FORMAT));
+            assert!(history_events(&reopened).starts_with(&history_before));
+        }
     }
 
     #[test]
