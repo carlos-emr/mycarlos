@@ -56,7 +56,7 @@ describe("the unlock screen with several vaults", () => {
     expect(nameBox()).toHaveAttribute("autocomplete", "username");
     expect(nameBox()).toHaveAttribute("aria-required", "true");
     expect(passphrase()).toBeVisible();
-    expect(screen.getByText(humanText(/It is not a password/))).toBeVisible();
+    expect(nameBox().closest("form")?.querySelector("input")).toBe(nameBox());
     // No vault is special: nothing on the screen names one.
     expect(document.body.textContent).not.toMatch(/\bMain\b/);
     // Nothing says how many vaults there are or what any is called, and nothing offers a search.

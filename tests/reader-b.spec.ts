@@ -7,6 +7,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 import { translate } from "./support/fluent";
+import { APPEARANCE_STORAGE_KEY } from "../src/appearance";
 import type { Locale } from "../src/i18n/types";
 
 // Reader B (#489): a thin dark toolbar (title and source; page box and zoom; Summary, Details,
@@ -261,6 +262,90 @@ for (const [fit, locale] of [
       await context.close();
     }
   });
+
+test("keeps reader text scalable and the Summary selection legible in each appearance", async ({
+  browser,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "checks the wide toolbar");
+  const { context, page } = await readerAt(browser, testInfo, FITS[0], "en");
+  try {
+    for (const [mode, scheme, theme] of [
+      ["light", "dark", "light"],
+      ["dark", "light", "dark"],
+      ["high-contrast", "light", "high-contrast"],
+      ["system", "light", "light"],
+      ["system", "dark", "dark"],
+    ] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.evaluate(
+        ([key, mode]) => localStorage.setItem(key, mode),
+        [APPEARANCE_STORAGE_KEY, mode],
+      );
+      await page.reload();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      const reader = await openReader(page, "en", "FAKE Clinic letter.pdf");
+      const summary = named(reader, "en", "ai.summary.button");
+      await expect(summary).toHaveAttribute("aria-expanded", "false");
+      await summary.click();
+      await expect(summary).toHaveAttribute("aria-expanded", "true");
+      await page.mouse.move(0, 0);
+      const checks = await reader.evaluate((element) => {
+        const style = (selector: string) =>
+          getComputedStyle(element.querySelector(selector)!);
+        const rgb = (value: string) => value.match(/[\d.]+/g)!.map(Number);
+        const over = ([r, g, b, alpha = 1]: number[], below: number[]) =>
+          [r, g, b].map(
+            (channel, index) => channel * alpha + below[index] * (1 - alpha),
+          );
+        const luminance = (channels: number[]) =>
+          [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => {
+            const channel = channels[index] / 255;
+            const linear =
+              channel <= 0.04045
+                ? channel / 12.92
+                : ((channel + 0.055) / 1.055) ** 2.4;
+            return sum + weight * linear;
+          }, 0);
+        const contrast = (first: number[], second: number[]) => {
+          const a = luminance(first);
+          const b = luminance(second);
+          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        };
+        const meta = style(".native-reader-name p");
+        const pill = style(".native-reader-pill");
+        const paper = rgb(style(".native-reader-sheet").backgroundColor);
+        const bar = rgb(style(".native-reader-bar").backgroundColor);
+        const field = style(".native-reader-pagebox input");
+        const summary = style(".native-reader-summary");
+        const accent = rgb(summary.backgroundColor);
+        const ring = summary.boxShadow.match(/rgba?\([^)]+\)/)?.[0];
+        const size = [parseFloat(meta.fontSize), parseFloat(pill.fontSize)];
+        document.documentElement.style.fontSize = "32px";
+        const enlarged = [parseFloat(meta.fontSize), parseFloat(pill.fontSize)];
+        document.documentElement.style.fontSize = "";
+        return {
+          size,
+          enlarged,
+          textContrast: [
+            contrast(rgb(meta.color), bar),
+            contrast(rgb(pill.color), over(rgb(pill.backgroundColor), paper)),
+            contrast(rgb(field.color), over(rgb(field.backgroundColor), bar)),
+            contrast(rgb(summary.color), accent),
+          ],
+          selectionContrast: ring ? contrast(rgb(ring), accent) : 0,
+        };
+      });
+      expect(checks.size, mode).toEqual([14, 14]);
+      expect(checks.enlarged, mode).toEqual([28, 28]);
+      expect(Math.min(...checks.textContrast), mode).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      expect(checks.selectionContrast, mode).toBeGreaterThanOrEqual(3);
+    }
+  } finally {
+    await context.close();
+  }
+});
 
 test("walks the reader by keyboard at 1280: the page box, the zoom, the pages, and Escape back to Read", async ({
   browser,

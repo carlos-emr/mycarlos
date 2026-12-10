@@ -1072,6 +1072,12 @@ p {
   --reader-accent: #79d8c4;
   --reader-accent-ink: #082e26;
   --reader-pill: rgb(18 33 31 / 86%);
+  --reader-pill-ink: #fff;
+  --reader-pagebox-fill: rgb(0 0 0 / 22%);
+  --reader-sheet: #fff;
+  --reader-sheet-waiting: rgb(255 255 255 / 88%);
+  --reader-sheet-ink: #12211f;
+  --reader-sheet-shadow: 0 1px 3px rgb(0 0 0 / 35%), 0 4px 12px rgb(0 0 0 / 20%);
   --reader-focus: #93bfff;
   --reader-tool: 36px;
 }
@@ -1153,7 +1159,7 @@ p {
 .native-reader-name p {
   margin: 0;
   color: var(--reader-bar-soft);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
 }
 .native-reader-middle,
 .native-reader-actions {
@@ -1222,7 +1228,7 @@ p {
   filter: brightness(1.08);
 }
 .native-reader-summary[aria-expanded="true"] {
-  box-shadow: inset 0 0 0 2px var(--reader-bar-ink);
+  box-shadow: inset 0 0 0 2px var(--reader-accent-ink);
 }
 /* The size keeps one width from 50% to 400%, so the buttons beside it never move. */
 .native-reader-fit {
@@ -1246,7 +1252,7 @@ p {
   padding: 0 8px;
   border: 1px solid var(--reader-bar-line);
   border-radius: 6px;
-  background: rgb(0 0 0 / 22%);
+  background: var(--reader-pagebox-fill);
   color: var(--reader-bar-ink);
   font: inherit;
   text-align: center;
@@ -1393,18 +1399,16 @@ p {
   position: relative;
   flex-shrink: 0;
   margin-inline: auto;
-  background: #fff;
-  box-shadow:
-    0 1px 3px rgb(0 0 0 / 35%),
-    0 4px 12px rgb(0 0 0 / 20%);
+  background: var(--reader-sheet);
+  box-shadow: var(--reader-sheet-shadow);
 }
 .native-reader-sheet-waiting {
-  background: rgb(255 255 255 / 88%);
+  background: var(--reader-sheet-waiting);
 }
 .native-reader-sheet-failed {
   margin: 0;
   padding: 16px;
-  color: #12211f;
+  color: var(--reader-sheet-ink);
 }
 .native-reader-full .native-reader-picture img {
   max-width: none;
@@ -1419,8 +1423,8 @@ p {
   padding: 4px 12px;
   border-radius: 999px;
   background: var(--reader-pill);
-  color: #fff;
-  font-size: 0.75rem;
+  color: var(--reader-pill-ink);
+  font-size: 0.875rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   pointer-events: none;

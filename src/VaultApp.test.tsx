@@ -3683,8 +3683,12 @@ describe("durable vault UI", () => {
     });
     expect(
       await within(reader).findByRole("img", {
-        name: humanText("Page 1 of 1. The page's text follows."),
+        name: humanText("Page 1 of 1"),
       }),
+    ).toBeVisible();
+    await user.click(within(reader).getByText(humanText("Text on this page")));
+    expect(
+      within(reader).getByText(humanText("FAKE letter text")),
     ).toBeVisible();
     expect(bridge.viewPage).toHaveBeenCalledWith(
       "record-1",
@@ -3693,7 +3697,7 @@ describe("durable vault UI", () => {
       undefined,
     );
     await user.click(
-      within(reader).getByRole("button", { name: humanText("Back") }),
+      within(reader).getByRole("button", { name: humanText("Close") }),
     );
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(
