@@ -1452,16 +1452,25 @@ export function VaultLibrary({
   }, [newCount]);
   // The patient opened a document: it stops being new on this device. Not done by looking at the
   // list, scrolling or unlocking.
+  const markedSeenInThisViewRef = useRef(new Set<string>());
   const markOpened = (recordId: string) => {
     if (!bridge.markSeen) return;
     const record = snapshot.records.find(
       (candidate) => candidate.id === recordId,
     );
-    if (!record || record.isNew !== true) return;
+    if (
+      !record ||
+      record.isNew !== true ||
+      markedSeenInThisViewRef.current.has(recordId)
+    )
+      return;
+    // Details and the reader are both deliberate opens. Do not send the same id twice when the
+    // person continues from Details to Read before the refreshed snapshot arrives.
+    markedSeenInThisViewRef.current.add(recordId);
     void bridge
       .markSeen([recordId])
-      .then(() => refresh())
-      .catch(() => undefined);
+      .then(() => refresh().catch(() => undefined))
+      .catch(() => markedSeenInThisViewRef.current.delete(recordId));
   };
   useEffect(() => {
     if (readerRecordId) markOpened(readerRecordId);
@@ -3384,6 +3393,7 @@ export function VaultLibrary({
                       // an earlier operation would read as being about this record.
                       setNotice("");
                       setActiveRecordId(recordId);
+                      markOpened(recordId);
                     }}
                     onRenameFolder={renameFolder}
                     onHideFolder={

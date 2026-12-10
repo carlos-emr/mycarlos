@@ -2920,6 +2920,7 @@ describe("the New marker", () => {
       withRecords([
         clinicRecord("a", "FAKE New.pdf", { isNew: true }),
         clinicRecord("b", "FAKE Old.pdf"),
+        clinicRecord("c", "FAKE Newer.pdf", { isNew: true }),
       ]),
       0,
       {
@@ -2935,7 +2936,7 @@ describe("the New marker", () => {
       },
     );
     // Looking at the list clears nothing.
-    expect(listedNames()).toHaveLength(2);
+    expect(listedNames()).toHaveLength(3);
     expect(markSeen).not.toHaveBeenCalled();
     await user.click(
       screen.getByRole("button", { name: humanText("FAKE Old.pdf") }),
@@ -2949,13 +2950,24 @@ describe("the New marker", () => {
     await user.click(
       screen.getByRole("button", { name: /^FAKE New\.pdf ?, New$/ }),
     );
+    await waitFor(() => expect(markSeen).toHaveBeenCalledOnce());
+    expect(markSeen).toHaveBeenCalledWith(["a"]);
     await user.click(
       within(screen.getByRole("dialog")).getByRole("button", {
         name: humanText("Read"),
       }),
     );
-    await waitFor(() => expect(markSeen).toHaveBeenCalledOnce());
-    expect(markSeen).toHaveBeenCalledWith(["a"]);
+    expect(markSeen).toHaveBeenCalledOnce();
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: humanText("Close"),
+      }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: /^FAKE Newer\.pdf ?, New$/ }),
+    );
+    await waitFor(() => expect(markSeen).toHaveBeenCalledTimes(2));
+    expect(markSeen).toHaveBeenLastCalledWith(["c"]);
   });
 
   it("Clear all asks the vault to mark every one seen, and the page's heading takes the focus", async () => {
