@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./support/a11y";
+import { translate } from "./support/fluent";
 import { fakeCalls, fakeVaultWith } from "./support/vaultFake";
 
 // The Notifications bell and page: what waits for the patient (a person's details, a backup, the
@@ -267,5 +268,105 @@ for (const [label, width, height] of [
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
+  });
+}
+
+// A long list (Ben, 10 Dec: "add pagination and test with a large amount of notifications"):
+// 500 new and 500 already-seen clinic documents. Each list draws one page of 20 rows, with
+// Previous and Next, and the counts stay the totals. A wide window gives each entry one line.
+for (const [label, width, height] of [
+  ["1280x800", 1280, 800],
+  ["390x844", 390, 844],
+] as const) {
+  test(`500 new and 500 cleared documents: one page of rows at a time, at ${label}`, async ({
+    page,
+  }, info) => {
+    test.skip(
+      info.project.name === "phone" && width > 500,
+      "a wide window is measured on the desktop project",
+    );
+    await page.setViewportSize({ width, height });
+    await fakeVaultWith(page, {
+      start: "unlocked",
+      newClinicDocuments: 500,
+      seenClinicDocuments: 500,
+    });
+    await page.goto("/");
+    await expect(page.locator(".record-open").first()).toBeVisible();
+
+    // The badge stops at 99+; the bell's name keeps the real number.
+    await expect(bell(page).locator(".native-bell-count")).toHaveText("99+");
+    expect(await bell(page).getAttribute("aria-label")).toMatch(/\b50\d\b/);
+
+    const opened = Date.now();
+    await bell(page).click();
+    const fresh = page.getByRole("region", {
+      name: "New from your clinic",
+      exact: true,
+    });
+    await expect(fresh.getByRole("listitem")).toHaveCount(20);
+    const renderMs = Date.now() - opened;
+    info.annotations.push({
+      type: "render",
+      description: `${renderMs} ms from the bell to 20 rows of 500`,
+    });
+    // Generous: it is about half a second on a development machine, and a slow runner must not
+    // fail it. A page that drew all 500 rows would be far slower and fail the count above.
+    expect(renderMs).toBeLessThan(5_000);
+    await expect(fresh.locator(".native-notifications-count")).toHaveText(
+      "500",
+    );
+    // Only one page of each list is in the document, Cleared included while it is closed.
+    await expect(
+      page.locator(".native-notifications-cleared .native-notifications-row"),
+    ).toHaveCount(20);
+    const pageLabel = (page: number) =>
+      translate("en", "notificationsPage.pageOf", { page, pages: 25 });
+    const pages = fresh.getByRole("navigation");
+    await expect(pages).toContainText(pageLabel(1));
+    await expect(
+      pages.getByRole("button", { name: "Previous page" }),
+    ).toBeDisabled();
+
+    // One line a row on a wide window, two on a phone; nothing runs off the window sideways.
+    const heights = await fresh
+      .locator(".native-notifications-row")
+      .evaluateAll((rows) =>
+        rows.map((row) => row.getBoundingClientRect().height),
+      );
+    expect(Math.max(...heights)).toBeLessThan(width > 600 ? 60 : 100);
+    const noSideways = () =>
+      page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    expect(await noSideways()).toBe(true);
+
+    // Next: the second 20, the page number, and the focus on the list's heading.
+    await pages.getByRole("button", { name: "Next page" }).click();
+    await expect(pages).toContainText(pageLabel(2));
+    await expect(
+      fresh.locator(".native-notifications-title").first(),
+    ).toHaveText("FAKE Clinic note 21.pdf");
+    await expect(
+      page.getByRole("heading", { name: "New from your clinic", exact: true }),
+    ).toBeFocused();
+    await expect(fresh.getByRole("listitem")).toHaveCount(20);
+
+    // Cleared: newest first, 20 at a time, its count the total.
+    const cleared = page.locator(".native-notifications-cleared");
+    await expect(cleared.locator(".native-notifications-count")).toHaveText(
+      "500",
+    );
+    await cleared.getByText("Cleared", { exact: true }).click();
+    await expect(
+      cleared.locator(".native-notifications-title").first(),
+    ).toHaveText("FAKE Seen clinic note 500.pdf");
+    const clearedPages = cleared.getByRole("navigation");
+    await expect(clearedPages).toContainText(pageLabel(1));
+    await clearedPages.getByRole("button", { name: "Next page" }).click();
+    await expect(clearedPages).toContainText(pageLabel(2));
+    await expect(
+      cleared.locator(".native-notifications-title").first(),
+    ).toHaveText("FAKE Seen clinic note 480.pdf");
+    expect(await noSideways()).toBe(true);
+    await expectNoAxeViolations(page, `Notifications with 500 at ${label}`);
   });
 }

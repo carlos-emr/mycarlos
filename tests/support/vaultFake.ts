@@ -272,6 +272,10 @@ export interface FakeVaultSetup {
    * new until it is opened or "Mark all as seen" is pressed. Default: none. */
   newClinicDocuments?: number;
   newFromTwoClinics?: boolean;
+  /** Clinic documents from "FAKE Clinic One" already seen (FAKE Seen clinic note 1.pdf ...),
+   * filed an hour apart from 1 Sep 2026: what the Notifications page's Cleared list holds.
+   * Default: none. */
+  seenClinicDocuments?: number;
   /** What runtime_info reports: "windows" (default), "macos", "linux",
    * "android" or "ios". A computer has the app's own zoom; a phone has not. */
   platform?: string;
@@ -647,7 +651,8 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         }
         for (let index = 0; index < setup.newClinicDocuments; index += 1) {
           records.push({
-            id: makeUuid(900 + index + 1),
+            // Past the 99th, ids come from a range of their own: 1000 and up are import picks.
+            id: makeUuid(index < 99 ? 900 + index + 1 : 0x100000 + index),
             profileId: setup.ids.profile,
             folderIds: [],
             displayName: `FAKE Clinic note ${index + 1}.pdf`,
@@ -661,6 +666,20 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               setup.newFromTwoClinics && index === setup.newClinicDocuments - 1
                 ? "FAKE Clinic Two"
                 : "FAKE Clinic One",
+          });
+        }
+        for (let index = 0; index < setup.seenClinicDocuments; index += 1) {
+          records.push({
+            id: makeUuid(0x200000 + index),
+            profileId: setup.ids.profile,
+            folderIds: [],
+            displayName: `FAKE Seen clinic note ${index + 1}.pdf`,
+            sourceLabel: "Clinic delivery",
+            mediaType: "application/pdf",
+            plaintextSize: 1800 + index,
+            importedAtMs: Date.UTC(2026, 8, 1, 12) + index * 3_600_000,
+            available: true,
+            verifiedClinicName: "FAKE Clinic One",
           });
         }
         const photoUrls: Record<string, string> = {};
@@ -2676,6 +2695,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       photos: setup.photos ?? [],
       newClinicDocuments: setup.newClinicDocuments ?? 0,
       newFromTwoClinics: setup.newFromTwoClinics ?? false,
+      seenClinicDocuments: setup.seenClinicDocuments ?? 0,
       videos: setup.videos ?? [],
       platform: setup.platform ?? "windows",
       speedTest: setup.speedTest ?? null,
