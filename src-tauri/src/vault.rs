@@ -14218,12 +14218,7 @@ mod tests {
                 Err(VaultError::Busy)
             ));
             assert!(matches!(
-                store.restore_checked(
-                    io::empty(),
-                    RestoreCredential::Passphrase(PASSWORD),
-                    false,
-                    None
-                ),
+                store.restore(io::empty(), RestoreCredential::Passphrase(PASSWORD), false),
                 Err(VaultError::Busy)
             ));
             assert!(matches!(
