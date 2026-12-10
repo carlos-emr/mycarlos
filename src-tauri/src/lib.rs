@@ -9024,16 +9024,12 @@ async fn vault_export_picked(
         options.write(true).create(true).truncate(true);
         let opening = Opening::new(store.idle());
         let place = destination.to_string();
-        let mut output = app
+        let output = app
             .fs()
             .open(destination, options)
             .map_err(|_| VaultError::Storage)?;
         drop(opening);
-        let exported = store.export(record_id, &mut output);
-        if exported.is_ok() {
-            store.record_copy_saved(record_id, &place);
-        }
-        Ok(exported)
+        Ok(store.export_to_provider(record_id, &place, output, std::fs::File::sync_all))
     })
     .await?
     .map_err(|_| PublicError::partial_export())

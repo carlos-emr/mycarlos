@@ -4685,6 +4685,24 @@ impl VaultStore {
         result
     }
 
+    /// Finish the provider write before recording a saved copy. A regular file can report
+    /// delayed write errors at sync. A pipe or socket only acknowledges the byte stream.
+    pub(crate) fn export_to_provider(
+        &self,
+        record_id: Uuid,
+        place: &str,
+        mut output: File,
+        sync_regular_file: impl FnOnce(&File) -> io::Result<()>,
+    ) -> Result<(), VaultError> {
+        self.export(record_id, &mut output)?;
+        if output.metadata()?.is_file() {
+            sync_regular_file(&output)?;
+        }
+        drop(output);
+        self.record_copy_saved(record_id, place);
+        Ok(())
+    }
+
     /// Records a readable copy saved outside the vault, and where (#71). For
     /// a copy saved through a document provider, which `export_atomic` does
     /// not see.
@@ -15851,6 +15869,66 @@ mod tests {
     fn journal_is_empty(home: &Path) -> bool {
         let journal = home.join(EXPORT_JOURNAL);
         !journal.exists() || fs::read_dir(&journal).unwrap().count() == 0
+    }
+
+    #[test]
+    fn provider_export_records_only_a_successfully_finished_regular_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, record, _, out) = vault_with_one_export(temp.path());
+        let path = out.join("copy.pdf");
+        fs::write(&path, b"old destination").unwrap();
+        let open = || {
+            OpenOptions::new()
+                .write(true)
+                .truncate(true)
+                .open(&path)
+                .unwrap()
+        };
+        let place = "content://synthetic/copy";
+        let before = history_events(&store);
+
+        let failure = store.export_to_provider(record, place, open(), |file| {
+            assert_eq!(
+                file.metadata()?.len(),
+                b"synthetic export record".len() as u64
+            );
+            Err(io::ErrorKind::StorageFull.into())
+        });
+        assert!(matches!(failure, Err(VaultError::NoSpace)));
+        assert_eq!(history_events(&store).len(), before.len());
+        assert!(path.exists());
+
+        store
+            .export_to_provider(record, place, open(), File::sync_all)
+            .unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"synthetic export record");
+        let after = history_events(&store);
+        assert_eq!(after.len(), before.len() + 1);
+        let saved = after.last().unwrap();
+        assert_eq!(saved.event, HistoryEvent::CopySaved);
+        assert_eq!(saved.record_id, Some(record));
+        assert_eq!(saved.place.as_deref(), Some(place));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn provider_export_completes_a_stream_without_syncing_it() {
+        use std::os::fd::OwnedFd;
+
+        let temp = tempfile::tempdir().unwrap();
+        let (store, record, _, _) = vault_with_one_export(temp.path());
+        let (mut reader, writer) = io::pipe().unwrap();
+        let output = File::from(OwnedFd::from(writer));
+        store
+            .export_to_provider(record, "content://synthetic/stream", output, |_| {
+                panic!("a stream has no regular file to sync")
+            })
+            .unwrap();
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, b"synthetic export record");
+        let events = history_events(&store);
+        assert_eq!(events.last().unwrap().event, HistoryEvent::CopySaved);
     }
 
     #[test]
