@@ -14576,6 +14576,13 @@ mod tests {
         assert!(idle.is_due(idle_past(Instant::now())));
     }
 
+    pub(super) fn unlocked_store(temp: &tempfile::TempDir) -> (VaultStore, Uuid) {
+        let store = VaultStore::new(temp.path().join("vault"));
+        store.create(PASSWORD, "FAKE Patient", 1).unwrap();
+        let profile = store.snapshot().unwrap().profiles[0].id;
+        (store, profile)
+    }
+
     #[test]
     fn picked_import_session_video_cancel_survives_dispatch_and_deferred_provider_lookup() {
         use vault::PickedVideoOutcome;
@@ -14605,9 +14612,8 @@ mod tests {
                     async |_| panic!("cancelled pick reached the provider"),
                     async |_, _, _, _| panic!("cancelled pick reached storage"),
                 )
-                .await
-                .unwrap();
-            assert_eq!(result, PickedVideoOutcome::Cancelled);
+                .await;
+            assert!(matches!(result, Ok(PickedVideoOutcome::Cancelled)));
 
             let id = pick();
             let (started, waiting) = tokio::sync::oneshot::channel();
@@ -14626,7 +14632,7 @@ mod tests {
                 release.send(()).unwrap();
             };
             let (result, ()) = tokio::join!(import, cancel);
-            assert_eq!(result.unwrap(), PickedVideoOutcome::Cancelled);
+            assert!(matches!(result, Ok(PickedVideoOutcome::Cancelled)));
 
             let current = pick();
             let stored = Uuid::new_v4();
@@ -14644,9 +14650,10 @@ mod tests {
                         Ok(PickedVideoOutcome::Imported { record_id: stored })
                     },
                 )
-                .await
-                .unwrap();
-            assert_eq!(result, PickedVideoOutcome::Imported { record_id: stored });
+                .await;
+            assert!(
+                matches!(result, Ok(PickedVideoOutcome::Imported { record_id }) if record_id == stored)
+            );
             assert!(picks.video_slot().is_none());
         });
     }
@@ -16620,6 +16627,7 @@ mod navigation_startup_tests {
 
 #[cfg(test)]
 mod photo_command_tests {
+    use super::tests::unlocked_store;
     use super::*;
     use std::io::{Cursor, Write};
 
@@ -16649,13 +16657,6 @@ mod photo_command_tests {
     fn framed(target: &[u8], jpeg: &[u8]) -> Vec<u8> {
         let length = u32::try_from(target.len()).unwrap().to_be_bytes();
         [&length[..], target, jpeg].concat()
-    }
-
-    fn unlocked_store(temp: &tempfile::TempDir) -> (VaultStore, Uuid) {
-        let store = VaultStore::new(temp.path().join("vault"));
-        store.create(PASSWORD, "FAKE Patient", 1).unwrap();
-        let profile = store.snapshot().unwrap().profiles[0].id;
-        (store, profile)
     }
 
     fn exported(store: &VaultStore, record: Uuid) -> Vec<u8> {
