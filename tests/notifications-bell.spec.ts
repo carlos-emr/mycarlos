@@ -339,6 +339,42 @@ for (const [label, width, height] of [
       page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     expect(await noSideways()).toBe(true);
 
+    // The page heading and the vault's chrome stay put while the patient reads a long list.
+    const region = page.getByRole("region", {
+      name: "Notifications",
+      exact: true,
+    });
+    const title = heading(page);
+    await expect(title).toBeInViewport();
+    const titleY = await title.evaluate((el) => el.getBoundingClientRect().top);
+    const scrollTop = () => region.evaluate((el) => el.scrollTop);
+    expect(
+      await page.evaluate(() => {
+        const outer = document.scrollingElement!;
+        return outer.scrollHeight - outer.clientHeight;
+      }),
+    ).toBeLessThanOrEqual(1);
+    const expectStationaryPage = async () => {
+      expect(
+        await title.evaluate((el) => el.getBoundingClientRect().top),
+      ).toBeCloseTo(titleY, 1);
+      expect(
+        await page.evaluate(() => document.scrollingElement!.scrollTop),
+      ).toBe(0);
+    };
+    await page.locator(".native-notifications > .breadcrumb").focus();
+    await page.keyboard.press("Tab");
+    await expect(region).toBeFocused();
+    await page.keyboard.press("PageDown");
+    await expect.poll(scrollTop).toBeGreaterThan(0);
+    await expectStationaryPage();
+    await page.keyboard.press("Home");
+    await expect.poll(scrollTop).toBe(0);
+    await region.hover();
+    await page.mouse.wheel(0, 480);
+    await expect.poll(scrollTop).toBeGreaterThan(0);
+    await expectStationaryPage();
+
     // Next: the second 20, the page number, and the focus on the list's heading.
     await pages.getByRole("button", { name: "Next page" }).click();
     await expect(pages).toContainText(pageLabel(2));
@@ -367,6 +403,7 @@ for (const [label, width, height] of [
       cleared.locator(".native-notifications-title").first(),
     ).toHaveText("FAKE Seen clinic note 480.pdf");
     expect(await noSideways()).toBe(true);
+    await expectStationaryPage();
     await expectNoAxeViolations(page, `Notifications with 500 at ${label}`);
   });
 }

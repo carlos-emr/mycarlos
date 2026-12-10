@@ -206,7 +206,7 @@ export function NotificationsPage({
       </button>
       <div className="main-head">
         <div>
-          <h1 ref={heading} tabIndex={-1}>
+          <h1 id="notifications-title" ref={heading} tabIndex={-1}>
             {t("notificationsPage.title")}
           </h1>
         </div>
@@ -214,128 +214,139 @@ export function NotificationsPage({
       <p className="status-line" role="status" aria-live="polite">
         {notice}
       </p>
-      {empty && (
-        <div className="native-notifications-empty">
-          <span className="native-notifications-icon">
-            <Icon name="bell" />
-          </span>
-          <p>{t("notificationsPage.empty")}</p>
-        </div>
-      )}
-      {needsYou.length > 0 && (
-        <section
-          className="native-notifications-group native-notifications-needs"
-          aria-labelledby="notifications-needs-you"
-        >
-          <div className="native-notifications-group-head">
-            <h2 id="notifications-needs-you">
-              {t("notificationsPage.needsYou")}
-              {count(needsYou.length)}
-            </h2>
+      <div
+        className="native-notifications-scroll"
+        role="region"
+        aria-labelledby="notifications-title"
+        tabIndex={0}
+      >
+        {empty && (
+          <div className="native-notifications-empty">
+            <span className="native-notifications-icon">
+              <Icon name="bell" />
+            </span>
+            <p>{t("notificationsPage.empty")}</p>
           </div>
-          <ul className="native-notifications-list">
-            {needsYou.map((node, index) => (
-              <li
-                key={index}
-                className="native-notifications-row native-notifications-reminder"
-              >
-                <span className="native-notifications-icon">
-                  <Icon name={reminderIcon(node)} />
-                </span>
-                <div className="native-notifications-body">{node}</div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {fresh.length > 0 && (
-        <section
-          className="native-notifications-group"
-          aria-labelledby="notifications-new"
-        >
-          <div className="native-notifications-group-head">
-            <h2 id="notifications-new" ref={freshHeading} tabIndex={-1}>
-              {t("notificationsPage.newFromClinic")}
-              {count(fresh.length)}
-            </h2>
-            <div className="native-notifications-group-actions">
-              {newDocuments.onShowInList && (
-                <button
-                  className="button quiet"
-                  type="button"
-                  aria-label={named(
-                    t("interface.clinicNew.showThem"),
-                    t("notificationsPage.newFromClinic"),
-                  )}
-                  onClick={newDocuments.onShowInList}
-                >
-                  {t("interface.clinicNew.showThem")}
-                </button>
-              )}
-              {fresh.length > 1 && (
-                <button
-                  className="button quiet"
-                  type="button"
-                  disabled={newDocuments.busy}
-                  onClick={newDocuments.onClearAll}
-                >
-                  {t("notificationsPage.clearAll")}
-                </button>
-              )}
+        )}
+        {needsYou.length > 0 && (
+          <section
+            className="native-notifications-group native-notifications-needs"
+            aria-labelledby="notifications-needs-you"
+          >
+            <div className="native-notifications-group-head">
+              <h2 id="notifications-needs-you">
+                {t("notificationsPage.needsYou")}
+                {count(needsYou.length)}
+              </h2>
             </div>
-          </div>
-          <ul className="native-notifications-list">
-            {freshPage.items.map((document) =>
-              documentRow(document, newDocuments.onOpen, newDocuments.onClear),
+            <ul className="native-notifications-list">
+              {needsYou.map((node, index) => (
+                <li
+                  key={index}
+                  className="native-notifications-row native-notifications-reminder"
+                >
+                  <span className="native-notifications-icon">
+                    <Icon name={reminderIcon(node)} />
+                  </span>
+                  <div className="native-notifications-body">{node}</div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {fresh.length > 0 && (
+          <section
+            className="native-notifications-group"
+            aria-labelledby="notifications-new"
+          >
+            <div className="native-notifications-group-head">
+              <h2 id="notifications-new" ref={freshHeading} tabIndex={-1}>
+                {t("notificationsPage.newFromClinic")}
+                {count(fresh.length)}
+              </h2>
+              <div className="native-notifications-group-actions">
+                {newDocuments.onShowInList && (
+                  <button
+                    className="button quiet"
+                    type="button"
+                    aria-label={named(
+                      t("interface.clinicNew.showThem"),
+                      t("notificationsPage.newFromClinic"),
+                    )}
+                    onClick={newDocuments.onShowInList}
+                  >
+                    {t("interface.clinicNew.showThem")}
+                  </button>
+                )}
+                {fresh.length > 1 && (
+                  <button
+                    className="button quiet"
+                    type="button"
+                    disabled={newDocuments.busy}
+                    onClick={newDocuments.onClearAll}
+                  >
+                    {t("notificationsPage.clearAll")}
+                  </button>
+                )}
+              </div>
+            </div>
+            <ul className="native-notifications-list">
+              {freshPage.items.map((document) =>
+                documentRow(
+                  document,
+                  newDocuments.onOpen,
+                  newDocuments.onClear,
+                ),
+              )}
+            </ul>
+            {pager(
+              t("notificationsPage.newFromClinic"),
+              freshPage.page,
+              freshPage.pageCount,
+              (page) => {
+                setFreshPage(page);
+                setFocusAfterPage("fresh");
+              },
             )}
-          </ul>
-          {pager(
-            t("notificationsPage.newFromClinic"),
-            freshPage.page,
-            freshPage.pageCount,
-            (page) => {
-              setFreshPage(page);
-              setFocusAfterPage("fresh");
-            },
-          )}
-        </section>
-      )}
-      {(seen.length > 0 || putOff.length > 0) && (
-        <details
-          className="native-notifications-cleared"
-          onToggle={(event) => {
-            // Closed and opened again, Cleared starts at its first page.
-            if (!event.currentTarget.open) setSeenPage(1);
-          }}
-        >
-          <summary ref={seenSummary}>
-            <span>{t("notificationsPage.cleared")}</span>
-            {count(seen.length + putOff.length)}
-          </summary>
-          <ul className="native-notifications-list">
-            {putOff.map((line) => (
-              <li key={line} className="native-notifications-row">
-                <span className="native-notifications-icon">
-                  <Icon name="clock" />
-                </span>
-                <span className="native-notifications-title">{line}</span>
-              </li>
-            ))}
-            {seenPage.items.map((document) =>
-              documentRow(document, cleared.onOpen),
+          </section>
+        )}
+        {(seen.length > 0 || putOff.length > 0) && (
+          <details
+            className="native-notifications-cleared"
+            onToggle={(event) => {
+              // Closed and opened again, Cleared starts at its first page.
+              if (!event.currentTarget.open) setSeenPage(1);
+            }}
+          >
+            <summary ref={seenSummary}>
+              <span>{t("notificationsPage.cleared")}</span>
+              {count(seen.length + putOff.length)}
+            </summary>
+            <ul className="native-notifications-list">
+              {putOff.map((line) => (
+                <li key={line} className="native-notifications-row">
+                  <span className="native-notifications-icon">
+                    <Icon name="clock" />
+                  </span>
+                  <span className="native-notifications-title">{line}</span>
+                </li>
+              ))}
+              {seenPage.items.map((document) =>
+                documentRow(document, cleared.onOpen),
+              )}
+            </ul>
+            {pager(
+              t("notificationsPage.cleared"),
+              seenPage.page,
+              seenPage.pageCount,
+              (page) => {
+                setSeenPage(page);
+                setFocusAfterPage("seen");
+              },
             )}
-          </ul>
-          {pager(
-            t("notificationsPage.cleared"),
-            seenPage.page,
-            seenPage.pageCount,
-            (page) => {
-              setSeenPage(page);
-              setFocusAfterPage("seen");
-            },
-          )}
-        </details>
-      )}
+          </details>
+        )}
+      </div>
     </main>
   );
 }

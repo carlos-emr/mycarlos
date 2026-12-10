@@ -3308,6 +3308,68 @@ p {
    action is a primary button, and only Needs you is tinted: it is the part that asks something of
    the patient. On a phone a row takes two lines: the title, then the date and the buttons. Long
    lists show one page of rows with Previous and Next under them. */
+/* Keep the library chrome and Notifications heading in view. The document list on a
+   wide window uses the same flex chain down to a scrollable list. Notifications also
+   uses its own region on phones. Print keeps the content in normal document flow. */
+@media screen {
+  .native-vault-page.native-notifications-open {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .native-notifications-open > .page-wrap,
+  .native-vault-page.native-notifications-open .app-window {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .native-notifications-open > .page-wrap {
+    width: 100%;
+  }
+  .native-notifications-open .app-window > header,
+  .native-notifications-open .app-window > nav {
+    flex: none;
+  }
+  .native-vault-page.native-notifications-open .app-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .native-notifications-open .sidebar {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .native-notifications-open .native-notifications {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .native-notifications > .breadcrumb {
+    align-self: flex-start;
+  }
+  .native-notifications > :not(.native-notifications-scroll) {
+    flex: none;
+  }
+  .native-notifications-scroll {
+    flex: 1 1 auto;
+    min-height: min(8rem, 35dvh);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scroll-padding-block: 4px;
+    margin-inline: -4px;
+    padding-inline: 4px;
+  }
+  .native-notifications-scroll:focus-visible {
+    outline-offset: -2px;
+  }
+}
 .native-notifications-group,
 .native-notifications-cleared,
 .native-notifications-empty {

@@ -2611,7 +2611,11 @@ export function VaultLibrary({
   return (
     <div
       ref={libraryRef}
-      className="evaluation-page native-vault-page"
+      className={
+        section === "notifications"
+          ? "evaluation-page native-vault-page native-notifications-open"
+          : "evaluation-page native-vault-page"
+      }
       inert={covered}
     >
       {/* Polite, but not a second status line: the library has one. While
