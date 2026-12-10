@@ -2914,13 +2914,25 @@ describe("the New marker", () => {
   it("opening a new document marks that one seen; looking at the list or opening an old one marks nothing", async () => {
     const user = userEvent.setup();
     const markSeen = vi.fn().mockResolvedValue(undefined);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
     renderLibrary(
       withRecords([
         clinicRecord("a", "FAKE New.pdf", { isNew: true }),
         clinicRecord("b", "FAKE Old.pdf"),
       ]),
       0,
-      { markSeen },
+      {
+        markSeen,
+        viewPage: vi.fn().mockResolvedValue({
+          pageCount: 1,
+          width: 1,
+          height: 1,
+          image: canvas.toDataURL("image/png"),
+          text: "FAKE",
+        }),
+        cancelView: vi.fn().mockResolvedValue(undefined),
+      },
     );
     // Looking at the list clears nothing.
     expect(listedNames()).toHaveLength(2);
@@ -2930,7 +2942,17 @@ describe("the New marker", () => {
     );
     expect(markSeen).not.toHaveBeenCalled();
     await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: humanText("Close document details"),
+      }),
+    );
+    await user.click(
       screen.getByRole("button", { name: /^FAKE New\.pdf ?, New$/ }),
+    );
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: humanText("Read"),
+      }),
     );
     await waitFor(() => expect(markSeen).toHaveBeenCalledOnce());
     expect(markSeen).toHaveBeenCalledWith(["a"]);
