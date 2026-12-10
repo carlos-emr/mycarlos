@@ -2982,6 +2982,7 @@ handover-import-error-wrong = That does not open this file.
 handover-import-error-newer = This file was made by a newer myCarlos. Update myCarlos and try again.
 
 handover-import-error-damaged = This file is incomplete, has been changed, or cannot be added here. Ask for a new copy.
+handover-import-error-previousNamesTooMany = This file lists more distinct previous names than this vault can keep. Importing it would lose names.
 
 handover-import-previewTitle = What the file says
 

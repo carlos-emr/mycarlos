@@ -357,6 +357,7 @@ pub enum MessageId {
     HandoverImportDuplicatePackage,
     HandoverImportErrorDamaged,
     HandoverImportErrorNewer,
+    HandoverImportErrorPreviousNamesTooMany,
     HandoverImportErrorRecovery,
     HandoverImportErrorTypo,
     HandoverImportErrorWrong,
@@ -1995,6 +1996,7 @@ impl MessageId {
         Self::HandoverImportDuplicatePackage,
         Self::HandoverImportErrorDamaged,
         Self::HandoverImportErrorNewer,
+        Self::HandoverImportErrorPreviousNamesTooMany,
         Self::HandoverImportErrorRecovery,
         Self::HandoverImportErrorTypo,
         Self::HandoverImportErrorWrong,
@@ -3633,6 +3635,9 @@ impl MessageId {
             Self::HandoverImportDuplicatePackage => "handover-import-duplicate-package",
             Self::HandoverImportErrorDamaged => "handover-import-error-damaged",
             Self::HandoverImportErrorNewer => "handover-import-error-newer",
+            Self::HandoverImportErrorPreviousNamesTooMany => {
+                "handover-import-error-previousNamesTooMany"
+            }
             Self::HandoverImportErrorRecovery => "handover-import-error-recovery",
             Self::HandoverImportErrorTypo => "handover-import-error-typo",
             Self::HandoverImportErrorWrong => "handover-import-error-wrong",
@@ -7341,6 +7346,9 @@ impl MessageId {
             "handover.import.error.wrong" => Some(Self::HandoverImportErrorWrong),
             "handover.import.error.newer" => Some(Self::HandoverImportErrorNewer),
             "handover.import.error.damaged" => Some(Self::HandoverImportErrorDamaged),
+            "handover.import.error.previousNamesTooMany" => {
+                Some(Self::HandoverImportErrorPreviousNamesTooMany)
+            }
             "handover.import.previewTitle" => Some(Self::HandoverImportPreviewTitle),
             "handover.import.says" => Some(Self::HandoverImportSays),
             "handover.import.birth" => Some(Self::HandoverImportBirth),

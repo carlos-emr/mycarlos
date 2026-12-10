@@ -3011,6 +3011,7 @@ handover-import-error-wrong = Cela n'ouvre pas ce fichier.
 handover-import-error-newer = Ce fichier a été créé par une version plus récente de myCarlos. Mettez myCarlos à jour et réessayez.
 
 handover-import-error-damaged = Ce fichier est incomplet, a été modifié ou ne peut pas être ajouté ici. Demandez-en une nouvelle copie.
+handover-import-error-previousNamesTooMany = Ce fichier contient plus d’anciens noms distincts que ce coffre ne peut en conserver. L’importer ferait perdre des noms.
 
 handover-import-previewTitle = Ce que dit le fichier
 

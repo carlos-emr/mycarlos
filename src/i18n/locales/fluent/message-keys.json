@@ -1442,6 +1442,7 @@
   "handover.import.error.wrong",
   "handover.import.error.newer",
   "handover.import.error.damaged",
+  "handover.import.error.previousNamesTooMany",
   "handover.import.previewTitle",
   "handover.import.says",
   "handover.import.birth",
