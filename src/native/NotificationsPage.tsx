@@ -2,11 +2,13 @@ import {
   isValidElement,
   useEffect,
   useRef,
+  useState,
   type ReactNode,
   type RefObject,
 } from "react";
 import { Icon, type IconName } from "../Icon";
 import { useI18n } from "../i18n";
+import { notificationPage } from "./notificationPages";
 
 /** One clinic document on the page: its name as the patient sees it and the day it was filed. */
 export interface NotificationDocument {
@@ -14,9 +16,6 @@ export interface NotificationDocument {
   name: string;
   filedAtMs: number;
 }
-
-/** How many seen clinic documents the Cleared list shows, newest first. */
-export const CLEARED_LIMIT = 50;
 
 /**
  * The Notifications page: the things that wait for the patient, in one place instead of above
@@ -26,10 +25,15 @@ export const CLEARED_LIMIT = 50;
  *   used to carry. **New from your clinic** lists each new clinic document with Open and Clear,
  *   and "Clear all" (the New marker's "Mark all as seen"). A group with nothing in it is not
  *   drawn, so a page with nothing waiting says so in one line.
- * - **Cleared** (closed) lists what no longer waits: clinic documents already seen, newest first
- *   and at most {@link CLEARED_LIMIT}, each still openable, and the reminders put off with "Not
- *   now", with when they come back. Nothing new is stored for it: a seen clinic document is
- *   cleared, and the reminders keep the state they had.
+ * - **Cleared** (closed) lists what no longer waits: clinic documents already seen, newest first,
+ *   each still openable, and the reminders put off with "Not now", with when they come back.
+ *   Nothing new is stored for it: a seen clinic document is cleared, and the reminders keep the
+ *   state they had.
+ * - The two lists of documents are paged ({@link notificationPage}): one page of rows is drawn,
+ *   with Previous and Next under it. The counts beside the headings stay the totals. A page change
+ *   moves the focus to the list's heading; a cleared last entry shows the page before; Cleared
+ *   starts again at its first page each time it is opened, and the page at the first page each
+ *   time it opens. The reminders (at most three of each kind) are not paged.
  * - The library passes the pieces in, already wired to its own actions, so the reminders behave
  *   exactly as they did at the top of the records; only where they live has changed.
  * - It is a page, not a dialog: the heading takes the focus when it opens (so a screen reader
@@ -81,9 +85,31 @@ export function NotificationsPage({
   }, [focusOnOpen]);
   const fresh = newDocuments.documents;
   const empty = needsYou.length === 0 && fresh.length === 0;
-  const seen = [...cleared.documents]
-    .sort((a, b) => b.filedAtMs - a.filedAtMs)
-    .slice(0, CLEARED_LIMIT);
+  const seen = [...cleared.documents].sort((a, b) => b.filedAtMs - a.filedAtMs);
+  const [freshPageAsked, setFreshPage] = useState(1);
+  const [seenPageAsked, setSeenPage] = useState(1);
+  const freshPage = notificationPage(fresh, freshPageAsked);
+  const seenPage = notificationPage(seen, seenPageAsked);
+  // A list that shrank under its page (the last entry of the last page cleared) shows the page
+  // before; keep the asked page in step so it does not jump back when the list grows again.
+  useEffect(() => {
+    if (freshPage.page !== freshPageAsked) setFreshPage(freshPage.page);
+  }, [freshPage.page, freshPageAsked]);
+  useEffect(() => {
+    if (seenPage.page !== seenPageAsked) setSeenPage(seenPage.page);
+  }, [seenPage.page, seenPageAsked]);
+  // After Previous or Next, the focus goes to the list's heading, so the reader starts the new
+  // page from its top (the button pressed may be gone or disabled on the new page).
+  const freshHeading = useRef<HTMLHeadingElement | null>(null);
+  const seenSummary = useRef<HTMLElement | null>(null);
+  const [focusAfterPage, setFocusAfterPage] = useState<"fresh" | "seen" | null>(
+    null,
+  );
+  useEffect(() => {
+    if (focusAfterPage === "fresh") freshHeading.current?.focus();
+    if (focusAfterPage === "seen") seenSummary.current?.focus();
+    if (focusAfterPage) setFocusAfterPage(null);
+  }, [focusAfterPage]);
   const filed = (ms: number) =>
     t("notificationsPage.filed", { date: new Date(ms).toLocaleDateString() });
   // The visible word comes first in each button's name, then the document (WCAG 2.5.3).
@@ -100,6 +126,43 @@ export function NotificationsPage({
       {n}
     </span>
   );
+  // Previous, "Page 2 of 7", Next under a list of more than one page. Real buttons, named in full
+  // ("Previous page"); each name contains its visible word (WCAG 2.5.3). The one that cannot go
+  // further is disabled.
+  const pager = (
+    list: string,
+    page: number,
+    pageCount: number,
+    go: (page: number) => void,
+  ) =>
+    pageCount > 1 && (
+      <nav
+        className="native-notifications-pager"
+        aria-label={t("notificationsPage.pages", { list })}
+      >
+        <button
+          className="button quiet"
+          type="button"
+          disabled={page <= 1}
+          aria-label={t("notificationsPage.previousPage")}
+          onClick={() => go(page - 1)}
+        >
+          <span aria-hidden="true">‹</span> {t("notificationsPage.previous")}
+        </button>
+        <span className="native-notifications-page">
+          {t("notificationsPage.pageOf", { page, pages: pageCount })}
+        </span>
+        <button
+          className="button quiet"
+          type="button"
+          disabled={page >= pageCount}
+          aria-label={t("notificationsPage.nextPage")}
+          onClick={() => go(page + 1)}
+        >
+          {t("notificationsPage.next")} <span aria-hidden="true">›</span>
+        </button>
+      </nav>
+    );
   const documentRow = (
     document: NotificationDocument,
     onOpen: (id: string) => void,
@@ -191,7 +254,7 @@ export function NotificationsPage({
           aria-labelledby="notifications-new"
         >
           <div className="native-notifications-group-head">
-            <h2 id="notifications-new">
+            <h2 id="notifications-new" ref={freshHeading} tabIndex={-1}>
               {t("notificationsPage.newFromClinic")}
               {count(fresh.length)}
             </h2>
@@ -222,15 +285,30 @@ export function NotificationsPage({
             </div>
           </div>
           <ul className="native-notifications-list">
-            {fresh.map((document) =>
+            {freshPage.items.map((document) =>
               documentRow(document, newDocuments.onOpen, newDocuments.onClear),
             )}
           </ul>
+          {pager(
+            t("notificationsPage.newFromClinic"),
+            freshPage.page,
+            freshPage.pageCount,
+            (page) => {
+              setFreshPage(page);
+              setFocusAfterPage("fresh");
+            },
+          )}
         </section>
       )}
       {(seen.length > 0 || putOff.length > 0) && (
-        <details className="native-notifications-cleared">
-          <summary>
+        <details
+          className="native-notifications-cleared"
+          onToggle={(event) => {
+            // Closed and opened again, Cleared starts at its first page.
+            if (!event.currentTarget.open) setSeenPage(1);
+          }}
+        >
+          <summary ref={seenSummary}>
             <span>{t("notificationsPage.cleared")}</span>
             {count(seen.length + putOff.length)}
           </summary>
@@ -243,8 +321,19 @@ export function NotificationsPage({
                 <span className="native-notifications-title">{line}</span>
               </li>
             ))}
-            {seen.map((document) => documentRow(document, cleared.onOpen))}
+            {seenPage.items.map((document) =>
+              documentRow(document, cleared.onOpen),
+            )}
           </ul>
+          {pager(
+            t("notificationsPage.cleared"),
+            seenPage.page,
+            seenPage.pageCount,
+            (page) => {
+              setSeenPage(page);
+              setFocusAfterPage("seen");
+            },
+          )}
         </details>
       )}
     </main>

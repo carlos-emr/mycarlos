@@ -1524,6 +1524,18 @@ notificationsPage-backupReturns = 備份提醒：將於 { $date } 再次出現
 
 notificationsPage-detailsLater = { $name } 的資料：下次解鎖保險庫時再次出現
 
+notificationsPage-pages = { $list }：分頁
+
+notificationsPage-previous = 上一頁
+
+notificationsPage-previousPage = 上一頁
+
+notificationsPage-next = 下一頁
+
+notificationsPage-nextPage = 下一頁
+
+notificationsPage-pageOf = 第 { $page } 頁，共 { $pages } 頁
+
 interface-history-appVersion = myCarlos 版本
 
 interface-history-approval-accepted = 已核准

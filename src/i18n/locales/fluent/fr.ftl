@@ -1698,6 +1698,18 @@ notificationsPage-backupReturns = Rappel de sauvegarde : revient le { $date }
 
 notificationsPage-detailsLater = Renseignements de { $name } : reviennent au prochain déverrouillage du coffre-fort
 
+notificationsPage-pages = { $list } : pages
+
+notificationsPage-previous = Précédent
+
+notificationsPage-previousPage = Page précédente
+
+notificationsPage-next = Suivant
+
+notificationsPage-nextPage = Page suivante
+
+notificationsPage-pageOf = Page { $page } sur { $pages }
+
 interface-history-appVersion = Version de myCarlos
 
 interface-history-approval-accepted = Approuvée

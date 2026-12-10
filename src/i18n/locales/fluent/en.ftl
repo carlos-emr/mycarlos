@@ -1664,6 +1664,18 @@ notificationsPage-backupReturns = Backup reminder: back on { $date }
 
 notificationsPage-detailsLater = Details for { $name }: back the next time the vault is unlocked
 
+notificationsPage-pages = { $list }: pages
+
+notificationsPage-previous = Previous
+
+notificationsPage-previousPage = Previous page
+
+notificationsPage-next = Next
+
+notificationsPage-nextPage = Next page
+
+notificationsPage-pageOf = Page { $page } of { $pages }
+
 interface-history-appVersion = myCarlos version
 
 interface-history-approval-accepted = Approved

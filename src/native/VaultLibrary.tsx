@@ -21,6 +21,7 @@ import type {
 } from "../vault";
 import { ClinicNewStrip } from "./ClinicNewStrip";
 import { NotificationsPage } from "./NotificationsPage";
+import { bellCountText } from "./notificationPages";
 import { notificationCount } from "./notificationCount";
 import { PersonSuggestion } from "./PersonSuggestion";
 import { usePersonSuggestions } from "./usePersonSuggestions";
@@ -2685,7 +2686,7 @@ export function VaultLibrary({
               </span>
               {waitingCount > 0 && (
                 <span className="native-bell-count" aria-hidden="true">
-                  {waitingCount}
+                  {bellCountText(waitingCount)}
                 </span>
               )}
             </button>

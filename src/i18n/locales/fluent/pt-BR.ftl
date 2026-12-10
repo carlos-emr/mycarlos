@@ -1698,6 +1698,18 @@ notificationsPage-backupReturns = Lembrete de backup: volta em { $date }
 
 notificationsPage-detailsLater = Dados de { $name }: voltam na próxima vez que o cofre for desbloqueado
 
+notificationsPage-pages = { $list }: páginas
+
+notificationsPage-previous = Anterior
+
+notificationsPage-previousPage = Página anterior
+
+notificationsPage-next = Próxima
+
+notificationsPage-nextPage = Próxima página
+
+notificationsPage-pageOf = Página { $page } de { $pages }
+
 interface-history-appVersion = Versão do myCarlos
 
 interface-history-approval-accepted = Aprovada

@@ -1524,6 +1524,18 @@ notificationsPage-backupReturns = 备份提醒：将于 { $date } 再次出现
 
 notificationsPage-detailsLater = { $name } 的资料：下次解锁保险库时再次出现
 
+notificationsPage-pages = { $list }：分页
+
+notificationsPage-previous = 上一页
+
+notificationsPage-previousPage = 上一页
+
+notificationsPage-next = 下一页
+
+notificationsPage-nextPage = 下一页
+
+notificationsPage-pageOf = 第 { $page } 页，共 { $pages } 页
+
 interface-history-appVersion = myCarlos 版本
 
 interface-history-approval-accepted = 已批准

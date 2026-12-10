@@ -1698,6 +1698,18 @@ notificationsPage-backupReturns = Recordatorio de copia de seguridad: vuelve el 
 
 notificationsPage-detailsLater = Datos de { $name }: vuelve la próxima vez que desbloquee la bóveda
 
+notificationsPage-pages = { $list }: páginas
+
+notificationsPage-previous = Anterior
+
+notificationsPage-previousPage = Página anterior
+
+notificationsPage-next = Siguiente
+
+notificationsPage-nextPage = Página siguiente
+
+notificationsPage-pageOf = Página { $page } de { $pages }
+
 interface-history-appVersion = Versión de myCarlos
 
 interface-history-approval-accepted = Aprobada

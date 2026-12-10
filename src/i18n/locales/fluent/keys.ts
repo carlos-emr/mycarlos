@@ -1500,6 +1500,12 @@ export const MESSAGE_KEYS = [
   "notificationsPage.cleared",
   "notificationsPage.backupReturns",
   "notificationsPage.detailsLater",
+  "notificationsPage.pages",
+  "notificationsPage.previous",
+  "notificationsPage.previousPage",
+  "notificationsPage.next",
+  "notificationsPage.nextPage",
+  "notificationsPage.pageOf",
   "preferences.moreAutomatic",
   "preferences.moreBackground",
   "interface.AddMenu.addDocument",
@@ -3367,6 +3373,12 @@ const FLUENT_IDS_BY_KEY = {
   "notificationsPage.cleared": "notificationsPage-cleared",
   "notificationsPage.backupReturns": "notificationsPage-backupReturns",
   "notificationsPage.detailsLater": "notificationsPage-detailsLater",
+  "notificationsPage.pages": "notificationsPage-pages",
+  "notificationsPage.previous": "notificationsPage-previous",
+  "notificationsPage.previousPage": "notificationsPage-previousPage",
+  "notificationsPage.next": "notificationsPage-next",
+  "notificationsPage.nextPage": "notificationsPage-nextPage",
+  "notificationsPage.pageOf": "notificationsPage-pageOf",
   "preferences.moreAutomatic": "preferences-moreAutomatic",
   "preferences.moreBackground": "preferences-moreBackground",
   "interface.AddMenu.addDocument": "interface-AddMenu-addDocument",
@@ -5084,6 +5096,12 @@ export interface MessageArgsByKey {
   "notificationsPage.cleared": undefined;
   "notificationsPage.backupReturns": { date: FluentArgument };
   "notificationsPage.detailsLater": { name: FluentArgument };
+  "notificationsPage.pages": { list: FluentArgument };
+  "notificationsPage.previous": undefined;
+  "notificationsPage.previousPage": undefined;
+  "notificationsPage.next": undefined;
+  "notificationsPage.nextPage": undefined;
+  "notificationsPage.pageOf": { page: FluentArgument; pages: FluentArgument };
   "preferences.moreAutomatic": undefined;
   "preferences.moreBackground": undefined;
   "interface.AddMenu.addDocument": undefined;

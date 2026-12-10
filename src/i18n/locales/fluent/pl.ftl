@@ -1734,6 +1734,18 @@ notificationsPage-backupReturns = Przypomnienie o kopii zapasowej: wróci { $dat
 
 notificationsPage-detailsLater = Dane osoby { $name }: wrócą przy następnym odblokowaniu sejfu
 
+notificationsPage-pages = { $list }: strony
+
+notificationsPage-previous = Poprzednia
+
+notificationsPage-previousPage = Poprzednia strona
+
+notificationsPage-next = Następna
+
+notificationsPage-nextPage = Następna strona
+
+notificationsPage-pageOf = Strona { $page } z { $pages }
+
 interface-history-appVersion = Wersja myCarlos
 
 interface-history-approval-accepted = Zatwierdzona
