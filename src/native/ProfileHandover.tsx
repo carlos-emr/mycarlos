@@ -852,6 +852,11 @@ export function ProfileImportDialog({
               })}
             </p>
           )}
+          {preview.previousNamesTooMany && (
+            <p role="alert">
+              {t("handover.import.error.previousNamesTooMany")}
+            </p>
+          )}
           {duplicate && (
             <fieldset disabled={busy !== ""}>
               <legend>{t("handover.import.duplicate.legend")}</legend>
@@ -897,6 +902,7 @@ export function ProfileImportDialog({
               disabled={
                 busy !== "" ||
                 !nameOk ||
+                preview.previousNamesTooMany ||
                 (duplicate !== null && !allowDuplicate)
               }
             >

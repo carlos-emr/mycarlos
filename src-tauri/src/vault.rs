@@ -472,6 +472,8 @@ pub enum VaultError {
     NotFound,
     #[error("the requested change is not valid")]
     Invalid,
+    #[error("the handover file has more previous names than this vault can keep")]
+    ProfileAliasesTooMany,
     /// A save destination in the folder that holds the vault (or with no folder): the file would
     /// not be one the patient can take away. The patient is told to choose another folder.
     #[error("the file cannot be saved in the myCarlos folder")]

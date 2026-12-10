@@ -578,6 +578,10 @@ impl From<VaultError> for PublicText {
                 code: "invalid",
                 message_key: "native.error.19",
             },
+            VaultError::ProfileAliasesTooMany => Self {
+                code: "profile_aliases_too_many",
+                message_key: "handover.import.error.previousNamesTooMany",
+            },
             VaultError::AiSummaryTooLarge => Self {
                 code: "aiSummaryTooLarge",
                 message_key: "ai.summaryTooLarge",
@@ -6232,6 +6236,7 @@ struct ProfileImportPreview {
     full_name: Option<String>,
     birth_date: Option<String>,
     previous_full_names: Vec<String>,
+    previous_names_too_many: bool,
     documents: usize,
     hidden: usize,
     folders: usize,
@@ -6267,6 +6272,7 @@ async fn vault_profile_import_inspect(
             full_name: preview.full_name,
             birth_date: preview.birth_date,
             previous_full_names: preview.previous_full_names,
+            previous_names_too_many: preview.previous_names_too_many,
             documents: preview.documents,
             hidden: preview.hidden,
             folders: preview.folders,

@@ -42,6 +42,7 @@ const PREVIEW: ProfileImportPreview = {
   historyEntries: 4,
   plaintextBytes: 2048,
   alreadyHere: null,
+  previousNamesTooMany: false,
 };
 const IMPORTED: ProfileImportOutcome = {
   status: "imported",
@@ -340,6 +341,57 @@ describe("adding a person from a file: what the file says", () => {
           names: "FAKE Avery Old, FAKE Avery Older",
         }),
       ),
+    ).toBeVisible();
+  });
+
+  it("refuses a package whose distinct previous names would be lost", async () => {
+    const h = setup({
+      inspect: async () => ({
+        ...PREVIEW,
+        previousNamesTooMany: true,
+        previousFullNames: Array.from(
+          { length: 16 },
+          (_, index) => `FAKE Prior ${index + 1}`,
+        ),
+      }),
+    });
+    await toPreviewStep();
+    expect(
+      screen.getByRole("alert", {
+        name: en("handover.import.error.previousNamesTooMany"),
+      }),
+    ).toBeVisible();
+    expect(button("handover.import.add")).toBeDisabled();
+    fireEvent.click(button("handover.import.add"));
+    expect(h.importProfile).not.toHaveBeenCalled();
+  });
+
+  it("keeps the duplicate-copy option disabled when it would lose previous names", async () => {
+    setup({
+      inspect: async () => ({
+        ...PREVIEW,
+        previousNamesTooMany: true,
+        alreadyHere: {
+          profileId: "p-old",
+          by: "content",
+          matchingDocuments: 2,
+        },
+      }),
+    });
+    await toPreviewStep();
+    const group = screen.getByRole("group", {
+      name: en("handover.import.duplicate.legend"),
+    });
+    fireEvent.click(
+      within(group).getByRole("checkbox", {
+        name: en("handover.import.duplicate.anyway"),
+      }),
+    );
+    expect(button("handover.import.add")).toBeDisabled();
+    expect(
+      screen.getByRole("alert", {
+        name: en("handover.import.error.previousNamesTooMany"),
+      }),
     ).toBeVisible();
   });
 

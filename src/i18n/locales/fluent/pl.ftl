@@ -3098,6 +3098,7 @@ handover-import-error-wrong = To nie otwiera tego pliku.
 handover-import-error-newer = Ten plik utworzyła nowsza wersja myCarlos. Zaktualizuj myCarlos i spróbuj ponownie.
 
 handover-import-error-damaged = Ten plik jest niekompletny, został zmieniony lub nie można go tu dodać. Poproś o nową kopię.
+handover-import-error-previousNamesTooMany = Ten plik zawiera więcej różnych poprzednich nazwisk, niż ten sejf może zachować. Import spowodowałby utratę nazwisk.
 
 handover-import-previewTitle = Co mówi plik
 

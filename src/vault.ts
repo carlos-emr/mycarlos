@@ -468,6 +468,8 @@ export interface ProfileImportPreview {
   /** The names the person had before: once imported they count when a clinic document is
    * filed (#340). */
   previousFullNames?: string[];
+  /** Importing another copy would discard distinct aliases beyond this vault's limit. */
+  previousNamesTooMany: boolean;
   documents: number;
   hidden: number;
   folders: number;
@@ -1335,6 +1337,7 @@ export function boxesWithControlCharacters(
 const ownWording: Readonly<Record<string, MessageKey>> = {
   vault_newer_format: "error.newerFormat.vault",
   backup_newer_format: "error.newerFormat.backup",
+  profile_aliases_too_many: "handover.import.error.previousNamesTooMany",
 };
 
 /** The message for a failed vault operation. `boxes` names, in plain words,

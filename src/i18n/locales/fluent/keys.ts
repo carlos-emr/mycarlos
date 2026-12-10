@@ -1443,6 +1443,7 @@ export const MESSAGE_KEYS = [
   "handover.import.error.wrong",
   "handover.import.error.newer",
   "handover.import.error.damaged",
+  "handover.import.error.previousNamesTooMany",
   "handover.import.previewTitle",
   "handover.import.says",
   "handover.import.birth",
@@ -3376,6 +3377,8 @@ const FLUENT_IDS_BY_KEY = {
   "handover.import.error.wrong": "handover-import-error-wrong",
   "handover.import.error.newer": "handover-import-error-newer",
   "handover.import.error.damaged": "handover-import-error-damaged",
+  "handover.import.error.previousNamesTooMany":
+    "handover-import-error-previousNamesTooMany",
   "handover.import.previewTitle": "handover-import-previewTitle",
   "handover.import.says": "handover-import-says",
   "handover.import.birth": "handover-import-birth",
@@ -5166,6 +5169,7 @@ export interface MessageArgsByKey {
   "handover.import.error.wrong": undefined;
   "handover.import.error.newer": undefined;
   "handover.import.error.damaged": undefined;
+  "handover.import.error.previousNamesTooMany": undefined;
   "handover.import.previewTitle": undefined;
   "handover.import.says": { name: FluentArgument };
   "handover.import.birth": { date: FluentArgument };
