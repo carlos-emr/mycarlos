@@ -1321,7 +1321,7 @@ mod tests {
         let PickedVideoOutcome::Imported { record_id } = store
             .import_picked_video(
                 PickedVideoRequest {
-                    profile_id: profile,
+                    target: store.ensure_import_allowed(profile).unwrap(),
                     folder_ids: vec![],
                     display_name: "FAKE picked.mp4".to_owned(),
                     max_bytes: 1 << 30,

@@ -1610,6 +1610,11 @@ struct PickedExportRequest {
     record_id: Uuid,
 }
 
+struct PickedFiles {
+    target: vault::PickedImportTarget,
+    paths: Vec<tauri_plugin_fs::FilePath>,
+}
+
 /// Paths chosen in native pickers, waiting for the command that uses them.
 ///
 /// A picker is a separate activity on Android, so while it is open the webview
@@ -1630,7 +1635,7 @@ struct PickedExportRequest {
 #[derive(Default)]
 struct PendingPicks {
     session: AtomicU64,
-    imports: PickTable<(ImportRequest, Vec<tauri_plugin_fs::FilePath>)>,
+    imports: PickTable<(ImportRequest, PickedFiles)>,
     exports: PickTable<(Uuid, tauri_plugin_fs::FilePath)>,
     backups: PickTable<tauri_plugin_fs::FilePath>,
     /// A person's export that has been prepared (#360): the person, the choices and the key,
@@ -2140,9 +2145,11 @@ impl PendingPicks {
         &self,
         session: u64,
         request: ImportRequest,
+        target: vault::PickedImportTarget,
         paths: Vec<tauri_plugin_fs::FilePath>,
     ) -> Uuid {
-        self.imports.store(session, (request, paths))
+        self.imports
+            .store(session, (request, PickedFiles { target, paths }))
     }
 
     /// A pick is gone when it was used, expired, or cleared by a lock while the
@@ -2151,15 +2158,15 @@ impl PendingPicks {
         &self,
         pick_id: Uuid,
         request: &ImportRequest,
-    ) -> Result<Vec<tauri_plugin_fs::FilePath>, VaultError> {
-        let (picked_for, paths) = self
+    ) -> Result<PickedFiles, VaultError> {
+        let (picked_for, files) = self
             .imports
             .take(pick_id, self.session())
             .ok_or(VaultError::NotFound)?;
         if picked_for != *request {
             return Err(VaultError::Invalid);
         }
-        Ok(paths)
+        Ok(files)
     }
 
     fn store_export(
@@ -6856,7 +6863,7 @@ async fn vault_import_pick(
     let session = picks.session();
     // Refuse before the picker opens; `import` still re-checks under its own lock.
     let profile_id = request.profile_id;
-    run_blocking(store.arc(), move |store| {
+    let target = run_blocking(store.arc(), move |store| {
         store.ensure_import_allowed(profile_id)
     })
     .await?;
@@ -6881,7 +6888,7 @@ async fn vault_import_pick(
         return Ok(None);
     };
     vault::validate_import_count(paths.len()).map_err(PublicError::from)?;
-    Ok(Some(picks.store_import(session, request, paths)))
+    Ok(Some(picks.store_import(session, request, target, paths)))
 }
 
 #[tauri::command]
@@ -6897,7 +6904,7 @@ async fn vault_import_picked(
         profile_id: request.profile_id,
         folder_ids: request.folder_ids.clone(),
     };
-    let paths = picks.take_import(request.pick_id, &picked_for)?;
+    let PickedFiles { target, paths } = picks.take_import(request.pick_id, &picked_for)?;
     // The names the providers give (Android), asked before the blocking work: a stored name is a
     // real one even where the id is opaque.
     let provided = provider_display_names(&app, &paths).await;
@@ -6913,7 +6920,13 @@ async fn vault_import_picked(
                 sources.push(open_import_source(&app, path, provided.as_deref())?);
             }
         }
-        store.import(request.profile_id, request.folder_ids, sources, now_ms())
+        store.import_from(
+            vault::ImportTarget::Picked(target),
+            request.folder_ids,
+            sources,
+            now_ms(),
+            "picked",
+        )
     })
     .await
 }
@@ -6974,7 +6987,7 @@ async fn vault_import_any_pick(
     vault::validate_folder_assignment_count(request.folder_ids.len()).map_err(PublicError::from)?;
     let session = picks.session();
     let profile_id = request.profile_id;
-    run_blocking(store.arc(), move |store| {
+    let target = run_blocking(store.arc(), move |store| {
         store.ensure_import_allowed(profile_id)
     })
     .await?;
@@ -7016,7 +7029,7 @@ async fn vault_import_any_pick(
     Ok(Some(match route_pick(&names) {
         None => AnyPick::VideoAlone,
         Some(video) => {
-            let pick_id = picks.store_import(session, request, paths);
+            let pick_id = picks.store_import(session, request, target, paths);
             if video {
                 AnyPick::Video { pick_id }
             } else {
@@ -7042,7 +7055,7 @@ async fn vault_import_video_pick(
     let session = picks.session();
     // Refuse before the picker opens, as for documents.
     let profile_id = request.profile_id;
-    run_blocking(store.arc(), move |store| {
+    let target = run_blocking(store.arc(), move |store| {
         store.ensure_import_allowed(profile_id)
     })
     .await?;
@@ -7059,7 +7072,12 @@ async fn vault_import_video_pick(
     let Some(path) = picked else {
         return Ok(None);
     };
-    Ok(Some(picks.store_import(session, request, vec![path])))
+    Ok(Some(picks.store_import(
+        session,
+        request,
+        target,
+        vec![path],
+    )))
 }
 
 /// Adds the picked video: checked, cleaned of the places and devices it names, and sealed, or
@@ -7078,7 +7096,7 @@ async fn vault_import_video_picked(
         profile_id: request.profile_id,
         folder_ids: request.folder_ids.clone(),
     };
-    let mut paths = picks.take_import(request.pick_id, &picked_for)?;
+    let PickedFiles { target, mut paths } = picks.take_import(request.pick_id, &picked_for)?;
     let (Some(path), true) = (paths.pop(), paths.is_empty()) else {
         return Err(VaultError::ImportBatchLimit.into());
     };
@@ -7098,7 +7116,7 @@ async fn vault_import_video_picked(
         };
         store.import_picked_video(
             vault::PickedVideoRequest {
-                profile_id: request.profile_id,
+                target,
                 folder_ids: request.folder_ids,
                 display_name: name,
                 max_bytes: video_import::max_video_bytes(),
@@ -7591,7 +7609,7 @@ fn accept_received_batch_with(
         }
         let record_ids: Vec<Option<Uuid>> = kept.iter().map(|(_, file)| preset_id(file)).collect();
         match store.import_from_with_ids(
-            shared,
+            shared.into(),
             Vec::new(),
             sources,
             record_ids,
@@ -14498,21 +14516,67 @@ mod tests {
     }
 
     #[test]
+    fn picked_import_session_rejects_a_consumed_document_pick_after_reopen() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, profile_id) = unlocked_store(&temp);
+        let picks = PendingPicks::default();
+        let request = ImportRequest {
+            profile_id,
+            folder_ids: Vec::new(),
+        };
+        let pick = || {
+            let target = store.ensure_import_allowed(profile_id).unwrap();
+            let id = picks.store_import(
+                picks.session(),
+                request.clone(),
+                target,
+                vec![tauri_plugin_fs::FilePath::Path("FAKE.pdf".into())],
+            );
+            picks.take_import(id, &request).unwrap()
+        };
+        let import = |pick: PickedFiles| {
+            store.import_from(
+                vault::ImportTarget::Picked(pick.target),
+                vec![],
+                vec![ImportSource {
+                    display_name: "FAKE.pdf".to_owned(),
+                    reader: Box::new(std::io::Cursor::new(b"%PDF-1.4 FAKE")),
+                }],
+                2,
+                "picked",
+            )
+        };
+        let consumed = pick();
+        // The provider is still opening the source when the vault closes and reopens.
+        picks.clear();
+        store.lock();
+        store.unlock(PASSWORD).unwrap();
+        assert!(matches!(import(consumed), Err(VaultError::Cancelled)));
+        assert!(store.snapshot().unwrap().records.is_empty());
+        let current = import(pick()).unwrap();
+        assert_eq!(current.imported.len(), 1);
+        assert_eq!(store.snapshot().unwrap().records[0].id, current.imported[0]);
+    }
+
+    #[test]
     fn a_pick_is_used_once_and_cleared_by_a_lock() {
         let picks = PendingPicks::default();
         let path = || tauri_plugin_fs::FilePath::Path("/home/jamie/FAKE.pdf".into());
+        let temp = tempfile::tempdir().unwrap();
+        let (store, profile_id) = unlocked_store(&temp);
+        let target = store.ensure_import_allowed(profile_id).unwrap();
         let request = ImportRequest {
-            profile_id: Uuid::new_v4(),
+            profile_id,
             folder_ids: vec![Uuid::new_v4()],
         };
         let record_id = Uuid::new_v4();
 
-        let pick_id = picks.store_import(picks.session(), request.clone(), vec![path()]);
+        let pick_id = picks.store_import(picks.session(), request.clone(), target, vec![path()]);
         assert!(matches!(
             picks.take_import(Uuid::new_v4(), &request),
             Err(VaultError::NotFound)
         ));
-        assert_eq!(picks.take_import(pick_id, &request).unwrap().len(), 1);
+        assert_eq!(picks.take_import(pick_id, &request).unwrap().paths.len(), 1);
         // A pick is consumed by its run, so a replayed request finds nothing.
         assert!(matches!(
             picks.take_import(pick_id, &request),
@@ -14761,8 +14825,11 @@ mod tests {
     fn a_pick_is_only_used_for_the_request_it_was_opened_for() {
         let picks = PendingPicks::default();
         let path = || tauri_plugin_fs::FilePath::Path("/home/jamie/FAKE.pdf".into());
+        let temp = tempfile::tempdir().unwrap();
+        let (store, profile_id) = unlocked_store(&temp);
+        let target = store.ensure_import_allowed(profile_id).unwrap();
         let request = ImportRequest {
-            profile_id: Uuid::new_v4(),
+            profile_id,
             folder_ids: vec![Uuid::new_v4()],
         };
 
@@ -14776,7 +14843,8 @@ mod tests {
                 ..request.clone()
             },
         ] {
-            let pick_id = picks.store_import(picks.session(), request.clone(), vec![path()]);
+            let pick_id =
+                picks.store_import(picks.session(), request.clone(), target, vec![path()]);
             assert!(matches!(
                 picks.take_import(pick_id, &other),
                 Err(VaultError::Invalid)
@@ -17989,7 +18057,7 @@ mod photo_command_tests {
         // Twice in one batch (different content): the second is a duplicate by id.
         let outcome = store
             .import_from_with_ids(
-                profile,
+                profile.into(),
                 Vec::new(),
                 vec![source("FAKE one.pdf"), source("FAKE two.pdf")],
                 vec![Some(id), Some(id)],
@@ -18002,7 +18070,7 @@ mod photo_command_tests {
         // And again later: the id is a record of the vault, its source is never read.
         let outcome = store
             .import_from_with_ids(
-                profile,
+                profile.into(),
                 Vec::new(),
                 vec![source("FAKE three.pdf")],
                 vec![Some(id)],

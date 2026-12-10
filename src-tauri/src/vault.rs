@@ -1469,6 +1469,26 @@ pub(crate) struct InboxUnlock {
     pub(crate) record_ids: HashSet<Uuid>,
 }
 
+/// Destination checked before the native picker opens. A slot and an unlock are
+/// both part of its identity, even if a later vault contains the same profile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PickedImportTarget {
+    profile_id: Uuid,
+    store_epoch: Uuid,
+    session: u64,
+}
+
+pub(crate) enum ImportTarget {
+    Profile(Uuid),
+    Picked(PickedImportTarget),
+}
+
+impl From<Uuid> for ImportTarget {
+    fn from(profile: Uuid) -> Self {
+        Self::Profile(profile)
+    }
+}
+
 pub struct ImportSource {
     pub display_name: String,
     pub reader: Box<dyn Read + Send>,
@@ -2677,13 +2697,25 @@ impl VaultStore {
     ///
     /// Lets a command refuse before it opens a native picker, so nobody chooses
     /// files for an import that is already certain to be rejected.
-    pub fn ensure_import_allowed(&self, profile_id: Uuid) -> Result<(), VaultError> {
+    pub(crate) fn ensure_import_allowed(
+        &self,
+        profile_id: Uuid,
+    ) -> Result<PickedImportTarget, VaultError> {
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
         if unlocked.recovery.is_some() {
             return Err(VaultError::RecoveryMode);
         }
-        require_profile(&unlocked.manifest, profile_id)
+        require_profile(&unlocked.manifest, profile_id)?;
+        Ok(self.picked_import_target(profile_id))
+    }
+
+    fn picked_import_target(&self, profile_id: Uuid) -> PickedImportTarget {
+        PickedImportTarget {
+            profile_id,
+            store_epoch: self.snapshot_epoch,
+            session: self.portal_link_ticket(),
+        }
     }
 
     pub fn snapshot(&self) -> Result<VaultSnapshot, VaultError> {
@@ -3981,16 +4013,16 @@ impl VaultStore {
     /// `import`, saying in the history where the documents came from (#71):
     /// "picked" from the device's files, "camera" for a photo taken in
     /// myCarlos, or "shared" from another app.
-    pub fn import_from(
+    pub(crate) fn import_from(
         &self,
-        profile_id: Uuid,
+        target: impl Into<ImportTarget>,
         folder_ids: Vec<Uuid>,
         sources: Vec<ImportSource>,
         now_ms: u64,
         how: &str,
     ) -> Result<ImportOutcome, VaultError> {
         let record_ids = vec![None; sources.len()];
-        self.import_from_with_ids(profile_id, folder_ids, sources, record_ids, now_ms, how)
+        self.import_from_with_ids(target.into(), folder_ids, sources, record_ids, now_ms, how)
     }
 
     /// `import_from`, where a source may bring the id its record is created with (`record_ids`
@@ -4000,7 +4032,7 @@ impl VaultStore {
     /// counted as a skipped duplicate and its reader is never read.
     pub(crate) fn import_from_with_ids(
         &self,
-        profile_id: Uuid,
+        target: ImportTarget,
         folder_ids: Vec<Uuid>,
         sources: Vec<ImportSource>,
         record_ids: Vec<Option<Uuid>>,
@@ -4014,6 +4046,16 @@ impl VaultStore {
         validate_import_count(sources.len())?;
         let mut guard = self.session();
         let unlocked = guard.as_mut().ok_or(VaultError::Locked)?;
+        // Check under the same session mutex that stages and commits the import.
+        let profile_id = match target {
+            ImportTarget::Profile(profile_id) => profile_id,
+            ImportTarget::Picked(pick) => {
+                if self.picked_import_target(pick.profile_id) != pick {
+                    return Err(VaultError::Cancelled);
+                }
+                pick.profile_id
+            }
+        };
         if unlocked.recovery.is_some() {
             return Err(VaultError::RecoveryMode);
         }
