@@ -3584,6 +3584,61 @@ describe("the Notifications bell and page", () => {
     expect(bellButton()).toHaveAttribute("aria-current", "page");
   });
 
+  it("returns focus to Notifications when recovery setup removes its reminder", async () => {
+    const user = userEvent.setup();
+    const key = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345";
+    const current = waiting();
+    const saved = { ...current, recoveryKeySetAtMs: 1 };
+    const { rerenderSnapshot } = renderLibrary(current, 0, {
+      ...extras,
+      beginRecoveryKey: vi.fn().mockResolvedValue(key),
+      confirmRecoveryKey: vi.fn().mockResolvedValue(saved),
+      recoveryKeyLabel: vi.fn().mockResolvedValue("7F3A"),
+    });
+    openNotifications();
+    const notifications = screen.getByRole("heading", {
+      level: 1,
+      name: humanText("Notifications"),
+    });
+    const needsYou = screen.getByRole("region", {
+      name: humanText("Needs you"),
+    });
+    await user.click(
+      within(needsYou).getByRole("button", {
+        name: humanText("Set up recovery key"),
+      }),
+    );
+    await user.type(
+      screen.getByLabelText("Passphrase"),
+      "river-azimuth-cobalt-sparrow-934",
+    );
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(
+      screen.getByRole("button", { name: "Next: check your recovery key" }),
+    );
+    await user.type(
+      screen.getByLabelText("Your recovery key"),
+      key,
+    );
+    await user.click(screen.getByRole("button", { name: "Check and save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    rerenderSnapshot(saved);
+    await waitFor(() => expect(notifications).toHaveFocus());
+    expect(screen.queryByText(/No recovery key yet/)).toBeNull();
+  });
+
+  it("returns to the still-present setup button when recovery setup is canceled", async () => {
+    const user = userEvent.setup();
+    renderLibrary(waiting(), 0, extras);
+    openNotifications();
+    const setup = screen.getByRole("button", {
+      name: humanText("Set up recovery key"),
+    });
+    await user.click(setup);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(setup).toHaveFocus());
+  });
+
   it("lowers the number when a reminder is put off, and the page says nothing waits once all are dealt with", async () => {
     const user = userEvent.setup();
     const view = renderLibrary(

@@ -1227,7 +1227,9 @@ export function VaultLibrary({
     stickyObserver.current = new ResizeObserver(measure);
     stickyObserver.current.observe(row);
   }, []);
-  const notificationsHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  // There is one page heading at a time. The recovery-key dialog and page
+  // actions must have a focus target on Notifications as well as Records.
+  const notificationsHeadingRef = pageHeadingRef;
   const locationSummaryId = useId();
   const locationCountId = useId();
   // Rename keeps the whole page behind it from a screen reader: the parts
