@@ -71,6 +71,7 @@ async function fakeReaderVault(page: Page, locale: Locale) {
         if (command === "vault_status") return "unlocked";
         if (command === "vault_snapshot") return structuredClone(snapshot);
         if (command === "runtime_info") return { platform: "windows" };
+        if (command === "ai_model_status") return { state: "notInstalled" };
         if (command === "vault_view_page") {
           const request = (args?.request ?? {}) as {
             recordId: string;
