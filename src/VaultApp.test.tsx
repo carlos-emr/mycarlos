@@ -10117,7 +10117,7 @@ describe("durable vault UI", () => {
         pickImportFiles,
       });
       render(<VaultApp bridge={bridge} />);
-      await user.click(await screen.findByRole("button", { ...IMPORT_BUTTON }));
+      await user.click(await importMenuItem());
       await waitFor(() => expect(pickImportFiles).toHaveBeenCalled());
       return { bridge, finish: (pick: string | null) => finishPick(pick) };
     };
