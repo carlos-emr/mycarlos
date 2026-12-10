@@ -126,6 +126,7 @@ describe("RFC 3966 telephone URIs", () => {
   it.each([
     ["tel:+16045550123;ext=22", "[PHONE 1]"],
     ["Call (TEL:+1-604-555-0123;EXT=22), please.", "Call ([PHONE 1]), please."],
+    ["Main: tel:+1-604-555-(0123);ext=22, please.", "Main: [PHONE 1], please."],
     ["Main: tel:+442079460123;ext=204.", "Main: [PHONE 1]."],
   ])("removes the URI and extension from %j", (source, expected) => {
     const result = run(source);
