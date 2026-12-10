@@ -3222,7 +3222,7 @@ const RULES: Rule[] = [
     // the spaces and `ext`/`x` forms accepted by the note-oriented rules below.
     // A visual separator such as a closing parenthesis may sit before `;ext`.
     pattern:
-      /(?<![\p{L}\p{N}])tel:\+[\d().-]*\d(?:[\d().-]+(?=;ext=))?;ext=[\d().-]*\d(?![\p{L}\p{N}])/giu,
+      /(?<![\p{L}\p{N}])tel:\+[().-]*\d[\d().-]*;ext=[\d().-]*\d(?![\p{L}\p{N}])/giu,
   },
   {
     kind: "phone",
