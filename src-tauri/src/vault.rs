@@ -1621,6 +1621,12 @@ impl Drop for KdfWork<'_> {
 /// stands in for it.
 type FreeSpaceProbe = Box<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
 
+/// Keeps the slot closed to other writers until its caller has finalized the registry change.
+pub(crate) struct SetAside {
+    _storage_lock: Arc<File>,
+    pub(crate) moved: bool,
+}
+
 pub struct VaultStore {
     root: PathBuf,
     // The backup reminder's file, read once per session (cleared at each unlock) and kept
@@ -5865,7 +5871,7 @@ impl VaultStore {
     /// recovery key it had still opens it. Nothing is erased. An open,
     /// writable vault records it in its history first.
     pub fn reset(&self) -> Result<(), VaultError> {
-        self.reset_checked(None)
+        self.reset_checked(None).map(drop)
     }
 
     /// What was present when a trusted dialog was opened. Compared again under the storage lock.
@@ -5881,10 +5887,18 @@ impl VaultStore {
     }
 
     pub(crate) fn reset_confirmed(&self, expected: [u8; 32]) -> Result<(), VaultError> {
+        if self.reset_confirmed_slot(expected)?.moved {
+            Ok(())
+        } else {
+            Err(VaultError::Missing)
+        }
+    }
+
+    pub(crate) fn reset_confirmed_slot(&self, expected: [u8; 32]) -> Result<SetAside, VaultError> {
         self.reset_checked(Some(expected))
     }
 
-    fn reset_checked(&self, confirmed: Option<[u8; 32]>) -> Result<(), VaultError> {
+    fn reset_checked(&self, confirmed: Option<[u8; 32]>) -> Result<SetAside, VaultError> {
         if confirmed.is_none() {
             self.invalidate_collection_cache();
             self.portal_session.fetch_add(1, Ordering::AcqRel);
@@ -5894,7 +5908,7 @@ impl VaultStore {
         // Holding the mutex means the cancelled operation has stopped. Clear the
         // flag on every path, as `lock` does, so that no later session inherits it.
         self.cancel_io.store(false, Ordering::Release);
-        let _storage_lock = match guard.as_ref() {
+        let storage_lock = match guard.as_ref() {
             Some(unlocked) => Arc::clone(&unlocked.storage_lock),
             None => acquire_storage_lock(&self.root)?,
         };
@@ -5904,6 +5918,12 @@ impl VaultStore {
             finish_pending_resets(&self.root)?;
             if self.replacement_fingerprint()? != expected {
                 return Err(VaultError::Invalid);
+            }
+            if !self.root.exists() {
+                return Ok(SetAside {
+                    _storage_lock: storage_lock,
+                    moved: false,
+                });
             }
             self.invalidate_collection_cache();
             self.portal_session.fetch_add(1, Ordering::AcqRel);
@@ -5928,7 +5948,10 @@ impl VaultStore {
         let resumed = confirmed.is_none() && finish_pending_resets(&self.root)?;
         if !self.root.exists() {
             return if resumed {
-                Ok(())
+                Ok(SetAside {
+                    _storage_lock: storage_lock,
+                    moved: true,
+                })
             } else {
                 Err(VaultError::Missing)
             };
@@ -5940,7 +5963,10 @@ impl VaultStore {
             .last_set_aside
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(set_aside_name(&target));
-        Ok(())
+        Ok(SetAside {
+            _storage_lock: storage_lock,
+            moved: true,
+        })
     }
 
     /// Checks that a backup could be made, as `backup` checks it, without
@@ -8399,6 +8425,12 @@ fn replacement_fingerprint(root: &Path, files: &HeaderFiles) -> Result<[u8; 32],
                 return Err(VaultError::Invalid);
             }
             hash.update(b"present");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt as _;
+                hash.update(metadata.dev().to_le_bytes());
+                hash.update(metadata.ino().to_le_bytes());
+            }
             // A damaged vault may have no readable header. Its directory dates still bind a
             // confirmation to what was there; if that cannot be measured we cannot confirm it.
             let time = metadata.created().or_else(|error| {

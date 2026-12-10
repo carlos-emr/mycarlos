@@ -613,8 +613,8 @@ impl VaultSlots {
         Some((slot, Arc::clone(self.store_of(slot)?)))
     }
 
-    /// Rechecks the name through set-aside. Once the vault is moved, a failed registry cleanup
-    /// leaves a reusable empty slot and cannot make the command report that nothing was moved.
+    /// Rechecks the name through set-aside. If the registry write fails after moving the vault,
+    /// repeat the confirmation on its empty slot to finish removing the name.
     fn set_aside_named(
         &self,
         target: &Arc<VaultStore>,
@@ -645,12 +645,17 @@ impl VaultSlots {
                 None
             };
             registry.remove(slot).map_err(registry_refusal)?;
-            target.reset_confirmed(expected)?;
+            let set_aside = target.reset_confirmed_slot(expected)?;
             if let Some(index) = fallback {
                 self.current.store(index, Ordering::Release);
             }
-            let _ = registry.save(&self.data_dir);
-            Ok(())
+            let saved = registry.save(&self.data_dir);
+            if set_aside.moved {
+                // The set-aside is durable, and the caller must finish its post-erase cleanup.
+                Ok(())
+            } else {
+                saved.map_err(registry_refusal)
+            }
         })
         .map_err(registry_refusal)?;
         self.reload_registry();
@@ -3399,6 +3404,11 @@ mod tests {
         assert!(saved.next().is_none());
         saved_vault.unlock(PASSWORD).unwrap();
         assert_eq!(slot_on_disk(temp.path(), "Second"), Some(second));
+
+        // A new confirmation of the empty slot can now persist the pending name cleanup.
+        erase_confirmed(&slots, "Second").unwrap();
+        assert_eq!(slot_on_disk(temp.path(), "Second"), None);
+        assert!(saved_vault.open_vault_id().is_some());
     }
 
     #[test]
