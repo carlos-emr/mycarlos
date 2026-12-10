@@ -1,5 +1,10 @@
 # Windows evaluation download
 
+- **Covers:** downloading and installing the Windows evaluation build, and what signing will change.
+- **For:** testers on Windows.
+- **Source of truth:** `.github/workflows/mycarlos.yml` (job "Windows native build"); where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 This is an **unsigned synthetic-data evaluation**, not a patient release. Signing and the
 security/privacy/device release gates remain open.
 

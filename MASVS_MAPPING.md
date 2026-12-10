@@ -1,5 +1,10 @@
 # OWASP MASVS v2.1.0 working mapping
 
+- **Covers:** a working map of every OWASP MASVS v2.1.0 control to myCarlos's code and open work (not a compliance claim).
+- **For:** the security reviewer.
+- **Source of truth:** the code and documents each row names; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 This is an engineering traceability map for the synthetic-data evaluation. It is **not** a claim of
 MASVS compliance and it does not replace an independent mobile security assessment. The mapping is
 pinned to [OWASP MASVS v2.1.0](https://github.com/OWASP/masvs/releases/tag/v2.1.0); it must be

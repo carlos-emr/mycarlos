@@ -1,8 +1,13 @@
 # iPhone notices when myCarlos is closed: Apple push service (APNs) release notes
 
+- **Covers:** what an iPhone release needs for notices while myCarlos is closed, where each piece lives, and who holds the Apple key.
+- **For:** whoever prepares an iOS release, and the portal's operator.
+- **Source of truth:** `src-tauri/ios-push/` and `src-tauri/src/ios_push.rs`; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 (claude assist) What the release needs for the iPhone push, where each piece lives, and who holds the Apple
-key. **Everything marked "decision" is Ben's or counsel's.** Design: `ios-push-design-20261124.md` (supervisor
-folder). The client changes, including the sentence files from #480, are in #479 and awaiting merge.
+key. **Everything marked "decision" is the owner's or counsel's.** Design: `ios-push-design-20261124.md` (held
+outside the repository). The client changes, including the sentence files from #480, are on `main` (#479, merged 1 Dec).
 The signing scripts from #499 landed with #428. The portal implementation is on its main branch
 (carlos-portal #113 and #114) and operators must enable it. Signed builds and delivery on a real phone
 still need verification. The privacy manifest and TestFlight draft are in `IOS_RELEASE.md`.
@@ -50,9 +55,10 @@ profile. See `IOS_RELEASE.md` for the signed-build checks and remaining Apple De
   prints no secret). The portal signs a short-lived provider token (ES256, under an hour) from it.
 - A clinic that runs its own portal **cannot** push to myCarlos with a key of its own: a push only reaches an
   app whose bundle id belongs to the key's team. Handing clinics a copy of the key is not recommended (anyone
-  with it can send alert text to any token they know, and revoking it breaks every clinic at once). A relay
-  run by the publisher would let the publisher see tokens and push timing, which the privacy notice says it
-  does not; that needs counsel (**decision, open**).
+  with it can send alert text to any token they know, and revoking it breaks every clinic at once). Whoever
+  runs the portal that holds the key learns each token and when each push is sent. For the pilot that is the
+  publisher, so the privacy notice's iPhone row asks the publisher to say so. A relay run by the publisher for
+  clinics' own portals would give the publisher the same; that needs counsel (**decision, open**).
 - **Rotation or loss:** in this order, so nothing fails: create the new key in the same account and **leave the
   old one active**; set the new path and key id on the portal and restart it; check that a push is accepted;
   only then revoke the old key in the Apple account. A 403 ends that send and clears the cached provider
@@ -80,7 +86,7 @@ and unused for tracking. **[LEGAL REVIEW: DOES THE APNs TOKEN REQUIRE A SEPARATE
 - On a computer: the token and environment logic (`ios_push` tests, `PushCore` XCTests), the sentence files
   (`npm run ios-push:strings:check`), and the portal's payload and token tests.
 - In CI, once written: the simulator job `xcrun simctl push booted ca.carlos.mycarlos payload.apns` with the
-  portal's payload, and the tap-opens-the-unlock-screen UI test (a patch for Ben).
+  portal's payload, and the tap-opens-the-unlock-screen UI test (a patch for the owner).
 - By hand, once, on a real phone: a TestFlight build with the production key, a push with the app closed and
   one after a force-quit; and a development build with the sandbox host. Apple's delivery is not proven by
   any of the automated checks.

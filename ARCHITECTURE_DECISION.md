@@ -1,5 +1,10 @@
 # Architecture decision: Tauri v2 application shell
 
+- **Covers:** why Tauri v2 was chosen as the application shell, and the limits of that decision.
+- **For:** anyone asking why the app is built this way.
+- **Source of truth:** this record (a decision, dated 2026-09-08); where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 - **Status:** Accepted for the next development phase
 - **Date:** 2026-09-08
 - **Scope:** myCarlos desktop and mobile application framework
@@ -21,7 +26,7 @@ to store personal health information.
 Development now continues in this dedicated myCarlos repository. The original
 [CARLOS PR #3544](https://github.com/carlos-emr/carlos/pull/3544) remains historical review evidence
 and is superseded by the import here; it must not be merged into CARLOS. The import remains a
-draft synthetic-data evaluation. [HANDOFF.md](HANDOFF.md) records the exact source revision.
+draft synthetic-data evaluation. [docs/STATUS.md](docs/STATUS.md#where-this-repository-came-from-the-former-handoffmd) records the exact source revision.
 
 ## Basis for the decision
 
@@ -46,7 +51,7 @@ the future product.
 - Grant only the Tauri capabilities needed for a specific workflow.
 - Use synthetic records until the security, privacy, and clinical-safety controls permit otherwise.
 - Do not include Linux in release packaging, distribution, support claims, or production readiness
-  until the `glib` backport documented in the README and the resulting dependency graph pass
+  until the `glib` backport documented in `src-tauri/vendor/README.md` and the resulting dependency graph pass
   security review, followed by device and release validation.
 - Complete physical Android and iOS device testing, including file selection, application
   lifecycle, accessibility, rotation, text scaling, and reduced motion.

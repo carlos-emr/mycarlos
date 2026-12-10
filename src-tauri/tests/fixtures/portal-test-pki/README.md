@@ -1,5 +1,10 @@
 # Loopback test certificates (FAKE; never trust them)
 
+- **Covers:** the loopback test certificates (FAKE).
+- **For:** developers.
+- **Source of truth:** `src-tauri/src/portal_client.rs` (module `network_tests`); where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 Used only by the `portal_client` network tests (`src-tauri/src/portal_client.rs`, module `network_tests`) to run
 a local HTTPS server. They are throwaway keys made for this purpose and are never added to any trust store: the tests
 hand the root to the client only through a `cfg(test)` seam. The root's key is public (`test-pki/`), so the root is

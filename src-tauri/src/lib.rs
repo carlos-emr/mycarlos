@@ -9196,6 +9196,7 @@ async fn vault_add_vault(
     let go_ahead = locale.text(MessageId::NativeAddVaultConfirm)?;
     let cancel = locale.text(MessageId::NativeCancel)?;
     let dialog_app = app.clone();
+    let reader_app = app.clone();
     // As `vault_create` and `vault_unlock`: an add that finishes after the window was closed to the
     // tray is closed again and refused (#206), or the new vault would open in a window nobody sees.
     let started = desktop_background::close_locks();
@@ -9220,8 +9221,8 @@ async fn vault_add_vault(
     // vault could otherwise add vaults one after another, each opening the next. The place is taken
     // before the add and given back if it did not make a vault, so a mistyped form costs nothing.
     let reserved = reserve_add(&LAST_ADD_MS, now).map_err(PublicError::wait)?;
-    // A refused add that still made a vault (its name could not be written) keeps its place
-    // taken: such failures stay metered, and the vaults they leave are bounded by the cap.
+    // A refused add that still made a vault (its name could not be written, and the new vault was
+    // removed again) keeps its place taken: such failures stay metered.
     let made_before = store.vaults_made();
     let added = tauri::async_runtime::spawn_blocking(move || {
         vaults
@@ -9249,6 +9250,11 @@ async fn vault_add_vault(
             .inspect(|_| picks.clear())
     })
     .await;
+    // Again once the add has locked the open vault, as `vault_lock` does: the cancel above runs
+    // before that lock, so a native reader still being opened meanwhile stops here. It also runs
+    // when the add was refused before any lock (a name taken, the dialog declined): at worst a
+    // reader the patient had open closes, as the add is asked for over the library.
+    cancel_native_pdf(&reader_app);
     let opened = match added {
         Ok(Ok(opened)) => opened,
         Ok(Err(error)) => {
@@ -10644,6 +10650,47 @@ mod tests {
         assert_eq!(info.speed_test, cfg!(debug_assertions));
         let json = serde_json::to_value(current_runtime_info()).unwrap();
         assert_eq!(json["speedTest"], serde_json::json!(cfg!(debug_assertions)));
+    }
+
+    /// #105 review: a native PDF reader (iPhone, Android) still being opened when the vault locks
+    /// must stop. `vault_lock` cancels it before the lock and again after it; an add from an open
+    /// vault locks that vault too (inside `add_vault_confirmed`), so it also cancels again once the
+    /// add has run. The cancel does nothing on a computer, so this reads this file's code (not its
+    /// tests or comments): in each command, a `cancel_native_pdf` call follows the awaited step
+    /// that locks.
+    #[test]
+    fn every_command_that_locks_the_open_vault_cancels_the_native_reader_after_the_lock() {
+        let source = include_str!("lib.rs");
+        let production = source.split("\n#[cfg(test)]\nmod tests {").next().unwrap();
+        let code: String = production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        for (command, locking_step) in [
+            ("vault_lock", "run_blocking(store.arc(), move |store| {"),
+            (
+                "vault_add_vault",
+                "tauri::async_runtime::spawn_blocking(move || {",
+            ),
+        ] {
+            let start = code
+                .find(&format!("\nasync fn {command}("))
+                .unwrap_or_else(|| panic!("{command} is defined"));
+            let rest = &code[start + 1..];
+            let body = &rest[..rest.find("\n}\n").expect("the end of the command")];
+            let step = body
+                .find(locking_step)
+                .unwrap_or_else(|| panic!("{command}: the step that locks"));
+            let after_step = &body[step..];
+            let awaited = after_step
+                .find(".await")
+                .unwrap_or_else(|| panic!("{command}: the step is awaited"));
+            assert!(
+                after_step[awaited..].contains("cancel_native_pdf(&"),
+                "{command} must cancel the native reader again once the lock has run"
+            );
+        }
     }
 
     /// #579: the passphrase speed test is in development and evaluation builds (made with `--debug`)
