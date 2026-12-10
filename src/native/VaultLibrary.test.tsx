@@ -3589,12 +3589,26 @@ describe("the Notifications bell and page", () => {
     const key = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345";
     const current = waiting();
     const saved = { ...current, recoveryKeySetAtMs: 1 };
-    const { rerenderSnapshot } = renderLibrary(current, 0, {
-      ...extras,
-      beginRecoveryKey: vi.fn().mockResolvedValue(key),
-      confirmRecoveryKey: vi.fn().mockResolvedValue(saved),
-      recoveryKeyLabel: vi.fn().mockResolvedValue("7F3A"),
-    });
+    let applyRefresh: (next: VaultSnapshot) => void = () => {};
+    const { rerenderSnapshot } = renderLibrary(
+      current,
+      0,
+      {
+        ...extras,
+        beginRecoveryKey: vi.fn().mockResolvedValue(key),
+        confirmRecoveryKey: vi.fn().mockResolvedValue(saved),
+        recoveryKeyLabel: vi.fn().mockResolvedValue("7F3A"),
+      },
+      true,
+      {},
+      {
+        refresh: async (known) => {
+          if (known) applyRefresh(known);
+          return known ?? current;
+        },
+      },
+    );
+    applyRefresh = rerenderSnapshot;
     openNotifications();
     const notifications = screen.getByRole("heading", {
       level: 1,
@@ -3616,20 +3630,21 @@ describe("the Notifications bell and page", () => {
     await user.click(
       screen.getByRole("button", { name: "Next: check your recovery key" }),
     );
-    await user.type(
-      screen.getByLabelText("Your recovery key"),
-      key,
-    );
+    await user.type(screen.getByLabelText("Your recovery key"), key);
     await user.click(screen.getByRole("button", { name: "Check and save" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    rerenderSnapshot(saved);
+    await waitFor(() =>
+      expect(screen.queryByText(/No recovery key yet/)).toBeNull(),
+    );
     await waitFor(() => expect(notifications).toHaveFocus());
-    expect(screen.queryByText(/No recovery key yet/)).toBeNull();
   });
 
   it("returns to the still-present setup button when recovery setup is canceled", async () => {
     const user = userEvent.setup();
-    renderLibrary(waiting(), 0, extras);
+    renderLibrary(waiting(), 0, {
+      ...extras,
+      cancelRecoveryKey: vi.fn().mockResolvedValue(undefined),
+    });
     openNotifications();
     const setup = screen.getByRole("button", {
       name: humanText("Set up recovery key"),
