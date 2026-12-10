@@ -86,6 +86,15 @@ for (const size of SIZES) {
       // A phone: the field takes the window's width, less the screen's margins (48 px a side
       // today); losing the title bar must not narrow it.
       expect(field?.width).toBeGreaterThanOrEqual(size.width - 100);
+      const brand = await page.locator(".unlock-brand").boundingBox();
+      const picker = await page
+        .getByRole("button", { name: /^English \(Language\)$/ })
+        .boundingBox();
+      expect(picker!.x).toBeGreaterThanOrEqual(brand!.x + brand!.width - 1);
+      expect(picker!.y).toBeGreaterThanOrEqual(brand!.y);
+      expect(picker!.y + picker!.height).toBeLessThanOrEqual(
+        brand!.y + brand!.height,
+      );
     }
     // Nothing is cut off or scrolls sideways.
     expect(
