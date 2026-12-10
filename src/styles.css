@@ -3777,7 +3777,7 @@ p {
   border-radius: 0;
   background: none;
   color: inherit;
-  font-size: inherit;
+  font-size: 1rem;
 }
 /* The reminder's words take the line and its buttons sit at the right end of it; when the words
    need more than the room left, the buttons go under them. */

@@ -2902,6 +2902,9 @@ describe("the New marker", () => {
     await user.click(
       screen.getByRole("button", { name: humanText("Show all documents") }),
     );
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1 })).toHaveFocus(),
+    );
     expect(listedNames()).toEqual([
       "FAKE New at the top.pdf, New",
       "FAKE Old at the top.pdf",

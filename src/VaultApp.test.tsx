@@ -8821,6 +8821,9 @@ describe("durable vault UI", () => {
     "native/VaultLibrary.tsx interface.RecordDetails.encryptedDocument":
       "fixed",
     "native/VaultLibrary.tsx interface.person.records": "unmounted",
+    // A snoozed details reminder names a person only in Notifications, which
+    // locking the vault removes.
+    "native/VaultLibrary.tsx notificationsPage.detailsLater": "unmounted",
     // The decluttered toolbar's labels and the hide-a-person confirmation sit in the library,
     // which the lock removes; the sidebar's "folders of" is a label of the same kind.
     "native/LibrarySidebar.tsx sidebar.foldersOf": "unmounted",

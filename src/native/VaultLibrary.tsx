@@ -22,6 +22,7 @@ import type {
   PersonDetails,
 } from "../vault";
 import { NotificationsPage } from "./NotificationsPage";
+import { ClinicNewStrip } from "./ClinicNewStrip";
 import { bellCountText } from "./notificationPages";
 import { notificationCount } from "./notificationCount";
 import { PersonSuggestion } from "./PersonSuggestion";
@@ -3128,30 +3129,6 @@ export function VaultLibrary({
                       </span>
                     </div>
                   )}
-                  {!readOnly && !snapshot.recoveryKeySetAtMs && (
-                    <div className="purpose-note warning">
-                      <Icon name="info" />
-                      <span>
-                        <strong>
-                          {translateNow(
-                            "interface.VaultLibrary.noRecoveryKeyYet",
-                          )}
-                        </strong>{" "}
-                        {translateNow(
-                          "interface.VaultLibrary.ifYouForgetYourPassphraseWithoutOne",
-                        )}
-                      </span>
-                      <button
-                        className="button"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setRecoverySetup({ required: false })}
-                      >
-                        {translateNow("security.recoveryKey.setUp")}
-                      </button>
-                    </div>
-                  )}
-
                   {/* Check for new documents sits to the right of the search box when the row
                     has room; otherwise it goes under the box (#84 large text). */}
                   <div className="library-search-row" ref={searchRowRef}>
@@ -3281,6 +3258,21 @@ export function VaultLibrary({
                     )}
                   </div>
                   {showHelp && helpPanel}
+
+                  {showNewOnly && (
+                    <ClinicNewStrip
+                      count={newCount}
+                      clinics={newClinics}
+                      showing
+                      onShowAll={() => {
+                        setShowNewOnly(false);
+                        window.requestAnimationFrame(() =>
+                          pageHeadingRef.current?.focus(),
+                        );
+                      }}
+                      onMarkAllSeen={() => void markAllSeen()}
+                    />
+                  )}
 
                   {selectedIds.length > 0 && (
                     <div className="bulkbar" role="status">
