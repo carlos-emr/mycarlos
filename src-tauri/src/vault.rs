@@ -180,7 +180,10 @@ const MANIFEST_FORMAT_CLOUD_KEYS: u32 = 19;
 /// fields) or the events as a corrupt history. A renumber changes this line, the section in
 /// VAULT_FORMAT.md and the tests that name it (they use the constant).
 const MANIFEST_FORMAT_LINK_STATE: u32 = 20;
-const VAULT_FORMAT: u32 = MANIFEST_FORMAT_LINK_STATE;
+/// Remembered cloud consent and the four cloud send/consent history events (#624).
+/// Both slots must be upgraded before an older reader could encounter one of those events.
+const MANIFEST_FORMAT_CLOUD_SEND: u32 = 21;
+const VAULT_FORMAT: u32 = MANIFEST_FORMAT_CLOUD_SEND;
 /// At most this many entries of a person's old history are kept on an imported profile.
 const MAX_IMPORTED_HISTORY: usize = 2_000;
 /// And at most this many across every imported profile of a vault, so that handing over many
@@ -941,7 +944,7 @@ struct Manifest {
     cloud_ai_keys: Vec<StoredCloudKey>,
     /// Whether the patient turned cloud AI on for this vault (#72). Off by default, remembered
     /// across locks and unlocks, and encrypted with the rest of the manifest: it is this vault's,
-    /// never a device setting, so another vault on the same device does not inherit it. Format 17.
+    /// never a device setting, so another vault on the same device does not inherit it. Format 21.
     /// Every send still asks for its own native confirmation.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     cloud_ai_consent: bool,
@@ -7037,6 +7040,16 @@ fn valid_folder_hidden(folder: &VaultFolder, format_version: u32, vault_id: Uuid
 }
 
 fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<(), VaultError> {
+    if manifest.format_version < MANIFEST_FORMAT_CLOUD_SEND && manifest.cloud_ai_consent {
+        return Err(VaultError::Corrupt);
+    }
+    validate_readable_manifest(manifest, vault_id)
+}
+
+// Early evaluation builds of #624 could persist consent in the former cloud-key format.
+// Recognize their authenticated slots on input. Writable unlock upgrades both slots before
+// enabling writes; new commits use the stricter version check above.
+fn validate_readable_manifest(manifest: &Manifest, vault_id: Uuid) -> Result<(), VaultError> {
     if !(MANIFEST_FORMAT_V1..=VAULT_FORMAT).contains(&manifest.format_version)
         || manifest.vault_id != vault_id
         || manifest.generation == 0
@@ -9272,7 +9285,7 @@ fn open_manifest(
         .map_err(|_| ManifestRefusal::Damaged)?;
     let plaintext = Zeroizing::new(plaintext);
     if let Ok(manifest) = serde_json::from_slice::<Manifest>(&plaintext) {
-        if validate_manifest_structure(&manifest, vault_id).is_ok() {
+        if validate_readable_manifest(&manifest, vault_id).is_ok() {
             return Ok(manifest);
         }
     }
@@ -20915,6 +20928,10 @@ mod tests {
             MANIFEST_FORMAT_HIDDEN_PROFILES,
             // Link removal, format 16: the last before device approval contract v2 (17, #418).
             MANIFEST_FORMAT_LINK_REMOVAL,
+            MANIFEST_FORMAT_APPROVAL_V2,
+            MANIFEST_FORMAT_HIDDEN_FOLDERS,
+            MANIFEST_FORMAT_CLOUD_KEYS,
+            MANIFEST_FORMAT_LINK_STATE,
         ] {
             let root = temp.path().join(format!("format-{from}"));
             let (store, imported, master_key, vault_id) =
@@ -20964,12 +20981,90 @@ mod tests {
     }
 
     #[test]
+    fn cloud_send_format_upgrades_before_recording_consent_or_send_history() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, records, master, id) =
+            old_format_vault(temp.path(), &["FAKE note.pdf"], MANIFEST_FORMAT_LINK_STATE);
+        store.unlock(PASSWORD).unwrap();
+        assert!(slots(temp.path(), &master, id)
+            .iter()
+            .all(|(format, _, _)| *format == VAULT_FORMAT));
+        assert!(!store.cloud_ai_consent().unwrap());
+        store.set_cloud_ai_consent(true, 10).unwrap();
+        let mut sent = HistoryEntry::new(HistoryEvent::AiCloudSent, 11);
+        sent.record_id = Some(records[0]);
+        sent.detail = Some("FAKE model".into());
+        store.cloud_record_event(sent).unwrap();
+        let mut answered = HistoryEntry::new(HistoryEvent::AiCloudAnswered, 12);
+        answered.record_id = Some(records[0]);
+        answered.detail = Some("ok id=FAKE in=2 out=1".into());
+        store.cloud_record_event(answered).unwrap();
+        store.set_cloud_ai_consent(false, 13).unwrap();
+        store.set_cloud_ai_consent(true, 14).unwrap();
+        store.lock();
+        store.unlock(PASSWORD).unwrap();
+        assert!(store.cloud_ai_consent().unwrap());
+        let entries = history_events(&store);
+        let cloud: Vec<_> = entries
+            .iter()
+            .filter(|entry| {
+                matches!(
+                    entry.event,
+                    HistoryEvent::CloudAiOn
+                        | HistoryEvent::CloudAiOff
+                        | HistoryEvent::AiCloudSent
+                        | HistoryEvent::AiCloudAnswered
+                )
+            })
+            .collect();
+        assert_eq!(
+            cloud.iter().map(|entry| entry.event).collect::<Vec<_>>(),
+            [
+                HistoryEvent::CloudAiOn,
+                HistoryEvent::AiCloudSent,
+                HistoryEvent::AiCloudAnswered,
+                HistoryEvent::CloudAiOff,
+                HistoryEvent::CloudAiOn
+            ]
+        );
+        assert_eq!(cloud[1].detail.as_deref(), Some("FAKE model"));
+        assert_eq!(cloud[2].record_id, Some(records[0]));
+        assert_eq!(cloud[2].detail.as_deref(), Some("ok id=FAKE in=2 out=1"));
+        assert_eq!(cloud[3].how.as_deref(), Some("switch"));
+    }
+
+    #[test]
+    fn a_cloud_send_draft_vault_keeps_its_consent_and_audit_when_upgraded() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, _, master, id) =
+            old_format_vault(temp.path(), &["FAKE note.pdf"], MANIFEST_FORMAT_LINK_STATE);
+        store.unlock(PASSWORD).unwrap();
+        store.set_cloud_ai_consent(true, 10).unwrap();
+        let history_before = history_events(&store);
+        let mut draft = store.session().as_ref().unwrap().manifest.clone();
+        store.lock();
+        // Recreate the authenticated bytes written by the pre-bump evaluation build.
+        draft.format_version = MANIFEST_FORMAT_LINK_STATE;
+        for _ in 0..2 {
+            draft.generation += 1;
+            write_manifest_at(temp.path(), &master, &draft).unwrap();
+        }
+        store.unlock(PASSWORD).unwrap();
+        assert!(store.cloud_ai_consent().unwrap());
+        assert!(slots(temp.path(), &master, id)
+            .iter()
+            .all(|(format, _, _)| *format == VAULT_FORMAT));
+        assert!(history_events(&store).starts_with(&history_before));
+    }
+
+    #[test]
     fn a_crash_between_the_upgrade_writes_leaves_nothing_an_older_build_could_lose() {
         let temp = tempfile::tempdir().unwrap();
         for from in [
             MANIFEST_FORMAT_V1,
             MANIFEST_FORMAT_HIDDEN,
             MANIFEST_FORMAT_HISTORY,
+            MANIFEST_FORMAT_LINK_STATE,
         ] {
             let template = temp.path().join(format!("template-{from}"));
             let (_store, imported, master_key, vault_id) =

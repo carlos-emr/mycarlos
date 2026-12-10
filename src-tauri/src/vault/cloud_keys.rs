@@ -703,8 +703,12 @@ mod tests {
             .unwrap()
             .contains("cloudAiConsent"));
         assert!(validate_manifest_structure(&manifest, id).is_ok());
-        // A format that has no field for it refuses it.
+        // A current writer cannot commit consent under a format-20 label.
+        manifest.format_version = MANIFEST_FORMAT_LINK_STATE;
+        assert!(validate_manifest_structure(&manifest, id).is_err());
+        assert!(validate_readable_manifest(&manifest, id).is_ok());
         manifest.format_version = MANIFEST_FORMAT_CLOUD_KEYS - 1;
+        assert!(validate_readable_manifest(&manifest, id).is_err());
         assert!(validate_manifest_structure(&manifest, id).is_err());
     }
 
