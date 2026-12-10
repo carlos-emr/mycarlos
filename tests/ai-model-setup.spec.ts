@@ -142,7 +142,7 @@ test("downloads the default model with its progress, and the reader's Summary us
   const reader = page.getByRole("dialog", { name: LETTER, exact: true });
   await expect(
     reader.getByRole("img", {
-      name: en("interface.reader.textFollows", {
+      name: en("interface.reader.where", {
         page: 1,
         total: FAKE_PAGE_COUNT,
       }),

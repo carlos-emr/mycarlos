@@ -3340,6 +3340,36 @@ reader-panel-more = Więcej…
 
 reader-panel-ai = Wyjaśnij z pomocą AI
 
+reader-close = Zamknij
+
+reader-details = Szczegóły
+
+reader-saveCopy = Zapisz kopię
+
+reader-more = Więcej
+
+reader-tabs = Dokument i podsumowanie
+
+reader-tab-document = Dokument
+
+reader-tab-summary = Podsumowanie
+
+reader-pageBox = Strona
+
+reader-pageOf = z { $total }
+
+reader-zoomOut = Pomniejsz
+
+reader-zoomIn = Powiększ
+
+reader-fit = { $percent }%, dopasuj do szerokości
+
+reader-pages = Strony dokumentu
+
+reader-closeSummary = Zamknij podsumowanie
+
+reader-closeDetails = Zamknij szczegóły
+
 interface-VaultLibrary-help = Pomoc
 
 interface-VaultLibrary-helpButtonName = Pomoc: ten ekran

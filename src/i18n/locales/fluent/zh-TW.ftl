@@ -2915,6 +2915,36 @@ reader-panel-more = 更多…
 
 reader-panel-ai = 用 AI 解釋
 
+reader-close = 關閉
+
+reader-details = 詳細資料
+
+reader-saveCopy = 儲存副本
+
+reader-more = 更多
+
+reader-tabs = 文件和摘要
+
+reader-tab-document = 文件
+
+reader-tab-summary = 摘要
+
+reader-pageBox = 頁碼
+
+reader-pageOf = 共 { $total } 頁
+
+reader-zoomOut = 縮小
+
+reader-zoomIn = 放大
+
+reader-fit = { $percent }%，符合寬度
+
+reader-pages = 文件頁面
+
+reader-closeSummary = 關閉摘要
+
+reader-closeDetails = 關閉詳細資料
+
 interface-VaultLibrary-help = 說明
 
 interface-VaultLibrary-helpButtonName = 說明：此畫面
