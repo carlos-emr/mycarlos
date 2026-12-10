@@ -1015,7 +1015,7 @@ export interface VaultBridge {
     folderIds: string[],
   ): Promise<VideoImportResult>;
   videoImportProgress?(): Promise<VideoImportProgress>;
-  videoImportCancel?(): Promise<void>;
+  videoImportCancel?(pickId?: string): Promise<void>;
   /** Opens the save picker. Resolves to the id of the chosen destination,
    * kept natively, or null when the picker was cancelled. */
   pickExportDestination(recordId: string): Promise<string | null>;
@@ -1748,7 +1748,11 @@ export function createVaultBridge(): VaultBridge {
       }),
     videoImportProgress: () =>
       invoke<VideoImportProgress>("vault_video_import_progress"),
-    videoImportCancel: () => invoke<void>("vault_video_import_cancel"),
+    videoImportCancel: (pickId) =>
+      invoke<void>(
+        "vault_video_import_cancel",
+        pickId ? { pickId } : undefined,
+      ),
     pickExportDestination: (recordId) =>
       // The patient's own date, for the neutral name the save dialog suggests.
       invoke<string | null>("vault_export_pick", {

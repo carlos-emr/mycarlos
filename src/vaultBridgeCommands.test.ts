@@ -408,8 +408,9 @@ describe("each bridge method invokes its native command with its arguments", () 
     ],
     [
       "videoImportCancel",
-      (b) => b.videoImportCancel(),
+      (b) => b.videoImportCancel("pick-1"),
       "vault_video_import_cancel",
+      { pickId: "pick-1" },
     ],
     [
       "pickExportDestination",

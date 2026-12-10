@@ -1611,6 +1611,7 @@ struct PickedExportRequest {
 }
 
 struct PickedFiles {
+    video_cancelled: bool,
     target: vault::PickedImportTarget,
     paths: Vec<tauri_plugin_fs::FilePath>,
 }
@@ -1659,7 +1660,7 @@ struct PendingPicks {
     ai_answers: KeptAnswers,
     /// The picked video being added, if one is: its progress and the patient's Cancel. At most
     /// one at a time (a copy of up to 2 GiB is not run twice at once).
-    video_import: Mutex<Option<Arc<vault::VideoImportJob>>>,
+    video_import: Mutex<Option<(Uuid, Arc<vault::VideoImportJob>)>>,
     /// The text of pages the reader was shown (#240), so an explanation kept for a document can
     /// only be of a sentence that document's pages gave: gone at lock and when the document is
     /// hidden.
@@ -1987,37 +1988,81 @@ impl<T> PickTable<T> {
 }
 
 impl PendingPicks {
-    /// Starts the one picked-video import, or refuses (`Invalid`) while another is running.
-    fn start_video_import(&self) -> Result<Arc<vault::VideoImportJob>, VaultError> {
-        let mut slot = self
-            .video_import
+    fn video_slot(&self) -> std::sync::MutexGuard<'_, Option<(Uuid, Arc<vault::VideoImportJob>)>> {
+        self.video_import
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Claim the pick and publish its job together. Cancel can reach the pending
+    /// pick or the registered job, including while the provider looks up its name.
+    fn start_video_import(
+        &self,
+        id: Uuid,
+        request: &ImportRequest,
+    ) -> Result<(PickedFiles, Arc<vault::VideoImportJob>), VaultError> {
+        let mut slot = self.video_slot();
+        let files = self.take_import(id, request)?;
         if slot.is_some() {
             return Err(VaultError::Invalid);
         }
         let job = vault::VideoImportJob::new();
-        *slot = Some(Arc::clone(&job));
-        Ok(job)
+        if files.video_cancelled {
+            job.cancel();
+        }
+        *slot = Some((id, Arc::clone(&job)));
+        Ok((files, job))
     }
 
-    /// Ends the import that `job` was, on every path.
-    fn end_video_import(&self, job: &Arc<vault::VideoImportJob>) {
-        let mut slot = self
-            .video_import
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if slot.as_ref().is_some_and(|held| Arc::ptr_eq(held, job)) {
-            *slot = None;
+    fn cancel_video_import(&self, id: Option<Uuid>) {
+        let slot = self.video_slot();
+        if let Some((running, job)) = slot.as_ref() {
+            if id.is_none_or(|id| id == *running) {
+                job.cancel();
+                return;
+            }
+        }
+        if let Some(id) = id {
+            if let Some((_, _, (_, files))) = self.imports.entries().get_mut(&id) {
+                files.video_cancelled = true;
+            }
         }
     }
 
-    /// The running import's job, for its progress and its Cancel.
-    fn video_import_job(&self) -> Option<Arc<vault::VideoImportJob>> {
-        self.video_import
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
+    /// Release the reservation if validation, lookup or the import ends early.
+    async fn run_video_import(
+        &self,
+        id: Uuid,
+        request: &ImportRequest,
+        lookup: impl std::ops::AsyncFnOnce(&tauri_plugin_fs::FilePath) -> Option<String>,
+        run: impl std::ops::AsyncFnOnce(
+            tauri_plugin_fs::FilePath,
+            vault::PickedImportTarget,
+            Option<String>,
+            Arc<vault::VideoImportJob>,
+        ) -> CommandResult<vault::PickedVideoOutcome>,
+    ) -> CommandResult<vault::PickedVideoOutcome> {
+        let (mut files, job) = self.start_video_import(id, request)?;
+        struct Reservation<'a>(&'a PendingPicks);
+        impl Drop for Reservation<'_> {
+            fn drop(&mut self) {
+                if let Some((_, job)) = self.0.video_slot().take() {
+                    job.cancel();
+                }
+            }
+        }
+        let _reservation = Reservation(self);
+        let (Some(path), true) = (files.paths.pop(), files.paths.is_empty()) else {
+            return Err(VaultError::ImportBatchLimit.into());
+        };
+        if job.is_cancelled() {
+            return Ok(vault::PickedVideoOutcome::Cancelled);
+        }
+        let name = lookup(&path).await;
+        if job.is_cancelled() {
+            return Ok(vault::PickedVideoOutcome::Cancelled);
+        }
+        run(path, files.target, name, job).await
     }
 
     /// Issues a preview ticket for a text read; any earlier ticket for the
@@ -2148,8 +2193,17 @@ impl PendingPicks {
         target: vault::PickedImportTarget,
         paths: Vec<tauri_plugin_fs::FilePath>,
     ) -> Uuid {
-        self.imports
-            .store(session, (request, PickedFiles { target, paths }))
+        self.imports.store(
+            session,
+            (
+                request,
+                PickedFiles {
+                    target,
+                    paths,
+                    video_cancelled: false,
+                },
+            ),
+        )
     }
 
     /// A pick is gone when it was used, expired, or cleared by a lock while the
@@ -6904,7 +6958,7 @@ async fn vault_import_picked(
         profile_id: request.profile_id,
         folder_ids: request.folder_ids.clone(),
     };
-    let PickedFiles { target, paths } = picks.take_import(request.pick_id, &picked_for)?;
+    let PickedFiles { target, paths, .. } = picks.take_import(request.pick_id, &picked_for)?;
     // The names the providers give (Android), asked before the blocking work: a stored name is a
     // real one even where the id is opaque.
     let provided = provider_display_names(&app, &paths).await;
@@ -7096,60 +7150,61 @@ async fn vault_import_video_picked(
         profile_id: request.profile_id,
         folder_ids: request.folder_ids.clone(),
     };
-    let PickedFiles { target, mut paths } = picks.take_import(request.pick_id, &picked_for)?;
-    let (Some(path), true) = (paths.pop(), paths.is_empty()) else {
-        return Err(VaultError::ImportBatchLimit.into());
-    };
-    let provided = provider_display_names(&app, std::slice::from_ref(&path))
-        .await
-        .pop()
-        .flatten();
-    let job = picks.start_video_import()?;
-    let running = Arc::clone(&job);
-    let result = run_blocking(store.arc(), move |store| {
-        let name = video_import_display_name(&path, provided.as_deref());
-        let idle = Arc::clone(store.idle());
-        // Opening a source can block (a network path, or a provider that fetches the file first).
-        let open = || -> Result<Box<dyn std::io::Read + Send>, VaultError> {
-            let _opening = Opening::new(&idle);
-            open_source_reader(&app, path.clone())
-        };
-        store.import_picked_video(
-            vault::PickedVideoRequest {
-                target,
-                folder_ids: request.folder_ids,
-                display_name: name,
-                max_bytes: video_import::max_video_bytes(),
-                now_ms: now_ms(),
+    let names_app = app.clone();
+    picks
+        .run_video_import(
+            request.pick_id,
+            &picked_for,
+            async |path| {
+                provider_display_names(&names_app, std::slice::from_ref(path))
+                    .await
+                    .pop()
+                    .flatten()
             },
-            &open,
-            &running,
+            async move |path, target, provided, running| {
+                run_blocking(store.arc(), move |store| {
+                    let name = video_import_display_name(&path, provided.as_deref());
+                    let idle = Arc::clone(store.idle());
+                    // Opening a source can block (a network path, or a provider that fetches the file first).
+                    let open = || -> Result<Box<dyn std::io::Read + Send>, VaultError> {
+                        let _opening = Opening::new(&idle);
+                        open_source_reader(&app, path.clone())
+                    };
+                    store.import_picked_video(
+                        vault::PickedVideoRequest {
+                            target,
+                            folder_ids: request.folder_ids,
+                            display_name: name,
+                            max_bytes: video_import::max_video_bytes(),
+                            now_ms: now_ms(),
+                        },
+                        &open,
+                        &running,
+                    )
+                })
+                .await
+            },
         )
-    })
-    .await;
-    picks.end_video_import(&job);
-    result
+        .await
 }
 
 /// How far the picked video's import has come: `idle` when none is running.
 #[tauri::command]
 fn vault_video_import_progress(picks: State<'_, Arc<PendingPicks>>) -> vault::VideoImportProgress {
-    picks.video_import_job().map_or(
+    picks.video_slot().as_ref().map_or(
         vault::VideoImportProgress {
             stage: vault::VideoImportStage::Idle,
             done_bytes: 0,
             total_bytes: 0,
         },
-        |job| job.progress(),
+        |(_, job)| job.progress(),
     )
 }
 
 /// The patient's Cancel: stops the running import at its next read, and nothing is stored.
 #[tauri::command]
-fn vault_video_import_cancel(picks: State<'_, Arc<PendingPicks>>) {
-    if let Some(job) = picks.video_import_job() {
-        job.cancel();
-    }
+fn vault_video_import_cancel(picks: State<'_, Arc<PendingPicks>>, pick_id: Option<Uuid>) {
+    picks.cancel_video_import(pick_id);
 }
 
 fn open_import_source(
@@ -14513,6 +14568,81 @@ mod tests {
         ));
         assert_eq!(panicked, Err(AiError::Failed));
         assert!(idle.is_due(idle_past(Instant::now())));
+    }
+
+    #[test]
+    fn picked_import_session_video_cancel_survives_dispatch_and_deferred_provider_lookup() {
+        use vault::PickedVideoOutcome;
+        let temp = tempfile::tempdir().unwrap();
+        let (store, profile_id) = unlocked_store(&temp);
+        let target = store.ensure_import_allowed(profile_id).unwrap();
+        let picks = PendingPicks::default();
+        let request = ImportRequest {
+            profile_id,
+            folder_ids: vec![],
+        };
+        let pick = || {
+            picks.store_import(
+                picks.session(),
+                request.clone(),
+                target,
+                vec![tauri_plugin_fs::FilePath::Path("FAKE.mp4".into())],
+            )
+        };
+        tauri::async_runtime::block_on(async {
+            let early = pick();
+            picks.cancel_video_import(Some(early));
+            let result = picks
+                .run_video_import(
+                    early,
+                    &request,
+                    async |_| panic!("cancelled pick reached the provider"),
+                    async |_, _, _, _| panic!("cancelled pick reached storage"),
+                )
+                .await
+                .unwrap();
+            assert_eq!(result, PickedVideoOutcome::Cancelled);
+
+            let id = pick();
+            let (started, waiting) = tokio::sync::oneshot::channel();
+            let (release, resume) = tokio::sync::oneshot::channel();
+            let lookup = async move |_: &tauri_plugin_fs::FilePath| {
+                started.send(()).unwrap();
+                resume.await.unwrap();
+                Some("FAKE.mp4".to_owned())
+            };
+            let import = picks.run_video_import(id, &request, lookup, async |_, _, _, _| {
+                panic!("cancel during provider lookup reached storage")
+            });
+            let cancel = async {
+                waiting.await.unwrap();
+                picks.cancel_video_import(Some(id));
+                release.send(()).unwrap();
+            };
+            let (result, ()) = tokio::join!(import, cancel);
+            assert_eq!(result.unwrap(), PickedVideoOutcome::Cancelled);
+
+            let current = pick();
+            let stored = Uuid::new_v4();
+            let result = picks
+                .run_video_import(
+                    current,
+                    &request,
+                    async |_| None,
+                    async |_, _, _, job| {
+                        picks.cancel_video_import(Some(id));
+                        assert!(
+                            !job.is_cancelled(),
+                            "old Cancel must leave a fresh import alone"
+                        );
+                        Ok(PickedVideoOutcome::Imported { record_id: stored })
+                    },
+                )
+                .await
+                .unwrap();
+            assert_eq!(result, PickedVideoOutcome::Imported { record_id: stored });
+            assert!(picks.video_slot().is_none());
+        });
     }
 
     #[test]

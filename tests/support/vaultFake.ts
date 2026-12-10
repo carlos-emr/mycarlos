@@ -482,6 +482,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           string,
           {
             kind: string;
+            videoCancelled?: boolean;
             recordId?: string;
             profileId?: string | null;
             folderIds?: string[];
@@ -553,6 +554,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         confirmation?: string;
       };
       type Args = {
+        pickId?: string;
         request?: Request;
         linkId?: string;
         recordId?: string;
@@ -1207,6 +1209,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         totalBytes: 0,
       };
       let videoCancelled = false;
+      let activeVideoPick: string | undefined;
       const refusePaused = () => {
         refuseLocked();
         if (state.snapshot.recovery !== null)
@@ -2492,7 +2495,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             refusePaused();
             const video = state.videoQueue;
             state.videoQueue = null;
+            if (chosen.videoCancelled) return { result: "cancelled" };
             if (!video) return { result: "refused", reason: "notVideo" };
+            activeVideoPick = request.pickId;
             videoProgress = { stage: "checking", doneBytes: 0, totalBytes: 0 };
             videoCancelled = false;
             try {
@@ -2530,13 +2535,17 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               wrote("imported", { name: video.name, how: "pickedVideo" });
               return { result: "imported", recordId: record.id };
             } finally {
+              activeVideoPick = undefined;
               videoProgress = { stage: "idle", doneBytes: 0, totalBytes: 0 };
             }
           }
           case "vault_video_import_progress":
             return videoProgress;
           case "vault_video_import_cancel":
-            videoCancelled = true;
+            if (args.pickId === undefined || args.pickId === activeVideoPick)
+              videoCancelled = true;
+            else if (state.picks[args.pickId]?.kind === "import")
+              state.picks[args.pickId].videoCancelled = true;
             return null;
           // --- Recovery mode: hide the documents whose files are missing ---
           case "vault_hide_unavailable_records": {
