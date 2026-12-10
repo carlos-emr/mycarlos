@@ -1752,10 +1752,9 @@ export function createVaultBridge(): VaultBridge {
     videoImportProgress: () =>
       invoke<VideoImportProgress>("vault_video_import_progress"),
     videoImportCancel: (pickId) =>
-      invoke<void>(
-        "vault_video_import_cancel",
-        pickId ? { pickId } : undefined,
-      ),
+      pickId
+        ? invoke<void>("vault_video_import_cancel", { pickId })
+        : invoke<void>("vault_video_import_cancel"),
     pickExportDestination: (recordId) =>
       // The patient's own date, for the neutral name the save dialog suggests.
       invoke<string | null>("vault_export_pick", {
