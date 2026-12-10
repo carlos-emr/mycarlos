@@ -205,6 +205,25 @@ function expectWholeStatus(shown: HTMLElement) {
 function expectInView(element: HTMLElement) {
   expect(element.checkVisibility()).toBe(true);
   expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth);
+  // On a wide window only the list scrolls (the library's own scroll box): a row below its
+  // fold is reached by scrolling it, so it is scrolled into view first, up and down only. A box
+  // that scrolls sideways is not helped: a row cut off at its side is still a failure below.
+  for (
+    let box = element.parentElement;
+    box && box !== document.body;
+    box = box.parentElement
+  ) {
+    const { overflowY } = getComputedStyle(box);
+    if (
+      (overflowY === "auto" || overflowY === "scroll") &&
+      box.scrollHeight > box.clientHeight
+    ) {
+      const edges = box.getBoundingClientRect();
+      const at = element.getBoundingClientRect();
+      if (at.bottom > edges.bottom) box.scrollTop += at.bottom - edges.bottom;
+      else if (at.top < edges.top) box.scrollTop -= edges.top - at.top;
+    }
+  }
   const shown = element.getBoundingClientRect();
   for (
     let box = element.parentElement;
