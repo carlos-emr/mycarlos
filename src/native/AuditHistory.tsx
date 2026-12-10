@@ -63,6 +63,10 @@ export const eventLabels: Record<AuditHistoryEntry["event"], MessageKey> = {
   profileImported: "interface.history.event.profileImported",
   cloudKeyAdded: "interface.history.event.cloudKeyAdded",
   cloudKeyRemoved: "interface.history.event.cloudKeyRemoved",
+  cloudAiOn: "interface.history.event.cloudAiOn",
+  cloudAiOff: "interface.history.event.cloudAiOff",
+  aiCloudSent: "interface.history.event.aiCloudSent",
+  aiCloudAnswered: "interface.history.event.aiCloudAnswered",
   // #574: a folder hidden and restored.
   folderHidden: "interface.history.event.folderHidden",
   folderRestored: "interface.history.event.folderRestored",
@@ -115,6 +119,10 @@ export const howLabels: Record<string, MessageKey> = {
   anonymizedText: "interface.history.how.anonymizedText",
   personFolder: "interface.history.how.personFolder",
   personHidden: "interface.history.how.personHidden",
+  // How cloud AI was turned off (#72): a cloud key's own provider name is shown as it is.
+  reset: "interface.history.how.reset",
+  switch: "interface.history.how.switch",
+  lastKeyRemoved: "interface.history.how.lastKeyRemoved",
 };
 
 /** Dates keep the computer's own format, whatever language myCarlos uses (D130), as

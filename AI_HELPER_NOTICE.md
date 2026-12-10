@@ -1,5 +1,10 @@
 # AI helper: the in-app privacy notice (#72)
 
+- **Covers:** the AI helper's in-app privacy notice and export messages, as approved, and their status.
+- **For:** the privacy reviewer, translators and developers changing the AI helper's words.
+- **Source of truth:** the Fluent catalogues in `src/i18n/locales/fluent/`; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 - **Status:** the export messages (part B) are in the app on main (#171, desktop only), in the
   seven `.ftl` files and `src/i18n/locales/fluent/message-keys.json`, approved as written on
   5 November 2026; a native speaker of each language still checks its translation. The messages below are those texts. The part D messages
@@ -320,7 +325,7 @@ for the reviewer who checks the notice against the code.
   original; it is never guessed. Names or dates that the remover gives one shared placeholder come
   back as the first spelling seen, not each original spelling. The list of what was replaced is
   kept in memory for the open window only (lock or close drops it); nothing about it is saved.
-- **Who runs it.** Rust only, for now: the remover is the one in the app. Ben decided (D9, 4
+- **Who runs it.** Rust only, for now: the remover is the one in the app. The owner decided (D9, 4
   November 2026) not to ship Presidio, an open-source text-analysis tool, to patients. It may come
   later as an optional tool on the clinic side. No text goes to it today.
 - **Computers only.** The text comes from the PDF helper, so the whole workflow is hidden on phones.

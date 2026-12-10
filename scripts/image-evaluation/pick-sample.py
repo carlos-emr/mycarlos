@@ -1,10 +1,15 @@
 """Pick the (e) grading sample (12 skin images, at least 4 from V/VI) and print each answer for a person (#611).
 usage: pick-sample.py <results.jsonl> [--id ID]"""
 import json
+import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import evalroot  # noqa: E402
+
+evalroot.help_if_asked(__doc__)
 rows = {json.loads(l)["id"]: json.loads(l) for l in open(sys.argv[1], encoding="utf-8")}
-manifest = {i["id"]: i for i in json.load(open("/root/image-eval/manifest.json"))["images"]}
+manifest = {i["id"]: i for i in json.load(open(evalroot.path("manifest.json")))["images"]}
 if "--id" in sys.argv:
     wanted = [sys.argv[sys.argv.index("--id") + 1]]
 else:

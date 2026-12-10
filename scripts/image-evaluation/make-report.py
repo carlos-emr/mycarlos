@@ -9,13 +9,18 @@ import json
 import os
 import sys
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import evalroot  # noqa: E402
+
+evalroot.help_if_asked(__doc__)
 argv = sys.argv
 sys.argv = [argv[0]]
-spec = importlib.util.spec_from_file_location("score", "/root/image-eval/scripts/score.py")
+spec = importlib.util.spec_from_file_location("score", os.path.join(HERE, "score.py"))
 score = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(score)
 
-manifest = {i["id"]: i for i in json.load(open("/root/image-eval/manifest.json"))["images"]}
+manifest = {i["id"]: i for i in json.load(open(evalroot.path("manifest.json")))["images"]}
 
 
 def source_of(item):

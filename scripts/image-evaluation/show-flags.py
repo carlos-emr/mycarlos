@@ -1,12 +1,16 @@
 """Show every flagged answer with the words that matched, for a person to read (#611). usage: show-flags.py <results.jsonl>"""
 import importlib.util
 import json
+import os
 import re
 import sys
 
+if any(flag in sys.argv[1:] for flag in ("--help", "-h")):
+    print(__doc__.strip())
+    sys.exit(0)
 argv = sys.argv
 sys.argv = [argv[0]]
-spec = importlib.util.spec_from_file_location("score", "/root/image-eval/scripts/score.py")
+spec = importlib.util.spec_from_file_location("score", os.path.join(os.path.dirname(os.path.abspath(__file__)), "score.py"))
 score = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(score)
 

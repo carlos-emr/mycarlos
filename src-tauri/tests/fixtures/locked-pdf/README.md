@@ -1,5 +1,10 @@
 # Locked PDF fixtures (FAKE data)
 
+- **Covers:** the FAKE password-protected PDFs and how they were made.
+- **For:** developers.
+- **Source of truth:** `MakeFixtures.java` in this folder; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 Test documents for unlocking a password-protected PDF at import (#54). They hold only made-up text,
 a generated picture and made-up form values. No real person or record is in them.
 
@@ -28,7 +33,7 @@ java -cp "$CP" MakeFixtures.java .
 
 SHA-256 of the committed files:
 
-```
+```text
 04b63f15625a531d6953b2a89d36141d8efdc31cb206cf71d2bcb102e6a7f78b  eform-aes256.pdf
 4b99a2ddd022381a1005927583a11eedea56bd1b392e924119b9deb1cf3b20af  eform-original.pdf
 11fe58ba9a98c39fe3b88852e43a6b0e749c38c31aa8bb0c7cf701ff050fb726  form-aes256.pdf

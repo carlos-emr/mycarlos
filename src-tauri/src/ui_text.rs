@@ -418,6 +418,14 @@ mod tests {
             ("folder", "/FAKE/{folder}/אבג"),
             // A vault's username, in the title of the restore that replaces it (#489).
             ("name", "FAKE {name} مرحبا"),
+            // The cloud send confirmation (#72).
+            ("provider", "FAKE provider"),
+            ("host", "fake.example"),
+            ("model", "FAKE model"),
+            ("document", "FAKE.pdf"),
+            ("characters", "1000"),
+            ("tokens", "250"),
+            ("cost", "US$0.01"),
         ];
         for locale in UiLocale::ALL {
             for id in MessageId::ALL {

@@ -1,5 +1,10 @@
 # myCarlos Privacy Notice Draft
 
+- **Covers:** the draft privacy notice for patients, with the brackets the publisher and counsel fill in.
+- **For:** the publisher and legal review.
+- **Source of truth:** what the app does, as described in [PRIVACY_REVIEW.md](PRIVACY_REVIEW.md); where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 **Unpublished English draft for the publisher and legal review.** This evaluation build is for made-up information only. Do not use real patient information until the required release and privacy approvals are complete. Translations (the app has seven languages, and French is needed for Quebec) and the in-app link to this notice must wait for approval of the English text.
 
 How to read the brackets: **[PUBLISHER: …]** is a fact only the publisher can supply. **[CONFIRM: …]** is a statement that depends on what the final release contains and must be checked before publishing. **[LEGAL REVIEW: …]** needs a lawyer. Nothing in brackets is an answer yet.

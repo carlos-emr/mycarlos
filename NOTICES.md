@@ -1,5 +1,10 @@
 # Open-source notices (store item 18)
 
+- **Covers:** the open-source notices shown in the app: where the list comes from and what fails the build.
+- **For:** developers adding a dependency, and the publisher.
+- **Source of truth:** `scripts/generate-third-party-notices.mjs` and `src/native/notices/third-party-notices.json` (generated); where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 myCarlos shows its third-party notices in the app: **Settings > Preferences > About > Open-source
 notices**. The screen lists every library and tool that ships in the app with its version and SPDX
 licence, opens each one to the licence and notice texts that came with it, and shows myCarlos's own

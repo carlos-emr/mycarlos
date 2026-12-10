@@ -1,12 +1,17 @@
 # Android: "a new document is waiting" without Firebase (design, piece 1 of the plan)
 
+- **Covers:** the design of Android's "a document is waiting" check without Firebase.
+- **For:** developers of Android notices.
+- **Source of truth:** the Kotlin sources under `android/` in this folder; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 Plan: `android-periodic-check-plan-20261201.md` (held outside the repository). The owner's rule for the build: **a system that works even if it is a little slower than
 Firebase, and, if that becomes an issue, does not stop a later developer adding Firebase; leave a section so it is easy to add; just comment it.**
 Nothing here adds a Firebase dependency, and nothing in the notice logic names one.
 
 ## The seam
 
-```
+```text
    TRIGGERS (anything that decides "now")                 THE ONE ENTRY POINT                      WHAT IT DOES (no trigger knows any of it)
  ┌───────────────────────────────────────────┐        ┌────────────────────────┐        ┌───────────────────────────────────────────────────────┐
  │ WorkManager periodic job (piece 4)        │──┐     │                        │        │ for each linked Portal that has a notice key:          │
@@ -30,7 +35,7 @@ Nothing here adds a Firebase dependency, and nothing in the notice logic names o
   required, on purpose) seals the 32 bytes into a file in the app's no-backup folder. Not in backups, not on a new phone after a restore: a restored phone has neither key nor file and
   fails closed until the notices are turned on again. The vault's passphrase and keys are never involved.
 
-## Decisions of Ben (1 Dec 2026, also on #643) that the later pieces follow
+## Decisions of the owner (1 Dec 2026, also on #643) that the later pieces follow
 
 * **Lock screen: the text is SHOWN.** The notice uses `VISIBILITY_PRIVATE` with a `publicVersion` that carries the same generic sentence ("A new document is waiting. Unlock myCarlos to see it."), so the phone's own
   "hide sensitive content" and per-app lock-screen settings decide what a locked screen shows. No in-app toggle.
@@ -39,7 +44,7 @@ Nothing here adds a Firebase dependency, and nothing in the notice logic names o
 * **The same direction applies to the whole regular Android build: no Google Play services** (so, for example, the QR scanner will use CameraX + ZXing, not ML Kit).
 * **No Gradle-cache CI patch for now** (a Maven Central 429 can still redden the Android push test job; re-run it).
 
-## PUSH PLUGS IN HERE (not built; Ben, 1 Dec 2026: "just comment it")
+## PUSH PLUGS IN HERE (not built; the owner, 1 Dec 2026: "just comment it")
 
 Firebase Cloud Messaging on Android (and Apple's push service on iPhone) are a *different trigger for the same entry point*. When it becomes worth adding:
 

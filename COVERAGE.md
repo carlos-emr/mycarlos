@@ -1,5 +1,10 @@
 # Frontend component coverage
 
+- **Covers:** the optional frontend coverage run and its floor.
+- **For:** developers.
+- **Source of truth:** `vitest.coverage.config.ts` and `scripts/coverage-floor.test.mjs`; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 Coverage is an opt-in developer check. It does not run during `npm test`, `npm run
 check`, or a packaged application build. Rust coverage has a separate command and
 denominator and a Python 3 prerequisite: see
@@ -61,7 +66,7 @@ is raised when coverage rises and **never lowered**. `scripts/coverage-floor.tes
 if a metric is missing, or if `autoUpdate` is switched on (which would let a run rewrite the floor).
 To raise it, change the numbers in the config and the minimums in that test together.
 
-The floor is **80 / 80 / 80 / 80** (statements, branches, functions, lines). Ben set it to 80 for
+The floor is **80 / 80 / 80 / 80** (statements, branches, functions, lines). The owner set it to 80 for
 every metric on 24 Nov 2026 so there is headroom: some code is hard to test, and it should not fail
 CI. It started at 93 / 91 / 89 / 94, one whole percent below what main at 0d6b6061 measured:
 94.50 / 92.28 / 90.94 / 95.95 percent. The measured figures are well above the floor, so the floor

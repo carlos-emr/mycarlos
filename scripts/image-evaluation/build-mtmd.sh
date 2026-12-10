@@ -1,8 +1,10 @@
 #!/bin/bash
-# Second build attempt: the same vendored source in /root/image-eval/llama-src with tools/CMakeLists.txt cut to mtmd only.
+# Second build attempt: the same vendored source in $IMAGE_EVAL_ROOT/llama-src with tools/CMakeLists.txt cut to mtmd only.
 # Stops at the first failing step: a failed configure or build must not be followed by a "success" from a later command.
+# usage: IMAGE_EVAL_ROOT=<evaluation directory> build-mtmd.sh   (the log goes to $IMAGE_EVAL_ROOT/logs/build-mtmd2.log)
 set -euo pipefail
-ROOT=/root/image-eval
+case "${1:-}" in -h|--help) sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; esac
+ROOT=${IMAGE_EVAL_ROOT:?set IMAGE_EVAL_ROOT to the evaluation directory (outside any repository; see README.md, "Layout")}
 LOG=$ROOT/logs/build-mtmd2.log
 mkdir -p "$ROOT/logs"  # the log redirection below fails, and nothing starts, if the folder is missing
 exec > "$LOG" 2>&1

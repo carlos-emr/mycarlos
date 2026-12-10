@@ -1,5 +1,11 @@
 import { humanText } from "../test/humanText";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { RestorePreview } from "../vault";
@@ -427,6 +433,35 @@ describe("RestoreBackup", () => {
     ).toBeVisible();
     expect(bridge.restore).not.toHaveBeenCalled();
     // An ordinary backup says nothing of the kind.
+  });
+
+  it("says, before the patient agrees, that the backup has cloud AI turned on, and that each send still asks (#72)", async () => {
+    setLocaleOverride("en");
+    const user = userEvent.setup();
+    const { bridge } = setUp({ cloudAiConsent: true });
+    await chooseAndCheck(user);
+    expect(
+      await screen.findByText(
+        humanText(
+          "This backup has cloud AI turned on, so the restored vault will have it on too. Turn it off in Settings if you do not want it; every send still asks you first.",
+        ),
+      ),
+    ).toBeVisible();
+    expect(bridge.restore).not.toHaveBeenCalled();
+  });
+
+  it("says nothing about cloud AI when the backup has it off, or an older build does not say", async () => {
+    setLocaleOverride("en");
+    const user = userEvent.setup();
+    setUp({ cloudAiConsent: false });
+    await chooseAndCheck(user);
+    await screen.findByRole("button", { name: humanText("Restore backup") });
+    expect(screen.queryByText(humanText(/cloud AI/))).toBeNull();
+    cleanup();
+    setUp();
+    await chooseAndCheck(user);
+    await screen.findByRole("button", { name: humanText("Restore backup") });
+    expect(screen.queryByText(humanText(/cloud AI/))).toBeNull();
   });
 
   it("says nothing about videos for an ordinary backup", async () => {

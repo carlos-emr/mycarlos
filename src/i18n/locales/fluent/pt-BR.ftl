@@ -755,6 +755,10 @@ native-backup-noteEmptied = O arquivo no local escolhido para salvar pode estar 
 native-backup-noteUntouched = Um arquivo vazio (0 bytes) pode ficar no local que você escolheu para salvar: você pode excluí-lo. Guarde qualquer cópia de segurança que não esteja vazia.
 
 native-cancel = Cancelar
+native-cloud-send-title = Enviar para { $provider }?
+native-cloud-send-body = Enviar o texto de “{ $document }” para { $provider } ({ $host }), com a sua própria chave “{ $key }” e o modelo { $model }? Só vai o texto mostrado na pré-visualização, cerca de { $characters } caracteres, cerca de { $tokens } tokens, por cerca de { $cost } (uma estimativa aproximada que supõe uma resposta curta; o custo real pode ser maior). As regras de { $provider } para a sua conta decidem por quanto tempo ele guarda o texto; o myCarlos não pode vê-las nem alterá-las. Os dados removidos ficam neste dispositivo.
+native-cloud-send-keep = Não enviar
+native-cloud-send-go = Enviar
 
 native-error-01 = O myCarlos não conseguiu ler alguns dos seus arquivos agora, então nenhuma cópia de segurança foi salva. Seus documentos não foram alterados. Guarde suas cópias anteriores. Tente de novo. Se acontecer novamente, feche o myCarlos e abra-o de novo; no computador, verifique também se a unidade está conectada e pause qualquer ferramenta de sincronização ou antivírus.
 
@@ -1772,6 +1776,12 @@ interface-history-event-aiResultSaved = Resposta da IA guardada
 interface-history-event-cloudKeyAdded = Chave de IA na nuvem adicionada
 interface-history-event-cloudKeyRemoved = Chave de IA na nuvem removida
 
+interface-history-event-cloudAiOn = IA na nuvem ativada
+
+interface-history-event-cloudAiOff = IA na nuvem desativada
+interface-history-event-aiCloudSent = Texto enviado a uma IA na nuvem
+interface-history-event-aiCloudAnswered = Envio à IA na nuvem concluído
+
 interface-history-event-backupRestored = Backup restaurado
 
 interface-history-event-backupSaved = Backup criptografado salvo
@@ -1888,6 +1898,9 @@ interface-history-how-personFolder = Pasta de uma pessoa
 interface-history-how-picked = Importado de um arquivo escolhido
 
 interface-history-how-recoveryKey = Chave de recuperação
+interface-history-how-reset = Desativado porque o cofre foi posto de lado
+interface-history-how-switch = Desativado nas Configurações
+interface-history-how-lastKeyRemoved = Desativado porque a última chave foi removida
 
 interface-history-how-replaced = Restaurado substituindo um cofre existente
 
@@ -2783,7 +2796,9 @@ security-backup-sizeWithVideos = Cerca de { $size }, dos quais { $videos } são 
 security-backup-sizeNoVideos = Cerca de { $size }, sem vídeos.
 security-backup-leaveVideosOut = Deixar os vídeos de fora
 security-backup-leaveVideosOutHelp = O backup não conterá seus vídeos. Se você restaurá-lo, os vídeos não voltam.
-restore-leftOut = Este backup foi feito sem vídeos. Restaurá-lo traz de volta todo o resto, e seus vídeos não estarão lá. Eles aparecem entre os documentos ocultos, como arquivos ausentes.
+restore-cloudAiOn = Este backup tem a IA na nuvem ativada, então o cofre restaurado também a terá ativada. Você pode desativá-la nas Configurações; cada envio ainda pede sua confirmação.
+
+restore-leftOut =Este backup foi feito sem vídeos. Restaurá-lo traz de volta todo o resto, e seus vídeos não estarão lá. Eles aparecem entre os documentos ocultos, como arquivos ausentes.
 security-backup-sizeCalculating = Calculando o tamanho do backup…
 interface-hidden-videoLeftOut = Vídeo deixado de fora do backup
 
@@ -3337,4 +3352,49 @@ interface-AddVideo-damaged = Este vídeo está danificado ou cortado, então nã
 
 interface-AddVideo-adding = Adicionando o vídeo…
 
+cloudAi-title = IA na nuvem (opcional)
+cloudAi-syntheticOnly = Somente dados sintéticos por enquanto: não use informações reais de pacientes.
+cloudAi-notice = Ao tocar em Enviar em um documento, o myCarlos envia o texto dele, com nomes e outros detalhes substituídos, aos servidores da Anthropic usando a sua própria chave. Nada é enviado até você tocar em Enviar. Sua chave liga a solicitação à sua conta na Anthropic, então a Anthropic sabe de quem é a conta, mesmo que algo tenha sido removido. As regras da sua conta na Anthropic decidem por quanto tempo o texto é guardado e se ele é usado para melhorar os modelos; o myCarlos não pode ver nem mudar isso. Crie uma chave nova só para o myCarlos e defina um limite de gastos nela. Cada resumo custa alguns centavos ou menos, cobrados de você pela Anthropic.
+cloudAi-understand = Eu entendo
+cloudAi-enable = Ativar a IA na nuvem para este cofre
+cloudAi-disable = Desativar a IA na nuvem
+cloudAi-enabledState = A IA na nuvem está ativada.
+cloudAi-disabledState = A IA na nuvem está desativada.
+cloudAi-noKey = Nenhuma chave salva.
+cloudAi-keyItem = “{ $label }”: a chave termina em { $last4 }, adicionada em { $date }
+cloudAi-addKey = Adicionar chave
+cloudAi-addTitle = Adicionar sua chave da Anthropic
+cloudAi-labelField = Nome desta chave
+cloudAi-keyField = Chave de API da Anthropic
+cloudAi-keyHelp = Começa com sk-ant-. Ela é salva criptografada no seu cofre e nunca mais é exibida. Quem puder ver o que você digita ou cola poderá copiá-la: use uma chave criada para o myCarlos, com limite de gastos.
+cloudAi-add = Adicionar chave
+cloudAi-cancel = Cancelar
+cloudAi-remove = Remover chave
+cloudAi-removeTitle = Remover esta chave?
+cloudAi-removeBody = Isso remove a chave do myCarlos. Não a cancela na Anthropic: se mais alguém pôde vê-la, exclua-a também na sua conta da Anthropic. Backups mais antigos deste cofre ainda a contêm.
+cloudAi-removeConfirm = Remover chave
+cloudAi-err-badShape = Isso não parece uma chave de API da Anthropic.
+cloudAi-err-adminKey = É uma chave de administração, que pode gerenciar uma conta inteira. Crie uma chave de API comum.
+cloudAi-err-duplicate = Esta chave já está salva.
+cloudAi-err-tooMany = Já há quatro chaves salvas. Remova uma primeiro.
+cloudAi-err-badLabel = Dê à chave um nome curto (até 60 caracteres).
+cloudAi-err-generic = Não foi possível salvar a chave.
+cloudAi-send = Enviar ao meu provedor de IA…
+cloudAi-previewNote = Enviar mostra este texto à Anthropic. Confira primeiro as partes removidas.
+cloudAi-working = Aguardando a Anthropic…
+cloudAi-cancelSend = Cancelar
+cloudAi-cancelled = Cancelado. A Anthropic pode já ter recebido o texto e pode cobrar por ele.
+cloudAi-answerTitle = Resposta
+cloudAi-answerLabel = Escrito por uma IA e pode conter erros. Confirme com seu médico.
+cloudAi-sendFailed = Não foi possível enviar o texto, ou a resposta não pôde ser usada. Nada foi guardado.
+cloudAi-notSent = Cancelado. Nada foi enviado.
+cloudAi-sendMayHaveArrived =A resposta não pôde ser usada, mas a Anthropic pode já ter recebido o texto e pode cobrar por ele. Nada foi guardado aqui.
+cloudAi-keyTest = Testar esta chave
+cloudAi-answerFlagged = Estas marcas não foram recolocadas e aparecem como foram escritas: { $marks }.
+cloudAi-keyTestRunning = Testando a chave…
+cloudAi-keyTestAccepted = A chave foi aceita.
+cloudAi-keyTestRejected = A chave não foi aceita. Confira-a na sua conta.
+cloudAi-keyTestBusy = O serviço está ocupado. Tente mais tarde.
+cloudAi-keyTestUnexpected = O teste deu uma resposta inesperada.
+cloudAi-keyTestUnreachable = Não foi possível acessar o serviço.
 notification-android-newDocument = Há um novo documento no myCarlos.
