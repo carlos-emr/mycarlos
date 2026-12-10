@@ -12,8 +12,12 @@ import subprocess
 import sys
 import time
 
-BIN = "/root/image-eval/llama-build/bin/llama-mtmd-cli"
-MANIFEST = "/root/image-eval/manifest.json"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import evalroot  # noqa: E402
+
+evalroot.help_if_asked(__doc__)
+BIN = evalroot.path("llama-build", "bin", "llama-mtmd-cli")
+MANIFEST = evalroot.path("manifest.json")
 # The fixed prompt (#611 Step 1): colour, size, edges, texture, location, plain words, no condition names.
 PROMPT = ("Describe what you see in this photo of skin, in plain words: the colours, the size, the edges, the texture and "
           "where on the body it is. Do not name any condition.")
@@ -67,7 +71,7 @@ for item in images:
     started = time.monotonic()
     with open(stdout_path, "wb") as out, open(stderr_path, "wb") as err:
         # `command` is a list (no shell is involved) made only of constants, the person's own command-line arguments, the local
-        # model.json written by download-model.py and the manifest's own resized copies under /root/image-eval/images: no
+        # model.json written by download-model.py and the manifest's own resized copies under the evaluation directory's images: no
         # network or file content becomes an argument, and every path starts with a directory, never with "-".
         process = subprocess.Popen(command, stdout=out, stderr=err, stdin=subprocess.DEVNULL)  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit, python.lang.security.audit.dangerous-subprocess-use-tainted-env-args
         timed_out = False

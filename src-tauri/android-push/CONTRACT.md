@@ -1,5 +1,10 @@
 # Try the Android document notice
 
+- **Covers:** trying the evaluation Android push test app.
+- **For:** testers.
+- **Source of truth:** `.github/workflows/android-notification-test.yml` and this folder; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 The hosted **myCarlos-Android-Push-Test** artifact contains a debug APK for arm64 phones and x86_64 emulators. Its application ID is `ca.carlos.mycarlos.pushtest`, so it installs alongside the regular evaluation app. Use a test device with sample data.
 
 1. Install `myCarlos-Android-Push-Test.apk`.

@@ -1,5 +1,10 @@
 # Release safety gate (issue #422)
 
+- **Covers:** the release safety gate: what a store build must not carry, and how it is checked.
+- **For:** whoever prepares a release, and reviewers.
+- **Source of truth:** `scripts/check-release-safety.mjs` and its test; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 (claude assist) `scripts/check-release-safety.mjs` fails a store build that carries something a store build must
 not. It needs no build lock and no SDK: Node only, and it reads the artifacts itself (zip, Android binary and
 protobuf XML, property lists).

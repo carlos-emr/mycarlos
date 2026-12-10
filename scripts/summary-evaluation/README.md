@@ -1,5 +1,10 @@
 # Synthetic summary regression evaluation
 
+- **Covers:** the offline regression evaluation of the AI summary over synthetic documents.
+- **For:** developers changing the AI summary.
+- **Source of truth:** the scripts in this folder; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 This offline tool checks bounded engineering examples for the desktop patient
 summary. It does not run a model, modify the app, add dependencies or establish
 clinical validity. The 12 synthetic EN/FR documents form six bilingual template

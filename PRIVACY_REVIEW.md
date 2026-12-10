@@ -1,12 +1,17 @@
 # myCarlos: draft pack for a privacy impact assessment
 
+- **Covers:** a plain-language pack for a privacy impact assessment: what the app holds, where it goes, and the open questions.
+- **For:** the privacy officer.
+- **Source of truth:** the code each section names; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 This is a plain-language draft for the privacy officer who will carry out the privacy impact
 assessment (PIA) of myCarlos. It describes what the app does today, in this repository, and
 what it does not do yet. It names no people, clinics or patients. Where a point needs a decision
 or a check, it is listed under "Open questions" (section 10).
 
 **Status today.** myCarlos is an evaluation build. It is for synthetic (made-up) test data only and
-is not approved for real patient information or a pilot (`README.md`, `MVP_STATUS.md`,
+is not approved for real patient information or a pilot (`README.md`, `docs/STATUS.md`,
 `SECURITY.md`). Nobody has yet run this version of the app by hand on any computer or phone, so
 everything this pack says about how the app behaves comes from its code and documents, not from
 watching it run; the Android and iPhone versions have never even been started (the iPhone build is
@@ -72,7 +77,7 @@ shortened. Locking conceals
 the view while native confirmation is pending and late results cannot restore it. The app never
 changes or removes an entry. It is in every backup. The app tells the patient this in Security,
 under "What myCarlos keeps". There is no separate history-file export outside the vault:
-Ben chose (19 October) to keep it on the device only, tamper-evident.
+The owner chose (19 October) to keep it on the device only, tamper-evident.
 
 **Nothing erases a vault either** (#71's third part). Starting again ("Set vault aside", under
 "Forgot your passphrase?" on the unlock screen; Security no longer offers it) and restoring a backup over a vault both
@@ -280,7 +285,7 @@ key. Printing sends the key through the computer's print system, which may keep 
 while. The patient can replace the key; the old one then stops opening the vault, but still opens
 backups saved before (the app tells the patient what to do about them). The last 2 of the 28
 characters are a **check** (10 bits made from the key, a hash with a label that differs for a
-recovery key and a hand-over key): a typed-back key whose check does not fit is called a typo
+recovery key and a handover key): a typed-back key whose check does not fit is called a typo
 before anything is tried. It is not secret and does not weaken the key (the protection is the
 128-bit key). A mistyped key passes the check by chance 1 time in 1,024: it is then tried and
 fails, and at unlock that counts as one wrong try. A longer check would be a format change; the
@@ -315,17 +320,17 @@ key, today:
   any file the app writes (#533, in review, sets the "not indexed" mark on Windows for the kit).
 - **Single-document export:** the suggested file name is the document's own name, which can be a
   person's, a clinic's or a test's name.
-- **Hand-over package (`.mycarlosprofile`):** the number of objects and their exact sizes, whether a
+- **Handover package (`.mycarlosprofile`):** the number of objects and their exact sizes, whether a
   key or a passphrase protects it (and the passphrase's salt and cost), and the date in the
   name. No time, vault id, person or device.
 - **Export stage folder (`.mycarlos-export-<id>`):** shows that myCarlos saved here, and when; it
   stays after a crash until the next start (above). The readable copy and the text export write
   their temporary file inside it. The temporary file carries neither the document's name nor the
   destination's.
-- **A kit, a backup or a hand-over package is not in the stage folder.** These three saves write
+- **A kit, a backup or a handover package is not in the stage folder.** These three saves write
   through a hidden `.atomicwrite…` folder beside the chosen place. A crash during one leaves that
   folder with a partly written file, and **nothing removes it**: for a kit that is part of the
-  key's text; for a backup or a hand-over package, part of an encrypted file. #533 (in review)
+  key's text; for a backup or a handover package, part of an encrypted file. #533 (in review)
   moves those temporary files into the journaled stage, so the next start removes them.
 - **De-identified text export:** a fixed, localised name ("Anonymized text.txt"), so it shows the
   app's language, and the text's length.
@@ -403,7 +408,7 @@ The answer is yes or no. The patient sees a generic notice
 
 To work while the vault is locked, the waiting keys and the linked portals' addresses are kept
 **outside the vault**: in a sealed file beside the settings, whose key is in the OS credential
-store of the patient's OS account (Ben accepted this on 5 November 2026). Anyone who can run as
+store of the patient's OS account (the owner accepted this on 5 November 2026). Anyone who can run as
 that OS account can therefore learn the stored portal addresses (and so associated clinics),
 count the populated waiting-key slots, and ask whether something is waiting at each. They cannot
 read or pick up documents with a waiting key. The fixed-size sealed file has 16 slots; its size
@@ -423,9 +428,9 @@ assertion header, and nothing else: **no User-Agent**, `Authorization`, cookie o
 hashes and times: the link request (the one-use code, split into two fields: its first 8 characters
 as the link id and the rest as the code; the two public keys; the device's name),
 the approval request and its 6-digit clinic code (the check digits never leave), delivery
-receipts (the document's and the sealed copy's SHA-256, the pick-up time), the push destination's
+receipts (the document's and the sealed copy's SHA-256, the pickup time), the push destination's
 random id (**no** Apple or Google token), and the waiting key. **No person's name, document title,
-file name, recovery key, hand-over key or passphrase is sent.** Three things are worth knowing:
+file name, recovery key, handover key or passphrase is sent.** Three things are worth knowing:
 
 - **The device name is free text** the patient types ("Name for this device", at most 64
   characters), sent to the clinic being linked and kept by its portal. A patient could type a
@@ -472,7 +477,7 @@ sentence. That is today, and an open question (question 24).
 ## 9. Known limits
 
 These are stated in the repository's own documents (`THREAT_MODEL.md`, `VAULT_FORMAT.md`,
-`MVP_STATUS.md`, `SECURITY_OPERATIONS.md`, `PRODUCT_DECISIONS.md`, `TESTING.md`, `WINDOWS.md`):
+`docs/STATUS.md`, `SECURITY_OPERATIONS.md`, `PRODUCT_DECISIONS.md`, `TESTING.md`, `WINDOWS.md`):
 - **No document can be deleted** (#71). A patient who wants something gone from the device can
   only hide it; it stays in the vault and in its backups, and the vault grows with what is
   hidden. The history keeps each document's names, and where copies were saved, for good. A vault
@@ -513,7 +518,7 @@ These are stated in the repository's own documents (`THREAT_MODEL.md`, `VAULT_FO
   camera or photo window closes, and the engine frees them later. A photo is shown by the app's
   own display engine, not by a separate viewer.
 - **Phones.** Taking photos on Android and iPhone is written but has not yet been tried on a
-  phone (see MVP_STATUS); document scanning on phones and tablets comes later.
+  phone (see docs/STATUS.md); document scanning on phones and tablets comes later.
 - **Guessing on the device.** A wait after repeated wrong passphrases or recovery keys is being
   added in a change still under review (none for the first five, then a little longer each time,
   up to a minute). It slows guessing only through the app on the device, not against a copied
@@ -522,7 +527,7 @@ These are stated in the repository's own documents (`THREAT_MODEL.md`, `VAULT_FO
 - **A copied de-identified text stays on the clipboard after the vault locks.** The AI helper's
   "Copy text" puts the approved text on the system clipboard, with a warning that a copy can stay on
   the device (Windows clipboard history, clipboard sync) and that the app cannot take it back.
-  Nothing clears it when the vault locks or after a while, unlike a copied hand-over key, which the
+  Nothing clears it when the vault locks or after a while, unlike a copied handover key, which the
   app takes off the clipboard after a minute or when the dialog ends. The remover has run on that text, but removing details is never perfect
   (THREAT_MODEL.md, AI-01), and it is still health text. Whether to clear it after a while is
   today, and an open question (question 23).
@@ -601,12 +606,12 @@ These are stated in the repository's own documents (`THREAT_MODEL.md`, `VAULT_FO
     recovery kit "not indexed" (Windows) and warn against synced folders, suggest a neutral name
     for a single-document export, and clear leftover stage folders sooner? Padding object sizes is
     a format change that the audit's author would not make. Not decided.
-22. **The 10-bit check on recovery and hand-over keys (section 6):** a mistyped key passes it 1 time
+22. **The 10-bit check on recovery and handover keys (section 6):** a mistyped key passes it 1 time
     in 1,024. Lengthening it would be a format change for printed kits already handed out; the
-    note recommends no change and a gentler message when a hand-over box gets a recovery key. Not
+    note recommends no change and a gentler message when a handover box gets a recovery key. Not
     decided.
 23. **The clipboard (section 9):** should "Copy text" of a de-identified text be cleared after a
-    while, or when the vault locks, as a copied hand-over key is?
+    while, or when the vault locks, as a copied handover key is?
 24. **Notice language on an iPhone (section 7):** the phone shows the notice in its own system
     language, not the one set in myCarlos. Acceptable, or should the app ask for a
     language-matched sentence?
@@ -638,7 +643,7 @@ helper is meant to explain one document in plain words. It can be used in two wa
   off in the UI for now (THREAT_MODEL AI-05). Nothing about the patient leaves the device.
 - **With another AI service, by the patient:** myCarlos removes identifying details from a
   document's text and shows the result. The patient then saves it as a text file and gives it to
-  whichever AI service they choose. myCarlos itself sends none of it anywhere. Ben chose this on
+  whichever AI service they choose. myCarlos itself sends none of it anywhere. The owner chose this on
   29 October 2026, instead of myCarlos sending text to a cloud service.
 
 **What is removed.** myCarlos looks for the names of the people in the patient's profiles and in
@@ -667,7 +672,7 @@ come back as the first spelling seen. The list of what was replaced is kept in m
 vault stays unlocked and the window stays open, and is never saved.
 
 **Who removes them, and how well.** The app's own remover, written in Rust and TypeScript, and
-nothing else. Ben decided (D9, 4 November 2026) not to ship Presidio to patients; it may later be an
+nothing else. The owner decided (D9, 4 November 2026) not to ship Presidio to patients; it may later be an
 optional tool on the clinic's side. On 24 synthetic documents (12 English, 12 French) with 36
 identifier targets, the remover alone fully removed 28, partly removed 3 and missed 5; with a known
 patient identity 20, 3 and 1 of 24; without one 8, 0 and 4 of 12; it damaged 2 of 64 clinical
@@ -716,7 +721,7 @@ document, and answers are in backups like the rest of the vault (question 17). E
   A point that still has no valid source after the safety checks is not dropped (it may be a
   real finding the model misquoted): it is shown after the sourced points, under the fixed
   heading "General points (not tied to one line)", without a link and in a softer style (#581).
-  A summary with no sourced points still uses this heading. The one exception (Ben, 30 November
+  A summary with no sourced points still uses this heading. The one exception (the owner, 30 November
   2026): an English sentence that only says what the document does NOT say ("The document does
   not give instructions for taking medicine."), whose quote is not in the pages read, is
   dropped, as it was before #581, because it can be wrong (the letter may list the very thing).

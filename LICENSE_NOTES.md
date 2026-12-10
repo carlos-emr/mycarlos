@@ -1,5 +1,10 @@
 # Licence
 
+- **Covers:** myCarlos's licence, where it is stated, and the app-store terms still to settle.
+- **For:** contributors, the publisher and reviewers.
+- **Source of truth:** `LICENSE`; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 myCarlos is licensed under the **GNU Affero General Public License, version 3 or (at your option)
 any later version** (`AGPL-3.0-or-later`): the licence whose text this repository's `LICENSE` file
 held from its first commit.
@@ -83,7 +88,7 @@ same review.
 ## History
 
 - The application was developed in the CARLOS repository and declared `GPL-2.0-or-later`; see
-  [HANDOFF.md](HANDOFF.md) for the source revision and the original contribution history. It
+  [docs/STATUS.md](docs/STATUS.md#where-this-repository-came-from-the-former-handoffmd) for the source revision and the original contribution history. It
   moved here with that declaration, and the GPL version 2 text in a `COPYING` file.
 - This repository started with a `LICENSE` file holding the AGPL version 3 text. Until this change
   the application was not declared to be under it.

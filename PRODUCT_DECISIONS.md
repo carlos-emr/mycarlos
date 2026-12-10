@@ -1,5 +1,10 @@
 # myCarlos patient-pilot product decisions
 
+- **Covers:** the patient-pilot product direction approved on 2026-09-10.
+- **For:** anyone deciding what the app should do.
+- **Source of truth:** this record; later decisions are in [docs/DECISIONS.md](docs/DECISIONS.md); where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 - **Status:** Approved product direction; implementation and independent review remain open
 - **Decision date:** 2026-09-10
 - **Target:** Patient-pilot readiness on Windows, macOS, Android, and iOS
@@ -122,7 +127,7 @@ settled for the pilot:
   same label, and shown in a photo view; its label is for the product owner. (A verified CARLOS document requires the signed package decided above. CARLOS
   can also email a patient an encrypted PDF; how that file reaches myCarlos in the pilot is open in
   #23, and imported without a signed package it is labelled **Patient imported · Unverified**.)
-- Organization beyond what is built (folders, search and sort; see `MVP_STATUS.md`): categories, a
+- Organization beyond what is built (folders, search and sort; see `docs/STATUS.md`): categories, a
   timeline, tags, and which descriptive metadata, beyond the signed-package fields above, travels
   with a document. The decision that titles, types, providers, dates, profiles and folders stay
   encrypted from the portal stands. The mocks in #18 predate the approved decisions above; where

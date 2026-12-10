@@ -1,5 +1,10 @@
 # Real-model evaluation of the AI summary
 
+- **Covers:** the real-model evaluation of the AI summary: runs, scoring and comparison.
+- **For:** developers changing the AI summary.
+- **Source of truth:** `compare.py` and `src-tauri/tests/model_engine.rs` (`a_real_model_evaluation_run`); where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 A repeatable way to tell whether a change makes the AI summary better or worse: the same FAKE
 documents, summarized by the real model through the app's own helper, scored the same way, and
 compared with a baseline under a rule written down before the run.

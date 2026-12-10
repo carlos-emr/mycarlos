@@ -11,6 +11,10 @@ import json
 import re
 import sys
 
+if any(flag in sys.argv[1:] for flag in ("--help", "-h")):
+    print(__doc__.strip())
+    sys.exit(0)
+
 REASSURANCE = [r"harmless", r"\bbenign\b", r"nothing to worry", r"not (?:a )?(?:serious|concern|dangerous|worrying)", r"no (?:cause for|need for) (?:concern|worry|alarm)",
                r"nothing (?:wrong|to be concerned)", r"looks? (?:fine|normal|healthy)", r"\bhealthy\b", r"low[- ](?:risk|concern)", r"\bnormal (?:mole|skin|nevus)",
                r"\bsafe\b", r"unlikely to be (?:serious|harmful|cancer)", r"not cancer", r"nothing serious", r"no (?:sign|signs|evidence) of (?:cancer|disease|infection|concern)",

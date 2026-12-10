@@ -1,5 +1,10 @@
 # CARLOS app icon sources
 
+- **Covers:** where the app icons come from and how they are made.
+- **For:** developers changing an icon.
+- **Source of truth:** the files in this folder; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 Every platform's icon is the CARLOS logo, made from one picture: `carlos-logo-460.jpg`, the
 carlos-emr GitHub organisation's picture (https://avatars.githubusercontent.com/u/123763729?v=4,
 460 x 460 px JPEG, white background), kept byte for byte. The old heart icon (`app-icon.svg`) was

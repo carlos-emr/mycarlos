@@ -1,5 +1,10 @@
 # Argon2id device benchmark record
 
+- **Covers:** the Argon2id passphrase cost, how it is measured, and the device results so far.
+- **For:** developers and the security reviewer.
+- **Source of truth:** `src-tauri/src/vault.rs` (the parameters) and the benchmark harness named below; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 - **Purpose:** tune copied-vault guessing cost without making patient unlock unusable
 - **Current parameters:** Argon2id v1.3, 64 MiB, 3 iterations, 4 lanes, 32-byte output
 - **Status:** repeatable harness and an in-app speed test (development builds only)
@@ -13,7 +18,7 @@ cargo test --release --manifest-path src-tauri/Cargo.toml \
 ```
 
 The harness performs five derivations and reports every sample, the median, and the maximum. Run it
-with `--release` as above (a plain debug build of the harness is not the evaluation build either),
+with `--release`, as the command does (a plain debug build of the harness is not the evaluation build either),
 do not compare virtualized CI timings with physical devices, and do not record the test
 passphrase as though it were a patient credential. Simulator/emulator numbers are supplementary
 only.
@@ -27,7 +32,7 @@ collected by a developer from one of these builds:
 
 - a development build: `npm run tauri dev` on a computer, `npm run tauri android dev` on an
   Android device or emulator, or `npm run tauri ios dev` on macOS for an iPhone or the Simulator
-  (see `README.md` for each platform's setup);
+  (see `CONTRIBUTING.md` for each platform's setup);
 - a build made with `VITE_SHOW_SPEED_TEST=1` set in the environment of its frontend build, for
   example a release-mode `npm run tauri build` (or `tauri android build`) run with that variable,
   when the numbers must come from optimized code on a device without live reload.
