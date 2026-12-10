@@ -92,8 +92,13 @@ pub(crate) trait VaultSource: Send + Sync + 'static {
     /// Sets a vault aside after an erase by username was confirmed, and takes it off the device's
     /// list unless it is the default (see `VaultSlots::set_aside_named`). The one vault is the
     /// default: it is set aside, as an erase always did.
-    fn set_aside_named(&self, _slot: SlotId) -> Result<(), VaultError> {
-        self.current().reset()
+    fn set_aside_named(
+        &self,
+        target: &Arc<VaultStore>,
+        _name: &str,
+        expected: [u8; 32],
+    ) -> Result<(), VaultError> {
+        target.reset_confirmed(expected)
     }
 
     /// The folder a named erase's dialog points to for removing what was set aside: the same
@@ -106,7 +111,7 @@ pub(crate) trait VaultSource: Send + Sync + 'static {
     /// Whether the screen's empty slot could be given the username `name` (see
     /// `VaultSlots::check_first_name`). The one vault has no usernames: any valid one is fine,
     /// and it is not kept.
-    fn check_first_name(&self, name: &str) -> Result<(), VaultError> {
+    fn check_first_name(&self, _target: &Arc<VaultStore>, name: &str) -> Result<(), VaultError> {
         if crate::vault_registry::name_is_valid(name) {
             Ok(())
         } else {
@@ -114,10 +119,16 @@ pub(crate) trait VaultSource: Send + Sync + 'static {
         }
     }
 
-    /// Gives the screen's slot the username `name` (see `VaultSlots::write_first_name`). The one
-    /// vault has no usernames: nothing to write.
-    fn write_first_name(&self, _name: &str) -> Result<(), VaultError> {
-        Ok(())
+    /// Restores into the pinned destination while its registry binding is protected. For the
+    /// single-vault source there is no registry; the restore still checks the destination itself.
+    fn restore_named(
+        &self,
+        _target: &Arc<VaultStore>,
+        _name: &str,
+        _first: bool,
+        restore: &mut dyn FnMut() -> Result<(), VaultError>,
+    ) -> Result<(), VaultError> {
+        restore()
     }
 
     /// Looks for vaults the registry does not list (see `VaultSlots::find_unlisted_vaults`). The
@@ -165,6 +176,7 @@ pub(crate) trait VaultSource: Send + Sync + 'static {
     /// added later is. A source with no registry has no usernames: refused, nothing made.
     fn create_named(
         &self,
+        _target: &Arc<VaultStore>,
         _name: &str,
         _passphrase: &str,
         _initial_profile_name: &str,
@@ -259,20 +271,21 @@ impl StoreHandle {
     /// A handle pinned to the vault a typed username stands for, with its slot (see
     /// [`VaultSource::named_store`]); `None` when no vault has the username.
     pub(crate) fn named(&self, name: &str) -> Option<(SlotId, StoreHandle)> {
-        self.source.named_store(name).map(|(slot, store)| {
-            (
-                slot,
-                Self {
-                    source: Arc::clone(&self.source),
-                    pinned: Some(store),
-                },
-            )
-        })
+        self.source
+            .named_store(name)
+            .map(|(slot, store)| (slot, self.with_store(store)))
+    }
+
+    pub(crate) fn with_store(&self, store: Arc<VaultStore>) -> Self {
+        Self {
+            source: Arc::clone(&self.source),
+            pinned: Some(store),
+        }
     }
 
     /// See [`VaultSource::set_aside_named`]. Goes to the source even on a pinned handle.
-    pub(crate) fn set_aside_named(&self, slot: SlotId) -> Result<(), VaultError> {
-        self.source.set_aside_named(slot)
+    pub(crate) fn set_aside_named(&self, name: &str, expected: [u8; 32]) -> Result<(), VaultError> {
+        self.source.set_aside_named(self.arc(), name, expected)
     }
 
     /// See [`VaultSource::vaults_folder`].
@@ -282,12 +295,18 @@ impl StoreHandle {
 
     /// See [`VaultSource::check_first_name`].
     pub(crate) fn check_first_name(&self, name: &str) -> Result<(), VaultError> {
-        self.source.check_first_name(name)
+        self.source.check_first_name(self.arc(), name)
     }
 
-    /// See [`VaultSource::write_first_name`].
-    pub(crate) fn write_first_name(&self, name: &str) -> Result<(), VaultError> {
-        self.source.write_first_name(name)
+    /// See [`VaultSource::restore_named`].
+    pub(crate) fn restore_named(
+        &self,
+        name: &str,
+        first: bool,
+        mut restore: impl FnMut() -> Result<(), VaultError>,
+    ) -> Result<(), VaultError> {
+        self.source
+            .restore_named(self.arc(), name, first, &mut restore)
     }
 
     /// See [`VaultSource::recover_named`]. Goes to the source even on a pinned handle, as
@@ -352,7 +371,7 @@ impl StoreHandle {
         now_ms: u64,
     ) -> Result<(), VaultError> {
         self.source
-            .create_named(name, passphrase, initial_profile_name, now_ms)
+            .create_named(self.arc(), name, passphrase, initial_profile_name, now_ms)
     }
 
     /// See [`VaultSource::unlisted_vault_exists`].

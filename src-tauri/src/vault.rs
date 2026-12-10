@@ -5865,6 +5865,26 @@ impl VaultStore {
     /// recovery key it had still opens it. Nothing is erased. An open,
     /// writable vault records it in its history first.
     pub fn reset(&self) -> Result<(), VaultError> {
+        self.reset_checked(None)
+    }
+
+    /// What was present when a trusted dialog was opened. Compared again under the storage lock.
+    pub(crate) fn replacement_fingerprint(&self) -> Result<[u8; 32], VaultError> {
+        replacement_fingerprint(&self.root, &read_header_files(&self.root))
+    }
+
+    pub(crate) fn reset_target(&self) -> Result<([u8; 32], Option<Uuid>), VaultError> {
+        let files = read_header_files(&self.root);
+        let id = files.candidates.first().map(|header| header.vault_id);
+        let id = id.filter(|id| files.candidates.iter().all(|header| header.vault_id == *id));
+        Ok((replacement_fingerprint(&self.root, &files)?, id))
+    }
+
+    pub(crate) fn reset_confirmed(&self, expected: [u8; 32]) -> Result<(), VaultError> {
+        self.reset_checked(Some(expected))
+    }
+
+    fn reset_checked(&self, confirmed: Option<[u8; 32]>) -> Result<(), VaultError> {
         self.invalidate_collection_cache();
         self.portal_session.fetch_add(1, Ordering::AcqRel);
         self.cancel_io.store(true, Ordering::Release);
@@ -5876,6 +5896,11 @@ impl VaultStore {
             Some(unlocked) => Arc::clone(&unlocked.storage_lock),
             None => acquire_storage_lock(&self.root)?,
         };
+        if let Some(expected) = confirmed {
+            if self.replacement_fingerprint()? != expected {
+                return Err(VaultError::Invalid);
+            }
+        }
         let target = set_aside_path(&self.root)?;
         if let Some(unlocked) = guard.as_mut() {
             // Best effort: the patient asked for this, and it goes ahead
@@ -6300,6 +6325,7 @@ impl VaultStore {
                     serde_json::to_vec(header).map_err(|_| VaultError::Storage)?,
                 );
                 sha2::Digest::update(&mut hash, manifest_data);
+                sha2::Digest::update(&mut hash, replacement_fingerprint(&self.root, &files)?);
                 sha2::Digest::finalize(hash).into()
             },
         })
@@ -8350,6 +8376,50 @@ struct HeaderFiles {
     slot_unreadable: bool,
     /// A header file is there and could not be read, which may pass.
     file_unreadable: bool,
+}
+
+/// Private identity of the destination as seen by a confirmation. A new vault in the same slot,
+/// a replaced header, or a newly readable header all invalidate the prior confirmation.
+fn replacement_fingerprint(root: &Path, files: &HeaderFiles) -> Result<[u8; 32], VaultError> {
+    use sha2::Digest as _;
+
+    let mut hash = Sha256::new();
+    match fs::symlink_metadata(root) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => hash.update(b"absent"),
+        Err(error) => return Err(error.into()),
+        Ok(metadata) => {
+            if !metadata.is_dir() {
+                return Err(VaultError::Invalid);
+            }
+            hash.update(b"present");
+            // A damaged vault may have no readable header. Its directory dates still bind a
+            // confirmation to what was there; if that cannot be measured we cannot confirm it.
+            let time = metadata.created().or_else(|error| {
+                if files.candidates.is_empty() {
+                    metadata.modified()
+                } else {
+                    Err(error)
+                }
+            });
+            match time {
+                Ok(time) => {
+                    let time = time
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default();
+                    hash.update(time.as_secs().to_le_bytes());
+                    hash.update(time.subsec_nanos().to_le_bytes());
+                }
+                Err(error) if files.candidates.is_empty() => return Err(error.into()),
+                Err(_) => {}
+            }
+            hash.update([
+                u8::from(files.slot_unreadable),
+                u8::from(files.file_unreadable),
+            ]);
+            hash.update(serde_json::to_vec(&files.candidates).map_err(|_| VaultError::Storage)?);
+        }
+    }
+    Ok(hash.finalize().into())
 }
 
 fn read_header_files(root: &Path) -> HeaderFiles {
@@ -11619,7 +11689,7 @@ pub struct RestorePreview {
     /// zero for an ordinary backup. Restoring brings the rest back, and each of
     /// these comes back as a record with no file.
     pub left_out: usize,
-    /// Which backup this describes: a hash of its header and manifest.
+    /// Which backup and destination the native confirmation describes.
     #[serde(skip)]
     pub(crate) fingerprint: [u8; 32],
 }
@@ -13624,6 +13694,43 @@ mod tests {
         aside.lock();
         assert!(aside.recover(&key, PASSPHRASE_REPLACEMENT).unwrap());
         aside.lock();
+    }
+
+    #[test]
+    fn a_confirmation_for_a_vault_does_not_apply_to_a_new_vault_at_the_same_path() {
+        let temp = tempfile::tempdir().unwrap();
+        let (_, backup, _) = backed_up_vault(&temp.path().join("backup-source").join("vault"));
+        let root = temp.path().join("vault");
+        let store = VaultStore::new(root.clone());
+        store.create(PASSWORD, "FAKE First", 1).unwrap();
+        let (erase, _) = store.reset_target().unwrap();
+        let preview = store
+            .inspect_backup(
+                Cursor::new(backup.clone()),
+                RestoreCredential::Passphrase(PASSWORD),
+            )
+            .unwrap();
+        assert_eq!(preview.replaces, RestoreReplaces::OtherVault);
+        store.reset().unwrap();
+        store
+            .create(PASSPHRASE_REPLACEMENT, "FAKE Replacement", 2)
+            .unwrap();
+        store.lock();
+
+        assert!(matches!(
+            store.reset_confirmed(erase),
+            Err(VaultError::BackupChanged)
+        ));
+        assert!(matches!(
+            store.restore_confirmed(
+                Cursor::new(backup),
+                RestoreCredential::Passphrase(PASSWORD),
+                &preview
+            ),
+            Err(VaultError::BackupChanged)
+        ));
+        assert_eq!(set_aside_folders(&root).len(), 1);
+        store.unlock(PASSPHRASE_REPLACEMENT).unwrap();
     }
 
     #[test]

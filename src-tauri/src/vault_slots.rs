@@ -524,108 +524,136 @@ impl VaultSlots {
     /// never rename one. If the username cannot be written after the vault was made (no room, a
     /// failed write, another window taking it in between), the vault is locked again and the
     /// error given: it is left made, opened by the username it had before.
-    pub(crate) fn create_named(
+    fn create_named(
         &self,
+        target: &Arc<VaultStore>,
         name: &str,
         passphrase: &str,
         initial_profile_name: &str,
         now_ms: u64,
     ) -> Result<(), VaultError> {
-        self.check_first_name(name)?;
-        let store = self.current();
-        store.create(passphrase, initial_profile_name, now_ms)?;
-        if let Err(error) = self.write_first_name(name) {
-            store.lock();
-            return Err(error);
+        let mut created = false;
+        let result = self.restore_named(target, name, true, &mut || {
+            target.create(passphrase, initial_profile_name, now_ms)?;
+            created = true;
+            Ok(())
+        });
+        if created && result.is_err() {
+            target.lock();
         }
-        Ok(())
+        result
     }
 
-    /// The refusals giving the screen's empty slot the username `name` would meet, found before
-    /// anything is made (`create_named`, and a restore onto a device with no vault, #489): a
-    /// username that cannot be one, a registry that cannot be read, a username another vault
-    /// holds. Read on a copy: nothing is written.
-    pub(crate) fn check_first_name(&self, name: &str) -> Result<(), VaultError> {
+    fn slot_of_store(&self, target: &Arc<VaultStore>) -> Result<SlotId, VaultError> {
+        self.nodes()
+            .find(|node| Arc::ptr_eq(&node.store, target))
+            .map(|node| node.slot)
+            .ok_or(VaultError::NotFound)
+    }
+
+    fn registry_for_names(&self) -> Result<Registry, VaultError> {
+        match Registry::load(&self.data_dir).map_err(registry_refusal)? {
+            Some(registry) => Ok(registry),
+            None => Registry::with_main(HashCost::DEVICE).map_err(registry_refusal),
+        }
+    }
+
+    /// Check whether this exact empty destination can be given the requested username.
+    fn check_first_name(&self, target: &Arc<VaultStore>, name: &str) -> Result<(), VaultError> {
         if !crate::vault_registry::name_is_valid(name) {
             return Err(VaultError::Invalid);
         }
         if self.registry_problem().is_some() {
             return Err(VaultError::Storage);
         }
-        let slot = self.current_slot();
-        // No file: the device's one vault, whose entry the write creates.
-        match Registry::load(&self.data_dir) {
-            Ok(Some(mut registry)) => registry
-                .set_name(slot, Some(name))
-                .map_err(registry_refusal),
-            Ok(None) => Ok(()),
-            Err(_) => Err(VaultError::Storage),
-        }
+        let slot = self.slot_of_store(target)?;
+        self.registry_for_names()?
+            .set_name(slot, Some(name))
+            .map_err(registry_refusal)
     }
 
-    /// Gives the screen's slot, whose vault was just made or restored, the username `name`, under
-    /// the device lock. On an error the vault stays, opened by the username it had before.
-    pub(crate) fn write_first_name(&self, name: &str) -> Result<(), VaultError> {
-        let slot = self.current_slot();
-        Registry::update(
-            &self.data_dir,
-            || Registry::with_main(HashCost::DEVICE),
-            |registry| registry.set_name(slot, Some(name)),
-        )
+    /// The picker or confirmation may have been waiting while the registry changed. Revalidate the
+    /// exact destination under the device lock and keep it held through the write.
+    fn restore_named(
+        &self,
+        target: &Arc<VaultStore>,
+        name: &str,
+        first: bool,
+        restore: &mut dyn FnMut() -> Result<(), VaultError>,
+    ) -> Result<(), VaultError> {
+        let _changing = self.changing.lock().unwrap_or_else(|p| p.into_inner());
+        let slot = self.slot_of_store(target)?;
+        let outcome = Registry::with_lock(&self.data_dir, || {
+            let mut registry = self.registry_for_names()?;
+            if first {
+                if !Arc::ptr_eq(self.current(), target) {
+                    return Err(VaultError::Busy);
+                }
+                registry
+                    .set_name(slot, Some(name))
+                    .map_err(registry_refusal)?;
+            } else if registry.slots_named(name).as_slice() != [slot] {
+                return Err(VaultError::NotFound);
+            }
+            restore()?;
+            if first {
+                registry.save(&self.data_dir).map_err(registry_refusal)?;
+            }
+            Ok(())
+        })
         .map_err(registry_refusal)?;
         self.reload_registry();
-        Ok(())
+        outcome
     }
 
-    /// The vault a typed username stands for, for a command that acts on it without opening it: an
-    /// erase or a restore from the unlock screen (#489). Its slot and store, or `None` when no vault
-    /// has the username (an empty one is the default vault). One name hash, whatever was typed.
+    /// The vault a typed username stands for, before asking for confirmation.
     pub(crate) fn named_store(&self, typed: &str) -> Option<(SlotId, Arc<VaultStore>)> {
         let slot = *self.plan_for(typed).real.first()?;
         Some((slot, Arc::clone(self.store_of(slot)?)))
     }
 
-    /// Sets the vault in `slot` aside after an erase by username was confirmed (#489), then takes
-    /// its entry out of the registry under the device lock, so its username is free again and no
-    /// name points at an empty folder. **The default vault keeps its entry and username**, as a
-    /// set-aside always did: the unlock screen then sets a new one up in its place. Touches no
-    /// other vault's folder or entry. The slot's store stays in this run's list until the app
-    /// starts again, reached by no username.
-    ///
-    /// It holds the one attempt by name (an unlock, recovery or add by name meanwhile is `Busy`,
-    /// and this is `Busy` while one runs) and the switch mutex, so no unlock can open the vault
-    /// between its set-aside and its entry going. When the set-aside succeeds and the registry
-    /// cannot be written, the error is returned and the entry stays: its username then opens
-    /// nothing, as a name with no vault behind it.
-    pub(crate) fn set_aside_named(&self, slot: SlotId) -> Result<(), VaultError> {
+    /// Rechecks the name through set-aside. Once the vault is moved, a failed registry cleanup
+    /// leaves a reusable empty slot and cannot make the command report that nothing was moved.
+    fn set_aside_named(
+        &self,
+        target: &Arc<VaultStore>,
+        name: &str,
+        expected: [u8; 32],
+    ) -> Result<(), VaultError> {
         let Some(_attempt) = self.begin_named_attempt() else {
             return Err(VaultError::Busy);
         };
         let _changing = self.changing.lock().unwrap_or_else(|p| p.into_inner());
-        self.store_of(slot).ok_or(VaultError::NotFound)?.reset()?;
-        // The default vault, on a device with or without a registry file: nothing to take out.
-        let default = self
-            .registry
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .default_slot();
-        if default == Some(slot) {
-            return Ok(());
-        }
-        Registry::update(
-            &self.data_dir,
-            // No registry: no entry to take out (the device has its one vault).
-            || Err(RegistryError::UnknownSlot),
-            |registry| {
-                if registry.default_slot() == Some(slot) {
-                    return Ok(());
-                }
-                registry.remove(slot)
-            },
-        )
+        let slot = self.slot_of_store(target)?;
+        let outcome = Registry::with_lock(&self.data_dir, || {
+            let mut registry = self.registry_for_names()?;
+            if registry.slots_named(name).as_slice() != [slot] {
+                return Err(VaultError::NotFound);
+            }
+            let default = registry.default_slot().ok_or(VaultError::Storage)?;
+            if default == slot {
+                return target.reset_confirmed(expected);
+            }
+            let fallback = if self.current_slot() == slot {
+                Some(
+                    self.nodes()
+                        .position(|node| node.slot == default)
+                        .ok_or(VaultError::Busy)?,
+                )
+            } else {
+                None
+            };
+            registry.remove(slot).map_err(registry_refusal)?;
+            target.reset_confirmed(expected)?;
+            if let Some(index) = fallback {
+                self.current.store(index, Ordering::Release);
+            }
+            let _ = registry.save(&self.data_dir);
+            Ok(())
+        })
         .map_err(registry_refusal)?;
         self.reload_registry();
-        Ok(())
+        outcome
     }
 
     /// Makes a new vault the owner will find by `name`, creates it with `passphrase` and its first
@@ -1152,20 +1180,31 @@ impl VaultSource for VaultSlots {
         VaultSlots::named_store(self, name)
     }
 
-    fn set_aside_named(&self, slot: SlotId) -> Result<(), VaultError> {
-        VaultSlots::set_aside_named(self, slot)
+    fn set_aside_named(
+        &self,
+        target: &Arc<VaultStore>,
+        name: &str,
+        expected: [u8; 32],
+    ) -> Result<(), VaultError> {
+        VaultSlots::set_aside_named(self, target, name, expected)
     }
 
     fn vaults_folder(&self) -> Option<std::path::PathBuf> {
         Some(self.data_dir.clone())
     }
 
-    fn check_first_name(&self, name: &str) -> Result<(), VaultError> {
-        VaultSlots::check_first_name(self, name)
+    fn check_first_name(&self, target: &Arc<VaultStore>, name: &str) -> Result<(), VaultError> {
+        VaultSlots::check_first_name(self, target, name)
     }
 
-    fn write_first_name(&self, name: &str) -> Result<(), VaultError> {
-        VaultSlots::write_first_name(self, name)
+    fn restore_named(
+        &self,
+        target: &Arc<VaultStore>,
+        name: &str,
+        first: bool,
+        restore: &mut dyn FnMut() -> Result<(), VaultError>,
+    ) -> Result<(), VaultError> {
+        VaultSlots::restore_named(self, target, name, first, restore)
     }
 
     fn find_unlisted_vaults(
@@ -1203,12 +1242,13 @@ impl VaultSource for VaultSlots {
 
     fn create_named(
         &self,
+        target: &Arc<VaultStore>,
         name: &str,
         passphrase: &str,
         initial_profile_name: &str,
         now_ms: u64,
     ) -> Result<(), VaultError> {
-        VaultSlots::create_named(self, name, passphrase, initial_profile_name, now_ms)
+        VaultSlots::create_named(self, target, name, passphrase, initial_profile_name, now_ms)
     }
 
     fn unlisted_vault_exists(&self) -> bool {
@@ -1932,7 +1972,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let slots = slots_in(temp.path());
         slots
-            .create_named(" Robin ", PASSWORD, "FAKE Person", 1)
+            .create_named(slots.current(), " Robin ", PASSWORD, "FAKE Person", 1)
             .unwrap();
         // Made and open, on the screen's slot, and its username written.
         assert_eq!(slots.current_slot(), SlotId::Main);
@@ -1963,7 +2003,7 @@ mod tests {
         let slots = slots_in(temp.path());
         make_vault(&slots, SlotId::Main);
         assert!(slots
-            .create_named("Robin", OTHER_PASSWORD, "FAKE Person", 1)
+            .create_named(slots.current(), "Robin", OTHER_PASSWORD, "FAKE Person", 1)
             .is_err());
         // No username was written: no registry file, and the vault still opens by the default.
         assert!(!temp.path().join(FILE_NAME).exists());
@@ -1987,7 +2027,7 @@ mod tests {
             (" second ", true),
         ] {
             let error = slots
-                .create_named(name, PASSWORD, "FAKE Person", 1)
+                .create_named(slots.current(), name, PASSWORD, "FAKE Person", 1)
                 .unwrap_err();
             if taken {
                 assert!(matches!(error, VaultError::AlreadyExists), "{error:?}");
@@ -3250,6 +3290,93 @@ mod tests {
             .copied()
     }
 
+    fn erase_confirmed(slots: &VaultSlots, name: &str) -> Result<(), VaultError> {
+        let (_, target) = slots.named_store(name).ok_or(VaultError::NotFound)?;
+        slots.set_aside_named(&target, name, target.replacement_fingerprint()?)
+    }
+
+    #[test]
+    fn a_rebound_name_does_not_move_or_restore_either_vault_after_confirmation() {
+        let temp = tempfile::tempdir().unwrap();
+        let (second, third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        make_vault(&slots, second);
+        make_vault(&slots, third);
+        let (_, target) = slots.named_store("Second").unwrap();
+        let fingerprint = target.replacement_fingerprint().unwrap();
+        let before_second = tree(&slot_home(temp.path(), second));
+        let before_third = tree(&slot_home(temp.path(), third));
+        Registry::update(
+            temp.path(),
+            || unreachable!(),
+            |registry| {
+                registry.set_name(second, Some("Renamed"))?;
+                registry.set_name(third, Some("Second"))
+            },
+        )
+        .unwrap();
+
+        assert!(matches!(
+            slots.set_aside_named(&target, "Second", fingerprint),
+            Err(VaultError::NotFound)
+        ));
+        assert!(matches!(
+            slots.restore_named(&target, "Second", false, &mut || panic!(
+                "stale restore ran"
+            )),
+            Err(VaultError::NotFound)
+        ));
+        assert_eq!(tree(&slot_home(temp.path(), second)), before_second);
+        assert_eq!(tree(&slot_home(temp.path(), third)), before_third);
+    }
+
+    #[test]
+    fn switching_slots_prevents_first_vault_work_from_naming_the_new_current_slot() {
+        let temp = tempfile::tempdir().unwrap();
+        let (second, third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        let target = Arc::clone(slots.current());
+        assert_eq!(slots.current_slot(), third);
+        make_vault(&slots, second);
+        let opened = slots.unlock_named("Second", PASSWORD, || {}).unwrap();
+        opened.lock();
+
+        assert!(matches!(
+            slots.create_named(&target, "FAKE new name", PASSWORD, "FAKE Person", 1),
+            Err(VaultError::Busy)
+        ));
+        assert!(matches!(
+            slots.restore_named(&target, "FAKE new name", true, &mut || panic!(
+                "stale first restore ran"
+            )),
+            Err(VaultError::Busy)
+        ));
+        assert_eq!(slot_on_disk(temp.path(), "Second"), Some(second));
+        assert_eq!(slot_on_disk(temp.path(), "Third"), Some(third));
+        assert_eq!(slot_on_disk(temp.path(), "FAKE new name"), None);
+        assert_eq!(target.status().unwrap(), VaultStatus::Absent);
+    }
+
+    #[test]
+    fn erasing_the_active_non_default_vault_selects_the_registered_default() {
+        let temp = tempfile::tempdir().unwrap();
+        let (second, third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        make_vault(&slots, second);
+        make_vault(&slots, third);
+        slots
+            .unlock_named("Second", PASSWORD, || {})
+            .unwrap()
+            .lock();
+        assert_eq!(slots.current_slot(), second);
+
+        erase_confirmed(&slots, "Second").unwrap();
+
+        assert_eq!(slots.current_slot(), third);
+        assert!(Arc::ptr_eq(slots.current(), slots.store_of(third).unwrap()));
+        assert_eq!(slot_on_disk(temp.path(), "Second"), None);
+    }
+
     #[test]
     fn given_three_vaults_when_one_is_erased_by_username_then_no_other_vault_folder_or_entry_changes(
     ) {
@@ -3266,7 +3393,7 @@ mod tests {
         let (slot, store) = slots.named_store("  SECOND ").unwrap();
         assert_eq!(slot, second);
         assert!(Arc::ptr_eq(&store, slots.store_of(second).unwrap()));
-        slots.set_aside_named(second).unwrap();
+        erase_confirmed(&slots, "Second").unwrap();
 
         // The other vaults' folders are byte for byte as they were, and their entries too.
         assert_eq!(tree(&slot_home(temp.path(), SlotId::Main)), main_before);
@@ -3311,7 +3438,7 @@ mod tests {
 
         let (slot, _) = slots.named_store("Third").unwrap();
         assert_eq!(slot, third);
-        slots.set_aside_named(third).unwrap();
+        erase_confirmed(&slots, "Third").unwrap();
 
         // The screen sets a new vault up in its place, under the same username.
         assert!(!slots.store_of(third).unwrap().holds_vault_header());
@@ -3331,7 +3458,7 @@ mod tests {
         make_vault_with(&slots, SlotId::Main, PASSWORD);
         let (slot, _) = slots.named_store("Main").unwrap();
         assert_eq!(slot, SlotId::Main);
-        slots.set_aside_named(SlotId::Main).unwrap();
+        erase_confirmed(&slots, "Main").unwrap();
         assert!(!slots.store_of(SlotId::Main).unwrap().holds_vault_header());
         assert!(!temp.path().join(FILE_NAME).exists());
     }
@@ -3357,7 +3484,7 @@ mod tests {
         {
             let _attempt = slots.begin_named_attempt().unwrap();
             assert!(matches!(
-                slots.set_aside_named(second),
+                erase_confirmed(&slots, "Second"),
                 Err(VaultError::Busy)
             ));
         }
@@ -3366,6 +3493,6 @@ mod tests {
             registry_before
         );
         assert_eq!(tree(&slot_home(temp.path(), second)), second_before);
-        slots.set_aside_named(second).unwrap();
+        erase_confirmed(&slots, "Second").unwrap();
     }
 }
