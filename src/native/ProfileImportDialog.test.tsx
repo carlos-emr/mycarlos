@@ -356,11 +356,9 @@ describe("adding a person from a file: what the file says", () => {
       }),
     });
     await toPreviewStep();
-    expect(
-      screen.getByRole("alert", {
-        name: en("handover.import.error.previousNamesTooMany"),
-      }),
-    ).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveHumanTextContent(
+      text("handover.import.error.previousNamesTooMany"),
+    );
     expect(button("handover.import.add")).toBeDisabled();
     fireEvent.click(button("handover.import.add"));
     expect(h.importProfile).not.toHaveBeenCalled();
@@ -388,11 +386,9 @@ describe("adding a person from a file: what the file says", () => {
       }),
     );
     expect(button("handover.import.add")).toBeDisabled();
-    expect(
-      screen.getByRole("alert", {
-        name: en("handover.import.error.previousNamesTooMany"),
-      }),
-    ).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveHumanTextContent(
+      text("handover.import.error.previousNamesTooMany"),
+    );
   });
 
   it("adds under the file's own name, sending no name when it was not changed", async () => {
