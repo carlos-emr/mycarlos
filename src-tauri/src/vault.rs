@@ -20987,10 +20987,11 @@ mod tests {
     #[test]
     fn cloud_send_format_upgrades_before_recording_consent_or_send_history() {
         let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("vault");
         let (store, records, master, id) =
-            old_format_vault(temp.path(), &["FAKE note.pdf"], MANIFEST_FORMAT_LINK_STATE);
+            old_format_vault(&root, &["FAKE note.pdf"], MANIFEST_FORMAT_LINK_STATE);
         store.unlock(PASSWORD).unwrap();
-        assert!(slots(temp.path(), &master, id)
+        assert!(slots(&root, &master, id)
             .iter()
             .all(|(format, _, _)| *format == VAULT_FORMAT));
         assert!(!store.cloud_ai_consent().unwrap());
@@ -21040,8 +21041,9 @@ mod tests {
     #[test]
     fn a_cloud_send_draft_vault_keeps_its_consent_and_audit_when_upgraded() {
         let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("vault");
         let (store, _, master, id) =
-            old_format_vault(temp.path(), &["FAKE note.pdf"], MANIFEST_FORMAT_LINK_STATE);
+            old_format_vault(&root, &["FAKE note.pdf"], MANIFEST_FORMAT_LINK_STATE);
         store.unlock(PASSWORD).unwrap();
         store.set_cloud_ai_consent(true, 10).unwrap();
         let history_before = history_events(&store);
@@ -21051,19 +21053,21 @@ mod tests {
         draft.format_version = MANIFEST_FORMAT_LINK_STATE;
         for _ in 0..2 {
             draft.generation += 1;
-            write_manifest_at(temp.path(), &master, &draft).unwrap();
+            write_manifest_at(&root, &master, &draft).unwrap();
         }
         for one_slot in [false, true] {
-            let copy = tempfile::tempdir().unwrap();
-            copy_directory(temp.path(), copy.path());
+            let copy = temp
+                .path()
+                .join(if one_slot { "one-slot" } else { "both-slots" });
+            copy_directory(&root, &copy);
             if one_slot {
-                fs::remove_file(manifest_path(copy.path(), draft.generation - 1)).unwrap();
+                fs::remove_file(manifest_path(&copy, draft.generation - 1)).unwrap();
             }
-            let reopened = VaultStore::new(copy.path().to_path_buf());
+            let reopened = VaultStore::new(copy.clone());
             reopened.unlock(PASSWORD).unwrap();
             assert_eq!(reopened.snapshot().unwrap().recovery, None);
             assert!(reopened.cloud_ai_consent().unwrap());
-            assert!(slots(copy.path(), &master, id)
+            assert!(slots(&copy, &master, id)
                 .iter()
                 .all(|(format, _, _)| *format == VAULT_FORMAT));
             assert!(history_events(&reopened).starts_with(&history_before));
