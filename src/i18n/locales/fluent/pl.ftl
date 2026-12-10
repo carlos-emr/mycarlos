@@ -392,12 +392,28 @@ interface-receive-dropped =
     *[other] Nie odebrano { $count } udostępnionego elementu: myCarlos przyjmuje tylko pliki PDF.
     }
 
+interface-receive-notKept =
+    { $count ->
+    [one] Nie udało się zachować jednego udostępnionego pliku. Udostępnij go ponownie.
+    [few] Nie udało się zachować { $count } udostępnionych plików. Udostępnij je ponownie.
+    [many] Nie udało się zachować { $count } udostępnionych plików. Udostępnij je ponownie.
+    *[other] Nie udało się zachować { $count } udostępnionych plików. Udostępnij je ponownie.
+    }
+
 interface-receive-refused =
     { $count ->
     [one] Nie odebrano udostępnienia: jednocześnie może oczekiwać najwyżej 100 udostępnionych plików. Proszę odblokować sejf, aby oczekujące pliki trafiły do sekcji Udostępnione mi, a następnie udostępnić ponownie.
     [few] Nie odebrano { $count } udostępnień: jednocześnie może oczekiwać najwyżej 100 udostępnionych plików. Proszę odblokować sejf, aby oczekujące pliki trafiły do sekcji Udostępnione mi, a następnie udostępnić ponownie.
     [many] Nie odebrano { $count } udostępnień: jednocześnie może oczekiwać najwyżej 100 udostępnionych plików. Proszę odblokować sejf, aby oczekujące pliki trafiły do sekcji Udostępnione mi, a następnie udostępnić ponownie.
     *[other] Nie odebrano { $count } udostępnienia: jednocześnie może oczekiwać najwyżej 100 udostępnionych plików. Proszę odblokować sejf, aby oczekujące pliki trafiły do sekcji Udostępnione mi, a następnie udostępnić ponownie.
+    }
+
+interface-receive-sealed =
+    { $count ->
+    [one] Jeden udostępniony plik jest przechowywany w postaci zaszyfrowanej przez maksymalnie 7 dni. Odblokuj myCarlos, aby go dodać.
+    [few] { $count } udostępnione pliki są przechowywane w postaci zaszyfrowanej przez maksymalnie 7 dni. Odblokuj myCarlos, aby je dodać.
+    [many] { $count } udostępnionych plików jest przechowywanych w postaci zaszyfrowanej przez maksymalnie 7 dni. Odblokuj myCarlos, aby je dodać.
+    *[other] { $count } udostępnionych plików jest przechowywanych w postaci zaszyfrowanej przez maksymalnie 7 dni. Odblokuj myCarlos, aby je dodać.
     }
 
 interface-RecordDetails-closeDocumentDetails = Zamknij szczegóły dokumentu
@@ -759,7 +775,15 @@ lockWarning-title =
     *[other] myCarlos zablokuje się za { $count } sekundy, aby chronić prywatność dokumentów.
     }
 
-native-backup-noteEmptied = Plik w wybranym miejscu zapisu może być pusty lub niekompletny; jeśli zapis miał zastąpić starszą kopię zapasową, została ona opróżniona. Proszę usunąć ten plik, a zachować pozostałe kopie zapasowe.
+native-addVault-confirm = Utwórz nowy sejf
+
+native-addVault-decline = Nie twórz
+
+native-addVault-message = Poproszono myCarlos o utworzenie nowego, pustego sejfu na tym urządzeniu. Żaden istniejący sejf nie jest otwierany ani zmieniany; otwarty sejf zostanie najpierw zablokowany. Jeśli nie prosisz o to, wybierz „Nie twórz”.
+
+native-addVault-title = Utworzyć nowy sejf na tym urządzeniu?
+
+native-backup-noteEmptied = Plik w wybranym miejscu zapisu może być pustylub niekompletny; jeśli zapis miał zastąpić starszą kopię zapasową, została ona opróżniona. Proszę usunąć ten plik, a zachować pozostałe kopie zapasowe.
 
 native-backup-noteUntouched = W wybranym miejscu zapisu może pozostać pusty plik (0 bajtów): można go usunąć. Proszę zachować każdą niepustą kopię zapasową.
 
@@ -948,6 +972,8 @@ notice-eraseCancelled = Nic się nie zmieniło: sejf nie został odłożony na b
 notice-iosKeepOpen = Proszę nie zamykać myCarlos: przełączenie aplikacji wstrzymuje to przesyłanie.
 
 notice-locked = Sejf zablokowany.
+
+notice-signedOut = Wylogowano.
 
 notice-lockedHidden = Zablokowano, ponieważ myCarlos został zminimalizowany lub przeniesiony do tła.
 
@@ -1273,6 +1299,8 @@ security-encryption-title = Szyfrowanie
 
 security-lockNow = Zablokuj teraz
 
+security-signOut = Wyloguj się
+
 security-oldBackups-deleteOlder = Proszę usunąć starsze kopie zapasowe: pliki, których nazwy zaczynają się od „myCarlos backup”, oraz te, których nazwy zostały zmienione, z wyjątkiem nowej kopii i jej kopii. Znajdują się tam, gdzie zostały zapisane: w folderze, na pendrivie, a na telefonie w aplikacji Pliki lub na dysku w chmurze.
 
 security-oldBackups-done = Starsze kopie zapasowe są załatwione
@@ -1430,6 +1458,42 @@ unlock-noKey-heading = Nie masz klucza odzyskiwania?
 unlock-submit = Odblokuj
 
 unlock-title = Odblokuj sejf
+
+unlock-vaultName = Nazwa sejfu
+
+unlock-vaultName-hint = Nazwa, którą nadano Twojemu sejfowi. Pierwszy sejf na tym urządzeniu nazywa się Main. Nazwa nie jest hasłem. myCarlos nie przechowuje listy sejfów, więc nie może pokazać ich nazw.
+
+unlock-forgot-mainOnly = Odzyskiwanie kluczem, usuwanie i przywracanie kopii zapasowej dotyczą tutaj sejfu o nazwie Main. Wyczyść nazwę powyżej lub wpisz Main, aby je zobaczyć.
+
+newVault-title = Utwórz nowy sejf
+
+newVault-intro = Nowy sejf na tym urządzeniu ma własne hasło główne, klucz odzyskiwania i własne osoby. Ten sejf zostanie najpierw zablokowany.
+
+newVault-others = Twoje inne sejfy nie są zmieniane: każdy zachowuje własne hasło główne i klucz odzyskiwania.
+
+newVault-name-label = Nazwa tego sejfu
+
+newVault-name-hint = Wpisujesz tę nazwę na ekranie odblokowania, aby otworzyć ten sejf. To nie jest hasło: każdy, kto ma to urządzenie i kopię jego plików, mógłby próbować zgadywać, więc nie zastępuje ona hasła głównego.
+
+newVault-name-invalid = Wybierz nazwę o długości od 1 do 64 znaków.
+
+newVault-lockNote = Wybranie opcji Utwórz sejf blokuje ten sejf, a potem otwiera nowy.
+
+newVault-introLocked = Nowy sejf na tym urządzeniu ma własne hasło główne, klucz odzyskiwania i własne osoby.
+
+newVault-confirmNote = Wybranie opcji Utwórz sejf najpierw prosi to urządzenie o potwierdzenie w osobnym oknie, którego ta aplikacja nie może kliknąć. Nic nie zostanie utworzone, jeśli tam się nie zgodzisz.
+
+newVault-submit = Utwórz sejf
+
+newVault-cancel = Anuluj
+
+security-newVault-title = Inny sejf na tym urządzeniu
+
+security-newVault-body = Utwórz osobny sejf z własną nazwą, hasłem głównym i osobami. Ten sejf zostanie najpierw zablokowany.
+
+security-newVault-button = Utwórz nowy sejf…
+
+notice-newVaultReady = Nowy sejf jest gotowy. Zablokuj go po skończeniu, a potem odblokuj ponownie jego nazwą i hasłem głównym.
 
 unlock-waiting =
     { $count ->
@@ -1906,6 +1970,11 @@ interface-history-to = Do
 
 interface-SecuritySettings-myCarlosAlsoKeepsAHistoryWhenThe = myCarlos przechowuje też historię: kiedy otwarto sejf; kiedy ustawiono lub zmieniono hasło główne albo klucz odzyskiwania oraz kiedy zapisano lub przywrócono kopię zapasową; kiedy dodano każdy profil pacjenta i utworzono każdy folder, zmieniono jego nazwę lub go przeniesiono; a także kiedy dodano każdy dokument, zmieniono jego nazwę, przeniesiono go, ukryto, przywrócono lub zapisano poza myCarlos i gdzie. Historia jest zaszyfrowana wraz z całą resztą. Możesz ją tutaj przeglądać; myCarlos nigdy jej nie zmienia ani nie usuwa.
 
+reader-iphone-failed = myCarlos nie może wyświetlić tego dokumentu. Zapisz kopię, aby przeczytać go w innej aplikacji.
+
+reader-iphone-opening = Otwieranie dokumentu…
+
+reader-iphone-tooLarge = Ten plik PDF jest większy niż 10 MB. Zapisz kopię, aby przeczytać go w innej aplikacji.
 portal-checkAgain = Aby sprawdzić ponownie, proszę wybrać { $button }.
 
 portal-unlockCheckConsent = Po każdym odblokowaniu sejfu myCarlos łączy się z portalami połączonych przychodni, aby sprawdzić zmiany w zatwierdzeniu i nowe dokumenty, jeśli przychodnia zatwierdziła urządzenie lub prośba o zatwierdzenie nadal jest otwarta.
@@ -3314,6 +3383,29 @@ androidNotices-checkNow = Sprawdź teraz (tylko wersje testowe)
 androidNotices-checkAsked = Rozpoczęto sprawdzanie. Powiadomienie pojawi się tylko wtedy, gdy czeka dokument.
 
 androidNotices-checkFailed = Nie udało się rozpocząć sprawdzania.
+
+interface-received-notNow = Nie teraz
+
+
+interface-received-confirmBodySealed = Te pliki udostępniono, gdy myCarlos był zablokowany, i są tu przechowywane w postaci zaszyfrowanej. Nic nie zostanie dodane, dopóki nie wybierzesz Importuj. Nie teraz zachowuje je do 7 dni. Usuń kasuje je z tego urządzenia na zawsze: tego nie można cofnąć.
+
+interface-receive-inboxRemoved =
+    { $count ->
+    [one] Usunięto jeden udostępniony plik przechowywany dla Ciebie: miał ponad 7 dni lub nie dało się go odczytać.
+    [few] Usunięto { $count } udostępnione pliki przechowywane dla Ciebie: miały ponad 7 dni lub nie dało się ich odczytać.
+    [many] Usunięto { $count } udostępnionych plików przechowywanych dla Ciebie: miały ponad 7 dni lub nie dało się ich odczytać.
+    *[other] Usunięto { $count } udostępnionych plików przechowywanych dla Ciebie: miały ponad 7 dni lub nie dało się ich odczytać.
+    }
+
+interface-receive-inboxKeyChanged = Klucz, który przechowuje udostępnione pliki, gdy myCarlos jest zablokowany, został zmieniony przez coś innego i został naprawiony. Pliki udostępnione od tego czasu nie zostały zachowane. Udostępnij je ponownie.
+
+interface-received-removeKept =
+    { $count ->
+    [one] Usuń zachowany plik
+    [few] Usuń { $count } zachowane pliki
+    [many] Usuń { $count } zachowanych plików
+    *[other] Usuń { $count } zachowanych plików
+    }
 
 native-backupExclusionFailed = Ten telefon nie zdołał wyłączyć skarbca z kopii zapasowych urządzenia. Spróbuj ponownie.
 

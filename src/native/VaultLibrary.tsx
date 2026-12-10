@@ -33,6 +33,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -74,6 +75,7 @@ import { FileUnderDialog, fileUnderPlan } from "./FileUnder";
 import { RecordDetails } from "./RecordDetails";
 import { AndroidDocumentReader } from "./AndroidDocumentReader";
 import { DocumentReader } from "./DocumentReader";
+import { IphoneDocumentReader } from "./IphoneDocumentReader";
 import { modelRunsHere, nativeLocalModel } from "../ai/localModel";
 import type { ModelStatus } from "../ai/types";
 import { AnonymizePreview } from "./AnonymizePreview";
@@ -169,6 +171,7 @@ export function VaultLibrary({
   refresh,
   onLock,
   onRequestLock,
+  onSignOut,
   autoLockMinutes,
   onAutoLockMinutes,
   openingRecoverySetup = null,
@@ -179,6 +182,7 @@ export function VaultLibrary({
   canPrint = false,
   keyboardHints = true,
   computer = true,
+  iphonePdfReader = false,
   sizesIn1024s = false,
   covered = false,
   cameraPlatform = null,
@@ -189,6 +193,7 @@ export function VaultLibrary({
   sharedNew = 0,
   onSharedSeen,
   onSecurityEntry,
+  onSetUpNewVault,
 }: {
   bridge: VaultBridge;
   snapshot: VaultSnapshot;
@@ -213,6 +218,7 @@ export function VaultLibrary({
   refresh: (known?: VaultSnapshot) => Promise<VaultSnapshot>;
   onLock: () => Promise<void>;
   onRequestLock?: () => void;
+  onSignOut?: () => void;
   autoLockMinutes: number;
   onAutoLockMinutes: (value: unknown) => void;
   /** What the library opens on, when it opens on the recovery key setup: a
@@ -234,6 +240,8 @@ export function VaultLibrary({
   /** On a computer, not a phone: shared files come by being opened with
    * myCarlos there, not from another app's Share. */
   computer?: boolean;
+  /** iOS alone can present the native, bridge-free WebKit PDF reader. */
+  iphonePdfReader?: boolean;
   /** Whether this platform's file app counts sizes in 1024s (Windows). */
   sizesIn1024s?: boolean;
   /** A dialog of the app's own is over the library (the warning before the
@@ -261,6 +269,8 @@ export function VaultLibrary({
   onSharedSeen?: () => void;
   /** Security opened (Connected clinics lives there): a chance to show arrivals. */
   onSecurityEntry?: () => Promise<void>;
+  /** Several vaults (#357): opens the screen that sets up another vault, from Security. */
+  onSetUpNewVault?: () => void;
 }) {
   const { t } = useI18n();
   const [profileId, setProfileId] = useState(
@@ -1141,6 +1151,33 @@ export function VaultLibrary({
   // gone by then (the banner that offered the setup, the Create screen), focus
   // would be left on nothing: put it on the page's heading.
   const pageHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  // The list's scroll region and the search row that sticks to its top (styles.css, "fits the
+  // window"): the region's scroll-padding is the row's height, so that a row focused from below
+  // (Shift+Tab, an arrow) is not left under the sticky row (WCAG 2.2, 2.4.11), at any text size.
+  // A callback ref on the search row: it measures when the row appears and stops when it goes, so
+  // nothing here depends on which screens show it.
+  const stickyObserver = useRef<ResizeObserver | null>(null);
+  // The region is one element whichever person, folder or section it shows: opening another one
+  // starts at its top, not at the old list's scroll position (before paint, so the old position is
+  // never seen). A phone's page scrolls as a whole and is not touched here.
+  const listRegionRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (listRegionRef.current) listRegionRef.current.scrollTop = 0;
+  }, [profileId, currentFolderId, section]);
+  const searchRowRef = useCallback((row: HTMLDivElement | null) => {
+    stickyObserver.current?.disconnect();
+    stickyObserver.current = null;
+    const region = row?.closest<HTMLElement>(".library-list-scroll");
+    if (!row || !region || typeof ResizeObserver === "undefined") return;
+    const measure = () =>
+      region.style.setProperty(
+        "--library-sticky-height",
+        `${row.offsetHeight}px`,
+      );
+    measure();
+    stickyObserver.current = new ResizeObserver(measure);
+    stickyObserver.current.observe(row);
+  }, []);
   const locationSummaryId = useId();
   const locationCountId = useId();
   // Rename keeps the whole page behind it from a screen reader: the parts
@@ -2531,6 +2568,11 @@ export function VaultLibrary({
                 {translateNow("security.lockNow")}
               </button>
             </span>
+            {onSignOut && (
+              <button className="button" type="button" onClick={onSignOut}>
+                {translateNow("security.signOut")}
+              </button>
+            )}
           </header>
 
           {/* On narrow windows, where the sidebar is hidden: a row of
@@ -2641,65 +2683,6 @@ export function VaultLibrary({
                 >
                   {searchAnnouncement}
                 </p>
-                {!inShared && detailsReminder && (
-                  <div
-                    className="native-details-reminder"
-                    role="note"
-                    aria-label={translateNow("personDetails.setup")}
-                  >
-                    <p>
-                      {translateNow("personDetails.reminder", {
-                        name: detailsReminder.displayName,
-                      })}
-                    </p>
-                    <button
-                      className="button"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setDetailsFor({ profileId: detailsReminder.id });
-                        openSecurity();
-                      }}
-                    >
-                      {translateNow("personDetails.edit")}
-                    </button>
-                    <button
-                      className="button"
-                      type="button"
-                      onClick={() =>
-                        setDetailsNotNow((ids) => [...ids, detailsReminder.id])
-                      }
-                    >
-                      {translateNow("personDetails.notNow")}
-                    </button>
-                  </div>
-                )}
-                {backupReminder && (
-                  <BackupReminderNote
-                    reminder={backupReminder}
-                    device={backupDevice}
-                    busy={busy}
-                    onMake={() => {
-                      setFocusBackup(true);
-                      openSecurity();
-                    }}
-                    onNotNow={() =>
-                      void run(async () => {
-                        await bridge.snoozeBackupReminder?.();
-                        await refresh();
-                        // The note is gone: say so, and keep the place.
-                        setNotice(
-                          deferredText(() =>
-                            translateNow("backupReminder.postponed", {
-                              days: SNOOZE_DAYS,
-                            }),
-                          ),
-                        );
-                        pageHeadingRef.current?.focus();
-                      })
-                    }
-                  />
-                )}
                 <div className="native-profile-row">
                   {/* Shared with me is no one's: no person's path above it. */}
                   {inShared ? (
@@ -2838,401 +2821,481 @@ export function VaultLibrary({
                     </span>
                   </div>
                 </div>
-                {cameraPlatform !== "ios" && addVideo?.canAdd && (
-                  <AddVideoStatus add={addVideo} />
-                )}
+                {/* On a wide window everything below the head scrolls in this region: the notices
+                    (the add-video status and the pictures note among them), the search (it sticks
+                    to the top of the region) and the list, while the title bar, the sidebar, the
+                    path and the head with its actions stay in view (styles.css, "fits the
+                    window"). A phone's page scrolls as a whole. */}
+                <div className="library-list-scroll" ref={listRegionRef}>
+                  {cameraPlatform !== "ios" && addVideo?.canAdd && (
+                    <AddVideoStatus add={addVideo} />
+                  )}
 
-                {!readOnly && profileId && (
-                  <p className="purpose-note native-pictures-note">
-                    <Icon name="info" />
-                    <span>
-                      {translateNow("interface.VaultLibrary.picturesNote")}
-                    </span>
-                  </p>
-                )}
-
-                {/* The "N new from your clinic" strip goes here (shows nothing until the marker lands). */}
-                <ClinicNewStrip count={0} />
-
-                {inShared && (
-                  <p className="purpose-note native-shared-intro">
-                    <Icon name="info" />
-                    <span>
-                      {computer
-                        ? translateNow(
-                            "interface.VaultLibrary.filesYouOpenWithMyCarlosArriveHere",
-                          )
-                        : translateNow(
-                            "interface.VaultLibrary.filesYouShareToMyCarlosFromAnother",
-                          )}{" "}
-                      {people.length > 1
-                        ? translateNow(
-                            "interface.VaultLibrary.theyAreInNoOnesRecordsUntil",
-                          )
-                        : translateNow(
-                            "interface.VaultLibrary.moveThemIntoYourFoldersWheneverYou",
-                          )}
-                    </span>
-                  </p>
-                )}
-
-                {showFolderForm && !inShared && (
-                  <form className="native-inline-form" onSubmit={submitFolder}>
-                    <label>
-                      {translateNow("rename.label.folder")}
-                      <input
-                        autoFocus
-                        required
-                        maxLength={NAME_INPUT_MAX_LENGTH}
-                        value={folderName}
-                        onChange={(event) => setFolderName(event.target.value)}
-                      />
-                    </label>
-                    {nameTooLong(folderName) && (
-                      <p role="alert">
-                        {translateNow("create.profile.tooLong")}
-                      </p>
-                    )}
-                    <button
-                      className="button primary"
-                      disabled={
-                        busy ||
-                        readOnly ||
-                        !folderName.trim() ||
-                        nameTooLong(folderName)
-                      }
-                    >
-                      {translateNow("interface.VaultLibrary.create")}
-                    </button>
-                    <button
-                      className="button"
-                      type="button"
-                      onClick={() => setShowFolderForm(false)}
-                    >
-                      {translateNow("common.cancel")}
-                    </button>
-                  </form>
-                )}
-
-                {snapshot.recovery === "lostObjects" && (
-                  <div className="purpose-note warning" role="alert">
-                    <Icon name="info" />
-                    <span>
-                      <strong>
-                        {translateNow(
-                          "interface.VaultLibrary.changesArePaused",
-                        )}
-                      </strong>{" "}
-                      {translateNow(
-                        "interface.VaultLibrary.someEncryptedFilesAreMissingFromThis",
-                      )}
-                    </span>
-                    <button
-                      className="button"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setConfirmHideDamaged(true)}
-                    >
-                      {translateNow(
-                        "interface.VaultLibrary.hideDamagedDocuments",
-                      )}
-                    </button>
-                  </div>
-                )}
-                {snapshot.recovery === "unreadableSlot" && (
-                  <div className="purpose-note warning" role="alert">
-                    <Icon name="info" />
-                    <span>
-                      <strong>
-                        {translateNow(
-                          "interface.VaultLibrary.changesArePaused",
-                        )}
-                      </strong>{" "}
-                      {translateNow(
-                        "interface.VaultLibrary.someOfTheVaultsFilesCouldNot",
-                      )}
-                    </span>
-                  </div>
-                )}
-                {snapshot.recovery === "writeFailed" && (
-                  <div className="purpose-note warning" role="alert">
-                    <Icon name="info" />
-                    <span>
-                      <strong>
-                        {translateNow(
-                          "interface.VaultLibrary.changesArePaused",
-                        )}
-                      </strong>{" "}
-                      {translateNow(
-                        "interface.VaultLibrary.myCarlosCouldNotSaveAChangeTo",
-                      )}
-                    </span>
-                  </div>
-                )}
-                {!readOnly && !snapshot.recoveryKeySetAtMs && (
-                  <div className="purpose-note warning">
-                    <Icon name="info" />
-                    <span>
-                      <strong>
-                        {translateNow(
-                          "interface.VaultLibrary.noRecoveryKeyYet",
-                        )}
-                      </strong>{" "}
-                      {translateNow(
-                        "interface.VaultLibrary.ifYouForgetYourPassphraseWithoutOne",
-                      )}
-                    </span>
-                    <button
-                      className="button"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setRecoverySetup({ required: false })}
-                    >
-                      {translateNow("security.recoveryKey.setUp")}
-                    </button>
-                  </div>
-                )}
-
-                {/* Check for new documents sits to the right of the search box when the row
-                    has room; otherwise it goes under the box (#84 large text). */}
-                <div className="library-search-row">
-                  <label className="search">
-                    <Icon name="search" />
-                    <span className="sr-only">{searchLabel}</span>
-                    <input
-                      type="search"
-                      value={query}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setQuery(value);
-                        setSearchRequest(
-                          value.trim() || query.trim()
-                            ? { query: value, location: searchLocation }
-                            : null,
-                        );
-                      }}
-                      placeholder={searchLabel}
-                    />
-                  </label>
-                  <MenuButton
-                    label={translateNow("interface.VaultLibrary.sortBy")}
-                    buttonName={`${translateNow("interface.VaultLibrary.sortBy")}: ${translateNow(SORT_CHOICES.find(([value]) => value === sort)?.[1] ?? SORT_CHOICES[0][1])}`}
-                    items={SORT_CHOICES.map(([value, label]) => ({
-                      id: value,
-                      label: translateNow(label),
-                      checked: sort === value,
-                      onChoose: () => setSort(value),
-                    }))}
-                    align="end"
-                  >
-                    <span>
-                      {translateNow("interface.VaultLibrary.sortBy")}:{" "}
-                      {translateNow(
-                        SORT_CHOICES.find(([value]) => value === sort)?.[1] ??
-                          SORT_CHOICES[0][1],
-                      )}
-                    </span>
-                    <span aria-hidden="true">▾</span>
-                  </MenuButton>
-                  <MenuButton
-                    label={translateNow(
-                      "interface.VaultLibrary.chooseRecordView",
-                    )}
-                    buttonName={`${translateNow("interface.VaultLibrary.view")}: ${translateNow(view === "list" ? "interface.VaultLibrary.list" : "interface.VaultLibrary.grid")}`}
-                    items={[
-                      {
-                        id: "list",
-                        label: translateNow("interface.VaultLibrary.list"),
-                        icon: "list",
-                        checked: view === "list",
-                        onChoose: () => setView("list"),
-                      },
-                      {
-                        id: "grid",
-                        label: translateNow("interface.VaultLibrary.grid"),
-                        icon: "grid",
-                        checked: view === "grid",
-                        onChoose: () => setView("grid"),
-                      },
-                    ]}
-                    align="end"
-                  >
-                    <span>
-                      {translateNow("interface.VaultLibrary.view")}:{" "}
-                      {translateNow(
-                        view === "list"
-                          ? "interface.VaultLibrary.list"
-                          : "interface.VaultLibrary.grid",
-                      )}
-                    </span>
-                    <span aria-hidden="true">▾</span>
-                  </MenuButton>
-                  {clinicChoices.length > 0 && (
-                    <div className="native-clinic-filter">
-                      <span className="native-sort-label" id={clinicLabelId}>
-                        {translateNow("library.filter.clinicLabel")}
+                  {!readOnly && profileId && (
+                    <p className="purpose-note native-pictures-note">
+                      <Icon name="info" />
+                      <span>
+                        {translateNow("interface.VaultLibrary.picturesNote")}
                       </span>
-                      <select
-                        aria-labelledby={clinicLabelId}
-                        value={activeClinicId}
-                        onChange={(event) =>
-                          setClinicFilter({
-                            place: clinicPlace,
-                            id: event.target.value,
-                          })
+                    </p>
+                  )}
+
+                  {!inShared && detailsReminder && (
+                    <div
+                      className="native-details-reminder"
+                      role="note"
+                      aria-label={translateNow("personDetails.setup")}
+                    >
+                      <p>
+                        {translateNow("personDetails.reminder", {
+                          name: detailsReminder.displayName,
+                        })}
+                      </p>
+                      <button
+                        className="button"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setDetailsFor({ profileId: detailsReminder.id });
+                          openSecurity();
+                        }}
+                      >
+                        {translateNow("personDetails.edit")}
+                      </button>
+                      <button
+                        className="button"
+                        type="button"
+                        onClick={() =>
+                          setDetailsNotNow((ids) => [
+                            ...ids,
+                            detailsReminder.id,
+                          ])
                         }
                       >
-                        <option value="">
-                          {translateNow("library.filter.allClinics")}
-                        </option>
-                        {clinicChoices.map((choice) => (
-                          <option value={choice.id} key={choice.id}>
-                            {choice.label}
-                          </option>
-                        ))}
-                      </select>
+                        {translateNow("personDetails.notNow")}
+                      </button>
                     </div>
                   )}
-                  <button
-                    className="button help-button"
-                    type="button"
-                    // The name starts with the word the button shows (WCAG 2.5.3).
-                    aria-label={translateNow(
-                      "interface.VaultLibrary.helpButtonName",
-                    )}
-                    aria-expanded={showHelp}
-                    aria-controls={showHelp ? helpPanelId : undefined}
-                    onClick={() => setShowHelp((now) => !now)}
-                  >
-                    {translateNow("interface.VaultLibrary.help")}
-                  </button>
-                  {inShared && (
-                    <PortalDocuments
-                      compact
-                      bridge={bridge}
-                      snapshot={snapshot}
-                      busy={busy || portalBusy}
-                      working={portalBusy}
-                      readOnly={readOnly}
-                      run={runPortal}
-                      waits={approvalWaits}
-                      refresh={refresh}
-                      setNotice={setPortalNotice}
+                  {backupReminder && (
+                    <BackupReminderNote
+                      reminder={backupReminder}
+                      device={backupDevice}
+                      busy={busy}
+                      onMake={() => {
+                        setFocusBackup(true);
+                        openSecurity();
+                      }}
+                      onNotNow={() =>
+                        void run(async () => {
+                          await bridge.snoozeBackupReminder?.();
+                          await refresh();
+                          // The note is gone: say so, and keep the place.
+                          setNotice(
+                            deferredText(() =>
+                              translateNow("backupReminder.postponed", {
+                                days: SNOOZE_DAYS,
+                              }),
+                            ),
+                          );
+                          pageHeadingRef.current?.focus();
+                        })
+                      }
                     />
                   )}
-                </div>
-                {showHelp && helpPanel}
 
-                {selectedIds.length > 0 && (
-                  <div className="bulkbar" role="status">
-                    <strong>
-                      {translateNow("interface.count.selected", {
-                        count: selectedIds.length,
-                      })}
-                    </strong>
-                    <span>
-                      {translateNow(
-                        "interface.VaultLibrary.moveTheSelectedDocuments",
-                      )}
-                    </span>
-                    <div className="bulk-actions native-move-actions">
-                      {inShared ? (
-                        <MoveTargetSelect
-                          label={translateNow(
-                            "interface.VaultLibrary.moveSelectedTo",
-                          )}
-                          targets={moveTargets}
-                          value={sharedTarget || `${profile?.id ?? ""}|`}
-                          onChange={setSharedTarget}
-                        />
-                      ) : (
-                        <select
-                          aria-label={translateNow(
-                            "interface.VaultLibrary.moveSelectedTo",
-                          )}
-                          value={moveFolderId}
+                  {/* The "N new from your clinic" strip goes here (shows nothing until the marker lands). */}
+                  <ClinicNewStrip count={0} />
+
+                  {inShared && (
+                    <p className="purpose-note native-shared-intro">
+                      <Icon name="info" />
+                      <span>
+                        {computer
+                          ? translateNow(
+                              "interface.VaultLibrary.filesYouOpenWithMyCarlosArriveHere",
+                            )
+                          : translateNow(
+                              "interface.VaultLibrary.filesYouShareToMyCarlosFromAnother",
+                            )}{" "}
+                        {people.length > 1
+                          ? translateNow(
+                              "interface.VaultLibrary.theyAreInNoOnesRecordsUntil",
+                            )
+                          : translateNow(
+                              "interface.VaultLibrary.moveThemIntoYourFoldersWheneverYou",
+                            )}
+                      </span>
+                    </p>
+                  )}
+
+                  {showFolderForm && !inShared && (
+                    <form
+                      className="native-inline-form"
+                      onSubmit={submitFolder}
+                    >
+                      <label>
+                        {translateNow("rename.label.folder")}
+                        <input
+                          autoFocus
+                          required
+                          maxLength={NAME_INPUT_MAX_LENGTH}
+                          value={folderName}
                           onChange={(event) =>
-                            setMoveFolderId(event.target.value)
+                            setFolderName(event.target.value)
+                          }
+                        />
+                      </label>
+                      {nameTooLong(folderName) && (
+                        <p role="alert">
+                          {translateNow("create.profile.tooLong")}
+                        </p>
+                      )}
+                      <button
+                        className="button primary"
+                        disabled={
+                          busy ||
+                          readOnly ||
+                          !folderName.trim() ||
+                          nameTooLong(folderName)
+                        }
+                      >
+                        {translateNow("interface.VaultLibrary.create")}
+                      </button>
+                      <button
+                        className="button"
+                        type="button"
+                        onClick={() => setShowFolderForm(false)}
+                      >
+                        {translateNow("common.cancel")}
+                      </button>
+                    </form>
+                  )}
+
+                  {snapshot.recovery === "lostObjects" && (
+                    <div className="purpose-note warning" role="alert">
+                      <Icon name="info" />
+                      <span>
+                        <strong>
+                          {translateNow(
+                            "interface.VaultLibrary.changesArePaused",
+                          )}
+                        </strong>{" "}
+                        {translateNow(
+                          "interface.VaultLibrary.someEncryptedFilesAreMissingFromThis",
+                        )}
+                      </span>
+                      <button
+                        className="button"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setConfirmHideDamaged(true)}
+                      >
+                        {translateNow(
+                          "interface.VaultLibrary.hideDamagedDocuments",
+                        )}
+                      </button>
+                    </div>
+                  )}
+                  {snapshot.recovery === "unreadableSlot" && (
+                    <div className="purpose-note warning" role="alert">
+                      <Icon name="info" />
+                      <span>
+                        <strong>
+                          {translateNow(
+                            "interface.VaultLibrary.changesArePaused",
+                          )}
+                        </strong>{" "}
+                        {translateNow(
+                          "interface.VaultLibrary.someOfTheVaultsFilesCouldNot",
+                        )}
+                      </span>
+                    </div>
+                  )}
+                  {snapshot.recovery === "writeFailed" && (
+                    <div className="purpose-note warning" role="alert">
+                      <Icon name="info" />
+                      <span>
+                        <strong>
+                          {translateNow(
+                            "interface.VaultLibrary.changesArePaused",
+                          )}
+                        </strong>{" "}
+                        {translateNow(
+                          "interface.VaultLibrary.myCarlosCouldNotSaveAChangeTo",
+                        )}
+                      </span>
+                    </div>
+                  )}
+                  {!readOnly && !snapshot.recoveryKeySetAtMs && (
+                    <div className="purpose-note warning">
+                      <Icon name="info" />
+                      <span>
+                        <strong>
+                          {translateNow(
+                            "interface.VaultLibrary.noRecoveryKeyYet",
+                          )}
+                        </strong>{" "}
+                        {translateNow(
+                          "interface.VaultLibrary.ifYouForgetYourPassphraseWithoutOne",
+                        )}
+                      </span>
+                      <button
+                        className="button"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setRecoverySetup({ required: false })}
+                      >
+                        {translateNow("security.recoveryKey.setUp")}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Check for new documents sits to the right of the search box when the row
+                    has room; otherwise it goes under the box (#84 large text). */}
+                  <div className="library-search-row" ref={searchRowRef}>
+                    <label className="search">
+                      <Icon name="search" />
+                      <span className="sr-only">{searchLabel}</span>
+                      <input
+                        type="search"
+                        value={query}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setQuery(value);
+                          setSearchRequest(
+                            value.trim() || query.trim()
+                              ? { query: value, location: searchLocation }
+                              : null,
+                          );
+                        }}
+                        placeholder={searchLabel}
+                      />
+                    </label>
+                    <MenuButton
+                      label={translateNow("interface.VaultLibrary.sortBy")}
+                      buttonName={`${translateNow("interface.VaultLibrary.sortBy")}: ${translateNow(SORT_CHOICES.find(([value]) => value === sort)?.[1] ?? SORT_CHOICES[0][1])}`}
+                      items={SORT_CHOICES.map(([value, label]) => ({
+                        id: value,
+                        label: translateNow(label),
+                        checked: sort === value,
+                        onChoose: () => setSort(value),
+                      }))}
+                      align="end"
+                    >
+                      <span>
+                        {translateNow("interface.VaultLibrary.sortBy")}:{" "}
+                        {translateNow(
+                          SORT_CHOICES.find(([value]) => value === sort)?.[1] ??
+                            SORT_CHOICES[0][1],
+                        )}
+                      </span>
+                      <span aria-hidden="true">▾</span>
+                    </MenuButton>
+                    <MenuButton
+                      label={translateNow(
+                        "interface.VaultLibrary.chooseRecordView",
+                      )}
+                      buttonName={`${translateNow("interface.VaultLibrary.view")}: ${translateNow(view === "list" ? "interface.VaultLibrary.list" : "interface.VaultLibrary.grid")}`}
+                      items={[
+                        {
+                          id: "list",
+                          label: translateNow("interface.VaultLibrary.list"),
+                          icon: "list",
+                          checked: view === "list",
+                          onChoose: () => setView("list"),
+                        },
+                        {
+                          id: "grid",
+                          label: translateNow("interface.VaultLibrary.grid"),
+                          icon: "grid",
+                          checked: view === "grid",
+                          onChoose: () => setView("grid"),
+                        },
+                      ]}
+                      align="end"
+                    >
+                      <span>
+                        {translateNow("interface.VaultLibrary.view")}:{" "}
+                        {translateNow(
+                          view === "list"
+                            ? "interface.VaultLibrary.list"
+                            : "interface.VaultLibrary.grid",
+                        )}
+                      </span>
+                      <span aria-hidden="true">▾</span>
+                    </MenuButton>
+                    {clinicChoices.length > 0 && (
+                      <div className="native-clinic-filter">
+                        <span className="native-sort-label" id={clinicLabelId}>
+                          {translateNow("library.filter.clinicLabel")}
+                        </span>
+                        <select
+                          aria-labelledby={clinicLabelId}
+                          value={activeClinicId}
+                          onChange={(event) =>
+                            setClinicFilter({
+                              place: clinicPlace,
+                              id: event.target.value,
+                            })
                           }
                         >
                           <option value="">
-                            {translateNow("sidebar.myRecords")}
+                            {translateNow("library.filter.allClinics")}
                           </option>
-                          {folders.map((folder) => (
-                            <option value={folder.id} key={folder.id}>
-                              {folder.name}
+                          {clinicChoices.map((choice) => (
+                            <option value={choice.id} key={choice.id}>
+                              {choice.label}
                             </option>
                           ))}
                         </select>
+                      </div>
+                    )}
+                    <button
+                      className="button help-button"
+                      type="button"
+                      // The name starts with the word the button shows (WCAG 2.5.3).
+                      aria-label={translateNow(
+                        "interface.VaultLibrary.helpButtonName",
                       )}
-                      <button
-                        type="button"
-                        disabled={busy || readOnly}
-                        onClick={() => {
-                          if (!inShared) return void moveSelected();
-                          const { profileId: to, folderId } = parseMoveTarget(
-                            sharedTarget || `${profile?.id ?? ""}|`,
-                          );
-                          moveToPerson(selectedIds, to, folderId);
-                        }}
-                      >
-                        {translateNow("interface.RecordDetails.move")}
-                      </button>
-                      <button type="button" onClick={() => setSelectedIds([])}>
-                        {translateNow("interface.VaultLibrary.clear")}
-                      </button>
-                    </div>
+                      aria-expanded={showHelp}
+                      aria-controls={showHelp ? helpPanelId : undefined}
+                      onClick={() => setShowHelp((now) => !now)}
+                    >
+                      {translateNow("interface.VaultLibrary.help")}
+                    </button>
+                    {inShared && (
+                      <PortalDocuments
+                        compact
+                        bridge={bridge}
+                        snapshot={snapshot}
+                        busy={busy || portalBusy}
+                        working={portalBusy}
+                        readOnly={readOnly}
+                        run={runPortal}
+                        waits={approvalWaits}
+                        refresh={refresh}
+                        setNotice={setPortalNotice}
+                      />
+                    )}
                   </div>
-                )}
-                <p className="status-line" role="status" aria-live="polite">
-                  {notice}
-                </p>
+                  {showHelp && helpPanel}
 
-                <LibraryItems
-                  view={view}
-                  suggestionFor={renderSuggestion}
-                  folders={visibleFolders}
-                  records={visibleRecords}
-                  selectedIds={selectedIds}
-                  disabled={busy || readOnly}
-                  searching={Boolean(query)}
-                  folderLocation={
-                    normalizedQuery
-                      ? (folder) =>
-                          folderPath(
-                            folderById,
-                            folder.parentId,
-                            rootLocationTitle,
+                  {selectedIds.length > 0 && (
+                    <div className="bulkbar" role="status">
+                      <strong>
+                        {translateNow("interface.count.selected", {
+                          count: selectedIds.length,
+                        })}
+                      </strong>
+                      <span>
+                        {translateNow(
+                          "interface.VaultLibrary.moveTheSelectedDocuments",
+                        )}
+                      </span>
+                      <div className="bulk-actions native-move-actions">
+                        {inShared ? (
+                          <MoveTargetSelect
+                            label={translateNow(
+                              "interface.VaultLibrary.moveSelectedTo",
+                            )}
+                            targets={moveTargets}
+                            value={sharedTarget || `${profile?.id ?? ""}|`}
+                            onChange={setSharedTarget}
+                          />
+                        ) : (
+                          <select
+                            aria-label={translateNow(
+                              "interface.VaultLibrary.moveSelectedTo",
+                            )}
+                            value={moveFolderId}
+                            onChange={(event) =>
+                              setMoveFolderId(event.target.value)
+                            }
+                          >
+                            <option value="">
+                              {translateNow("sidebar.myRecords")}
+                            </option>
+                            {folders.map((folder) => (
+                              <option value={folder.id} key={folder.id}>
+                                {folder.name}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busy || readOnly}
+                          onClick={() => {
+                            if (!inShared) return void moveSelected();
+                            const { profileId: to, folderId } = parseMoveTarget(
+                              sharedTarget || `${profile?.id ?? ""}|`,
+                            );
+                            moveToPerson(selectedIds, to, folderId);
+                          }}
+                        >
+                          {translateNow("interface.RecordDetails.move")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedIds([])}
+                        >
+                          {translateNow("interface.VaultLibrary.clear")}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <p className="status-line" role="status" aria-live="polite">
+                    {notice}
+                  </p>
+
+                  <LibraryItems
+                    view={view}
+                    suggestionFor={renderSuggestion}
+                    folders={visibleFolders}
+                    records={visibleRecords}
+                    selectedIds={selectedIds}
+                    disabled={busy || readOnly}
+                    searching={Boolean(query)}
+                    folderLocation={
+                      normalizedQuery
+                        ? (folder) =>
+                            folderPath(
+                              folderById,
+                              folder.parentId,
+                              rootLocationTitle,
+                            )
+                        : undefined
+                    }
+                    recordLocation={
+                      normalizedQuery
+                        ? (record) =>
+                            recordPath(folderById, record, rootLocationTitle)
+                        : undefined
+                    }
+                    unavailableLabel={
+                      snapshot.recovery === "unreadableSlot"
+                        ? translateNow("interface.VaultLibrary.fileUnavailable")
+                        : translateNow(
+                            "interface.VaultLibrary.damagedFileMissing",
                           )
-                      : undefined
-                  }
-                  recordLocation={
-                    normalizedQuery
-                      ? (record) =>
-                          recordPath(folderById, record, rootLocationTitle)
-                      : undefined
-                  }
-                  unavailableLabel={
-                    snapshot.recovery === "unreadableSlot"
-                      ? translateNow("interface.VaultLibrary.fileUnavailable")
-                      : translateNow(
-                          "interface.VaultLibrary.damagedFileMissing",
-                        )
-                  }
-                  drag={drag}
-                  recordDragItem={recordDragItem}
-                  folderCount={folderCount}
-                  onOpenFolder={(folderId) => openPerson(profileId, folderId)}
-                  onOpenRecord={(recordId) => {
-                    // The details dialog repeats the notice. One left over from
-                    // an earlier operation would read as being about this record.
-                    setNotice("");
-                    setActiveRecordId(recordId);
-                  }}
-                  onRenameFolder={renameFolder}
-                  onHideFolder={bridge.hideFolder ? setFolderToHide : undefined}
-                  onToggleSelected={toggleSelected}
-                />
+                    }
+                    drag={drag}
+                    recordDragItem={recordDragItem}
+                    folderCount={folderCount}
+                    onOpenFolder={(folderId) => openPerson(profileId, folderId)}
+                    onOpenRecord={(recordId) => {
+                      // The details dialog repeats the notice. One left over from
+                      // an earlier operation would read as being about this record.
+                      setNotice("");
+                      setActiveRecordId(recordId);
+                    }}
+                    onRenameFolder={renameFolder}
+                    onHideFolder={
+                      bridge.hideFolder ? setFolderToHide : undefined
+                    }
+                    onToggleSelected={toggleSelected}
+                  />
+                </div>
               </main>
             )}
 
@@ -3307,6 +3370,7 @@ export function VaultLibrary({
                 autoLockMinutes={autoLockMinutes}
                 onAutoLockMinutes={onAutoLockMinutes}
                 onLock={lockAndConceal}
+                onSignOut={onSignOut}
                 onChangePassphrase={changePassphrase}
                 onCreateProfile={createProfile}
                 dialogHost={profileDialogHost}
@@ -3335,6 +3399,7 @@ export function VaultLibrary({
                 onHandOver={() => setHandover("export")}
                 focusHandover={handoverFocus}
                 onAddFromFile={() => setHandover("import")}
+                onSetUpNewVault={onSetUpNewVault}
                 hiddenPeople={snapshot.hiddenProfiles}
                 onHidePerson={bridge.hideProfile ? hidePerson : undefined}
                 onRestorePerson={
@@ -3793,86 +3858,111 @@ export function VaultLibrary({
                 onClose={() => setReaderRecordId(null)}
               />
             )}
-          {readerRecord && (!androidPdfReader || readerShowsAid) && (
-            <DocumentReader
+          {readerRecord && iphonePdfReader && !readerShowsAid && (
+            <IphoneDocumentReader
               record={readerRecord}
-              startWithAid={readerShowsAid}
-              placeLabel={
-                readerRecord.folderIds
-                  .map((id) => folders.find((folder) => folder.id === id)?.name)
-                  .filter(Boolean)
-                  .join(", ") ||
-                (people.some((person) => person.id === readerRecord.profileId)
-                  ? translateNow("sidebar.myRecords")
-                  : translateNow("interface.LibrarySidebar.sharedWithMe"))
+              read={(id, closeLabel) =>
+                bridge.readNativePdf(id, closeLabel).catch((error: unknown) => {
+                  if (mountedRef.current && isLockedError(error))
+                    void lockAndConceal();
+                  throw error;
+                })
               }
-              onSaveCopy={() => {
-                // The save-a-copy question is asked over the library, so the reader steps aside.
-                setReaderRecordId(null);
-                setConfirmation({
-                  action: "export",
-                  recordId: readerRecord.id,
-                });
-              }}
-              onMore={() => {
-                setReaderRecordId(null);
-                setActiveRecordId(readerRecord.id);
-              }}
-              onOpenOriginal={
-                androidPdfReader ? () => setReaderShowsAid(false) : undefined
-              }
-              viewPage={(page, width, password) =>
-                bridge
-                  .viewPage(readerRecord.id, page, width, password)
-                  .catch((error: unknown) => {
-                    if (mountedRef.current && isLockedError(error))
-                      void lockAndConceal();
-                    throw error;
-                  })
-              }
-              cancelView={() => void bridge.cancelView().catch(() => undefined)}
-              pageBoxes={
-                computer && bridge.pageBoxes
-                  ? (page, span, password) =>
-                      bridge.pageBoxes!(readerRecord.id, page, span, password)
-                  : undefined
-              }
+              cancel={() => bridge.cancelView()}
               onClose={() => setReaderRecordId(null)}
-              ai={
-                computer
-                  ? {
-                      model: localModel,
-                      // Part B's whole-document text (#171). A locked PDF
-                      // is refused there, which the panel says as a failure;
-                      // passing the reader's document password is the model
-                      // step's work.
-                      loadText: () =>
-                        bridge.documentText(readerRecord.id, readerReadId),
-                      cancelText: () =>
-                        void bridge
-                          .cancelDocumentText(readerReadId)
-                          .catch(() => undefined),
-                      kept: {
-                        recordId: readerRecord.id,
-                        list: () => bridge.aiResults(readerRecord.id),
-                        read: (resultId) =>
-                          bridge.readAiResult(readerRecord.id, resultId),
-                        save: (keptId, sources) =>
-                          bridge.saveAiResult(readerRecord.id, keptId, sources),
-                      },
-                      // The model is added on the AI helper's own page.
-                      onOpenPreferences: () => {
-                        setReaderRecordId(null);
-                        setSection("ai");
-                      },
-                      // The reader's Summary offers the notice (#355).
-                      onOpenAiNotice: () => openAiNotice({ before: null }),
-                      beforeFirstUse: beforeFirstAiUse,
-                    }
-                  : undefined
-              }
             />
           )}
+          {readerRecord &&
+            ((!androidPdfReader && !iphonePdfReader) || readerShowsAid) && (
+              <DocumentReader
+                record={readerRecord}
+                startWithAid={readerShowsAid}
+                placeLabel={
+                  readerRecord.folderIds
+                    .map(
+                      (id) => folders.find((folder) => folder.id === id)?.name,
+                    )
+                    .filter(Boolean)
+                    .join(", ") ||
+                  (people.some((person) => person.id === readerRecord.profileId)
+                    ? translateNow("sidebar.myRecords")
+                    : translateNow("interface.LibrarySidebar.sharedWithMe"))
+                }
+                onSaveCopy={() => {
+                  // The save-a-copy question is asked over the library, so the reader steps aside.
+                  setReaderRecordId(null);
+                  setConfirmation({
+                    action: "export",
+                    recordId: readerRecord.id,
+                  });
+                }}
+                onMore={() => {
+                  setReaderRecordId(null);
+                  setActiveRecordId(readerRecord.id);
+                }}
+                onOpenOriginal={
+                  androidPdfReader || iphonePdfReader
+                    ? () => setReaderShowsAid(false)
+                    : undefined
+                }
+                viewPage={(page, width, password) =>
+                  bridge
+                    .viewPage(readerRecord.id, page, width, password)
+                    .catch((error: unknown) => {
+                      if (mountedRef.current && isLockedError(error))
+                        void lockAndConceal();
+                      throw error;
+                    })
+                }
+                cancelView={() =>
+                  void bridge.cancelView().catch(() => undefined)
+                }
+                pageBoxes={
+                  computer && bridge.pageBoxes
+                    ? (page, span, password) =>
+                        bridge.pageBoxes!(readerRecord.id, page, span, password)
+                    : undefined
+                }
+                onClose={() => setReaderRecordId(null)}
+                ai={
+                  computer
+                    ? {
+                        model: localModel,
+                        // Part B's whole-document text (#171). A locked PDF
+                        // is refused there, which the panel says as a failure;
+                        // passing the reader's document password is the model
+                        // step's work.
+                        loadText: () =>
+                          bridge.documentText(readerRecord.id, readerReadId),
+                        cancelText: () =>
+                          void bridge
+                            .cancelDocumentText(readerReadId)
+                            .catch(() => undefined),
+                        kept: {
+                          recordId: readerRecord.id,
+                          list: () => bridge.aiResults(readerRecord.id),
+                          read: (resultId) =>
+                            bridge.readAiResult(readerRecord.id, resultId),
+                          save: (keptId, sources) =>
+                            bridge.saveAiResult(
+                              readerRecord.id,
+                              keptId,
+                              sources,
+                            ),
+                        },
+                        // The model is added on the AI helper's own page.
+                        onOpenPreferences: () => {
+                          setReaderRecordId(null);
+                          setSection("ai");
+                        },
+                        // The reader's Summary offers the notice (#355).
+                        onOpenAiNotice: () => openAiNotice({ before: null }),
+                        beforeFirstUse: beforeFirstAiUse,
+                      }
+                    : undefined
+                }
+              />
+            )}
           {/* After the reader, so that it opens over it. */}
           {aiNotice && (
             <AiHelperNotice

@@ -183,7 +183,7 @@ pub(super) fn valid_fields(
 }
 
 // What page code asks the vault to keep is checked natively before it is
-// kept (#212, Agent 6's S1): it must have the shape of the reader's answers,
+// kept (#212, review point S1): it must have the shape of the reader's answers,
 // within the model helper's own caps, and name the model that answered here.
 // Until the runtime keeps its own last answer for the vault (a follow-up),
 // this is the most native code can tell.
@@ -725,7 +725,7 @@ mod tests {
     #[test]
     fn a_valid_explanation_is_kept_at_the_byte_limit_and_refused_one_byte_past_it() {
         // Its fields are capped in characters, so only JSON whitespace can take a valid
-        // explanation past the limit; the size check is all that refuses it (agent 4's review).
+        // explanation past the limit; the size check is all that refuses it (found in review).
         let padded = |length: usize| {
             let mut bytes = kept_explanation().to_string().into_bytes();
             bytes.resize(length, b' ');

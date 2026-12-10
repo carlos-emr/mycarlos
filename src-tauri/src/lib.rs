@@ -71,6 +71,8 @@ mod android_trust;
 mod document_push;
 mod history;
 mod idle;
+#[cfg(any(test, target_os = "ios"))]
+mod ios_pdf;
 // Some items (the catalog accessor, the Windows-only folder helper) are used only on
 // some platforms.
 #[allow(dead_code)]
@@ -104,6 +106,8 @@ mod video_scheme;
 mod clinic_key_proofs;
 
 // The recording core (#359) and, in the next step, the playback address use it.
+mod inbox_folder;
+mod inbox_receipt;
 mod ios_push;
 mod ios_push_handles;
 #[cfg(target_os = "ios")]
@@ -128,6 +132,7 @@ mod process_flags;
 mod reading_aid;
 mod received;
 mod route_picker;
+mod sealed_inbox;
 #[allow(dead_code)] // Production authenticated clinic linking remains a later step (#55).
 mod signed_pdf;
 mod signed_pdf_helper;
@@ -189,7 +194,6 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use idle::{IdleDeadline, Opening};
 use received::{ReceivedFiles, ReceivedSource};
 use serde::{Deserialize, Serialize};
-#[cfg(desktop)]
 use std::io;
 use std::{
     collections::HashMap,
@@ -653,7 +657,11 @@ impl From<VaultError> for PublicText {
             },
             VaultError::PdfMobileTooLarge => Self {
                 code: "pdf_mobile_too_large",
-                message_key: "reader.android.tooLarge",
+                message_key: if cfg!(target_os = "ios") {
+                    "reader.iphone.tooLarge"
+                } else {
+                    "reader.android.tooLarge"
+                },
             },
             VaultError::PdfViewFailed => Self {
                 code: "pdf_view_failed",
@@ -3563,7 +3571,7 @@ async fn vault_create(
     .await;
     // Wrong tries at an earlier vault say nothing about this one.
     if created.is_ok() {
-        forget_vault(throttle.inner(), store.arc(), store.all()).await;
+        forget_vault(throttle.inner(), &store).await;
         refuse_unlock_closed_meanwhile(store.arc(), &relock, started).await?;
     }
     created
@@ -3586,6 +3594,7 @@ async fn vault_unlock(
     tried(
         throttle.inner(),
         Attempt::Unlock,
+        Holds::of(&store),
         run_blocking(store.arc(), move |store| {
             let result = store
                 .unlock(&request.passphrase)
@@ -3661,7 +3670,7 @@ fn close_lock<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Arc<dyn Fn() + Se
     let picks = Arc::clone(app.state::<Arc<PendingPicks>>().inner());
     let app = app.clone();
     // The vault the screen is on when the window closes, not the one at start-up (#357).
-    Arc::new(move || lock_vault_for_close(&app, vaults.arc(), &picks))
+    Arc::new(move || lock_vault_for_close(&app, &vaults, &picks))
 }
 
 /// One turn of the idle-lock thread, as `run` spawns it: lock every vault that is due (each has its
@@ -3683,10 +3692,20 @@ fn idle_step<R: tauri::Runtime>(
 /// Closing the window to the tray, and Quit: everything lets go natively, then the screen is told.
 fn lock_vault_for_close<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
-    store: &VaultStore,
+    vaults: &StoreHandle,
     picks: &PendingPicks,
 ) {
-    lock_vault_now(store, picks);
+    let vaults = vaults.pin();
+    lock_vault_now(vaults.arc(), picks);
+    // A locked screen starts on the default vault, as after `vault_lock` and the idle lock (#357,
+    // #562 review): otherwise a window closed to the tray on another vault reopens on that vault's
+    // lock screen, and "Forgot your passphrase?" there acts on it, not on the vault the name field
+    // shows. Done before the screen is told, so what it then reads is already the default.
+    let received = app.try_state::<Arc<ReceivedFiles>>();
+    vaults.return_to_default(|| match &received {
+        Some(received) => stop_work_for_switch(picks, received),
+        None => stop_work_for_lock(picks),
+    });
     tell_screen_vault_locked(app, LockedBy::Closed);
 }
 
@@ -4087,6 +4106,7 @@ async fn vault_lock(
     received: State<'_, Arc<ReceivedFiles>>,
 ) -> CommandResult<()> {
     let store = store.pin();
+    cancel_native_pdf(&app);
     stop_work_for_lock(&picks);
     let picks = Arc::clone(picks.inner());
     let received = Arc::clone(received.inner());
@@ -4867,6 +4887,7 @@ async fn vault_change_passphrase(
     tried(
         throttle.inner(),
         Attempt::Unlock,
+        Holds::of(&store),
         run_blocking(store.arc(), move |store| {
             let result =
                 store.change_passphrase(&request.current_passphrase, &request.new_passphrase);
@@ -4902,6 +4923,7 @@ async fn vault_recovery_key_begin(
     tried(
         throttle.inner(),
         Attempt::Unlock,
+        Holds::of(&store),
         run_blocking(store.arc(), move |store| {
             let result = store
                 .begin_recovery_key(&request.passphrase)
@@ -5185,6 +5207,7 @@ async fn vault_recover(
     let passphrase_replaced = tried(
         throttle.inner(),
         Attempt::RecoveryKey,
+        Holds::of(&store),
         run_blocking(store.arc(), move |store| {
             let result = store
                 .recover(&request.recovery_key, &request.new_passphrase)
@@ -5289,6 +5312,7 @@ impl<W: std::io::Write> std::io::Write for Counted<W> {
 async fn tried<T>(
     throttle: &Arc<AttemptThrottle>,
     attempt: Attempt,
+    holds: Holds,
     command: impl std::future::Future<Output = CommandResult<T>>,
 ) -> CommandResult<T> {
     // A try the app is killed during stays counted: that must not be a way
@@ -5299,8 +5323,12 @@ async fn tried<T>(
         .map_err(PublicError::wait)?;
     let result = command.await;
     let now = now_ms();
+    // A right secret clears the counts only when the device holds one vault: with several, it
+    // opens one of them and says nothing of guesses at the others (#562 review F1).
+    let alone = result.is_ok() && holds.alone_on_device().await;
     let outcome = match &result {
-        Ok(_) => Outcome::Right,
+        Ok(_) if alone => Outcome::Right,
+        Ok(_) => Outcome::RightWithOthers,
         Err(error) if matches!(error.code, "wrong_passphrase" | "wrong_recovery_key") => {
             Outcome::Wrong
         }
@@ -5314,21 +5342,48 @@ async fn tried<T>(
     result
 }
 
+/// The vaults the device holds, as a command that tries a secret sees them: what decides whether a
+/// right secret may clear the counts (`tried`). A command that has a vault store passes
+/// [`Holds::of`] its handle.
+struct Holds(StoreHandle);
+
+impl Holds {
+    fn of(store: &StoreHandle) -> Self {
+        let store = store.pin();
+        Self(store)
+    }
+
+    /// Whether the vault this handle is on is the only vault there is, asked AFTER the command ran
+    /// (a vault added while it ran is seen, #562 review). A doubt leaves the counts: see
+    /// [`device_is_alone`].
+    async fn alone_on_device(self) -> bool {
+        device_is_alone(&self.0).await
+    }
+}
+
+/// Whether the vault `store` is on is the only vault the device has: no other listed vault that
+/// exists (or cannot be told not to: `other_vault_exists`) and no unlisted one either (a vault an
+/// add made whose name was not written, or one a lost registry left: `unlisted_vault_exists`). The
+/// list of vaults is read now, not when the command began. A check that could not run is "not
+/// alone": a doubt leaves the counts as they were.
+async fn device_is_alone(store: &StoreHandle) -> bool {
+    let store = store.pin();
+    let (this, all, source) = (Arc::clone(store.arc()), store.all(), store.clone());
+    tauri::async_runtime::spawn_blocking(move || {
+        !other_vault_exists(&this, &all) && !source.unlisted_vault_exists()
+    })
+    .await
+    .unwrap_or(false)
+}
+
 /// The vault the counts were about is gone or replaced: its counts go too, **but only when it was
 /// the only vault on the device** (#357 4c). With several vaults the counts are about the device,
 /// not about one vault: a vault made, set aside or restored while another exists must not be a way
 /// to start the counter again. A vault that cannot be read is taken to exist, so a doubt leaves the
 /// counts as they were.
-async fn forget_vault(
-    throttle: &Arc<AttemptThrottle>,
-    this: &Arc<VaultStore>,
-    all: Vec<Arc<VaultStore>>,
-) {
-    let this = Arc::clone(this);
-    let alone = tauri::async_runtime::spawn_blocking(move || !other_vault_exists(&this, &all))
-        .await
-        .unwrap_or(false);
-    if !alone {
+async fn forget_vault(throttle: &Arc<AttemptThrottle>, store: &StoreHandle) {
+    let store = store.pin();
+    if !device_is_alone(&store).await {
         return;
     }
     let now = now_ms();
@@ -6162,17 +6217,22 @@ async fn vault_restore_inspect(
         .restores
         .peek_within(request.pick_id, picks.session(), RESTORE_PICK_TTL)
         .ok_or(VaultError::NotFound)?;
-    tried(throttle.inner(), Attempt::Backup, async move {
-        run_blocking(store.arc(), move |store| {
-            let result = request.credential().and_then(|credential| {
-                store.inspect_backup(open_restore_source(&app, source)?, credential)
-            });
-            request.zeroize();
-            result
-        })
-        .await
-        .map_err(PublicError::of_restore)
-    })
+    tried(
+        throttle.inner(),
+        Attempt::Backup,
+        Holds::of(&store),
+        async move {
+            run_blocking(store.arc(), move |store| {
+                let result = request.credential().and_then(|credential| {
+                    store.inspect_backup(open_restore_source(&app, source)?, credential)
+                });
+                request.zeroize();
+                result
+            })
+            .await
+            .map_err(PublicError::of_restore)
+        },
+    )
     .await
 }
 
@@ -6234,6 +6294,7 @@ async fn vault_restore(
         tried(
             throttle.inner(),
             Attempt::Backup,
+            Holds::of(&store),
             run_blocking(store.arc(), move |store| {
                 store.inspect_backup(open_restore_source(&app, source)?, request.credential()?)
             }),
@@ -6280,7 +6341,7 @@ async fn vault_restore(
     .await
     .map_err(PublicError::of_restore)?;
     // The vault the counts were about is replaced, or there was none.
-    forget_vault(throttle.inner(), store.arc(), store.all()).await;
+    forget_vault(throttle.inner(), &store).await;
     Ok(true)
 }
 
@@ -6775,6 +6836,27 @@ fn open_received_source(
     })
 }
 
+/// A received source opened to be sealed into the inbox, with its length when the system gave one.
+/// The length is only a hint for refusing early: the size limit is enforced on what is read.
+fn open_sealing_source(
+    app: &tauri::AppHandle,
+    source: &ReceivedSource,
+) -> Option<(Box<dyn std::io::Read + Send>, Option<u64>)> {
+    let declared = match source {
+        ReceivedSource::Path(path) => std::fs::symlink_metadata(path).ok().map(|m| m.len()),
+        ReceivedSource::ContentUri(_) => None,
+        // Already sealed: never sealed again.
+        ReceivedSource::Inbox(_) => return None,
+    };
+    let file = received::ReceivedFile {
+        source: source.clone(),
+        name: String::new(),
+    };
+    open_received_reader(app, &file)
+        .ok()
+        .map(|reader| (reader, declared))
+}
+
 fn open_received_reader(
     app: &tauri::AppHandle,
     file: &received::ReceivedFile,
@@ -6782,6 +6864,8 @@ fn open_received_reader(
     let path = match &file.source {
         ReceivedSource::Path(path) => tauri_plugin_fs::FilePath::Path(path.clone()),
         ReceivedSource::ContentUri(url) => tauri_plugin_fs::FilePath::Url(url.clone()),
+        // A sealed item is opened with the vault's keys, by `open_sealed_source`.
+        ReceivedSource::Inbox(_) => return Err(VaultError::Invalid),
     };
     open_source_reader(app, path)
 }
@@ -6853,8 +6937,9 @@ fn open_supported_file(
 }
 
 /// A picked file that cannot be opened is a problem with that file, not with
-/// the vault, so only an unexplained failure is reported as a storage error.
-#[cfg(desktop)]
+/// the vault, so only an unexplained failure is reported as a storage error. On every platform:
+/// a picked file on a computer, and a sealed inbox item (`open_sealed_source`, which phones compile
+/// too) both open through it, so it carries no `cfg(desktop)` of its own.
 fn import_source_error(error: io::Error) -> VaultError {
     match error.kind() {
         // Moved, renamed or deleted after it was picked.
@@ -6926,11 +7011,164 @@ fn sort_received_open(
 /// window comes back to the front. Names stay off the lock screen: the renderer shows a count
 /// there.
 #[tauri::command]
-fn received_list(received: State<'_, Arc<ReceivedFiles>>) -> ReceivedState {
-    ReceivedState {
-        files: received.list(),
-        notice: received.take_notice(),
+async fn received_list(
+    app: tauri::AppHandle,
+    store: State<'_, StoreHandle>,
+    received: State<'_, Arc<ReceivedFiles>>,
+) -> CommandResult<ReceivedState> {
+    let store = store.pin();
+    // The list's mark, read before the reconciliation begins (#420 review): a move to another vault
+    // clears the list, so when the screen moves while this vault's inbox is being reconciled, the
+    // reconciliation sees the clear and offers nothing in the other vault's session. (A move clears
+    // the list before it locks the vault it leaves, so only a reconciliation that begins in that
+    // instant is not covered.)
+    let clears = received.clears();
+    // Once per unlock, the sealed inbox is reconciled and what it holds is offered with the rest
+    // (#49 stage 3): the renderer asks right after an unlock, so this is where an unlock's work
+    // for the inbox is done. A later ask in the same session does nothing more.
+    let files = Arc::clone(received.inner());
+    {
+        let inner = Arc::clone(store.arc());
+        let work = Arc::clone(&inner);
+        let files = Arc::clone(&files);
+        let joined = tauri::async_runtime::spawn_blocking(move || {
+            reconcile_sealed_inbox(&app, &work, &files, clears)
+        })
+        .await;
+        // A panic in the reconciliation has already marked the check done for this unlock: allow
+        // the next ask to try again instead of hiding the inbox for the whole session (#420 review).
+        if joined.is_err() {
+            inner.reopen_inbox_check();
+        }
     }
+    // Native code, not the screen, keeps names off the lock screen: while the vault is locked (or
+    // busy being unlocked or moved) a page is told how many files wait and nothing that names one.
+    // The arguments are evaluated in order: the list first, the lock state AFTER it, so a lock
+    // between the two hides the names and never shows them.
+    Ok(ReceivedState {
+        files: received::without_names_unless_unlocked(files.list(), store.arc().is_unlocked_now()),
+        notice: files.take_notice(),
+    })
+}
+
+/// The unlock's reconciliation of the sealed inbox (#49 stage 3), done once per unlocked session:
+/// the key file is checked and written, bad and expired items are removed, and the items that
+/// opened are offered in the received-files list for the patient to confirm (Shared with me).
+/// Nothing is imported here. A failure leaves the inbox as it was and lets the next ask try again.
+/// `clears` is the received list's mark from before the reconciliation began
+/// (`ReceivedFiles::clears`): when the screen moved to another vault since, the items found are not
+/// offered (they stay in the inbox for that vault's next unlock).
+fn reconcile_sealed_inbox(
+    app: &tauri::AppHandle,
+    store: &VaultStore,
+    received: &ReceivedFiles,
+    clears: u64,
+) {
+    reconcile_sealed_inbox_at(
+        || data_home::local_data_dir(app).ok(),
+        store,
+        received,
+        clears,
+    );
+}
+
+/// `reconcile_sealed_inbox` with the app's data folder given by `base`.
+fn reconcile_sealed_inbox_at(
+    base: impl FnOnce() -> Option<std::path::PathBuf>,
+    store: &VaultStore,
+    received: &ReceivedFiles,
+    clears: u64,
+) {
+    let Ok(Some(unlock)) = store.begin_inbox_check() else {
+        return;
+    };
+    let Some(base) = base() else {
+        store.reopen_inbox_check();
+        return;
+    };
+    let folder = inbox_folder::InboxFolder::new(&base, unlock.vault_id);
+    match folder.reconcile_at_unlock(&unlock.keys, now_ms() / 1000, &|id| {
+        unlock.record_ids.contains(&id)
+    }) {
+        Ok(report) => {
+            // The items and the notice's counts are that vault's: both are given under one check
+            // of the session mark, so neither reaches another vault's session.
+            received.add_sealed_unless_cleared(
+                clears,
+                report
+                    .pending
+                    .iter()
+                    .map(|item| (item.item_id, vault::sanitize_basename(&item.name)))
+                    .collect(),
+                report.expired + report.malformed,
+                report.tamper,
+            );
+        }
+        Err(_) => store.reopen_inbox_check(),
+    }
+}
+
+/// A sealed item's plaintext as an import source: opened with the vault's inbox keys, every chunk
+/// checked as it is read, so nothing readable is ever written to disk. An item that fails a check
+/// (at the start or part-way) is noted in `bad`, and the import then deletes it: it is the item's
+/// own fault, not the vault's. The record gets the id derived from the item, so that an import
+/// repeated after a crash is recognised.
+struct SealedReader {
+    inner: sealed_inbox::OpenedItem<std::fs::File>,
+    item: sealed_inbox::ItemId,
+    bad: Arc<Mutex<std::collections::HashSet<sealed_inbox::ItemId>>>,
+}
+
+impl std::io::Read for SealedReader {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.inner.read(buf);
+        if read
+            .as_ref()
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::InvalidData)
+        {
+            self.bad
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(self.item);
+        }
+        read
+    }
+}
+
+fn open_sealed_source(
+    base: &std::path::Path,
+    vault_id: Uuid,
+    keys: &sealed_inbox::InboxKeys,
+    item: sealed_inbox::ItemId,
+    name: String,
+    bad: &Arc<Mutex<std::collections::HashSet<sealed_inbox::ItemId>>>,
+) -> Result<ImportSource, VaultError> {
+    let folder = inbox_folder::InboxFolder::new(base, vault_id);
+    let file = vault::open_regular_read(&folder.item_path(&item)).map_err(import_source_error)?;
+    let mark_bad = || {
+        bad.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(item);
+    };
+    let opened = sealed_inbox::open_item(keys, &item, file).map_err(|error| match error {
+        sealed_inbox::InboxError::Io(_) => VaultError::Storage,
+        _ => {
+            mark_bad();
+            VaultError::Invalid
+        }
+    })?;
+    // The same check and cleaning as a file received while unlocked (`open_received_source`): a
+    // PDF streams in as it is, a JPEG or PNG is cleaned first, anything else is refused.
+    let (kind, reader) = open_supported_file(Box::new(SealedReader {
+        inner: opened,
+        item,
+        bad: Arc::clone(bad),
+    }))
+    .inspect_err(|_| mark_bad())?;
+    Ok(ImportSource {
+        display_name: picture_import_name(name, kind),
+        reader,
+    })
 }
 
 /// A received file's reader that notes it when a read fails (a sector going bad on a share or a
@@ -6961,10 +7199,35 @@ impl std::io::Read for NotedRead {
 /// inside the import, noted by `NotedRead`) is named and forgotten, and the others are still
 /// added. Anything that is not the file's (the vault locked, in recovery mode, out of space) fails
 /// the batch and every file keeps waiting. `open` opens one file as an import source.
+#[cfg(test)]
 fn accept_received_batch(
     store: &VaultStore,
     files: Vec<(Uuid, received::ReceivedFile)>,
+    open: impl FnMut(received::ReceivedFile) -> Result<ImportSource, VaultError>,
+) -> Result<ReceivedAcceptOutcome, VaultError> {
+    accept_received_batch_with(store, files, open, |_| None, |_, _| ())
+}
+
+/// How a file of a received batch ended, for `accept_received_batch_with`'s `settled`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Settled {
+    /// The manifest commit that added it, or found it already there, has happened: the file's
+    /// work is done (a sealed item may be deleted now, and never before).
+    Committed,
+    /// Named and forgotten: not a PDF, could not be opened or read. Nothing was stored.
+    Failed,
+}
+
+/// `accept_received_batch`, with two hooks for the sealed inbox (#49): `preset_id` gives the id a
+/// file's record is created with (the id derived from a sealed item, so a repeat after a crash is
+/// recognised), and `settled` is told how each file ended, once, after the commit for the files
+/// that were added or already there.
+fn accept_received_batch_with(
+    store: &VaultStore,
+    files: Vec<(Uuid, received::ReceivedFile)>,
     mut open: impl FnMut(received::ReceivedFile) -> Result<ImportSource, VaultError>,
+    preset_id: impl Fn(&received::ReceivedFile) -> Option<Uuid>,
+    mut settled: impl FnMut(&received::ReceivedFile, Settled),
 ) -> Result<ReceivedAcceptOutcome, VaultError> {
     let shared = store.shared_profile()?;
     let mut not_pdf = Vec::new();
@@ -6978,6 +7241,7 @@ fn accept_received_batch(
             let _opening = Opening::new(store.idle());
             for (id, file) in remaining {
                 let name = file.name.clone();
+                let file_for_note = file.clone();
                 match sort_received_open(open(file.clone()))? {
                     ReceivedOpen::Source(source) => {
                         let failed = Arc::new(AtomicBool::new(false));
@@ -6991,19 +7255,36 @@ fn accept_received_batch(
                         notes.push(failed);
                         kept.push((id, file));
                     }
-                    ReceivedOpen::NotPdf => not_pdf.push(name),
-                    ReceivedOpen::Unreadable => unreadable.push(name),
+                    ReceivedOpen::NotPdf => {
+                        settled(&file_for_note, Settled::Failed);
+                        not_pdf.push(name)
+                    }
+                    ReceivedOpen::Unreadable => {
+                        settled(&file_for_note, Settled::Failed);
+                        unreadable.push(name)
+                    }
                 }
             }
         }
-        match store.import_from(shared, Vec::new(), sources, now_ms(), "shared") {
+        let record_ids: Vec<Option<Uuid>> = kept.iter().map(|(_, file)| preset_id(file)).collect();
+        match store.import_from_with_ids(
+            shared,
+            Vec::new(),
+            sources,
+            record_ids,
+            now_ms(),
+            "shared",
+        ) {
             Ok(outcome) => {
+                for (_, file) in &kept {
+                    settled(file, Settled::Committed);
+                }
                 return Ok(ReceivedAcceptOutcome {
                     imported: outcome.imported,
                     skipped_duplicates: outcome.skipped_duplicates,
                     not_pdf,
                     unreadable,
-                })
+                });
             }
             // A source that failed to read is that file's fault: name it, forget it, and add the
             // rest (the import added nothing, so they are opened again).
@@ -7012,13 +7293,69 @@ fn accept_received_batch(
                 .position(|failed| failed.load(Ordering::SeqCst))
             {
                 Some(at) => {
-                    unreadable.push(kept.remove(at).1.name);
+                    let failed = kept.remove(at).1;
+                    settled(&failed, Settled::Failed);
+                    unreadable.push(failed.name);
                     remaining = kept;
                 }
                 None => return Err(error),
             },
         }
     }
+}
+
+/// Adds the confirmed received files to Shared with me: files from other apps through `open`, and
+/// the files sealed in the inbox (#49) through the vault's inbox keys (opened as a stream, so
+/// nothing readable touches the disk). A sealed item's record is created with the id derived from
+/// the item, and the item is deleted only after the manifest commit that added it (or found it
+/// already there), or when it failed its own checks; a failure that is the vault's (locked, no
+/// space) deletes nothing, and every item keeps waiting.
+fn accept_received_files(
+    store: &VaultStore,
+    base: Option<&std::path::Path>,
+    files: Vec<(Uuid, received::ReceivedFile)>,
+    mut open: impl FnMut(received::ReceivedFile) -> Result<ImportSource, VaultError>,
+) -> Result<ReceivedAcceptOutcome, VaultError> {
+    let keys = match store.inbox_keys() {
+        Ok(keys) => Some(keys),
+        // A vault in recovery mode is read-only: the import refuses it, and no sealed item may be
+        // deleted. Refused here, before anything is opened, so that a sealed item is not taken
+        // for an unreadable one (no keys) and forgotten from the list.
+        Err(VaultError::RecoveryMode) => return Err(VaultError::RecoveryMode),
+        Err(_) => None,
+    };
+    let bad = Arc::new(Mutex::new(std::collections::HashSet::new()));
+    let delete = |item: sealed_inbox::ItemId| {
+        if let (Some(base), Some((vault_id, _))) = (base, &keys) {
+            let _ = inbox_folder::InboxFolder::new(base, *vault_id).remove_item_by_id(&item);
+        }
+    };
+    accept_received_batch_with(
+        store,
+        files,
+        |file| match (&file.source, base, &keys) {
+            (ReceivedSource::Inbox(item), Some(base), Some((vault_id, keys))) => {
+                open_sealed_source(base, *vault_id, keys, *item, file.name, &bad)
+            }
+            (ReceivedSource::Inbox(_), _, _) => Err(VaultError::Storage),
+            _ => open(file),
+        },
+        |file| match (&file.source, &keys) {
+            (ReceivedSource::Inbox(item), Some((_, keys))) => Some(keys.record_id(item)),
+            _ => None,
+        },
+        |file, settled| {
+            if let ReceivedSource::Inbox(item) = file.source {
+                let failed_its_checks = bad
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .contains(&item);
+                if settled == Settled::Committed || failed_its_checks {
+                    delete(item);
+                }
+            }
+        },
+    )
 }
 
 /// The files the patient confirmed adding (#133).
@@ -7043,6 +7380,59 @@ fn received_discard(
     request: ReceivedDiscardRequest,
 ) -> usize {
     received.forget(&request.ids)
+}
+
+/// What the patient chose to Remove (not Not now): the sealed files among those named are deleted
+/// from the inbox, and each one that really was deleted is forgotten. Returns how many were removed.
+///
+/// Refused as `Locked` before anything is touched when the vault is not open: the inbox folder is
+/// named by the vault's id, and a lock that came between the question and this answer must not turn
+/// into "removed" with nothing deleted (and the waiting files forgotten). A delete that fails is an
+/// error (`Storage`), not a count: the files it could not delete keep waiting, so the question comes
+/// again, and the others that were deleted are gone and not asked about again.
+#[tauri::command]
+fn received_remove(
+    app: tauri::AppHandle,
+    store: State<'_, StoreHandle>,
+    received: State<'_, Arc<ReceivedFiles>>,
+    request: ReceivedDiscardRequest,
+) -> CommandResult<usize> {
+    let store = store.pin();
+    let base =
+        data_home::local_data_dir(&app).map_err(|_| PublicError::from(VaultError::Storage))?;
+    Ok(remove_sealed_files(
+        store.arc(),
+        &base,
+        &received,
+        &request.ids,
+    )?)
+}
+
+/// `received_remove` without the app handle: the vault must be open, each named sealed item is
+/// deleted (one that is already gone counts as removed), and only those are forgotten and counted.
+/// A failed delete leaves its file waiting and makes the answer `Storage`, after the rest were done.
+fn remove_sealed_files(
+    store: &VaultStore,
+    base: &std::path::Path,
+    received: &ReceivedFiles,
+    ids: &[Uuid],
+) -> Result<usize, VaultError> {
+    // The first thing, before anything is forgotten: a locked vault is refused.
+    let (vault_id, _) = store.inbox_keys()?;
+    let folder = inbox_folder::InboxFolder::new(base, vault_id);
+    let mut deleted = Vec::new();
+    let mut failed = false;
+    for (id, item) in received.sealed_named(ids) {
+        match folder.remove_item_by_id(&item) {
+            Ok(()) => deleted.push(id),
+            Err(_) => failed = true,
+        }
+    }
+    received.forget(&deleted);
+    if failed {
+        return Err(VaultError::Storage);
+    }
+    Ok(deleted.len())
 }
 
 /// Adds every waiting file to Shared with me (#61): the renderer asks at unlock, and whenever a
@@ -7076,8 +7466,11 @@ async fn received_accept(
         .take(&ids)
         .ok_or_else(|| PublicError::from(VaultError::NotFound))?;
     let files = taken.clone();
+    let base = data_home::local_data_dir(&app).ok();
     let result = run_blocking(store.arc(), move |store| {
-        accept_received_batch(store, files, |file| open_received_source(&app, file))
+        accept_received_files(store, base.as_deref(), files, |file| {
+            open_received_source(&app, file)
+        })
     })
     .await;
     match result {
@@ -7234,6 +7627,14 @@ fn vault_view_cancel(app: tauri::AppHandle) {
 
 /// Cancels both the Android native reader and an older open still waiting to reach it.
 fn cancel_native_pdf(_app: &tauri::AppHandle) {
+    #[cfg(target_os = "ios")]
+    {
+        let generation = ios_pdf::GATE.next();
+        let app = _app.clone();
+        tauri::async_runtime::spawn(async move {
+            tauri_plugin_ios_pdf::close(&app, generation).await;
+        });
+    }
     #[cfg(target_os = "android")]
     {
         let generation = android_pdf::GATE.next();
@@ -7241,6 +7642,104 @@ fn cancel_native_pdf(_app: &tauri::AppHandle) {
         tauri::async_runtime::spawn(async move {
             tauri_plugin_android_pdf::close(&app, generation).await;
         });
+    }
+}
+
+/// Called synchronously by the iOS lifecycle observer, including while a
+/// native begin is queued or an export is running and no reader exists yet.
+#[cfg(target_os = "ios")]
+#[no_mangle]
+pub extern "C" fn mycarlos_pdf_background() {
+    ios_pdf::GATE.next();
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct NativePdfRequest {
+    record_id: Uuid,
+    close_label: String,
+}
+
+/// iOS uses a separate, bridge-free native WebKit view, never the app webview.
+#[tauri::command]
+async fn vault_read_native_pdf(
+    app: tauri::AppHandle,
+    store: State<'_, StoreHandle>,
+    request: NativePdfRequest,
+    activity: tauri::ipc::Channel<()>,
+) -> CommandResult<()> {
+    let store = store.pin();
+    #[cfg(target_os = "ios")]
+    {
+        if request.close_label.is_empty()
+            || request.close_label.len() > 128
+            || request.close_label.chars().any(char::is_control)
+        {
+            return Err(VaultError::Invalid.into());
+        }
+        let generation = ios_pdf::GATE.next();
+        // This native lifecycle epoch changes on backgrounding even when no
+        // reader is visible yet. Returning to active cannot revive an old export.
+        let epoch = tauri_plugin_ios_pdf::begin(&app)
+            .await
+            .ok_or_else(|| PublicError::from(VaultError::Cancelled))?;
+        let (document, title) = run_blocking(store.arc(), move |store| {
+            if !ios_pdf::GATE.current(generation) {
+                return Err(VaultError::Cancelled);
+            }
+            ios_pdf::prepare(store, request.record_id)
+        })
+        .await?;
+        if !ios_pdf::GATE.current(generation) {
+            return Err(VaultError::Cancelled.into());
+        }
+        let encoded = zeroize::Zeroizing::new(BASE64.encode(&*document));
+        drop(document);
+        let activity_store = Arc::clone(store.arc());
+        let activity_app = app.clone();
+        let renderer_activity = activity;
+        #[derive(Deserialize)]
+        struct ReaderInput {
+            event: String,
+        }
+        let reader_activity = ios_pdf::ActivityGate::new(generation);
+        let activity = tauri::ipc::Channel::<()>::new(move |message| {
+            let Ok(input) = message.deserialize::<ReaderInput>() else {
+                return Ok(());
+            };
+            if reader_activity.accepts(&ios_pdf::GATE, &input.event) {
+                if activity_store.idle().touch_before_deadline(Instant::now()) {
+                    let _ = renderer_activity.send(());
+                } else {
+                    cancel_native_pdf(&activity_app);
+                }
+            }
+            Ok(())
+        });
+        let shown = tauri_plugin_ios_pdf::open(
+            &app,
+            tauri_plugin_ios_pdf::Document {
+                generation,
+                epoch,
+                data: &encoded,
+                title: &title,
+                close_label: &request.close_label,
+                activity,
+            },
+        )
+        .await;
+        if !ios_pdf::GATE.current(generation) {
+            return Err(VaultError::Cancelled.into());
+        }
+        if !shown {
+            return Err(VaultError::PdfViewFailed.into());
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = (app, store, request.record_id, request.close_label, activity);
+        Err(VaultError::PdfViewUnavailable.into())
     }
 }
 
@@ -8028,7 +8527,33 @@ fn receive_opened(app: &tauri::AppHandle, urls: &[Url]) {
         .iter()
         .filter_map(|url| received::accept_opened_url(url, platform))
         .collect();
-    received.receive(urls.len(), sources);
+    // Sealing a share into the inbox streams whole files to disk: never on the event loop, and on
+    // ONE worker, so a flood of share events costs no thread each and the shares are handled in the
+    // order they arrived (#420 review).
+    let offered = urls.len();
+    let received = received.inner().clone();
+    share_worker(Box::new(move || received.receive(offered, sources)));
+}
+
+/// Hands a share's work to the app's one share worker, started on first use. A job that panics is
+/// caught, so the worker lives on for the next share.
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
+fn share_worker(job: Box<dyn FnOnce() + Send>) {
+    static WORKER: std::sync::OnceLock<std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>> =
+        std::sync::OnceLock::new();
+    let sender = WORKER.get_or_init(|| {
+        let (sender, jobs) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();
+        std::thread::Builder::new()
+            .name("share-receipt".into())
+            .spawn(move || {
+                for job in jobs {
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+                }
+            })
+            .expect("the share worker thread starts");
+        sender
+    });
+    let _ = sender.send(job);
 }
 
 /// Opens the save picker with a neutral suggested name (see `export_suggested_name`). Returns the
@@ -8473,6 +8998,7 @@ impl Drop for UnlockPdfRequest {
 /// default vault, as `vault_unlock`. The opened vault gets the same follow-up as `vault_unlock`.
 #[tauri::command]
 async fn vault_unlock_named(
+    app: tauri::AppHandle,
     store: State<'_, StoreHandle>,
     picks: State<'_, Arc<PendingPicks>>,
     received: State<'_, Arc<ReceivedFiles>>,
@@ -8480,54 +9006,182 @@ async fn vault_unlock_named(
     mut request: NamedPassphraseRequest,
 ) -> CommandResult<VaultSnapshot> {
     let store = store.pin();
+    // As `vault_unlock`, which the lock screen no longer calls for a sign-in: iOS opens no vault
+    // while the data folder cannot be kept out of device backups (backup_exclusion.rs), and an
+    // unlock that finishes after the window was closed to the tray is closed again and refused
+    // (#206), or the vault would stay open in a window nobody sees (#562 review).
+    backup_exclusion::ensure().map_err(PublicError::from)?;
+    let started = desktop_background::close_locks();
+    let relock = Arc::clone(picks.inner());
     let picks = Arc::clone(picks.inner());
     let received = Arc::clone(received.inner());
+    let back_received = Arc::clone(&received);
     let vaults = store.clone();
-    let opened = tried(throttle.inner(), Attempt::Unlock, async move {
-        let name = zeroize::Zeroizing::new(std::mem::take(&mut request.name));
-        let passphrase = zeroize::Zeroizing::new(std::mem::take(&mut request.passphrase));
-        drop(request);
-        tauri::async_runtime::spawn_blocking(move || {
-            vaults
-                .unlock_named(&name, &passphrase, || {
-                    stop_work_for_switch(&picks, &received)
-                })
-                // As `vault_unlock`: a pick that read the old session passes no check in the new one.
-                .inspect(|_| picks.clear())
-        })
-        .await
-        .map_err(|_| PublicError::from(VaultError::Storage))?
-        .map_err(Into::into)
-    })
+    let opened = tried(
+        throttle.inner(),
+        Attempt::Unlock,
+        Holds::of(&store),
+        async move {
+            let name = zeroize::Zeroizing::new(std::mem::take(&mut request.name));
+            let passphrase = zeroize::Zeroizing::new(std::mem::take(&mut request.passphrase));
+            drop(request);
+            tauri::async_runtime::spawn_blocking(move || {
+                vaults
+                    .unlock_named(&name, &passphrase, || {
+                        cancel_native_pdf(&app);
+                        stop_work_for_switch(&picks, &received)
+                    })
+                    // As `vault_unlock`: a pick that read the old session passes no check in the new one.
+                    .inspect(|_| picks.clear())
+            })
+            .await
+            .map_err(|_| PublicError::from(VaultError::Storage))?
+            .map_err(Into::into)
+        },
+    )
     .await?;
+    refuse_moved_unlock_closed_meanwhile(&opened, &store, &relock, &back_received, started).await?;
     after_open(&opened, &store.all());
     run_blocking(&opened, VaultStore::snapshot).await
 }
 
+/// `refuse_unlock_closed_meanwhile` for a command that moved the screen to another vault (a
+/// named unlock, an add): when it refuses, the vault it locked again is not left on the lock
+/// screen as the vault "Forgot your passphrase?" would act on, so the screen goes back to the
+/// default vault, as every other lock does (#562 review).
+async fn refuse_moved_unlock_closed_meanwhile(
+    opened: &Arc<VaultStore>,
+    vaults: &StoreHandle,
+    picks: &Arc<PendingPicks>,
+    received: &Arc<ReceivedFiles>,
+    started: u64,
+) -> CommandResult<()> {
+    let vaults = vaults.pin();
+    let refused = refuse_unlock_closed_meanwhile(opened, picks, started).await;
+    if refused.is_err() {
+        send_screen_to_default(&vaults, picks, received).await;
+    }
+    refused
+}
+
+/// Moves the screen back to the default vault if it is on a locked one (a vault that is open is
+/// never left: the move is refused), on the blocking pool. Safe to call whenever a command that
+/// may have locked the screen's vault ends without opening another (#562 review).
+async fn send_screen_to_default(
+    vaults: &StoreHandle,
+    picks: &Arc<PendingPicks>,
+    received: &Arc<ReceivedFiles>,
+) {
+    let vaults = vaults.pin();
+    let picks = Arc::clone(picks);
+    let received = Arc::clone(received);
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        vaults.return_to_default(|| stop_work_for_switch(&picks, &received))
+    })
+    .await;
+}
+
+/// When the last vault add began (milliseconds, 0 when none has since the app started): the one add
+/// per [`ADD_INTERVAL_MS`] rule of `vault_add_vault` (#562 review F2).
+static LAST_ADD_MS: AtomicU64 = AtomicU64::new(0);
+/// The least time between two adds of a vault. Far longer than a person needs for a second vault,
+/// and long enough that adding vaults is not a way to wear the device down (there is no limit on
+/// how many a device holds, Ben 30 Nov: this rate limit is the limit).
+const ADD_INTERVAL_MS: u64 = 5 * 60 * 1000;
+
+/// Takes the one place for an add at `now_ms`, atomically: `Ok` with what was there before (for
+/// [`release_add`]), or `Err` with the milliseconds left before another add may begin. A clock set
+/// back behind the last add is not a wait that never ends: it lets the add through.
+fn reserve_add(last: &AtomicU64, now_ms: u64) -> Result<u64, u64> {
+    let mut seen = last.load(Ordering::Acquire);
+    loop {
+        if seen != 0 && now_ms >= seen && now_ms < seen.saturating_add(ADD_INTERVAL_MS) {
+            return Err(seen.saturating_add(ADD_INTERVAL_MS) - now_ms);
+        }
+        match last.compare_exchange(seen, now_ms, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(before) => return Ok(before),
+            Err(changed) => seen = changed,
+        }
+    }
+}
+
+/// Gives the place back when the add made no vault, unless another add has taken it since.
+fn release_add(last: &AtomicU64, taken_at_ms: u64, before: u64) {
+    let _ = last.compare_exchange(taken_at_ms, before, Ordering::AcqRel, Ordering::Acquire);
+}
+
+/// How long after a DECLINED confirmation dialog the next add must wait (#562 re-review F-A).
+/// A declined dialog made no vault, so it gives the five-minute place back; but then nothing would
+/// meter the dialogs themselves, and a page on the lock screen could put up one operating-system
+/// message box after another (and each one holds the name-attempt slot, so every unlock by name
+/// answers "busy" while it is open). A minute is long enough to stop that loop and short enough
+/// that a person who clicked the wrong button is not made to wait long.
+const DECLINE_COOLDOWN_MS: u64 = 60 * 1000;
+
+/// After the dialog was declined at `declined_at_ms`: instead of giving the place back whole, keeps
+/// it taken until [`DECLINE_COOLDOWN_MS`] after the decline (the next add answers a wait of that
+/// time, with no dialog), unless another add has taken the place since. The place is moved back so
+/// that its interval ends at the cooldown's end, never later than the full interval would.
+fn hold_add_after_decline(last: &AtomicU64, taken_at_ms: u64, declined_at_ms: u64) {
+    let held_from = declined_at_ms
+        .saturating_add(DECLINE_COOLDOWN_MS)
+        .saturating_sub(ADD_INTERVAL_MS)
+        .max(1);
+    let _ = last.compare_exchange(taken_at_ms, held_from, Ordering::AcqRel, Ordering::Acquire);
+}
+
 /// Add a vault (#357 4c). The name is what the owner will type to find it, the passphrase opens it
-/// and the profile name is its first person; the registry entry is written first and the vault second
-/// (`VaultSlots::add_vault`), and the new vault becomes the one the screen is on. An add is not a
-/// guess, so it is not counted on the device-wide counter, but it is refused while a wait is running:
-/// a screen the device has locked out must not be a way to make vaults. Adding never clears the
-/// counter (the counts are about the device). Not granted to the renderer until the screen for
-/// several vaults exists (PR 5). A refusal after the vault was made (the window was closed to the
-/// tray meanwhile, or the old vault began something while the new one was made) leaves the new vault
-/// registered and locked: the screen must say it was already added, not offer to add it again.
+/// and the profile name is its first person; the vault is created first and its name written second
+/// (`VaultSlots::add_vault_confirmed`), and the new vault becomes the one the screen is on, opened
+/// empty, only after it exists. An add is not a guess, so it is not counted on the device-wide
+/// counter, but it is refused while a wait is running: a screen the device has locked out must not
+/// be a way to make vaults. Adding never clears the counter (the counts are about the device).
+///
+/// **The authority is a trusted native confirmation** (SLOT-02, Ben's decision on #562): an OS
+/// message box the page can neither draw nor click, shown before anything is created, with the
+/// screen's vault LOCKED (a new person can set a vault up from the lock screen; an existing vault is
+/// never opened, switched to or changed by it) or OPEN (then the vault is locked first, natively, as
+/// before, and the dialog is asked too, so a page in an open vault cannot add one without a human
+/// click). A refused dialog is `cancelled` and nothing was written. Besides the dialog: at most one
+/// add every five minutes, locked adds included, and no cap on the number of vaults. A taken name
+/// keeps its words (`already_exists`) before the dialog, locked screen or open vault alike, and
+/// keeps the add's place taken, so names can be tested once every five minutes. A refusal after the vault was
+/// made (the window was closed to the tray meanwhile, or the old vault began something while the
+/// new one was made) leaves the new vault registered and locked: the screen must say it was already
+/// added, not offer to add it again.
 #[tauri::command]
 async fn vault_add_vault(
+    app: tauri::AppHandle,
     store: State<'_, StoreHandle>,
     picks: State<'_, Arc<PendingPicks>>,
     received: State<'_, Arc<ReceivedFiles>>,
     throttle: State<'_, Arc<AttemptThrottle>>,
     mut request: AddVaultRequest,
+    locale: Option<UiLocale>,
 ) -> CommandResult<VaultSnapshot> {
     let store = store.pin();
+    // iOS: no vault is created while the data folder cannot be kept out of device backups
+    // (backup_exclusion.rs), as for `vault_create` (#562 review).
+    backup_exclusion::ensure().map_err(PublicError::from)?;
+    // The trusted native confirmation (an OS message box the page can neither draw nor click),
+    // asked by `add_vault_confirmed` before anything is created, with the screen's vault locked or
+    // open: a new person can set a vault up from the lock screen, and a page in an open vault
+    // cannot add one without a human click. Its words come before anything is taken or written.
+    let locale = locale.unwrap_or_default();
+    let title = locale.text(MessageId::NativeAddVaultTitle)?;
+    let message = locale.text(MessageId::NativeAddVaultMessage)?;
+    let decline = locale.text(MessageId::NativeAddVaultDecline)?;
+    let go_ahead = locale.text(MessageId::NativeAddVaultConfirm)?;
+    let cancel = locale.text(MessageId::NativeCancel)?;
+    let dialog_app = app.clone();
+    let reader_app = app.clone();
     // As `vault_create` and `vault_unlock`: an add that finishes after the window was closed to the
     // tray is closed again and refused (#206), or the new vault would open in a window nobody sees.
     let started = desktop_background::close_locks();
     let relock = Arc::clone(picks.inner());
     let picks = Arc::clone(picks.inner());
     let received = Arc::clone(received.inner());
+    let back_received = Arc::clone(&received);
     let now = now_ms();
     if let Some(left) = on_throttle(throttle.inner(), move |throttle| {
         throttle.wait(Attempt::Unlock, now)
@@ -8541,19 +9195,77 @@ async fn vault_add_vault(
     let passphrase = zeroize::Zeroizing::new(std::mem::take(&mut request.passphrase));
     let profile = std::mem::take(&mut request.initial_profile_name);
     drop(request);
-    let opened = tauri::async_runtime::spawn_blocking(move || {
+    // At most one add every `ADD_INTERVAL_MS`, whoever asks (#562 review F2): a page in an unlocked
+    // vault could otherwise add vaults one after another, each opening the next. The place is taken
+    // before the add and given back if it did not make a vault, so a mistyped form costs nothing.
+    let reserved = reserve_add(&LAST_ADD_MS, now).map_err(PublicError::wait)?;
+    // A refused add that still made a vault (its name could not be written, and the new vault was
+    // removed again) keeps its place taken: such failures stay metered.
+    let made_before = store.vaults_made();
+    let added = tauri::async_runtime::spawn_blocking(move || {
         vaults
-            .add_vault(&name, &passphrase, &profile, now_ms(), || {
-                stop_work_for_switch(&picks, &received)
-            })
+            .add_vault_confirmed(
+                || {
+                    confirmed_natively(
+                        &dialog_app,
+                        &title,
+                        message.clone(),
+                        &decline,
+                        &go_ahead,
+                        &cancel,
+                    )
+                },
+                &name,
+                &passphrase,
+                &profile,
+                now_ms(),
+                || {
+                    cancel_native_pdf(&app);
+                    stop_work_for_switch(&picks, &received)
+                },
+            )
             // As `vault_create`: a pick that read the old session passes no check in the new one.
             .inspect(|_| picks.clear())
     })
-    .await
-    .map_err(|_| PublicError::from(VaultError::Storage))?
-    .map_err(PublicError::from)?;
+    .await;
+    // Again once the add has locked the open vault, as `vault_lock` does: the cancel above runs
+    // before that lock, so a native reader still being opened meanwhile stops here. It also runs
+    // when the add was refused before any lock (a name taken, the dialog declined): at worst a
+    // reader the patient had open closes, as the add is asked for over the library.
+    cancel_native_pdf(&reader_app);
+    let opened = match added {
+        Ok(Ok(opened)) => opened,
+        Ok(Err(error)) => {
+            // An add from an open vault locks it first (natively): whatever then refused, the lock
+            // screen must not stay on that vault while the name field says Main, with "Forgot your
+            // passphrase?" acting on it (#562 review).
+            send_screen_to_default(&store, &relock, &back_received).await;
+            if store.vaults_made() == made_before {
+                if matches!(error, VaultError::Cancelled) {
+                    // The dialog was shown and declined: a short cooldown, not the whole place
+                    // back, so the dialogs themselves are metered (#562 re-review F-A).
+                    hold_add_after_decline(&LAST_ADD_MS, now, now_ms());
+                } else if matches!(error, VaultError::AlreadyExists) {
+                    // "That name is taken" is answered before the dialog, with every vault locked
+                    // too, so it is a way to test whether a name exists. The place stays taken:
+                    // one such answer every five minutes (#562 review), and no wrong-try is
+                    // counted.
+                } else {
+                    release_add(&LAST_ADD_MS, now, reserved);
+                }
+            }
+            return Err(PublicError::from(error));
+        }
+        Err(_) => {
+            send_screen_to_default(&store, &relock, &back_received).await;
+            if store.vaults_made() == made_before {
+                release_add(&LAST_ADD_MS, now, reserved);
+            }
+            return Err(PublicError::from(VaultError::Storage));
+        }
+    };
     // The vault is made and stays registered; it is locked again and the screen is told no.
-    refuse_unlock_closed_meanwhile(&opened, &relock, started).await?;
+    refuse_moved_unlock_closed_meanwhile(&opened, &store, &relock, &back_received, started).await?;
     after_open(&opened, &store.all());
     run_blocking(&opened, VaultStore::snapshot).await
 }
@@ -8583,6 +9295,15 @@ async fn vault_find_other_vaults(
             },
             |outcome| {
                 if let Some(begun) = started.take() {
+                    // A vault the search opens is one of several (the registry's, and this one the
+                    // registry does not list): it says nothing of guesses at the others, so it
+                    // never clears the counts, in the middle of a search least of all (#562
+                    // review F1).
+                    let outcome = if outcome == Outcome::Right {
+                        Outcome::RightWithOthers
+                    } else {
+                        outcome
+                    };
                     throttle.settle(Attempt::Unlock, begun, outcome, now_ms());
                 }
             },
@@ -8609,6 +9330,12 @@ async fn vault_name_found_vaults(
     mut request: NameFoundRequest,
 ) -> CommandResult<()> {
     let store = store.pin();
+    // A list longer than anyone has vaults to name is refused before any of it is read (#562 review
+    // F3). Each name's own length is refused, before it is normalised, by the registry.
+    const MOST_NAMES_AT_ONCE: usize = 64;
+    if request.vaults.len() > MOST_NAMES_AT_ONCE {
+        return Err(VaultError::Invalid.into());
+    }
     let mut named = Vec::new();
     for vault in &mut request.vaults {
         let slot = vault_registry::SlotId::parse(&vault.id)
@@ -8899,7 +9626,7 @@ async fn vault_reset(
     // Its notice keys go with it (#230); another vault's stay (#357).
     wipe_notice_keys_of_reset_vault(store.arc(), store.all(), reset_id).await;
     // The vault the counts were about is gone.
-    forget_vault(throttle.inner(), store.arc(), store.all()).await;
+    forget_vault(throttle.inner(), &store).await;
     Ok(true)
 }
 
@@ -9078,6 +9805,8 @@ pub fn run() {
     };
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_android_pdf::init());
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(tauri_plugin_ios_pdf::init());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_android_trust::init());
     #[cfg(target_os = "android")]
@@ -9194,10 +9923,7 @@ pub fn run() {
             // One worker for the app, ticking whichever vault the screen is on.
             #[cfg(desktop)]
             slots.start_document_collection()?;
-            // Commands ask the handle for "the" vault.
-            app.manage(StoreHandle::from_source(slots));
-            #[cfg(all(target_os = "android", feature = "android-push"))]
-            android_push::listen(app.handle())?;
+            let store = StoreHandle::from_source(slots);
             // Wrong tries at a secret are counted for the DEVICE (#357), in `attempts.json` beside
             // the vault registry and not inside Main's `vault-home`, and read only when needed,
             // not here. The old file is copied over once and left where it was.
@@ -9212,6 +9938,29 @@ pub fn run() {
             // waiting", given the same folder the periodic worker opens `notice-keys.v1` in.
             #[cfg(target_os = "android")]
             android_notices::connect(&data_dir);
+            // A file shared while the vault is locked is sealed into the inbox beside it (#49),
+            // once an unlock has made that inbox a key; until then it is held in memory as before.
+            {
+                let screen = store.clone();
+                let open_app = app.handle().clone();
+                app.state::<Arc<ReceivedFiles>>().set_sealer(Arc::new(
+                    inbox_receipt::LockedSealer::new(
+                        data_dir.clone(),
+                        // Read together from one pinned handle: sealing happens only when the
+                        // vault is known locked AND is the only vault the device holds (with
+                        // several, whose share it is cannot be told; #357), and the inbox is that
+                        // vault's own, named by its header.
+                        Box::new(move || inbox_receipt::lock_screen_of(&screen)),
+                        Box::new(move |source| open_sealing_source(&open_app, source)),
+                    ),
+                ));
+            }
+            // Finish the initial receipts while the vault is still locked, before a command
+            // can unlock it or change which vault owns an incoming share.
+            // Commands ask the handle for "the" vault.
+            app.manage::<StoreHandle>(store);
+            #[cfg(all(target_os = "android", feature = "android-push"))]
+            android_push::listen(app.handle())?;
             // Models live in `models/` beside `vault-home`, never inside it,
             // so a backup of the vault folder never holds one. A half-copied
             // file from an earlier run is removed now.
@@ -9406,10 +10155,12 @@ pub fn run() {
             received_list,
             received_accept,
             received_discard,
+            received_remove,
             vault_move_to_person,
             vault_view_page,
             vault_view_cancel,
             vault_read_android_pdf,
+            vault_read_native_pdf,
             vault_page_boxes,
             vault_document_text,
             vault_document_text_cancel,
@@ -9853,6 +10604,47 @@ mod tests {
         assert_eq!(json["speedTest"], serde_json::json!(cfg!(debug_assertions)));
     }
 
+    /// #105 review: a native PDF reader (iPhone, Android) still being opened when the vault locks
+    /// must stop. `vault_lock` cancels it before the lock and again after it; an add from an open
+    /// vault locks that vault too (inside `add_vault_confirmed`), so it also cancels again once the
+    /// add has run. The cancel does nothing on a computer, so this reads this file's code (not its
+    /// tests or comments): in each command, a `cancel_native_pdf` call follows the awaited step
+    /// that locks.
+    #[test]
+    fn every_command_that_locks_the_open_vault_cancels_the_native_reader_after_the_lock() {
+        let source = include_str!("lib.rs");
+        let production = source.split("\n#[cfg(test)]\nmod tests {").next().unwrap();
+        let code: String = production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        for (command, locking_step) in [
+            ("vault_lock", "run_blocking(store.arc(), move |store| {"),
+            (
+                "vault_add_vault",
+                "tauri::async_runtime::spawn_blocking(move || {",
+            ),
+        ] {
+            let start = code
+                .find(&format!("\nasync fn {command}("))
+                .unwrap_or_else(|| panic!("{command} is defined"));
+            let rest = &code[start + 1..];
+            let body = &rest[..rest.find("\n}\n").expect("the end of the command")];
+            let step = body
+                .find(locking_step)
+                .unwrap_or_else(|| panic!("{command}: the step that locks"));
+            let after_step = &body[step..];
+            let awaited = after_step
+                .find(".await")
+                .unwrap_or_else(|| panic!("{command}: the step is awaited"));
+            assert!(
+                after_step[awaited..].contains("cancel_native_pdf(&"),
+                "{command} must cancel the native reader again once the lock has run"
+            );
+        }
+    }
+
     /// #579: the passphrase speed test is in development and evaluation builds (made with `--debug`)
     /// only. A release build must neither contain the command nor register it, and must tell the
     /// renderer so, so that the Security row is hidden. This reads this file's code (not its tests):
@@ -10198,22 +10990,379 @@ mod tests {
         }
     }
 
+    const PASSPHRASE_A: &str = "river-azimuth-cobalt-sparrow-934";
+    const PASSPHRASE_B: &str = "lantern-orbit-willow-cascade-572";
+
+    /// A device of two real vaults, Main (passphrase A) and "Second" (passphrase B), both locked,
+    /// opened through the same handle the commands use.
+    fn two_real_vaults(dir: &std::path::Path) -> StoreHandle {
+        let mut registry =
+            vault_registry::Registry::with_main(vault_registry::HashCost::TEST).unwrap();
+        let second = registry.add_extra("Second").unwrap();
+        registry.save(dir).unwrap();
+        let slots = vault_slots::VaultSlots::open(dir.to_path_buf(), "FAKE.app".into());
+        for (slot, passphrase) in [
+            (vault_registry::SlotId::Main, PASSPHRASE_A),
+            (second, PASSPHRASE_B),
+        ] {
+            let store = slots.store_of(slot).unwrap();
+            store.create(passphrase, "FAKE Person", 1).unwrap();
+            store.lock();
+        }
+        StoreHandle::from_source(Arc::new(slots))
+    }
+
+    /// One counted try at an unlock by name, as `vault_unlock_named` makes it.
+    fn try_named(
+        throttle: &Arc<AttemptThrottle>,
+        vaults: &StoreHandle,
+        name: &str,
+        passphrase: &str,
+    ) -> &'static str {
+        let vaults = vaults.pin();
+        let (name, passphrase) = (name.to_owned(), passphrase.to_owned());
+        let (opened, vaults_for_command) = (vaults.clone(), vaults.clone());
+        let result = tauri::async_runtime::block_on(tried(
+            throttle,
+            Attempt::Unlock,
+            Holds::of(&opened),
+            async move {
+                vaults_for_command
+                    .unlock_named(&name, &passphrase, || {})
+                    .map(|_| ())
+                    .map_err(PublicError::from)
+            },
+        ));
+        // "ok" for a vault that opened, else the refusal's code (`PublicError` has no `Debug`).
+        result.map_or_else(|error| error.code, |()| "ok")
+    }
+
+    /// The review's blocker (F1): guesses at one vault, and a right passphrase for the other vault
+    /// in between. The count must stand, so the wait that guessing earns is not given back.
+    #[test]
+    fn a_right_passphrase_for_one_vault_does_not_give_back_the_guesses_made_at_another() {
+        let temp = tempfile::tempdir().unwrap();
+        let vaults = two_real_vaults(temp.path());
+        let throttle = Arc::new(AttemptThrottle::new(None));
+        // Four wrong tries (the first five are free) ...
+        for _ in 0..throttle::FREE_TRIES - 1 {
+            assert_eq!(
+                try_named(
+                    &throttle,
+                    &vaults,
+                    "Second",
+                    "wrong-passphrase-for-nobody-1"
+                ),
+                "wrong_passphrase"
+            );
+        }
+        // ... then the right passphrase of the vault named Second opens it. Before the fix this
+        // cleared the count: here it does not, and it is not counted as a wrong try either.
+        assert_eq!(try_named(&throttle, &vaults, "Second", PASSPHRASE_B), "ok");
+        // Lock it again and make the fifth wrong try: the count stands at five, not at one.
+        vaults.arc().lock();
+        assert_eq!(
+            try_named(
+                &throttle,
+                &vaults,
+                "Second",
+                "wrong-passphrase-for-nobody-2"
+            ),
+            "wrong_passphrase"
+        );
+        // The sixth is held off by the wait the five earned (with the count cleared by the right
+        // one it would have been the second try, and let through).
+        assert_eq!(
+            try_named(&throttle, &vaults, "Second", PASSPHRASE_B),
+            "too_many_attempts"
+        );
+        assert!(vaults.arc().open_vault_id().is_none());
+    }
+
+    /// The attack as the review states it: guesses at vault B, a right passphrase for vault A in
+    /// between (A is Main, reached by the empty name). The count stands, in memory and on disk.
+    #[test]
+    fn a_right_passphrase_for_vault_a_does_not_give_back_the_guesses_at_vault_b_and_the_count_is_on_disk(
+    ) {
+        let temp = tempfile::tempdir().unwrap();
+        let vaults = two_real_vaults(temp.path());
+        let counts_file = temp.path().join("attempts.json");
+        let throttle = Arc::new(AttemptThrottle::new(Some(counts_file.clone())));
+        for _ in 0..throttle::FREE_TRIES - 1 {
+            assert_eq!(
+                try_named(
+                    &throttle,
+                    &vaults,
+                    "Second",
+                    "wrong-passphrase-for-nobody-6"
+                ),
+                "wrong_passphrase"
+            );
+            // Vault A (the default, by the empty name) opens with its own passphrase, and is locked.
+            assert_eq!(try_named(&throttle, &vaults, "", PASSPHRASE_A), "ok");
+            vaults.arc().lock();
+        }
+        // The fifth guess at B is the last free one, and now both vaults wait.
+        assert_eq!(
+            try_named(
+                &throttle,
+                &vaults,
+                "Second",
+                "wrong-passphrase-for-nobody-7"
+            ),
+            "wrong_passphrase"
+        );
+        assert_eq!(
+            try_named(&throttle, &vaults, "Second", PASSPHRASE_B),
+            "too_many_attempts"
+        );
+        assert_eq!(
+            try_named(&throttle, &vaults, "", PASSPHRASE_A),
+            "too_many_attempts"
+        );
+        // A copy of the app started now reads the same wait from the file.
+        let reloaded = AttemptThrottle::new(Some(counts_file));
+        assert!(reloaded.wait(Attempt::Unlock, now_ms()).is_some());
+    }
+
+    /// A vault the registry does not list (an add whose name was not written, or a lost registry)
+    /// is another vault: a right passphrase for the one listed vault must not clear the counts that
+    /// guesses at it ran up.
+    #[test]
+    fn an_unlisted_vault_on_the_device_keeps_a_right_passphrase_from_clearing_the_counts() {
+        let temp = tempfile::tempdir().unwrap();
+        // One listed vault (Main, with no registry file) and an unlisted one beside it.
+        let slots = vault_slots::VaultSlots::open(temp.path().to_path_buf(), "FAKE.app".into());
+        let main = slots.store_of(vault_registry::SlotId::Main).unwrap();
+        main.create(PASSPHRASE_A, "FAKE Person", 1).unwrap();
+        main.lock();
+        let orphan = VaultStore::new(vault_registry::slot_store_root(
+            temp.path(),
+            vault_registry::SlotId::new_extra(),
+        ));
+        orphan.create(PASSPHRASE_B, "FAKE Person", 1).unwrap();
+        orphan.lock();
+        let vaults = StoreHandle::from_source(Arc::new(slots));
+        let throttle = Arc::new(AttemptThrottle::new(None));
+        for _ in 0..throttle::FREE_TRIES - 1 {
+            assert_eq!(
+                try_named(&throttle, &vaults, "", "wrong-passphrase-for-nobody-8"),
+                "wrong_passphrase"
+            );
+        }
+        assert_eq!(try_named(&throttle, &vaults, "", PASSPHRASE_A), "ok");
+        vaults.arc().lock();
+        // Not cleared: this is the fifth wrong try, and the next one waits.
+        assert_eq!(
+            try_named(&throttle, &vaults, "", "wrong-passphrase-for-nobody-9"),
+            "wrong_passphrase"
+        );
+        assert_eq!(
+            try_named(&throttle, &vaults, "", PASSPHRASE_A),
+            "too_many_attempts"
+        );
+    }
+
+    /// And again and again: ten rounds of a guess and a right passphrase for the other vault never
+    /// bring back the free tries.
+    #[test]
+    fn guessing_with_a_right_passphrase_in_between_never_gets_free_tries_back() {
+        let temp = tempfile::tempdir().unwrap();
+        let vaults = two_real_vaults(temp.path());
+        let throttle = Arc::new(AttemptThrottle::new(None));
+        let mut let_through = 0;
+        for _ in 0..10 {
+            // A wrong guess; once the wait runs it is refused without being tried.
+            if try_named(
+                &throttle,
+                &vaults,
+                "Second",
+                "wrong-passphrase-for-nobody-3",
+            ) == "wrong_passphrase"
+            {
+                let_through += 1;
+            }
+            // The right passphrase of Second, when it is let through: it opens, and is locked again.
+            if try_named(&throttle, &vaults, "Second", PASSPHRASE_B) == "ok" {
+                vaults.arc().lock();
+            }
+        }
+        // Only the first five wrong tries are free; every later one is stopped by the wait.
+        assert_eq!(let_through, throttle::FREE_TRIES as usize);
+    }
+
+    /// With one vault on the device a right passphrase still starts the count again (nothing else
+    /// is there to guess at).
+    #[test]
+    fn a_right_passphrase_on_a_device_with_one_vault_still_clears_the_guesses() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Arc::new(VaultStore::new(temp.path().join("vault-home")));
+        store.create(PASSPHRASE_A, "FAKE Person", 1).unwrap();
+        store.lock();
+        let vaults = StoreHandle::single(Arc::clone(&store));
+        let throttle = Arc::new(AttemptThrottle::new(None));
+        let check = |passphrase: &'static str| -> &'static str {
+            let (pinned, opened) = (vaults.pin(), Arc::clone(&store));
+            let result = tauri::async_runtime::block_on(tried(
+                &throttle,
+                Attempt::Unlock,
+                Holds::of(&pinned),
+                async move { opened.unlock(passphrase).map_err(PublicError::from) },
+            ));
+            result.map_or_else(|error| error.code, |()| "ok")
+        };
+        for _ in 0..throttle::FREE_TRIES - 1 {
+            assert_eq!(check("wrong-passphrase-for-nobody-4"), "wrong_passphrase");
+        }
+        assert_eq!(check(PASSPHRASE_A), "ok");
+        store.lock();
+        // Cleared: five more wrong tries are all let through.
+        for _ in 0..throttle::FREE_TRIES {
+            assert_eq!(check("wrong-passphrase-for-nobody-5"), "wrong_passphrase");
+        }
+    }
+
+    #[test]
+    fn a_vault_is_added_at_most_once_every_interval_and_a_failed_add_gives_its_place_back() {
+        let last = AtomicU64::new(0);
+        let start = 10_000_000;
+        // The first add goes ahead, and takes the place.
+        assert_eq!(reserve_add(&last, start), Ok(0));
+        // A second one, at once or almost the whole interval later, is refused with the time left.
+        assert_eq!(reserve_add(&last, start), Err(ADD_INTERVAL_MS));
+        assert_eq!(reserve_add(&last, start + ADD_INTERVAL_MS - 1), Err(1));
+        // A failed add gives the place back, so a mistyped form costs nothing.
+        release_add(&last, start, 0);
+        assert_eq!(reserve_add(&last, start + 1_000), Ok(0));
+        // An add that went through (its place kept) is not given back by a later release that
+        // belongs to another try.
+        release_add(&last, start, 0);
+        assert_eq!(last.load(Ordering::Acquire), start + 1_000);
+        // The interval ends exactly at its length, and a clock set back is no wait without end.
+        assert_eq!(
+            reserve_add(&last, start + 1_000 + ADD_INTERVAL_MS),
+            Ok(start + 1_000)
+        );
+        assert_eq!(
+            reserve_add(&last, 5_000),
+            Ok(start + 1_000 + ADD_INTERVAL_MS)
+        );
+    }
+
+    #[test]
+    fn a_declined_dialog_keeps_a_short_cooldown_so_the_dialogs_are_metered_too() {
+        let last = AtomicU64::new(0);
+        let start = 10_000_000;
+        assert_eq!(reserve_add(&last, start), Ok(0));
+        // The dialog stayed open twenty seconds and was declined: the next add waits a minute
+        // from the decline (not five from the start, and not nothing), and shows no dialog.
+        let declined = start + 20_000;
+        hold_add_after_decline(&last, start, declined);
+        assert_eq!(reserve_add(&last, declined), Err(DECLINE_COOLDOWN_MS));
+        assert_eq!(
+            reserve_add(&last, declined + DECLINE_COOLDOWN_MS - 1),
+            Err(1)
+        );
+        // After the cooldown the add is asked again.
+        assert!(reserve_add(&last, declined + DECLINE_COOLDOWN_MS).is_ok());
+        // A decline that belongs to an older try does not touch a place another add has taken
+        // since, and the cooldown never outlasts the full interval.
+        let taken_by_another = last.load(Ordering::Acquire);
+        hold_add_after_decline(&last, start, declined + 5_000);
+        assert_eq!(last.load(Ordering::Acquire), taken_by_another);
+        const _: () = assert!(DECLINE_COOLDOWN_MS < ADD_INTERVAL_MS);
+        // Early in the clock's life the place is still taken (never recorded as "no add yet").
+        let early = AtomicU64::new(0);
+        assert_eq!(reserve_add(&early, 1_000), Ok(0));
+        hold_add_after_decline(&early, 1_000, 2_000);
+        assert_ne!(early.load(Ordering::Acquire), 0);
+    }
+
+    #[test]
+    fn a_declined_dialog_holds_the_place_and_every_other_refusal_gives_it_back() {
+        let source = include_str!("lib.rs");
+        let body = source.split("async fn vault_add_vault(").nth(1).unwrap();
+        let body = body.split("/// \"Find my other vaults\"").next().unwrap();
+        let code: String = body
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let decline = code.find("VaultError::Cancelled").unwrap();
+        let hold = code
+            .find("hold_add_after_decline(&LAST_ADD_MS, now, now_ms())")
+            .unwrap();
+        let release = code
+            .find("release_add(&LAST_ADD_MS, now, reserved)")
+            .unwrap();
+        assert!(
+            decline < hold && hold < release,
+            "the decline holds, then the rest give back"
+        );
+    }
+
+    #[test]
+    fn a_taken_name_keeps_the_add_place_taken_like_a_decline() {
+        // "That name is taken" is answered before the dialog, with every vault locked too: if it
+        // gave the place back, a page on the lock screen could test names one after another
+        // (#562 review). Its branch sits between the decline's hold and the give-back.
+        let source = include_str!("lib.rs");
+        let body = source.split("async fn vault_add_vault(").nth(1).unwrap();
+        let body = body.split("/// \"Find my other vaults\"").next().unwrap();
+        let code: String = body
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let hold = code
+            .find("hold_add_after_decline(&LAST_ADD_MS, now, now_ms())")
+            .unwrap();
+        let taken = code
+            .find("matches!(error, VaultError::AlreadyExists)")
+            .expect("a taken name has a branch of its own");
+        let release = code
+            .find("release_add(&LAST_ADD_MS, now, reserved)")
+            .unwrap();
+        assert!(
+            hold < taken && taken < release,
+            "the taken-name branch comes before the give-back"
+        );
+        let branch = &code[taken..release];
+        assert!(
+            !branch.contains("release_add("),
+            "a taken name does not give the place back"
+        );
+    }
+
+    /// A device with one vault and nothing else on it (the case where a right secret clears).
+    fn solo() -> Holds {
+        let only = Arc::new(VaultStore::new(
+            std::env::temp_dir().join("carlos-solo-holds-test-never-created"),
+        ));
+        Holds(StoreHandle::single(only))
+    }
+
     #[test]
     fn a_secret_tried_too_soon_after_wrong_ones_waits_and_says_so() {
         let throttle = Arc::new(AttemptThrottle::new(None));
         let wrong = || async { Err::<(), _>(PublicError::from(VaultError::WrongPassphrase)) };
         for _ in 0..throttle::FREE_TRIES {
-            assert!(
-                tauri::async_runtime::block_on(tried(&throttle, Attempt::Unlock, wrong())).is_err()
-            );
+            assert!(tauri::async_runtime::block_on(tried(
+                &throttle,
+                Attempt::Unlock,
+                solo(),
+                wrong()
+            ))
+            .is_err());
         }
         // Refused before the command runs: nothing is tried.
         let ran = std::cell::Cell::new(false);
-        let waited = tauri::async_runtime::block_on(tried(&throttle, Attempt::Unlock, async {
-            ran.set(true);
-            Ok(())
-        }))
-        .unwrap_err();
+        let waited =
+            tauri::async_runtime::block_on(tried(&throttle, Attempt::Unlock, solo(), async {
+                ran.set(true);
+                Ok(())
+            }))
+            .unwrap_err();
         assert!(!ran.get());
         assert_eq!(waited.code, "too_many_attempts");
         assert!(waited
@@ -10224,8 +11373,10 @@ mod tests {
         assert!(public_error_text(&waited).contains("To slow down anyone guessing"));
         // Another secret is not held up by this one's count.
         assert!(
-            tauri::async_runtime::block_on(tried(&throttle, Attempt::Backup, async { Ok(()) }))
-                .is_ok()
+            tauri::async_runtime::block_on(tried(&throttle, Attempt::Backup, solo(), async {
+                Ok(())
+            }))
+            .is_ok()
         );
     }
 
@@ -10244,6 +11395,9 @@ mod tests {
             let body = &body[..body.find("\n}\n").unwrap()];
             assert!(body.contains("tried("), "{command}");
             assert!(body.contains(attempt), "{command}");
+            // What a right secret clears depends on how many vaults the device holds (#562 review
+            // F1), so each of these says which vaults there are.
+            assert!(body.contains("Holds::of(&store)"), "{command}");
         }
         // A new, erased or restored vault starts its counts again, and only
         // once it is: a create refused because a vault exists, or a restore
@@ -10253,7 +11407,7 @@ mod tests {
             (
                 "async fn vault_create(",
                 concat!(
-                    "if created.is_ok() { forget_vault(throttle.inner(), store.arc(), store.all()).await; ",
+                    "if created.is_ok() { forget_vault(throttle.inner(), &store).await; ",
                     "refuse_unlock_closed_meanwhile(store.arc(), &relock, started).await?; }",
                 ),
             ),
@@ -10262,12 +11416,12 @@ mod tests {
                 concat!(
                     "VaultStore::reset).await?; ",
                     "wipe_notice_keys_of_reset_vault(store.arc(), store.all(), reset_id).await; ",
-                    "forget_vault(throttle.inner(), store.arc(), store.all()).await; Ok(true)",
+                    "forget_vault(throttle.inner(), &store).await; Ok(true)",
                 ),
             ),
             (
                 "async fn vault_restore(",
-                ".map_err(PublicError::of_restore)?; forget_vault(throttle.inner(), store.arc(), store.all()).await; Ok(true)",
+                ".map_err(PublicError::of_restore)?; forget_vault(throttle.inner(), &store).await; Ok(true)",
             ),
         ] {
             let body = source.split(command).nth(1).unwrap();
@@ -10293,9 +11447,44 @@ mod tests {
         // The restore clears them at its very end, past every early return.
         let restore = source.split("async fn vault_restore(").nth(1).unwrap();
         let restore = &restore[..restore.find("\n}\n").unwrap()];
-        assert!(restore.ends_with(
-            "forget_vault(throttle.inner(), store.arc(), store.all()).await;\n    Ok(true)"
-        ));
+        assert!(restore.ends_with("forget_vault(throttle.inner(), &store).await;\n    Ok(true)"));
+    }
+
+    /// An add of a vault, from the lock screen or from an open vault, goes through the same gates in
+    /// the same order: the wait of the device counter, the one add per interval (the place is
+    /// taken whether or not the screen is locked), and then the add on a NATIVE confirmation; the
+    /// plain add (which needs an open vault and shows no dialog) is not called by the command.
+    #[test]
+    fn adding_a_vault_takes_the_rate_place_and_asks_the_dialog_whether_the_screen_is_locked_or_not()
+    {
+        let source = include_str!("lib.rs");
+        let body = source.split("async fn vault_add_vault(").nth(1).unwrap();
+        let body = &body[..body.find("\n}\n").unwrap()];
+        let code = body
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with("//"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let wait = code.find("throttle.wait(Attempt::Unlock, now)").unwrap();
+        let place = code.find("reserve_add(&LAST_ADD_MS, now)").unwrap();
+        let add = code.find(".add_vault_confirmed(").unwrap();
+        let dialog = code.find("confirmed_natively(").unwrap();
+        assert!(wait < place && place < add);
+        // The dialog is the confirmation handed to the add, not something done after it.
+        assert!(add < dialog);
+        // No branch on whether the screen is locked decides whether the place or the dialog is used.
+        assert!(
+            !code.contains("open_vault_id"),
+            "the command does not ask whether it is locked"
+        );
+        assert!(
+            !code.contains(".add_vault("),
+            "the plain add shows no dialog"
+        );
+        // A refused add that made no vault gives its place back; one that made a vault keeps it.
+        assert!(code.contains("release_add(&LAST_ADD_MS, now, reserved)"));
+        assert!(code.contains("store.vaults_made() == made_before"));
     }
 
     /// Every command that opens a vault the owner cannot yet see closes it again if the window was
@@ -10316,7 +11505,9 @@ mod tests {
         let started = code.find("desktop_background::close_locks()").unwrap();
         let work = code.find("spawn_blocking").unwrap();
         let refused = code
-            .find("refuse_unlock_closed_meanwhile(&opened, &relock, started).await?")
+            .find(
+                "refuse_moved_unlock_closed_meanwhile(&opened, &store, &relock, &back_received, started).await?",
+            )
             .unwrap();
         let shown = code.find("after_open(&opened,").unwrap();
         assert!(started < work && work < refused && refused < shown);
@@ -10405,11 +11596,13 @@ mod tests {
         let throttle = Arc::new(AttemptThrottle::new(None));
         let wrong = || async { Err::<(), _>(PublicError::from(VaultError::WrongPassphrase)) };
         for _ in 0..throttle::FREE_TRIES {
-            let _ = tauri::async_runtime::block_on(tried(&throttle, Attempt::Unlock, wrong()));
+            let _ =
+                tauri::async_runtime::block_on(tried(&throttle, Attempt::Unlock, solo(), wrong()));
         }
         let first = throttle.wait(Attempt::Unlock, now_ms()).unwrap();
         for _ in 0..10 {
-            let _ = tauri::async_runtime::block_on(tried(&throttle, Attempt::Unlock, wrong()));
+            let _ =
+                tauri::async_runtime::block_on(tried(&throttle, Attempt::Unlock, solo(), wrong()));
         }
         // Still the wait after five, not after fifteen.
         assert!(throttle.wait(Attempt::Unlock, now_ms()).unwrap() <= first);
@@ -10419,9 +11612,10 @@ mod tests {
     fn busy_kdf_work_does_not_count_as_a_wrong_passphrase() {
         let throttle = Arc::new(AttemptThrottle::new(None));
         for _ in 0..throttle::FREE_TRIES + 3 {
-            let result = tauri::async_runtime::block_on(tried(&throttle, Attempt::Unlock, async {
-                Err::<(), _>(PublicError::from(VaultError::Busy))
-            }));
+            let result =
+                tauri::async_runtime::block_on(tried(&throttle, Attempt::Unlock, solo(), async {
+                    Err::<(), _>(PublicError::from(VaultError::Busy))
+                }));
             assert_eq!(result.unwrap_err().code, "busy");
         }
         assert_eq!(throttle.wait(Attempt::Unlock, now_ms()), None);
@@ -10432,15 +11626,21 @@ mod tests {
         let throttle = Arc::new(AttemptThrottle::new(None));
         // A key whose check characters are wrong is a typo, not a guess.
         for _ in 0..throttle::FREE_TRIES + 3 {
-            let _ = tauri::async_runtime::block_on(tried(&throttle, Attempt::RecoveryKey, async {
-                Err::<(), _>(PublicError::from(VaultError::RecoveryKeyTypo))
-            }));
+            let _ = tauri::async_runtime::block_on(tried(
+                &throttle,
+                Attempt::RecoveryKey,
+                solo(),
+                async { Err::<(), _>(PublicError::from(VaultError::RecoveryKeyTypo)) },
+            ));
         }
         assert_eq!(throttle.wait(Attempt::RecoveryKey, now_ms()), None);
         for _ in 0..throttle::FREE_TRIES {
-            let _ = tauri::async_runtime::block_on(tried(&throttle, Attempt::RecoveryKey, async {
-                Err::<(), _>(PublicError::from(VaultError::WrongRecoveryKey))
-            }));
+            let _ = tauri::async_runtime::block_on(tried(
+                &throttle,
+                Attempt::RecoveryKey,
+                solo(),
+                async { Err::<(), _>(PublicError::from(VaultError::WrongRecoveryKey)) },
+            ));
         }
         assert!(throttle.wait(Attempt::RecoveryKey, now_ms()).is_some());
     }
@@ -11354,10 +12554,11 @@ mod tests {
     fn a_switch_stops_the_work_of_a_lock_and_forgets_the_files_the_system_offered() {
         let picks = PendingPicks::default();
         let received = ReceivedFiles::default();
-        received.receive(
-            1,
-            vec![ReceivedSource::Path("/home/jamie/FAKE-offered.pdf".into())],
-        );
+        received
+            .add_share(vec![ReceivedSource::Path(
+                "/home/jamie/FAKE-offered.pdf".into(),
+            )])
+            .unwrap();
         assert_eq!(received.len(), 1);
         let record_id = Uuid::new_v4();
         let pick_id = picks.store_export(
@@ -13300,11 +14501,19 @@ mod tests {
             assert!(build_script.contains(&format!("\"{command}\"")));
             not_granted += usize::from(!granted);
         }
+        // The several-vaults screen (#357 PR 5) calls these two, so they are granted with it.
+        for command in ["vault_unlock_named", "vault_add_vault"] {
+            let grant = format!("allow-{}", command.replace('_', "-"));
+            assert!(
+                permissions.contains(&grant.as_str()),
+                "{grant} is granted with the several-vaults screen (#357 PR 5)"
+            );
+        }
         // Registered and compiled, but not granted to the renderer until a screen calls them
         // (least privilege): the grant arrives with the screen that needs it.
         const WITHHELD: &[&str] = &[
-            "vault_unlock_named",
-            "vault_add_vault",
+            // Finding and naming vaults the registry does not list (#357 4c-2): the lock screen
+            // no longer offers it (Ben, 30 Nov: a vault is opened by typing its name).
             "vault_find_other_vaults",
             "vault_name_found_vaults",
         ];
@@ -13369,10 +14578,10 @@ mod tests {
     /// the VaultStore type is `no_source_file_takes_or_manages_the_store_directly` in
     /// `vault_source.rs`, and `scripts/vault-store-handle-codemod.py` rewrites what that one finds.
     #[test]
-    fn the_named_unlock_command_is_registered_but_not_granted_until_its_screen_exists() {
-        // Least privilege (#357 PR 4b): `vault_unlock_named` is declared and compiled, so the next
-        // PR's screen only needs a grant, but nothing in the renderer may call it before then. The
-        // grant is added with the screen (PR 5) and this test is then changed with it.
+    fn the_named_unlock_command_is_registered_and_granted_with_its_screen() {
+        // Least privilege (#357 PR 4b) withheld `vault_unlock_named` until a screen needed it; the
+        // several-vaults screen (PR 5) does, so it is granted now, and the renderer's own call is
+        // pinned in `src/vaultBridgeCommands.test.ts`.
         let capability: serde_json::Value =
             serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
         let permissions: Vec<&str> = capability["permissions"]
@@ -13382,11 +14591,96 @@ mod tests {
             .map(|permission| permission.as_str().unwrap())
             .collect();
         assert!(
-            !permissions.contains(&"allow-vault-unlock-named"),
-            "the renderer may not call vault_unlock_named before a screen needs it"
+            permissions.contains(&"allow-vault-unlock-named"),
+            "the screen's unlock by name needs its grant"
         );
         assert!(include_str!("../build.rs").contains("\"vault_unlock_named\""));
         assert!(include_str!("lib.rs").contains("async fn vault_unlock_named("));
+    }
+
+    #[test]
+    fn every_command_that_opens_or_makes_a_vault_asks_the_backup_exclusion_first() {
+        // iOS keeps the data folder out of device backups, and no vault may be created or opened
+        // while that cannot be set (#422). The lock screen's sign-in is `vault_unlock_named`, so it
+        // is on the list with the others (#562 review).
+        let library = include_str!("lib.rs");
+        let production = library.split_once("\n#[cfg(test)]\nmod tests {").unwrap().0;
+        for command in [
+            "vault_create",
+            "vault_unlock",
+            "vault_unlock_named",
+            "vault_recover",
+            "vault_restore",
+            "vault_add_vault",
+        ] {
+            let start = format!("async fn {command}(");
+            let body = production
+                .split_once(start.as_str())
+                .unwrap_or_else(|| panic!("{command} exists"))
+                .1
+                // Built here so that this text is not itself counted as a command.
+                .split_once(["#[tauri", "::command]"].concat().as_str())
+                .unwrap_or_else(|| panic!("a command follows {command}"))
+                .0;
+            let code: String = body
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert!(
+                code.contains("backup_exclusion::ensure()"),
+                "{command} must call backup_exclusion::ensure() before it opens or makes a vault"
+            );
+        }
+    }
+
+    #[test]
+    fn a_refused_add_sends_the_screen_back_to_the_default_vault_in_both_error_arms() {
+        // An add from an open vault locks it natively before it creates anything. Whatever then
+        // refuses (the create, the registry, a busy vault) must not leave the lock screen on that
+        // vault (#562 review).
+        let library = include_str!("lib.rs");
+        let production = library.split_once("\n#[cfg(test)]\nmod tests {").unwrap().0;
+        let body = production
+            .split_once("async fn vault_add_vault(")
+            .unwrap()
+            .1
+            .split_once("/// \"Find my other vaults\"")
+            .unwrap()
+            .0;
+        let code: String = body
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let failed = code.find("Ok(Err(error)) =>").unwrap();
+        let panicked = code.find("Err(_) =>").unwrap();
+        let first = code[failed..].find("send_screen_to_default(").unwrap() + failed;
+        let second = code[panicked..].find("send_screen_to_default(").unwrap() + panicked;
+        // Each arm sends the screen back before it returns its refusal.
+        assert!(first < code[failed..].find("return Err(").unwrap() + failed);
+        assert!(second < code[panicked..].find("return Err(").unwrap() + panicked);
+    }
+
+    #[test]
+    fn a_named_unlock_and_an_add_refuse_what_finishes_after_the_window_closed() {
+        let library = include_str!("lib.rs");
+        let production = library.split_once("\n#[cfg(test)]\nmod tests {").unwrap().0;
+        for command in ["vault_unlock_named", "vault_add_vault"] {
+            let start = format!("async fn {command}(");
+            let body = production
+                .split_once(start.as_str())
+                .unwrap()
+                .1
+                .split_once(["#[tauri", "::command]"].concat().as_str())
+                .unwrap()
+                .0;
+            assert!(
+                body.contains("desktop_background::close_locks()")
+                    && body.contains("refuse_moved_unlock_closed_meanwhile("),
+                "{command} must close a late unlock (#206) and send the screen back to the default"
+            );
+        }
     }
 
     #[test]
@@ -13422,7 +14716,7 @@ mod tests {
     #[test]
     fn every_state_a_command_asks_for_is_managed_by_the_setup() {
         const MANAGED: &[(&str, &str)] = &[
-            ("StoreHandle", "app.manage(StoreHandle::from_source(slots))"),
+            ("StoreHandle", "app.manage::<StoreHandle>(store)"),
             (
                 "Arc<AttemptThrottle>",
                 "app.manage(Arc::new(AttemptThrottle::new(",
@@ -14698,6 +15992,75 @@ mod photo_command_tests {
     }
 
     #[test]
+    fn a_picture_shared_while_locked_is_sealed_and_comes_out_of_the_inbox_cleaned_and_named() {
+        // The sealed inbox (#420) adapted to pictures (#492): a JPEG or PNG shared while myCarlos
+        // is locked is sealed like a PDF, and imported through the same check and cleaning as one
+        // received while unlocked, so what is stored carries no place, time or camera.
+        let vault_id = Uuid::from_u128(0x11);
+        let keys = sealed_inbox::InboxKeys::derive(&[7_u8; 32], vault_id).unwrap();
+        // The same list as the import test above: the make, the comment (and the "%PDF-" in it),
+        // and the GPS tag. Not "Exif": the cleaned JPEG keeps an orientation-only Exif block.
+        let jpeg_secrets: &[&[u8]] = &[
+            b"FAKE Phone",
+            b"FAKE comment",
+            b"taken at home",
+            b"%PDF-",
+            b"\x88\x25",
+        ];
+        let png_secrets: &[&[u8]] = &[b"FAKE", b"Location", b"tEXt", b"zTXt", b"eXIf", b"tIME"];
+        for (name, expected_name, picture, secrets) in [
+            ("IMG_0042", "IMG_0042.jpg", phone_picture(), jpeg_secrets),
+            ("Screenshot", "Screenshot.png", dirty_png(), png_secrets),
+        ] {
+            let contains =
+                |bytes: &[u8], part: &[u8]| bytes.windows(part.len()).any(|window| window == part);
+            for secret in secrets {
+                assert!(contains(&picture, secret), "the fixture lacks {secret:?}");
+            }
+            let temp = tempfile::tempdir().unwrap();
+            let folder = inbox_folder::InboxFolder::new(temp.path(), vault_id);
+            let sealed = folder
+                .seal(
+                    keys.public(),
+                    Box::new(std::io::Cursor::new(picture.clone())),
+                    name,
+                    sealed_inbox::Source::Shared,
+                    Some(picture.len() as u64),
+                    1_800_000_000,
+                    &|| false,
+                )
+                .unwrap();
+            let bad = Arc::new(Mutex::new(std::collections::HashSet::new()));
+            let mut source = open_sealed_source(
+                temp.path(),
+                vault_id,
+                &keys,
+                sealed.item_id,
+                name.to_owned(),
+                &bad,
+            )
+            .unwrap();
+            let mut cleaned = Vec::new();
+            std::io::Read::read_to_end(&mut source.reader, &mut cleaned).unwrap();
+            assert_ne!(
+                cleaned, picture,
+                "{name}: the picture came out as it went in"
+            );
+            for secret in secrets {
+                assert!(
+                    !contains(&cleaned, secret),
+                    "{name}: {secret:?} is still there"
+                );
+            }
+            assert_eq!(source.display_name, expected_name);
+            assert!(
+                bad.lock().unwrap().is_empty(),
+                "{name}: a good item was marked bad"
+            );
+        }
+    }
+
+    #[test]
     fn a_png_that_is_damaged_animated_or_too_large_is_refused_before_anything_is_staged() {
         use crate::photo_png::tests::{chunk, file, header, plain};
         let refused =
@@ -15378,6 +16741,481 @@ mod photo_command_tests {
             };
             self.data.read(&mut buf[..wanted])
         }
+    }
+
+    // ----- the sealed inbox at unlock (#49 stage 3, part B) -----
+
+    /// An unlocked vault, the app's data folder beside it, and the vault's inbox keys.
+    fn sealed_world(
+        temp: &tempfile::TempDir,
+    ) -> (
+        VaultStore,
+        std::path::PathBuf,
+        Uuid,
+        sealed_inbox::InboxKeys,
+    ) {
+        let store = VaultStore::new(temp.path().join("vault"));
+        store.create(PASSWORD, "FAKE Patient", 1).unwrap();
+        let (vault_id, keys) = store.inbox_keys().unwrap();
+        (store, temp.path().join("data"), vault_id, keys)
+    }
+
+    fn sealed_pdf(
+        base: &std::path::Path,
+        vault_id: Uuid,
+        keys: &sealed_inbox::InboxKeys,
+        name: &str,
+    ) -> (sealed_inbox::ItemId, Vec<u8>) {
+        let data = format!("%PDF-1.4 FAKE {name} {}", "x".repeat(3000)).into_bytes();
+        let sealed = inbox_folder::InboxFolder::new(base, vault_id)
+            .seal(
+                keys.public(),
+                Box::new(std::io::Cursor::new(data.clone())),
+                name,
+                sealed_inbox::Source::Shared,
+                Some(data.len() as u64),
+                now_ms() / 1000,
+                &|| false,
+            )
+            .unwrap();
+        (sealed.item_id, data)
+    }
+
+    /// What an unlock does for the inbox, against the real store: the pending items, offered in the
+    /// received list as `reconcile_sealed_inbox` does.
+    fn unlock_reconcile(store: &VaultStore, base: &std::path::Path) -> inbox_folder::UnlockReport {
+        let unlock = store.begin_inbox_check().unwrap().unwrap();
+        inbox_folder::InboxFolder::new(base, unlock.vault_id)
+            .reconcile_at_unlock(&unlock.keys, now_ms() / 1000, &|id| {
+                unlock.record_ids.contains(&id)
+            })
+            .unwrap()
+    }
+
+    fn sealed_file(item: sealed_inbox::ItemId, name: &str) -> (Uuid, received::ReceivedFile) {
+        (
+            Uuid::new_v4(),
+            received::ReceivedFile {
+                source: received::ReceivedSource::Inbox(item),
+                name: name.to_owned(),
+            },
+        )
+    }
+
+    fn no_other_source(_: received::ReceivedFile) -> Result<ImportSource, VaultError> {
+        Err(VaultError::NotFound)
+    }
+
+    #[test]
+    fn a_sealed_item_is_added_to_shared_with_its_derived_id_and_deleted_only_after_the_commit() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, base, vault_id, keys) = sealed_world(&temp);
+        let (item, data) = sealed_pdf(&base, vault_id, &keys, "FAKE letter.pdf");
+        let folder = inbox_folder::InboxFolder::new(&base, vault_id);
+        let report = unlock_reconcile(&store, &base);
+        assert_eq!(report.pending.len(), 1);
+        assert_eq!(report.pending[0].item_id, item);
+        assert!(folder.item_path(&item).exists(), "kept until the commit");
+        // The unlock changed nothing in the vault: no record, and no plaintext anywhere.
+        assert!(store.snapshot().unwrap().records.is_empty());
+        let outcome = accept_received_files(
+            &store,
+            Some(&base),
+            vec![sealed_file(item, "FAKE letter.pdf")],
+            no_other_source,
+        )
+        .unwrap();
+        assert_eq!(outcome.imported.len(), 1);
+        // The record is the vault's id for the item, in Shared with me, and holds the file.
+        assert_eq!(outcome.imported[0], keys.record_id(&item));
+        let snapshot = store.snapshot().unwrap();
+        assert_eq!(snapshot.records.len(), 1);
+        assert_eq!(
+            snapshot.records[0].profile_id,
+            store.shared_profile().unwrap()
+        );
+        assert_eq!(snapshot.records[0].display_name, "FAKE letter.pdf");
+        assert_eq!(exported(&store, snapshot.records[0].id), data);
+        // And only now is the item gone.
+        assert!(!folder.item_path(&item).exists());
+    }
+
+    #[test]
+    fn a_crash_between_the_commit_and_the_delete_imports_once_and_deletes_at_the_next_unlock() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, base, vault_id, keys) = sealed_world(&temp);
+        let (item, _) = sealed_pdf(&base, vault_id, &keys, "FAKE letter.pdf");
+        let folder = inbox_folder::InboxFolder::new(&base, vault_id);
+        let before_delete = std::fs::read(folder.item_path(&item)).unwrap();
+        unlock_reconcile(&store, &base);
+        accept_received_files(
+            &store,
+            Some(&base),
+            vec![sealed_file(item, "FAKE letter.pdf")],
+            no_other_source,
+        )
+        .unwrap();
+        // The crash: the commit happened and the delete was lost.
+        std::fs::write(folder.item_path(&item), &before_delete).unwrap();
+        // The same confirmed item imported again (the list still held it): found already there.
+        let again = accept_received_files(
+            &store,
+            Some(&base),
+            vec![sealed_file(item, "FAKE letter.pdf")],
+            no_other_source,
+        )
+        .unwrap();
+        assert!(again.imported.is_empty());
+        assert_eq!(again.skipped_duplicates.len(), 1);
+        assert_eq!(
+            store.snapshot().unwrap().records.len(),
+            1,
+            "once, not twice"
+        );
+        assert!(!folder.item_path(&item).exists(), "and now deleted");
+        // At the next unlock the lost delete is caught by the record id alone.
+        std::fs::write(folder.item_path(&item), &before_delete).unwrap();
+        store.reopen_inbox_check();
+        let report = unlock_reconcile(&store, &base);
+        assert_eq!((report.already_imported, report.pending.len()), (1, 0));
+        assert!(!folder.item_path(&item).exists());
+        assert_eq!(store.snapshot().unwrap().records.len(), 1);
+    }
+
+    #[test]
+    fn not_now_keeps_the_sealed_items_and_remove_deletes_them() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, base, vault_id, keys) = sealed_world(&temp);
+        let (item, _) = sealed_pdf(&base, vault_id, &keys, "FAKE letter.pdf");
+        let folder = inbox_folder::InboxFolder::new(&base, vault_id);
+        let waiting = received::ReceivedFiles::default();
+        let offer = |waiting: &received::ReceivedFiles| {
+            let report = unlock_reconcile(&store, &base);
+            waiting.add_sealed(
+                report
+                    .pending
+                    .iter()
+                    .map(|p| (p.item_id, p.name.clone()))
+                    .collect(),
+            )
+        };
+        assert_eq!(offer(&waiting), 1);
+        let listed = waiting.list();
+        assert!(listed[0].needs_confirm && listed[0].sealed);
+        // Not now: forgotten from the list, still in the folder, offered again at the next unlock
+        // (and not twice at once).
+        assert_eq!(waiting.forget(&[listed[0].id]), 1);
+        assert!(folder.item_path(&item).exists());
+        store.reopen_inbox_check();
+        assert_eq!(offer(&waiting), 1);
+        store.reopen_inbox_check();
+        assert_eq!(offer(&waiting), 0, "already waiting");
+        // Remove: forgotten and deleted, and not offered again.
+        let id = waiting.list()[0].id;
+        assert_eq!(
+            remove_sealed_files(&store, &base, &waiting, &[id]).unwrap(),
+            1
+        );
+        assert!(waiting.list().is_empty());
+        assert!(!folder.item_path(&item).exists());
+        store.reopen_inbox_check();
+        assert_eq!(offer(&waiting), 0);
+    }
+
+    #[test]
+    fn delete_acts_on_sealed_files_only_and_leaves_an_open_with_file_waiting() {
+        let waiting = received::ReceivedFiles::default();
+        let item = sealed_inbox::ItemId::random();
+        assert_eq!(
+            waiting.add_sealed(vec![(item, "FAKE kept.pdf".to_owned())]),
+            1
+        );
+        // An "Open with" file waits in the same question.
+        let opened = waiting
+            .add_share(vec![received::ReceivedSource::Path(
+                "/FAKE/opened.pdf".into(),
+            )])
+            .unwrap();
+        let ids: Vec<Uuid> = waiting.list().iter().map(|file| file.id).collect();
+        assert_eq!(ids.len(), 2);
+        // The patient chose Delete with both in the list: only the sealed one is named, and
+        // naming it forgets nothing (the caller forgets what it really deleted).
+        let sealed_id = waiting.list().iter().find(|file| file.sealed).unwrap().id;
+        assert_eq!(waiting.sealed_named(&ids), vec![(sealed_id, item)]);
+        assert_eq!(waiting.list().len(), 2);
+        assert_eq!(waiting.forget(&[sealed_id]), 1);
+        let left = waiting.list();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].id, opened[0]);
+        assert!(!left[0].sealed);
+    }
+
+    #[test]
+    fn remove_is_refused_while_locked_and_changes_nothing() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, base, vault_id, keys) = sealed_world(&temp);
+        let (item, _) = sealed_pdf(&base, vault_id, &keys, "FAKE letter.pdf");
+        let folder = inbox_folder::InboxFolder::new(&base, vault_id);
+        let waiting = received::ReceivedFiles::default();
+        assert_eq!(
+            waiting.add_sealed(vec![(item, "FAKE letter.pdf".to_owned())]),
+            1
+        );
+        let ids: Vec<Uuid> = waiting.list().iter().map(|file| file.id).collect();
+        // The lock came between the question and the answer.
+        store.lock();
+        assert!(matches!(
+            remove_sealed_files(&store, &base, &waiting, &ids),
+            Err(VaultError::Locked)
+        ));
+        // Nothing was forgotten and nothing deleted: the file is there, and still waiting.
+        assert!(folder.item_path(&item).exists());
+        assert_eq!(waiting.list().len(), 1);
+        assert_eq!(waiting.sealed_named(&ids), vec![(ids[0], item)]);
+    }
+
+    #[test]
+    fn a_vault_in_recovery_mode_neither_reconciles_nor_removes_nor_accepts_sealed_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, base, vault_id, keys) = sealed_world(&temp);
+        let (item, _) = sealed_pdf(&base, vault_id, &keys, "FAKE letter.pdf");
+        let folder = inbox_folder::InboxFolder::new(&base, vault_id);
+        // An item that fails its checks, which a reconciliation would delete.
+        let bad = folder
+            .dir()
+            .join(sealed_inbox::item_file_name(&sealed_inbox::ItemId([7; 16])));
+        std::fs::write(&bad, b"FAKE not a sealed item").unwrap();
+        let waiting = received::ReceivedFiles::default();
+        assert_eq!(
+            waiting.add_sealed(vec![(item, "FAKE letter.pdf".to_owned())]),
+            1
+        );
+        let ids: Vec<Uuid> = waiting.list().iter().map(|file| file.id).collect();
+        store.put_in_recovery_for_test();
+        // No reconciliation: the check is refused, so nothing in the folder is touched.
+        assert!(matches!(
+            store.begin_inbox_check(),
+            Err(VaultError::RecoveryMode)
+        ));
+        assert!(bad.exists(), "a bad item is not deleted in recovery mode");
+        // No Remove: refused before anything is deleted or forgotten.
+        assert!(matches!(
+            remove_sealed_files(&store, &base, &waiting, &ids),
+            Err(VaultError::RecoveryMode)
+        ));
+        assert!(folder.item_path(&item).exists());
+        assert_eq!(waiting.sealed_named(&ids), vec![(ids[0], item)]);
+        // No import: refused as recovery mode, and the item is neither deleted nor taken for an
+        // unreadable file.
+        let result = accept_received_files(
+            &store,
+            Some(&base),
+            vec![sealed_file(item, "FAKE letter.pdf")],
+            no_other_source,
+        );
+        assert!(matches!(result, Err(VaultError::RecoveryMode)));
+        assert!(folder.item_path(&item).exists());
+    }
+
+    #[test]
+    fn a_reconciliation_overtaken_by_a_move_to_another_vault_offers_nothing_there() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, base, vault_id, keys) = sealed_world(&temp);
+        let (item, _) = sealed_pdf(&base, vault_id, &keys, "FAKE letter.pdf");
+        let folder = inbox_folder::InboxFolder::new(&base, vault_id);
+        // An item that does not open: the reconciliation removes it and counts it for the notice.
+        let bad = folder
+            .dir()
+            .join(sealed_inbox::item_file_name(&sealed_inbox::ItemId([7; 16])));
+        std::fs::write(&bad, b"FAKE not a sealed item").unwrap();
+        let waiting = received::ReceivedFiles::default();
+        // The list's mark is read for this vault's session, then the screen moves on (the move
+        // clears the list) while the reconciliation runs.
+        let clears = waiting.clears();
+        waiting.clear();
+        reconcile_sealed_inbox_at(|| Some(base.clone()), &store, &waiting, clears);
+        // Nothing of this vault's is offered in the other session, not even its notice; the item
+        // stays in the inbox for this vault's next unlock.
+        assert!(waiting.list().is_empty());
+        assert_eq!(waiting.take_notice().inbox_removed, 0);
+        assert!(folder.item_path(&item).exists());
+        // The control: a reconciliation in the same session offers the item by its name.
+        store.reopen_inbox_check();
+        reconcile_sealed_inbox_at(|| Some(base.clone()), &store, &waiting, waiting.clears());
+        let listed = waiting.list();
+        assert_eq!(listed.len(), 1);
+        assert!(listed[0].sealed);
+        assert_eq!(listed[0].name, "FAKE letter.pdf");
+    }
+
+    #[test]
+    fn a_delete_that_fails_is_an_error_and_not_a_count_and_its_file_keeps_waiting() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, base, vault_id, keys) = sealed_world(&temp);
+        let (good, _) = sealed_pdf(&base, vault_id, &keys, "FAKE good.pdf");
+        let (stuck, _) = sealed_pdf(&base, vault_id, &keys, "FAKE stuck.pdf");
+        let (gone, _) = sealed_pdf(&base, vault_id, &keys, "FAKE gone.pdf");
+        let folder = inbox_folder::InboxFolder::new(&base, vault_id);
+        // Nothing here removes a file by hand (#71: only `remove_owned_file` does, and clippy
+        // refuses `std::fs::remove_*` even in a test): the conditions are made by moving files.
+        // `stuck` cannot be deleted: its file is moved aside and a folder with something in it
+        // stands where the file was, so that deleting the path fails.
+        let aside = temp.path().join("stuck-item-aside");
+        std::fs::rename(folder.item_path(&stuck), &aside).unwrap();
+        std::fs::create_dir(folder.item_path(&stuck)).unwrap();
+        std::fs::write(folder.item_path(&stuck).join("FAKE"), b"x").unwrap();
+        // `gone` was taken away already by something else: that is not a failure.
+        std::fs::rename(folder.item_path(&gone), temp.path().join("gone-item-aside")).unwrap();
+        let waiting = received::ReceivedFiles::default();
+        assert_eq!(
+            waiting.add_sealed(vec![
+                (good, "FAKE good.pdf".to_owned()),
+                (stuck, "FAKE stuck.pdf".to_owned()),
+                (gone, "FAKE gone.pdf".to_owned()),
+            ]),
+            3
+        );
+        let ids: Vec<Uuid> = waiting.list().iter().map(|file| file.id).collect();
+        // The delete that failed is reported, not hidden and not counted ...
+        assert!(matches!(
+            remove_sealed_files(&store, &base, &waiting, &ids),
+            Err(VaultError::Storage)
+        ));
+        // ... the others were done: the good one is deleted, the one already gone is forgotten ...
+        assert!(!folder.item_path(&good).exists());
+        // ... and only the one that could not be deleted is still waiting, to be asked about again.
+        let left = waiting.list();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].name, "FAKE stuck.pdf");
+        assert!(left[0].sealed && folder.item_path(&stuck).exists());
+        // Once it can be deleted (the folder moved out of the way, the file back in its place),
+        // it is, and counted.
+        std::fs::rename(folder.item_path(&stuck), temp.path().join("folder-aside")).unwrap();
+        std::fs::rename(&aside, folder.item_path(&stuck)).unwrap();
+        let ids: Vec<Uuid> = waiting.list().iter().map(|file| file.id).collect();
+        assert_eq!(
+            remove_sealed_files(&store, &base, &waiting, &ids).unwrap(),
+            1
+        );
+        assert!(waiting.list().is_empty());
+    }
+
+    #[test]
+    fn remove_counts_only_the_sealed_files_it_deleted_and_leaves_an_open_with_file_waiting() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, base, vault_id, keys) = sealed_world(&temp);
+        let (item, _) = sealed_pdf(&base, vault_id, &keys, "FAKE kept.pdf");
+        let waiting = received::ReceivedFiles::default();
+        assert_eq!(
+            waiting.add_sealed(vec![(item, "FAKE kept.pdf".to_owned())]),
+            1
+        );
+        let opened = waiting
+            .add_share(vec![received::ReceivedSource::Path(
+                "/FAKE/opened.pdf".into(),
+            )])
+            .unwrap();
+        let ids: Vec<Uuid> = waiting.list().iter().map(|file| file.id).collect();
+        assert_eq!(
+            remove_sealed_files(&store, &base, &waiting, &ids).unwrap(),
+            1
+        );
+        let left = waiting.list();
+        assert_eq!((left.len(), left[0].id), (1, opened[0]));
+        // Nothing named, nothing removed.
+        assert_eq!(
+            remove_sealed_files(&store, &base, &waiting, &[]).unwrap(),
+            0
+        );
+        assert_eq!(waiting.list().len(), 1);
+    }
+
+    #[test]
+    fn an_item_that_fails_a_check_part_way_is_named_deleted_and_adds_nothing() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, base, vault_id, keys) = sealed_world(&temp);
+        let (bad, _) = sealed_pdf(&base, vault_id, &keys, "FAKE bad.pdf");
+        let (good, _) = sealed_pdf(&base, vault_id, &keys, "FAKE good.pdf");
+        let folder = inbox_folder::InboxFolder::new(&base, vault_id);
+        // A byte of the body is changed: the header and trailer still pass at unlock.
+        let mut bytes = std::fs::read(folder.item_path(&bad)).unwrap();
+        bytes[sealed_inbox::HEADER_LEN + 20] ^= 1;
+        std::fs::write(folder.item_path(&bad), bytes).unwrap();
+        let report = unlock_reconcile(&store, &base);
+        assert_eq!(report.pending.len(), 2, "caught by the import, not before");
+        let outcome = accept_received_files(
+            &store,
+            Some(&base),
+            vec![
+                sealed_file(bad, "FAKE bad.pdf"),
+                sealed_file(good, "FAKE good.pdf"),
+            ],
+            no_other_source,
+        )
+        .unwrap();
+        assert_eq!(outcome.unreadable, ["FAKE bad.pdf"]);
+        assert_eq!(outcome.imported.len(), 1);
+        assert_eq!(store.snapshot().unwrap().records.len(), 1);
+        assert!(!folder.item_path(&bad).exists(), "named and deleted");
+        assert!(!folder.item_path(&good).exists());
+    }
+
+    #[test]
+    fn a_failure_of_the_vault_keeps_every_sealed_item() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, base, vault_id, keys) = sealed_world(&temp);
+        let (item, _) = sealed_pdf(&base, vault_id, &keys, "FAKE letter.pdf");
+        let folder = inbox_folder::InboxFolder::new(&base, vault_id);
+        unlock_reconcile(&store, &base);
+        store.lock();
+        let result = accept_received_files(
+            &store,
+            Some(&base),
+            vec![sealed_file(item, "FAKE letter.pdf")],
+            no_other_source,
+        );
+        assert!(matches!(result, Err(VaultError::Locked)));
+        assert!(folder.item_path(&item).exists(), "nothing deleted");
+    }
+
+    #[test]
+    fn a_record_id_brought_by_a_source_is_used_once_across_a_batch_and_the_vault() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, profile) = unlocked_store(&temp);
+        let id = Uuid::new_v4();
+        let source = |name: &str| ImportSource {
+            display_name: name.to_owned(),
+            reader: Box::new(std::io::Cursor::new(
+                format!("%PDF-1.4 FAKE {name} {}", "y".repeat(2000)).into_bytes(),
+            )),
+        };
+        // Twice in one batch (different content): the second is a duplicate by id.
+        let outcome = store
+            .import_from_with_ids(
+                profile,
+                Vec::new(),
+                vec![source("FAKE one.pdf"), source("FAKE two.pdf")],
+                vec![Some(id), Some(id)],
+                1,
+                "manual",
+            )
+            .unwrap();
+        assert_eq!(outcome.imported, [id]);
+        assert_eq!(outcome.skipped_duplicates, ["FAKE two.pdf"]);
+        // And again later: the id is a record of the vault, its source is never read.
+        let outcome = store
+            .import_from_with_ids(
+                profile,
+                Vec::new(),
+                vec![source("FAKE three.pdf")],
+                vec![Some(id)],
+                2,
+                "manual",
+            )
+            .unwrap();
+        assert!(outcome.imported.is_empty());
+        assert_eq!(outcome.skipped_duplicates, ["FAKE three.pdf"]);
+        assert_eq!(store.snapshot().unwrap().records.len(), 1);
     }
 
     fn received_file(name: &str) -> (Uuid, received::ReceivedFile) {
@@ -16191,6 +18029,7 @@ mod native_localization_tests {
             VaultError::PdfUnlockUnavailable,
             VaultError::PdfUnlockNoSandbox,
             VaultError::PdfTooLarge,
+            VaultError::PdfMobileTooLarge,
             VaultError::PdfViewFailed,
             VaultError::PdfViewUnavailable,
             VaultError::PdfViewNoSandbox,

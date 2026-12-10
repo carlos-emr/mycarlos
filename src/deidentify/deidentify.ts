@@ -377,6 +377,29 @@ const MONTH = `(?:${[...MONTH_WORDS.keys()]
   .map(escapeRegExp)
   .join("|")})\\.?`;
 
+// Spanish, Portuguese and Polish short months, folded, read ONLY inside a date that has a
+// number on each side ("17-abr-1961", "17 de set. de 1961", "17 kwi 1961"): alone, "ago",
+// "set", "dic", "out" or "sie" are ordinary words, so they stay out of `MONTH` and the forms
+// that have no day or no year.
+const SHORT_MONTH_WORDS = new Map<string, number>();
+for (const words of [
+  "ene feb mar abr may jun jul ago sep oct nov dic",
+  "jan fev mar abr mai jun jul ago set out nov dez",
+  "sty lut mar kwi maj cze lip sie wrz paz lis gru",
+])
+  words.split(" ").forEach((word, index) => {
+    if (!MONTH_WORDS.has(word)) SHORT_MONTH_WORDS.set(word, index + 1);
+  });
+SHORT_MONTH_WORDS.set("set", 9);
+/** A month for a date with a number on each side: `MONTH` and the short forms above. */
+const MONTH_BETWEEN_NUMBERS = `(?:${[
+  ...MONTH_WORDS.keys(),
+  ...SHORT_MONTH_WORDS.keys(),
+]
+  .sort((a, b) => b.length - a.length)
+  .map(escapeRegExp)
+  .join("|")})\\.?`;
+
 /** A date form: how to find it, and how to read it back as numbers. */
 interface DateForm {
   id:
@@ -392,6 +415,10 @@ interface DateForm {
     | "monthYear"
     | "dayMonth"
     | "zhYmd"
+    | "zhRocYmd"
+    | "zhShortYmd"
+    | "zhNumeralYmd"
+    | "romanDmy"
     | "zhMonthYear"
     | "zhMonthDay"
     | "monthDay"
@@ -409,6 +436,9 @@ interface DateForm {
     | "numericMonthYear"
     | "numericYearMonth";
   pattern: string;
+  /** The pattern to read a date already found with (a form that needs a cue after the date, such as
+   * the Polish "r.", finds it with `pattern` and reads it, cue trimmed off, with this one). */
+  readPattern?: string;
   /** Read only after a date label (see RULES). */
   labelOnly?: true;
   /** A month and a year, a day and a month with no year, or a year alone:
@@ -432,8 +462,10 @@ const DOSE_UNIT =
 // A word that makes a following "2020/12" a code or a version, not a month: "ICD 2020/12".
 const CODE_WORD_BEFORE =
   "\\b(?:ICD|CPT|DRG|SNOMED|version|ver|rev|release|build)[ \\t.-]*";
-const monthOf = (word: string) =>
-  MONTH_WORDS.get(word.toLowerCase().replace(/\.$/, ""))?.month ?? 0;
+const monthOf = (word: string) => {
+  const bare = word.toLowerCase().replace(/\.$/, "");
+  return MONTH_WORDS.get(bare)?.month ?? SHORT_MONTH_WORDS.get(bare) ?? 0;
+};
 // The days of the month in words: "eighth", "twenty-first", "thirty-first".
 const ORDINAL_DAYS =
   "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth twenty-first twenty-second twenty-third twenty-fourth twenty-fifth twenty-sixth twenty-seventh twenty-eighth twenty-ninth thirtieth thirty-first".split(
@@ -453,6 +485,43 @@ const twoDigitYear = (year: number) => {
   const century = Math.floor(now / 100) * 100;
   return century + year > now + 1 ? century - 100 + year : century + year;
 };
+// Chinese numerals in a date: 一九六一年 reads digit by digit; a month, a day (十七, 二十) and a
+// Republic of China year (五十, 一百一十二) by place value.
+const ZH_DIGITS = "〇零一二三四五六七八九";
+const ZH_DIGIT_VALUE = new Map(
+  [...ZH_DIGITS].map((digit, index) => [digit, index < 2 ? 0 : index - 1]),
+);
+const zhCount = (text: string) => {
+  let total = 0;
+  let current = 0;
+  for (const character of text) {
+    if (character === "百") {
+      total += (current || 1) * 100;
+      current = 0;
+    } else if (character === "十") {
+      total += (current || 1) * 10;
+      current = 0;
+    } else current = ZH_DIGIT_VALUE.get(character) ?? 0;
+  }
+  return total + current;
+};
+// The Roman numerals for the months: Polish records write 17.IV.1961.
+const ROMAN_MONTHS = [
+  "I",
+  "II",
+  "III",
+  "IV",
+  "V",
+  "VI",
+  "VII",
+  "VIII",
+  "IX",
+  "X",
+  "XI",
+  "XII",
+];
+const ROMAN_MONTH = "XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I";
+const ROMAN_MONTH_LONG = "XII|XI|IX|VIII|VII|VI|IV|III|II";
 const DATE_FORMS: DateForm[] = [
   {
     // 2026-10-08
@@ -468,6 +537,60 @@ const DATE_FORMS: DateForm[] = [
     read: (m) => ({ year: +m[1], month: +m[2], day: +m[3] }),
   },
   {
+    // 民國50年4月17日 (Taiwan: the year counts from 1911)
+    id: "zhRocYmd",
+    pattern:
+      "(?<!\\d)民[國国][ ]?(\\d{1,3})[ ]?年[ ]?(\\d{1,2})[ ]?月[ ]?(\\d{1,2})[ ]?日",
+    read: (m) => ({ year: 1911 + +m[1], month: +m[2], day: +m[3] }),
+  },
+  {
+    // 112年3月3日 (Taiwan, no 民國: three digits count from 1911) and 61年4月17日 (two digits
+    // could be either era or a short year: read as unclear, a plain mark)
+    id: "zhShortYmd",
+    pattern: "(?<![\\d民國国])(\\d{2,3})年[ ]?(\\d{1,2})月[ ]?(\\d{1,2})日",
+    read: (m) => {
+      if (m[1].length === 3)
+        return { year: 1911 + +m[1], month: +m[2], day: +m[3] };
+      // An impossible month or day ("61年13月99日") is no date, unclear or not.
+      const year = twoDigitYear(+m[1]);
+      const probe = new Date(0);
+      probe.setUTCFullYear(year, +m[2] - 1, +m[3]);
+      if (
+        +m[2] < 1 ||
+        +m[2] > 12 ||
+        +m[3] < 1 ||
+        probe.getUTCMonth() !== +m[2] - 1
+      )
+        return null;
+      return { year, month: +m[2], day: +m[3], unclear: true };
+    },
+  },
+  {
+    // 一九六一年四月十七日, 二〇二三年三月三日, 民國五十年四月十七日
+    id: "zhNumeralYmd",
+    pattern: `(?:(?<![\\d${ZH_DIGITS}])([${ZH_DIGITS}]{4})|民[國国][ ]?([${ZH_DIGITS}十百]{1,5}))年[ ]?([一二三四五六七八九十]{1,3})月[ ]?([一二三四五六七八九十]{1,3})日`,
+    read: (m) => ({
+      year: m[1]
+        ? +[...m[1]].map((digit) => ZH_DIGIT_VALUE.get(digit)).join("")
+        : 1911 + zhCount(m[2]),
+      month: zhCount(m[3]),
+      day: zhCount(m[4]),
+    }),
+  },
+  {
+    // 17.IV.1961 and 17. IV. 1961 (Polish: the month in Roman numerals, between full stops), and
+    // 17 IV 1961 r. / 17 IV 1961 roku (spaced: only with the Polish "r." or "roku" after the
+    // year, and two letters or more). "Give 5 IV 2000 mL" and "Stage 3 II 2020" are no dates.
+    id: "romanDmy",
+    pattern: `\\b(\\d{1,2})(?:\\.[ ]?(${ROMAN_MONTH})\\.[ ]?(\\d{4})\\b|[ ]+(${ROMAN_MONTH_LONG})[ ]+(\\d{4})(?=[ ]?(?:r\\.|roku)(?![\\p{L}])))`,
+    readPattern: `\\b(\\d{1,2})(?:\\.[ ]?(${ROMAN_MONTH})\\.[ ]?(\\d{4})\\b|[ ]+(${ROMAN_MONTH_LONG})[ ]+(\\d{4})\\b)`,
+    read: (m) => ({
+      year: +(m[3] ?? m[5]),
+      month: ROMAN_MONTHS.indexOf((m[2] ?? m[4]).toUpperCase()) + 1,
+      day: +m[1],
+    }),
+  },
+  {
     // 2026/10/08
     id: "slashYmd",
     pattern: "\\b(\\d{4})/(\\d{1,2})/(\\d{1,2})\\b",
@@ -476,20 +599,20 @@ const DATE_FORMS: DateForm[] = [
   {
     // 2026-Oct-08
     id: "ymdWord",
-    pattern: `\\b(\\d{4})-(${MONTH})-(\\d{1,2})\\b`,
+    pattern: `\\b(\\d{4})-(${MONTH_BETWEEN_NUMBERS})-(\\d{1,2})\\b`,
     read: (m) => ({ year: +m[1], month: monthOf(m[2]), day: +m[3] }),
   },
   {
     // 8 October 2026, 17-Apr-1961, 2 mars 1958, 1er mars 1958, 8th October
     // 2026, 8th of October 2026
     id: "dmy",
-    pattern: `\\b(\\d{1,2})(?:er|st|nd|rd|th|\\.o|o|a|°)?(?:[ ]+(?:of|de|do))?([ -])(${MONTH})(?:[ ,-]+del?[ ]+|[ ,-]*)(\\d{4})\\b`,
+    pattern: `\\b(\\d{1,2})(?:er|st|nd|rd|th|\\.o|o|a|°)?(?:[ ]+(?:of|de|do))?([ -])(${MONTH_BETWEEN_NUMBERS})(?:[ ,-]+del?[ ]+|[ ,-]*)(\\d{4})\\b`,
     read: (m) => ({ year: +m[4], month: monthOf(m[3]), day: +m[1] }),
   },
   {
-    // October 8, 2026, Oct. 8 2026 and October 8th, 2026
+    // October 8, 2026, Oct. 8 2026, October 8th, 2026 and abril 17 de 1961
     id: "mdy",
-    pattern: `(?<![\\p{L}])(${MONTH}) (\\d{1,2})(?:st|nd|rd|th)?,? (\\d{4})\\b`,
+    pattern: `(?<![\\p{L}])(${MONTH}) (\\d{1,2})(?:st|nd|rd|th)?(?:,|[ ]+del?)? (\\d{4})\\b`,
     read: (m) => ({ year: +m[3], month: monthOf(m[1]), day: +m[2] }),
   },
   {
@@ -764,7 +887,10 @@ function readDateText(text: string, dayFirst: boolean): DateReading | null {
     .replace(WEEKDAY_SUFFIX, "")
     .replace(POLISH_YEAR_SUFFIX, "");
   for (const form of DATE_FORMS) {
-    const match = new RegExp(`^${form.pattern}$`, "iu").exec(dateText);
+    const match = new RegExp(
+      `^${form.readPattern ?? form.pattern}$`,
+      "iu",
+    ).exec(dateText);
     if (!match) continue;
     const parts = form.read(match, dayFirst);
     if (!parts) return null;
@@ -806,7 +932,10 @@ function readDate(text: string, dayFirst: boolean): string[] {
     .replace(POLISH_YEAR_SUFFIX, "");
   for (const form of DATE_FORMS) {
     if (form.partial) continue;
-    const match = new RegExp(`^${form.pattern}$`, "iu").exec(dateText);
+    const match = new RegExp(
+      `^${form.readPattern ?? form.pattern}$`,
+      "iu",
+    ).exec(dateText);
     if (!match) continue;
     const iso = (parts: { year: number; month: number; day: number }) =>
       `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
@@ -1307,6 +1436,34 @@ const FRENCH_STREET_TYPE = `(?:${[
 ]
   .map(either)
   .join("|")})`;
+// Spanish and Portuguese street types, in lower case or capitalized: "Calle Falsa 12", "Rua de Teste
+// 12", "Av. de Teste 5, 3º B". A street here is read with its house number and nothing else, so it
+// does not depend on a postal code or a town after it (a gazetteer town is replaced first and the
+// street must still go).
+const IBERIAN_STREET_TYPE = `(?:${[
+  "calle",
+  "avenida",
+  "avda.",
+  "av.",
+  "paseo",
+  "plaza",
+  "pza.",
+  "camino",
+  "carretera",
+  "ronda",
+  "travesía",
+  "rúa",
+  "rua",
+  "travessa",
+  "praça",
+  "largo",
+  "alameda",
+  "estrada",
+  "rodovia",
+]
+  .map(either)
+  .join("|")})`;
+const IBERIAN_LINK = "(?:de|del|da|do|dos|das|la|las|los|el|o|a)";
 // The town after a street address's comma: "77 Placeholder Crescent, Sampletown". Not a title or a
 // unit word.
 const TOWN_AFTER = `(?:,[ \\t]*(?!(?:Dr|Dre|Mr|Mrs|Ms|Mme|Mlle|Suite|Unit|Apt|App|Bureau|Local)\\b)${NAME_WORD}(?:[ -]${NAME_WORD}){0,3}(?:,?[ \\t]+${PROVINCES}\\b)?)?`;
@@ -2927,6 +3084,9 @@ function uncuedNotName(candidate: string): boolean {
       );
     });
 }
+// The town after a postal code: "Lisboa", "Kraków", "WARSZAWA", "A Coruña", "El Puerto de Santa María".
+const POSTAL_TOWN =
+  "(?:(?:A|O|El|La|Las|Los)[ \\t]+)?(?!\\p{Lu}{1,3}(?![\\p{L}]))\\p{Lu}[\\p{L}'’]{2,}(?:[ -]\\p{Lu}[\\p{L}'’]*){0,2}";
 const RULES: Rule[] = [
   {
     kind: "email",
@@ -3054,7 +3214,7 @@ const RULES: Rule[] = [
   {
     kind: "phone",
     pattern:
-      /(?<![\p{L}\p{N}])(?:Phone|Téléphone|Telephone|Tél|Fax|Teléfono|Telefono|Telefone|Telefon|Tel|Tfno|Móvil|Movil|Celular|Cel|kom|tel\. kom)\.?(?:[ \t]+(?:number|no\.?|num\.?|#))?[ \t]*[:#]?[ \t]*(?:\r?\n[ \t]*)?(\+?[\d(][\d ().-]{5,16}\d(?:[ \t]*(?:ext\.?|x)[ \t]*\d{1,5}\b)?)(?![\p{L}\p{N}/-])/giu,
+      /(?<![\p{L}\p{N}])(?:Phone|Téléphone|Telephone|Tél|Fax|Teléfono|Telefono|Telefone|Telefon|Numer telefonu|Nr telefonu|Nr tel|Tel|Tfno|Móvil|Movil|Celular|Cel|Fone|WhatsApp|Contacto|Contato|kom|tel\. kom)\.?(?:[ \t]+(?:móvil|movil|fijo|celular|de contacto|de contato|particular|residencial|comercial|pessoal|principal|kontaktowy|komórkowy|stacjonarny|domowy|służbowy|kom\.?|kont\.?|number|no\.?|num\.?|#))?[ \t]*[:#]?[ \t]*(?:\r?\n[ \t]*)?(\+?[\d(][\d ().-]{5,16}\d(?:[ \t]*(?:ext\.?|x)[ \t]*\d{1,5}\b)?)(?![\p{L}\p{N}/-])/giu,
     group: 1,
     skipDates: true,
   },
@@ -3076,6 +3236,32 @@ const RULES: Rule[] = [
       /(?<![\p{L}\p{N}])Ph(?:[ \t]*[:#.]|\.)[ \t]*((?:(?:\+?1[ .-]?)?(?:\(\d{3}\)[ ]?|\d{3}[ .-]?)\d{3}[ .-]?\d{4}|\d{3}[ .-]?\d{4})(?:[ \t]*(?:ext\.?|x)[ \t]*\d{1,5}\b)?)(?![\p{L}\p{N}/-])/gu,
     group: 1,
     skipDates: true,
+  },
+  // Chinese telephone fields (mainland and Taiwan): "电话：138 0013 8000", "聯絡電話：0912-345678",
+  // "手机号码：13912345678", "傳真：(02) 2345-6789". The label ends in a character that is also
+  // part of longer labels ("联系电话"), and Han text has no word edge, so no edge is asked of it.
+  {
+    kind: "phone",
+    pattern:
+      /(?:电话|電話|手机|手機|傳真|传真|座机|座機)(?:号码|號碼|号|號)?[ \t]*[:#]?[ \t]*(?:\r?\n[ \t]*)?(\+?[\d(][\d ().-]{5,18}\d)(?!\d)/g,
+    group: 1,
+    skipDates: true,
+  },
+  // Chinese numbers by their shape: a mainland mobile "138 0013 8000" or "138-0013-8000" (an
+  // eleven-digit run with no separator is read only after a label), and a landline with its
+  // area code and a hyphen: "010-12345678", "021-6123-4567", "02-2345-6789".
+  {
+    kind: "phone",
+    pattern:
+      /(?<![\d+-])1[3-9]\d([ -])\d{4}\1\d{4}(?![\d-])|(?<![\d+-])0\d{1,3}-\d{3,4}-?\d{4}(?![\d-])/g,
+  },
+  // A Spanish mobile with the digits in 3-2-2-2 ("612 34 56 78") and a Polish landline with its
+  // area code in brackets ("(22) 123-45-67"). Other groupings of two digits are read only after
+  // a label, because lists of values are written the same way.
+  {
+    kind: "phone",
+    pattern:
+      /(?<![\d+-])[67]\d{2}([ .-])\d{2}\1\d{2}\1\d{2}(?![\d-])|(?<![\d(])\(\d{2,3}\)[ ]?\d{3}[ -]\d{2}[ -]\d{2}(?![\d-])/g,
   },
   // A national identity number after its label: DNI/NIE "12345678A", PESEL, CPF
   // "123.456.789-00", RG, NIF; and a CPF by its shape.
@@ -3132,7 +3318,14 @@ const RULES: Rule[] = [
   {
     kind: "age",
     pattern:
-      /\b(?:(?:9\d|1[01]\d)[ -](?:years?|yrs?|y)[ -]?old|(?:9\d|1[01]\d)[ \t]?(?:y\.?o\.?|yo|y\/o)|(?:aged?|edad|idade|wiek)[ \t]*:?[ \t]*(?:9\d|1[01]\d)|(?:âgée?[ \t]+de[ \t]+)?(?:9\d|1[01]\d)[ \t]+(?:ans|años|anos|lat|lata))(?![\p{L}\d])/giu,
+      /\b(?:(?:9\d|1[01]\d)[ -](?:years?|yrs?|y)[ -]?old|(?:9\d|1[01]\d)[ \t]?(?:y\.?o\.?|yo|y\/o)|(?:aged?|edad|idade|wiek)[ \t]*:?[ \t]*(?:9\d|1[01]\d)|(?:âgée?[ \t]+de[ \t]+)?(?:9\d|1[01]\d)[ \t]+(?:ans|años|anos|lat|lata)|(?:9\d|1[01]\d)[ -]?letni[\p{L}]*)(?![\p{L}\d])/giu,
+  },
+  // The same in Chinese, which has no word edge: "104岁", "病患94歲", "年龄：94", and the age in
+  // numerals ("九十四岁", "一百零四岁", "一百一十岁").
+  {
+    kind: "age",
+    pattern:
+      /(?<![\d.])(?:9\d|1[01]\d)[ ]?[岁歲]|(?:年龄|年齡)[ \t]*[:：]?[ \t]*(?:(?:9\d|1[01]\d)(?!\d)|九十[一二三四五六七八九]?|一百(?:零[一二三四五六七八九]|一?十[一二三四五六七八九]?)?)|(?:九十[一二三四五六七八九]?|一百(?:零[一二三四五六七八九]|一?十[一二三四五六七八九]?)?)[ ]?[岁歲]/gu,
   },
   // The same age with no "old": "92 years", "91 yrs", "92 yr.", "91y", "92-yo", "92yoF", "91.5
   // years", "91 years of age". Not a span of years that is over ("100 years ago", "100 years of
@@ -3198,8 +3391,61 @@ const RULES: Rule[] = [
   {
     kind: "address",
     pattern:
-      /(?<![\p{L}])(?:Address|Mailing address|Home address|Home|Adresse|Domicile|Direcci[oó]n|Domicilio|Endere[cç]o|Adres)[ \t]*(?:[:：]|[ \t](?:–|—|-))[ \t]*([^\n]+)/giu,
+      /(?<![\p{L}])(?:Address|Mailing address|Home address|Home|Adresse|Domicile|Direcci[oó]n|Domicilio|Endere[cç]o|Morada|Resid[eê]ncia|Adres zamieszkania|Adres zameldowania|Adres|Zamieszkał[ay])[ \t]*(?:[:：]|[ \t](?:–|—|-))[ \t]*([^\n]+)/giu,
     group: 1,
+  },
+  // A Chinese address field: "地址：…", "通讯地址：…", "戶籍地址：…". The whole value is taken, as
+  // with the labels above. Han text has no word edge, so none is asked of the label.
+  {
+    kind: "address",
+    pattern: /(?:地址|住址|居住地|現住址|现住址)[ \t]*[:：][ \t]*([^\n]+)/gu,
+    group: 1,
+  },
+  // A Chinese address by its shape, with no label: province, city, district and so on, a road
+  // (Taiwan: with its section, lane and alley) and a number with 号/號, then the floor and room:
+  // "北京市朝阳区测试路12号", "台北市中正區測試路12號3樓", "高雄市前鎮區測試路二段100號". A road
+  // with no number is not read ("12号线" is a metro line), and nor is a number with no road.
+  {
+    kind: "address",
+    pattern:
+      /(?:[\p{Script=Han}]{1,4}(?:省|自治区|自治區|市|縣|县|區|区|鄉|乡|鎮|镇)){0,3}[\p{Script=Han}]{1,10}(?:路|街|大道|大街|巷|弄|道)(?:[一二三四五六七八九十]{1,3}段)?(?:\d{1,4}巷)?(?:\d{1,4}弄)?\d{1,5}(?:之\d{1,3})?[号號](?![线線])(?:\d{1,3}[楼樓层層F])?(?:\d{1,5}[室房])?/gu,
+  },
+  // A postal code after its label: "CEP: 01310100", "Código postal: 28001", "Kod pocztowy: 31-001",
+  // "邮政编码：200120", "郵遞區號：10051" (Taiwan: three digits, or the first three and two or
+  // three more).
+  {
+    kind: "postalCode",
+    pattern:
+      /(?<![\p{L}])(?:CEP|C[óo]digo[ \t]+postal|C[óo]d\.?[ \t]+postal|Kod[ \t]+pocztowy|Kod[ \t]+poczt\.)[ \t]*[:#]?[ \t]*(\d{5}-?\d{3}|\d{4}-\d{3}|\d{2}-\d{3}|\d{5}|\d{4})(?![\d-])/giu,
+    group: 1,
+  },
+  {
+    kind: "postalCode",
+    pattern:
+      /(?:邮政编码|邮政编号|邮编|郵遞區號|郵遞區碼|郵政編碼|郵政編號|郵區號碼|郵編)[ \t]*[:：#]?[ \t]*(\d{3,6})(?!\d)/gu,
+    group: 1,
+  },
+  // A postal code with its town, after a comma or at the start of a line: Portuguese
+  // "1000-001 Lisboa", Polish "31-001 Kraków", Spanish "28001 Madrid". The town is what tells it
+  // from a range of values ("1000-500 mg", "10-300 mg/dl"), so the code is taken with the town.
+  {
+    kind: "address",
+    // The town: a capitalised or all-capitals word (not a unit such as MCG or KGS: three capitals
+    // or fewer), after a short article ("A Coruña", "El Puerto"), with up to two more words.
+    pattern: new RegExp(
+      `(?<=,[ \\t]*|^[ \\t]*|\\n[ \\t]*)(?:\\d{4}-\\d{3}|\\d{2}-\\d{3})[ \\t]+${POSTAL_TOWN}|(?<=,[ \\t]*)\\d{5}[ \\t]+${POSTAL_TOWN}|(?<=^[ \\t]*|\\n[ \\t]*)\\d{5}[ \\t]+${POSTAL_TOWN}(?=[ \\t]*(?:,|\\.?[ \\t]*\\r?$))`,
+      "gmu",
+    ),
+  },
+  // A Spanish or Portuguese street with its house number: "Calle Falsa 12", "Rua de Teste 12", "Av.
+  // de Teste 5, 3º B", "Paseo del Prado 8". The house number is what makes it an address ("Rua de
+  // Teste" alone is a name), and it is read with no postal code or town beside it.
+  {
+    kind: "address",
+    pattern: new RegExp(
+      `(?<![\\p{L}])(?:${IBERIAN_STREET_TYPE}[ \\t]+|[Cc]/[ \\t]*)(?:${IBERIAN_LINK}[ \\t]+){0,2}${NAME_WORD}(?:[ \\t]+(?:${IBERIAN_LINK}[ \\t]+)?${NAME_WORD}){0,3},?[ \\t]*(?:n\\.?[º°o]?[ \\t]*)?\\d{1,5}[A-Za-z]?(?:[-/]\\d{1,4})?(?:,?[ \\t]*\\d{1,2}[º°ª](?:[ \\t]*[A-Za-z]\\b)?)?`,
+      "gu",
+    ),
   },
   {
     kind: "address",
@@ -4057,6 +4303,7 @@ for (const form of DATE_FORMS) {
   for (const hazard of foldHazardsIn(form.pattern))
     FOLD_HAZARDS.push(`date form ${form.id}: ${hazard}`);
   form.pattern = fold(form.pattern);
+  if (form.readPattern !== undefined) form.readPattern = fold(form.readPattern);
 }
 
 const DAY_WITH_ORDINAL = "(\\d{1,2}(?:er|st|nd|rd|th)?)";
@@ -4670,7 +4917,11 @@ function find(text: string, options: DeidentifyOptions): Finding[] {
   if (birthDates.size)
     for (const form of DATE_FORMS) {
       if (form.partial) continue;
-      for (const match of text.matchAll(new RegExp(form.pattern, "giu"))) {
+      // The loose pattern where a form has one: a birth date is known whatever follows it, so
+      // "ur. 17 IV 1961" is found though no "r." comes after (any other date needs it).
+      for (const match of text.matchAll(
+        new RegExp(form.readPattern ?? form.pattern, "giu"),
+      )) {
         const read = readDate(match[0], options.dayFirst ?? true);
         if (read.some((iso) => birthDates.has(iso)))
           found.push({
@@ -5229,12 +5480,26 @@ function resolve(findings: Finding[]): Finding[] {
   const kept: Finding[] = [];
   for (const finding of ranked) {
     if (finding.end <= finding.start) continue;
-    if (
-      kept.some(
-        (other) => finding.start < other.end && other.start < finding.end,
-      )
-    )
-      continue;
+    const overlapping = kept.filter(
+      (other) => finding.start < other.end && other.start < finding.end,
+    );
+    if (overlapping.length) {
+      // A telephone number or postal code outranks an address, but one written inside a whole
+      // address must not leave the rest of that address in the text: the address takes its place.
+      // A value that begins with a telephone number ("Home: 416-555-0142", with or without a
+      // bracket or plus sign) is a telephone field, and stays one.
+      const holdsThemAll =
+        finding.kind === "address" &&
+        overlapping.every(
+          (other) =>
+            (other.kind === "postalCode" ||
+              (other.kind === "phone" && other.start > finding.start + 1)) &&
+            finding.start <= other.start &&
+            other.end <= finding.end,
+        );
+      if (!holdsThemAll) continue;
+      for (const other of overlapping) kept.splice(kept.indexOf(other), 1);
+    }
     kept.push(finding);
   }
   return kept.sort((a, b) => a.start - b.start);

@@ -1,5 +1,10 @@
 # Release safety gate (issue #422)
 
+- **Covers:** the release safety gate: what a store build must not carry, and how it is checked.
+- **For:** whoever prepares a release, and reviewers.
+- **Source of truth:** `scripts/check-release-safety.mjs` and its test; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 (claude assist) `scripts/check-release-safety.mjs` fails a store build that carries something a store build must
 not. It needs no build lock and no SDK: Node only, and it reads the artifacts itself (zip, Android binary and
 protobuf XML, property lists).
@@ -51,7 +56,7 @@ an archive with no native library, or no mode at all is a finding, not a pass.
 
 ## In CI
 
-The workflow steps are patches for Ben under `/root/supervisor/for-ben/`: `mycarlos-422-6-release-safety-workflow-...patch`
+The workflow steps are workflow patches held for the repository owner: `mycarlos-422-6-release-safety-workflow-...patch`
 (tests and `--source` on every pull request; apply after patches 1, 2 and 4) and the iOS release workflow
 (`mycarlos-422-5-...`) runs the gate on the IPA. The Android release script (`scripts/build-android-release.sh`,
 #425) runs it on the bundle before it is copied out.

@@ -48,6 +48,9 @@ def metadata(**changes):
             ROOT / "src-tauri/ios-audio-route/Cargo.toml",
             None,
         ),
+        "tauri-plugin-ios-pdf": package(
+            "tauri-plugin-ios-pdf", ROOT / "src-tauri/ios-pdf/Cargo.toml", None
+        ),
     }
     packages.update(changes)
     return {

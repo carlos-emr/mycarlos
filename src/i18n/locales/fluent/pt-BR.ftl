@@ -378,11 +378,25 @@ interface-receive-dropped =
     *[other] { $count } itens compartilhados não foram recebidos: o myCarlos aceita apenas arquivos PDF.
     }
 
+interface-receive-notKept =
+    { $count ->
+    [one] Não foi possível guardar um arquivo compartilhado. Compartilhe-o novamente.
+    [many] Não foi possível guardar { $count } arquivos compartilhados. Compartilhe-os novamente.
+    *[other] Não foi possível guardar { $count } arquivos compartilhados. Compartilhe-os novamente.
+    }
+
 interface-receive-refused =
     { $count ->
     [one] Um compartilhamento não foi recebido: no máximo 100 arquivos compartilhados podem aguardar de uma vez. Desbloqueie para que os arquivos pendentes entrem em Compartilhados comigo e depois compartilhe de novo.
     [many] { $count } de compartilhamentos não foram recebidos: no máximo 100 arquivos compartilhados podem aguardar de uma vez. Desbloqueie para que os arquivos pendentes entrem em Compartilhados comigo e depois compartilhe de novo.
     *[other] { $count } compartilhamentos não foram recebidos: no máximo 100 arquivos compartilhados podem aguardar de uma vez. Desbloqueie para que os arquivos pendentes entrem em Compartilhados comigo e depois compartilhe de novo.
+    }
+
+interface-receive-sealed =
+    { $count ->
+    [one] Um arquivo compartilhado foi guardado, criptografado, por até 7 dias. Desbloqueie o myCarlos para adicioná-lo.
+    [many] { $count } arquivos compartilhados foram guardados, criptografados, por até 7 dias. Desbloqueie o myCarlos para adicioná-los.
+    *[other] { $count } arquivos compartilhados foram guardados, criptografados, por até 7 dias. Desbloqueie o myCarlos para adicioná-los.
     }
 
 interface-RecordDetails-closeDocumentDetails = Fechar os detalhes do documento
@@ -738,6 +752,14 @@ lockWarning-title =
     *[other] O myCarlos será bloqueado em { $count } segundos para manter seus documentos privados.
     }
 
+native-addVault-confirm = Criar um novo cofre
+
+native-addVault-decline = Não criar
+
+native-addVault-message = O myCarlos foi solicitado a criar um cofre novo e vazio neste dispositivo. Nenhum cofre existente é aberto nem alterado; se houver um aberto, ele é bloqueado primeiro. Se você não pediu isso, escolha "Não criar".
+
+native-addVault-title = Criar um novo cofre neste dispositivo?
+
 native-backup-noteEmptied = O arquivo no local escolhido para salvar pode estar vazio ou incompleto; se você escolheu salvar por cima de uma cópia de segurança anterior, ela foi esvaziada. Exclua essa, não suas outras cópias de segurança.
 
 native-backup-noteUntouched = Um arquivo vazio (0 bytes) pode ficar no local que você escolheu para salvar: você pode excluí-lo. Guarde qualquer cópia de segurança que não esteja vazia.
@@ -926,6 +948,8 @@ notice-eraseCancelled = Nada mudou: o cofre não foi deixado de lado.
 notice-iosKeepOpen = Mantenha o myCarlos aberto: trocar de app pausa esta transferência.
 
 notice-locked = Cofre bloqueado.
+
+notice-signedOut = Você saiu do cofre.
 
 notice-lockedHidden = Bloqueado porque o myCarlos foi minimizado ou enviado para segundo plano.
 
@@ -1245,6 +1269,8 @@ security-encryption-title = Criptografia
 
 security-lockNow = Bloquear agora
 
+security-signOut = Sair
+
 security-oldBackups-deleteOlder = Exclua as cópias de segurança anteriores: os arquivos cujo nome começa com “myCarlos backup” e as que você renomeou, exceto a nova e as cópias dela. Elas estão onde você as salvou: uma pasta, um pen drive ou, no celular, o app Arquivos ou um armazenamento na nuvem.
 
 security-oldBackups-done = Terminei com as cópias anteriores
@@ -1399,6 +1425,42 @@ unlock-noKey-heading = Não tem uma chave de recuperação?
 unlock-submit = Desbloquear
 
 unlock-title = Desbloqueie seu cofre
+
+unlock-vaultName = Nome do cofre
+
+unlock-vaultName-hint = O nome que você deu ao seu cofre. O primeiro cofre deste dispositivo se chama Main. Um nome não é uma senha. O myCarlos não guarda uma lista de cofres, então não pode mostrar os nomes deles.
+
+unlock-forgot-mainOnly = Aqui, recuperar com uma chave, apagar e restaurar um backup se referem ao cofre chamado Main. Apague o nome acima, ou digite Main, para vê-los.
+
+newVault-title = Configurar um novo cofre
+
+newVault-intro = Um novo cofre neste dispositivo tem sua própria frase secreta, chave de recuperação e pessoas. Este cofre é bloqueado primeiro.
+
+newVault-others = Seus outros cofres não são alterados: cada um mantém sua própria frase secreta e chave de recuperação.
+
+newVault-name-label = Nome deste cofre
+
+newVault-name-hint = Você digita este nome na tela de desbloqueio para abrir este cofre. Não é uma senha: quem tiver este dispositivo e uma cópia dos arquivos dele poderia tentar adivinhar, então ele não substitui a frase secreta.
+
+newVault-name-invalid = Escolha um nome de 1 a 64 caracteres.
+
+newVault-lockNote = Ao escolher Configurar cofre, este cofre é bloqueado e depois o novo é aberto.
+
+newVault-introLocked = Um novo cofre neste dispositivo tem sua própria frase secreta, chave de recuperação e pessoas.
+
+newVault-confirmNote = Ao escolher Configurar cofre, este dispositivo pede primeiro uma confirmação em uma janela própria que este app não consegue clicar. Nada é criado se você não concordar ali.
+
+newVault-submit = Configurar cofre
+
+newVault-cancel = Cancelar
+
+security-newVault-title = Outro cofre neste dispositivo
+
+security-newVault-body = Configure um cofre separado, com nome, frase secreta e pessoas próprios. Este cofre é bloqueado primeiro.
+
+security-newVault-button = Configurar um novo cofre…
+
+notice-newVaultReady = O novo cofre está pronto. Bloqueie-o quando terminar e desbloqueie-o de novo com o nome e a frase secreta dele.
 
 unlock-waiting =
     { $count ->
@@ -1868,6 +1930,11 @@ interface-history-to = Para
 
 interface-SecuritySettings-myCarlosAlsoKeepsAHistoryWhenThe = O myCarlos também guarda um histórico: quando o cofre foi aberto; quando a frase secreta ou a chave de recuperação foi configurada ou alterada e quando uma cópia de segurança foi salva ou restaurada; quando cada perfil de paciente foi adicionado e cada pasta foi criada, renomeada ou movida; e quando cada documento foi adicionado, renomeado, movido, ocultado, restaurado ou salvo fora do myCarlos e onde. Ele fica criptografado junto com todo o resto. Você pode consultá-lo aqui; o myCarlos nunca o altera nem o remove.
 
+reader-iphone-failed = O myCarlos não conseguiu exibir este documento. Salve uma cópia para lê-lo em outro aplicativo.
+
+reader-iphone-opening = Abrindo documento…
+
+reader-iphone-tooLarge = Este PDF tem mais de 10 MB. Salve uma cópia para lê-lo em outro aplicativo.
 portal-checkAgain = Para verificar novamente, escolha { $button }.
 
 portal-unlockCheckConsent = Após cada desbloqueio, o myCarlos se conecta aos portais das clínicas vinculadas para verificar atualizações da aprovação e novos documentos quando a clínica já aprovou o dispositivo ou uma solicitação de aprovação ainda está em aberto.
@@ -3218,6 +3285,27 @@ androidNotices-checkNow = Verificar agora (apenas versões de teste)
 androidNotices-checkAsked = Uma verificação foi iniciada. Um aviso só aparece se houver um documento esperando.
 
 androidNotices-checkFailed = Não foi possível iniciar a verificação.
+
+interface-received-notNow = Agora não
+
+
+interface-received-confirmBodySealed = Estes arquivos foram compartilhados enquanto o myCarlos estava bloqueado e ficam guardados aqui, criptografados. Nada é adicionado até você escolher Importar. Agora não os mantém por até 7 dias. Excluir os apaga deste dispositivo para sempre: isso não pode ser desfeito.
+
+interface-receive-inboxRemoved =
+    { $count ->
+    [one] Um arquivo compartilhado guardado para você foi removido: tinha mais de 7 dias ou não pôde ser lido.
+    [many] { $count } arquivos compartilhados guardados para você foram removidos: tinham mais de 7 dias ou não puderam ser lidos.
+    *[other] { $count } arquivos compartilhados guardados para você foram removidos: tinham mais de 7 dias ou não puderam ser lidos.
+    }
+
+interface-receive-inboxKeyChanged = A chave que guarda os arquivos compartilhados enquanto o myCarlos está bloqueado foi alterada por outra coisa e foi corrigida. Os arquivos compartilhados desde então não foram guardados. Compartilhe-os novamente.
+
+interface-received-removeKept =
+    { $count ->
+    [one] Excluir o arquivo guardado
+    [many] Excluir os { $count } arquivos guardados
+    *[other] Excluir os { $count } arquivos guardados
+    }
 
 native-backupExclusionFailed = Este telefone não conseguiu manter o cofre fora dos backups do dispositivo. Tente novamente.
 

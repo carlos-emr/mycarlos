@@ -12,6 +12,9 @@
     "background_status": [
       "locale: enum UiLocale"
     ],
+    "vault_add_vault": [
+      "locale: enum UiLocale"
+    ],
     "vault_ai_result_save": [
       "SaveAiResultRequest.sources: the elements of SourceSpan"
     ],
@@ -275,6 +278,15 @@
       "arguments": {},
       "raw": false
     },
+    "received_remove": {
+      "arguments": {
+        "request": {
+          "optional": false,
+          "struct": "ReceivedDiscardRequest"
+        }
+      },
+      "raw": false
+    },
     "runtime_info": {
       "arguments": {},
       "raw": false
@@ -285,6 +297,10 @@
     },
     "vault_add_vault": {
       "arguments": {
+        "locale": {
+          "optional": true,
+          "struct": null
+        },
         "request": {
           "optional": false,
           "struct": "AddVaultRequest"
@@ -807,6 +823,19 @@
         "request": {
           "optional": false,
           "struct": "AndroidPdfRequest"
+        }
+      },
+      "raw": false
+    },
+    "vault_read_native_pdf": {
+      "arguments": {
+        "activity": {
+          "optional": false,
+          "struct": null
+        },
+        "request": {
+          "optional": false,
+          "struct": "NativePdfRequest"
         }
       },
       "raw": false
@@ -1651,6 +1680,21 @@
           "struct": null
         },
         "passphrase": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "open": false
+    },
+    "NativePdfRequest": {
+      "ambiguous": false,
+      "denyUnknown": true,
+      "fields": {
+        "closeLabel": {
+          "optional": false,
+          "struct": null
+        },
+        "recordId": {
           "optional": false,
           "struct": null
         }

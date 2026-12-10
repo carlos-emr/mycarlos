@@ -75,13 +75,13 @@ test("a wrong passphrase, then the wait after wrong tries, are said by the Passp
   );
   await expect(passphrase).toHaveValue("");
   await expect(heading).toBeVisible();
-  expect(await fakeCalls(page, "vault_unlock")).toEqual([
-    { request: { passphrase: WRONG_PASSPHRASE } },
+  expect(await fakeCalls(page, "vault_unlock_named")).toEqual([
+    { request: { name: "Main", passphrase: WRONG_PASSPHRASE } },
   ]);
 
   // Too many wrong tries: the native side refuses before checking, and says
   // how long to wait. That replaces the earlier message.
-  await scriptFake(page, "vault_unlock", {
+  await scriptFake(page, "vault_unlock_named", {
     reject: refusal("too_many_attempts", "native.error.05", {
       retryAfterMs: 30_000,
     }),
@@ -102,10 +102,10 @@ test("a wrong passphrase, then the wait after wrong tries, are said by the Passp
     page.getByRole("heading", { name: en("sidebar.myRecords"), exact: true }),
   ).toBeVisible();
   await expectAnnounced(page, en("notice.unlocked"));
-  expect(await fakeCalls(page, "vault_unlock")).toEqual([
-    { request: { passphrase: WRONG_PASSPHRASE } },
-    { request: { passphrase: FAKE_PASSPHRASE } },
-    { request: { passphrase: FAKE_PASSPHRASE } },
+  expect(await fakeCalls(page, "vault_unlock_named")).toEqual([
+    { request: { name: "Main", passphrase: WRONG_PASSPHRASE } },
+    { request: { name: "Main", passphrase: FAKE_PASSPHRASE } },
+    { request: { name: "Main", passphrase: FAKE_PASSPHRASE } },
   ]);
 
   // Locked again, the screen says so, and nothing of the earlier refusals.

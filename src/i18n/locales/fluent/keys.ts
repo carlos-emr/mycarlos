@@ -257,6 +257,8 @@ export const MESSAGE_KEYS = [
   "interface.reader.zoom",
   "interface.receive.dropped",
   "interface.receive.refused",
+  "interface.receive.sealed",
+  "interface.receive.notKept",
   "interface.recordPresentation.imaging",
   "interface.recordPresentation.prescription",
   "interface.recordPresentation.testResult",
@@ -316,6 +318,10 @@ export const MESSAGE_KEYS = [
   "lockWarning.keepOpen",
   "lockWarning.left",
   "lockWarning.title",
+  "native.addVault.confirm",
+  "native.addVault.decline",
+  "native.addVault.message",
+  "native.addVault.title",
   "native.backup.noteEmptied",
   "native.backup.noteUntouched",
   "native.cancel",
@@ -406,6 +412,7 @@ export const MESSAGE_KEYS = [
   "notice.recovered",
   "notice.recoveredReadOnly",
   "notice.restored",
+  "notice.signedOut",
   "notice.transferUnfinished",
   "notice.unlocked",
   "notice.unlockedRecovery",
@@ -579,6 +586,7 @@ export const MESSAGE_KEYS = [
   "security.recoveryKey.setUp",
   "security.recoveryKey.setUpOn",
   "security.recoveryKey.title",
+  "security.signOut",
   "security.speed.body",
   "security.speed.measuring",
   "security.speed.run",
@@ -612,6 +620,24 @@ export const MESSAGE_KEYS = [
   "unlock.noKey.heading",
   "unlock.submit",
   "unlock.title",
+  "unlock.vaultName",
+  "unlock.vaultName.hint",
+  "unlock.forgot.mainOnly",
+  "newVault.title",
+  "newVault.intro",
+  "newVault.others",
+  "newVault.name.label",
+  "newVault.name.hint",
+  "newVault.name.invalid",
+  "newVault.lockNote",
+  "newVault.introLocked",
+  "newVault.confirmNote",
+  "newVault.submit",
+  "newVault.cancel",
+  "security.newVault.title",
+  "security.newVault.body",
+  "security.newVault.button",
+  "notice.newVaultReady",
   "unlock.waiting",
   "unlock.waiting.one",
   "language.error.formatting",
@@ -1166,6 +1192,9 @@ export const MESSAGE_KEYS = [
   "reader.android.failed",
   "reader.android.next",
   "reader.android.opening",
+  "reader.iphone.opening",
+  "reader.iphone.failed",
+  "reader.iphone.tooLarge",
   "reader.android.page",
   "reader.android.pageStatus",
   "reader.android.pageFailed",
@@ -1507,6 +1536,11 @@ export const MESSAGE_KEYS = [
   "reader.panel.ai",
   "interface.VaultLibrary.help",
   "interface.VaultLibrary.helpButtonName",
+  "interface.received.notNow",
+  "interface.received.confirmBodySealed",
+  "interface.receive.inboxRemoved",
+  "interface.receive.inboxKeyChanged",
+  "interface.received.removeKept",
   "native.backupExclusionFailed",
   "interface.AddVideo.add",
   "interface.AddVideo.hint",
@@ -1914,6 +1948,8 @@ const FLUENT_IDS_BY_KEY = {
   "interface.reader.zoom": "interface-reader-zoom",
   "interface.receive.dropped": "interface-receive-dropped",
   "interface.receive.refused": "interface-receive-refused",
+  "interface.receive.sealed": "interface-receive-sealed",
+  "interface.receive.notKept": "interface-receive-notKept",
   "interface.recordPresentation.imaging":
     "interface-recordPresentation-imaging",
   "interface.recordPresentation.prescription":
@@ -1978,6 +2014,10 @@ const FLUENT_IDS_BY_KEY = {
   "lockWarning.keepOpen": "lockWarning-keepOpen",
   "lockWarning.left": "lockWarning-left",
   "lockWarning.title": "lockWarning-title",
+  "native.addVault.confirm": "native-addVault-confirm",
+  "native.addVault.decline": "native-addVault-decline",
+  "native.addVault.message": "native-addVault-message",
+  "native.addVault.title": "native-addVault-title",
   "native.backup.noteEmptied": "native-backup-noteEmptied",
   "native.backup.noteUntouched": "native-backup-noteUntouched",
   "native.cancel": "native-cancel",
@@ -2068,6 +2108,7 @@ const FLUENT_IDS_BY_KEY = {
   "notice.recovered": "notice-recovered",
   "notice.recoveredReadOnly": "notice-recoveredReadOnly",
   "notice.restored": "notice-restored",
+  "notice.signedOut": "notice-signedOut",
   "notice.transferUnfinished": "notice-transferUnfinished",
   "notice.unlocked": "notice-unlocked",
   "notice.unlockedRecovery": "notice-unlockedRecovery",
@@ -2243,6 +2284,7 @@ const FLUENT_IDS_BY_KEY = {
   "security.recoveryKey.setUp": "security-recoveryKey-setUp",
   "security.recoveryKey.setUpOn": "security-recoveryKey-setUpOn",
   "security.recoveryKey.title": "security-recoveryKey-title",
+  "security.signOut": "security-signOut",
   "security.speed.body": "security-speed-body",
   "security.speed.measuring": "security-speed-measuring",
   "security.speed.run": "security-speed-run",
@@ -2276,6 +2318,24 @@ const FLUENT_IDS_BY_KEY = {
   "unlock.noKey.heading": "unlock-noKey-heading",
   "unlock.submit": "unlock-submit",
   "unlock.title": "unlock-title",
+  "unlock.vaultName": "unlock-vaultName",
+  "unlock.vaultName.hint": "unlock-vaultName-hint",
+  "unlock.forgot.mainOnly": "unlock-forgot-mainOnly",
+  "newVault.title": "newVault-title",
+  "newVault.intro": "newVault-intro",
+  "newVault.others": "newVault-others",
+  "newVault.name.label": "newVault-name-label",
+  "newVault.name.hint": "newVault-name-hint",
+  "newVault.name.invalid": "newVault-name-invalid",
+  "newVault.lockNote": "newVault-lockNote",
+  "newVault.introLocked": "newVault-introLocked",
+  "newVault.confirmNote": "newVault-confirmNote",
+  "newVault.submit": "newVault-submit",
+  "newVault.cancel": "newVault-cancel",
+  "security.newVault.title": "security-newVault-title",
+  "security.newVault.body": "security-newVault-body",
+  "security.newVault.button": "security-newVault-button",
+  "notice.newVaultReady": "notice-newVaultReady",
   "unlock.waiting": "unlock-waiting",
   "unlock.waiting.one": "unlock-waiting-one",
   "language.error.formatting": "language-error-formatting",
@@ -2952,6 +3012,9 @@ const FLUENT_IDS_BY_KEY = {
   "reader.android.failed": "reader-android-failed",
   "reader.android.next": "reader-android-next",
   "reader.android.opening": "reader-android-opening",
+  "reader.iphone.opening": "reader-iphone-opening",
+  "reader.iphone.failed": "reader-iphone-failed",
+  "reader.iphone.tooLarge": "reader-iphone-tooLarge",
   "reader.android.page": "reader-android-page",
   "reader.android.pageStatus": "reader-android-pageStatus",
   "reader.android.pageFailed": "reader-android-pageFailed",
@@ -3358,6 +3421,12 @@ const FLUENT_IDS_BY_KEY = {
   "interface.VaultLibrary.help": "interface-VaultLibrary-help",
   "interface.VaultLibrary.helpButtonName":
     "interface-VaultLibrary-helpButtonName",
+  "interface.received.notNow": "interface-received-notNow",
+  "interface.received.confirmBodySealed":
+    "interface-received-confirmBodySealed",
+  "interface.receive.inboxRemoved": "interface-receive-inboxRemoved",
+  "interface.receive.inboxKeyChanged": "interface-receive-inboxKeyChanged",
+  "interface.received.removeKept": "interface-received-removeKept",
   "native.backupExclusionFailed": "native-backupExclusionFailed",
   "interface.AddVideo.add": "interface-AddVideo-add",
   "interface.AddVideo.hint": "interface-AddVideo-hint",
@@ -3701,6 +3770,8 @@ export interface MessageArgsByKey {
   "interface.reader.zoom": { percent: FluentArgument };
   "interface.receive.dropped": { count: FluentArgument };
   "interface.receive.refused": { count: FluentArgument };
+  "interface.receive.sealed": { count: FluentArgument };
+  "interface.receive.notKept": { count: FluentArgument };
   "interface.recordPresentation.imaging": undefined;
   "interface.recordPresentation.prescription": undefined;
   "interface.recordPresentation.testResult": undefined;
@@ -3784,6 +3855,10 @@ export interface MessageArgsByKey {
   "lockWarning.keepOpen": undefined;
   "lockWarning.left": { count: FluentArgument };
   "lockWarning.title": { count: FluentArgument };
+  "native.addVault.confirm": undefined;
+  "native.addVault.decline": undefined;
+  "native.addVault.message": undefined;
+  "native.addVault.title": undefined;
   "native.backup.noteEmptied": undefined;
   "native.backup.noteUntouched": undefined;
   "native.cancel": undefined;
@@ -3881,6 +3956,7 @@ export interface MessageArgsByKey {
   "notice.recovered": undefined;
   "notice.recoveredReadOnly": undefined;
   "notice.restored": undefined;
+  "notice.signedOut": undefined;
   "notice.transferUnfinished": undefined;
   "notice.unlocked": undefined;
   "notice.unlockedRecovery": undefined;
@@ -4067,6 +4143,7 @@ export interface MessageArgsByKey {
   "security.recoveryKey.setUp": undefined;
   "security.recoveryKey.setUpOn": { date: FluentArgument };
   "security.recoveryKey.title": undefined;
+  "security.signOut": undefined;
   "security.speed.body": undefined;
   "security.speed.measuring": undefined;
   "security.speed.run": undefined;
@@ -4104,6 +4181,24 @@ export interface MessageArgsByKey {
   "unlock.noKey.heading": undefined;
   "unlock.submit": undefined;
   "unlock.title": undefined;
+  "unlock.vaultName": undefined;
+  "unlock.vaultName.hint": undefined;
+  "unlock.forgot.mainOnly": undefined;
+  "newVault.title": undefined;
+  "newVault.intro": undefined;
+  "newVault.others": undefined;
+  "newVault.name.label": undefined;
+  "newVault.name.hint": undefined;
+  "newVault.name.invalid": undefined;
+  "newVault.lockNote": undefined;
+  "newVault.introLocked": undefined;
+  "newVault.confirmNote": undefined;
+  "newVault.submit": undefined;
+  "newVault.cancel": undefined;
+  "security.newVault.title": undefined;
+  "security.newVault.body": undefined;
+  "security.newVault.button": undefined;
+  "notice.newVaultReady": undefined;
   "unlock.waiting": { count: FluentArgument; folder: FluentArgument };
   "unlock.waiting.one": { folder: FluentArgument };
   "language.error.formatting": undefined;
@@ -4702,6 +4797,9 @@ export interface MessageArgsByKey {
   "reader.android.failed": undefined;
   "reader.android.next": undefined;
   "reader.android.opening": undefined;
+  "reader.iphone.opening": undefined;
+  "reader.iphone.failed": undefined;
+  "reader.iphone.tooLarge": undefined;
   "reader.android.page": { page: FluentArgument; total: FluentArgument };
   "reader.android.pageStatus": { page: FluentArgument; total: FluentArgument };
   "reader.android.pageFailed": { page: FluentArgument; total: FluentArgument };
@@ -5055,6 +5153,11 @@ export interface MessageArgsByKey {
   "reader.panel.ai": undefined;
   "interface.VaultLibrary.help": undefined;
   "interface.VaultLibrary.helpButtonName": undefined;
+  "interface.received.notNow": undefined;
+  "interface.received.confirmBodySealed": undefined;
+  "interface.receive.inboxRemoved": { count: FluentArgument };
+  "interface.receive.inboxKeyChanged": undefined;
+  "interface.received.removeKept": { count: FluentArgument };
   "native.backupExclusionFailed": undefined;
   "interface.AddVideo.add": undefined;
   "interface.AddVideo.hint": undefined;

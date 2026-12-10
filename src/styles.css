@@ -6148,6 +6148,101 @@ button:disabled,
   }
 }
 
+/* The library fits the window (Ben, 24 Nov): on a wide, tall enough window the page does not
+   scroll. The title bar, the sidebar, the path and the head with its actions stay where they are;
+   everything under them (the notices, the search, which sticks to the top of the region, and the
+   list of folders and documents) scrolls in its own region. The sidebar scrolls on its own if it
+   overflows, and any other section (Security, Preferences, Hidden...) scrolls as a whole inside
+   the window, as the page did. On a phone, and on a window too short for this, the page scrolls
+   as before. If what stays above the region ever leaves it less than 14rem (very large text), the
+   main area scrolls as a whole instead of squeezing the region to nothing. On screen only: a
+   printed library is a page like any other, so it prints every document, not one window's worth.
+   From 56.3125em (901px): up to 56.25em (900px) the narrow layout's max-width rules apply (no
+   sidebar), so this one starts above them. Not 56.2501em: Chromium measures these widths in
+   1/64px steps, so that still matched at 900px. A zoomed window between 900 and 901px gets the
+   sidebar with the page scrolling, as a short window does. (A "width > 56.25em" range would say it
+   directly, but iOS before 16.4 does not read that syntax.) The library page only: the set-up and
+   unlock screens share .native-vault-page and keep scrolling the window (clipped, they would hide
+   the set-up's comfort settings). The sidebar's Settings group stays at its foot, in view. */
+@media screen and (min-width: 56.3125em) and (min-height: 32em) {
+  .native-library-page {
+    /* Positioned, so that what is placed absolutely inside it (the screen-reader-only lines) is
+       clipped with it and cannot make the document itself scroll. */
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .native-library-page > * {
+    flex: none;
+  }
+  .native-library-page > .page-wrap {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+  }
+  .native-library-page .app-window {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .native-library-page .app-window > * {
+    flex: none;
+  }
+  .native-library-page .app-window > .app-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .native-library-page .app-body > * {
+    position: relative;
+    min-height: 0;
+    overflow-y: auto;
+    /* Fill the row, whatever the section asked (.purpose-screen starts at the top and would
+       grow past the window, with nothing to scroll it). */
+    align-self: stretch;
+  }
+  .native-library-page .side-settings {
+    position: sticky;
+    bottom: 0;
+    background: var(--canvas);
+  }
+  .native-library-page .library-main {
+    display: flex;
+    flex-direction: column;
+    padding-bottom: 0;
+  }
+  .native-library-page .library-main > * {
+    flex: none;
+  }
+  /* The region reaches the main area's edges, so that its scrollbar sits at the window's edge and
+     not inside the padding; its own padding keeps the content where it was. */
+  .native-library-page .library-main > .library-list-scroll {
+    flex: 1 1 auto;
+    min-height: 14rem;
+    margin: 0 -22px;
+    padding: 0 22px 24px;
+    overflow-y: auto;
+    /* The search row sticks to the top, so a row focused from below is scrolled to just under it
+       and not behind it (WCAG 2.2, 2.4.11). VaultLibrary.tsx keeps the variable at the row's own
+       height, whatever the text size; 4.5rem is the answer before it has measured. */
+    scroll-padding-top: calc(var(--library-sticky-height, 4.5rem) + 4px);
+  }
+  .native-library-page .library-list-scroll .library-search-row {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 4px 0 8px;
+    background: var(--paper);
+  }
+}
+
 /* Add a video: the button, its progress and its answer, as one item of the library's button row. */
 .add-video {
   display: inline-flex;
@@ -6173,57 +6268,4 @@ button:disabled,
   display: inline-block;
   min-width: 3.5ch;
   text-align: end;
-}
-
-/* Wide windows: the window frame holds still and the page beside the sidebar scrolls on its own, so
-   the sidebar's Settings group (Security, Preferences, AI helper) is always in view, as are the
-   title bar and Lock now. Before, the whole document scrolled, and a long page such as Security
-   pushed the group (kept at the sidebar's foot by its auto margin) far below the window. A long
-   list of people and folders scrolls inside the sidebar, with the Settings group held at its foot.
-   Narrow windows have no sidebar (the section tabs instead) and still scroll the document, and
-   printing keeps the document flow (screen only). The library only: the set-up and unlock screens
-   share the frame's class and keep scrolling the window. */
-@media screen and (min-width: 56.3125em) {
-  .native-library-page {
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
-  }
-  .native-library-page > .page-wrap {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    width: 100%;
-    min-height: 0;
-  }
-  .native-library-page .app-window {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-  }
-  .native-library-page .app-body {
-    flex: 1;
-    grid-template-rows: minmax(0, 1fr);
-    min-height: 0;
-  }
-  .native-library-page .sidebar {
-    min-height: 0;
-    overflow-y: auto;
-  }
-  .native-library-page .side-settings {
-    position: sticky;
-    bottom: 0;
-    background: var(--canvas);
-  }
-  /* The settings pages (.purpose-screen) otherwise take their content's height
-     (align-self: start) and would scroll the window again. Positioned, so the
-     screen-reader-only text inside (position: absolute) scrolls with the pane
-     instead of lengthening the window. */
-  .native-library-page .library-main {
-    position: relative;
-    align-self: stretch;
-    min-height: 0;
-    overflow-y: auto;
-  }
 }

@@ -399,6 +399,17 @@ fn date_forms(iso: &str) -> Vec<Vec<char>> {
         forms.push(format!("{y}-{month_word}-{d:02}"));
         forms.push(format!("{y}-{month_word}-{d}"));
     }
+    // A Polish record writes the month in Roman numerals; the vault's own birth date is looked for
+    // in them with or without the "r." after the year (a date of anyone else needs it).
+    const ROMAN: [&str; 12] = [
+        "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii",
+    ];
+    let roman = ROMAN[m - 1];
+    forms.push(format!("{d} {roman} {y}"));
+    forms.push(format!("{d:02} {roman} {y}"));
+    forms.push(format!("{d}.{roman}.{y}"));
+    forms.push(format!("{d:02}.{roman}.{y}"));
+    forms.push(format!("{d}. {roman}. {y}"));
     for month_word in [fr, fr_short] {
         forms.push(format!("{d} {month_word} {y}"));
         forms.push(format!("{d}-{month_word}-{y}"));
@@ -618,6 +629,48 @@ fn month_at(text: &[char], at: usize) -> Option<(u32, usize)> {
         end += 1;
     }
     Some((month, end))
+}
+
+/// Spanish, Portuguese and Polish short months, folded. Read only in a date with a number on each
+/// side ("17-abr-1961", "17 de set. de 1961", "17 kwi 1961"): alone, "ago", "set", "dic", "out"
+/// or "sie" are ordinary words, so `month_at` does not know them.
+fn short_month_at(text: &[char], at: usize) -> Option<(u32, usize)> {
+    const SHORT: [[&str; 12]; 3] = [
+        [
+            "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic",
+        ],
+        [
+            "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez",
+        ],
+        [
+            "sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paz", "lis", "gru",
+        ],
+    ];
+    let mut end = at;
+    while end < text.len() && text[end].is_alphabetic() {
+        end += 1;
+    }
+    let word: String = text[at..end].iter().collect();
+    let month = if word == "set" {
+        9
+    } else {
+        SHORT
+            .iter()
+            .find_map(|months| months.iter().position(|short| *short == word))? as u32
+            + 1
+    };
+    if end < text.len() && text[end] == '.' {
+        end += 1;
+    }
+    Some((month, end))
+}
+
+/// A month for a date with a number on each side: the full word, or a short one.
+fn month_between_numbers_at(text: &[char], at: usize) -> Option<(u32, usize, bool)> {
+    match month_at(text, at) {
+        Some((month, end)) => Some((month, end, true)),
+        None => short_month_at(text, at).map(|(month, end)| (month, end, false)),
+    }
 }
 
 fn skip(text: &[char], mut at: usize, allowed: &[char]) -> usize {
@@ -995,6 +1048,23 @@ fn zh_date_at(text: &[char], at: usize) -> Option<usize> {
         }
         return Some(k + 1);
     }
+    // 112年3月3日 (Taiwan, no 民國: three digits count from 1911) and 61年4月17日 (two digits:
+    // either era, so read as in a leap year). Not after 民國, which `zh_roc_date_at` reads.
+    if matches!(i - at, 2 | 3)
+        && text.get(i) == Some(&'年')
+        && !(at > 0 && matches!(text[at - 1], '民' | '國' | '国'))
+    {
+        let (month, k) = digits(text, after_space(i + 1), 1, 2)?;
+        if text.get(k) != Some(&'月') {
+            return None;
+        }
+        let (day, e) = digits(text, after_space(k + 1), 1, 2)?;
+        if text.get(e) != Some(&'日') {
+            return None;
+        }
+        let year = if i - at == 3 { 1911 + first } else { 2000 };
+        return calendar_day(year, month, day).then_some(e + 1);
+    }
     if i - at <= 2 && text.get(i) == Some(&'月') {
         let (day, e) = digits(text, after_space(i + 1), 1, 2)?;
         if text.get(e) == Some(&'日') {
@@ -1004,10 +1074,183 @@ fn zh_date_at(text: &[char], at: usize) -> Option<usize> {
     None
 }
 
+/// After the day of a month-first date: a comma, or " de" / " del" (abril 17 de 1961); the
+/// position before the space that precedes the year.
+fn comma_or_year_joiner(text: &[char], at: usize) -> usize {
+    if text.get(at) == Some(&',') {
+        return at + 1;
+    }
+    for joiner in [&[' ', 'd', 'e', 'l', ' '][..], &[' ', 'd', 'e', ' '][..]] {
+        if text[at..].starts_with(joiner) {
+            return at + joiner.len() - 1;
+        }
+    }
+    at
+}
+
+/// A Polish date with the month in Roman numerals: 17.IV.1961, 17. IV. 1961 or 17 IV 1961. A single
+/// letter (I, V, X), which could be a word, counts only between full stops.
+fn roman_month_date_at(text: &[char], at: usize) -> Option<usize> {
+    const MONTHS: [&str; 12] = [
+        "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii",
+    ];
+    let (day, i) = digits(text, at, 1, 2)?;
+    let dotted = text.get(i) == Some(&'.');
+    if !dotted && text.get(i) != Some(&' ') {
+        return None;
+    }
+    let start = if dotted {
+        skip_one_space(text, i + 1)
+    } else {
+        skip(text, i, &[' '])
+    };
+    let mut end = start;
+    while end < text.len() && matches!(text[end], 'i' | 'v' | 'x') {
+        end += 1;
+    }
+    let word: String = text[start..end].iter().collect();
+    let month = MONTHS.iter().position(|roman| *roman == word)? as u32 + 1;
+    let year_start = if dotted && text.get(end) == Some(&'.') {
+        skip_one_space(text, end + 1)
+    } else if !dotted && word.len() >= 2 && text.get(end) == Some(&' ') {
+        skip(text, end, &[' '])
+    } else {
+        return None;
+    };
+    let (year, year_end) = year_at(text, year_start)?;
+    if !calendar_day(year, month, day) {
+        return None;
+    }
+    // Spaced, it is a date only with the Polish "r." or "roku" after the year: "Give 5 IV 2000 mL"
+    // and "Stage 3 II 2020" are not dates. Between full stops it needs no cue.
+    if !dotted {
+        let cue = skip_one_space(text, year_end);
+        let word_ends = |len: usize| text.get(cue + len).is_none_or(|c| !c.is_alphabetic());
+        let has_cue = (text[cue..].starts_with(&['r', '.']) && word_ends(2))
+            || (text[cue..].starts_with(&['r', 'o', 'k', 'u']) && word_ends(4));
+        if !has_cue {
+            return None;
+        }
+    }
+    Some(year_end)
+}
+
+/// A space, if there is one, and the position after it.
+fn skip_one_space(text: &[char], from: usize) -> usize {
+    if text.get(from) == Some(&' ') {
+        from + 1
+    } else {
+        from
+    }
+}
+
+const ZH_DIGITS: &str = "〇零一二三四五六七八九";
+
+fn zh_digit_value(character: char) -> Option<u32> {
+    ZH_DIGITS
+        .chars()
+        .position(|digit| digit == character)
+        .map(|index| if index < 2 { 0 } else { index as u32 - 1 })
+}
+
+/// A Chinese numeral read by place value: 十七 is 17, 二十 is 20, 一百一十二 is 112.
+fn zh_count(run: &[char]) -> u32 {
+    let (mut total, mut current) = (0, 0);
+    for &character in run {
+        match character {
+            '百' => {
+                total += current.max(1) * 100;
+                current = 0;
+            }
+            '十' => {
+                total += current.max(1) * 10;
+                current = 0;
+            }
+            other => current = zh_digit_value(other).unwrap_or(0),
+        }
+    }
+    total + current
+}
+
+/// The run of characters from `allowed` that starts at `at`, up to `max` long: its end.
+fn zh_run(text: &[char], at: usize, allowed: &str, max: usize) -> usize {
+    let mut end = at;
+    while end < text.len() && end - at < max && allowed.contains(text[end]) {
+        end += 1;
+    }
+    end
+}
+
+/// A date with the Republic of China year (民國50年4月17日, 民國 112 年 3 月 3 日), or written in
+/// Chinese numerals (一九六一年四月十七日, 二〇二三年三月三日, 民國五十年四月十七日).
+fn zh_word_date_at(text: &[char], at: usize) -> Option<usize> {
+    let numerals = "一二三四五六七八九十";
+    // The year, the position of the 年 after it, and whether the year and the rest are ASCII digits.
+    let (year, i, ascii) = if text[at] == '民' {
+        if !matches!(text.get(at + 1), Some('國' | '国')) {
+            return None;
+        }
+        let start = skip_one_space(text, at + 2);
+        if let Some((roc, end)) = digits(text, start, 1, 3) {
+            (1911 + roc, skip_one_space(text, end), true)
+        } else {
+            let end = zh_run(text, start, &format!("{ZH_DIGITS}十百"), 5);
+            if end == start {
+                return None;
+            }
+            (1911 + zh_count(&text[start..end]), end, false)
+        }
+    } else {
+        // Four numerals, not after another one.
+        let end = zh_run(text, at, ZH_DIGITS, 4);
+        if end - at != 4 || (at > 0 && ZH_DIGITS.contains(text[at - 1])) {
+            return None;
+        }
+        let year = text[at..end]
+            .iter()
+            .try_fold(0, |value, &digit| Some(value * 10 + zh_digit_value(digit)?))?;
+        (year, end, false)
+    };
+    if text.get(i) != Some(&'年') {
+        return None;
+    }
+    if ascii {
+        // 年, 月 and 日, each with an optional space before it and after it.
+        let (month, k) = digits(text, skip_one_space(text, i + 1), 1, 2)?;
+        let k = skip_one_space(text, k);
+        if text.get(k) != Some(&'月') {
+            return None;
+        }
+        let (day, e) = digits(text, skip_one_space(text, k + 1), 1, 2)?;
+        let e = skip_one_space(text, e);
+        if text.get(e) != Some(&'日') {
+            return None;
+        }
+        return calendar_day(year, month, day).then_some(e + 1);
+    }
+    let start = skip_one_space(text, i + 1);
+    let end = zh_run(text, start, numerals, 3);
+    if end == start || text.get(end) != Some(&'月') {
+        return None;
+    }
+    let month = zh_count(&text[start..end]);
+    let start = skip_one_space(text, end + 1);
+    let end = zh_run(text, start, numerals, 3);
+    if end == start || text.get(end) != Some(&'日') {
+        return None;
+    }
+    calendar_day(year, month, zh_count(&text[start..end])).then_some(end + 1)
+}
+
 /// The end of a date that starts at `at`, if one does.
 fn date_at(text: &[char], at: usize) -> Option<usize> {
     let first = text[at];
     let before = if at == 0 { None } else { Some(text[at - 1]) };
+    if (first == '民' || ZH_DIGITS.contains(first)) && before.is_none_or(|c| !c.is_ascii_digit()) {
+        if let Some(end) = zh_word_date_at(text, at) {
+            return Some(end);
+        }
+    }
     if first.is_ascii_digit() && before.is_none_or(|c| !c.is_ascii_digit() && c != '年') {
         if let Some(end) = zh_date_at(text, at) {
             return Some(end);
@@ -1027,7 +1270,7 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
                             }
                         }
                     }
-                    if let Some((m, j)) = month_at(text, i + 1) {
+                    if let Some((m, j, _)) = month_between_numbers_at(text, i + 1) {
                         if j < text.len() && text[j] == '-' {
                             if let Some((d, k)) = digits(text, j + 1, 1, 2) {
                                 if not_word_after(text, k) && calendar_day(a, m, d) {
@@ -1119,6 +1362,9 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
                 }
             }
         }
+        if let Some(end) = roman_month_date_at(text, at) {
+            return Some(end);
+        }
         if let Some((day, i)) = day_at(text, at) {
             // 8 October 2026, 17-Apr-1961, 1er mars 1958, 8th of October 2026
             let mut j = i;
@@ -1130,7 +1376,7 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
                 j += 3;
             }
             if j < text.len() && (text[j] == ' ' || text[j] == '-') {
-                if let Some((month, k)) = month_at(text, j + 1) {
+                if let Some((month, k, full_month)) = month_between_numbers_at(text, j + 1) {
                     let mut after = skip(text, k, &[' ', ',', '-']);
                     // 14 de mayo de 2026, 14 de maio de 2026: "de" or "del" before the year
                     if after > k {
@@ -1164,6 +1410,7 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
                     // 8 October, le 8 octobre: no year (not the lower-case word "may"). When a
                     // year follows, the with-year form decided (and an impossible day is no date).
                     if year_at(text, after).is_none()
+                        && full_month
                         && (k >= text.len() || !text[k].is_alphanumeric())
                         && month != 5
                         && calendar_day(2000, month, day)
@@ -1263,9 +1510,8 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
                             }
                         }
                     }
-                    if k < text.len() && text[k] == ',' {
-                        k += 1;
-                    }
+                    // October 8, 2026 and abril 17 de 1961 (or "del")
+                    k = comma_or_year_joiner(text, k);
                     if k < text.len() && text[k] == ' ' {
                         if let Some((year, end)) = year_at(text, k + 1) {
                             if calendar_day(year, month, day) {
@@ -1276,10 +1522,7 @@ fn date_at(text: &[char], at: usize) -> Option<usize> {
                     // Oct 8, Oct 8th: no year (not the lower-case word "may"). When a year
                     // follows, the with-year form decided.
                     let year_follows = {
-                        let mut y = day_end;
-                        if y < text.len() && text[y] == ',' {
-                            y += 1;
-                        }
+                        let y = comma_or_year_joiner(text, day_end);
                         y < text.len() && text[y] == ' ' && year_at(text, y + 1).is_some()
                     };
                     if !year_follows
@@ -1731,6 +1974,44 @@ mod tests {
     }
 
     #[test]
+    fn short_months_roman_months_and_taiwan_or_numeral_dates_are_read_whole() {
+        // Spanish, Portuguese and Polish short months, with a number on each side.
+        assert_eq!(ranges(&date_hits("17-abr-1961")), vec![(0, 11)]);
+        assert_eq!(ranges(&date_hits("17 de set. de 1961")), vec![(0, 18)]);
+        assert_eq!(ranges(&date_hits("17 kwi 1961")), vec![(0, 11)]);
+        // Never alone, or with a day and no year: "ago" and "dic" are ordinary words.
+        assert!(date_hits("hace 17 ago y 20 dic").is_empty());
+        // Month first, with "de" or "del" before the year: the year goes with the date.
+        assert_eq!(ranges(&date_hits("abril 17 de 1961")), vec![(0, 16)]);
+        assert_eq!(ranges(&date_hits("abril 17 del 1961")), vec![(0, 17)]);
+        // Polish Roman-numeral months; a lone I, V or X is a letter, not a month, without full stops.
+        assert_eq!(ranges(&date_hits("17.IV.1961")), vec![(0, 10)]);
+        assert_eq!(ranges(&date_hits("17. IV. 1961")), vec![(0, 12)]);
+        // Spaced, a Roman month is a date only with "r." or "roku" after the year.
+        assert_eq!(ranges(&date_hits("17 IV 1961 r.")), vec![(0, 10)]);
+        assert_eq!(ranges(&date_hits("17 IV 1961 roku")), vec![(0, 10)]);
+        assert!(date_hits("17 IV 1961").is_empty());
+        assert!(date_hits("Give 5 IV 2000 mL.").is_empty());
+        assert!(date_hits("Stage 3 II 2020.").is_empty());
+        assert!(date_hits("5 V 2020 r.").is_empty());
+        // An identifier that holds one is not a date: a word character before it.
+        assert!(date_hits("AB17.IV.1961").is_empty());
+        assert!(date_hits("ID_17.IV.1961").is_empty());
+        assert!(date_hits("5 V 2020").is_empty());
+        assert_eq!(ranges(&date_hits("5.V.2020")), vec![(0, 8)]);
+        // Republic of China years, with or without 民國, and Chinese numerals.
+        assert_eq!(ranges(&date_hits("民國50年4月17日")), vec![(0, 10)]);
+        assert_eq!(ranges(&date_hits("民國 112 年 3 月 3 日")), vec![(0, 16)]);
+        assert_eq!(ranges(&date_hits("112年3月3日")), vec![(0, 8)]);
+        assert_eq!(ranges(&date_hits("一九六一年四月十七日")), vec![(0, 10)]);
+        assert_eq!(ranges(&date_hits("二〇二三年三月三日")), vec![(0, 9)]);
+        assert_eq!(ranges(&date_hits("民國五十年四月十七日")), vec![(0, 10)]);
+        // No such month or day.
+        assert!(date_hits("民國50年13月17日").is_empty());
+        assert!(date_hits("一九六一年二月三十日").is_empty());
+    }
+
+    #[test]
     fn a_birth_date_is_looked_for_in_each_written_form_the_remover_reads() {
         let forms = |iso: &str| -> Vec<String> {
             date_forms(iso)
@@ -1748,9 +2029,18 @@ mod tests {
             "17 avril 1961",
             "17-avr.-1961",
             "april 17, 1961",
+            // The Roman month of a Polish record, with no "r." needed for the vault's own date.
+            "17 iv 1961",
+            "17.iv.1961",
+            "17. iv. 1961",
         ] {
             assert!(april.iter().any(|form| form == expected), "{expected}");
         }
+        let names: Vec<String> = Vec::new();
+        assert!(!identifier_hits("Ur. 17 IV 1961", &names, &["1961-04-17".to_owned()]).is_empty());
+        assert!(
+            identifier_hits("Give 5 IV 2000 mL.", &names, &["1961-04-17".to_owned()]).is_empty()
+        );
         // Only the first of the month has "1er"; only September has "sept".
         assert!(forms("1961-04-01").iter().any(|f| f == "1er avril 1961"));
         assert!(forms("1961-04-01").iter().any(|f| f == "1er avr. 1961"));

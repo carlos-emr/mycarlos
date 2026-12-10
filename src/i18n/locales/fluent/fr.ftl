@@ -378,11 +378,25 @@ interface-receive-dropped =
     [many] { $count } éléments partagés n’ont pas été reçus : myCarlos n’accepte que les fichiers PDF.
     }
 
+interface-receive-notKept =
+    { $count ->
+    [one] Un fichier partagé n’a pas pu être conservé. Partagez-le de nouveau.
+    *[other] { $count } fichiers partagés n’ont pas pu être conservés. Partagez-les de nouveau.
+    [many] { $count } fichiers partagés n’ont pas pu être conservés. Partagez-les de nouveau.
+    }
+
 interface-receive-refused =
     { $count ->
     [one] Un partage n’a pas été reçu : pas plus de 100 fichiers partagés peuvent être en attente à la fois. Déverrouillez le coffre-fort pour que les fichiers en attente arrivent dans Partagés avec moi, puis partagez-les de nouveau.
     *[other] { $count } partages n’ont pas été reçus : pas plus de 100 fichiers partagés peuvent être en attente à la fois. Déverrouillez le coffre-fort pour que les fichiers en attente arrivent dans Partagés avec moi, puis partagez-les de nouveau.
     [many] { $count } partages n’ont pas été reçus : pas plus de 100 fichiers partagés peuvent être en attente à la fois. Déverrouillez le coffre-fort pour que les fichiers en attente arrivent dans Partagés avec moi, puis partagez-les de nouveau.
+    }
+
+interface-receive-sealed =
+    { $count ->
+    [one] Un fichier partagé est conservé, chiffré, pendant 7 jours au plus. Déverrouillez myCarlos pour l’ajouter.
+    *[other] { $count } fichiers partagés sont conservés, chiffrés, pendant 7 jours au plus. Déverrouillez myCarlos pour les ajouter.
+    [many] { $count } fichiers partagés sont conservés, chiffrés, pendant 7 jours au plus. Déverrouillez myCarlos pour les ajouter.
     }
 
 interface-RecordDetails-closeDocumentDetails = Fermer les détails du document
@@ -738,7 +752,15 @@ lockWarning-title =
     *[other] myCarlos se verrouillera dans { $count } secondes pour protéger vos documents.
     }
 
-native-backup-noteEmptied = Le fichier à l’emplacement choisi peut être vide ou incomplet; si vous avez choisi de remplacer une ancienne sauvegarde, celle-ci a été vidée. Supprimez ce fichier, pas vos autres sauvegardes.
+native-addVault-confirm = Créer un nouveau coffre-fort
+
+native-addVault-decline = Ne pas créer
+
+native-addVault-message = On a demandé à myCarlos de créer un nouveau coffre-fort vide sur cet appareil. Aucun coffre-fort existant n’est ouvert ni modifié ; s’il y en a un d’ouvert, il est d’abord verrouillé. Si vous n’avez pas fait cette demande, choisissez « Ne pas créer ».
+
+native-addVault-title = Créer un nouveau coffre-fort sur cet appareil?
+
+native-backup-noteEmptied = Le fichier à l’emplacement choisi peut êtrevide ou incomplet; si vous avez choisi de remplacer une ancienne sauvegarde, celle-ci a été vidée. Supprimez ce fichier, pas vos autres sauvegardes.
 
 native-backup-noteUntouched = Un fichier vide (0 octet) peut rester à l’emplacement choisi; vous pouvez le supprimer. Conservez toute sauvegarde qui n’est pas vide.
 
@@ -926,6 +948,8 @@ notice-eraseCancelled = Rien n’a changé : le coffre-fort n’a pas été mis 
 notice-iosKeepOpen = Gardez myCarlos ouvert : changer d’application met ce transfert en pause.
 
 notice-locked = Coffre-fort verrouillé.
+
+notice-signedOut = Vous êtes déconnecté.
 
 notice-lockedHidden = Verrouillé parce que myCarlos a été réduit ou envoyé en arrière-plan.
 
@@ -1245,6 +1269,8 @@ security-encryption-title = Chiffrement
 
 security-lockNow = Verrouiller maintenant
 
+security-signOut = Se déconnecter
+
 security-oldBackups-deleteOlder = Supprimez les anciennes sauvegardes : les fichiers dont le nom commence par « myCarlos backup », et celles que vous avez renommées, sauf la nouvelle et ses copies. Elles se trouvent là où vous les avez enregistrées : un dossier, une clé USB ou, sur un téléphone, l’application Fichiers ou un espace de stockage en nuage.
 
 security-oldBackups-done = J’ai terminé avec les anciennes sauvegardes
@@ -1399,6 +1425,42 @@ unlock-noKey-heading = Pas de clé de récupération ?
 unlock-submit = Déverrouiller
 
 unlock-title = Déverrouiller votre coffre-fort
+
+unlock-vaultName = Nom du coffre-fort
+
+unlock-vaultName-hint = Le nom que vous avez donné à votre coffre-fort. Le premier coffre-fort de cet appareil s’appelle Main. Un nom n’est pas un mot de passe. myCarlos ne garde aucune liste de coffres-forts : il ne peut donc pas vous en montrer les noms.
+
+unlock-forgot-mainOnly = Ici, la récupération par clé, l’effacement et la restauration d’une sauvegarde concernent le coffre-fort appelé Main. Effacez le nom ci-dessus, ou saisissez Main, pour les voir.
+
+newVault-title = Configurer un nouveau coffre-fort
+
+newVault-intro = Un nouveau coffre-fort sur cet appareil a sa propre phrase secrète, sa propre clé de récupération et ses propres personnes. Ce coffre-fort est d’abord verrouillé.
+
+newVault-others = Vos autres coffres-forts ne sont pas touchés : chacun garde sa propre phrase secrète et sa clé de récupération.
+
+newVault-name-label = Nom de ce coffre-fort
+
+newVault-name-hint = Vous saisissez ce nom sur l’écran de déverrouillage pour ouvrir ce coffre-fort. Ce n’est pas un mot de passe : quiconque détient cet appareil et une copie de ses fichiers pourrait essayer des suppositions, il ne remplace donc pas la phrase secrète.
+
+newVault-name-invalid = Choisissez un nom de 1 à 64 caractères.
+
+newVault-lockNote = Choisir Configurer le coffre-fort verrouille ce coffre-fort, puis ouvre le nouveau.
+
+newVault-introLocked = Un nouveau coffre-fort sur cet appareil a sa propre phrase secrète, sa propre clé de récupération et ses propres personnes.
+
+newVault-confirmNote = Choisir Configurer le coffre-fort demande d’abord une confirmation à cet appareil, dans une fenêtre à part que cette application ne peut pas cliquer. Rien n’est créé si vous n’acceptez pas.
+
+newVault-submit = Configurer le coffre-fort
+
+newVault-cancel = Annuler
+
+security-newVault-title = Un autre coffre-fort sur cet appareil
+
+security-newVault-body = Configurez un coffre-fort distinct, avec son propre nom, sa propre phrase secrète et ses propres personnes. Ce coffre-fort est d’abord verrouillé.
+
+security-newVault-button = Configurer un nouveau coffre-fort…
+
+notice-newVaultReady = Le nouveau coffre-fort est prêt. Verrouillez-le quand vous avez terminé, puis déverrouillez-le de nouveau avec son nom et sa phrase secrète.
 
 unlock-waiting =
     { $count ->
@@ -1868,6 +1930,11 @@ interface-history-to = Vers
 
 interface-SecuritySettings-myCarlosAlsoKeepsAHistoryWhenThe = myCarlos conserve aussi un historique : les ouvertures du coffre-fort; la définition ou la modification de sa phrase secrète ou de sa clé de récupération, ainsi que l’enregistrement ou la restauration d’une sauvegarde; l’ajout de chaque profil patient et la création, le changement de nom ou le déplacement de chaque dossier; l’ajout, le changement de nom, le déplacement, le masquage ou la restauration de chaque document, ainsi que son enregistrement en dehors de myCarlos et l’emplacement choisi. Cet historique est chiffré avec le reste. Vous pouvez le consulter ici ; myCarlos ne le modifie et ne le supprime jamais.
 
+reader-iphone-failed = myCarlos n’a pas pu afficher ce document. Enregistrez une copie pour le lire dans une autre application.
+
+reader-iphone-opening = Ouverture du document…
+
+reader-iphone-tooLarge = Ce PDF dépasse 10 Mo. Enregistrez une copie pour le lire dans une autre application.
 portal-checkAgain = Pour vérifier de nouveau, choisissez { $button }.
 
 portal-unlockCheckConsent = Après chaque déverrouillage, myCarlos communique avec les portails des cliniques associées pour vérifier les mises à jour de l’approbation et rechercher de nouveaux documents si la clinique a approuvé l’appareil ou si une demande d’approbation est encore en cours.
@@ -3218,6 +3285,27 @@ androidNotices-checkNow = Vérifier maintenant (versions de test seulement)
 androidNotices-checkAsked = Une vérification a été lancée. Un avis ne s’affiche que si un document est en attente.
 
 androidNotices-checkFailed = La vérification n’a pas pu être lancée.
+
+interface-received-notNow = Pas maintenant
+
+
+interface-received-confirmBodySealed = Ces fichiers ont été partagés pendant que myCarlos était verrouillé et sont conservés ici, chiffrés. Rien n’est ajouté tant que vous n’avez pas choisi Importer. Pas maintenant les conserve jusqu’à 7 jours. Supprimer les efface définitivement de cet appareil : cette action est irréversible.
+
+interface-receive-inboxRemoved =
+    { $count ->
+    [one] Un fichier partagé conservé pour vous a été supprimé : il avait plus de 7 jours ou n’a pas pu être lu.
+    [many] { $count } fichiers partagés conservés pour vous ont été supprimés : ils avaient plus de 7 jours ou n’ont pas pu être lus.
+    *[other] { $count } fichiers partagés conservés pour vous ont été supprimés : ils avaient plus de 7 jours ou n’ont pas pu être lus.
+    }
+
+interface-receive-inboxKeyChanged = La clé qui conserve les fichiers partagés pendant que myCarlos est verrouillé a été modifiée par autre chose, et a été rétablie. Les fichiers partagés depuis ne sont pas conservés. Partagez-les de nouveau.
+
+interface-received-removeKept =
+    { $count ->
+    [one] Supprimer le fichier conservé
+    [many] Supprimer les { $count } fichiers conservés
+    *[other] Supprimer les { $count } fichiers conservés
+    }
 
 native-backupExclusionFailed = Ce téléphone n’a pas pu garder le coffre-fort hors des sauvegardes de l’appareil. Veuillez réessayer.
 

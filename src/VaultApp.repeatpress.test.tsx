@@ -177,6 +177,7 @@ function nativeBridge(overrides: Partial<VaultBridge> = {}): VaultBridge {
     videoClose: vi.fn().mockResolvedValue(undefined),
     isLockedPdf: vi.fn().mockResolvedValue(false),
     unlockPdf: vi.fn(),
+    readNativePdf: vi.fn().mockResolvedValue(undefined),
     viewPhoto: vi
       .fn()
       .mockRejectedValue({ code: "not_a_photo", message: "FAKE not a photo." }),

@@ -37,6 +37,7 @@ const windowLock = (name: string | RegExp = "Lock now") =>
 import { StrictMode, createElement } from "react";
 import type { ComponentProps } from "react";
 import VaultApp from "./VaultApp";
+import { HOME_KEY_EVENT } from "./androidHomeKey";
 
 // The library is handed the bridge `VaultApp` wraps (`trackedBridge`), and nothing else in a test
 // can reach it. This wrapper renders the real library and only remembers that bridge, so a test
@@ -256,6 +257,7 @@ function nativeBridge(overrides: Partial<VaultBridge> = {}): VaultBridge {
       .fn()
       .mockRejectedValue(new Error("FAKE: no reader in this test")),
     cancelView: vi.fn().mockResolvedValue(undefined),
+    readNativePdf: vi.fn().mockResolvedValue(undefined),
     aiModelStatus: vi.fn().mockResolvedValue({ state: "notInstalled" }),
     aiSummarize: vi
       .fn()
@@ -1873,6 +1875,52 @@ describe("durable vault UI", () => {
     return made;
   }
 
+  it("asks about a waiting file by its name after an unlock, though the list asked for while locked had no name (#49)", async () => {
+    const user = userEvent.setup();
+    const { bridge } = openedWithVault(["FAKE_Opened.pdf"]);
+    // Native code tells a locked page how many files wait and no name; after the unlock it names them.
+    let unlocked = false;
+    const named = vi.mocked(bridge.listReceived).getMockImplementation()!;
+    vi.mocked(bridge.listReceived).mockImplementation(async () => {
+      const listed = await named();
+      return {
+        ...listed,
+        files: listed.files.map((file) =>
+          unlocked ? file : { ...file, name: "" },
+        ),
+      };
+    });
+    const unlock = vi.mocked(bridge.unlock).getMockImplementation()!;
+    vi.mocked(bridge.unlock).mockImplementation(async (...args) => {
+      unlocked = true;
+      return unlock(...args);
+    });
+    render(<VaultApp bridge={bridge} />);
+    await screen.findByRole("heading", {
+      name: humanText("Unlock your vault"),
+    });
+    // The lock screen asked for the list and got the count only: no question is opened from it.
+    await waitFor(() => expect(bridge.listReceived).toHaveBeenCalled());
+    // A file arrives while the lock screen is up: the list is asked for again, after the page
+    // knows it is locked, and is again a count with no name.
+    const asked = vi.mocked(bridge.listReceived).mock.calls.length;
+    await act(async () =>
+      window.dispatchEvent(new Event("mycarlos-received-changed")),
+    );
+    await waitFor(() =>
+      expect(vi.mocked(bridge.listReceived).mock.calls.length).toBeGreaterThan(
+        asked,
+      ),
+    );
+    await unlockWith(user);
+    // The question names the file the unlock's own list gave, never a blank.
+    expect(
+      await screen.findByRole("alertdialog", {
+        name: humanText("Import FAKE_Opened.pdf into Shared with me?"),
+      }),
+    ).toBeVisible();
+  });
+
   it("asks before adding a file Open with named, stores nothing until Import, and adds exactly that file (#133)", async () => {
     const user = userEvent.setup();
     const { bridge, vault } = openedWithVault(["FAKE_Opened.pdf"]);
@@ -1946,6 +1994,179 @@ describe("durable vault UI", () => {
       }),
     ).toBeVisible();
     expect(bridge.acceptReceived).toHaveBeenCalledTimes(1);
+  });
+
+  /** Files kept, sealed, from while the vault was locked (#49): asked about like opened ones, with
+   * Not now (kept for the next unlock) and Delete (the kept files are deleted) in place of Cancel. */
+  function sealedWithVault(names: string[], sealed: string[] = names) {
+    const made = openedWithVault(names);
+    const list = vi.mocked(made.bridge.listReceived).getMockImplementation()!;
+    let removed: string[] = [];
+    vi.mocked(made.bridge.listReceived).mockImplementation(async () => {
+      const listed = await list();
+      return {
+        ...listed,
+        files: listed.files
+          .filter((file) => !removed.includes(file.id))
+          .map((file) => ({ ...file, sealed: sealed.includes(file.name) })),
+      };
+    });
+    made.bridge.removeReceived = vi.fn(async (ids: string[]) => {
+      removed = [...removed, ...ids];
+      return ids.length;
+    });
+    return made;
+  }
+
+  it("asks about sealed files with Not now, Delete and Import, and Not now only forgets them for now (#49)", async () => {
+    const user = userEvent.setup();
+    const { bridge } = sealedWithVault(["FAKE_Sealed.pdf"]);
+    render(<VaultApp bridge={bridge} />);
+    await unlockWith(user);
+    const dialog = await screen.findByRole("alertdialog", {
+      name: humanText("Import FAKE_Sealed.pdf into Shared with me?"),
+    });
+    expect(
+      within(dialog).getByText(
+        humanText(
+          /kept here, encrypted\. Nothing is added until you choose Import\. Not now keeps them for up to 7 days\. Delete removes them from this device for good: this cannot be undone\./,
+        ),
+      ),
+    ).toBeVisible();
+    const choices = within(dialog)
+      .getAllByRole("button")
+      .map((button) => humanValue(button.textContent ?? ""));
+    expect(choices).toEqual(
+      ["Not now", "Delete the kept file", "Import"].map(humanValue),
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: humanText("Not now") }),
+    );
+    await waitFor(() =>
+      expect(bridge.discardReceived).toHaveBeenCalledWith(["shared-1"]),
+    );
+    expect(bridge.removeReceived).not.toHaveBeenCalled();
+    expect(bridge.acceptReceived).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("Delete deletes the kept files, adds nothing, and the question does not come back (#49)", async () => {
+    const user = userEvent.setup();
+    const { bridge, vault } = sealedWithVault(["FAKE_One.pdf", "FAKE_Two.pdf"]);
+    render(<VaultApp bridge={bridge} />);
+    await unlockWith(user);
+    const dialog = await screen.findByRole("alertdialog", {
+      name: humanText("Import 2 documents into Shared with me?"),
+    });
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: humanText("Delete the 2 kept files"),
+      }),
+    );
+    await waitFor(() =>
+      expect(bridge.removeReceived).toHaveBeenCalledWith([
+        "shared-1",
+        "shared-2",
+      ]),
+    );
+    expect(bridge.discardReceived).not.toHaveBeenCalled();
+    expect(bridge.acceptReceived).not.toHaveBeenCalled();
+    expect(vault.records).toEqual([]);
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("Delete in a mixed question deletes only the kept files; the other file stays waiting and is asked about again (#49)", async () => {
+    const user = userEvent.setup();
+    const { bridge, vault } = sealedWithVault(
+      ["FAKE_Kept.pdf", "FAKE_Opened.pdf"],
+      ["FAKE_Kept.pdf"],
+    );
+    render(<VaultApp bridge={bridge} />);
+    await unlockWith(user);
+    const dialog = await screen.findByRole("alertdialog", {
+      name: humanText("Import 2 documents into Shared with me?"),
+    });
+    // The button says what it covers: the one kept file, not both.
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: humanText("Delete the kept file"),
+      }),
+    );
+    await waitFor(() =>
+      expect(bridge.removeReceived).toHaveBeenCalledWith(["shared-1"]),
+    );
+    expect(bridge.discardReceived).not.toHaveBeenCalled();
+    expect(vault.records).toEqual([]);
+    // The other file is still waiting, and its own question comes back.
+    expect(
+      await screen.findByRole("alertdialog", {
+        name: humanText("Import FAKE_Opened.pdf into Shared with me?"),
+      }),
+    ).toBeVisible();
+  });
+
+  it("a Delete that fails claims nothing: the list is read again and the files still waiting are asked about again (#49)", async () => {
+    const user = userEvent.setup();
+    const { bridge, vault } = sealedWithVault(["FAKE_One.pdf", "FAKE_Two.pdf"]);
+    // Native deleted the first file, then failed on the second (a Storage error, not a count).
+    const deleted = bridge.removeReceived!;
+    bridge.removeReceived = vi.fn(async (ids: string[]) => {
+      await deleted([ids[0]]);
+      throw new Error("native: could not delete");
+    });
+    render(<VaultApp bridge={bridge} />);
+    await unlockWith(user);
+    const dialog = await screen.findByRole("alertdialog", {
+      name: humanText("Import 2 documents into Shared with me?"),
+    });
+    const listedBefore = vi.mocked(bridge.listReceived).mock.calls.length;
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: humanText("Delete the 2 kept files"),
+      }),
+    );
+    await waitFor(() =>
+      expect(bridge.removeReceived).toHaveBeenCalledWith([
+        "shared-1",
+        "shared-2",
+      ]),
+    );
+    // The list was read again (not trusted to have been deleted) ...
+    await waitFor(() =>
+      expect(vi.mocked(bridge.listReceived).mock.calls.length).toBeGreaterThan(
+        listedBefore,
+      ),
+    );
+    // ... and the file that is still waiting is asked about again, on its own: the one native
+    // already forgot is gone from the question.
+    expect(
+      await screen.findByRole("alertdialog", {
+        name: humanText("Import FAKE_Two.pdf into Shared with me?"),
+      }),
+    ).toBeVisible();
+    // Nothing was claimed removed, nothing was imported, and nothing was said in the page.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(bridge.acceptReceived).not.toHaveBeenCalled();
+    expect(bridge.discardReceived).not.toHaveBeenCalled();
+    expect(vault.records).toEqual([]);
+  });
+
+  it("offers Cancel, not Delete, for files that are not sealed (#49)", async () => {
+    const user = userEvent.setup();
+    const { bridge } = openedWithVault(["FAKE_Opened.pdf"]);
+    render(<VaultApp bridge={bridge} />);
+    await unlockWith(user);
+    const dialog = await screen.findByRole("alertdialog", {
+      name: humanText("Import FAKE_Opened.pdf into Shared with me?"),
+    });
+    expect(
+      within(dialog).queryByRole("button", { name: humanText(/^Delete the/) }),
+    ).toBeNull();
+    expect(
+      within(dialog).getByRole("button", { name: humanText("Cancel") }),
+    ).toBeVisible();
   });
 
   it("Cancel forgets the opened files and stores nothing, and the question does not come back (#133)", async () => {
@@ -3478,6 +3699,143 @@ describe("durable vault UI", () => {
     ).toBeVisible();
   });
 
+  it("routes iPhone reading to the native view and cancels it when the vault locks", async () => {
+    const user = userEvent.setup();
+    const record = {
+      id: "record-1",
+      profileId: "profile-1",
+      folderIds: [],
+      displayName: "FAKE_Letter.pdf",
+      sourceLabel: "Manual import — unverified",
+      mediaType: "application/pdf",
+      plaintextSize: 2048,
+      importedAtMs: 1,
+      available: true,
+    };
+    let finish!: () => void;
+    const bridge = nativeBridge({
+      platform: vi.fn().mockResolvedValue("ios"),
+      status: vi.fn().mockResolvedValue("unlocked"),
+      snapshot: vi
+        .fn()
+        .mockImplementation(async () =>
+          captureSnapshot({ ...emptySnapshot, records: [record] }),
+        ),
+      readNativePdf: vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            finish = resolve;
+          }),
+      ),
+    });
+    render(<VaultApp bridge={bridge} />);
+    await user.click(await screen.findByText(record.displayName));
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    await waitFor(() =>
+      expect(bridge.readNativePdf).toHaveBeenCalledWith(record.id, "Close"),
+    );
+    expect(bridge.viewPage).not.toHaveBeenCalled();
+    await user.click(windowLock());
+    await screen.findByRole("heading", { name: "Unlock your vault" });
+    expect(bridge.cancelView).toHaveBeenCalled();
+    await act(async () => finish());
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps a clinic reading aid on iPhone and opens its original in the native reader", async () => {
+    const user = userEvent.setup();
+    const record = {
+      id: "FAKE aid record",
+      profileId: "profile-1",
+      folderIds: [],
+      displayName: "FAKE Aid.pdf",
+      sourceLabel: "Manual import — unverified",
+      mediaType: "application/pdf",
+      plaintextSize: 2048,
+      importedAtMs: 1,
+      available: true,
+      readingAid: {
+        deliveryId: "FAKE aid",
+        language: "en",
+        reviewedAtMs: 1,
+        notice: {
+          version: "FAKE-1",
+          heading: "FAKE clinic notice",
+          body: "FAKE reviewed aid notice",
+        },
+        overview: "FAKE clinic overview",
+        points: [{ text: "FAKE point", evidence: ["FAKE quote"] }],
+      },
+    };
+    const bridge = nativeBridge({
+      platform: vi.fn().mockResolvedValue("ios"),
+      status: vi.fn().mockResolvedValue("unlocked"),
+      snapshot: vi
+        .fn()
+        .mockImplementation(async () =>
+          captureSnapshot({ ...emptySnapshot, records: [record] }),
+        ),
+      readNativePdf: vi.fn().mockResolvedValue(undefined),
+    });
+    render(<VaultApp bridge={bridge} />);
+    await user.click(await screen.findByText(record.displayName));
+    await user.click(
+      screen.getByRole("button", { name: humanText("Read the reading aid") }),
+    );
+    expect(await screen.findByText("FAKE clinic notice")).toBeVisible();
+    expect(screen.getByText("FAKE clinic overview")).toBeVisible();
+    expect(bridge.readNativePdf).not.toHaveBeenCalled();
+    expect(bridge.viewPage).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole("button", {
+        name: humanText("Open the original document"),
+      }),
+    );
+    await waitFor(() =>
+      expect(bridge.readNativePdf).toHaveBeenCalledWith(record.id, "Close"),
+    );
+    expect(bridge.viewPage).not.toHaveBeenCalled();
+  });
+
+  it("keeps Android's unsupported reader response distinct from the iPhone path", async () => {
+    const user = userEvent.setup();
+    const record = {
+      id: "record-1",
+      profileId: "profile-1",
+      folderIds: [],
+      displayName: "FAKE_Letter.pdf",
+      sourceLabel: "Manual import — unverified",
+      mediaType: "application/pdf",
+      plaintextSize: 2048,
+      importedAtMs: 1,
+      available: true,
+    };
+    const bridge = nativeBridge({
+      platform: vi.fn().mockResolvedValue("android"),
+      status: vi.fn().mockResolvedValue("unlocked"),
+      snapshot: vi
+        .fn()
+        .mockImplementation(async () =>
+          captureSnapshot({ ...emptySnapshot, records: [record] }),
+        ),
+      readAndroidPdf: vi.fn().mockRejectedValue({
+        code: "pdf_view_unavailable",
+        message: "FAKE Android reader unavailable",
+      }),
+    });
+    render(<VaultApp bridge={bridge} />);
+    await user.click(await screen.findByText(record.displayName));
+    await user.click(screen.getByRole("button", { name: "Read" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This device does not let myCarlos open documents here.",
+    );
+    expect(bridge.readAndroidPdf).toHaveBeenCalledWith(
+      record.id,
+      expect.objectContaining({ close: "Close" }),
+    );
+    expect(bridge.viewPage).not.toHaveBeenCalled();
+    expect(bridge.readNativePdf).not.toHaveBeenCalled();
+  });
   it.each(["locked", "pdf_locked", "late-locked"] as const)(
     "distinguishes a native vault lock from a document password: %s",
     async (code) => {
@@ -7689,6 +8047,10 @@ describe("durable vault UI", () => {
     passphraseRules: "allowed",
     create: "write",
     unlock: "allowed",
+    // Several vaults (#357): opening a vault by its name is an unlock, and a new vault is set up
+    // from the lock screen as well as from an open vault (the native add refuses a degraded one).
+    unlockNamed: "allowed",
+    addVault: "allowed",
     lock: "allowed",
     touch: "allowed",
     setAutoLock: "allowed",
@@ -7782,10 +8144,13 @@ describe("durable vault UI", () => {
     listReceived: "allowed",
     acceptReceived: "write",
     discardReceived: "write",
+    // Takes files out of the sealed inbox (#49), as discarding a received file does.
+    removeReceived: "write",
     moveToPerson: "write",
     viewPage: "allowed",
     cancelView: "allowed",
     readAndroidPdf: "allowed",
+    readNativePdf: "allowed",
     pageBoxes: "allowed",
     aiModelStatus: "allowed",
     aiSummarize: "allowed",
@@ -8024,7 +8389,7 @@ describe("durable vault UI", () => {
     // vault (which stays possible, see BRIDGE_CLASS). Nothing else is skipped, and the set that
     // was skipped is asserted at the end, so a real write cannot hide in a substring.
     const NAVIGATION =
-      /^(lock now|cancel|close|back|not now|done|skip|dismiss|my records|records|security|preferences|ai helper|shared with me|hidden|jamie\d.*|fake robin\d.*|shared with me\d.*|erase.*)$/i;
+      /^(lock now|sign out|cancel|close|back|not now|done|skip|dismiss|my records|records|security|preferences|ai helper|shared with me|hidden|jamie\d.*|fake robin\d.*|shared with me\d.*|erase.*)$/i;
     const skipped = new Set<string>();
     const isNavigation = (name: string) => {
       const navigation = NAVIGATION.test(name);
@@ -8154,6 +8519,7 @@ describe("durable vault UI", () => {
       "Preferences",
       "Security",
       "Shared with me",
+      "Sign out",
     ]);
   });
 
@@ -9720,6 +10086,238 @@ describe("durable vault UI", () => {
     } finally {
       visibility.mockRestore();
     }
+  });
+
+  describe("Home pressed with a picker open (Android tells the app: androidHomeKey)", () => {
+    const homeKey = (pressed: boolean) => {
+      const notice = {
+        arm: vi.fn(),
+        take: vi.fn(() => pressed),
+      };
+      Object.defineProperty(window, "MyCarlosHomeKey", {
+        configurable: true,
+        value: notice,
+      });
+      onTestFinished(() => {
+        Reflect.deleteProperty(window, "MyCarlosHomeKey");
+      });
+      return notice;
+    };
+    const openPicker = async () => {
+      const user = userEvent.setup();
+      let finishPick!: (pickId: string | null) => void;
+      const pickImportFiles = vi.fn(
+        () =>
+          new Promise<string | null>((resolve) => {
+            finishPick = resolve;
+          }),
+      );
+      const bridge = nativeBridge({
+        status: vi.fn().mockResolvedValue("unlocked"),
+        pickImportFiles,
+      });
+      render(<VaultApp bridge={bridge} />);
+      await user.click(await screen.findByRole("button", { ...IMPORT_BUTTON }));
+      await waitFor(() => expect(pickImportFiles).toHaveBeenCalled());
+      return { bridge, finish: (pick: string | null) => finishPick(pick) };
+    };
+
+    it("locks when the picker settles after a Home press, though the page is visible again", async () => {
+      // Returning through the launcher makes Android finish the picker after the page is back, so
+      // the page is visible when it settles and the hidden-page rule alone would not lock.
+      const notice = homeKey(true);
+      const { bridge, finish } = await openPicker();
+      expect(notice.arm).toHaveBeenCalledOnce();
+      expect(notice.take).not.toHaveBeenCalled();
+      expect(document.visibilityState).toBe("visible");
+      expect(bridge.lock).not.toHaveBeenCalled();
+
+      await act(async () => finish(null));
+      await waitFor(() => expect(bridge.lock).toHaveBeenCalledOnce());
+      expect(notice.take).toHaveBeenCalledOnce();
+      expect(
+        await screen.findByRole("heading", {
+          name: humanText("Unlock your vault"),
+        }),
+      ).toBeVisible();
+    });
+
+    it("does not lock when the picker settles and Home was not pressed, visible or not", async () => {
+      const notice = homeKey(false);
+      const { bridge, finish } = await openPicker();
+      await act(async () => finish(null));
+      await waitFor(() => expect(notice.take).toHaveBeenCalledOnce());
+      expect(notice.arm).toHaveBeenCalledOnce();
+      expect(bridge.lock).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole("heading", { name: humanText("My records") }),
+      ).toBeVisible();
+      // A later visibility event is not a press noted earlier.
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(bridge.lock).not.toHaveBeenCalled();
+    });
+
+    it("keeps a press for the one session it came in, not the next unlock", async () => {
+      // A picker opened from the lock screen (restore), Home pressed, the picker cancelled: the
+      // press is not held back for the vault that is opened afterwards.
+      const user = userEvent.setup();
+      const notice = homeKey(true);
+      let finishPick!: (pickId: string | null) => void;
+      const pickRestoreSource = vi.fn(
+        () =>
+          new Promise<string | null>((resolve) => {
+            finishPick = resolve;
+          }),
+      );
+      const bridge = nativeBridge({
+        status: vi.fn().mockResolvedValue("locked"),
+        pickRestoreSource,
+      });
+      render(<VaultApp bridge={bridge} />);
+      await user.click(
+        await screen.findByText(humanText("Restore from a backup")),
+      );
+      await user.click(
+        screen.getByRole("button", { name: humanText("Choose backup file…") }),
+      );
+      await waitFor(() => expect(pickRestoreSource).toHaveBeenCalled());
+      await act(async () => finishPick(null));
+      expect(notice.take).toHaveBeenCalledOnce();
+
+      await user.type(
+        screen.getByLabelText(humanText("Passphrase")),
+        "river-azimuth-cobalt-sparrow-934",
+      );
+      await user.click(
+        screen.getByRole("button", { name: humanText("Unlock") }),
+      );
+      expect(
+        await screen.findByRole("heading", { name: humanText("My records") }),
+      ).toBeVisible();
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(bridge.lock).not.toHaveBeenCalled();
+    });
+
+    it("drops a press for a picker whose session was locked while it was open", async () => {
+      const user = userEvent.setup();
+      const notice = homeKey(true);
+      const { bridge, finish } = await openPicker();
+      await user.click(
+        screen.getByRole("button", { name: humanText(/Lock now/) }),
+      );
+      await user.type(
+        await screen.findByLabelText(humanText("Passphrase")),
+        "river-azimuth-cobalt-sparrow-934",
+      );
+      await user.click(
+        screen.getByRole("button", { name: humanText("Unlock") }),
+      );
+      expect(
+        await screen.findByRole("heading", { name: humanText("My records") }),
+      ).toBeVisible();
+      const locks = vi.mocked(bridge.lock).mock.calls.length;
+
+      await act(async () => finish(null));
+      await waitFor(() => expect(notice.take).toHaveBeenCalledOnce());
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(bridge.lock).toHaveBeenCalledTimes(locks);
+      expect(
+        screen.getByRole("heading", { name: humanText("My records") }),
+      ).toBeVisible();
+    });
+
+    // Android can deliver the Home press late: after the app is back in front and the picker has
+    // settled, so the poll at settlement says no (seen in CI). The activity also pushes every press
+    // as a window event that carries nothing; the page locks on whichever it sees.
+    const pushHomeKey = () =>
+      act(async () => {
+        window.dispatchEvent(new Event(HOME_KEY_EVENT));
+      });
+
+    it("locks when Android's Home notice arrives after the picker settled", async () => {
+      const notice = homeKey(false);
+      const { bridge, finish } = await openPicker();
+      await act(async () => finish(null));
+      await waitFor(() => expect(notice.take).toHaveBeenCalledOnce());
+      expect(bridge.lock).not.toHaveBeenCalled();
+
+      await pushHomeKey();
+      await waitFor(() => expect(bridge.lock).toHaveBeenCalledOnce());
+      expect(
+        await screen.findByRole("heading", {
+          name: humanText("Unlock your vault"),
+        }),
+      ).toBeVisible();
+      // A second notice of the same press, now that the vault is locked, does nothing more.
+      await pushHomeKey();
+      expect(bridge.lock).toHaveBeenCalledOnce();
+    });
+
+    it("locks at settlement when the pushed notice arrives while the picker is still open", async () => {
+      const notice = homeKey(false);
+      const { bridge, finish } = await openPicker();
+      await pushHomeKey();
+      // The chosen files may still be on their way: nothing locks under an open picker.
+      expect(bridge.lock).not.toHaveBeenCalled();
+      await act(async () => finish(null));
+      await waitFor(() => expect(bridge.lock).toHaveBeenCalledOnce());
+      expect(notice.take).toHaveBeenCalledOnce();
+    });
+
+    it("locks once when both the poll and the pushed notice report the same press", async () => {
+      homeKey(true);
+      const { bridge, finish } = await openPicker();
+      await act(async () => finish(null));
+      await waitFor(() => expect(bridge.lock).toHaveBeenCalledOnce());
+      await pushHomeKey();
+      expect(bridge.lock).toHaveBeenCalledOnce();
+    });
+
+    it("does not lock a fresh unlock for a press pushed late from the session before", async () => {
+      // Home with the picker open, the vault locked, unlocked again at once: a notice of that press
+      // arriving now belongs to the ended session, and this one has opened no picker.
+      const user = userEvent.setup();
+      homeKey(true);
+      const { bridge, finish } = await openPicker();
+      await act(async () => finish(null));
+      await waitFor(() => expect(bridge.lock).toHaveBeenCalledOnce());
+      await user.type(
+        await screen.findByLabelText(humanText("Passphrase")),
+        "river-azimuth-cobalt-sparrow-934",
+      );
+      await user.click(
+        screen.getByRole("button", { name: humanText("Unlock") }),
+      );
+      expect(
+        await screen.findByRole("heading", { name: humanText("My records") }),
+      ).toBeVisible();
+
+      await pushHomeKey();
+      expect(bridge.lock).toHaveBeenCalledOnce();
+      expect(
+        screen.getByRole("heading", { name: humanText("My records") }),
+      ).toBeVisible();
+    });
+
+    it("leaves a session that opened no picker to the hidden-page rule", async () => {
+      // A Home press with the app itself in front hides the page, and that rule locks; a notice
+      // alone, with the page visible and no picker opened, is not taken as one.
+      const bridge = nativeBridge({
+        status: vi.fn().mockResolvedValue("unlocked"),
+      });
+      render(<VaultApp bridge={bridge} />);
+      expect(
+        await screen.findByRole("heading", { name: humanText("My records") }),
+      ).toBeVisible();
+      await pushHomeKey();
+      expect(bridge.lock).not.toHaveBeenCalled();
+    });
   });
 
   it.each([
@@ -12134,7 +12732,12 @@ describe("durable vault UI", () => {
     );
   });
 
-  it.each(["wheel", "pointermove", "keydown"])(
+  it.each([
+    "wheel",
+    "pointermove",
+    "keydown",
+    "mycarlos-native-reader-activity",
+  ])(
     "treats %s as activity that postpones the inactivity lock",
     async (activity) => {
       vi.useFakeTimers();
@@ -18772,5 +19375,298 @@ describe("a file picker that is cancelled, fails, or is left behind never keeps 
         ),
       ),
     ).toBeVisible();
+  });
+});
+
+// Several vaults on one device (#357): the screens in the app. FAKE values only.
+describe("several vaults on one device", () => {
+  const PASS = "river-azimuth-cobalt-sparrow-934";
+  const severalVaultBridge = (overrides: Partial<VaultBridge> = {}) =>
+    nativeBridge({
+      unlockNamed: vi
+        .fn()
+        .mockImplementation(async () => captureSnapshot(emptySnapshot)),
+      addVault: vi
+        .fn()
+        .mockImplementation(async () => captureSnapshot(emptySnapshot)),
+      ...overrides,
+    });
+
+  it("unlocks the vault of the name typed in the Vault name field, not the device's own", async () => {
+    const user = userEvent.setup();
+    const bridge = severalVaultBridge();
+    render(<VaultApp bridge={bridge} />);
+    const name = await screen.findByLabelText(humanText("Vault name"));
+    await user.clear(name);
+    await user.type(name, "FAKE Garden");
+    await user.type(screen.getByLabelText(humanText("Passphrase")), PASS);
+    await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
+    // The library is open: its Security entry is there.
+    await screen.findByRole("button", { name: humanText(/Security/) });
+    expect(bridge.unlockNamed).toHaveBeenCalledExactlyOnceWith(
+      "FAKE Garden",
+      PASS,
+    );
+    expect(bridge.unlock).not.toHaveBeenCalled();
+  });
+
+  it("asks for a name and a passphrase on every login, the name pre-filled Main, with no link to another vault", async () => {
+    const user = userEvent.setup();
+    const bridge = severalVaultBridge();
+    render(<VaultApp bridge={bridge} />);
+    expect(await screen.findByLabelText(humanText("Vault name"))).toHaveValue(
+      "Main",
+    );
+    expect(screen.queryByText(humanText("Use a different vault"))).toBeNull();
+    await user.type(screen.getByLabelText(humanText("Passphrase")), PASS);
+    await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
+    await screen.findByRole("button", { name: humanText(/Security/) });
+    expect(bridge.unlockNamed).toHaveBeenCalledExactlyOnceWith("Main", PASS);
+    expect(bridge.unlock).not.toHaveBeenCalled();
+  });
+
+  it("opens the device's own vault, as before, where the native side cannot open one by name", async () => {
+    const user = userEvent.setup();
+    const bridge = severalVaultBridge({ unlockNamed: undefined });
+    render(<VaultApp bridge={bridge} />);
+    await user.type(
+      await screen.findByLabelText(humanText("Passphrase")),
+      PASS,
+    );
+    expect(screen.queryByLabelText(humanText("Vault name"))).toBeNull();
+    await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
+    await screen.findByRole("button", { name: humanText(/Security/) });
+    expect(bridge.unlock).toHaveBeenCalledExactlyOnceWith(PASS);
+  });
+
+  // A new person sets a vault up from the lock screen (#562): the native add asks the device for a
+  // confirmation the page cannot click, and an existing vault is never opened or locked by it.
+  it("offers to set up a new vault on the unlock screen when the native side can add one", async () => {
+    render(<VaultApp bridge={severalVaultBridge()} />);
+    await screen.findByLabelText(humanText("Vault name"));
+    expect(
+      screen.getByRole("button", { name: humanText("Set up a new vault…") }),
+    ).toBeVisible();
+  });
+
+  it("does not offer it where the native side cannot add a vault", async () => {
+    render(<VaultApp bridge={severalVaultBridge({ addVault: undefined })} />);
+    await screen.findByLabelText(humanText("Vault name"));
+    expect(screen.queryByText(humanText(/Set up a new vault/))).toBeNull();
+  });
+
+  // The lock screen's own set-up: opens the form, fills it in and submits it.
+  const submitSetUpFromLockScreen = async (
+    user: ReturnType<typeof userEvent.setup>,
+  ) => {
+    await user.click(
+      await screen.findByRole("button", {
+        name: humanText("Set up a new vault…"),
+      }),
+    );
+    await user.type(
+      await screen.findByLabelText(humanText("Name for this vault")),
+      "FAKE Garden",
+    );
+    await user.type(
+      screen.getByLabelText(humanText("Whose records will you keep here?")),
+      "FAKE Robin",
+    );
+    for (const field of screen.getAllByLabelText(humanText(/passphrase/i)))
+      await user.type(field, PASS);
+    await user.click(
+      screen.getByRole("button", { name: humanText("Set up vault") }),
+    );
+  };
+
+  it("sets a vault up from the lock screen: it says the device asks first, locks nothing, and opens the new vault", async () => {
+    const user = userEvent.setup();
+    const bridge = severalVaultBridge();
+    render(<VaultApp bridge={bridge} />);
+    await user.click(
+      await screen.findByRole("button", {
+        name: humanText("Set up a new vault…"),
+      }),
+    );
+    // No vault is open, so it does not claim that one is locked first; it does say that the device
+    // asks for a confirmation in a window of its own.
+    expect(
+      screen.queryByText(humanText(/This vault is locked first/)),
+    ).toBeNull();
+    expect(
+      screen.queryByText(humanText(/Choosing Set up vault locks this vault/)),
+    ).toBeNull();
+    expect(
+      screen.getByText(humanText(/asks this device to confirm/)),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: humanText("Cancel") }));
+    await submitSetUpFromLockScreen(user);
+    expect(
+      await screen.findByText(
+        humanText(
+          "The new vault is ready. Lock it when you are done, and unlock it again with its name and passphrase.",
+        ),
+      ),
+    ).toBeVisible();
+    expect(bridge.addVault).toHaveBeenCalledExactlyOnceWith(
+      "FAKE Garden",
+      PASS,
+      "FAKE Robin",
+    );
+    // Nothing was unlocked, and nothing locked: there was nothing open.
+    expect(bridge.unlock).not.toHaveBeenCalled();
+    expect(bridge.unlockNamed).not.toHaveBeenCalled();
+    expect(bridge.lock).not.toHaveBeenCalled();
+  });
+
+  it("stays on the form when the device's confirmation is refused, and nothing was made", async () => {
+    const user = userEvent.setup();
+    const bridge = severalVaultBridge({
+      addVault: vi
+        .fn()
+        .mockRejectedValue({ code: "cancelled", message: "FAKE cancelled" }),
+    });
+    render(<VaultApp bridge={bridge} />);
+    await submitSetUpFromLockScreen(user);
+    await waitFor(() => expect(bridge.addVault).toHaveBeenCalledTimes(1));
+    // Still the set-up form, not a library; the vault name field is still there.
+    expect(
+      await screen.findByLabelText(humanText("Name for this vault")),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: humanText(/Security/) }),
+    ).toBeNull();
+    expect(bridge.lock).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the unlock screen when the lock screen's set-up is cancelled", async () => {
+    const user = userEvent.setup();
+    const bridge = severalVaultBridge();
+    render(<VaultApp bridge={bridge} />);
+    await user.click(
+      await screen.findByRole("button", {
+        name: humanText("Set up a new vault…"),
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: humanText("Cancel") }));
+    expect(await screen.findByLabelText(humanText("Vault name"))).toBeVisible();
+    expect(bridge.addVault).not.toHaveBeenCalled();
+  });
+
+  // Opens Security, then the setup screen, and fills it in and submits it.
+  const submitSetUp = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(
+      await screen.findByRole("button", { name: humanText(/Security/) }),
+    );
+    await user.click(
+      await screen.findByRole("button", {
+        name: humanText("Set up a new vault…"),
+      }),
+    );
+    await user.type(
+      await screen.findByLabelText(humanText("Name for this vault")),
+      "FAKE Garden",
+    );
+    await user.type(
+      screen.getByLabelText(humanText("Whose records will you keep here?")),
+      "FAKE Robin",
+    );
+    for (const field of screen.getAllByLabelText(humanText(/passphrase/i)))
+      await user.type(field, PASS);
+    await user.click(
+      screen.getByRole("button", { name: humanText("Set up vault") }),
+    );
+  };
+
+  it("sets up another vault from Security: the native add needs this vault open, locks it, and opens the new one", async () => {
+    const user = userEvent.setup();
+    // The vault is open when the page asks (nothing else locked it); the native add locks it and
+    // opens the new one, which the fake answers with the new vault's snapshot.
+    const bridge = severalVaultBridge({
+      status: vi.fn().mockResolvedValue("unlocked"),
+    });
+    render(<VaultApp bridge={bridge} />);
+    await submitSetUp(user);
+    expect(
+      await screen.findByText(
+        humanText(
+          "The new vault is ready. Lock it when you are done, and unlock it again with its name and passphrase.",
+        ),
+      ),
+    ).toBeVisible();
+    expect(bridge.addVault).toHaveBeenCalledExactlyOnceWith(
+      "FAKE Garden",
+      PASS,
+      "FAKE Robin",
+    );
+    // The page never locks first (the native add does), so there is no gap in which the page
+    // could add without the lock: `lock` is never called, and `addVault` is called with this
+    // vault still open.
+    expect(bridge.lock).not.toHaveBeenCalled();
+  });
+
+  it("stays in the open vault, with the refusal shown, when the add is refused before the lock", async () => {
+    const user = userEvent.setup();
+    const bridge = severalVaultBridge({
+      status: vi.fn().mockResolvedValue("unlocked"),
+      addVault: vi.fn().mockRejectedValue(new Error("FAKE refused")),
+    });
+    render(<VaultApp bridge={bridge} />);
+    await submitSetUp(user);
+    await waitFor(() => expect(bridge.addVault).toHaveBeenCalledTimes(1));
+    // Still on the setup screen of the open vault, which can be cancelled.
+    expect(
+      await screen.findByRole("heading", {
+        name: humanText("Set up a new vault"),
+      }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: humanText("Unlock your vault") }),
+    ).toBeNull();
+  });
+
+  it("says this vault is locked, and shows the unlock screen, when the add fails after the native lock", async () => {
+    const user = userEvent.setup();
+    let state: "locked" | "unlocked" = "unlocked";
+    const bridge = severalVaultBridge({
+      status: vi.fn().mockImplementation(async () => state),
+      addVault: vi.fn().mockImplementation(async () => {
+        // The native add locked this vault, then could not make the new one: the owner unlocks again.
+        state = "locked";
+        throw new Error("FAKE no room");
+      }),
+    });
+    render(<VaultApp bridge={bridge} />);
+    await submitSetUp(user);
+    expect(
+      await screen.findByRole("heading", {
+        name: humanText("Unlock your vault"),
+      }),
+    ).toBeVisible();
+    expect(bridge.lock).not.toHaveBeenCalled();
+  });
+
+  it("goes back to the library when setting up another vault is cancelled", async () => {
+    const user = userEvent.setup();
+    const bridge = severalVaultBridge({
+      status: vi.fn().mockResolvedValue("unlocked"),
+    });
+    render(<VaultApp bridge={bridge} />);
+    await user.click(
+      await screen.findByRole("button", { name: humanText(/Security/) }),
+    );
+    await user.click(
+      await screen.findByRole("button", {
+        name: humanText("Set up a new vault…"),
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: humanText("Cancel") }));
+    // Back in the open vault's library (on its first section), nothing locked or added.
+    expect(
+      await screen.findByRole("button", { name: humanText(/Security/) }),
+    ).toBeVisible();
+    expect(screen.queryByText(humanText("Set up a new vault"))).toBeNull();
+    expect(bridge.addVault).not.toHaveBeenCalled();
+    expect(bridge.lock).not.toHaveBeenCalled();
   });
 });

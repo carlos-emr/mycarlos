@@ -1,5 +1,10 @@
 # Durable vault format v1
 
+- **Covers:** the vault's on-disk format, every format number, and the rules for changing it.
+- **For:** developers changing what the vault stores, and the security reviewer.
+- **Source of truth:** `src-tauri/src/vault.rs`, `src-tauri/src/vault/`; `src-tauri/tests/vault_format_numbers.rs` and a test in `vault.rs` read this page; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 - **Status:** Implemented for synthetic-data development; security review required
 - **Identifier:** `ca.carlos.mycarlos`
 - **Storage root:** `vault-home/` in Tauri's machine-local application-data directory. On Windows
@@ -133,7 +138,7 @@ later" first asks whether to discard the key on screen; confirming cancels the u
 locks the vault. A lock ends it all the same (on a phone, switching apps locks), and so does a
 failure to make the key. If that happens before the key is stored, the vault has no recovery key and
 says so in a banner until one is set up; if the key was stored just as the lock came, the next
-unlock says so, as above. Unlocking a vault that has no
+unlock says how the setup ended. Unlocking a vault that has no
 recovery key opens the setup as an offer, at most once a day (the hour it was last offered is kept
 in the app's settings on the device, and names no vault; offers are 24 to 26 hours apart at the
 least), on the step that says what a recovery key is and asks for the passphrase: it says why it is
@@ -417,7 +422,7 @@ the vault's disk is full, the export still runs, untracked. Content-provider des
 atomic rename is unavailable, receive a second streaming pass only after a complete authentication
 pass. The UI warns that the exported copy is outside vault protection.
 
-Nothing is deleted (#71, Ben's decision of 16 October). Hiding a document commits, through the
+Nothing is deleted (#71, the owner's decision of 16 October). Hiding a document commits, through the
 ordinary two-generation write, a manifest that marks its record hidden, with when and why
 (`patient` or `damaged`); its ciphertext, wrapped key and every other detail stay. The library
 leaves hidden documents out of every view but **Hidden**, which lists them with their size and
@@ -574,7 +579,7 @@ screen can request the history. Native code reads every encrypted segment in ord
 display rows over IPC only for entries it has authenticated from one of the chain's two pinned
 ends. From the start: entries before the first segment that is missing or does not authenticate,
 while each follows the one before from the genesis value, and never past the manifest's count.
-From the end (Ben's D146): entries after the last such segment that holds entries (a damaged
+From the end (the owner's D146): entries after the last such segment that holds entries (a damaged
 filler segment hides nothing), walking back from the manifest's
 pinned head while each is the `prev` of the one after it with the number before it, so that the
 last is number `count - 1` and its hash is the head; none is shown twice. With the rows it returns
@@ -582,7 +587,7 @@ last is number `count - 1` and its hash is the head; none is shown twice. With t
 count and head). When it is false, Security shows a notice dated from the native fields: "Part of
 this history is damaged. Events between <date> and <date> can't be checked and aren't shown." (or
 "after <date>", "before <date>", or that none are shown), with a marker in the list where the gap
-is (Ben's D129 and D146, mycarlos#120). It also returns `everyEventShown`: whether the rows from
+is (the owner's D129 and D146, mycarlos#120). It also returns `everyEventShown`: whether the rows from
 the start and from the end, in order, are still the whole chain the manifest pins, so that only
 segments holding no entries (padding) are damaged. Security then says instead "Part of the storage
 for this history is damaged, but every event checks out and is shown." and marks no gap (#120 C1).
@@ -597,7 +602,7 @@ folder labels are not complete paths and saved locations can be shortened. A loc
 cancels the read; the renderer conceals content while confirming the lock and ignores late
 responses from an earlier view or session.
 
-The view never edits entries or saves a separate history file: Ben chose (#71, 19 October) a
+The view never edits entries or saves a separate history file: the owner chose (#71, 19 October) a
 history recorded automatically and tamper-evident on the device, with no auditor export. A backup
 carries it only as part of the encrypted vault. The view does not overcome rollback of a complete
 vault or an inaccurate device clock; those limits and the outside-anchor follow-up remain.
@@ -893,7 +898,7 @@ It is not a preference and is not in the webview's storage:
 
 Anyone who runs as the patient's OS account can decrypt the stored portal addresses and count
 the populated waiting-key slots, and use a waiting key to ask each of those portals whether
-something is waiting (Ben's decision, 5 November 2026). The keys are wiped when a link is gone,
+something is waiting (the owner's decision, 5 November 2026). The keys are wiped when a link is gone,
 when notices or the tray are turned off,
 on vault reset or set-aside, when a different vault is opened, and at the first "not found" from the
 portal. Each wipe, except a different vault opening and a reset or set-aside, first has the key tell the portal it is finished (best effort, no retry) ([SECURITY_OPERATIONS](SECURITY_OPERATIONS.md),
@@ -947,7 +952,7 @@ waiting key. The next unlock makes and registers a new key before tray checks re
   defines the future staged, verified, rollback-safe protocol and version/interruption matrix;
   activation code awaits an actual v2.
 - The application has been extracted into this dedicated repository; protected release infrastructure
-  and the remaining review gates are still required before release. See [HANDOFF.md](HANDOFF.md).
+  and the remaining review gates are still required before release. See [docs/STATUS.md](docs/STATUS.md#where-this-repository-came-from-the-former-handoffmd).
 
 
 ### Manifest formats 5–7: portal link custody, clinic delivery and approval (#55)
@@ -1225,7 +1230,7 @@ was written, and its object's name, size and wrapped key. The bytes are the
 renderer's own JSON (sentences with their quotes, or an explanation), at most
 64 KiB; the vault stores and returns them as they are and never logs them.
 
-Nothing is deleted (#71; Ben's D3, 5 Nov). One answer is shown per question
+Nothing is deleted (#71; the owner's D3, 5 Nov). One answer is shown per question
 (tool, language, term), the one kept last. A new summary in the same language
 hides the older one: the older answer gets `superseded: true` and stays in the
 vault with its object, in every backup, for as long as the document does. A
@@ -1277,7 +1282,7 @@ listing said of it: `linkId`, `deliveryId`, `ciphertextSha256`, `refusedAtMs`
 and the delivery's own `expiresAt` (seconds; however far off the portal sets it,
 no later than 8 days after the refusal: a delivery's 7 days and the day's grace
 after them). Nothing from inside the document is kept, and
-the portal is not told: the refusal stays on this device (Ben, 29 Oct).
+the portal is not told: the refusal stays on this device (the owner, 29 Oct).
 
 A check for new documents, and the check after unlocking, skip a listed delivery
 whose link, id and hash match a remembered refusal that has not expired, without
@@ -1386,11 +1391,11 @@ Format 18 adds one thing: **`hidden` on a folder** (the same `{atMs, reason}` a 
 What the flag does, and does not do:
 
 - **One flag, one commit, one history entry** (`folderHidden`, `folderRestored`, each with the folder id, its person, the name the history keeps for folders, the time and why, `how` "patient": the audit says which folder, when and why; no document names). Nothing is deleted or re-encrypted, no document's own `hidden` changes and no other folder's flag changes, so restoring returns exactly what was visible.
-- **Out of reach while hidden.** The folder, every folder below it and every document filed in any of them are in no list (the snapshot's `folders` and `records`) and out of every lookup by id: `NotFound`, as for a hidden person (read, copy, rename, hide, AI answers, identifiers, move as source or target, a folder made or moved under it, an import or a recording filed into it). A document filed in **two folders, one of them hidden, stays visible through the other one** (Ben's decision): it is out of reach only when ALL its folders are, or its person is hidden; a document filed in no folder depends on its person alone. The snapshot shows such a document with the folders in reach only, never the id of the hidden one; re-filing it from the screen (which only knows the places in reach) keeps its place in the hidden folder, so restoring brings back exactly what was there; taking it out of every folder it is shown in puts it in none (its hidden place goes too, or it would vanish from the library); and when the chosen places plus the kept hidden ones would exceed 1,000 the filing is refused (`Invalid`), never cut. A move to another person leaves the places of the first one; its history entry names only the places in reach. Only Security's Hidden folders list knows a hidden folder (`hiddenFolders`: the TOPMOST hidden folder of a visible person, its name, when, the documents in its whole subtree and the folders below it).
-- **Nested cases.** A folder hidden on its own stays hidden when its parent comes back (only the parent's flag is cleared). Hiding a folder hides its whole subtree, so a subfolder of a hidden folder is ALREADY hidden: the screen offers no hide for it, and the core answers `NotFound` for a folder that is out of reach (hidden, beneath a hidden folder, or of a hidden person; Ben's decision). Restoring is possible only for the topmost hidden folder of a visible person. A document hidden on its own stays hidden after the folder is restored.
-- **History.** Security's history leaves out the entries about a hidden folder or its documents AND the entries that merely name it (a move's `from` / `to`, which hold the folders a document was in at the time, with their names), counted in one figure with the hidden people's ("entries about hidden people or folders", Ben's decision, as long as the audit entries above stay clear: only the display filter counts what it leaves out); they stay in the chain and are shown again on restore. The display filter runs whenever a person, a document or a folder is hidden, not only when a person is.
+- **Out of reach while hidden.** The folder, every folder below it and every document filed in any of them are in no list (the snapshot's `folders` and `records`) and out of every lookup by id: `NotFound`, as for a hidden person (read, copy, rename, hide, AI answers, identifiers, move as source or target, a folder made or moved under it, an import or a recording filed into it). A document filed in **two folders, one of them hidden, stays visible through the other one** (the owner's decision): it is out of reach only when ALL its folders are, or its person is hidden; a document filed in no folder depends on its person alone. The snapshot shows such a document with the folders in reach only, never the id of the hidden one; re-filing it from the screen (which only knows the places in reach) keeps its place in the hidden folder, so restoring brings back exactly what was there; taking it out of every folder it is shown in puts it in none (its hidden place goes too, or it would vanish from the library); and when the chosen places plus the kept hidden ones would exceed 1,000 the filing is refused (`Invalid`), never cut. A move to another person leaves the places of the first one; its history entry names only the places in reach. Only Security's Hidden folders list knows a hidden folder (`hiddenFolders`: the TOPMOST hidden folder of a visible person, its name, when, the documents in its whole subtree and the folders below it).
+- **Nested cases.** A folder hidden on its own stays hidden when its parent comes back (only the parent's flag is cleared). Hiding a folder hides its whole subtree, so a subfolder of a hidden folder is ALREADY hidden: the screen offers no hide for it, and the core answers `NotFound` for a folder that is out of reach (hidden, beneath a hidden folder, or of a hidden person; the owner's decision). Restoring is possible only for the topmost hidden folder of a visible person. A document hidden on its own stays hidden after the folder is restored.
+- **History.** Security's history leaves out the entries about a hidden folder or its documents AND the entries that merely name it (a move's `from` / `to`, which hold the folders a document was in at the time, with their names), counted in one figure with the hidden people's ("entries about hidden people or folders", the owner's decision, as long as the audit entries above stay clear: only the display filter counts what it leaves out); they stay in the chain and are shown again on restore. The display filter runs whenever a person, a document or a folder is hidden, not only when a person is.
 - **Backup and restore** carry the manifest, so the flag travels; an older backup restores the earlier state. A backup that leaves videos out never counts, or leaves out, a video of a hidden folder (as for a hidden person: its file stays in the backup).
-- **An export KEEPS a hidden folder's documents, carried hidden** (Ben's decision), the way a hidden document carries `hiddenAtMs`: every folder and document of the person is in the package; the folder the patient hid carries `hiddenAtMs` (the folders below it carry nothing and are hidden by it on arrival), and the export report counts the folders carried hidden (`hiddenFolders`). **The package format number stays 1:** the field is optional (a package with no hidden folder is byte for byte what it was), and an older build refuses a package that has it (the folder struct denies unknown fields) rather than reading the folder as visible. An import restores the folder hidden (the time capped at now, only the patient's reason); the imported PERSON still arrives visible, and a package never makes a hidden person.
+- **An export KEEPS a hidden folder's documents, carried hidden** (the owner's decision), the way a hidden document carries `hiddenAtMs`: every folder and document of the person is in the package; the folder the patient hid carries `hiddenAtMs` (the folders below it carry nothing and are hidden by it on arrival), and the export report counts the folders carried hidden (`hiddenFolders`). **The package format number stays 1:** the field is optional (a package with no hidden folder is byte for byte what it was), and an older build refuses a package that has it (the folder struct denies unknown fields) rather than reading the folder as visible. An import restores the folder hidden (the time capped at now, only the patient's reason); the imported PERSON still arrives visible, and a package never makes a hidden person.
 - **A delivery never files into a folder.** Clinic deliveries are filed at a person's top level or in Shared with me (`folder_ids` is always empty there), so a hidden folder cannot be filled by a clinic; a source scan pins it.
 - **A hidden folder's lost file.** A document inside a hidden folder whose encrypted file is missing makes the vault read-only until dealt with, so the snapshot carries an anonymous count (`hiddenFoldersDamaged`, a figure of its own, apart from the hidden people's) and the confirmation to hide the damaged documents carries it too (`hiddenFolderDocuments`; the vault refuses if the count differs). Hiding or restoring a folder is refused while the vault is read-only.
 - **Hiding is tidiness, not secrecy:** anyone with the passphrase can restore. The screens say so.
@@ -1445,7 +1450,7 @@ format number is taken.** What makes it a video is its contents.
   beforehand and offers to leave the videos out: that is **backup container format 2**, below. It is not a
   vault format and takes no manifest format number.
 - **An older myCarlos** opens a vault that holds videos and shows them as documents it cannot read as
-  PDFs or photos; they stay exportable. It does not know `recordings/` (see above); a vault with an
+  PDFs or photos; they stay exportable. It does not know `recordings/` ("Video recordings in progress"); a vault with an
   unfinished recording in it was not opened with an older build here, and the first newer unlock finishes
   or asks about it.
 
@@ -1512,4 +1517,21 @@ Stage 3 of #160 adds two optional fields to a link in `portalLinks[]` and two hi
 - the events `portalLinkStopped` and `portalLinkClinicRemoved`, each with the link's id, the profile id and the clinic name, never keys, device ids or documents. ("Remove all incomplete attempts" writes one `portalLinkRemoved` per link, the event of format 16.)
 
 Both fields are left out when not set. A manifest that declares a format below 20, or a link that has no clinic yet, that carries either is damaged (`Corrupt`). A link with either field set is never asked in a check, a notice or a poll, and no notice key is enrolled for it (one already held is given up and wiped); stopping is refused with `Invalid` while a notice destination is enrolled, as for a removal. A manual check still asks a clinic-removed link once per run (the clinic may have taken the device back), and an answer clears `clinicRemovedAtMs`. "Remove all incomplete attempts" removes every link that never finished linking in one commit and returns the count; linked clinics and saved documents are untouched.
+
+## Sealed inbox (inbox format 1, #49)
+
+A file shared to myCarlos while the vault is locked cannot be written into the vault, which needs the passphrase. It is sealed into an **inbox** folder outside `vault-home` (per vault id: `inbox/<vault_id>/`), with a public key, and imported at the next unlock after the patient confirms. This is a format of its own: **it is not a manifest format and does not change the vault format number**; older builds ignore the folder. Stage 1 (`sealed_inbox.rs`) defines the format, the key and the caps; nothing writes or reads the folder yet.
+
+- **Key.** `ikm = HKDF-SHA256(salt = vault_id, ikm = master_key).expand("mycarlos/inbox-x25519/v1", 32)`; the X25519 pair is HPKE `DeriveKeyPair(ikm)` (RFC 9180, DHKEM(X25519, HKDF-SHA256)). The secret is never stored; the public half goes to `inbox.pub` at unlock: **exactly the 32 raw public-key bytes, no header and no version line** (the version is in the derivation label and in every item; a file of any other length or content is "changed", never read). `key_id = SHA-256("mycarlos/inbox/key-id/v1" || public)[..16]`. A public key is accepted only if it is exactly 32 bytes, in the canonical encoding (top bit clear, below 2^255 - 19), not all zero, and not a low-order point (a trial encapsulation must succeed). An item is opened only under the item id its file name gave.
+- **Item** (`<32 lowercase hex item id>.mcin`; only names matching exactly this, or `.part` for an item being sealed, are ever touched):
+  - a fixed **80-byte header**: `MCINBOX1`, format byte 1, 7 zero bytes, item id (16), key id (16), HPKE encapsulated key (32). The whole header is the AAD of everything below;
+  - the **body**: 1 MiB plaintext chunks, XChaCha20-Poly1305 under `body_key`, nonce = chunk counter in the last 8 bytes, AAD = header \|\| chunk index (8, big-endian) \|\| final flag (1). The last chunk is always flagged, even when full;
+  - a fixed **1 040-byte trailer** written after the body: the sealed meta under `meta_key`, nonce zero, AAD = header \\|\\| body length (8, big-endian). The 1 024-byte meta plaintext is: byte 0 version (1); bytes 1-2 name length (big-endian, at most 512); bytes 3-10 `received_at` (Unix seconds, big-endian); bytes 11-18 the plaintext size actually streamed (big-endian, 1 to 100 MiB); byte 19 source (0 shared, 1 opened); bytes 20-531 the name (UTF-8, as given by the sender and bounded, **not trusted: the importing stage cleans it again with the vault's rename rules**), zero-padded; bytes 532-1023 zero. Anything else (another version, a name past its length, a non-zero pad, a size that is not the body's) is refused. A `received_at` more than 24 hours ahead of the clock is not believed (the item is treated as malformed);
+  - `body_key` and `meta_key` are `export("mycarlos/inbox/body-key/v1" | "mycarlos/inbox/meta-key/v1", 32)` of the HPKE context (base mode, `info = "mycarlos/inbox/v1"`); no key is in the file.
+  - The body length must equal the trailer's size plus one 16-byte tag per chunk; a file over 100 MiB, empty, or of any other length is refused. 100 MiB is enforced while streaming.
+- **What a locked app can and cannot check.** **Items are unauthenticated**: sealing needs only the public key, so anyone who can write the inbox folder can seal an item, and nothing in a file says who sealed it. The locked app also **cannot verify `inbox.pub`**: it has no secret to check it against, so a process that can write the folder can replace the key, and what the locked app then seals goes to that key, not the vault's. The format therefore promises only this: what is sealed under the vault's key opens only with the passphrase, and a file is never imported without the patient's confirmation (its name and the sender's claims are not trusted). The importing stage has to check every item against the key the unlocked app derives (an item whose key id is not that key's is not opened) and rewrite `inbox.pub` from the derived key at every unlock; it cannot restore anything that was sealed to a replaced key.
+- **Record id.** An item's document gets the record id `UUIDv4-shaped(HMAC-SHA256(HKDF(master_key, salt = vault_id, "mycarlos/inbox-record-id/v1"), item_id)[..16])`, so importing the same item twice is recognised by an id that already exists.
+- **Caps** (defaults): 100 items, 100 MiB per file, 512 MiB in the folder (`.part` files count), 512 MiB of free space left after sealing, 7 days from the sealed time. One function counts and admits; sealing happens under an exclusive lock file.
+
+- **At unlock (stage 3).** Once per unlocked session, `inbox.pub` is compared with the derived key and rewritten (a different file is said to the patient, never silently replaced), and each item is opened far enough to check it (header, key id, sealed trailer, sizes, the id against the name). An item that does not open, or is past its age by its sealed time, is deleted and **never counts against the item cap** (junk named like an item cannot starve a real one); an item sealed to another key is left until its file time is twice the age; an item whose derived record id is already a record of the vault was imported and only its delete was lost, so it is deleted silently. The rest are offered in the received-files confirm list (Shared with me): **Import** streams the item through its decrypting reader into the vault with the derived record id, and the item file is deleted **only after the manifest commit** that added the record (or found it already there); **Not now** leaves the items for the next unlock; **Remove** deletes them. A chunk that fails its check part-way is named and deleted and adds nothing. Nothing in the vault format changes.
 

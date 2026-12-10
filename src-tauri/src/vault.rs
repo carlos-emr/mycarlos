@@ -519,7 +519,10 @@ pub enum VaultError {
     #[error("the locked document is too large to open")]
     PdfTooLarge,
     #[error("the document is too large for the phone reader")]
-    #[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+    #[cfg_attr(
+        not(any(target_os = "android", target_os = "ios", test)),
+        allow(dead_code)
+    )]
     PdfMobileTooLarge,
     #[error("the document could not be shown")]
     PdfViewFailed,
@@ -1449,6 +1452,14 @@ pub enum VaultStatus {
     Unlocked,
 }
 
+/// What the sealed inbox's reconciliation at unlock needs from the open vault (see
+/// `VaultStore::begin_inbox_check`).
+pub(crate) struct InboxUnlock {
+    pub(crate) vault_id: Uuid,
+    pub(crate) keys: crate::sealed_inbox::InboxKeys,
+    pub(crate) record_ids: HashSet<Uuid>,
+}
+
 pub struct ImportSource {
     pub display_name: String,
     pub reader: Box<dyn Read + Send>,
@@ -1592,6 +1603,8 @@ struct UnlockedVault {
     start_recorded: bool,
     // Keep the OS lock until the session (and any operation using it) ends.
     storage_lock: Arc<File>,
+    // Whether this session has already reconciled the sealed inbox (#49): once per unlock.
+    inbox_checked: bool,
 }
 
 /// Releases admission even if the work returns an error or panics. No secrets
@@ -2231,6 +2244,7 @@ impl VaultStore {
             self.open_session(
                 &mut guard,
                 UnlockedVault {
+                    inbox_checked: false,
                     storage_lock,
                     master_key,
                     recovery_key_set_at_ms: None,
@@ -2274,6 +2288,30 @@ impl VaultStore {
         )?;
         self.record_unlock(&mut guard, "passphrase");
         Ok(())
+    }
+
+    /// Whether `passphrase` opens this vault, found out by reading its header files and deriving the
+    /// key, and **nothing else** (#562 review F4): no session, no storage lock, no pending reset
+    /// finished, no history entry, no staging cleanup, no orphan quarantine and no manifest upgrade
+    /// (`unlock` does all of those, and the upgrade is a one-way format change). It is what "Find my
+    /// other vaults" needs for a vault the owner has not yet taken back: look, and leave it exactly
+    /// as it was. The key it derives is zeroized as soon as it is dropped, here. Counted as a key
+    /// derivation (`Busy` while another runs), as an unlock is.
+    pub(crate) fn passphrase_opens_read_only(&self, passphrase: &str) -> Result<(), VaultError> {
+        let _work = self.start_kdf_work()?;
+        if passphrase.len() > MAX_PASSPHRASE_BYTES {
+            return Err(VaultError::Invalid);
+        }
+        read_header_for_passphrase(&self.root, passphrase).map(drop)
+    }
+
+    /// Whether this folder holds the header of a vault: a valid one, or one that cannot be read or
+    /// comes from a newer build (a doubt counts as a vault). A store root alone, left by a create that
+    /// failed before it wrote a header (no room), is not one (#562 review). Reads the header files
+    /// and nothing else; opens nothing and takes no lock.
+    pub(crate) fn holds_vault_header(&self) -> bool {
+        let files = read_header_files(&self.root);
+        !files.candidates.is_empty() || files.slot_unreadable || files.file_unreadable
     }
 
     /// Everything on disk an unlock by NAME reads from this vault, read in one place and BEFORE any
@@ -2453,6 +2491,7 @@ impl VaultStore {
             self.open_session(
                 guard,
                 UnlockedVault {
+                    inbox_checked: false,
                     storage_lock,
                     master_key,
                     recovery_key_set_at_ms,
@@ -2520,6 +2559,7 @@ impl VaultStore {
         self.open_session(
             guard,
             UnlockedVault {
+                inbox_checked: false,
                 storage_lock,
                 master_key,
                 recovery_key_set_at_ms,
@@ -3912,9 +3952,28 @@ impl VaultStore {
         now_ms: u64,
         how: &str,
     ) -> Result<ImportOutcome, VaultError> {
+        let record_ids = vec![None; sources.len()];
+        self.import_from_with_ids(profile_id, folder_ids, sources, record_ids, now_ms, how)
+    }
+
+    /// `import_from`, where a source may bring the id its record is created with (`record_ids`
+    /// is parallel to `sources`). The sealed inbox derives that id from the item (#49), so that
+    /// importing the same item twice (a crash between the manifest commit and the delete of the
+    /// item) is recognised: a source whose id is already a record of the vault, in any profile, is
+    /// counted as a skipped duplicate and its reader is never read.
+    pub(crate) fn import_from_with_ids(
+        &self,
+        profile_id: Uuid,
+        folder_ids: Vec<Uuid>,
+        sources: Vec<ImportSource>,
+        record_ids: Vec<Option<Uuid>>,
+        now_ms: u64,
+        how: &str,
+    ) -> Result<ImportOutcome, VaultError> {
         if sources.is_empty() {
             return Ok(ImportOutcome::default());
         }
+        debug_assert_eq!(sources.len(), record_ids.len());
         validate_import_count(sources.len())?;
         let mut guard = self.session();
         let unlocked = guard.as_mut().ok_or(VaultError::Locked)?;
@@ -3950,14 +4009,27 @@ impl VaultStore {
             .filter(|record| record.profile_id == profile_id)
             .map(|record| record.fingerprint.clone())
             .collect();
+        let known_record_ids: HashSet<Uuid> = unlocked
+            .manifest
+            .records
+            .iter()
+            .map(|record| record.id)
+            .collect();
+        let mut batch_record_ids = HashSet::new();
         let mut batch_fingerprints = HashSet::new();
         let mut staged = Vec::new();
         let mut skipped_duplicates = Vec::new();
         let mut unverified_signatures = Vec::new();
 
         let result = (|| {
-            for source in sources {
-                let record_id = Uuid::new_v4();
+            for (source, preset_id) in sources.into_iter().zip(record_ids) {
+                if let Some(preset) = preset_id {
+                    if known_record_ids.contains(&preset) || !batch_record_ids.insert(preset) {
+                        skipped_duplicates.push(sanitize_basename(&source.display_name));
+                        continue;
+                    }
+                }
+                let record_id = preset_id.unwrap_or_else(Uuid::new_v4);
                 let object_name = format!("{}.mcobj", Uuid::new_v4());
                 let object_path = stage.join(&object_name);
                 let mut object_key = Zeroizing::new([0_u8; 32]);
@@ -4135,6 +4207,62 @@ impl VaultStore {
     }
 
     /// The "Shared with me" profile's id for the open vault (#61).
+    /// What the unlock's reconciliation of the sealed inbox needs (#49): the vault's id, the inbox
+    /// keys (derived from the master key, dropped after use) and the ids of every record the
+    /// vault holds (an item whose derived record id is among them was imported already). Given
+    /// ONCE per unlocked session: a second call in the same session is `None`, so the work is
+    /// done at each unlock and not at each look at the list. `reopen_inbox_check` allows another
+    /// try after a failure. `Locked` when the vault is not open, and `RecoveryMode` when it is
+    /// open read-only: reconciliation deletes bad and expired items, which a vault in recovery
+    /// mode must not do (imports refuse it too), so the check stays open for a later session.
+    pub(crate) fn begin_inbox_check(&self) -> Result<Option<InboxUnlock>, VaultError> {
+        let mut guard = self.session();
+        let unlocked = guard.as_mut().ok_or(VaultError::Locked)?;
+        if unlocked.recovery.is_some() {
+            return Err(VaultError::RecoveryMode);
+        }
+        if unlocked.inbox_checked {
+            return Ok(None);
+        }
+        let vault_id = unlocked.manifest.vault_id;
+        let keys = crate::sealed_inbox::InboxKeys::derive(&unlocked.master_key, vault_id)
+            .map_err(|_| VaultError::Storage)?;
+        let record_ids = unlocked
+            .manifest
+            .records
+            .iter()
+            .map(|record| record.id)
+            .collect();
+        unlocked.inbox_checked = true;
+        Ok(Some(InboxUnlock {
+            vault_id,
+            keys,
+            record_ids,
+        }))
+    }
+
+    /// Lets the next look at the received files try the inbox reconciliation again.
+    pub(crate) fn reopen_inbox_check(&self) {
+        if let Some(unlocked) = self.session().as_mut() {
+            unlocked.inbox_checked = false;
+        }
+    }
+
+    /// The vault's id and inbox keys, to open a sealed item the patient confirmed or to delete one
+    /// the patient removed. `RecoveryMode` when the vault is open read-only: neither may go on
+    /// then, and the sealed items keep waiting for a session that can import them.
+    pub(crate) fn inbox_keys(&self) -> Result<(Uuid, crate::sealed_inbox::InboxKeys), VaultError> {
+        let guard = self.session();
+        let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
+        if unlocked.recovery.is_some() {
+            return Err(VaultError::RecoveryMode);
+        }
+        let vault_id = unlocked.manifest.vault_id;
+        let keys = crate::sealed_inbox::InboxKeys::derive(&unlocked.master_key, vault_id)
+            .map_err(|_| VaultError::Storage)?;
+        Ok((vault_id, keys))
+    }
+
     pub fn shared_profile(&self) -> Result<Uuid, VaultError> {
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
@@ -5557,6 +5685,7 @@ impl VaultStore {
             self.open_session(
                 &mut guard,
                 UnlockedVault {
+                    inbox_checked: false,
                     storage_lock,
                     master_key,
                     recovery_key_set_at_ms: header
@@ -5600,6 +5729,7 @@ impl VaultStore {
                 self.open_session(
                     &mut guard,
                     UnlockedVault {
+                        inbox_checked: false,
                         storage_lock,
                         master_key,
                         recovery_key_set_at_ms: header
@@ -10574,7 +10704,7 @@ pub(crate) fn atomic_bytes(path: &Path, data: &[u8]) -> Result<(), VaultError> {
 /// every removal goes through `remove_owned_file` or `remove_owned_dir_all`
 /// and names one of these.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Removable {
+pub(crate) enum Removable {
     /// A vault being created, which failed or which a killed process left.
     CreateStage,
     /// Ciphertext an import or a history append wrote that no manifest has
@@ -10593,6 +10723,9 @@ enum Removable {
     LegacyHeader,
     /// A restore's stage, or a verified copy being discarded.
     RestoreStage,
+    /// The slot folder of a vault an add had only just created, still empty, whose name the
+    /// registry could not take: nothing could ever open it (#562).
+    UnnamedNewVault,
     /// What the atomic replacement primitive left behind.
     AtomicWriteLeftover,
     /// The "a check of this delivery is under way" marker (#655): removed when the check ends, or
@@ -10604,11 +10737,15 @@ enum Removable {
     /// recording's object that recovery found nothing complete in (#359).
     #[allow(dead_code)] // constructed by the recording core, which has no caller yet
     Recording,
+    /// A file in the sealed inbox (#49), which is not a vault's: a share sealed while the vault was
+    /// locked, not yet added to it. Removed when expired, declined, left half-sealed by a crash, or
+    /// after the manifest commit that added its document.
+    InboxItem,
 }
 
 /// The one place a file is removed (#71); `kind` says what it is.
 #[allow(clippy::disallowed_methods)]
-fn remove_owned_file(path: impl AsRef<Path>, kind: Removable) -> io::Result<()> {
+pub(crate) fn remove_owned_file(path: impl AsRef<Path>, kind: Removable) -> io::Result<()> {
     let _ = kind;
     fs::remove_file(path)
 }
@@ -10618,6 +10755,42 @@ fn remove_owned_file(path: impl AsRef<Path>, kind: Removable) -> io::Result<()> 
 fn remove_owned_dir_all(path: impl AsRef<Path>, kind: Removable) -> io::Result<()> {
     let _ = kind;
     fs::remove_dir_all(path)
+}
+
+/// Removes the slot folder of a vault an add had only just created and could not name
+/// ([`Removable::UnnamedNewVault`]). The caller has made sure the registry does not list it.
+///
+/// The folder is first renamed to a name that is not a slot's (`<slot>.removing-<id>`, beside it),
+/// and only then removed. A removal that fails half way (`remove_dir_all` deletes children one by
+/// one) then leaves a leftover no search, count or registry will treat as a vault, rather than a
+/// half-deleted folder under the slot's own name that the device would count as an unlisted vault it
+/// cannot open. A rename that fails leaves the folder exactly as it was.
+pub(crate) fn remove_unnamed_new_vault(slot_folder: &Path) -> io::Result<()> {
+    let (Some(parent), Some(name)) = (slot_folder.parent(), slot_folder.file_name()) else {
+        return Err(io::ErrorKind::InvalidInput.into());
+    };
+    let mut doomed_name = name.to_os_string();
+    doomed_name.push(format!(".removing-{}", Uuid::new_v4()));
+    let doomed = parent.join(doomed_name);
+    fs::rename(slot_folder, &doomed)?;
+    #[cfg(test)]
+    if tests_hooks::FAIL_UNNAMED_REMOVAL.with(std::cell::Cell::take) {
+        // A removal that deleted one file and then failed, as a read-only file or a full or failing
+        // disk would leave it.
+        if let Some(Ok(first)) = fs::read_dir(&doomed)?.next() {
+            let _ = remove_owned_dir_all(first.path(), Removable::UnnamedNewVault);
+        }
+        return Err(io::Error::other("a removal that failed half way"));
+    }
+    remove_owned_dir_all(&doomed, Removable::UnnamedNewVault)
+}
+
+#[cfg(test)]
+pub(crate) mod tests_hooks {
+    thread_local! {
+        /// Makes the next removal of an unnamed new vault fail after it deleted part of the folder.
+        pub(crate) static FAIL_UNNAMED_REMOVAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
 }
 
 fn create_private_dir(path: &Path) -> Result<(), VaultError> {
@@ -10838,6 +11011,40 @@ impl VaultStore {
     /// The open vault's id, for what is kept outside it (#230's notice keys).
     pub(crate) fn open_vault_id(&self) -> Option<Uuid> {
         self.session().as_ref().map(|open| open.manifest.vault_id)
+    }
+
+    /// The id of the vault in this store, read from its header's clear text, which needs no key: it
+    /// is how a LOCKED app knows whose lock screen is up (#49: the inbox a file shared while locked
+    /// is sealed to must be this vault's, never another vault's). `None` when no valid header can
+    /// be read, or when the readable headers name different vaults: a damaged or mixed folder is
+    /// not guessed about.
+    pub(crate) fn header_vault_id(&self) -> Option<Uuid> {
+        let files = read_header_files(&self.root);
+        let first = files.candidates.first()?.vault_id;
+        files
+            .candidates
+            .iter()
+            .all(|header| header.vault_id == first)
+            .then_some(first)
+    }
+
+    /// Whether the open vault is in recovery mode (read-only: its files are damaged or a write
+    /// failed); false when it is locked. Asked by what must not go on beside a degraded vault.
+    pub(crate) fn is_open_in_recovery(&self) -> bool {
+        self.session()
+            .as_ref()
+            .is_some_and(|open| open.recovery.is_some())
+    }
+
+    /// For tests: puts the open vault into recovery mode, as a failed write does.
+    #[cfg(test)]
+    pub(crate) fn put_in_recovery_for_test(&self) {
+        self.unlocked
+            .lock()
+            .unwrap()
+            .as_mut()
+            .expect("the vault is open")
+            .recovery = Some(RecoveryReason::WriteFailed);
     }
 
     /// Which vault, if any, the notice keys of this store belong to, open or locked: the open
@@ -14972,6 +15179,39 @@ mod tests {
             VaultError::from(writer.write(b"blocked").unwrap_err()),
             VaultError::Cancelled
         ));
+    }
+
+    #[test]
+    fn the_header_names_its_vault_without_a_key_and_a_mixed_or_missing_one_names_none() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("vault");
+        let store = VaultStore::new(root.clone());
+        // No vault yet: nothing to name.
+        assert_eq!(store.header_vault_id(), None);
+        store.create(PASSWORD, "Jamie", 1).unwrap();
+        let id = store.open_vault_id().unwrap();
+        // Unlocked, locked, and a fresh store over the same folder (a restart, locked): the same
+        // id, read from the header's clear text, with no key.
+        assert_eq!(store.header_vault_id(), Some(id));
+        store.lock();
+        assert_eq!(store.open_vault_id(), None);
+        assert_eq!(store.header_vault_id(), Some(id));
+        assert_eq!(VaultStore::new(root.clone()).header_vault_id(), Some(id));
+        // Two readable headers that name DIFFERENT vaults (a mixed folder): not guessed about.
+        let existing = HEADER_SLOTS
+            .iter()
+            .find(|name| root.join(name).is_file())
+            .unwrap();
+        let mut header: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(root.join(existing)).unwrap()).unwrap();
+        header["vaultId"] = serde_json::Value::String(Uuid::from_u128(7).to_string());
+        let other = HEADER_SLOTS.iter().find(|name| *name != existing).unwrap();
+        std::fs::write(root.join(other), serde_json::to_vec(&header).unwrap()).unwrap();
+        assert_eq!(VaultStore::new(root.clone()).header_vault_id(), None);
+        // No readable header at all (overwritten: #71 allows no direct removal, even in a test).
+        std::fs::write(root.join(other), b"not a header").unwrap();
+        std::fs::write(root.join(existing), b"not a header").unwrap();
+        assert_eq!(VaultStore::new(root).header_vault_id(), None);
     }
 
     #[test]

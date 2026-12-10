@@ -513,7 +513,11 @@ interface-reader-zoom = { $percent }%
 
 interface-receive-dropped = 有 { $count } 個分享項目未接收：myCarlos 只接受 PDF 檔案。
 
+interface-receive-notKept = 有 { $count } 個分享檔案無法保存。請重新分享。
+
 interface-receive-refused = 有 { $count } 個分享項目未接收：等待中的分享檔案一次最多只能有 100 個。請解鎖，讓等候中的檔案進入「與我分享」，然後重新分享。
+
+interface-receive-sealed = 有 { $count } 個分享檔案已加密保存，最長 7 天。請解鎖 myCarlos 以新增。
 
 interface-recordPresentation-imaging = 影像檢查
 
@@ -632,6 +636,14 @@ lockWarning-keepOpen = 保持開啟
 lockWarning-left = 還剩 { $count } 秒。
 
 lockWarning-title = myCarlos 將在 { $count } 秒後鎖定，以保護您的紀錄隱私。
+
+native-addVault-confirm = 建立新保險庫
+
+native-addVault-decline = 不建立
+
+native-addVault-message = myCarlos 收到了在此裝置上建立一個空保險庫的要求。現有的保險庫不會被開啟或變更；如果有已開啟的保險庫，會先將其鎖定。如果這不是您的要求，請選擇「不建立」。
+
+native-addVault-title = 要在此裝置上建立新保險庫嗎？
 
 native-backup-noteEmptied = 您選擇的檔案可能為空或不完整；如果您選擇覆寫較舊的備份，該備份已被清空。請刪除該檔案，不要刪除其他備份。
 
@@ -816,6 +828,8 @@ notice-eraseCancelled = 沒有變更任何內容：保險庫未擱置。
 notice-iosKeepOpen = 請保持 myCarlos 開啟：切換 App 會暫停此傳輸。
 
 notice-locked = 保險庫已鎖定。
+
+notice-signedOut = 已登出。
 
 notice-lockedHidden = myCarlos 縮到最小或移至背景，因此保險庫已鎖定。
 
@@ -1105,6 +1119,8 @@ security-encryption-title = 加密
 
 security-lockNow = 立即鎖定
 
+security-signOut = 登出
+
 security-oldBackups-deleteOlder = 請刪除較舊的備份：名稱開頭為「myCarlos backup」的檔案，以及您重新命名過的備份，但請保留新備份及其副本。這些檔案可能存放在您選擇的位置，例如資料夾、USB 隨身碟，或手機上的檔案 App 或雲端硬碟。
 
 security-oldBackups-done = 已處理較舊的備份
@@ -1244,6 +1260,42 @@ unlock-noKey-heading = 沒有復原金鑰嗎？
 unlock-submit = 解鎖
 
 unlock-title = 解鎖保險庫
+
+unlock-vaultName = 保險庫名稱
+
+unlock-vaultName-hint = 您為保險庫取的名稱。此裝置上的第一個保險庫名為 Main。名稱不是密碼。myCarlos 不保存保險庫清單，因此無法向您顯示它們的名稱。
+
+unlock-forgot-mainOnly = 在此以金鑰復原、清除和還原備份僅針對名為 Main 的保險庫。清除上方的名稱或輸入 Main 即可看到它們。
+
+newVault-title = 設定新保險庫
+
+newVault-intro = 此裝置上的新保險庫有自己的密語、復原金鑰和人員。此保險庫會先被鎖定。
+
+newVault-others = 您的其他保險庫不受影響：每個保險庫保留各自的密語和復原金鑰。
+
+newVault-name-label = 此保險庫的名稱
+
+newVault-name-hint = 您在解鎖畫面輸入此名稱來開啟這個保險庫。它不是密碼：任何持有此裝置及其檔案副本的人都可以嘗試猜測，所以它不能取代密語。
+
+newVault-name-invalid = 請選擇 1 至 64 個字元的名稱。
+
+newVault-lockNote = 選擇「設定保險庫」會先鎖定此保險庫，然後開啟新的保險庫。
+
+newVault-introLocked = 此裝置上的新保險庫有自己的密語、復原金鑰和人員。
+
+newVault-confirmNote = 選擇「設定保險庫」後，此裝置會先在獨立的視窗中要求確認，本應用程式無法點擊該視窗。除非您在那裡同意，否則不會建立任何內容。
+
+newVault-submit = 設定保險庫
+
+newVault-cancel = 取消
+
+security-newVault-title = 此裝置上的另一個保險庫
+
+security-newVault-body = 設定一個獨立的保險庫，有自己的名稱、密語和人員。此保險庫會先被鎖定。
+
+security-newVault-button = 設定新保險庫…
+
+notice-newVaultReady = 新保險庫已就緒。完成後請將其鎖定，之後用它的名稱和密語再次解鎖。
 
 unlock-waiting = 有 { $count } 個分享檔案正在等候。解鎖後，myCarlos 會先詢問，再將它們加入「{ $folder }」。如果 myCarlos 先關閉，檔案就不會保留，請重新分享。
 
@@ -1684,6 +1736,11 @@ interface-history-to = 目標
 
 interface-SecuritySettings-myCarlosAlsoKeepsAHistoryWhenThe = myCarlos 也會保存操作紀錄：保險庫何時開啟；密語或復原金鑰何時設定或變更；備份何時儲存或還原；各病患檔案何時新增，以及各資料夾何時建立、重新命名或移動；每份文件何時新增、重新命名、移動、隱藏、還原或儲存在 myCarlos 外部，以及儲存位置。這些紀錄會和其他內容一起加密。您可以在此查看這些紀錄；myCarlos 絕不會變更或移除它們。
 
+reader-iphone-failed = myCarlos 無法顯示此文件。請儲存副本，以便在其他 App 中閱讀。
+
+reader-iphone-opening = 正在開啟文件…
+
+reader-iphone-tooLarge = 此 PDF 超過 10 MB。請儲存副本，以便在其他 App 中閱讀。
 portal-checkAgain = 若要再次檢查，請選擇「{ $button }」。
 
 portal-unlockCheckConsent = 每次解鎖後，如果診所已核准該裝置，或核准請求仍未結束，myCarlos 就會聯絡已連結的診所入口網站，檢查核准狀態更新和新文件。
@@ -2901,6 +2958,17 @@ androidNotices-checkNow = 立即檢查（僅限測試版本）
 androidNotices-checkAsked = 已開始檢查。僅當有文件正在等待時才會顯示通知。
 
 androidNotices-checkFailed = 無法開始檢查。
+
+interface-received-notNow = 暫不
+
+
+interface-received-confirmBodySealed = 這些檔案是在 myCarlos 鎖定時分享的，已加密保存在此處。在您選擇「匯入」之前不會新增任何內容。選擇「暫不」會將它們保留最多 7 天；選擇「刪除」會將它們從此裝置永久刪除，且無法復原。
+
+interface-receive-inboxRemoved = 有 { $count } 個為您保存的分享檔案已被移除：已超過 7 天或無法讀取。
+
+interface-receive-inboxKeyChanged = myCarlos 鎖定時用來保存分享檔案的金鑰被其他程式更改，現已恢復。此後分享的檔案未被保存。請重新分享。
+
+interface-received-removeKept = 刪除這 { $count } 個已保存的檔案
 
 native-backupExclusionFailed = 這支手機無法讓保險庫不被裝置備份。請再試一次。
 

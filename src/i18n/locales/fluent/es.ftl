@@ -378,11 +378,25 @@ interface-receive-dropped =
     [many] No se recibieron { $count } elementos compartidos: myCarlos solo acepta archivos PDF.
     }
 
+interface-receive-notKept =
+    { $count ->
+    [one] No se pudo guardar un archivo compartido. Compártalo de nuevo.
+    *[other] No se pudieron guardar { $count } archivos compartidos. Compártalos de nuevo.
+    [many] No se pudieron guardar { $count } archivos compartidos. Compártalos de nuevo.
+    }
+
 interface-receive-refused =
     { $count ->
     [one] No se recibió un envío de archivos: no puede haber más de 100 archivos compartidos en espera a la vez. Desbloquee la bóveda para que los archivos en espera pasen a Compartido conmigo y después vuelva a compartirlos.
     *[other] No se recibieron { $count } envíos de archivos: no puede haber más de 100 archivos compartidos en espera a la vez. Desbloquee la bóveda para que los archivos en espera pasen a Compartido conmigo y después vuelva a compartirlos.
     [many] No se recibieron { $count } envíos de archivos: no puede haber más de 100 archivos compartidos en espera a la vez. Desbloquee la bóveda para que los archivos en espera pasen a Compartido conmigo y después vuelva a compartirlos.
+    }
+
+interface-receive-sealed =
+    { $count ->
+    [one] Se guardó un archivo compartido, cifrado, durante un máximo de 7 días. Desbloquee myCarlos para añadirlo.
+    *[other] Se guardaron { $count } archivos compartidos, cifrados, durante un máximo de 7 días. Desbloquee myCarlos para añadirlos.
+    [many] Se guardaron { $count } archivos compartidos, cifrados, durante un máximo de 7 días. Desbloquee myCarlos para añadirlos.
     }
 
 interface-RecordDetails-closeDocumentDetails = Cerrar los detalles del documento
@@ -738,6 +752,14 @@ lockWarning-title =
     *[other] myCarlos se bloqueará en { $count } segundos para mantener privados sus documentos.
     }
 
+native-addVault-confirm = Crear una nueva bóveda
+
+native-addVault-decline = No crear
+
+native-addVault-message = Se pidió a myCarlos crear una bóveda nueva y vacía en este dispositivo. Ninguna bóveda existente se abre ni se modifica; si hay una abierta, se bloquea primero. Si usted no lo pidió, elija «No crear».
+
+native-addVault-title = ¿Crear una nueva bóveda en este dispositivo?
+
 native-backup-noteEmptied = El archivo donde eligió guardar puede estar vacío o incompleto; si eligió sobrescribir una copia de seguridad antigua, esa copia se vació. Elimine esa, no sus otras copias de seguridad.
 
 native-backup-noteUntouched = Puede quedar un archivo vacío (0 bytes) donde eligió guardar: puede eliminarlo. Conserve cualquier copia de seguridad que no esté vacía.
@@ -926,6 +948,8 @@ notice-eraseCancelled = No cambió nada: la bóveda no se dejó aparte.
 notice-iosKeepOpen = Mantenga myCarlos abierto: cambiar de aplicación pausa esta transferencia.
 
 notice-locked = Bóveda bloqueada.
+
+notice-signedOut = Has cerrado la sesión.
 
 notice-lockedHidden = Bloqueada porque myCarlos se minimizó o pasó a segundo plano.
 
@@ -1245,6 +1269,8 @@ security-encryption-title = Cifrado
 
 security-lockNow = Bloquear ahora
 
+security-signOut = Cerrar sesión
+
 security-oldBackups-deleteOlder = Elimine las copias de seguridad anteriores: los archivos cuyo nombre empieza por “myCarlos backup” y las que haya cambiado de nombre, salvo la nueva y sus copias. Están donde las guardó: una carpeta, una memoria USB o, en un teléfono, la aplicación Archivos o un almacenamiento en la nube.
 
 security-oldBackups-done = He terminado con las copias anteriores
@@ -1399,6 +1425,42 @@ unlock-noKey-heading = ¿No tiene una clave de recuperación?
 unlock-submit = Desbloquear
 
 unlock-title = Desbloquee su bóveda
+
+unlock-vaultName = Nombre de la bóveda
+
+unlock-vaultName-hint = El nombre que le dio a su bóveda. La primera bóveda de este dispositivo se llama Main. Un nombre no es una contraseña. myCarlos no guarda una lista de bóvedas, así que no puede mostrarle sus nombres.
+
+unlock-forgot-mainOnly = Aquí, recuperar con una clave, borrar y restaurar una copia de seguridad se refieren a la bóveda llamada Main. Borre el nombre de arriba, o escriba Main, para verlos.
+
+newVault-title = Crear una bóveda nueva
+
+newVault-intro = Una bóveda nueva en este dispositivo tiene su propia frase de contraseña, clave de recuperación y personas. Esta bóveda se bloquea primero.
+
+newVault-others = Sus otras bóvedas no se tocan: cada una conserva su propia frase de contraseña y su clave de recuperación.
+
+newVault-name-label = Nombre de esta bóveda
+
+newVault-name-hint = Escribirá este nombre en la pantalla de desbloqueo para abrir esta bóveda. No es una contraseña: quien tenga este dispositivo y una copia de sus archivos podría probar suposiciones, así que no reemplaza la frase de contraseña.
+
+newVault-name-invalid = Elija un nombre de 1 a 64 caracteres.
+
+newVault-lockNote = Al elegir Crear bóveda se bloquea esta bóveda y luego se abre la nueva.
+
+newVault-introLocked = Una bóveda nueva en este dispositivo tiene su propia frase de contraseña, clave de recuperación y personas.
+
+newVault-confirmNote = Al elegir Crear bóveda, este dispositivo pide primero una confirmación en una ventana propia que esta aplicación no puede pulsar. No se crea nada si no acepta allí.
+
+newVault-submit = Crear bóveda
+
+newVault-cancel = Cancelar
+
+security-newVault-title = Otra bóveda en este dispositivo
+
+security-newVault-body = Cree una bóveda aparte con su propio nombre, frase de contraseña y personas. Esta bóveda se bloquea primero.
+
+security-newVault-button = Crear una bóveda nueva…
+
+notice-newVaultReady = La bóveda nueva está lista. Bloquéela cuando termine y vuelva a desbloquearla con su nombre y su frase de contraseña.
 
 unlock-waiting =
     { $count ->
@@ -1868,6 +1930,11 @@ interface-history-to = Hasta
 
 interface-SecuritySettings-myCarlosAlsoKeepsAHistoryWhenThe = myCarlos también conserva un historial: cuándo se abrió la bóveda; cuándo se configuró o cambió su frase de contraseña o clave de recuperación, y cuándo se guardó o restauró una copia de seguridad; cuándo se añadió cada perfil de paciente y se creó, cambió de nombre o movió cada carpeta; y cuándo se añadió, cambió de nombre, movió, ocultó, restauró o guardó fuera de myCarlos cada documento, y dónde se guardó. Se cifra junto con todo lo demás. Puede consultarlo aquí; myCarlos nunca lo modifica ni lo elimina.
 
+reader-iphone-failed = myCarlos no pudo mostrar este documento. Guarde una copia para leerlo en otra aplicación.
+
+reader-iphone-opening = Abriendo documento…
+
+reader-iphone-tooLarge = Este PDF supera los 10 MB. Guarde una copia para leerlo en otra aplicación.
 portal-checkAgain = Para buscar de nuevo, elija { $button }.
 
 portal-unlockCheckConsent = Después de cada desbloqueo, myCarlos se comunica con los portales de las clínicas vinculadas para consultar novedades sobre la aprobación y buscar documentos nuevos si la clínica ha aprobado el dispositivo o una solicitud de aprobación sigue abierta.
@@ -3218,6 +3285,27 @@ androidNotices-checkNow = Comprobar ahora (solo versiones de prueba)
 androidNotices-checkAsked = Se inició una comprobación. Solo se muestra un aviso si hay un documento esperando.
 
 androidNotices-checkFailed = No se pudo iniciar la comprobación.
+
+interface-received-notNow = Ahora no
+
+
+interface-received-confirmBodySealed = Estos archivos se compartieron mientras myCarlos estaba bloqueado y se guardan aquí, cifrados. No se añade nada hasta que elija Importar. Ahora no los conserva hasta 7 días. Eliminar los borra de este dispositivo para siempre: no se puede deshacer.
+
+interface-receive-inboxRemoved =
+    { $count ->
+    [one] Se eliminó un archivo compartido guardado para usted: tenía más de 7 días o no se pudo leer.
+    [many] Se eliminaron { $count } archivos compartidos guardados para usted: tenían más de 7 días o no se pudieron leer.
+    *[other] Se eliminaron { $count } archivos compartidos guardados para usted: tenían más de 7 días o no se pudieron leer.
+    }
+
+interface-receive-inboxKeyChanged = La clave que guarda los archivos compartidos mientras myCarlos está bloqueado fue cambiada por otra cosa y se ha corregido. Los archivos compartidos desde entonces no se guardaron. Compártalos de nuevo.
+
+interface-received-removeKept =
+    { $count ->
+    [one] Eliminar el archivo guardado
+    [many] Eliminar los { $count } archivos guardados
+    *[other] Eliminar los { $count } archivos guardados
+    }
 
 native-backupExclusionFailed = Este teléfono no pudo mantener la bóveda fuera de las copias de seguridad del dispositivo. Inténtelo de nuevo.
 

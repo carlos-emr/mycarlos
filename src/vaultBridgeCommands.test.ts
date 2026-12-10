@@ -69,6 +69,25 @@ describe("each bridge method invokes its native command with its arguments", () 
       "vault_unlock",
       { request: { passphrase: "FAKE phrase" } },
     ],
+    [
+      "unlockNamed",
+      (b) => b.unlockNamed("FAKE vault", "FAKE phrase"),
+      "vault_unlock_named",
+      { request: { name: "FAKE vault", passphrase: "FAKE phrase" } },
+    ],
+    [
+      "addVault",
+      (b) => b.addVault("FAKE vault", "FAKE phrase", "FAKE Person"),
+      "vault_add_vault",
+      {
+        locale: locale(),
+        request: {
+          name: "FAKE vault",
+          passphrase: "FAKE phrase",
+          initialProfileName: "FAKE Person",
+        },
+      },
+    ],
     ["lock", (b) => b.lock(), "vault_lock"],
     ["touch", (b) => b.touch(), "vault_touch"],
     [
@@ -493,6 +512,12 @@ describe("each bridge method invokes its native command with its arguments", () 
       { request: { ids: ["r-1"] } },
     ],
     [
+      "removeReceived",
+      (b) => b.removeReceived(["r-1"]),
+      "received_remove",
+      { request: { ids: ["r-1"] } },
+    ],
+    [
       "moveToPerson",
       (b) => b.moveToPerson(["rec-1"], "p-2", ["f-9"]),
       "vault_move_to_person",
@@ -813,6 +838,7 @@ describe("each bridge method invokes its native command with its arguments", () 
     "viewPage",
     "cancelView",
     "readAndroidPdf",
+    "readNativePdf",
     "aiSummarize",
     "onAiAnswerStarted",
     "onVaultLocked",

@@ -1,7 +1,12 @@
 # iOS release settings (issue #422)
 
+- **Covers:** what the App Store needs from the app (privacy manifest, push entitlement, export compliance, backups, TestFlight) and the decisions still open.
+- **For:** whoever prepares an iOS release, and the owner.
+- **Source of truth:** `src-tauri/ios/`, `src-tauri/Info.ios.plist`, `scripts/configure-ios-privacy.mjs`, `scripts/check-ios-privacy.mjs`; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 (claude assist) What the App Store needs from the app itself, and where each piece lives. **Everything marked
-"draft for Ben" is a decision that is his (or a lawyer's), not a fact.**
+"draft for the owner" is a decision that is theirs (or a lawyer's), not a fact.**
 
 | Piece                              | File                                                                                     | Checked by                          |
 | ---------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------- |
@@ -11,15 +16,15 @@
 | The manifest reaches the built app | `scripts/configure-ios-privacy.mjs`                                                      | `check-ios-privacy.mjs --app X.app` |
 | Push environment                   | `scripts/configure-ios-privacy.mjs` (one entitlements file per configuration)            | `--app X.app --build` (below)       |
 
-## Privacy manifest (draft for Ben)
+## Privacy manifest (draft for the owner)
 
-`NSPrivacyTracking` false, no tracking domains, and **one collected data type, declared**: Ben decided the
+`NSPrivacyTracking` false, no tracking domains, and **one collected data type, declared**: the owner decided the
 clinic portal stays on iPhone, so the manifest says a **device identifier** (the device-made key id the
 clinic's portal keeps for the linked device) is collected, **linked to the user, not used for tracking**, for
 the purpose **App Functionality**. `scripts/check-ios-privacy.mjs` pins exactly that (`COLLECTED_DATA`): a
 second type, another purpose, a changed linked or tracking flag, or dropping it is refused until the script,
 this file and the store answers (`mycarlos-store-forms-draft-20261124.md`) are changed together. The App
-Privacy label is therefore **no longer "Data Not Collected"**. **What the portal receives beyond the declared type (a decision for Ben and counsel; the pinned list is
+Privacy label is therefore **no longer "Data Not Collected"**. **What the portal receives beyond the declared type (a decision for the owner and counsel; the pinned list is
 not a complete account).** The privacy notice draft (`PRIVACY_NOTICE_DRAFT.md`, "What leaves your device") says the clinic's portal
 also learns: the **device's name** (typed by the person), **delivery and receipt events**, the **times and how
 often** the device checks (and, with notices and the background mode, asks "is anything waiting?"), and
@@ -27,7 +32,7 @@ the **internet address** the requests come from. Only the device identifier is d
 for not declaring the rest is that this data goes only to the clinic's own portal server, which the publisher
 does not operate and cannot access, so the publisher does not "collect" it in Apple's sense (data sent off the device that
 the developer or its partners can access). Whether that holds, and whether the clinic counts as a third-party
-partner, is not an engineering question: **until Ben and counsel decide, treat the one-entry list as
+partner, is not an engineering question: **until the owner and counsel decide, treat the one-entry list as
 incomplete.** If they decide to declare more, the Apple types that would match are data types such as
 "Other User Content", "Other Usage Data" and "Other Diagnostic Data", linked to the user, for App
 Functionality, and the change goes in `COLLECTED_DATA` in the script, this file, the store answers and the
@@ -79,7 +84,7 @@ distribution profile has to be made after that, or it will not carry the entitle
 first Mac build: that the included fragment's configuration names (`debug`, `release`) are the generated project's,
 and that the signed app's value is the expected one (the check above).
 
-## Export compliance (draft for Ben, with a lawyer)
+## Export compliance (draft for the owner, with a lawyer)
 
 `ITSAppUsesNonExemptEncryption` is set to **true**, which is the right answer for this app: it uses standard
 algorithms of its own, beyond what iOS provides, and is not in the exempt list. What it ships (all standard,
@@ -109,7 +114,7 @@ The patient's own copy is the encrypted backup file they choose to save, which t
 knowingly; that is their choice and is said in the privacy notice.
 
 Tested here: the attribute call and its error handling (Linux, with the user namespace standing in for Apple's
-attribute), and that nothing happens off iOS. **Not tested: on an iPhone.** A device check for Ben: install,
+attribute), and that nothing happens off iOS. **Not tested: on an iPhone.** A device check for the owner: install,
 unlock, then on a computer make an encrypted Finder backup and look in it for the app's `Library/Application
 Support` folder (it must be absent), or inspect with `xattr -l` on a development build.
 
@@ -134,12 +139,12 @@ id as a `.<slotId>` suffix; that id is random and opaque and names no person.
 (`mycarlos.unfinishedHandover.v1` is in the list now. Keys not on `main` yet, such as #429's, need an
 audit row and an entry in the test's list when they merge after this.)
 
-## Decisions for Ben (not changed here)
+## Decisions for the owner (not changed here)
 
-1. **Portal on iOS: decided, declared.** Ben decided to keep the clinic portal on iPhone and declare it (see the
+1. **Portal on iOS: decided, declared.** The owner decided to keep the clinic portal on iPhone and declare it (see the
    privacy manifest above). Still to confirm with counsel: whether the other things the portal sees need
    entries.
-2. **If the backup flag cannot be set: decided, refuse.** Ben decided the vault stays out of Apple backups
+2. **If the backup flag cannot be set: decided, refuse.** The owner decided the vault stays out of Apple backups
    (iCloud and device backup; the mitigation is a separate myCarlos backup reminder). So when the flag cannot be
    set, `vault_create`, `vault_unlock` and `vault_recover` refuse before touching the vault with "This phone
    could not keep the vault out of device backups. Try again." (error code `backup_exclusion_failed`, message
@@ -148,10 +153,10 @@ audit row and an entry in the test's list when they merge after this.)
    did not stick is the same refusal. Tested: the refusal and the retry, the message and code, and that the three
    commands call the guard before the store; **not** on an iPhone.
 
-## TestFlight workflow (draft for Ben: a patch, not applied)
+## TestFlight workflow (draft for the owner: a patch, not applied)
 
-`mycarlos-422-5-ios-release-workflow-20261124.patch` (in `/root/supervisor/for-ben/`, a new file under `.github/`,
-so Ben's to apply) adds `mycarlos-ios-release.yml`: a signed archive for TestFlight. It starts **only by hand**
+`mycarlos-422-5-ios-release-workflow-20261124.patch` (a workflow patch held for the repository owner: a new file
+under `.github/`, so the owner's to apply) adds `mycarlos-ios-release.yml`: a signed archive for TestFlight. It starts **only by hand**
 (`workflow_dispatch`): no `pull_request`, `pull_request_target` or push trigger, so a fork's code can never reach
 the secrets. It runs in the **`ios-release` environment** (create it with required reviewers and "deployment
 branches: main only"; the job also refuses any other ref), reads the repository with `contents: read` only,
@@ -160,7 +165,7 @@ SDK since 28 April 2026), builds with `tauri ios build --export-method app-store
 re-runs the privacy check on the built app, keeps the IPA as an artifact, and uploads to TestFlight only if
 the `upload` input is ticked. Its keychain and profile are removed at the end.
 
-**The secrets Ben must create, as secrets of the `ios-release` environment (not of the repository):**
+**The secrets the owner must create, as secrets of the `ios-release` environment (not of the repository):**
 
 | Secret                                      | What                                                                                            |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -173,7 +178,7 @@ the `upload` input is ticked. Its keychain and profile are removed at the end.
 | `APP_STORE_CONNECT_API_KEY_P8`              | the contents of the `AuthKey_<id>.p8` file                                                      |
 
 Needs an Apple Developer Program account, the app record in App Store Connect and the bundle id registered
-(the bundle id is still `ca.carlos.mycarlos`, and the product name "myCarlos Evaluation"; both are Ben's
+(the bundle id is still `ca.carlos.mycarlos`, and the product name "myCarlos Evaluation"; both are the owner's
 decisions before the first upload). **Not run anywhere**: the `CHECK` comments mark what the first real run
 will most likely need fixed (the hosted runner label that carries Xcode 26, Tauri's exact signing options for
 the generated project, and `altool`, which Apple has deprecated in favour of the App Store Connect API or

@@ -108,6 +108,14 @@ const MAX_FILE_BYTES: usize = 1 << 24;
 pub(crate) const MAX_NAME_CHARS: usize = 64;
 /// A typed name longer than this is cut before it is hashed: it can match no stored name anyway.
 const MAX_PROBE_CHARS: usize = 1024;
+/// The most a typed name may be, in bytes, before anything is done with it (#562 review F3). A name
+/// is at most [`MAX_NAME_CHARS`] characters after normalising, and nobody types more than a few
+/// hundred bytes to get that; the lock screen takes a name with no passphrase, so a page there
+/// could send tens of megabytes, which the normalisation (several full copies) would work through.
+/// Longer is refused before it is read: at an unlock or a find it is a name that matches nothing
+/// (the decoys run and the answer is the same as for any other wrong name), when adding a vault it
+/// is too long.
+pub(crate) const MAX_TYPED_NAME_BYTES: usize = 4 * 1024;
 const SALT_BYTES: usize = 16;
 const NAME_HASH_BYTES: usize = 32;
 
@@ -119,6 +127,11 @@ pub(crate) enum SlotId {
 }
 
 impl SlotId {
+    /// A new random extra slot, not yet in any registry.
+    pub(crate) fn new_extra() -> Self {
+        SlotId::Extra(Uuid::new_v4())
+    }
+
     pub(crate) fn text(self) -> String {
         match self {
             SlotId::Main => "main".to_owned(),
@@ -228,6 +241,10 @@ fn is_untypeable(c: char) -> bool {
 
 /// A name checked for storing: normalised, 1 to [`MAX_NAME_CHARS`] characters.
 fn checked_name(typed: &str) -> Result<Zeroizing<String>, NameError> {
+    // Before any copy is made of it (#562 review F3).
+    if typed.len() > MAX_TYPED_NAME_BYTES {
+        return Err(NameError::TooLong);
+    }
     let name = normalise_name(typed);
     if name.chars().any(is_untypeable) {
         return Err(NameError::Invalid);
@@ -237,6 +254,13 @@ fn checked_name(typed: &str) -> Result<Zeroizing<String>, NameError> {
         n if n > MAX_NAME_CHARS => Err(NameError::TooLong),
         _ => Ok(name),
     }
+}
+
+/// Whether a typed name can be a vault's name (normalised, 1 to [`MAX_NAME_CHARS`] characters, no
+/// private-use or non-character code points): asked before anything is locked or written, so a name
+/// that would be refused costs the owner nothing.
+pub(crate) fn name_is_valid(typed: &str) -> bool {
+    checked_name(typed).is_ok()
 }
 
 /// The Argon2id cost of one name hash. It is stored in the registry, so it can be raised later and
@@ -459,6 +483,17 @@ impl Registry {
         Ok(slot)
     }
 
+    /// Whether a vault could be added under `name` now, without adding it: the same checks as
+    /// [`Registry::add_extra`] (a name that can be a name, and not already held by a vault), so an
+    /// owner can be refused BEFORE their vault is locked. There is no limit on how many vaults a
+    /// device holds (Ben, 30 Nov: the old cap of four per name went with unique names, and the
+    /// device-wide cap of 16 is dropped with it).
+    pub(crate) fn name_has_room(&self, name: &str) -> Result<(), RegistryError> {
+        let name = checked_name(name).map_err(RegistryError::Name)?;
+        let hash = self.hash_name(&name);
+        self.refuse_a_name_taken(&hash, None)
+    }
+
     /// An entry with `name`, added with no check that the name is free, as a registry an earlier
     /// version wrote can hold: for tests that heal one.
     #[cfg(test)]
@@ -574,6 +609,10 @@ impl Registry {
     /// shows its one message for it. Names are unique, so more than one match can only come from a
     /// file written by hand; the oldest is the one.
     pub(crate) fn slots_named(&self, typed: &str) -> Vec<SlotId> {
+        // A name no stored name can be (#562 review F3): matches nothing, and is not read further.
+        if typed.len() > MAX_TYPED_NAME_BYTES {
+            return Vec::new();
+        }
         let probe = Zeroizing::new(
             normalise_name(typed)
                 .chars()
@@ -788,6 +827,25 @@ impl Registry {
         let value = change(&mut registry)?;
         registry.save(data_dir)?;
         Ok(value)
+    }
+
+    /// Runs `act` while holding the device lock, and only if the registry, read under that lock,
+    /// does not list `slot` (no registry file at all counts as not listing it). `None`, with `act`
+    /// not run, when the slot is listed, or when the lock or the registry cannot be taken or read:
+    /// a doubt is a reason to leave a folder as it is. Another process registering a slot has to
+    /// take the same lock, so it cannot slip in between the check and `act`. The lock is not
+    /// re-entrant: `act` must not call [`Registry::update`].
+    pub(crate) fn while_unlisted<T>(
+        data_dir: &Path,
+        slot: SlotId,
+        act: impl FnOnce() -> T,
+    ) -> Option<T> {
+        let _lock = RegistryLock::take(data_dir).ok()?;
+        match Registry::load(data_dir) {
+            Ok(Some(registry)) if registry.contains(slot) => None,
+            Ok(_) => Some(act()),
+            Err(_) => None,
+        }
     }
 }
 
@@ -1187,8 +1245,14 @@ mod tests {
         }
         // One and five vaults in one bucket: the size says nothing about the count.
         assert_eq!(registry.to_bytes().len(), one);
+        // Many more vaults: the file format holds any number, so the entries are pushed to see the bucket grow.
         for index in 0..40 {
-            registry.add_extra(&format!("more {index}")).unwrap();
+            let name_hash = Some(registry.hash_name(&format!("more {index}")));
+            registry.entries.push(Entry {
+                slot: SlotId::new_extra(),
+                default: false,
+                name_hash,
+            });
         }
         let big = registry.to_bytes().len();
         assert!(big > one && big.is_power_of_two());
