@@ -1,4 +1,5 @@
 import { humanText } from "./test/humanText";
+import { chooseAdd } from "./test/menus";
 import {
   act,
   fireEvent,
@@ -566,9 +567,7 @@ describe("a write pressed twice is written once", () => {
         window.localStorage.removeItem("mycarlos.cameraExplained.v1");
       });
       render(<VaultApp bridge={bridge} />);
-      await user.click(
-        await screen.findByRole("button", { name: "Take a photo" }),
-      );
+      await chooseAdd(user, "Take a photo");
       const shutter = screen.getByRole("button", { name: "Take photo" });
       await waitFor(() => expect(shutter).toBeEnabled());
       await user.click(shutter);

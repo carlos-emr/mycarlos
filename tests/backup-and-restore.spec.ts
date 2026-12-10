@@ -445,7 +445,7 @@ test("restores a backup with its recovery key, then uses the same key to set a n
   const reader = page.getByRole("dialog", { name: letter, exact: true });
   await expect(
     reader.getByRole("img", {
-      name: en("interface.reader.textFollows", {
+      name: en("interface.reader.where", {
         page: 1,
         total: FAKE_PAGE_COUNT,
       }),
@@ -462,7 +462,7 @@ test("restores a backup with its recovery key, then uses the same key to set a n
     path: testInfo.outputPath("key-backup-restored-reader.png"),
   });
   await reader
-    .getByRole("button", { name: en("photo.close"), exact: true })
+    .getByRole("button", { name: en("reader.close"), exact: true })
     .click();
   await expect(reader).toBeHidden();
   await expect(

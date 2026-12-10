@@ -2424,7 +2424,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
                   folderIds: request.folderIds ?? [],
                 })
               : null;
-          // "+ New": one picker for documents, pictures and videos. What the test queued decides
+          // The Add menu's import: one picker for documents, pictures and videos. What the test queued decides
           // the answer, as the native routing does by file name: a video alone is a video, a video
           // with other files is refused, anything else is documents.
           case "vault_import_any_pick": {
@@ -2863,7 +2863,8 @@ export async function fakePickFiles(page: Page, names: string[]) {
   );
 }
 
-/** The FAKE video the next video picker (the library's "Add a video") chooses. */
+/** The FAKE video the next pick chooses: the import's one picker (a video alone is added as a
+ * video), or the video-only picker where the bridge still uses it. */
 export async function fakePickVideo(
   page: Page,
   name: string,

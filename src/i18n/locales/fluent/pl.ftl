@@ -517,8 +517,6 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = Ten dokument jest 
 
 interface-UnlockPdfDialog-unlocking = Odblokowywanie…
 
-interface-VaultApp-chooseFilesToImport = Wybierz pliki do importu
-
 interface-VaultLibrary-picturesNote = Z dodawanych obrazów usuwane są miejsce, czas i dane o aparacie.
 
 interface-VaultApp-finishingTheTransfer = Kończenie przesyłania
@@ -593,6 +591,8 @@ interface-VaultLibrary-moveAFolderWithTheKeyboard = Przenieś folder za pomocą 
 
 interface-VaultLibrary-moveFolder = Przenieś folder
 
+interface-VaultLibrary-moveFolderItem = Przenieś folder…
+
 interface-VaultLibrary-moveSelectedTo = Przenieś wybrane do
 
 interface-VaultLibrary-moveThemIntoYourFoldersWheneverYou = Można je przenieść do swoich folderów w dowolnym momencie.
@@ -604,8 +604,6 @@ interface-VaultLibrary-myCarlosCouldNotSaveAChangeTo = myCarlos nie mógł zapis
 interface-VaultLibrary-myCarlosEncryptedRecordLibrary = Biblioteka zaszyfrowanych dokumentów myCarlos
 
 interface-VaultLibrary-nameAZ = Nazwa A–Z
-
-interface-VaultLibrary-new = Nowy
 
 interface-VaultLibrary-newestFirst = Od najnowszych
 
@@ -647,6 +645,12 @@ interface-VaultLibrary-someEncryptedFilesAreMissingFromThis = Na tym urządzeniu
 
 interface-VaultLibrary-someOfTheVaultsFilesCouldNot = Nie udało się odczytać niektórych plików sejfu, a mogą być nowsze lub nieuszkodzone, więc na razie nie można nic zmieniać, w tym hasła głównego i klucza odzyskiwania. Nadal można otwierać dokumenty i zapisywać ich kopie, z wyjątkiem tych oznaczonych jako „Plik niedostępny”. Proszę sprawdzić, czy dysk z folderem danych myCarlos jest podłączony, czy żaden inny program nie blokuje folderu i czy narzędzie synchronizacji z chmurą przechowuje pliki na tym urządzeniu, a następnie zablokować i odblokować sejf.
 
+interface-VaultLibrary-view = Widok
+
+interface-VaultLibrary-helpWithThisScreen = Pomoc dla tego ekranu
+
+interface-VaultLibrary-moreFor = Więcej dla: { $name }
+
 interface-VaultLibrary-sortBy = Sortuj według
 
 interface-VaultLibrary-thatFolderIsNoLongerAvailable = Ten folder nie jest już dostępny.
@@ -684,6 +688,12 @@ language-help = Wybór jest zapamiętywany na tym urządzeniu. Dokumenty pozosta
 language-system = Język systemu
 
 language-title = Język
+
+language-current = Teraz:
+
+language-change = Zmień
+
+language-changeDone = Gotowe
 
 library-column-added = Data dodania
 
@@ -1403,9 +1413,15 @@ sidebar-folderCount =
 
 sidebar-folderOfPerson = { $folder } ({ $person })
 
+sidebar-folders = Foldery
+
+sidebar-foldersOf = Foldery: { $name }
+
 sidebar-label = Biblioteka dokumentów
 
 sidebar-myRecords = Moje dokumenty
+
+sidebar-people = Osoby
 
 sidebar-preferences = Preferencje
 
@@ -2363,6 +2379,12 @@ interface-history-receipt-pickedUp = Przychodnia odnotowała odbiór
 interface-history-status = Stan
 
 interface-RecordDetails-anonymizeText = Przygotuj tekst dla AI…
+
+interface-AddMenu-addDocument = Dodaj dokument
+
+interface-AddMenu-importFile = Importuj plik
+
+interface-AddMenu-importFileOrVideo = Importuj pliki PDF, obrazy lub filmy
 
 interface-AnonymizePreview-title = Tekst bez danych identyfikujących
 
@@ -3340,6 +3362,50 @@ notifications-testWait = Poczekaj kilka sekund i spróbuj ponownie.
 
 notifications-testFailed = Nie udało się wyświetlić powiadomienia testowego.
 notifications-testOff = Powiadomienia są wyłączone w myCarlos. Włącz je i spróbuj ponownie.
+
+unlock-brand-tagline = Twoje dokumenty zdrowotne, prywatne na tym urządzeniu.
+
+reader-back = Wstecz
+
+reader-panel-label = O tym dokumencie
+
+reader-panel-more = Więcej…
+
+reader-panel-ai = Wyjaśnij z pomocą AI
+
+reader-close = Zamknij
+
+reader-details = Szczegóły
+
+reader-saveCopy = Zapisz kopię
+
+reader-more = Więcej
+
+reader-tabs = Dokument i podsumowanie
+
+reader-tab-document = Dokument
+
+reader-tab-summary = Podsumowanie
+
+reader-pageBox = Strona
+
+reader-pageOf = z { $total }
+
+reader-zoomOut = Pomniejsz
+
+reader-zoomIn = Powiększ
+
+reader-fit = { $percent }%, dopasuj do szerokości
+
+reader-pages = Strony dokumentu
+
+reader-closeSummary = Zamknij podsumowanie
+
+reader-closeDetails = Zamknij szczegóły
+
+interface-VaultLibrary-help = Pomoc
+
+interface-VaultLibrary-helpButtonName = Pomoc: ten ekran
 
 iphonePush-title = Powiadomienia, gdy myCarlos jest zamknięty
 

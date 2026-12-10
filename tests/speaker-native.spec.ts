@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./support/a11y";
 import { translate } from "./support/fluent";
+import { chooseAdd } from "./support/menus";
 import { fakeCalls, fakeEndClip, fakeVaultWith } from "./support/vaultFake";
 
 // The speaker of the microphone test where the web view cannot route sound itself (WKWebView on a
@@ -64,12 +65,7 @@ async function openPreview(page: Page, outputs: string[]) {
     audioOutputs: outputs,
   });
   await page.goto("/");
-  await page
-    .getByRole("button", {
-      name: en("interface.RecordDialog.recordAVideo"),
-      exact: true,
-    })
-    .click();
+  await chooseAdd(page, en("interface.RecordDialog.recordAVideo"));
   const dialog = page.getByRole("dialog", {
     name: en("interface.RecordDialog.recordAVideo"),
   });

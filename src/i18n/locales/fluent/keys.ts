@@ -120,7 +120,6 @@ export const MESSAGE_KEYS = [
   "interface.SecuritySettings.whatMyCarlosKeeps",
   "interface.UnlockPdfDialog.thisDocumentIsLockedWithAPassword",
   "interface.UnlockPdfDialog.unlocking",
-  "interface.VaultApp.chooseFilesToImport",
   "interface.VaultLibrary.picturesNote",
   "interface.VaultApp.finishingTheTransfer",
   "interface.VaultApp.lockNowAndCancelTheTransfer",
@@ -158,13 +157,13 @@ export const MESSAGE_KEYS = [
   "interface.VaultLibrary.listView",
   "interface.VaultLibrary.moveAFolderWithTheKeyboard",
   "interface.VaultLibrary.moveFolder",
+  "interface.VaultLibrary.moveFolderItem",
   "interface.VaultLibrary.moveSelectedTo",
   "interface.VaultLibrary.moveTheSelectedDocuments",
   "interface.VaultLibrary.moveThemIntoYourFoldersWheneverYou",
   "interface.VaultLibrary.myCarlosCouldNotSaveAChangeTo",
   "interface.VaultLibrary.myCarlosEncryptedRecordLibrary",
   "interface.VaultLibrary.nameAZ",
-  "interface.VaultLibrary.new",
   "interface.VaultLibrary.newFolder",
   "interface.VaultLibrary.newestFirst",
   "interface.VaultLibrary.noFilesSelectedNothingChanged",
@@ -288,6 +287,9 @@ export const MESSAGE_KEYS = [
   "language.help",
   "language.system",
   "language.title",
+  "language.current",
+  "language.change",
+  "language.changeDone",
   "library.column.added",
   "library.column.name",
   "library.column.source",
@@ -1539,6 +1541,37 @@ export const MESSAGE_KEYS = [
   "notifications.testOff",
   "preferences.moreAutomatic",
   "preferences.moreBackground",
+  "interface.AddMenu.addDocument",
+  "interface.AddMenu.importFile",
+  "interface.AddMenu.importFileOrVideo",
+  "sidebar.folders",
+  "sidebar.foldersOf",
+  "sidebar.people",
+  "interface.VaultLibrary.view",
+  "interface.VaultLibrary.helpWithThisScreen",
+  "interface.VaultLibrary.moreFor",
+  "unlock.brand.tagline",
+  "reader.back",
+  "reader.panel.label",
+  "reader.panel.more",
+  "reader.panel.ai",
+  "reader.close",
+  "reader.details",
+  "reader.saveCopy",
+  "reader.more",
+  "reader.tabs",
+  "reader.tab.document",
+  "reader.tab.summary",
+  "reader.pageBox",
+  "reader.pageOf",
+  "reader.zoomOut",
+  "reader.zoomIn",
+  "reader.fit",
+  "reader.pages",
+  "reader.closeSummary",
+  "reader.closeDetails",
+  "interface.VaultLibrary.help",
+  "interface.VaultLibrary.helpButtonName",
   "interface.received.notNow",
   "interface.received.confirmBodySealed",
   "interface.receive.inboxRemoved",
@@ -1795,8 +1828,6 @@ const FLUENT_IDS_BY_KEY = {
   "interface.UnlockPdfDialog.thisDocumentIsLockedWithAPassword":
     "interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword",
   "interface.UnlockPdfDialog.unlocking": "interface-UnlockPdfDialog-unlocking",
-  "interface.VaultApp.chooseFilesToImport":
-    "interface-VaultApp-chooseFilesToImport",
   "interface.VaultLibrary.picturesNote": "interface-VaultLibrary-picturesNote",
   "interface.VaultApp.finishingTheTransfer":
     "interface-VaultApp-finishingTheTransfer",
@@ -1859,6 +1890,8 @@ const FLUENT_IDS_BY_KEY = {
   "interface.VaultLibrary.moveAFolderWithTheKeyboard":
     "interface-VaultLibrary-moveAFolderWithTheKeyboard",
   "interface.VaultLibrary.moveFolder": "interface-VaultLibrary-moveFolder",
+  "interface.VaultLibrary.moveFolderItem":
+    "interface-VaultLibrary-moveFolderItem",
   "interface.VaultLibrary.moveSelectedTo":
     "interface-VaultLibrary-moveSelectedTo",
   "interface.VaultLibrary.moveTheSelectedDocuments":
@@ -1870,7 +1903,6 @@ const FLUENT_IDS_BY_KEY = {
   "interface.VaultLibrary.myCarlosEncryptedRecordLibrary":
     "interface-VaultLibrary-myCarlosEncryptedRecordLibrary",
   "interface.VaultLibrary.nameAZ": "interface-VaultLibrary-nameAZ",
-  "interface.VaultLibrary.new": "interface-VaultLibrary-new",
   "interface.VaultLibrary.newFolder": "interface-VaultLibrary-newFolder",
   "interface.VaultLibrary.newestFirst": "interface-VaultLibrary-newestFirst",
   "interface.VaultLibrary.noFilesSelectedNothingChanged":
@@ -2032,6 +2064,9 @@ const FLUENT_IDS_BY_KEY = {
   "language.help": "language-help",
   "language.system": "language-system",
   "language.title": "language-title",
+  "language.current": "language-current",
+  "language.change": "language-change",
+  "language.changeDone": "language-changeDone",
   "library.column.added": "library-column-added",
   "library.column.name": "library-column-name",
   "library.column.source": "library-column-source",
@@ -3472,6 +3507,39 @@ const FLUENT_IDS_BY_KEY = {
   "notifications.testOff": "notifications-testOff",
   "preferences.moreAutomatic": "preferences-moreAutomatic",
   "preferences.moreBackground": "preferences-moreBackground",
+  "interface.AddMenu.addDocument": "interface-AddMenu-addDocument",
+  "interface.AddMenu.importFile": "interface-AddMenu-importFile",
+  "interface.AddMenu.importFileOrVideo": "interface-AddMenu-importFileOrVideo",
+  "sidebar.folders": "sidebar-folders",
+  "sidebar.foldersOf": "sidebar-foldersOf",
+  "sidebar.people": "sidebar-people",
+  "interface.VaultLibrary.view": "interface-VaultLibrary-view",
+  "interface.VaultLibrary.helpWithThisScreen":
+    "interface-VaultLibrary-helpWithThisScreen",
+  "interface.VaultLibrary.moreFor": "interface-VaultLibrary-moreFor",
+  "unlock.brand.tagline": "unlock-brand-tagline",
+  "reader.back": "reader-back",
+  "reader.panel.label": "reader-panel-label",
+  "reader.panel.more": "reader-panel-more",
+  "reader.panel.ai": "reader-panel-ai",
+  "reader.close": "reader-close",
+  "reader.details": "reader-details",
+  "reader.saveCopy": "reader-saveCopy",
+  "reader.more": "reader-more",
+  "reader.tabs": "reader-tabs",
+  "reader.tab.document": "reader-tab-document",
+  "reader.tab.summary": "reader-tab-summary",
+  "reader.pageBox": "reader-pageBox",
+  "reader.pageOf": "reader-pageOf",
+  "reader.zoomOut": "reader-zoomOut",
+  "reader.zoomIn": "reader-zoomIn",
+  "reader.fit": "reader-fit",
+  "reader.pages": "reader-pages",
+  "reader.closeSummary": "reader-closeSummary",
+  "reader.closeDetails": "reader-closeDetails",
+  "interface.VaultLibrary.help": "interface-VaultLibrary-help",
+  "interface.VaultLibrary.helpButtonName":
+    "interface-VaultLibrary-helpButtonName",
   "interface.received.notNow": "interface-received-notNow",
   "interface.received.confirmBodySealed":
     "interface-received-confirmBodySealed",
@@ -3707,7 +3775,6 @@ export interface MessageArgsByKey {
   "interface.SecuritySettings.whatMyCarlosKeeps": undefined;
   "interface.UnlockPdfDialog.thisDocumentIsLockedWithAPassword": undefined;
   "interface.UnlockPdfDialog.unlocking": undefined;
-  "interface.VaultApp.chooseFilesToImport": undefined;
   "interface.VaultLibrary.picturesNote": undefined;
   "interface.VaultApp.finishingTheTransfer": undefined;
   "interface.VaultApp.lockNowAndCancelTheTransfer": undefined;
@@ -3745,13 +3812,13 @@ export interface MessageArgsByKey {
   "interface.VaultLibrary.listView": undefined;
   "interface.VaultLibrary.moveAFolderWithTheKeyboard": undefined;
   "interface.VaultLibrary.moveFolder": undefined;
+  "interface.VaultLibrary.moveFolderItem": undefined;
   "interface.VaultLibrary.moveSelectedTo": undefined;
   "interface.VaultLibrary.moveTheSelectedDocuments": undefined;
   "interface.VaultLibrary.moveThemIntoYourFoldersWheneverYou": undefined;
   "interface.VaultLibrary.myCarlosCouldNotSaveAChangeTo": undefined;
   "interface.VaultLibrary.myCarlosEncryptedRecordLibrary": undefined;
   "interface.VaultLibrary.nameAZ": undefined;
-  "interface.VaultLibrary.new": undefined;
   "interface.VaultLibrary.newFolder": undefined;
   "interface.VaultLibrary.newestFirst": undefined;
   "interface.VaultLibrary.noFilesSelectedNothingChanged": undefined;
@@ -3908,6 +3975,9 @@ export interface MessageArgsByKey {
   "language.help": undefined;
   "language.system": undefined;
   "language.title": undefined;
+  "language.current": undefined;
+  "language.change": undefined;
+  "language.changeDone": undefined;
   "library.column.added": undefined;
   "library.column.name": undefined;
   "library.column.source": undefined;
@@ -5265,6 +5335,37 @@ export interface MessageArgsByKey {
   "notifications.testOff": undefined;
   "preferences.moreAutomatic": undefined;
   "preferences.moreBackground": undefined;
+  "interface.AddMenu.addDocument": undefined;
+  "interface.AddMenu.importFile": undefined;
+  "interface.AddMenu.importFileOrVideo": undefined;
+  "sidebar.folders": undefined;
+  "sidebar.foldersOf": { name: FluentArgument };
+  "sidebar.people": undefined;
+  "interface.VaultLibrary.view": undefined;
+  "interface.VaultLibrary.helpWithThisScreen": undefined;
+  "interface.VaultLibrary.moreFor": { name: FluentArgument };
+  "unlock.brand.tagline": undefined;
+  "reader.back": undefined;
+  "reader.panel.label": undefined;
+  "reader.panel.more": undefined;
+  "reader.panel.ai": undefined;
+  "reader.close": undefined;
+  "reader.details": undefined;
+  "reader.saveCopy": undefined;
+  "reader.more": undefined;
+  "reader.tabs": undefined;
+  "reader.tab.document": undefined;
+  "reader.tab.summary": undefined;
+  "reader.pageBox": undefined;
+  "reader.pageOf": { total: FluentArgument };
+  "reader.zoomOut": undefined;
+  "reader.zoomIn": undefined;
+  "reader.fit": { percent: FluentArgument };
+  "reader.pages": undefined;
+  "reader.closeSummary": undefined;
+  "reader.closeDetails": undefined;
+  "interface.VaultLibrary.help": undefined;
+  "interface.VaultLibrary.helpButtonName": undefined;
   "interface.received.notNow": undefined;
   "interface.received.confirmBodySealed": undefined;
   "interface.receive.inboxRemoved": { count: FluentArgument };

@@ -498,8 +498,6 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = Este documento est
 
 interface-UnlockPdfDialog-unlocking = Desbloqueando…
 
-interface-VaultApp-chooseFilesToImport = Escolha os arquivos para importar
-
 interface-VaultLibrary-picturesNote = O local, a hora e os dados da câmera são removidos das imagens que você adiciona.
 
 interface-VaultApp-finishingTheTransfer = Concluindo a transferência
@@ -574,6 +572,8 @@ interface-VaultLibrary-moveAFolderWithTheKeyboard = Mover uma pasta com o teclad
 
 interface-VaultLibrary-moveFolder = Mover pasta
 
+interface-VaultLibrary-moveFolderItem = Mover pasta…
+
 interface-VaultLibrary-moveSelectedTo = Mover selecionados para
 
 interface-VaultLibrary-moveThemIntoYourFoldersWheneverYou = Mova-os para suas pastas quando quiser.
@@ -585,8 +585,6 @@ interface-VaultLibrary-myCarlosCouldNotSaveAChangeTo = O myCarlos não conseguiu
 interface-VaultLibrary-myCarlosEncryptedRecordLibrary = Biblioteca de documentos criptografados do myCarlos
 
 interface-VaultLibrary-nameAZ = Nome A–Z
-
-interface-VaultLibrary-new = Novo
 
 interface-VaultLibrary-newestFirst = Mais recentes primeiro
 
@@ -628,6 +626,12 @@ interface-VaultLibrary-someEncryptedFilesAreMissingFromThis = Alguns arquivos cr
 
 interface-VaultLibrary-someOfTheVaultsFilesCouldNot = Não foi possível ler alguns arquivos do cofre, e eles podem ser mais recentes ou estar intactos, então nada pode ser alterado por enquanto, incluindo sua frase secreta e sua chave de recuperação. Você ainda pode abrir documentos e salvar cópias, exceto os marcados como “Arquivo indisponível”. Verifique se a unidade que contém a pasta de dados do myCarlos está conectada, se nenhum outro programa está usando a pasta e se a ferramenta de sincronização com a nuvem mantém os arquivos neste dispositivo. Depois, bloqueie e desbloqueie o cofre.
 
+interface-VaultLibrary-view = Visualização
+
+interface-VaultLibrary-helpWithThisScreen = Ajuda sobre esta tela
+
+interface-VaultLibrary-moreFor = Mais ações para { $name }
+
 interface-VaultLibrary-sortBy = Ordenar por
 
 interface-VaultLibrary-thatFolderIsNoLongerAvailable = Essa pasta não está mais disponível.
@@ -665,6 +669,12 @@ language-help = Salvo neste dispositivo. Seus documentos mantêm o idioma origin
 language-system = Padrão do sistema
 
 language-title = Idioma
+
+language-current = Agora:
+
+language-change = Alterar
+
+language-changeDone = Concluído
 
 library-column-added = Adicionado em
 
@@ -1371,9 +1381,15 @@ sidebar-folderCount =
 
 sidebar-folderOfPerson = { $folder } ({ $person })
 
+sidebar-folders = Pastas
+
+sidebar-foldersOf = Pastas de { $name }
+
 sidebar-label = Biblioteca de documentos
 
 sidebar-myRecords = Meus documentos
+
+sidebar-people = Pessoas
 
 sidebar-preferences = Preferências
 
@@ -2317,6 +2333,12 @@ interface-history-status = Status
 
 interface-RecordDetails-anonymizeText = Preparar o texto para uma IA…
 
+interface-AddMenu-addDocument = Adicionar documento
+
+interface-AddMenu-importFile = Importar um arquivo
+
+interface-AddMenu-importFileOrVideo = Importar PDFs, imagens ou vídeos
+
 interface-AnonymizePreview-title = Texto sem os dados de identificação
 
 interface-AnonymizePreview-reading = Lendo o documento…
@@ -3242,6 +3264,50 @@ notifications-testWait = Aguarde alguns segundos e tente novamente.
 
 notifications-testFailed = Não foi possível mostrar o aviso de teste.
 notifications-testOff = Os avisos estão desativados no myCarlos. Ative-os e tente novamente.
+
+unlock-brand-tagline = Seus documentos de saúde, privados neste dispositivo.
+
+reader-back = Voltar
+
+reader-panel-label = Sobre este documento
+
+reader-panel-more = Mais…
+
+reader-panel-ai = Explicar com IA
+
+reader-close = Fechar
+
+reader-details = Detalhes
+
+reader-saveCopy = Salvar uma cópia
+
+reader-more = Mais
+
+reader-tabs = Documento e resumo
+
+reader-tab-document = Documento
+
+reader-tab-summary = Resumo
+
+reader-pageBox = Página
+
+reader-pageOf = de { $total }
+
+reader-zoomOut = Diminuir o zoom
+
+reader-zoomIn = Aumentar o zoom
+
+reader-fit = { $percent }%, ajustar à largura
+
+reader-pages = Páginas do documento
+
+reader-closeSummary = Fechar o resumo
+
+reader-closeDetails = Fechar os detalhes
+
+interface-VaultLibrary-help = Ajuda
+
+interface-VaultLibrary-helpButtonName = Ajuda: esta tela
 
 iphonePush-title = Avisos quando o myCarlos está fechado
 

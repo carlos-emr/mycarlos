@@ -5,6 +5,7 @@ import { readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { translate } from "../support/fluent";
+import { chooseAdd } from "../support/menus";
 
 type Request = { id: number; action: string; title: string; value: string };
 type State = {
@@ -404,13 +405,13 @@ export async function testNativeDialogs(
         ).toBe(
           "41e61a36137b8f4c79a284a73adb36d634708625831c88c60e05e961756d51a9",
         );
+        // The overhaul's one Add document menu replaced the "New" button: open it and press
+        // its import item (the same helper the browser specs use).
         const imported = await Promise.allSettled([
-          page
-            .getByRole("button", {
-              name: translate("en", "interface.VaultLibrary.new"),
-              exact: true,
-            })
-            .click(),
+          chooseAdd(
+            page,
+            translate("en", "interface.AddMenu.importFileOrVideo"),
+          ),
           native("FILE_OPEN", "file", pdfPath),
         ]);
         for (const result of imported)
@@ -439,16 +440,34 @@ export async function testNativeDialogs(
           .click();
         const reader = page.getByRole("dialog", { name: pdfName, exact: true });
         const picture = reader.getByRole("img", {
-          name: translate("en", "interface.reader.textFollows", {
+          name: translate("en", "interface.reader.where", {
             page: 1,
             total: 2,
           }),
           exact: true,
         });
+        // Reader B: one column of pages, which scrolls; the page box goes to a page.
         const pageArea = reader.getByRole("region", {
-          name: translate("en", "interface.reader.page", { page: 1 }),
+          name: translate("en", "reader.pages"),
           exact: true,
         });
+        const pageBox = reader.getByRole("textbox", {
+          name: translate("en", "reader.pageBox"),
+          exact: true,
+        });
+        /** The size, as the Fit width button shows it and is named after ("125%, fit width"). */
+        const zoomShown = (percent: number) =>
+          reader.getByRole("button", {
+            name: translate("en", "reader.fit", { percent }),
+            exact: true,
+          });
+        /** The picture fills its page's sheet: no scaled-down or cut page. */
+        const fillsSheet = (image: Element) =>
+          Math.abs(
+            image.getBoundingClientRect().width -
+              image.closest(".native-reader-sheet")!.getBoundingClientRect()
+                .width,
+          );
         const where = translate("en", "interface.reader.where", {
           page: 1,
           total: 2,
@@ -466,14 +485,7 @@ export async function testNativeDialogs(
             ),
           )
           .toBe(true);
-        await expect(
-          reader.getByText(
-            translate("en", "interface.reader.zoom", { percent: 100 }),
-            {
-              exact: true,
-            },
-          ),
-        ).toBeVisible();
+        await expect(zoomShown(100)).toBeVisible();
         await reader
           .getByText(
             translate("en", "interface.DocumentReader.textOnThisPage"),
@@ -494,29 +506,20 @@ export async function testNativeDialogs(
         const firstPageSource = await picture.getAttribute("src");
         if (!firstPageSource)
           throw new Error("The first rendered PDF page is missing");
-        await reader
-          .getByRole("button", {
-            name: translate("en", "interface.DocumentReader.nextPage"),
-            exact: true,
-          })
-          .click();
+        await pageBox.fill("2");
+        await pageBox.press("Enter");
         const secondPicture = reader.getByRole("img", {
-          name: translate("en", "interface.reader.textFollows", {
+          name: translate("en", "interface.reader.where", {
             page: 2,
             total: 2,
           }),
           exact: true,
         });
-        await expect(secondPicture).toBeVisible();
+        await expect(secondPicture).toBeInViewport({ ratio: 0.5 });
         await expect(reader.getByRole("status")).toHaveText(
           translate("en", "interface.reader.where", { page: 2, total: 2 }),
         );
-        await expect(
-          reader.getByRole("region", {
-            name: translate("en", "interface.reader.page", { page: 2 }),
-            exact: true,
-          }),
-        ).toHaveAttribute("aria-busy", "false");
+        await expect(pageArea).toHaveAttribute("aria-busy", "false");
         await expect
           .poll(() =>
             secondPicture.evaluate(
@@ -540,13 +543,9 @@ export async function testNativeDialogs(
         await expect(pageText).toBeVisible();
         await expect(pageText).toContainText("Page 2 of 2");
         await expect(pageText).not.toContainText("Page 1 of 2");
-        await reader
-          .getByRole("button", {
-            name: translate("en", "interface.DocumentReader.previousPage"),
-            exact: true,
-          })
-          .click();
-        await expect(picture).toBeVisible();
+        await pageBox.fill("1");
+        await pageBox.press("Enter");
+        await expect(picture).toBeInViewport({ ratio: 0.5 });
         await expect(reader.getByRole("status")).toHaveText(where);
         await expect(pageArea).toHaveAttribute("aria-busy", "false");
         await expect
@@ -576,18 +575,11 @@ export async function testNativeDialogs(
         }));
         await reader
           .getByRole("button", {
-            name: translate("en", "interface.DocumentReader.larger"),
+            name: translate("en", "reader.zoomIn"),
             exact: true,
           })
           .click();
-        await expect(
-          reader.getByText(
-            translate("en", "interface.reader.zoom", { percent: 125 }),
-            {
-              exact: true,
-            },
-          ),
-        ).toBeVisible();
+        await expect(zoomShown(125)).toBeVisible();
         // Scaling the old image is not enough: await the helper's sharper raster.
         await expect
           .poll(() =>
@@ -606,20 +598,10 @@ export async function testNativeDialogs(
         await page.screenshot({
           path: testInfo.outputPath("native-pdf-reader-enlarged.png"),
         });
-        const fit = reader.getByRole("button", {
-          name: translate("en", "interface.DocumentReader.fitWidth"),
-          exact: true,
-        });
-        await fit.click();
-        await expect(
-          reader.getByText(
-            translate("en", "interface.reader.zoom", { percent: 100 }),
-            {
-              exact: true,
-            },
-          ),
-        ).toBeVisible();
-        await expect(fit).toBeDisabled();
+        // Fit width is named after the size it shows: "125%, fit width".
+        await zoomShown(125).click();
+        await expect(zoomShown(100)).toBeVisible();
+        await expect(zoomShown(100)).toBeDisabled();
         await expect
           .poll(() =>
             picture.evaluate((image: HTMLImageElement) =>
@@ -630,17 +612,7 @@ export async function testNativeDialogs(
         await expect(reader.getByRole("status")).toHaveText(where);
         await expect(pageArea).toHaveAttribute("aria-busy", "false");
         await expect
-          .poll(() =>
-            picture.evaluate((image) => {
-              const area = image.parentElement!;
-              const style = getComputedStyle(area);
-              const available =
-                area.clientWidth -
-                parseFloat(style.paddingLeft) -
-                parseFloat(style.paddingRight);
-              return Math.abs(image.getBoundingClientRect().width - available);
-            }),
-          )
+          .poll(() => picture.evaluate(fillsSheet))
           .toBeLessThanOrEqual(1);
         expect(
           await pageArea.evaluate(
@@ -651,8 +623,12 @@ export async function testNativeDialogs(
         await page.screenshot({
           path: testInfo.outputPath("native-pdf-reader-refitted.png"),
         });
+        // Close (X), at the end of the reader's toolbar.
         await reader
-          .getByRole("button", { name: "Close", exact: true })
+          .getByRole("button", {
+            name: translate("en", "reader.close"),
+            exact: true,
+          })
           .click();
         // PDF Read removed Details; Close returns directly to the library.
         await expect(reader).toHaveCount(0);
@@ -748,12 +724,10 @@ export async function testNativeDialogs(
           "ddee7f163612ef7b893fafa12baeaf9970650850dcc5fcc65789b8b6f230cc72",
         );
         const importedSpaced = await Promise.allSettled([
-          page
-            .getByRole("button", {
-              name: translate("en", "interface.VaultLibrary.new"),
-              exact: true,
-            })
-            .click(),
+          chooseAdd(
+            page,
+            translate("en", "interface.AddMenu.importFileOrVideo"),
+          ),
           native("FILE_OPEN", "file", spacedPath),
         ]);
         for (const result of importedSpaced)
@@ -815,7 +789,7 @@ export async function testNativeDialogs(
           exact: true,
         });
         const copyPicture = copyReader.getByRole("img", {
-          name: translate("en", "interface.reader.textFollows", {
+          name: translate("en", "interface.reader.where", {
             page: 1,
             total: 1,
           }),
@@ -827,7 +801,7 @@ export async function testNativeDialogs(
         );
         await expect(
           copyReader.getByRole("region", {
-            name: translate("en", "interface.reader.page", { page: 1 }),
+            name: translate("en", "reader.pages"),
             exact: true,
           }),
         ).toHaveAttribute("aria-busy", "false");
@@ -866,7 +840,10 @@ export async function testNativeDialogs(
           ),
         });
         await copyReader
-          .getByRole("button", { name: "Close", exact: true })
+          .getByRole("button", {
+            name: translate("en", "reader.close"),
+            exact: true,
+          })
           .click();
         await expect(copyReader).toHaveCount(0);
         await expect(records).toBeVisible();
@@ -905,7 +882,7 @@ export async function testNativeDialogs(
           exact: true,
         });
         const originalArea = originalReader.getByRole("region", {
-          name: translate("en", "interface.reader.page", { page: 1 }),
+          name: translate("en", "reader.pages"),
           exact: true,
         });
         await expect(inlinePassword).toBeVisible();
@@ -918,7 +895,7 @@ export async function testNativeDialogs(
         await inlineOpen.click();
         await expect(inlinePassword).toHaveCount(0);
         const originalPicture = originalReader.getByRole("img", {
-          name: translate("en", "interface.reader.textFollows", {
+          name: translate("en", "interface.reader.where", {
             page: 1,
             total: 1,
           }),
@@ -958,7 +935,10 @@ export async function testNativeDialogs(
           ),
         });
         await originalReader
-          .getByRole("button", { name: "Close", exact: true })
+          .getByRole("button", {
+            name: translate("en", "reader.close"),
+            exact: true,
+          })
           .click();
         await expect(originalReader).toHaveCount(0);
         await expect(originalPicture).toHaveCount(0);
@@ -987,7 +967,10 @@ export async function testNativeDialogs(
           ),
         });
         await originalReader
-          .getByRole("button", { name: "Close", exact: true })
+          .getByRole("button", {
+            name: translate("en", "reader.close"),
+            exact: true,
+          })
           .click();
         await expect(originalReader).toHaveCount(0);
         await expect(records).toBeVisible();

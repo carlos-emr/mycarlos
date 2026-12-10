@@ -86,7 +86,7 @@ async function openReader(page: Page) {
   const reader = page.getByRole("dialog", { name: LETTER, exact: true });
   await expect(
     reader.getByRole("img", {
-      name: en("interface.reader.textFollows", {
+      name: en("interface.reader.where", {
         page: 1,
         total: FAKE_PAGE_COUNT,
       }),
@@ -99,9 +99,12 @@ async function openReader(page: Page) {
 const button = (scope: Locator, name: string) =>
   scope.getByRole("button", { name, exact: true });
 
-/** Opens Summary; the first time in a session the notice comes first. */
+/** Opens Summary (a button, or on a narrow window the Summary tab); the first time in a
+ * session the notice comes first. */
 async function openSummary(page: Page, reader: Locator) {
-  await button(reader, en("ai.summary.button")).click();
+  await button(reader, en("ai.summary.button"))
+    .or(reader.getByRole("tab", { name: en("reader.tab.summary") }))
+    .click();
   const notice = page.getByRole("dialog", {
     name: en("aiHelper.notice.title"),
     exact: true,

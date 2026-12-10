@@ -76,7 +76,7 @@ async function openReader(page: Page) {
   const reader = page.getByRole("dialog", { name: LETTER, exact: true });
   await expect(
     reader.getByRole("img", {
-      name: en("interface.reader.textFollows", {
+      name: en("interface.reader.where", {
         page: 1,
         total: FAKE_PAGE_COUNT,
       }),
@@ -213,7 +213,7 @@ test("a run that could not finish is an alert, and no model leads on by keyboard
   await page.keyboard.press("Enter"); // Continue, on the notice
   await expectAnnounced(page, en("ai.failed"));
   await screenReaderSmoke(page, "the reader, the run failed", reader);
-  await press(button(reader, en("photo.close")));
+  await press(button(reader, en("reader.close")));
   await expect(reader).toBeHidden();
 
   // A model file that failed its check reads as none: Open Preferences.
@@ -351,7 +351,8 @@ test("at 200% text in a 320 px window: the reader's panel and the model's row, w
     await cdp.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
     await openLibrary(page, { model: INSTALLED });
     const reader = await openReader(page);
-    await button(reader, en("ai.summary.button")).click();
+    // At 320 px the reader is narrow: Summary is a tab under the bar.
+    await reader.getByRole("tab", { name: en("reader.tab.summary") }).click();
     await button(
       page.getByRole("dialog", { name: en("aiHelper.notice.title") }),
       en("interface.AiHelperNotice.continue"),
@@ -363,7 +364,7 @@ test("at 200% text in a 320 px window: the reader's panel and the model's row, w
       await button(reader, en("ai.explain.title")).click();
       await expectReflow(page, "the reader's Explain");
     }
-    await button(reader, en("photo.close")).click();
+    await button(reader, en("reader.close")).click();
 
     // The row, with the model's real-length address and a refusal shown,
     // on a page of its own (the fakes are installed once per page).

@@ -1,4 +1,4 @@
-import { useId, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import {
   getLanguagePreference,
   rememberLocale,
@@ -29,23 +29,32 @@ export function languageName(locale: Locale): string {
 
 /** `showTitle` (compact only) is for a screen that has no heading of its own;
  * the language dialog's title already says it, so it passes false and the
- * list does not repeat it. The group stays named for a screen reader. */
+ * list does not repeat it. The group stays named for a screen reader.
+ *
+ * `collapsible` (Preferences) shows the language in use and a Change button
+ * that opens the list in place, as a compact list with a tick: the card stays
+ * short, and the button says plainly that the language can be changed (#489,
+ * Ben's review). An error opens the list, so it is never hidden. */
 export function LanguageSetting({
   compact = false,
   showTitle = true,
+  collapsible = false,
 }: {
   compact?: boolean;
   showTitle?: boolean;
+  collapsible?: boolean;
 }) {
   const state = useSyncExternalStore(subscribeLocale, getLanguagePreference);
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const id = useId();
+  const [opened, setOpened] = useState(false);
+  const listShown = !collapsible || opened || Boolean(state.error);
   return (
     <section
       className={
         compact
           ? "language-compact"
-          : "setting-row native-setting-form choice-row"
+          : `setting-row native-setting-form choice-row${collapsible ? " language-collapsible" : ""}`
       }
     >
       <div>
@@ -60,8 +69,37 @@ export function LanguageSetting({
           {t("language.help")}
         </p>
       </div>
+      {collapsible && (
+        <div className="language-current">
+          <p id={`${id}-current`}>
+            <span className="language-current-label">
+              {t("language.current")}
+            </span>{" "}
+            {state.choice === null ? (
+              <strong>
+                {t("language.system")}{" "}
+                <span lang={locale}>({languageName(locale)})</span>
+              </strong>
+            ) : (
+              <strong lang={state.choice}>{languageName(state.choice)}</strong>
+            )}
+          </p>
+          <button
+            type="button"
+            className="button"
+            aria-expanded={listShown}
+            aria-controls={`${id}-list`}
+            aria-describedby={`${id}-current`}
+            onClick={() => setOpened(!listShown)}
+          >
+            {listShown ? t("language.changeDone") : t("language.change")}
+          </button>
+        </div>
+      )}
       <fieldset
-        className={`appearance-choice choice-grid language-choice${compact ? " language-choices-compact" : ""}`}
+        id={`${id}-list`}
+        hidden={!listShown}
+        className={`appearance-choice choice-grid language-choice${compact ? " language-choices-compact" : ""}${collapsible ? " language-choices-list" : ""}`}
         aria-describedby={`${id}-help${state.error ? ` ${id}-error` : ""}`}
       >
         <legend className="sr-only">{t("language.title")}</legend>

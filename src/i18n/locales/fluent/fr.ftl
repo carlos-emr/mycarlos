@@ -498,8 +498,6 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = Ce document est ve
 
 interface-UnlockPdfDialog-unlocking = Déverrouillage…
 
-interface-VaultApp-chooseFilesToImport = Choisir les fichiers à importer
-
 interface-VaultLibrary-picturesNote = Le lieu, l’heure et les détails de l’appareil sont retirés des images que vous ajoutez.
 
 interface-VaultApp-finishingTheTransfer = Fin du transfert
@@ -574,6 +572,8 @@ interface-VaultLibrary-moveAFolderWithTheKeyboard = Déplacer un dossier avec le
 
 interface-VaultLibrary-moveFolder = Déplacer le dossier
 
+interface-VaultLibrary-moveFolderItem = Déplacer le dossier…
+
 interface-VaultLibrary-moveSelectedTo = Déplacer la sélection vers
 
 interface-VaultLibrary-moveThemIntoYourFoldersWheneverYou = Déplacez-les dans vos dossiers quand vous le souhaitez.
@@ -585,8 +585,6 @@ interface-VaultLibrary-myCarlosCouldNotSaveAChangeTo = myCarlos n’a pas pu enr
 interface-VaultLibrary-myCarlosEncryptedRecordLibrary = Bibliothèque de documents chiffrés myCarlos
 
 interface-VaultLibrary-nameAZ = Nom de A à Z
-
-interface-VaultLibrary-new = Nouveau
 
 interface-VaultLibrary-newestFirst = Les plus récents d’abord
 
@@ -628,6 +626,12 @@ interface-VaultLibrary-someEncryptedFilesAreMissingFromThis = Certains fichiers 
 
 interface-VaultLibrary-someOfTheVaultsFilesCouldNot = Certains fichiers du coffre-fort n’ont pas pu être lus et pourraient être plus récents ou intacts. Aucune modification n’est donc possible pour le moment, y compris celle de votre phrase secrète ou de votre clé de récupération. Vous pouvez toujours ouvrir vos documents et en enregistrer des copies, sauf ceux indiqués comme « Fichier indisponible ». Vérifiez que le lecteur contenant le dossier de données myCarlos est connecté, qu’aucun autre programme n’utilise ce dossier et qu’un outil de synchronisation infonuagique conserve ses fichiers sur cet appareil, puis verrouillez et déverrouillez de nouveau.
 
+interface-VaultLibrary-view = Affichage
+
+interface-VaultLibrary-helpWithThisScreen = Aide sur cet écran
+
+interface-VaultLibrary-moreFor = Plus d’actions pour { $name }
+
 interface-VaultLibrary-sortBy = Trier par
 
 interface-VaultLibrary-thatFolderIsNoLongerAvailable = Ce dossier n’est plus disponible.
@@ -665,6 +669,12 @@ language-help = Ce choix est mémorisé sur cet appareil. Vos documents restent 
 language-system = Par défaut du système
 
 language-title = Langue
+
+language-current = Actuellement :
+
+language-change = Changer
+
+language-changeDone = Terminé
 
 library-column-added = Date d’ajout
 
@@ -1371,9 +1381,15 @@ sidebar-folderCount =
 
 sidebar-folderOfPerson = { $folder } ({ $person })
 
+sidebar-folders = Dossiers
+
+sidebar-foldersOf = Dossiers de { $name }
+
 sidebar-label = Bibliothèque de documents
 
 sidebar-myRecords = Mes documents
+
+sidebar-people = Personnes
 
 sidebar-preferences = Préférences
 
@@ -2317,6 +2333,12 @@ interface-history-status = État
 
 interface-RecordDetails-anonymizeText = Préparer le texte pour une IA…
 
+interface-AddMenu-addDocument = Ajouter un document
+
+interface-AddMenu-importFile = Importer un fichier
+
+interface-AddMenu-importFileOrVideo = Importer des PDF, des images ou des vidéos
+
 interface-AnonymizePreview-title = Texte sans les détails identifiants
 
 interface-AnonymizePreview-reading = Lecture du document…
@@ -3242,6 +3264,50 @@ notifications-testWait = Patientez quelques secondes, puis réessayez.
 
 notifications-testFailed = L’avis de test n’a pas pu être affiché.
 notifications-testOff = Les avis sont désactivés dans myCarlos. Activez-les, puis réessayez.
+
+unlock-brand-tagline = Vos documents de santé, gardés privés sur cet appareil.
+
+reader-back = Retour
+
+reader-panel-label = À propos de ce document
+
+reader-panel-more = Plus…
+
+reader-panel-ai = Expliquer avec l’IA
+
+reader-close = Fermer
+
+reader-details = Détails
+
+reader-saveCopy = Enregistrer une copie
+
+reader-more = Plus
+
+reader-tabs = Document et résumé
+
+reader-tab-document = Document
+
+reader-tab-summary = Résumé
+
+reader-pageBox = Page
+
+reader-pageOf = sur { $total }
+
+reader-zoomOut = Réduire
+
+reader-zoomIn = Agrandir
+
+reader-fit = { $percent }%, ajuster à la largeur
+
+reader-pages = Pages du document
+
+reader-closeSummary = Fermer le résumé
+
+reader-closeDetails = Fermer les détails
+
+interface-VaultLibrary-help = Aide
+
+interface-VaultLibrary-helpButtonName = Aide : cet écran
 
 iphonePush-title = Avis lorsque myCarlos est fermé
 

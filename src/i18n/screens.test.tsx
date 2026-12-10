@@ -242,9 +242,10 @@ describe("the person-folder sidebar in each language", () => {
         }),
       );
       const props = {
-        profileName: "Private vault",
+        addItems: [],
+        addDisabled: false,
         people,
-        profileId: "p1",
+        profileId: "p2",
         section: "shared" as const,
         sharedNew: 2,
         onOpenShared: vi.fn(),
@@ -301,7 +302,9 @@ describe("the person-folder sidebar in each language", () => {
         }),
       );
       expect(props.onOpenPerson).toHaveBeenCalledWith("p2");
-      expect(screen.getByText(tr("sidebar.settings"))).toBeVisible();
+      expect(
+        within(nav).getByRole("group", { name: tr("sidebar.settings") }),
+      ).toBeVisible();
       expect(screen.getByText(tr("sidebar.storage"))).toBeVisible();
       expect(shown.container.querySelector(".storage small")).toHaveTextContent(
         `${tr("sidebar.documents", { count: 5 })} · ${tr("sidebar.folderCount", { count: 2 })}`,
@@ -313,8 +316,8 @@ describe("the person-folder sidebar in each language", () => {
         <LibrarySidebar
           {...props}
           people={[people[0]]}
+          profileId="p1"
           section="records"
-          profileName="FAKE Avery"
         />,
       );
       expect(
@@ -426,9 +429,13 @@ describe("the first setup's comfort screen in each language", () => {
       ).toBeVisible();
       expect(screen.getByText(tr("comfort.intro"), exactly)).toBeVisible();
       expect(screen.getByText(tr("auth.kicker"), exactly)).toBeVisible();
+      // No title bar on the set-up screens (#489): the state is said to screen readers only.
       expect(
-        screen.getByText(tr("frame.state.settingUp"), exactly),
-      ).toBeVisible();
+        screen
+          .getByText(tr("frame.state.settingUp"), exactly)
+          .closest(".sr-only"),
+      ).not.toBeNull();
+      expect(document.querySelector(".titlebar")).toBeNull();
       // Outside the app, text size follows the device, and the setup page says nothing about it
       // (Ben: "the text is unneeded, it just takes up more space"): the sentence and its empty row
       // are in Preferences only.

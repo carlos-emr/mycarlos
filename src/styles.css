@@ -604,6 +604,132 @@ p {
   color: var(--ink-faint);
   font-size: 0.875rem;
 }
+/* The Add document menu at the top of the sidebar, the people with their initials, and Settings
+   at the foot of it ("Today, decluttered"). */
+.menu-button {
+  position: relative;
+}
+.menu-button-primary {
+  margin: 0 0 12px;
+}
+.menu-button-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.menu-button-trigger:hover:not(:disabled) {
+  background: var(--canvas-2);
+}
+.menu-button-icon .menu-button-trigger {
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+}
+.menu-button-primary .menu-button-trigger {
+  width: 100%;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--teal);
+  color: var(--on-accent);
+  font-weight: 700;
+  text-align: left;
+}
+.menu-button-primary .menu-button-trigger:hover:not(:disabled) {
+  background: var(--teal-dark);
+}
+.menu-button-trigger:disabled {
+  opacity: 0.6;
+}
+.menu-button-label {
+  flex: 1;
+}
+.menu-button-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 100%;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+.menu-button-list-start {
+  left: 0;
+}
+.menu-button-list-end {
+  right: 0;
+}
+.menu-button-primary .menu-button-list {
+  right: 0;
+  left: 0;
+}
+.menu-button-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.9375rem;
+  text-align: left;
+  white-space: nowrap;
+}
+.menu-button-list button:hover:not(:disabled) {
+  background: var(--canvas-2);
+}
+.menu-button-tick {
+  display: inline-block;
+  width: 1em;
+  font-weight: 700;
+}
+.menu-button-list button:disabled {
+  color: var(--ink-faint);
+}
+.person-initials {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--teal);
+  color: var(--on-accent);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.person-initials::before {
+  content: attr(data-initials);
+}
+.sidebar .side-nav {
+  flex: 1 1 auto;
+}
+.sidebar .side-nav button {
+  min-height: 44px;
+}
+.side-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
 .nav-label {
   padding: 14px 10px 6px;
   color: var(--ink-faint);
@@ -746,7 +872,9 @@ p {
   gap: 8px;
 }
 .library-search-row > .search {
-  flex: 1 1 20em;
+  /* Room for the box, Check, Sort, View and the help button on one line at a laptop's width; a
+     narrower row wraps them under it. */
+  flex: 1 1 12em;
   min-width: 0;
 }
 .library-search-row > .button {
@@ -861,12 +989,13 @@ p {
   height: 92vh;
   container: native-reader / inline-size;
 }
-/* #135: the status and source line, and the service date, run under the title and Close across
-   the whole header, so that Close does not squeeze the status into a narrow column. Two classes,
-   so that this wins over .dialog-head's flex row, which comes later. */
+/* The reader's header (RestReader): Back, the title and the reading-aid button on one row, and the
+   status and source line and the service date under them across the whole header (#135), so that
+   the buttons never squeeze them into a narrow column. A long title wraps, it is never cut (#311).
+   Two classes, so that this wins over .dialog-head's flex row, which comes later. */
 .dialog-head.native-reader-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: start;
   gap: 0 12px;
 }
@@ -876,18 +1005,19 @@ p {
 .native-reader-head > div > * {
   grid-column: 1 / -1;
 }
-/* #311: a long document name wraps instead of being cut short, so it never pushes Close off the
-   header's end edge. Two classes, so that this wins over .dialog-head h2's single cut line, which
-   comes later. */
-.dialog-head.native-reader-head h2 {
+.native-reader-back {
   grid-column: 1;
+  grid-row: 1;
+}
+.dialog-head.native-reader-head h2 {
+  grid-column: 2;
   grid-row: 1;
   white-space: normal;
   overflow: visible;
   overflow-wrap: anywhere;
 }
 .native-reader-head-actions {
-  grid-column: 2;
+  grid-column: 3;
   grid-row: 1;
   display: flex;
   flex-wrap: wrap;
@@ -899,38 +1029,26 @@ p {
 .native-reader-head-actions .button {
   max-width: 100%;
 }
+/* On a narrow window Back and the reading-aid button take the first row (Back at the start, the
+   aid at the end), and the title takes the whole row under them. */
 @media (max-width: 40em) {
   .dialog-head.native-reader-head {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
     padding-inline: 12px;
   }
-  /* #312: on a phone the reader's header is a wrapping row. A short title keeps Close (and the
-     reading-aid button) on its own line, at the header's end edge (the right, or the left in a
-     right-to-left language); a title too long for that line keeps the whole width and wraps, and
-     the actions move to their own row under it, still at the end edge with Close last (#311). The
-     status and source line and the date stay full rows after both. Only the reader's header has
-     this class: the anonymize preview shares the other header classes but keeps its layout. */
-  .dialog-head.native-reader-head.native-reader-head-flow {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 0 12px;
-  }
-  .native-reader-head-flow > div > * {
-    flex: 1 0 100%;
-    order: 1;
-  }
-  /* The title asks for its whole width first, so the actions join its line only when it fits. */
-  .dialog-head.native-reader-head-flow h2 {
-    flex: 1 1 auto;
-    min-width: 0;
-    order: 0;
-    margin-block-end: 6px;
-  }
   .native-reader-head-actions {
-    justify-content: flex-end;
-    margin-block: 0 6px;
-    margin-inline-start: auto;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: flex-start;
+    margin-block-start: 6px;
+  }
+  .native-reader-head-actions:empty {
+    display: none;
+  }
+  .dialog-head.native-reader-head h2 {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    margin-block: 6px;
   }
 }
 .native-reader-head p {
@@ -938,167 +1056,443 @@ p {
   color: var(--ink-soft);
   font-size: 0.875rem;
 }
-.native-reader-controls {
+/* The document reader (#489, style B, "tool-like"; Ben, 9 Dec): the whole window, a thin dark
+   toolbar in every theme (the document on the left, the page box and the size in the middle, the
+   summary, the details, Save a copy and Close on the right), and the pages one under another on a
+   dark ground, scrolled as one. One button height (36px; 44px on a phone or a touch screen), one
+   gap (8px), everything on the 8px grid. The bar's colours are the reader's own, with a dark pair
+   and a high-contrast set; forced colours draw the borders the colours gave. */
+.native-reader-full {
+  --reader-bar: #22302d;
+  --reader-bar-ink: #eef5f3;
+  --reader-bar-soft: #a9bdb7;
+  --reader-bar-line: rgb(255 255 255 / 14%);
+  --reader-bar-hover: rgb(255 255 255 / 10%);
+  --reader-ground: #4b5856;
+  --reader-accent: #79d8c4;
+  --reader-accent-ink: #082e26;
+  --reader-pill: rgb(18 33 31 / 86%);
+  --reader-pill-ink: #fff;
+  --reader-pagebox-fill: rgb(0 0 0 / 22%);
+  --reader-sheet: #fff;
+  --reader-sheet-waiting: rgb(255 255 255 / 88%);
+  --reader-sheet-ink: #12211f;
+  --reader-sheet-shadow: 0 1px 3px rgb(0 0 0 / 35%), 0 4px 12px rgb(0 0 0 / 20%);
+  --reader-focus: #93bfff;
+  --reader-tool: 36px;
+}
+:root[data-theme="dark"] .native-reader-full {
+  --reader-bar: #0f1a17;
+  --reader-ground: #1c2725;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .native-reader-full {
+    --reader-bar: #0f1a17;
+    --reader-ground: #1c2725;
+  }
+}
+:root[data-theme="high-contrast"] .native-reader-full {
+  --reader-bar: #000;
+  --reader-bar-ink: #fff;
+  --reader-bar-soft: #fff;
+  --reader-bar-line: #fff;
+  --reader-bar-hover: #333;
+  --reader-ground: #000;
+  --reader-accent: #ffff00;
+  --reader-accent-ink: #000;
+  --reader-pill: #000;
+  --reader-focus: #ffff00;
+}
+/* A finger needs 44px, on a phone and on any touch screen. */
+@media (pointer: coarse) {
+  .native-reader-full {
+    --reader-tool: 44px;
+  }
+}
+.native-reader-full.native-reader-narrow {
+  --reader-tool: 44px;
+}
+.dialog-backdrop.native-reader-backdrop {
+  padding: 0;
+}
+.record-dialog.native-reader.native-reader-full {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--reader-ground);
+}
+/* One row; with large text the groups wrap onto more, and Close stays at the end edge of its
+   row (the actions group's auto margin). */
+.native-reader-bar {
   display: flex;
+  flex-shrink: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 8px 20px;
-  border-bottom: 1px solid var(--line);
+  min-height: 48px;
+  padding-block: 4px;
+  padding-inline: 16px 8px;
+  border-bottom: 1px solid var(--reader-bar-line);
+  background: var(--reader-bar);
+  color: var(--reader-bar-ink);
 }
-/* Digits of one width: the count keeps its width from page to page until the number gains a digit. */
-.native-reader-where {
-  min-width: 7em;
-  text-align: center;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.native-reader-zoom {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-/* D144: the page buttons in a bar at the reader's foot. When large text makes the reader scroll,
-   the bar stays in view at its bottom edge. One row, centred; a webview without container
-   queries wraps the row instead of using the grid below. */
-.native-reader-pages {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
+/* The title wraps, it is never cut (#311); the source and the date follow it on one line. */
+.native-reader-name {
   display: flex;
+  flex: 1 1 12em;
   flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  min-width: 0;
+}
+.native-reader-name h2 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.native-reader-name p {
+  margin: 0;
+  color: var(--reader-bar-soft);
+  font-size: 0.875rem;
+}
+.native-reader-middle,
+.native-reader-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+}
+.native-reader-actions {
+  margin-inline-start: auto;
+}
+.native-reader-divider {
+  align-self: center;
+  width: 1px;
+  height: 20px;
+  background: var(--reader-bar-line);
+}
+.reader-tool {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 8px 20px;
-  border-top: 1px solid var(--line);
-  background: var(--paper);
+  min-height: var(--reader-tool);
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--reader-bar-ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.reader-tool:hover {
+  background: var(--reader-bar-hover);
+}
+.reader-tool:focus-visible,
+.native-reader-pagebox input:focus-visible,
+.native-reader-tabs button:focus-visible {
+  outline: 2px solid var(--reader-focus);
+  outline-offset: 2px;
 }
 /* aria-disabled keeps the focus (DocumentReader.tsx); hovering does not make it look usable. */
-.native-reader .button[aria-disabled="true"],
-.native-reader .button[aria-disabled="true"]:hover {
+.reader-tool[aria-disabled="true"] {
+  opacity: 0.45;
   cursor: not-allowed;
-  background: var(--disabled-bg);
 }
-/* A narrow reader (a phone, a window about 560px wide, or large text; Ben, 10 Nov): the reader's
-   buttons in centred rows on one centre line, each at least 44px tall. In em, so that it follows
-   the text size; measured on the reader, which stops growing at 1100px, not on the window. */
-@container native-reader (max-width: 52em) {
-  /* The page bar: the count on top, then Previous | Next, the two used most, then First | Last.
-     The order read out and tabbed through stays First, Previous, the count, Next, Last. */
-  .native-reader-pages {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 11em));
-    justify-content: center;
-    grid-template-areas:
-      "where where"
-      "previous next"
-      "first last";
-    padding-inline: 12px;
-  }
-  /* The size buttons, then the AI helper's: centred rows of buttons at their own width. A row with
-     no room for its buttons wraps. */
-  .native-reader-controls {
-    display: grid;
-    justify-items: center;
-    padding-inline: 12px;
-  }
-  .native-reader-controls .native-reader-zoom,
-  .native-reader-controls .native-reader-ai-actions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 8px;
-  }
-  .native-reader-controls .button,
-  .native-reader-pages .button {
-    min-height: 44px;
-    padding-inline: 8px;
-    /* A word too long for its button breaks with a hyphen where the system can, and is never
-       cut. */
-    hyphens: auto;
-    overflow-wrap: anywhere;
-  }
-  .native-reader-pages .button {
-    width: 100%;
-  }
-  /* The percentage keeps one width from 50% to 400%, so the buttons beside it never move. */
-  .native-reader-zoom > span {
-    align-self: center;
-    min-width: 4ch;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-  }
-  .native-reader-first {
-    grid-area: first;
-  }
-  .native-reader-previous {
-    grid-area: previous;
-  }
-  .native-reader-pages .native-reader-where {
-    grid-area: where;
-    min-width: 0;
-  }
-  .native-reader-next {
-    grid-area: next;
-  }
-  .native-reader-last {
-    grid-area: last;
-  }
-  .native-reader-pages.one-page {
-    display: flex;
-  }
+.reader-tool[aria-disabled="true"]:hover {
+  background: transparent;
 }
-/* The gutter is kept, so that a page fitted to the width does not scroll sideways once a tall page
-   brings a classic scrollbar. D144: the page keeps room to be read; when the text is large for
-   the window, the reader scrolls instead, with the page bar kept at its foot. */
-.native-reader-page {
-  flex: 1;
-  min-height: min(16em, 40vh);
-  overflow: auto;
-  scrollbar-gutter: stable;
-  padding: 12px;
-  background: var(--canvas-2);
+.native-reader-icon-tool {
+  width: var(--reader-tool);
+  padding: 0;
+}
+.reader-icon {
+  flex-shrink: 0;
+}
+.native-reader-summary {
+  background: var(--reader-accent);
+  color: var(--reader-accent-ink);
+  font-weight: 600;
+}
+.native-reader-summary:hover {
+  background: var(--reader-accent);
+  filter: brightness(1.08);
+}
+.native-reader-summary[aria-expanded="true"] {
+  box-shadow: inset 0 0 0 2px var(--reader-accent-ink);
+}
+/* The size keeps one width from 50% to 400%, so the buttons beside it never move. */
+.native-reader-fit {
+  min-width: 56px;
+  padding: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+.native-reader-pagebox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--reader-bar-soft);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.native-reader-pagebox input {
+  box-sizing: content-box;
+  min-width: 2ch;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--reader-bar-line);
+  border-radius: 6px;
+  background: var(--reader-pagebox-fill);
+  color: var(--reader-bar-ink);
+  font: inherit;
   text-align: center;
 }
-/* Issue #48: on a touch screen two fingers zoom the page and one moves it, so the browser's own
-   pinch is off on the page (DocumentReader.tsx handles the touches) and the page still scrolls. */
-.native-reader-page {
+/* Phone: the tabs under the bar, the document or its summary. */
+.native-reader-tabs {
+  display: flex;
+  flex-shrink: 0;
+  background: var(--reader-bar);
+  border-bottom: 1px solid var(--reader-bar-line);
+}
+.native-reader-tabs button {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--reader-bar-soft);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.native-reader-tabs button[aria-selected="true"] {
+  color: var(--reader-bar-ink);
+  box-shadow: inset 0 -2px 0 var(--reader-accent);
+}
+/* The More menu (a phone), under its button at the bar's end. */
+.native-reader-more {
+  position: relative;
+}
+.native-reader-menu {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 14rem;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 8px 24px var(--dialog-shadow);
+}
+.native-reader-menu button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.native-reader-menu button:hover,
+.native-reader-menu button:focus-visible {
+  background: var(--canvas-2);
+}
+.native-reader-menu button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.native-reader-menu button[aria-disabled="true"] {
+  color: var(--ink-faint);
+  cursor: not-allowed;
+}
+.native-reader-full .native-reader-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+.native-reader-full .native-reader-body.native-reader-with-column {
+  grid-template-columns: minmax(0, 1fr) 24rem;
+}
+/* On a phone the summary and the details take the pages' place. */
+.native-reader-full.native-reader-narrow
+  .native-reader-body.native-reader-with-column {
+  grid-template-columns: minmax(0, 1fr);
+}
+.native-reader-full .native-reader-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+/* What is said over the pages (opening, a password, a failure) is on paper, not the dark ground. */
+.native-reader-full .native-reader-main > p:not(.sr-only),
+.native-reader-full .native-reader-password,
+.native-reader-full .reading-aid {
+  margin: 0;
+  padding: 16px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.native-reader-full .reading-aid {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 24px;
+}
+.native-reader-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+/* The pages, one under another, 16px apart (8px on a phone). The gutter is kept, so that a page
+   fitted to the width does not scroll sideways once the pages bring a classic scrollbar. The
+   browser's own scroll anchoring is off: the reader keeps its place itself when a page above is
+   drawn in a shape of its own, or the size changes (DocumentReader.tsx). Issue #48: two fingers
+   zoom and one moves the pages, so the browser's own pinch is off here. Positioned: the pages'
+   places (offsetTop) are measured from it. */
+.native-reader-full .native-reader-page {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+  padding: 16px;
+  background: var(--reader-ground);
   touch-action: pan-x pan-y;
 }
-/* Issue #48: a touch screen zooms by pinching, so the size buttons are out of the way there. They
-   stay in the page for the keyboard and a screen reader, and appear while one of them has the
-   focus. A reader whose controls row holds only them keeps no empty bar. */
-@media (pointer: coarse) {
-  .native-reader-controls {
-    position: relative;
-  }
-  .native-reader-controls .native-reader-zoom:not(:focus-within) {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .native-reader-controls:not(:has(.native-reader-ai-actions)):not(
-      :focus-within
-    ) {
-    height: 0;
-    padding: 0;
-    border: 0;
-    overflow: hidden;
-  }
+.native-reader-full.native-reader-narrow .native-reader-page {
+  gap: 8px;
+  padding: 8px;
 }
-.native-reader-page img {
-  display: inline-block;
+.native-reader-page:focus-visible {
+  outline: 2px solid var(--reader-focus);
+  outline-offset: -4px;
+}
+/* A page: white paper whatever the theme, centred while it fits and from its left edge once it
+   is wider than the column (auto margins never push it out of reach). Its size is known before
+   its picture is drawn, so the pages never jump. */
+.native-reader-sheet {
+  position: relative;
+  flex-shrink: 0;
+  margin-inline: auto;
+  background: var(--reader-sheet);
+  box-shadow: var(--reader-sheet-shadow);
+}
+.native-reader-sheet-waiting {
+  background: var(--reader-sheet-waiting);
+}
+.native-reader-sheet-failed {
+  margin: 0;
+  padding: 16px;
+  color: var(--reader-sheet-ink);
+}
+.native-reader-full .native-reader-picture img {
   max-width: none;
   height: auto;
-  box-shadow: var(--shadow-sm);
+}
+/* Where the reader is, over the pages: for seeing only (DocumentReader.tsx). */
+.native-reader-pill {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--reader-pill);
+  color: var(--reader-pill-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.native-reader-full .native-reader-text {
   background: var(--paper);
+  color: var(--ink);
+}
+/* The summary or the details: a column beside the pages, with its own Close. */
+.native-reader-column {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+  border-left: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+}
+.native-reader-full.native-reader-narrow .native-reader-column {
+  border-left: 0;
+}
+.native-reader-column-close {
+  float: right;
+  margin: -8px -8px 8px 8px;
+  color: var(--ink);
+}
+.native-reader-column-close:hover {
+  background: var(--canvas-2);
+}
+.native-reader-column-close:focus-visible {
+  outline-color: var(--focus);
+}
+.native-reader-column h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+.native-reader-full .native-reader-column .native-reader-ai {
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border-top: 0;
+}
+.native-reader-facts {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+@media (forced-colors: active) {
+  .native-reader-bar,
+  .native-reader-tabs {
+    border-bottom: 1px solid CanvasText;
+  }
+  .reader-tool {
+    border: 1px solid ButtonText;
+  }
+  .reader-tool[aria-disabled="true"] {
+    color: GrayText;
+    border-color: GrayText;
+  }
+  .native-reader-tabs button[aria-selected="true"] {
+    border-bottom: 3px solid Highlight;
+  }
+  .native-reader-sheet,
+  .native-reader-pill,
+  .native-reader-menu {
+    border: 1px solid CanvasText;
+  }
 }
 /* "Text on this page" keeps its height in a reader too short for everything (large text on a
    phone), and the reader scrolls instead. Its text scrolls in a box of its own (below), so the
@@ -1119,11 +1513,6 @@ p {
   margin-top: 6px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.native-reader-ai-actions {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 /* The marked words: outlined too, so not by colour alone (#292). */
 .native-reader-text mark {
@@ -1976,6 +2365,13 @@ p {
 .setting-row > div {
   flex: 1;
   min-width: 0;
+}
+/* A row's status column (AI helper > Warning on AI answers: a sentence and a button that come
+   only after "Don't show this again") is as wide as what it holds, so the row's own words keep
+   the width (with the 700px cap on its paragraphs) instead of half of it, empty or not. */
+.setting-row > .setting-row-status {
+  flex: 0 1 auto;
+  max-width: 40%;
 }
 .hidden-settings-entry {
   max-width: 100%;
@@ -3069,6 +3465,10 @@ p {
 .native-auth-window .vault-auth {
   min-height: calc(100vh - 123px);
 }
+/* The unlock and set-up screens have no title bar (#489): the form takes its height too. */
+.native-auth-bare .vault-auth {
+  min-height: calc(100vh - 76px);
+}
 .native-auth-state {
   display: inline-flex;
   align-items: center;
@@ -3256,8 +3656,12 @@ p {
   color: var(--ink);
   font: inherit;
 }
+/* A pill on its own line under the count. Inline-block, so that its padding takes room: as
+   running text the pill's background rode 5px up over the count line above it. */
 .native-location-chip {
-  padding: 5px 10px;
+  display: inline-block;
+  margin-top: 8px;
+  padding: 4px 10px;
   border-radius: 999px;
   background: var(--canvas-2);
   color: var(--ink-soft);
@@ -4204,11 +4608,25 @@ p {
   cursor: grabbing;
   user-select: none;
 }
-/* #135: from 63.5em down, not 56.25em: the five columns at their least (44px, 10rem, 8.5rem and
-   9.5rem, then the widest Rename or Details in the five languages, the Spanish "Cambiar nombre",
-   about 143px in regular DejaVu Sans; with four 12px gaps and 14px padding each side) need a 711px list,
-   and the page takes 304px around it while the sidebar is shown, so they fit from 1015px up. */
-@media (max-width: 63.5em) {
+/* #135: the five columns at their least (44px, 10rem, 8.5rem and 9.5rem, then the widest last
+   column in the languages; with four 12px gaps and 14px padding each side) need 120px + 28rem and
+   that last column. The widest is a folder's Rename and Hide side by side in Spanish, "Cambiar
+   nombre" and "Ocultar": a folder row then takes 762px at 16px text in regular DejaVu Sans (as
+   measured at the app's 125% zoom). 120px + 40.5rem, 768px at 16px text, leaves a few pixels for
+   other machines' rounding. Below that the row has the narrow layout. The list's own width decides
+   it, not the window's: the pane beside the sidebar scrolls on its own, so a row wider than the
+   list would be cut off at the pane's edge (larger text on a wide window did that), and the sidebar
+   and the page around the list are not the same width at every text size. Inline-size containment
+   also stops the list growing to its rows' width. At 16px text, with the sidebar, a 1072px window
+   gives a 768px list.
+   Where the sidebar is hidden (56.25em and down) the list is wider again, but the phone rule for
+   every file list hides its columns there, the Source column included; so the narrow layout is
+   kept there too, by the same rules repeated in the window rule below. CSS cannot join a window
+   rule and a list rule in one condition: change both blocks together. */
+.native-filelist {
+  container: native-filelist / inline-size;
+}
+@container native-filelist (max-width: calc(120px + 40.5rem)) {
   .native-filelist .file-head,
   .native-filelist .file-row {
     grid-template-columns: 44px minmax(0, 1fr) minmax(4.5rem, auto);
@@ -4239,7 +4657,34 @@ p {
     overflow: visible;
   }
 }
-/* After the rule above, which it narrows further (see #84 above). */
+/* The same narrow layout where the sidebar is hidden (see the rule above; keep the two blocks
+   the same). */
+@media (max-width: 56.25em) {
+  .native-filelist .file-head,
+  .native-filelist .file-row {
+    grid-template-columns: 44px minmax(0, 1fr) minmax(4.5rem, auto);
+  }
+  .native-filelist :is(.file-head, .file-row) > :last-child {
+    min-width: 0;
+  }
+  .native-filelist :is(.file-head, .file-row) > .column {
+    display: none;
+  }
+  .native-filelist :is(.record-open, .name-copy strong) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .native-filelist .file-row {
+    row-gap: 4px;
+  }
+  .native-filelist .file-row > .record-source {
+    display: flex;
+    grid-column: 2 / -1;
+    grid-row: 2;
+    overflow: visible;
+  }
+}
+/* After the rules above, which it narrows further (see #84 above). */
 @media (max-width: 22em) {
   .native-filelist .file-head,
   .native-filelist .file-row {
@@ -4752,10 +5197,16 @@ button:disabled,
   /* Text here sits on a Canvas backplate, so a main button is drawn as any
      button rather than LinkText behind it. A toggle's thumb is no text: on
      LinkText it is Canvas, a pair every contrast theme keeps apart. */
-  .button.primary:not(:disabled):not([aria-disabled="true"]) {
-    border-color: ButtonBorder;
+  .button.primary:not(:disabled):not([aria-disabled="true"]),
+  .menu-button-primary .menu-button-trigger:not(:disabled) {
+    border: 1px solid ButtonBorder;
     background: ButtonFace;
     color: ButtonText;
+  }
+  .menu-button-primary .menu-button-trigger:disabled {
+    border: 1px solid GrayText;
+    background: Canvas;
+    color: GrayText;
   }
   .toggle:not(.off)::after {
     background: Canvas;
@@ -5551,6 +6002,373 @@ button:disabled,
   margin-top: 2px;
 }
 
+/* "Today, decluttered": the head with its "…" menu, the toolbar (search, Sort, View, help) and the
+   help panel, and the details reminder and clinic strip at one line each. */
+.head-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+/* Large text on a phone: the Add button's words wrap inside it, and it never runs past the window. */
+.phone-add {
+  min-width: 0;
+  max-width: 100%;
+}
+.phone-add .menu-button-primary {
+  margin: 0;
+}
+.phone-add .menu-button-trigger {
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  padding-block: 6px;
+  white-space: normal;
+  text-align: start;
+}
+.library-search-row {
+  align-items: center;
+}
+.library-search-row .menu-button-trigger,
+.library-search-row .help-button {
+  min-height: 46px;
+}
+.help-button {
+  min-width: 46px;
+  padding: 0 12px;
+  font-weight: 700;
+}
+.help-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--canvas);
+  color: var(--ink-soft);
+}
+.help-panel p {
+  margin: 0;
+}
+.help-panel h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+.native-details-reminder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 8px 14px;
+  font-size: 0.9375rem;
+}
+.native-details-reminder p {
+  flex: 1 1 24em;
+  margin: 0;
+}
+.native-details-reminder .button {
+  min-height: 40px;
+}
+
+/* Add document in the head: only where the sidebar (which holds the main one) is hidden. */
+.phone-add {
+  display: none;
+}
+@media (max-width: 56.25em) {
+  .phone-add {
+    display: block;
+  }
+}
+
+/* Unlock: the whole window split in two, the brand on the left and the form on the right (the
+   screen's own language button at the top right). Where the window is narrow the brand becomes a
+   strip over the form. */
+.native-auth-split .native-auth-wrap {
+  max-width: none !important;
+  padding: 0;
+}
+.native-auth-split .native-auth-window {
+  border-radius: 0;
+  border-inline: 0;
+}
+.native-auth-split .vault-auth {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-rows: auto 1fr;
+  place-items: stretch;
+  align-content: stretch;
+  padding: 0;
+  background: var(--paper);
+}
+.unlock-brand {
+  grid-area: 1 / 1 / 3 / 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 32px;
+  background: var(--bulk);
+  color: var(--on-bulk);
+  text-align: center;
+}
+.unlock-logo {
+  display: grid;
+  place-items: center;
+  width: 168px;
+  height: 168px;
+  border-radius: 32px;
+  /* The same in every theme: the logo is a picture on a light ground. */
+  background: var(--content-paper);
+  box-shadow: 0 8px 28px var(--dialog-shadow);
+}
+.unlock-logo img {
+  width: 128px;
+  height: 128px;
+  object-fit: contain;
+}
+.unlock-brand-name {
+  margin: 8px 0 0;
+  font-size: 1.875rem;
+  font-weight: 700;
+}
+.unlock-brand-tagline {
+  max-width: 22rem;
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.45;
+}
+.unlock-pane {
+  grid-area: 2 / 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 24px 24px;
+}
+.native-auth-split .vault-auth > .language-corner {
+  grid-area: 1 / 2;
+  min-width: 0;
+  width: auto;
+  margin: 16px 24px 8px;
+}
+.unlock-pane .vault-card {
+  margin: auto;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+@media (max-width: 56.25em) {
+  .native-auth-split .vault-auth {
+    grid-template-columns: minmax(0, 1fr) fit-content(52%);
+    grid-template-rows: auto auto;
+    align-content: start;
+  }
+  .unlock-brand {
+    grid-area: 1 / 1;
+    min-width: 0;
+    flex-direction: row;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 6px 4px 6px 16px;
+    text-align: start;
+  }
+  .unlock-logo {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    box-shadow: none;
+  }
+  .unlock-logo img {
+    width: 32px;
+    height: 32px;
+  }
+  .unlock-brand-name {
+    min-width: 0;
+    margin: 0;
+    font-size: 1.125rem;
+    overflow-wrap: anywhere;
+  }
+  .unlock-brand-tagline {
+    display: none;
+  }
+  .native-auth-split .vault-auth > .language-corner {
+    align-items: center;
+    margin: 0;
+    padding: 6px 12px 6px 4px;
+    background: var(--bulk);
+  }
+  .native-auth-split .language-button {
+    min-width: 0;
+    max-width: 100%;
+    border-color: currentColor;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--on-bulk);
+  }
+  .native-auth-split .language-button span[lang] {
+    overflow-wrap: anywhere;
+  }
+  .native-auth-split .language-button::after {
+    content: "";
+    flex: none;
+    border: 5px solid transparent;
+    border-top-color: currentColor;
+    transform: translateY(2px);
+  }
+  .unlock-pane {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Settings as cards (Security, Preferences, AI helper): one rounded box per setting, in the
+   order the page lists them. */
+.setting-list.setting-cards {
+  display: grid;
+  gap: 14px;
+  overflow: visible;
+  border-top: 0;
+}
+.setting-cards > .setting-row {
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: var(--shadow-sm);
+}
+.setting-cards > .setting-row h2 {
+  font-size: 1rem;
+}
+
+.window-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.titlebar-logo {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--content-paper);
+}
+.titlebar-logo img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+/* On a narrow window a card gives its width to what is in it (the four Appearance choices keep two
+   by two at 320px). */
+@media (max-width: 40em) {
+  .setting-cards > .setting-row {
+    padding: 14px 2px;
+    border-inline: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+/* The logo is a JPEG on white: multiplied, its white square disappears into the white tile. */
+.unlock-logo img,
+.titlebar-logo img {
+  mix-blend-mode: multiply;
+}
+
+/* Preferences > Language (#489, Ben's review): the language in use and a Change button; Change
+   opens the choices in place as a compact list with a tick: rows with a line under each, no
+   boxes, two columns (four with room, one with very large text). They are the same real radio
+   buttons, with the same names; only the look differs from the language dialog's grid. */
+.language-collapsible .language-current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 44px;
+}
+.language-collapsible .language-current p {
+  margin: 0;
+}
+.language-current-label {
+  color: var(--ink-soft);
+}
+/* The list has its own display (grid), which would show it through the hidden attribute. */
+.language-collapsible .language-choices-list[hidden] {
+  display: none;
+}
+.language-collapsible .appearance-choice.language-choices-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+@container (max-width: 15.99rem) {
+  .language-collapsible .appearance-choice.language-choices-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (min-width: 40rem) {
+  .language-collapsible .appearance-choice.language-choices-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.language-collapsible .language-choices-list .appearance-option {
+  padding: 0 4px;
+  border-radius: 0;
+  font-weight: 500;
+}
+.language-collapsible
+  .appearance-choice.language-choices-list
+  .appearance-option
+  input {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+}
+.language-collapsible
+  .appearance-choice.language-choices-list
+  .appearance-option
+  input:checked {
+  border-color: var(--line);
+  background: none;
+  box-shadow: none;
+}
+/* The chosen one: its tick (above) and its words in green, so it is told apart by more than colour. */
+.language-collapsible
+  .language-choices-list
+  .appearance-option
+  input:checked
+  + span {
+  color: var(--green);
+}
+.language-collapsible .language-choices-list .choice-check {
+  margin-inline-end: 2px;
+}
+.language-collapsible .language-choices-list .choice-hint {
+  display: inline;
+}
+.language-collapsible .language-choices-list .appearance-error {
+  grid-column: 1 / -1;
+}
+/* Forced colours: the chosen row keeps the system's selection fill and its matching words. */
+@media (forced-colors: active) {
+  .language-collapsible
+    .appearance-choice.language-choices-list
+    .appearance-option
+    input:checked {
+    background: Highlight;
+  }
+  .language-collapsible
+    .language-choices-list
+    .appearance-option
+    input:checked
+    + span {
+    color: HighlightText;
+  }
+}
+
 /* The library fits the window (Ben, 24 Nov): on a wide, tall enough window the page does not
    scroll. The title bar, the sidebar, the path and the head with its actions stay where they are;
    everything under them (the notices, the search, which sticks to the top of the region, and the
@@ -5564,9 +6382,11 @@ button:disabled,
    sidebar), so this one starts above them. Not 56.2501em: Chromium measures these widths in
    1/64px steps, so that still matched at 900px. A zoomed window between 900 and 901px gets the
    sidebar with the page scrolling, as a short window does. (A "width > 56.25em" range would say it
-   directly, but iOS before 16.4 does not read that syntax.) */
+   directly, but iOS before 16.4 does not read that syntax.) The library page only: the set-up and
+   unlock screens share .native-vault-page and keep scrolling the window (clipped, they would hide
+   the set-up's comfort settings). The sidebar's Settings group stays at its foot, in view. */
 @media screen and (min-width: 56.3125em) and (min-height: 32em) {
-  .native-vault-page {
+  .native-library-page {
     /* Positioned, so that what is placed absolutely inside it (the screen-reader-only lines) is
        clipped with it and cannot make the document itself scroll. */
     position: relative;
@@ -5577,31 +6397,31 @@ button:disabled,
     height: 100dvh;
     overflow: hidden;
   }
-  .native-vault-page > * {
+  .native-library-page > * {
     flex: none;
   }
-  .native-vault-page > .page-wrap {
+  .native-library-page > .page-wrap {
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
     width: 100%;
     min-height: 0;
   }
-  .native-vault-page .app-window {
+  .native-library-page .app-window {
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
     min-height: 0;
   }
-  .native-vault-page .app-window > * {
+  .native-library-page .app-window > * {
     flex: none;
   }
-  .native-vault-page .app-window > .app-body {
+  .native-library-page .app-window > .app-body {
     flex: 1 1 auto;
     min-height: 0;
     grid-template-rows: minmax(0, 1fr);
   }
-  .native-vault-page .app-body > * {
+  .native-library-page .app-body > * {
     position: relative;
     min-height: 0;
     overflow-y: auto;
@@ -5609,17 +6429,22 @@ button:disabled,
        grow past the window, with nothing to scroll it). */
     align-self: stretch;
   }
-  .native-vault-page .library-main {
+  .native-library-page .side-settings {
+    position: sticky;
+    bottom: 0;
+    background: var(--canvas);
+  }
+  .native-library-page .library-main {
     display: flex;
     flex-direction: column;
     padding-bottom: 0;
   }
-  .native-vault-page .library-main > * {
+  .native-library-page .library-main > * {
     flex: none;
   }
   /* The region reaches the main area's edges, so that its scrollbar sits at the window's edge and
      not inside the padding; its own padding keeps the content where it was. */
-  .native-vault-page .library-main > .library-list-scroll {
+  .native-library-page .library-main > .library-list-scroll {
     flex: 1 1 auto;
     min-height: 14rem;
     margin: 0 -22px;
@@ -5630,7 +6455,7 @@ button:disabled,
        height, whatever the text size; 4.5rem is the answer before it has measured. */
     scroll-padding-top: calc(var(--library-sticky-height, 4.5rem) + 4px);
   }
-  .native-vault-page .library-list-scroll .library-search-row {
+  .native-library-page .library-list-scroll .library-search-row {
     position: sticky;
     top: 0;
     z-index: 2;
