@@ -392,12 +392,28 @@ interface-receive-dropped =
     *[other] Nie odebrano { $count } udostępnionego elementu: myCarlos przyjmuje tylko pliki PDF.
     }
 
+interface-receive-notKept =
+    { $count ->
+    [one] Nie udało się zachować jednego udostępnionego pliku. Udostępnij go ponownie.
+    [few] Nie udało się zachować { $count } udostępnionych plików. Udostępnij je ponownie.
+    [many] Nie udało się zachować { $count } udostępnionych plików. Udostępnij je ponownie.
+    *[other] Nie udało się zachować { $count } udostępnionych plików. Udostępnij je ponownie.
+    }
+
 interface-receive-refused =
     { $count ->
     [one] Nie odebrano udostępnienia: jednocześnie może oczekiwać najwyżej 100 udostępnionych plików. Proszę odblokować sejf, aby oczekujące pliki trafiły do sekcji Udostępnione mi, a następnie udostępnić ponownie.
     [few] Nie odebrano { $count } udostępnień: jednocześnie może oczekiwać najwyżej 100 udostępnionych plików. Proszę odblokować sejf, aby oczekujące pliki trafiły do sekcji Udostępnione mi, a następnie udostępnić ponownie.
     [many] Nie odebrano { $count } udostępnień: jednocześnie może oczekiwać najwyżej 100 udostępnionych plików. Proszę odblokować sejf, aby oczekujące pliki trafiły do sekcji Udostępnione mi, a następnie udostępnić ponownie.
     *[other] Nie odebrano { $count } udostępnienia: jednocześnie może oczekiwać najwyżej 100 udostępnionych plików. Proszę odblokować sejf, aby oczekujące pliki trafiły do sekcji Udostępnione mi, a następnie udostępnić ponownie.
+    }
+
+interface-receive-sealed =
+    { $count ->
+    [one] Jeden udostępniony plik jest przechowywany w postaci zaszyfrowanej przez maksymalnie 7 dni. Odblokuj myCarlos, aby go dodać.
+    [few] { $count } udostępnione pliki są przechowywane w postaci zaszyfrowanej przez maksymalnie 7 dni. Odblokuj myCarlos, aby je dodać.
+    [many] { $count } udostępnionych plików jest przechowywanych w postaci zaszyfrowanej przez maksymalnie 7 dni. Odblokuj myCarlos, aby je dodać.
+    *[other] { $count } udostępnionych plików jest przechowywanych w postaci zaszyfrowanej przez maksymalnie 7 dni. Odblokuj myCarlos, aby je dodać.
     }
 
 interface-RecordDetails-closeDocumentDetails = Zamknij szczegóły dokumentu
@@ -673,6 +689,12 @@ language-system = Język systemu
 
 language-title = Język
 
+language-current = Teraz:
+
+language-change = Zmień
+
+language-changeDone = Gotowe
+
 library-column-added = Data dodania
 
 library-column-name = Nazwa
@@ -753,11 +775,23 @@ lockWarning-title =
     *[other] myCarlos zablokuje się za { $count } sekundy, aby chronić prywatność dokumentów.
     }
 
-native-backup-noteEmptied = Plik w wybranym miejscu zapisu może być pusty lub niekompletny; jeśli zapis miał zastąpić starszą kopię zapasową, została ona opróżniona. Proszę usunąć ten plik, a zachować pozostałe kopie zapasowe.
+native-addVault-confirm = Utwórz nowy sejf
+
+native-addVault-decline = Nie twórz
+
+native-addVault-message = Poproszono myCarlos o utworzenie nowego, pustego sejfu na tym urządzeniu. Żaden istniejący sejf nie jest otwierany ani zmieniany; otwarty sejf zostanie najpierw zablokowany. Jeśli nie prosisz o to, wybierz „Nie twórz”.
+
+native-addVault-title = Utworzyć nowy sejf na tym urządzeniu?
+
+native-backup-noteEmptied = Plik w wybranym miejscu zapisu może być pustylub niekompletny; jeśli zapis miał zastąpić starszą kopię zapasową, została ona opróżniona. Proszę usunąć ten plik, a zachować pozostałe kopie zapasowe.
 
 native-backup-noteUntouched = W wybranym miejscu zapisu może pozostać pusty plik (0 bajtów): można go usunąć. Proszę zachować każdą niepustą kopię zapasową.
 
 native-cancel = Anuluj
+native-cloud-send-title = Wysłać do { $provider }?
+native-cloud-send-body = Wysłać tekst dokumentu „{ $document }” do { $provider } ({ $host }), używając własnego klucza „{ $key }” i modelu { $model }? Wysyłany jest tylko tekst widoczny w podglądzie: około { $characters } znaków, około { $tokens } tokenów, za około { $cost } (szacunek przybliżony, zakładający krótką odpowiedź; rzeczywisty koszt może być wyższy). O tym, jak długo { $provider } przechowuje tekst, decydują jego zasady dla Twojego konta; myCarlos ich nie widzi i nie może ich zmienić. Usunięte dane zostają na tym urządzeniu.
+native-cloud-send-keep = Nie wysyłaj
+native-cloud-send-go = Wyślij
 
 native-error-01 = myCarlos nie mógł teraz odczytać niektórych swoich plików, więc nie zapisano kopii zapasowej. Dokumenty nie zostały zmienione. Proszę zachować starsze kopie zapasowe i spróbować ponownie. Jeśli problem się powtórzy, proszę zamknąć i ponownie otworzyć myCarlos; na komputerze proszę także sprawdzić, czy dysk jest podłączony, oraz wstrzymać narzędzia synchronizacji lub program antywirusowy.
 
@@ -906,6 +940,8 @@ native-restore-title = Zastąpić sejf na tym urządzeniu?
 
 native-restore-unreadable = Nie udało się odczytać sejfu na tym urządzeniu, więc myCarlos nie może stwierdzić, czy to sejf, z którego utworzono tę kopię zapasową. Przywrócenie odstawia sejf na tym urządzeniu na bok i umieszcza kopię zapasową ({ $documents }) w jego miejscu. { $kept }
 
+native-restoreNamed-title = Zastąpić sejf „{ $name }” na tym urządzeniu?
+
 native-setAside-confirm = Odstaw na bok
 
 native-setAside-desktop = Aby usunąć odstawiony sejf i zwolnić miejsce, proszę zamknąć myCarlos i usunąć jego folder w { $folder }.
@@ -917,6 +953,10 @@ native-setAside-mobile = Na tym telefonie odstawione sejfy pozostają w prywatne
 native-setAside-title = Odstawić ten sejf myCarlos na bok i zacząć od nowa?
 
 native-setAside-warning = Cały sejf zostanie odstawiony na bok i rozpocznie się praca z pustym sejfem. { $kept } myCarlos nigdy go nie usuwa. Jeśli powodem rozpoczęcia od nowa jest podejrzenie, że ktoś zna Twoje hasło główne, ta osoba nadal może go otworzyć, więc proszę go usunąć. { $removal }
+
+native-setAsideNamed-title = Odstawić sejf myCarlos „{ $name }” na bok?
+
+native-setAsideNamed-warning = Cały sejf „{ $name }” zostanie odstawiony na bok, ze wszystkim, co zawiera. { $kept } myCarlos nigdy go nie usuwa. Jeśli powodem jest podejrzenie, że ktoś zna jego hasło główne, ta osoba nadal może go otworzyć, więc proszę go usunąć. { $removal }
 
 native-vault-keep = Zachowaj ten sejf
 native-notice-arrival = Do myCarlos dotarł dokument z przychodni. Otwórz myCarlos, aby go przeczytać.
@@ -942,6 +982,10 @@ notice-eraseCancelled = Nic się nie zmieniło: sejf nie został odłożony na b
 notice-iosKeepOpen = Proszę nie zamykać myCarlos: przełączenie aplikacji wstrzymuje to przesyłanie.
 
 notice-locked = Sejf zablokowany.
+
+notice-setAsideNamed = Sejf „{ $name }” został odstawiony na bok, a jego nazwa użytkownika jest znowu wolna. Pozostaje na tym urządzeniu, zaszyfrowany, ale myCarlos nie może go jeszcze przywrócić.
+
+notice-signedOut = Wylogowano.
 
 notice-lockedHidden = Zablokowano, ponieważ myCarlos został zminimalizowany lub przeniesiony do tła.
 
@@ -1195,6 +1239,8 @@ restore-method-passphrase = Jej hasła głównego
 
 restore-method-recoveryKey = Jej klucza odzyskiwania
 
+restore-namedHere = Przywrócony sejf otwiera się nazwą użytkownika wpisaną powyżej, niezależnie od tego, jak nazywał się wcześniej.
+
 restore-openWith = Otwórz za pomocą
 
 restore-passphrase-label = Hasło główne kopii zapasowej
@@ -1266,6 +1312,8 @@ security-encryption-state = Włączone — zawsze
 security-encryption-title = Szyfrowanie
 
 security-lockNow = Zablokuj teraz
+
+security-signOut = Wyloguj się
 
 security-oldBackups-deleteOlder = Proszę usunąć starsze kopie zapasowe: pliki, których nazwy zaczynają się od „myCarlos backup”, oraz te, których nazwy zostały zmienione, z wyjątkiem nowej kopii i jej kopii. Znajdują się tam, gdzie zostały zapisane: w folderze, na pendrivie, a na telefonie w aplikacji Pliki lub na dysku w chmurze.
 
@@ -1424,6 +1472,50 @@ unlock-noKey-heading = Nie masz klucza odzyskiwania?
 unlock-submit = Odblokuj
 
 unlock-title = Odblokuj sejf
+
+unlock-vaultName = Nazwa użytkownika sejfu
+
+unlock-vaultName-hint = Nazwa użytkownika wybrana dla Twojego sejfu. Nie jest hasłem. myCarlos nie przechowuje listy sejfów, więc nie może pokazać nazw ich użytkowników.
+
+unlock-vaultName-missing = Proszę wpisać nazwę użytkownika sejfu.
+
+unlock-failed = Ta nazwa użytkownika sejfu i to hasło główne nie otworzyły żadnego sejfu na tym urządzeniu. Proszę sprawdzić oba, a także Caps Lock.
+
+unlock-recoverFailed = Ta nazwa użytkownika sejfu i ten klucz odzyskiwania nie otworzyły żadnego sejfu na tym urządzeniu. Proszę sprawdzić oba.
+
+unlock-eraseUnknown = Żaden sejf na tym urządzeniu nie ma takiej nazwy użytkownika. Nic nie zostało odstawione na bok.
+
+unlock-restoreFailed = Ta nazwa użytkownika sejfu oraz hasło główne lub klucz odzyskiwania kopii zapasowej do siebie nie pasują. Proszę sprawdzić oba.
+
+newVault-title = Utwórz nowy sejf
+
+newVault-intro = Nowy sejf na tym urządzeniu ma własne hasło główne, klucz odzyskiwania i własne osoby. Ten sejf zostanie najpierw zablokowany.
+
+newVault-others = Twoje inne sejfy nie są zmieniane: każdy zachowuje własne hasło główne i klucz odzyskiwania.
+
+newVault-name-label = Nazwa użytkownika sejfu
+
+newVault-name-hint = Wpisujesz tę nazwę użytkownika na ekranie odblokowania, aby otworzyć ten sejf. To nie jest hasło: każdy, kto ma to urządzenie i kopię jego plików, mógłby próbować zgadywać, więc nie zastępuje ona hasła głównego.
+
+newVault-name-invalid = Wybierz nazwę użytkownika o długości od 1 do 64 znaków.
+
+newVault-lockNote = Wybranie opcji Utwórz sejf blokuje ten sejf, a potem otwiera nowy.
+
+newVault-introLocked = Nowy sejf na tym urządzeniu ma własne hasło główne, klucz odzyskiwania i własne osoby.
+
+newVault-confirmNote = Wybranie opcji Utwórz sejf najpierw prosi to urządzenie o potwierdzenie w osobnym oknie, którego ta aplikacja nie może kliknąć. Nic nie zostanie utworzone, jeśli tam się nie zgodzisz.
+
+newVault-submit = Utwórz sejf
+
+newVault-cancel = Anuluj
+
+security-newVault-title = Inny sejf na tym urządzeniu
+
+security-newVault-body = Utwórz osobny sejf z własną nazwą, hasłem głównym i osobami. Ten sejf zostanie najpierw zablokowany.
+
+security-newVault-button = Utwórz nowy sejf…
+
+notice-newVaultReady = Nowy sejf jest gotowy. Zablokuj go po skończeniu, a potem odblokuj ponownie jego nazwą użytkownika i hasłem głównym.
 
 unlock-waiting =
     { $count ->
@@ -1778,6 +1870,12 @@ interface-history-event-aiResultSaved = Zachowano odpowiedź AI
 interface-history-event-cloudKeyAdded = Dodano klucz AI w chmurze
 interface-history-event-cloudKeyRemoved = Usunięto klucz AI w chmurze
 
+interface-history-event-cloudAiOn = Włączono AI w chmurze
+
+interface-history-event-cloudAiOff = Wyłączono AI w chmurze
+interface-history-event-aiCloudSent = Tekst wysłany do AI w chmurze
+interface-history-event-aiCloudAnswered = Zakończono wysyłanie do AI w chmurze
+
 interface-history-event-backupRestored = Przywrócono kopię zapasową
 
 interface-history-event-backupSaved = Zapisano zaszyfrowaną kopię zapasową
@@ -1895,6 +1993,9 @@ interface-history-how-personFolder = Folder osoby
 interface-history-how-picked = Zaimportowano z wybranego pliku
 
 interface-history-how-recoveryKey = Klucz odzyskiwania
+interface-history-how-reset = Wyłączono, ponieważ sejf został odłożony na bok
+interface-history-how-switch = Wyłączono w Ustawieniach
+interface-history-how-lastKeyRemoved = Wyłączono, ponieważ usunięto ostatni klucz
 
 interface-history-how-replaced = Przywrócono, zastępując istniejący sejf
 
@@ -1940,6 +2041,11 @@ interface-history-to = Do
 
 interface-SecuritySettings-myCarlosAlsoKeepsAHistoryWhenThe = myCarlos przechowuje też historię: kiedy otwarto sejf; kiedy ustawiono lub zmieniono hasło główne albo klucz odzyskiwania oraz kiedy zapisano lub przywrócono kopię zapasową; kiedy dodano każdy profil pacjenta i utworzono każdy folder, zmieniono jego nazwę lub go przeniesiono; a także kiedy dodano każdy dokument, zmieniono jego nazwę, przeniesiono go, ukryto, przywrócono lub zapisano poza myCarlos i gdzie. Historia jest zaszyfrowana wraz z całą resztą. Możesz ją tutaj przeglądać; myCarlos nigdy jej nie zmienia ani nie usuwa.
 
+reader-iphone-failed = myCarlos nie może wyświetlić tego dokumentu. Zapisz kopię, aby przeczytać go w innej aplikacji.
+
+reader-iphone-opening = Otwieranie dokumentu…
+
+reader-iphone-tooLarge = Ten plik PDF jest większy niż 10 MB. Zapisz kopię, aby przeczytać go w innej aplikacji.
 portal-checkAgain = Aby sprawdzić ponownie, proszę wybrać { $button }.
 
 portal-unlockCheckConsent = Po każdym odblokowaniu sejfu myCarlos łączy się z portalami połączonych przychodni, aby sprawdzić zmiany w zatwierdzeniu i nowe dokumenty, jeśli przychodnia zatwierdziła urządzenie lub prośba o zatwierdzenie nadal jest otwarta.
@@ -2317,6 +2423,8 @@ interface-RecordDetails-anonymizeText = Przygotuj tekst dla AI…
 interface-AddMenu-addDocument = Dodaj dokument
 
 interface-AddMenu-importFile = Importuj plik
+
+interface-AddMenu-importFileOrVideo = Importuj pliki PDF, obrazy lub filmy
 
 interface-AnonymizePreview-title = Tekst bez danych identyfikujących
 
@@ -2833,7 +2941,9 @@ security-backup-sizeWithVideos = Około { $size }, z czego filmy to { $videos }.
 security-backup-sizeNoVideos = Około { $size }, bez filmów.
 security-backup-leaveVideosOut = Pomiń filmy
 security-backup-leaveVideosOutHelp = Kopia zapasowa nie będzie zawierać Twoich filmów. Jeśli ją przywrócisz, filmy nie wrócą.
-restore-leftOut = Ta kopia zapasowa została wykonana bez filmów. Jej przywrócenie przywraca wszystko inne, a filmów nie będzie. Są wymienione wśród ukrytych dokumentów jako brakujące pliki.
+restore-cloudAiOn = Ta kopia zapasowa ma włączone AI w chmurze, więc przywrócony sejf też je będzie miał włączone. Możesz je wyłączyć w Ustawieniach; każde wysłanie nadal wymaga Twojego potwierdzenia.
+
+restore-leftOut =Ta kopia zapasowa została wykonana bez filmów. Jej przywrócenie przywraca wszystko inne, a filmów nie będzie. Są wymienione wśród ukrytych dokumentów jako brakujące pliki.
 security-backup-sizeCalculating = Obliczanie rozmiaru kopii zapasowej…
 interface-hidden-videoLeftOut = Film pominięty w kopii zapasowej
 
@@ -3303,6 +3413,36 @@ reader-panel-more = Więcej…
 
 reader-panel-ai = Wyjaśnij z pomocą AI
 
+reader-close = Zamknij
+
+reader-details = Szczegóły
+
+reader-saveCopy = Zapisz kopię
+
+reader-more = Więcej
+
+reader-tabs = Dokument i podsumowanie
+
+reader-tab-document = Dokument
+
+reader-tab-summary = Podsumowanie
+
+reader-pageBox = Strona
+
+reader-pageOf = z { $total }
+
+reader-zoomOut = Pomniejsz
+
+reader-zoomIn = Powiększ
+
+reader-fit = { $percent }%, dopasuj do szerokości
+
+reader-pages = Strony dokumentu
+
+reader-closeSummary = Zamknij podsumowanie
+
+reader-closeDetails = Zamknij szczegóły
+
 interface-VaultLibrary-help = Pomoc
 
 interface-VaultLibrary-helpButtonName = Pomoc: ten ekran
@@ -3346,6 +3486,29 @@ androidNotices-checkNow = Sprawdź teraz (tylko wersje testowe)
 androidNotices-checkAsked = Rozpoczęto sprawdzanie. Powiadomienie pojawi się tylko wtedy, gdy czeka dokument.
 
 androidNotices-checkFailed = Nie udało się rozpocząć sprawdzania.
+
+interface-received-notNow = Nie teraz
+
+
+interface-received-confirmBodySealed = Te pliki udostępniono, gdy myCarlos był zablokowany, i są tu przechowywane w postaci zaszyfrowanej. Nic nie zostanie dodane, dopóki nie wybierzesz Importuj. Nie teraz zachowuje je do 7 dni. Usuń kasuje je z tego urządzenia na zawsze: tego nie można cofnąć.
+
+interface-receive-inboxRemoved =
+    { $count ->
+    [one] Usunięto jeden udostępniony plik przechowywany dla Ciebie: miał ponad 7 dni lub nie dało się go odczytać.
+    [few] Usunięto { $count } udostępnione pliki przechowywane dla Ciebie: miały ponad 7 dni lub nie dało się ich odczytać.
+    [many] Usunięto { $count } udostępnionych plików przechowywanych dla Ciebie: miały ponad 7 dni lub nie dało się ich odczytać.
+    *[other] Usunięto { $count } udostępnionych plików przechowywanych dla Ciebie: miały ponad 7 dni lub nie dało się ich odczytać.
+    }
+
+interface-receive-inboxKeyChanged = Klucz, który przechowuje udostępnione pliki, gdy myCarlos jest zablokowany, został zmieniony przez coś innego i został naprawiony. Pliki udostępnione od tego czasu nie zostały zachowane. Udostępnij je ponownie.
+
+interface-received-removeKept =
+    { $count ->
+    [one] Usuń zachowany plik
+    [few] Usuń { $count } zachowane pliki
+    [many] Usuń { $count } zachowanych plików
+    *[other] Usuń { $count } zachowanych plików
+    }
 
 native-backupExclusionFailed = Ten telefon nie zdołał wyłączyć skarbca z kopii zapasowych urządzenia. Spróbuj ponownie.
 
@@ -3423,4 +3586,49 @@ interface-AddVideo-damaged = Ten film jest uszkodzony lub ucięty, więc nie mo�
 
 interface-AddVideo-adding = Dodawanie filmu…
 
+cloudAi-title = Sztuczna inteligencja w chmurze (opcjonalnie)
+cloudAi-syntheticOnly = Na razie tylko dane syntetyczne: nie używaj prawdziwych informacji o pacjentach.
+cloudAi-notice = Gdy naciśniesz Wyślij przy jednym dokumencie, myCarlos wysyła jego tekst, z zastąpionymi imionami i innymi szczegółami, na serwery Anthropic przy użyciu Twojego własnego klucza. Nic nie jest wysyłane, dopóki nie naciśniesz Wyślij. Klucz łączy zapytanie z Twoim kontem Anthropic, więc Anthropic wie, czyje to konto, niezależnie od tego, co usunięto. Zasady Twojego konta Anthropic określają, jak długo tekst jest przechowywany i czy służy do ulepszania modeli; myCarlos nie może tego zobaczyć ani zmienić. Utwórz nowy klucz tylko dla myCarlos i ustaw na nim limit wydatków. Jedno streszczenie kosztuje kilka centów lub mniej i rozlicza je z Tobą Anthropic.
+cloudAi-understand = Rozumiem
+cloudAi-enable = Włącz sztuczną inteligencję w chmurze dla tego sejfu
+cloudAi-disable = Wyłącz sztuczną inteligencję w chmurze
+cloudAi-enabledState = Sztuczna inteligencja w chmurze jest włączona.
+cloudAi-disabledState = Sztuczna inteligencja w chmurze jest wyłączona.
+cloudAi-noKey = Brak zapisanego klucza.
+cloudAi-keyItem = „{ $label }”: klucz kończy się na { $last4 }, dodany { $date }
+cloudAi-addKey = Dodaj klucz
+cloudAi-addTitle = Dodaj swój klucz Anthropic
+cloudAi-labelField = Nazwa tego klucza
+cloudAi-keyField = Klucz API Anthropic
+cloudAi-keyHelp = Zaczyna się od sk-ant-. Jest zapisany w sejfie w postaci zaszyfrowanej i nigdy więcej nie jest pokazywany. Każdy, kto widzi, co wpisujesz lub wklejasz, mógłby go skopiować, więc użyj klucza utworzonego dla myCarlos z limitem wydatków.
+cloudAi-add = Dodaj klucz
+cloudAi-cancel = Anuluj
+cloudAi-remove = Usuń klucz
+cloudAi-removeTitle = Usunąć ten klucz?
+cloudAi-removeBody = To usuwa klucz z myCarlos. Nie unieważnia go w Anthropic: jeśli ktoś mógł go zobaczyć, usuń go także na swoim koncie Anthropic. Starsze kopie zapasowe tego sejfu nadal go zawierają.
+cloudAi-removeConfirm = Usuń klucz
+cloudAi-err-badShape = To nie wygląda na klucz API Anthropic.
+cloudAi-err-adminKey = To klucz administracyjny, który może zarządzać całym kontem. Utwórz zwykły klucz API.
+cloudAi-err-duplicate = Ten klucz jest już zapisany.
+cloudAi-err-tooMany = Zapisano już cztery klucze. Najpierw usuń jeden.
+cloudAi-err-badLabel = Nadaj kluczowi krótką nazwę (do 60 znaków).
+cloudAi-err-generic = Nie udało się zapisać klucza.
+cloudAi-send = Wyślij do mojego dostawcy AI…
+cloudAi-previewNote = Wysłanie pokazuje ten tekst Anthropic. Najpierw sprawdź usunięte części.
+cloudAi-working = Czekam na Anthropic…
+cloudAi-cancelSend = Anuluj
+cloudAi-cancelled = Anulowano. Anthropic mógł już otrzymać tekst i może naliczyć opłatę.
+cloudAi-answerTitle = Odpowiedź
+cloudAi-answerLabel = Napisane przez AI, może zawierać błędy. Sprawdź to u lekarza.
+cloudAi-sendFailed = Nie udało się wysłać tekstu albo nie można było użyć odpowiedzi. Nic nie zostało zachowane.
+cloudAi-notSent = Anulowano. Nic nie zostało wysłane.
+cloudAi-sendMayHaveArrived =Nie można było użyć odpowiedzi, ale Anthropic mógł już otrzymać tekst i może naliczyć opłatę. Nic tu nie zostało zachowane.
+cloudAi-keyTest = Sprawdź ten klucz
+cloudAi-answerFlagged = Tych oznaczeń nie przywrócono, więc są pokazane tak, jak napisano: { $marks }.
+cloudAi-keyTestRunning = Sprawdzanie klucza…
+cloudAi-keyTestAccepted = Klucz został przyjęty.
+cloudAi-keyTestRejected = Klucz nie został przyjęty. Sprawdź go na swoim koncie.
+cloudAi-keyTestBusy = Usługa jest zajęta. Spróbuj później.
+cloudAi-keyTestUnexpected = Test dał nieoczekiwaną odpowiedź.
+cloudAi-keyTestUnreachable = Nie można połączyć się z usługą.
 notification-android-newDocument = W myCarlos jest nowy dokument.

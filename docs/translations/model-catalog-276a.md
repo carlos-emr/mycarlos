@@ -1,5 +1,10 @@
 # Model catalog UI translations (#276A)
 
+- **Covers:** the model catalogue's interface text in seven languages, with back-translations.
+- **For:** translators and reviewers.
+- **Source of truth:** the Fluent catalogues in `src/i18n/locales/fluent/`; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 Seven locales are supplied. Model names and licence notices are catalog data. All new messages use plain text; no variables or markup are omitted. The final column gives the English meaning checked across the localized versions.
 
 | Key | English | Spanish | French | Polish | Brazilian Portuguese | Simplified Chinese | Traditional Chinese | English back-translation |

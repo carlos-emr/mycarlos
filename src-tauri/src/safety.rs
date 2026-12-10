@@ -2475,7 +2475,7 @@ mod tests {
     #[test]
     fn given_a_negative_finding_worded_with_a_saying_verb_and_quoted_positively_when_checked_then_it_is_kept(
     ) {
-        // Agent 4's review (1 December 2026), cases (a), (b) and (e): the quote states the negative in
+        // A review (1 December 2026), cases (a), (b) and (e): the quote states the negative in
         // positive words, so the sentence has support and must not be dropped.
         for (sentence, quote) in [
             (

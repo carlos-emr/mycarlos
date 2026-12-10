@@ -67,11 +67,16 @@ describe("saved app language", () => {
   for (const locale of LOCALES) {
     it(`switches Preferences immediately and restores ${locale} before rendering`, () => {
       render(<PreferencesSettings />);
-      // The list is the language dialog's, opened from the Language button in Preferences.
-      fireEvent.click(document.querySelector(".language-preference button")!);
+      // Preferences shows the list once Change is pressed.
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: translate(getLocale(), "language.change"),
+        }),
+      );
       const choice = document.querySelector<HTMLInputElement>(
         `.language-choice input[value="${locale}"]`,
       )!;
+      expect(choice).toBeVisible();
       fireEvent.click(choice);
       expect(choice).toBeChecked();
       expect(
@@ -337,5 +342,108 @@ describe("Language drawn as a grid of buttons", () => {
       expect(
         Math.round(label.getBoundingClientRect().height),
       ).toBeGreaterThanOrEqual(fine ? 36 : 44);
+  });
+});
+
+// Preferences (#489, Ben's review): the language in use and Change, which opens the same radio
+// buttons in place as a compact list with a tick. Elsewhere (set-up, the language dialog) the
+// list is always shown.
+describe("Preferences: the language in use, and Change", () => {
+  afterEach(cleanup);
+
+  it("shows the language in use and hides the list until Change is pressed", async () => {
+    const user = userEvent.setup();
+    render(<LanguageSetting collapsible />);
+    const change = screen.getByRole("button", { name: "Change" });
+    expect(change).toHaveAttribute("aria-expanded", "false");
+    // The button is described by the language in use, so "Change" is never alone.
+    expect(change).toHaveAccessibleDescription("Now: System default (English)");
+    expect(screen.queryByRole("radio")).toBeNull();
+    const list = document.getElementById(change.getAttribute("aria-controls")!);
+    expect(list).not.toBeVisible();
+
+    await user.click(change);
+    expect(change).toHaveAttribute("aria-expanded", "true");
+    expect(change).toHaveTextContent("Done");
+    expect(change).toHaveFocus();
+    expect(list).toBeVisible();
+    expect(
+      within(screen.getByRole("group", { name: "Language" })).getAllByRole(
+        "radio",
+      ),
+    ).toHaveLength(8);
+    expect(screen.getByRole("radio", { name: "System default" })).toBeChecked();
+  });
+
+  it("names the chosen language in its own language, and closes with Done", async () => {
+    const user = userEvent.setup();
+    render(<LanguageSetting collapsible />);
+    await user.click(screen.getByRole("button", { name: "Change" }));
+    await user.click(screen.getByRole("radio", { name: "English" }));
+    const current = document.querySelector(".language-current p")!;
+    expect(current).toHaveTextContent("Now: English");
+    expect(current.querySelector('[lang="en"]')).toHaveTextContent(/^English$/);
+
+    await user.click(screen.getByRole("radio", { name: "Polski" }));
+    // The page is in Polish now, the list still open.
+    const done = screen.getByRole("button", {
+      name: translate("pl", "language.changeDone"),
+    });
+    expect(current.querySelector('[lang="pl"]')).toHaveTextContent(/^Polski$/);
+    await user.click(done);
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: translate("pl", "language.change") }),
+    ).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("opens the list when a choice could not be remembered, so the message is seen", async () => {
+    const user = userEvent.setup();
+    render(<LanguageSetting collapsible />);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    act(() => rememberLocale("en"));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      translate("en", "language.error.notRemembered"),
+    );
+    const done = screen.getByRole("button", { name: "Done" });
+    expect(done).toHaveAttribute("aria-expanded", "true");
+    // Done cannot hide the message while it stands.
+    await user.click(done);
+    expect(screen.getByRole("alert")).toBeVisible();
+  });
+
+  it("is a list of rows with a tick, two columns on a phone and four with room", () => {
+    const columns = (width: number) => {
+      const { container, unmount } = render(
+        <div className="setting-list setting-cards" style={{ width }}>
+          <LanguageSetting collapsible />
+        </div>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Change" }));
+      const labels = [...container.querySelectorAll(".appearance-option")];
+      const lefts = new Set(
+        labels.map((l) => Math.round(l.getBoundingClientRect().left)),
+      );
+      const input = labels[0].querySelector("input")!;
+      const style = getComputedStyle(input);
+      const result = {
+        columns: lefts.size,
+        // No box: only a line under each row.
+        borderTop: style.borderTopWidth,
+        borderBottom: style.borderBottomWidth,
+        radius: style.borderTopLeftRadius,
+      };
+      unmount();
+      return result;
+    };
+    expect(columns(340)).toEqual({
+      columns: 2,
+      borderTop: "0px",
+      borderBottom: "1px",
+      radius: "0px",
+    });
+    expect(columns(800).columns).toBe(4);
   });
 });

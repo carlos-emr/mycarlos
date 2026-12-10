@@ -1,5 +1,5 @@
 import { TextSizeSetting, useNativeZoom } from "./TextSizeSetting";
-import { LanguagePreference } from "./LanguagePreference";
+import { LanguageSetting } from "./LanguageSetting";
 import { AppearanceSetting } from "./AppearanceSetting";
 import { useI18n } from "../i18n";
 import { NotificationSetting } from "./NotificationSetting";
@@ -27,7 +27,7 @@ export function PreferencesSettings({
         </div>
       </div>
       <div className="setting-list setting-cards">
-        <LanguagePreference />
+        <LanguageSetting collapsible />
         <AppearanceSetting />
         {native ? (
           <TextSizeSetting zoom={native.zoom} mac={native.mac} />

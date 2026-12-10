@@ -1,12 +1,17 @@
 # Android: "a new document is waiting" without Firebase (design, piece 1 of the plan)
 
-Plan: `for-ben/android-periodic-check-plan-20261201.md` (agent 3). Ben's rule for the build: **a system that works even if it is a little slower than
+- **Covers:** the design of Android's "a document is waiting" check without Firebase.
+- **For:** developers of Android notices.
+- **Source of truth:** the Kotlin sources under `android/` in this folder; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
+Plan: `android-periodic-check-plan-20261201.md` (held outside the repository). The owner's rule for the build: **a system that works even if it is a little slower than
 Firebase, and, if that becomes an issue, does not stop a later developer adding Firebase; leave a section so it is easy to add; just comment it.**
 Nothing here adds a Firebase dependency, and nothing in the notice logic names one.
 
 ## The seam
 
-```
+```text
    TRIGGERS (anything that decides "now")                 THE ONE ENTRY POINT                      WHAT IT DOES (no trigger knows any of it)
  ┌───────────────────────────────────────────┐        ┌────────────────────────┐        ┌───────────────────────────────────────────────────────┐
  │ WorkManager periodic job (piece 4)        │──┐     │                        │        │ for each linked Portal that has a notice key:          │
@@ -30,7 +35,7 @@ Nothing here adds a Firebase dependency, and nothing in the notice logic names o
   required, on purpose) seals the 32 bytes into a file in the app's no-backup folder. Not in backups, not on a new phone after a restore: a restored phone has neither key nor file and
   fails closed until the notices are turned on again. The vault's passphrase and keys are never involved.
 
-## Decisions of Ben (1 Dec 2026, also on #643) that the later pieces follow
+## Decisions of the owner (1 Dec 2026, also on #643) that the later pieces follow
 
 * **Lock screen: the text is SHOWN.** The notice uses `VISIBILITY_PRIVATE` with a `publicVersion` that carries the same generic sentence ("A new document is waiting. Unlock myCarlos to see it."), so the phone's own
   "hide sensitive content" and per-app lock-screen settings decide what a locked screen shows. No in-app toggle.
@@ -39,7 +44,7 @@ Nothing here adds a Firebase dependency, and nothing in the notice logic names o
 * **The same direction applies to the whole regular Android build: no Google Play services** (so, for example, the QR scanner will use CameraX + ZXing, not ML Kit).
 * **No Gradle-cache CI patch for now** (a Maven Central 429 can still redden the Android push test job; re-run it).
 
-## PUSH PLUGS IN HERE (not built; Ben, 1 Dec 2026: "just comment it")
+## PUSH PLUGS IN HERE (not built; the owner, 1 Dec 2026: "just comment it")
 
 Firebase Cloud Messaging on Android (and Apple's push service on iPhone) are a *different trigger for the same entry point*. When it becomes worth adding:
 
@@ -59,7 +64,7 @@ Firebase Cloud Messaging on Android (and Apple's push service on iPhone) are a *
 ## How the bytes travel (so piece 2 does not assume the wrong path)
 
 * **The app running (this piece):** the Rust store asks the Kotlin plugin through the plugin bridge (`keystore_call`), so the 32 bytes cross as a standard-base64 string in the plugin's JSON, once when
-  they are made (`put`) and when the notice keys are opened (`get`). The Kotlin side wipes its byte arrays; Rust wipes its own copies, but the copy inside a JSON value cannot be wiped. Agent 1 asked
+  they are made (`put`) and when the notice keys are opened (`get`). The Kotlin side wipes its byte arrays; Rust wipes its own copies, but the copy inside a JSON value cannot be wiped. A review asked
   whether to avoid a JSON string: the plugin bridge only carries JSON, so this stays for the app-running path (rare: a notice key is made or opened, not polled).
 * **The periodic worker (piece 2/4, the app closed, NO Tauri):** the worker does NOT go through the plugin bridge. It calls `NoticeWrapKey.get(context)` directly and hands the raw bytes to Rust through
   the one JNI entry of piece 2 (a `byte[]`, no JSON, no string), and wipes the array afterwards. That entry is where the "check now" logic lives; this piece only provides the Keystore side both paths use.

@@ -126,6 +126,20 @@ const en = (key: MessageKey, params?: Parameters<typeof translate>[2]) =>
 export const myRecords = (page: Page) =>
   page.getByRole("heading", { name: en("sidebar.myRecords"), exact: true });
 
+/** The fake's own vault's username: "Main", as a vault made before usernames (#489). */
+export const FAKE_VAULT_USERNAME = "Main";
+
+/** Types a vault username on the unlock screen, which sends nothing without one (#489). */
+export async function fillVaultUsername(
+  page: Page,
+  name = FAKE_VAULT_USERNAME,
+  locale: Parameters<typeof translate>[0] = "en",
+) {
+  await page
+    .getByLabel(translate(locale, "unlock.vaultName"), { exact: true })
+    .fill(name);
+}
+
 /** The sidebar. */
 export const sidebar = (page: Page) =>
   page.getByRole("navigation", { name: en("sidebar.label"), exact: true });
@@ -311,6 +325,9 @@ export interface FakeVaultSetup {
   /** Documents (by name) that came in a handover file and stand on what the file says (#360):
    * they carry `fileSaysCheckedAtMs` until `__fakeVault.verifyCarried` links their clinic. */
   fileSays?: string[];
+  /** This many more documents (FAKE Document 001.pdf ...) in the patient's own place, to check
+   * a long list (the library's list scrolls inside its own region). */
+  manyDocuments?: number;
 }
 
 /** The id of the n-th extra person (`people` in the setup), counting from 1. */
@@ -459,6 +476,13 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         captureSequence: number;
         status: string;
         passphrase: string;
+        /** Several vaults (#357): the other vaults on the device, by the name they were given
+         * (compared without case or outer spaces), and which one is open ("" is the main one). */
+        otherVaults: { name: string; passphrase: string }[];
+        /** The main vault's username, compared the same way: "main" unless it was made with one
+         * of its own (#489). */
+        ownName: string;
+        openVault: string;
         recoveryKey: string | null;
         pendingKey: string | null;
         /** Documents locked with their own password, by record id. */
@@ -509,6 +533,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       type Request = {
         passphrase?: string;
         initialProfileName?: string;
+        vaultName?: string;
         recordId?: string;
         recordIds?: string[];
         folderIds?: string[];
@@ -716,6 +741,19 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           });
           videoIds[id] = true;
         }
+        for (let index = 1; index <= (setup.manyDocuments ?? 0); index++) {
+          records.push({
+            id: makeUuid(2000 + index),
+            profileId: setup.ids.profile,
+            folderIds: [],
+            displayName: `FAKE Document ${String(index).padStart(3, "0")}.pdf`,
+            sourceLabel: "Manual import — unverified",
+            mediaType: "application/pdf",
+            plaintextSize: 2048,
+            importedAtMs: Date.UTC(2026, 9, 6, 12) + index * 60_000,
+            available: true,
+          });
+        }
         for (const record of records) {
           if (setup.missingFiles.includes(record.displayName))
             record.available = false;
@@ -839,6 +877,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           history,
           status: setup.start,
           passphrase: setup.passphrase,
+          otherVaults: [],
+          ownName: "main",
+          openVault: "",
           recoveryKey: hasKey ? setup.recoveryKey : null,
           pendingKey: null,
           documentPasswords,
@@ -1564,9 +1605,12 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           case "vault_create":
             if (state.status !== "absent")
               throw refuse("already_exists", "native.error.12");
-            // A new vault: its one person, and nothing in it yet.
+            // A new vault: its one person, and nothing in it yet; opened afterwards by the
+            // username it was made with, when one was given (#489).
             state.status = "unlocked";
             state.passphrase = request.passphrase ?? "";
+            if (request.vaultName !== undefined)
+              state.ownName = request.vaultName.trim().toLowerCase();
             snapshot.profiles = [
               {
                 id: setup.ids.profile,
@@ -1585,8 +1629,69 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             state.status = "unlocked";
             wrote("unlocked", { how: "passphrase" });
             return captured();
-          case "vault_recover":
+          // --- Several vaults (#357). The name is compared without case or outer spaces; a wrong
+          // name and a wrong passphrase are one refusal, as natively. ---
+          case "vault_unlock_named": {
+            if (state.status === "absent")
+              throw refuse("missing", "native.error.13");
+            const typed = (request.name ?? "").trim().toLowerCase();
+            const other = state.otherVaults.find(
+              (vault) => vault.name === typed,
+            );
+            // The first vault's own username ("Main" unless it was made with another, #627, #489),
+            // the same vault the empty name opens.
+            const own = typed === "" || typed === state.ownName;
+            const passphrase = own ? state.passphrase : other?.passphrase;
+            if (passphrase === undefined || request.passphrase !== passphrase)
+              throw refuse("wrong_passphrase", "native.error.16");
+            state.openVault = own ? "" : typed;
+            state.status = "unlocked";
+            wrote("unlocked", { how: "passphrase" });
+            return captured();
+          }
+          // The add works from the lock screen (a new person) or from an open vault, on a native
+          // confirmation (the fake agrees: the real one is an OS dialog the page cannot click). An
+          // open vault is locked first, then the new vault is made and opened; a locked one is not
+          // touched. The fake keeps one snapshot for every vault.
+          case "vault_add_vault": {
+            if (state.status !== "unlocked" && state.status !== "locked")
+              throw refuse("locked", "native.error.14");
+            const wasOpen = state.status === "unlocked";
+            // A degraded (read-only) vault is not left locked behind a new one.
+            if (wasOpen && state.snapshot.recovery !== null)
+              throw refuse("recovery_mode", "native.error.40");
+            const typed = (request.name ?? "").trim().toLowerCase();
             if (
+              typed === "" ||
+              Array.from(typed).length > 64 ||
+              !request.passphrase ||
+              !request.initialProfileName
+            )
+              throw refuse("invalid", "native.error.19");
+            // The lock comes first, and is recorded as the order the test reads (an open vault
+            // only: a locked screen has nothing to lock).
+            if (wasOpen) {
+              cancelViews();
+              state.status = "locked";
+              state.picks = {};
+              state.pendingKey = null;
+              wrote("locked");
+            }
+            state.otherVaults.push({
+              name: typed,
+              passphrase: request.passphrase,
+            });
+            state.openVault = typed;
+            state.status = "unlocked";
+            wrote("created", { name: request.initialProfileName });
+            return captured();
+          }
+          case "vault_recover":
+            // By username (#489): only the screen's own vault has a key in the fake; any other
+            // username is the one refusal, as natively.
+            if (
+              ((request.name ?? "").trim() !== "" &&
+                (request.name ?? "").trim().toLowerCase() !== state.ownName) ||
               !state.recoveryKey ||
               symbolsOf(request.recoveryKey ?? "") !==
                 symbolsOf(state.recoveryKey)
@@ -1610,6 +1715,21 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               throw refuse("invalid", "native.error.19");
             if (state.status === "absent")
               throw refuse("missing", "native.error.13");
+            // By the username of another vault (#489): that vault is set aside and its username
+            // freed; the screen's vault stays. A username no vault has is refused after the
+            // dialog (the fake agrees to it).
+            if (
+              (request.name ?? "").trim() !== "" &&
+              (request.name ?? "").trim().toLowerCase() !== state.ownName
+            ) {
+              const named = (request.name ?? "").trim().toLowerCase();
+              const index = state.otherVaults.findIndex(
+                (vault) => vault.name === named,
+              );
+              if (index < 0) throw refuse("not_found", "native.error.18");
+              state.otherVaults.splice(index, 1);
+              return true;
+            }
             cancelViews();
             // The capture epoch and sequence carry on across the reset here;
             // the native side likely starts a new epoch with the new vault.
@@ -2239,6 +2359,17 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               throw refuse("invalid", "native.error.19");
             const backup = setup.backup;
             if (!backup) throw refuse("not_found", "native.error.18");
+            // A vault username (#489), as natively: on a device with no vault the backup becomes
+            // its first vault under that username; otherwise it is the screen's own vault's
+            // username, and any other is answered as a wrong secret once the backup is opened.
+            // (The fake's other vaults have no backups.)
+            const named = (request.name ?? "").trim().toLowerCase();
+            if (state.status === "absent" && Array.from(named).length > 64)
+              throw refuse("invalid", "native.error.19");
+            const unknownName =
+              named !== "" &&
+              state.status !== "absent" &&
+              named !== state.ownName;
             if (request.recoveryKey !== undefined) {
               if (
                 !state.recoveryKey ||
@@ -2249,6 +2380,10 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               request.passphrase !== (backup.passphrase ?? state.passphrase)
             )
               throw refuse("wrong_passphrase", "native.error.08");
+            if (unknownName)
+              throw request.recoveryKey !== undefined
+                ? refuse("wrong_recovery_key", "native.error.07")
+                : refuse("wrong_passphrase", "native.error.08");
             if (command === "vault_restore_inspect")
               return {
                 replaces: backup.replaces,
@@ -2261,6 +2396,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               throw refuse("changed", "native.error.42");
             pick(request.pickId, "restore", true);
             state.picks = {};
+            // The device's first vault is opened by the username typed with it.
+            if (state.status === "absent" && named !== "")
+              state.ownName = named;
             state.status = "locked";
             state.passphrase = backup.passphrase ?? state.passphrase;
             snapshot.records = backup.documents.map((name) =>
@@ -2345,7 +2483,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
                   folderIds: request.folderIds ?? [],
                 })
               : null;
-          // The Add menu's "Import a file": one picker for documents, pictures and videos. What the test queued decides
+          // The Add menu's import: one picker for documents, pictures and videos. What the test queued decides
           // the answer, as the native routing does by file name: a video alone is a video, a video
           // with other files is refused, anything else is documents.
           case "vault_import_any_pick": {
@@ -2533,6 +2671,14 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           state.importQueue = names;
           save();
         },
+        // Several vaults (#357): another vault the device lists, and what a search finds.
+        otherVault: (name: string, passphrase: string) => {
+          state.otherVaults.push({
+            name: name.trim().toLowerCase(),
+            passphrase,
+          });
+          save();
+        },
         pickVideo: (
           name: string,
           how: { refusal?: string; slow?: boolean } = {},
@@ -2689,6 +2835,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       hiddenPeople: setup.hiddenPeople ?? [],
       hiddenFolders: setup.hiddenFolders ?? [],
       fileSays: setup.fileSays ?? [],
+      manyDocuments: setup.manyDocuments ?? 0,
       received: setup.received ?? [],
       identities: setup.identities ?? {},
       damagedHistory: setup.damagedHistory ?? false,
@@ -2748,6 +2895,23 @@ export async function fakeCalls(
     .map((call) => call.args);
 }
 
+/** Several vaults (#357): another vault the device lists, by the name its owner gave it. */
+export async function fakeOtherVault(
+  page: Page,
+  name: string,
+  passphrase: string,
+) {
+  await page.evaluate(
+    ({ name, passphrase }) =>
+      (
+        Reflect.get(window, "__fakeVault") as {
+          otherVault: (name: string, passphrase: string) => void;
+        }
+      ).otherVault(name, passphrase),
+    { name, passphrase },
+  );
+}
+
 /** The FAKE files the next import picker (the library's "New") chooses. */
 export async function fakePickFiles(page: Page, names: string[]) {
   await page.evaluate(
@@ -2761,7 +2925,8 @@ export async function fakePickFiles(page: Page, names: string[]) {
   );
 }
 
-/** The FAKE video the next video picker (the library's "Add a video") chooses. */
+/** The FAKE video the next pick chooses: the import's one picker (a video alone is added as a
+ * video), or the video-only picker where the bridge still uses it. */
 export async function fakePickVideo(
   page: Page,
   name: string,

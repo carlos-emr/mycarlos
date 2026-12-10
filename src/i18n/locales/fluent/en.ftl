@@ -364,10 +364,22 @@ interface-receive-dropped =
     *[other] { $count } shared items were not received: myCarlos accepts PDF files only.
     }
 
+interface-receive-notKept =
+    { $count ->
+    [one] One shared file could not be kept. Share it again.
+    *[other] { $count } shared files could not be kept. Share them again.
+    }
+
 interface-receive-refused =
     { $count ->
     [one] A share was not received: no more than 100 shared files can wait at once. Unlock, so the waiting files go into Shared with me, then share again.
     *[other] { $count } shares were not received: no more than 100 shared files can wait at once. Unlock, so the waiting files go into Shared with me, then share again.
+    }
+
+interface-receive-sealed =
+    { $count ->
+    [one] One shared file is kept, encrypted, for up to 7 days. Unlock myCarlos to add it.
+    *[other] { $count } shared files are kept, encrypted, for up to 7 days. Unlock myCarlos to add them.
     }
 
 interface-RecordDetails-closeDocumentDetails = Close document details
@@ -639,6 +651,15 @@ language-system = System default
 
 language-title = Language
 
+# Preferences: before the language in use, e.g. "Now: English".
+language-current = Now:
+
+# Preferences: opens the list of languages in place.
+language-change = Change
+
+# Preferences: closes the list of languages again.
+language-changeDone = Done
+
 library-column-added = Date added
 
 library-column-name = Name
@@ -711,11 +732,23 @@ lockWarning-title =
     *[other] myCarlos will lock in { $count } seconds to keep your records private.
     }
 
+native-addVault-confirm = Set up a new vault
+
+native-addVault-decline = Do not set up
+
+native-addVault-message = myCarlos was asked to set up a new, empty vault on this device. No existing vault is opened or changed; a vault that is open is locked first. If you did not ask for this, choose "Do not set up".
+
+native-addVault-title = Set up a new vault on this device?
+
 native-backup-noteEmptied = The file where you chose to save may be empty or incomplete; if you chose to save over an older backup, it was emptied. Delete that one, not your other backups.
 
 native-backup-noteUntouched = An empty file (0 bytes) may be left where you chose to save: you can delete it. Keep any backup that is not empty.
 
 native-cancel = Cancel
+native-cloud-send-title = Send to { $provider }?
+native-cloud-send-body = Send the text of “{ $document }” to { $provider } ({ $host }), using your own key “{ $key }” and the model { $model }? Only the text shown in the preview goes, about { $characters } characters, about { $tokens } tokens, at about { $cost } (a rough estimate that assumes a short answer; the real cost can be higher). { $provider }’s own rules for your account decide how long it keeps the text; myCarlos cannot see or change that. The details taken out stay on this device.
+native-cloud-send-keep = Do not send
+native-cloud-send-go = Send
 
 native-error-01 = myCarlos could not read some of its files just now, so no backup was saved. Your documents have not been changed. Keep your older backups. Try again. If it happens again, close myCarlos and open it again; on a computer, also check that the drive is connected and pause any sync or antivirus tool.
 
@@ -864,6 +897,9 @@ native-restore-title = Replace the vault on this device?
 
 native-restore-unreadable = The vault on this device could not be read, so myCarlos cannot tell whether it is the one this backup was made from. Restoring sets the vault on this device aside and puts the backup ({ $documents }) in its place. { $kept }
 
+# Restoring a backup into the vault of a typed username (#489).
+native-restoreNamed-title = Replace the vault “{ $name }” on this device?
+
 native-setAside-confirm = Set it aside
 
 native-setAside-desktop = To remove a vault set aside, and free its space, close myCarlos and delete its folder in { $folder }.
@@ -875,6 +911,12 @@ native-setAside-mobile = On this phone, vaults set aside stay in myCarlos's priv
 native-setAside-title = Set this myCarlos vault aside and start again?
 
 native-setAside-warning = This sets the whole vault aside and starts again with an empty one. { $kept } myCarlos never deletes it. If you are starting again because someone else may know your passphrase, they can still open it, so remove it. { $removal }
+
+# Erasing by vault username from the unlock screen (#489). The same dialog whatever the username
+# is, known or not, so it says nothing about which usernames exist.
+native-setAsideNamed-title = Set the myCarlos vault “{ $name }” aside?
+
+native-setAsideNamed-warning = This sets the whole vault “{ $name }” aside, with everything in it. { $kept } myCarlos never deletes it. If you are setting it aside because someone else may know its passphrase, they can still open it, so remove it. { $removal }
 
 native-vault-keep = Keep this vault
 native-notice-arrival = A clinic document has arrived in myCarlos. Open myCarlos to read it.
@@ -898,6 +940,11 @@ notice-eraseCancelled = Nothing changed: the vault was not set aside.
 notice-iosKeepOpen = Keep myCarlos open: switching apps pauses this transfer.
 
 notice-locked = Vault locked.
+
+# After a vault other than the device's default was set aside by its username (#489).
+notice-setAsideNamed = The vault “{ $name }” was set aside, and its username is free again. It stays on this device, encrypted, but myCarlos can't bring it back yet.
+
+notice-signedOut = Signed out.
 
 notice-lockedHidden = Locked because myCarlos was minimized or sent to the background.
 
@@ -1145,6 +1192,10 @@ restore-method-passphrase = Its passphrase
 
 restore-method-recoveryKey = Its recovery key
 
+# On the set-up screen, when the device has no vault yet (#489): a backup restored here becomes
+# the device's first vault, opened by the username typed in the form above it.
+restore-namedHere = The restored vault opens with the vault username typed above, whatever it was called before.
+
 restore-openWith = Open it with
 
 restore-passphrase-label = Backup passphrase
@@ -1210,6 +1261,8 @@ security-encryption-state = On — always
 security-encryption-title = Encryption
 
 security-lockNow = Lock now
+
+security-signOut = Sign out
 
 security-oldBackups-deleteOlder = Delete the older backups: files whose names start with “myCarlos backup”, and any you renamed, other than the new one and its copies. They are wherever you saved them: a folder, a USB stick, or on a phone the Files app or a cloud drive.
 
@@ -1362,6 +1415,53 @@ unlock-noKey-heading = No recovery key?
 unlock-submit = Unlock
 
 unlock-title = Unlock your vault
+
+unlock-vaultName = Vault username
+
+unlock-vaultName-hint = The username you chose for your vault. It is not a password. myCarlos keeps no list of vaults, so it cannot show you their usernames.
+
+unlock-vaultName-missing = Enter your vault username.
+
+unlock-failed = That vault username and passphrase didn't open a vault on this device. Check both, and Caps Lock.
+
+# A failed "Forgot your passphrase?" with a username: one answer, naming both.
+unlock-recoverFailed = That vault username and recovery key didn't open a vault on this device. Check both.
+
+# Said only after the person confirmed the set-aside dialog, at most once every five minutes.
+unlock-eraseUnknown = No vault on this device has that username. Nothing was set aside.
+
+# A backup that could not be restored by a username: one answer, as the device cannot say which was wrong.
+unlock-restoreFailed = That vault username and the backup's passphrase or recovery key don't go together. Check both.
+
+newVault-title = Set up a new vault
+
+newVault-intro = A new vault on this device has its own passphrase, recovery key and people. This vault is locked first.
+
+newVault-others = Your other vaults are not touched: each keeps its own passphrase and recovery key.
+
+newVault-name-label = Vault username
+
+newVault-name-hint = You type this username on the unlock screen to open this vault. It is not a password: anyone who holds this device and a copy of its files could try guesses at it, so it does not replace the passphrase.
+
+newVault-name-invalid = Choose a username of 1 to 64 characters.
+
+newVault-lockNote = Choosing Set up vault locks this vault, then opens the new one.
+
+newVault-introLocked = A new vault on this device has its own passphrase, recovery key and people.
+
+newVault-confirmNote = Choosing Set up vault first asks this device to confirm, in a window of its own that this app cannot click. Nothing is created unless you agree there.
+
+newVault-submit = Set up vault
+
+newVault-cancel = Cancel
+
+security-newVault-title = Another vault on this device
+
+security-newVault-body = Set up a separate vault with its own name, passphrase and people. This vault is locked first.
+
+security-newVault-button = Set up a new vault…
+
+notice-newVaultReady = The new vault is ready. Lock it when you are done, and unlock it again with its username and passphrase.
 
 unlock-waiting =
     { $count ->
@@ -1708,6 +1808,12 @@ interface-history-event-aiResultSaved = AI answer kept
 interface-history-event-cloudKeyAdded = Cloud AI key added
 interface-history-event-cloudKeyRemoved = Cloud AI key removed
 
+interface-history-event-cloudAiOn = Cloud AI turned on
+
+interface-history-event-cloudAiOff = Cloud AI turned off
+interface-history-event-aiCloudSent = Text sent to a cloud AI
+interface-history-event-aiCloudAnswered = Cloud AI send ended
+
 interface-history-event-backupRestored = Backup restored
 
 interface-history-event-backupSaved = Encrypted backup saved
@@ -1823,6 +1929,9 @@ interface-history-how-personFolder = A person's folder
 interface-history-how-picked = Imported from a chosen file
 
 interface-history-how-recoveryKey = Recovery key
+interface-history-how-reset = Turned off because the vault was set aside
+interface-history-how-switch = Turned off in Settings
+interface-history-how-lastKeyRemoved = Turned off because the last key was removed
 
 interface-history-how-replaced = Restored over an existing vault
 
@@ -1866,6 +1975,11 @@ interface-history-to = To
 
 interface-SecuritySettings-myCarlosAlsoKeepsAHistoryWhenThe = myCarlos also keeps a history: when the vault was opened; when its passphrase or recovery key was set or changed, and when a backup was saved or restored; when each patient profile was added and each folder made, renamed or moved; and when each document was added, renamed, moved, hidden, restored or saved outside myCarlos, and where. It is encrypted with everything else. You can read it here; myCarlos never changes or removes it.
 
+reader-iphone-failed = myCarlos could not show this document. Save a copy to read it in another app.
+
+reader-iphone-opening = Opening document…
+
+reader-iphone-tooLarge = This PDF is larger than 10 MB. Save a copy to read it in another app.
 portal-checkAgain = To check again, choose { $button }.
 
 portal-unlockCheckConsent = After each unlock, myCarlos contacts linked clinic portals to check for approval updates and new documents when the clinic has approved the device or an approval request is still open.
@@ -2236,6 +2350,8 @@ interface-RecordDetails-anonymizeText = Prepare text for an AI…
 interface-AddMenu-addDocument = Add document
 
 interface-AddMenu-importFile = Import a file
+
+interface-AddMenu-importFileOrVideo = Import PDFs, pictures or videos
 
 interface-AnonymizePreview-title = Text with identifying details removed
 
@@ -2716,7 +2832,9 @@ security-backup-sizeWithVideos = About { $size }, of which videos { $videos }.
 security-backup-sizeNoVideos = About { $size }, without videos.
 security-backup-leaveVideosOut = Leave videos out
 security-backup-leaveVideosOutHelp = The backup will not contain your videos. If you restore it, the videos are not brought back.
-restore-leftOut = This backup was made without videos. Restoring it brings back everything else, and your videos will not be there. They are listed with the hidden documents, as files that are missing.
+restore-cloudAiOn = This backup has cloud AI turned on, so the restored vault will have it on too. Turn it off in Settings if you do not want it; every send still asks you first.
+
+restore-leftOut =This backup was made without videos. Restoring it brings back everything else, and your videos will not be there. They are listed with the hidden documents, as files that are missing.
 security-backup-sizeCalculating = Working out how big the backup will be…
 interface-hidden-videoLeftOut = Video left out of the backup
 
@@ -3171,6 +3289,44 @@ reader-panel-more = More…
 
 reader-panel-ai = Explain with AI
 
+# The reader's toolbar (#489, style B). Close is the X at the top right.
+reader-close = Close
+
+# Opens the document's details: its facts, and move, rename, hide and the rest.
+reader-details = Details
+
+reader-saveCopy = Save a copy
+
+# The More menu (⋯) on a phone: Details, Save a copy and the size.
+reader-more = More
+
+# On a phone: the tabs under the toolbar, the document's pages or its summary.
+reader-tabs = Document and summary
+
+reader-tab-document = Document
+
+reader-tab-summary = Summary
+
+# The page box: the page number is typed in it, then "of 3" follows.
+reader-pageBox = Page
+
+reader-pageOf = of { $total }
+
+reader-zoomOut = Zoom out
+
+reader-zoomIn = Zoom in
+
+# The button that shows the size ("125%") and fits the page to the reading width again. Its name
+# starts with the words it shows (WCAG 2.5.3, label in name), so a voice command "125%" works.
+reader-fit = { $percent }%, fit width
+
+# The scrolled column of the document's pages.
+reader-pages = Document pages
+
+reader-closeSummary = Close the summary
+
+reader-closeDetails = Close the details
+
 interface-VaultLibrary-help = Help
 
 interface-VaultLibrary-helpButtonName = Help: this screen
@@ -3214,6 +3370,25 @@ androidNotices-checkNow = Check now (test builds only)
 androidNotices-checkAsked = A check was started. A notice shows only if a document is waiting.
 
 androidNotices-checkFailed = The check could not be started.
+
+interface-received-notNow = Not now
+
+
+interface-received-confirmBodySealed = These files were shared while myCarlos was locked and are kept here, encrypted. Nothing is added until you choose Import. Not now keeps them for up to 7 days. Delete removes them from this device for good: this cannot be undone.
+
+interface-receive-inboxRemoved =
+    { $count ->
+    [one] One shared file kept for you was removed: it was more than 7 days old or could not be read.
+    *[other] { $count } shared files kept for you were removed: they were more than 7 days old or could not be read.
+    }
+
+interface-receive-inboxKeyChanged = The key that keeps shared files while myCarlos is locked was changed by something else, and has been put right. Files shared since then were not kept. Share them again.
+
+interface-received-removeKept =
+    { $count ->
+    [one] Delete the kept file
+    *[other] Delete the { $count } kept files
+    }
 
 native-backupExclusionFailed = This phone could not keep the vault out of device backups. Try again.
 
@@ -3279,4 +3454,49 @@ interface-AddVideo-damaged = This video is damaged or cut short, so it cannot be
 
 interface-AddVideo-adding = Adding the video…
 
+cloudAi-title = Cloud AI (optional)
+cloudAi-syntheticOnly = Synthetic data only for now: do not use real patient information.
+cloudAi-notice = When you press Send on one document, myCarlos sends its text, with names and other details replaced, to Anthropic's servers using your own key. Nothing is sent until you press Send. Your key ties the request to your Anthropic account, so Anthropic knows whose account it is whatever was removed. Anthropic's rules for your account decide how long it keeps the text and whether it is used to improve its models; myCarlos cannot see or change that. Make a new key just for myCarlos and set a spending limit on it. Each summary costs a few cents or less, billed to you by Anthropic.
+cloudAi-understand = I understand this
+cloudAi-enable = Turn on cloud AI for this vault
+cloudAi-disable = Turn off cloud AI
+cloudAi-enabledState = Cloud AI is on.
+cloudAi-disabledState = Cloud AI is off.
+cloudAi-noKey = No key saved.
+cloudAi-keyItem = "{ $label }": key ends in { $last4 }, added { $date }
+cloudAi-addKey = Add key
+cloudAi-addTitle = Add your Anthropic key
+cloudAi-labelField = Name for this key
+cloudAi-keyField = Anthropic API key
+cloudAi-keyHelp = It starts with sk-ant-. It is saved encrypted in your vault and never shown again. Anyone who can see what you type or paste could copy it, so use a key made for myCarlos with a spending limit.
+cloudAi-add = Add key
+cloudAi-cancel = Cancel
+cloudAi-remove = Remove key
+cloudAi-removeTitle = Remove this key?
+cloudAi-removeBody = This removes the key from myCarlos. It does not cancel the key at Anthropic: if anyone else could have seen it, delete it in your Anthropic account too. Older backups of this vault still hold it.
+cloudAi-removeConfirm = Remove key
+cloudAi-err-badShape = That does not look like an Anthropic API key.
+cloudAi-err-adminKey = That is an administration key, which can manage a whole account. Make an ordinary API key instead.
+cloudAi-err-duplicate = This key is already saved.
+cloudAi-err-tooMany = Four keys are saved already. Remove one first.
+cloudAi-err-badLabel = Give the key a short name (up to 60 characters).
+cloudAi-err-generic = The key could not be saved.
+cloudAi-send = Send to my AI provider…
+cloudAi-previewNote = Sending shows this text to Anthropic. Check the removed parts first.
+cloudAi-working = Waiting for Anthropic…
+cloudAi-cancelSend = Cancel
+cloudAi-cancelled = Cancelled. Anthropic may already have received the text, and may charge for it.
+cloudAi-answerTitle = Answer
+cloudAi-answerLabel = Written by AI and may be wrong. Check with your doctor.
+cloudAi-sendFailed = The text could not be sent, or the answer could not be used. Nothing was kept.
+cloudAi-notSent = Cancelled. Nothing was sent.
+cloudAi-sendMayHaveArrived =The answer could not be used, but Anthropic may already have received the text, and may charge for it. Nothing was kept here.
+cloudAi-keyTest = Test this key
+cloudAi-answerFlagged = These marks were not put back, so they are shown as written: { $marks }.
+cloudAi-keyTestRunning = Testing the key…
+cloudAi-keyTestAccepted = The key was accepted.
+cloudAi-keyTestRejected = The key was not accepted. Check it in your account.
+cloudAi-keyTestBusy = The service is busy. Try again later.
+cloudAi-keyTestUnexpected = The test gave an answer that was not expected.
+cloudAi-keyTestUnreachable = The service could not be reached.
 notification-android-newDocument = A new document is available in myCarlos.

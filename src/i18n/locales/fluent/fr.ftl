@@ -378,11 +378,25 @@ interface-receive-dropped =
     [many] { $count } éléments partagés n’ont pas été reçus : myCarlos n’accepte que les fichiers PDF.
     }
 
+interface-receive-notKept =
+    { $count ->
+    [one] Un fichier partagé n’a pas pu être conservé. Partagez-le de nouveau.
+    *[other] { $count } fichiers partagés n’ont pas pu être conservés. Partagez-les de nouveau.
+    [many] { $count } fichiers partagés n’ont pas pu être conservés. Partagez-les de nouveau.
+    }
+
 interface-receive-refused =
     { $count ->
     [one] Un partage n’a pas été reçu : pas plus de 100 fichiers partagés peuvent être en attente à la fois. Déverrouillez le coffre-fort pour que les fichiers en attente arrivent dans Partagés avec moi, puis partagez-les de nouveau.
     *[other] { $count } partages n’ont pas été reçus : pas plus de 100 fichiers partagés peuvent être en attente à la fois. Déverrouillez le coffre-fort pour que les fichiers en attente arrivent dans Partagés avec moi, puis partagez-les de nouveau.
     [many] { $count } partages n’ont pas été reçus : pas plus de 100 fichiers partagés peuvent être en attente à la fois. Déverrouillez le coffre-fort pour que les fichiers en attente arrivent dans Partagés avec moi, puis partagez-les de nouveau.
+    }
+
+interface-receive-sealed =
+    { $count ->
+    [one] Un fichier partagé est conservé, chiffré, pendant 7 jours au plus. Déverrouillez myCarlos pour l’ajouter.
+    *[other] { $count } fichiers partagés sont conservés, chiffrés, pendant 7 jours au plus. Déverrouillez myCarlos pour les ajouter.
+    [many] { $count } fichiers partagés sont conservés, chiffrés, pendant 7 jours au plus. Déverrouillez myCarlos pour les ajouter.
     }
 
 interface-RecordDetails-closeDocumentDetails = Fermer les détails du document
@@ -656,6 +670,12 @@ language-system = Par défaut du système
 
 language-title = Langue
 
+language-current = Actuellement :
+
+language-change = Changer
+
+language-changeDone = Terminé
+
 library-column-added = Date d’ajout
 
 library-column-name = Nom
@@ -732,11 +752,23 @@ lockWarning-title =
     *[other] myCarlos se verrouillera dans { $count } secondes pour protéger vos documents.
     }
 
-native-backup-noteEmptied = Le fichier à l’emplacement choisi peut être vide ou incomplet; si vous avez choisi de remplacer une ancienne sauvegarde, celle-ci a été vidée. Supprimez ce fichier, pas vos autres sauvegardes.
+native-addVault-confirm = Créer un nouveau coffre-fort
+
+native-addVault-decline = Ne pas créer
+
+native-addVault-message = On a demandé à myCarlos de créer un nouveau coffre-fort vide sur cet appareil. Aucun coffre-fort existant n’est ouvert ni modifié ; s’il y en a un d’ouvert, il est d’abord verrouillé. Si vous n’avez pas fait cette demande, choisissez « Ne pas créer ».
+
+native-addVault-title = Créer un nouveau coffre-fort sur cet appareil?
+
+native-backup-noteEmptied = Le fichier à l’emplacement choisi peut êtrevide ou incomplet; si vous avez choisi de remplacer une ancienne sauvegarde, celle-ci a été vidée. Supprimez ce fichier, pas vos autres sauvegardes.
 
 native-backup-noteUntouched = Un fichier vide (0 octet) peut rester à l’emplacement choisi; vous pouvez le supprimer. Conservez toute sauvegarde qui n’est pas vide.
 
 native-cancel = Annuler
+native-cloud-send-title = Envoyer à { $provider }?
+native-cloud-send-body = Envoyer le texte de « { $document } » à { $provider } ({ $host }), avec votre propre clé « { $key } » et le modèle { $model }? Seul le texte affiché dans l’aperçu est envoyé, environ { $characters } caractères, environ { $tokens } jetons, pour environ { $cost } (estimation approximative qui suppose une réponse courte; le coût réel peut être plus élevé). Les règles de { $provider } pour votre compte décident de la durée de conservation du texte; myCarlos ne peut ni les voir ni les modifier. Les renseignements retirés restent sur cet appareil.
+native-cloud-send-keep = Ne pas envoyer
+native-cloud-send-go = Envoyer
 
 native-error-01 = myCarlos n’a pas pu lire certains de ses fichiers à l’instant; aucune sauvegarde n’a donc été enregistrée. Vos documents n’ont pas été modifiés. Conservez vos anciennes sauvegardes. Réessayez. Si le problème se reproduit, fermez myCarlos et ouvrez-le de nouveau; sur un ordinateur, vérifiez aussi que le lecteur est connecté et suspendez tout outil de synchronisation ou antivirus.
 
@@ -885,6 +917,8 @@ native-restore-title = Remplacer le coffre-fort de cet appareil?
 
 native-restore-unreadable = Le coffre-fort de cet appareil n’a pas pu être lu. myCarlos ne peut donc pas savoir s’il s’agit de celui dont provient cette sauvegarde. La restauration met le coffre-fort de cet appareil de côté et le remplace par la sauvegarde ({ $documents }). { $kept }
 
+native-restoreNamed-title = Remplacer le coffre-fort « { $name } » de cet appareil?
+
 native-setAside-confirm = Le mettre de côté
 
 native-setAside-desktop = Pour supprimer un coffre-fort mis de côté et libérer son espace, fermez myCarlos et supprimez son dossier dans { $folder }.
@@ -896,6 +930,10 @@ native-setAside-mobile = Sur ce téléphone, les coffres-forts mis de côté res
 native-setAside-title = Mettre ce coffre-fort myCarlos de côté et recommencer?
 
 native-setAside-warning = Cela met tout le coffre-fort de côté et recommence avec un coffre-fort vide. { $kept } myCarlos ne le supprime jamais. Si vous recommencez parce qu’une autre personne pourrait connaître votre phrase secrète, elle peut toujours ouvrir le coffre-fort mis de côté; supprimez donc celui-ci. { $removal }
+
+native-setAsideNamed-title = Mettre le coffre-fort myCarlos « { $name } » de côté?
+
+native-setAsideNamed-warning = Cela met tout le coffre-fort « { $name } » de côté, avec tout ce qu’il contient. { $kept } myCarlos ne le supprime jamais. Si vous le mettez de côté parce qu’une autre personne pourrait connaître sa phrase secrète, elle peut toujours l’ouvrir; supprimez-le donc. { $removal }
 
 native-vault-keep = Conserver ce coffre-fort
 native-notice-arrival = Un document de la clinique est arrivé dans myCarlos. Ouvrez myCarlos pour le lire.
@@ -920,6 +958,10 @@ notice-eraseCancelled = Rien n’a changé : le coffre-fort n’a pas été mis 
 notice-iosKeepOpen = Gardez myCarlos ouvert : changer d’application met ce transfert en pause.
 
 notice-locked = Coffre-fort verrouillé.
+
+notice-setAsideNamed = Le coffre-fort « { $name } » a été mis de côté, et son nom d’utilisateur est de nouveau libre. Il reste sur cet appareil, chiffré, mais myCarlos ne peut pas encore le récupérer.
+
+notice-signedOut = Vous êtes déconnecté.
 
 notice-lockedHidden = Verrouillé parce que myCarlos a été réduit ou envoyé en arrière-plan.
 
@@ -1170,6 +1212,8 @@ restore-method-passphrase = Sa phrase secrète
 
 restore-method-recoveryKey = Sa clé de récupération
 
+restore-namedHere = Le coffre-fort restauré s’ouvre avec le nom d’utilisateur saisi ci-dessus, quel que soit son nom précédent.
+
 restore-openWith = L’ouvrir avec
 
 restore-passphrase-label = Phrase secrète de la sauvegarde
@@ -1238,6 +1282,8 @@ security-encryption-state = Activé — toujours
 security-encryption-title = Chiffrement
 
 security-lockNow = Verrouiller maintenant
+
+security-signOut = Se déconnecter
 
 security-oldBackups-deleteOlder = Supprimez les anciennes sauvegardes : les fichiers dont le nom commence par « myCarlos backup », et celles que vous avez renommées, sauf la nouvelle et ses copies. Elles se trouvent là où vous les avez enregistrées : un dossier, une clé USB ou, sur un téléphone, l’application Fichiers ou un espace de stockage en nuage.
 
@@ -1393,6 +1439,50 @@ unlock-noKey-heading = Pas de clé de récupération ?
 unlock-submit = Déverrouiller
 
 unlock-title = Déverrouiller votre coffre-fort
+
+unlock-vaultName = Nom d’utilisateur du coffre-fort
+
+unlock-vaultName-hint = Le nom d’utilisateur que vous avez choisi pour votre coffre-fort. Ce n’est pas un mot de passe. myCarlos ne garde aucune liste de coffres-forts : il ne peut donc pas vous en montrer les noms d’utilisateur.
+
+unlock-vaultName-missing = Saisissez le nom d’utilisateur de votre coffre-fort.
+
+unlock-failed = Ce nom d’utilisateur et cette phrase secrète n’ont ouvert aucun coffre-fort sur cet appareil. Vérifiez les deux, ainsi que la touche Verr. maj.
+
+unlock-recoverFailed = Ce nom d’utilisateur et cette clé de récupération n’ont ouvert aucun coffre-fort sur cet appareil. Vérifiez les deux.
+
+unlock-eraseUnknown = Aucun coffre-fort de cet appareil n’a ce nom d’utilisateur. Rien n’a été mis de côté.
+
+unlock-restoreFailed = Ce nom d’utilisateur et la phrase secrète ou la clé de récupération de la sauvegarde ne vont pas ensemble. Vérifiez les deux.
+
+newVault-title = Configurer un nouveau coffre-fort
+
+newVault-intro = Un nouveau coffre-fort sur cet appareil a sa propre phrase secrète, sa propre clé de récupération et ses propres personnes. Ce coffre-fort est d’abord verrouillé.
+
+newVault-others = Vos autres coffres-forts ne sont pas touchés : chacun garde sa propre phrase secrète et sa clé de récupération.
+
+newVault-name-label = Nom d’utilisateur du coffre-fort
+
+newVault-name-hint = Vous saisissez ce nom d’utilisateur sur l’écran de déverrouillage pour ouvrir ce coffre-fort. Ce n’est pas un mot de passe : quiconque détient cet appareil et une copie de ses fichiers pourrait essayer des suppositions, il ne remplace donc pas la phrase secrète.
+
+newVault-name-invalid = Choisissez un nom d’utilisateur de 1 à 64 caractères.
+
+newVault-lockNote = Choisir Configurer le coffre-fort verrouille ce coffre-fort, puis ouvre le nouveau.
+
+newVault-introLocked = Un nouveau coffre-fort sur cet appareil a sa propre phrase secrète, sa propre clé de récupération et ses propres personnes.
+
+newVault-confirmNote = Choisir Configurer le coffre-fort demande d’abord une confirmation à cet appareil, dans une fenêtre à part que cette application ne peut pas cliquer. Rien n’est créé si vous n’acceptez pas.
+
+newVault-submit = Configurer le coffre-fort
+
+newVault-cancel = Annuler
+
+security-newVault-title = Un autre coffre-fort sur cet appareil
+
+security-newVault-body = Configurez un coffre-fort distinct, avec son propre nom, sa propre phrase secrète et ses propres personnes. Ce coffre-fort est d’abord verrouillé.
+
+security-newVault-button = Configurer un nouveau coffre-fort…
+
+notice-newVaultReady = Le nouveau coffre-fort est prêt. Verrouillez-le quand vous avez terminé, puis déverrouillez-le de nouveau avec son nom d’utilisateur et sa phrase secrète.
 
 unlock-waiting =
     { $count ->
@@ -1742,6 +1832,12 @@ interface-history-event-aiResultSaved = Réponse de l’IA conservée
 interface-history-event-cloudKeyAdded = Clé d'IA infonuagique ajoutée
 interface-history-event-cloudKeyRemoved = Clé d'IA infonuagique retirée
 
+interface-history-event-cloudAiOn = IA infonuagique activée
+
+interface-history-event-cloudAiOff = IA infonuagique désactivée
+interface-history-event-aiCloudSent = Texte envoyé à une IA infonuagique
+interface-history-event-aiCloudAnswered = Fin de l'envoi à l'IA infonuagique
+
 interface-history-event-backupRestored = Sauvegarde restaurée
 
 interface-history-event-backupSaved = Sauvegarde chiffrée enregistrée
@@ -1858,6 +1954,9 @@ interface-history-how-personFolder = Dossier d’une personne
 interface-history-how-picked = Importé depuis un fichier choisi
 
 interface-history-how-recoveryKey = Clé de récupération
+interface-history-how-reset = Désactivé parce que le coffre a été mis de côté
+interface-history-how-switch = Désactivé dans les paramètres
+interface-history-how-lastKeyRemoved = Désactivé parce que la dernière clé a été retirée
 
 interface-history-how-replaced = Restauré en remplaçant un coffre existant
 
@@ -1902,6 +2001,11 @@ interface-history-to = Vers
 
 interface-SecuritySettings-myCarlosAlsoKeepsAHistoryWhenThe = myCarlos conserve aussi un historique : les ouvertures du coffre-fort; la définition ou la modification de sa phrase secrète ou de sa clé de récupération, ainsi que l’enregistrement ou la restauration d’une sauvegarde; l’ajout de chaque profil patient et la création, le changement de nom ou le déplacement de chaque dossier; l’ajout, le changement de nom, le déplacement, le masquage ou la restauration de chaque document, ainsi que son enregistrement en dehors de myCarlos et l’emplacement choisi. Cet historique est chiffré avec le reste. Vous pouvez le consulter ici ; myCarlos ne le modifie et ne le supprime jamais.
 
+reader-iphone-failed = myCarlos n’a pas pu afficher ce document. Enregistrez une copie pour le lire dans une autre application.
+
+reader-iphone-opening = Ouverture du document…
+
+reader-iphone-tooLarge = Ce PDF dépasse 10 Mo. Enregistrez une copie pour le lire dans une autre application.
 portal-checkAgain = Pour vérifier de nouveau, choisissez { $button }.
 
 portal-unlockCheckConsent = Après chaque déverrouillage, myCarlos communique avec les portails des cliniques associées pour vérifier les mises à jour de l’approbation et rechercher de nouveaux documents si la clinique a approuvé l’appareil ou si une demande d’approbation est encore en cours.
@@ -2272,6 +2376,8 @@ interface-RecordDetails-anonymizeText = Préparer le texte pour une IA…
 interface-AddMenu-addDocument = Ajouter un document
 
 interface-AddMenu-importFile = Importer un fichier
+
+interface-AddMenu-importFileOrVideo = Importer des PDF, des images ou des vidéos
 
 interface-AnonymizePreview-title = Texte sans les détails identifiants
 
@@ -2752,7 +2858,9 @@ security-backup-sizeWithVideos = Environ { $size }, dont { $videos } de vidéos.
 security-backup-sizeNoVideos = Environ { $size }, sans les vidéos.
 security-backup-leaveVideosOut = Laisser de côté les vidéos
 security-backup-leaveVideosOutHelp = La sauvegarde ne contiendra pas vos vidéos. Si vous la restaurez, les vidéos ne reviennent pas.
-restore-leftOut = Cette sauvegarde a été faite sans les vidéos. La restaurer ramène tout le reste, et vos vidéos n’y seront pas. Elles figurent parmi les documents masqués, comme des fichiers manquants.
+restore-cloudAiOn = Cette sauvegarde a l'IA infonuagique activée; le coffre restauré l'aura donc aussi. Vous pouvez la désactiver dans les Paramètres; chaque envoi vous demande toujours confirmation.
+
+restore-leftOut =Cette sauvegarde a été faite sans les vidéos. La restaurer ramène tout le reste, et vos vidéos n’y seront pas. Elles figurent parmi les documents masqués, comme des fichiers manquants.
 security-backup-sizeCalculating = Calcul de la taille de la sauvegarde…
 interface-hidden-videoLeftOut = Vidéo laissée de côté dans la sauvegarde
 
@@ -3207,6 +3315,36 @@ reader-panel-more = Plus…
 
 reader-panel-ai = Expliquer avec l’IA
 
+reader-close = Fermer
+
+reader-details = Détails
+
+reader-saveCopy = Enregistrer une copie
+
+reader-more = Plus
+
+reader-tabs = Document et résumé
+
+reader-tab-document = Document
+
+reader-tab-summary = Résumé
+
+reader-pageBox = Page
+
+reader-pageOf = sur { $total }
+
+reader-zoomOut = Réduire
+
+reader-zoomIn = Agrandir
+
+reader-fit = { $percent }%, ajuster à la largeur
+
+reader-pages = Pages du document
+
+reader-closeSummary = Fermer le résumé
+
+reader-closeDetails = Fermer les détails
+
 interface-VaultLibrary-help = Aide
 
 interface-VaultLibrary-helpButtonName = Aide : cet écran
@@ -3250,6 +3388,27 @@ androidNotices-checkNow = Vérifier maintenant (versions de test seulement)
 androidNotices-checkAsked = Une vérification a été lancée. Un avis ne s’affiche que si un document est en attente.
 
 androidNotices-checkFailed = La vérification n’a pas pu être lancée.
+
+interface-received-notNow = Pas maintenant
+
+
+interface-received-confirmBodySealed = Ces fichiers ont été partagés pendant que myCarlos était verrouillé et sont conservés ici, chiffrés. Rien n’est ajouté tant que vous n’avez pas choisi Importer. Pas maintenant les conserve jusqu’à 7 jours. Supprimer les efface définitivement de cet appareil : cette action est irréversible.
+
+interface-receive-inboxRemoved =
+    { $count ->
+    [one] Un fichier partagé conservé pour vous a été supprimé : il avait plus de 7 jours ou n’a pas pu être lu.
+    [many] { $count } fichiers partagés conservés pour vous ont été supprimés : ils avaient plus de 7 jours ou n’ont pas pu être lus.
+    *[other] { $count } fichiers partagés conservés pour vous ont été supprimés : ils avaient plus de 7 jours ou n’ont pas pu être lus.
+    }
+
+interface-receive-inboxKeyChanged = La clé qui conserve les fichiers partagés pendant que myCarlos est verrouillé a été modifiée par autre chose, et a été rétablie. Les fichiers partagés depuis ne sont pas conservés. Partagez-les de nouveau.
+
+interface-received-removeKept =
+    { $count ->
+    [one] Supprimer le fichier conservé
+    [many] Supprimer les { $count } fichiers conservés
+    *[other] Supprimer les { $count } fichiers conservés
+    }
 
 native-backupExclusionFailed = Ce téléphone n’a pas pu garder le coffre-fort hors des sauvegardes de l’appareil. Veuillez réessayer.
 
@@ -3325,4 +3484,49 @@ interface-AddVideo-damaged = Cette vidéo est endommagée ou tronquée : elle ne
 
 interface-AddVideo-adding = Ajout de la vidéo…
 
+cloudAi-title = IA infonuagique (facultatif)
+cloudAi-syntheticOnly = Données synthétiques seulement pour l'instant : n'utilisez pas de renseignements réels sur des patients.
+cloudAi-notice = Quand vous appuyez sur Envoyer pour un document, myCarlos envoie son texte, dont les noms et autres détails ont été remplacés, aux serveurs d'Anthropic avec votre propre clé. Rien n'est envoyé avant que vous appuyiez sur Envoyer. Votre clé relie la demande à votre compte Anthropic : Anthropic sait donc à qui appartient le compte, quoi qu'on ait retiré. Les règles de votre compte Anthropic décident de la durée de conservation du texte et de son utilisation pour améliorer ses modèles; myCarlos ne peut ni les voir ni les changer. Créez une nouvelle clé réservée à myCarlos et fixez-lui une limite de dépenses. Chaque résumé coûte quelques cents ou moins, facturés par Anthropic.
+cloudAi-understand = Je comprends
+cloudAi-enable = Activer l'IA infonuagique pour ce coffre
+cloudAi-disable = Désactiver l'IA infonuagique
+cloudAi-enabledState = L'IA infonuagique est activée.
+cloudAi-disabledState = L'IA infonuagique est désactivée.
+cloudAi-noKey = Aucune clé enregistrée.
+cloudAi-keyItem = « { $label } » : la clé se termine par { $last4 }, ajoutée le { $date }
+cloudAi-addKey = Ajouter une clé
+cloudAi-addTitle = Ajouter votre clé Anthropic
+cloudAi-labelField = Nom de cette clé
+cloudAi-keyField = Clé API Anthropic
+cloudAi-keyHelp = Elle commence par sk-ant-. Elle est enregistrée chiffrée dans votre coffre et n'est plus jamais affichée. Quiconque voit ce que vous saisissez ou collez pourrait la copier : utilisez une clé créée pour myCarlos, avec une limite de dépenses.
+cloudAi-add = Ajouter la clé
+cloudAi-cancel = Annuler
+cloudAi-remove = Retirer la clé
+cloudAi-removeTitle = Retirer cette clé?
+cloudAi-removeBody = Cela retire la clé de myCarlos. Cela n'annule pas la clé chez Anthropic : si quelqu'un d'autre a pu la voir, supprimez-la aussi dans votre compte Anthropic. Les anciennes sauvegardes de ce coffre la contiennent encore.
+cloudAi-removeConfirm = Retirer la clé
+cloudAi-err-badShape = Cela ne ressemble pas à une clé API Anthropic.
+cloudAi-err-adminKey = C'est une clé d'administration, qui peut gérer tout un compte. Créez plutôt une clé API ordinaire.
+cloudAi-err-duplicate = Cette clé est déjà enregistrée.
+cloudAi-err-tooMany = Quatre clés sont déjà enregistrées. Retirez-en une d'abord.
+cloudAi-err-badLabel = Donnez à la clé un nom court (60 caractères au plus).
+cloudAi-err-generic = La clé n'a pas pu être enregistrée.
+cloudAi-send = Envoyer à mon fournisseur d'IA…
+cloudAi-previewNote = L'envoi montre ce texte à Anthropic. Vérifiez d'abord les parties retirées.
+cloudAi-working = En attente d'Anthropic…
+cloudAi-cancelSend = Annuler
+cloudAi-cancelled = Annulé. Anthropic a peut-être déjà reçu le texte et peut le facturer.
+cloudAi-answerTitle = Réponse
+cloudAi-answerLabel = Écrit par une IA, peut contenir des erreurs. Vérifiez auprès de votre médecin.
+cloudAi-sendFailed = Le texte n'a pas pu être envoyé, ou la réponse n'a pas pu être utilisée. Rien n'a été conservé.
+cloudAi-notSent = Annulé. Rien n'a été envoyé.
+cloudAi-sendMayHaveArrived =La réponse n'a pas pu être utilisée, mais Anthropic a peut-être déjà reçu le texte et peut le facturer. Rien n'a été conservé ici.
+cloudAi-keyTest = Tester cette clé
+cloudAi-answerFlagged = Ces marques n’ont pas été remplacées et sont affichées telles quelles : { $marks }.
+cloudAi-keyTestRunning = Test de la clé…
+cloudAi-keyTestAccepted = La clé a été acceptée.
+cloudAi-keyTestRejected = La clé n’a pas été acceptée. Vérifiez-la dans votre compte.
+cloudAi-keyTestBusy = Le service est occupé. Réessayez plus tard.
+cloudAi-keyTestUnexpected = Le test a donné une réponse inattendue.
+cloudAi-keyTestUnreachable = Le service est inaccessible.
 notification-android-newDocument = Un nouveau document est disponible dans myCarlos.

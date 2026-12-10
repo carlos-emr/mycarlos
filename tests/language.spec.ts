@@ -29,19 +29,16 @@ test("language choices persist, preserve High contrast and work from the keyboar
   await page.goto("/");
   await preferences(page);
   await page.locator('.appearance-choice input[value="high-contrast"]').check();
-  // Preferences shows the language in use on the unlock screen's button, which opens the same
-  // dialog: one real radio for each language, focus back on the button when it closes.
-  const opener = () => page.locator(".language-preference .language-button");
-  const dialog = () => page.locator(".native-language-dialog");
-  await expect(page.getByRole("radio", { name: "English" })).toHaveCount(0);
-  await opener().click();
-  const english = dialog().getByRole("radio", { name: "English", exact: true });
+  await page
+    .getByRole("button", { name: translate("en", "language.change") })
+    .click();
+  const english = page.getByRole("radio", { name: "English", exact: true });
   await english.check();
   await expect(english).toBeChecked();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await english.focus();
   await page.keyboard.press("ArrowDown");
-  await expect(dialog().getByRole("radio", { name: "Français" })).toBeFocused();
+  await expect(page.getByRole("radio", { name: "Français" })).toBeFocused();
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   for (const [locale, autonym] of [
     ["en", "English"],
@@ -52,53 +49,35 @@ test("language choices persist, preserve High contrast and work from the keyboar
     ["zh-CN", "简体中文 (Mandarin)"],
     ["zh-TW", "繁體中文"],
   ] as const) {
-    const choice = dialog().getByRole("radio", { name: autonym, exact: true });
+    const choice = page.getByRole("radio", { name: autonym, exact: true });
     await choice.check();
     await expect(choice).toBeChecked();
     await expect(page.locator("html")).toHaveAttribute("lang", locale);
-    // The dialog speaks the chosen language: its own title is the translated word.
     await expect(
-      dialog().getByRole("heading", {
-        name: translate(locale, "language.title"),
+      page.getByRole("heading", {
+        name: translate(locale, "sidebar.preferences"),
+        level: 1,
       }),
     ).toBeVisible();
   }
-  // Close: the dialog goes, the focus is back on the button, and the page speaks the language.
-  await dialog()
-    .getByRole("button", {
-      name: translate("zh-TW", "interface.AnonymizePreview.close"),
-    })
-    .click();
-  await expect(dialog()).toHaveCount(0);
-  await expect(opener()).toBeFocused();
-  await expect(
-    page.getByRole("heading", {
-      name: translate("zh-TW", "sidebar.preferences"),
-      level: 1,
-    }),
-  ).toBeVisible();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-TW");
   expect(await page.evaluate(() => Reflect.get(window, "__initialLang"))).toBe(
     "zh-TW",
   );
   await preferences(page);
-  await opener().click();
-  await expect(dialog().getByRole("radio", { name: "繁體中文" })).toBeChecked();
-  await dialog()
-    .getByRole("button", {
-      name: translate("zh-TW", "interface.AnonymizePreview.close"),
-    })
+  // Closed again after the reload: the language in use is named, in its own script.
+  await expect(page.locator(".language-current strong")).toHaveText("繁體中文");
+  await page
+    .getByRole("button", { name: translate("zh-TW", "language.change") })
     .click();
+  await expect(page.getByRole("radio", { name: "繁體中文" })).toBeChecked();
   await expect(
     page.locator('.appearance-choice input[value="high-contrast"]'),
   ).toBeChecked();
-  await opener().click();
-  await dialog().locator(".language-choice input").first().check();
+  await page.locator(".language-choice input").first().check();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(
-    dialog().locator(".language-choice input").first(),
-  ).toBeChecked();
+  await expect(page.locator(".language-choice input").first()).toBeChecked();
   expect(
     await page.evaluate(() => localStorage.getItem("mycarlos.language.v1")),
   ).toBeNull();
@@ -376,9 +355,9 @@ test("the language dialog's Close stays at the top right of its title with 200% 
   expect(problems).toEqual([]);
 });
 
-// The language list (in the dialog Preferences opens) is a grid of real radio buttons: one column in a narrow
-// space or with enlarged text, two in a medium one (the dialog's, even in a wide window). The breakpoints are
-// the grid's own width in rem (22rem and 40rem), so enlarged text goes to fewer columns.
+// Preferences names the language in use beside a Change button; Change opens the real radio
+// buttons in place as a compact list with a tick: two columns, four with room, one with very
+// large text, and nothing runs past the window. A finger still gets 44px. Done closes it.
 for (const [width, zoom] of [
   [320, ""],
   [412, ""],
@@ -386,7 +365,7 @@ for (const [width, zoom] of [
   [1100, "200%"],
   [320, "200%"],
 ] as const) {
-  test(`Preferences' language dialog lays the language buttons out by the room they have at ${width}px${zoom ? " with text at " + zoom : ""}`, async ({
+  test(`Preferences opens the language list from Change and lays it out by its room at ${width}px${zoom ? " with text at " + zoom : ""}`, async ({
     page,
   }, info) => {
     test.skip(
@@ -401,11 +380,22 @@ for (const [width, zoom] of [
       await page.locator("html").evaluate((element, size) => {
         element.style.fontSize = size;
       }, zoom);
-    // The list is the language dialog's, opened from Preferences' language button.
-    await page.locator(".language-preference .language-button").click();
-    const group = page
-      .locator(".native-language-dialog")
-      .getByRole("group", { name: "Language" });
+    // Closed: the language in use and Change, no list.
+    const change = page.getByRole("button", { name: "Change", exact: true });
+    await expect(change).toHaveAttribute("aria-expanded", "false");
+    await expect(change).toHaveAccessibleDescription(
+      "Now: System default (English)",
+    );
+    await expect(page.getByRole("radio", { name: "English" })).toHaveCount(0);
+    const closedBox = (await change.boundingBox())!;
+    expect(closedBox.height).toBeGreaterThanOrEqual(
+      info.project.name === "phone" ? 44 : 32,
+    );
+    await change.click();
+    const done = page.getByRole("button", { name: "Done", exact: true });
+    await expect(done).toHaveAttribute("aria-expanded", "true");
+    await expect(done).toBeFocused();
+    const group = page.getByRole("group", { name: "Language" });
     await expect(group.getByRole("radio")).toHaveCount(8);
     const layout = await group.evaluate((fieldset) => {
       const labels = [...fieldset.querySelectorAll("label")];
@@ -418,11 +408,25 @@ for (const [width, zoom] of [
       ).matches
         ? 36
         : 44;
+      const lines = (label: Element) => {
+        const words = label.querySelector(":scope > span > span:last-child")!;
+        const range = document.createRange();
+        range.selectNodeContents(words);
+        // Rects of one line can start a pixel apart (a CJK name beside Latin words): a new
+        // line starts more than half a line below the last.
+        const size = parseFloat(getComputedStyle(words).fontSize);
+        const tops = [...range.getClientRects()]
+          .map((r) => r.top)
+          .sort((a, b) => a - b);
+        return tops.filter((top, i) => i === 0 || top - tops[i - 1] > size / 2)
+          .length;
+      };
       return {
         room,
         columns: new Set(
           labels.map((l) => Math.round(l.getBoundingClientRect().left)),
         ).size,
+        oneLine: labels.every((l) => lines(l) === 1),
         inside: labels.every((l) => {
           const box = l.getBoundingClientRect();
           return box.left >= 0 && box.right <= innerWidth;
@@ -433,13 +437,11 @@ for (const [width, zoom] of [
         sideways: document.documentElement.scrollWidth <= innerWidth,
       };
     });
+    // Columns follow the list's own room, in rem (the card's container queries).
     expect(layout.columns).toBe(
-      layout.room >= 40 ? 3 : layout.room >= 22 ? 2 : 1,
+      layout.room >= 40 ? 4 : layout.room < 16 ? 1 : 2,
     );
-    if (width === 320) expect(layout.columns).toBe(1);
-    // The dialog is narrower than the page: a wide window gets its two columns, not three.
-    if (width === 1100 && !zoom) expect(layout.columns).toBe(2);
-    if (zoom) expect(layout.columns).toBeLessThan(3);
+    if (width === 1100 && !zoom) expect(layout.oneLine).toBe(true);
     expect(layout.inside).toBe(true);
     expect(layout.tallEnough).toBe(true);
     expect(layout.sideways).toBe(true);
@@ -448,5 +450,10 @@ for (const [width, zoom] of [
       group.getByRole("radio", { name: "System default" }),
     ).toBeChecked();
     await expect(group.locator('[lang="zh-CN"]')).toHaveText("简体中文");
+    await expectNoAxeViolations(page, "Preferences, language list open");
+    await page.screenshot({ path: info.outputPath("language-open.png") });
+    await done.click();
+    await expect(page.getByRole("radio", { name: "English" })).toHaveCount(0);
+    await expect(change).toBeFocused();
   });
 }

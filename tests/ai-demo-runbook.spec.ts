@@ -186,7 +186,7 @@ test("the demo runbook, steps 3 to 12, matches the app", async ({ page }) => {
   ).toBeChecked();
   await named(row, `Remove ${MODEL}`, "step 3");
 
-  // Step 5: Add document ▸ Import a file (the menu that imports files; it was the "New"
+  // Step 5: Add document ▸ Import PDFs, pictures or videos (the menu that imports files; it was the "New"
   // button before the overhaul) → the three, Unverified, Manual import.
   await page
     .getByRole("button", { name: /My records/ })
@@ -194,7 +194,7 @@ test("the demo runbook, steps 3 to 12, matches the app", async ({ page }) => {
     .first()
     .click();
   await fakePickFiles(page, DOCUMENTS);
-  await chooseAdd(page, "Import a file");
+  await chooseAdd(page, "Import PDFs, pictures or videos");
   for (const name of DOCUMENTS)
     await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
 
@@ -224,7 +224,7 @@ test("the demo runbook, steps 3 to 12, matches the app", async ({ page }) => {
     const reader = page.getByRole("dialog", { name, exact: true });
     await expect(
       reader.getByRole("img", {
-        name: new RegExp(`Page .?1.? of .?${FAKE_PAGE_COUNT}.?\\.`),
+        name: new RegExp(`^Page .?1.? of .?${FAKE_PAGE_COUNT}.?$`),
       }),
     ).toBeVisible();
 
@@ -348,7 +348,7 @@ test("the demo runbook, steps 3 to 12, matches the app", async ({ page }) => {
       );
     }
     // Step 10: Close.
-    await (await named(reader, "Back", "step 10")).click();
+    await (await named(reader, "Close", "step 10")).click();
     await expect(reader).toBeHidden();
   }
   await expectOnlyFakedCommands(page);

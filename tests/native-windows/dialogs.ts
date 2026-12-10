@@ -185,6 +185,8 @@ export async function testNativeDialogs(
             exact: true,
           }),
         ).toBeVisible();
+        // The backup becomes this device's first vault, opened by the username typed above (#489).
+        await page.getByLabel("Vault username", { exact: true }).fill("Main");
         await page.getByText("Restore from a backup", { exact: true }).click();
         const restore = page.locator("form.restore-backup");
         // The real native picker can hold CDP's click pending until it closes.
@@ -250,6 +252,10 @@ export async function testNativeDialogs(
                   exact: true,
                 }),
               ).toBeVisible();
+              // The vault the restore made, by the username it was given (#489).
+              await page
+                .getByLabel("Vault username", { exact: true })
+                .fill("Main");
               await page
                 .getByText("Forgot your passphrase?", { exact: true })
                 .click();
@@ -269,7 +275,9 @@ export async function testNativeDialogs(
                   })
                   .click(),
                 native(
-                  "Set this myCarlos vault aside and start again?",
+                  translate("en", "native.setAsideNamed.title", {
+                    name: "Main",
+                  }),
                   "button",
                   "Set it aside",
                 ),
@@ -303,6 +311,8 @@ export async function testNativeDialogs(
           path: testInfo.outputPath("native-key-backup-restored-locked.png"),
         });
 
+        // Recovery acts on the vault whose username is typed (#489).
+        await page.getByLabel("Vault username", { exact: true }).fill("Main");
         await page
           .getByText("Forgot your passphrase?", { exact: true })
           .click();
@@ -373,6 +383,8 @@ export async function testNativeDialogs(
           page.getByRole("heading", { name: "Unlock your vault", exact: true }),
         ).toBeVisible();
         await expect(records).toHaveCount(0);
+        // Unlocking takes the vault username as well (#489): the one the restore gave it.
+        await page.getByLabel("Vault username", { exact: true }).fill("Main");
         await page
           .getByLabel("Passphrase", { exact: true })
           .fill(newPassphrase);
@@ -394,9 +406,12 @@ export async function testNativeDialogs(
           "41e61a36137b8f4c79a284a73adb36d634708625831c88c60e05e961756d51a9",
         );
         // The overhaul's one Add document menu replaced the "New" button: open it and press
-        // its "Import a file" item (the same helper the browser specs use).
+        // its import item (the same helper the browser specs use).
         const imported = await Promise.allSettled([
-          chooseAdd(page, translate("en", "interface.AddMenu.importFile")),
+          chooseAdd(
+            page,
+            translate("en", "interface.AddMenu.importFileOrVideo"),
+          ),
           native("FILE_OPEN", "file", pdfPath),
         ]);
         for (const result of imported)
@@ -425,16 +440,34 @@ export async function testNativeDialogs(
           .click();
         const reader = page.getByRole("dialog", { name: pdfName, exact: true });
         const picture = reader.getByRole("img", {
-          name: translate("en", "interface.reader.textFollows", {
+          name: translate("en", "interface.reader.where", {
             page: 1,
             total: 2,
           }),
           exact: true,
         });
+        // Reader B: one column of pages, which scrolls; the page box goes to a page.
         const pageArea = reader.getByRole("region", {
-          name: translate("en", "interface.reader.page", { page: 1 }),
+          name: translate("en", "reader.pages"),
           exact: true,
         });
+        const pageBox = reader.getByRole("textbox", {
+          name: translate("en", "reader.pageBox"),
+          exact: true,
+        });
+        /** The size, as the Fit width button shows it and is named after ("125%, fit width"). */
+        const zoomShown = (percent: number) =>
+          reader.getByRole("button", {
+            name: translate("en", "reader.fit", { percent }),
+            exact: true,
+          });
+        /** The picture fills its page's sheet: no scaled-down or cut page. */
+        const fillsSheet = (image: Element) =>
+          Math.abs(
+            image.getBoundingClientRect().width -
+              image.closest(".native-reader-sheet")!.getBoundingClientRect()
+                .width,
+          );
         const where = translate("en", "interface.reader.where", {
           page: 1,
           total: 2,
@@ -452,14 +485,7 @@ export async function testNativeDialogs(
             ),
           )
           .toBe(true);
-        await expect(
-          reader.getByText(
-            translate("en", "interface.reader.zoom", { percent: 100 }),
-            {
-              exact: true,
-            },
-          ),
-        ).toBeVisible();
+        await expect(zoomShown(100)).toBeVisible();
         await reader
           .getByText(
             translate("en", "interface.DocumentReader.textOnThisPage"),
@@ -480,29 +506,20 @@ export async function testNativeDialogs(
         const firstPageSource = await picture.getAttribute("src");
         if (!firstPageSource)
           throw new Error("The first rendered PDF page is missing");
-        await reader
-          .getByRole("button", {
-            name: translate("en", "interface.DocumentReader.nextPage"),
-            exact: true,
-          })
-          .click();
+        await pageBox.fill("2");
+        await pageBox.press("Enter");
         const secondPicture = reader.getByRole("img", {
-          name: translate("en", "interface.reader.textFollows", {
+          name: translate("en", "interface.reader.where", {
             page: 2,
             total: 2,
           }),
           exact: true,
         });
-        await expect(secondPicture).toBeVisible();
+        await expect(secondPicture).toBeInViewport({ ratio: 0.5 });
         await expect(reader.getByRole("status")).toHaveText(
           translate("en", "interface.reader.where", { page: 2, total: 2 }),
         );
-        await expect(
-          reader.getByRole("region", {
-            name: translate("en", "interface.reader.page", { page: 2 }),
-            exact: true,
-          }),
-        ).toHaveAttribute("aria-busy", "false");
+        await expect(pageArea).toHaveAttribute("aria-busy", "false");
         await expect
           .poll(() =>
             secondPicture.evaluate(
@@ -526,13 +543,9 @@ export async function testNativeDialogs(
         await expect(pageText).toBeVisible();
         await expect(pageText).toContainText("Page 2 of 2");
         await expect(pageText).not.toContainText("Page 1 of 2");
-        await reader
-          .getByRole("button", {
-            name: translate("en", "interface.DocumentReader.previousPage"),
-            exact: true,
-          })
-          .click();
-        await expect(picture).toBeVisible();
+        await pageBox.fill("1");
+        await pageBox.press("Enter");
+        await expect(picture).toBeInViewport({ ratio: 0.5 });
         await expect(reader.getByRole("status")).toHaveText(where);
         await expect(pageArea).toHaveAttribute("aria-busy", "false");
         await expect
@@ -562,18 +575,11 @@ export async function testNativeDialogs(
         }));
         await reader
           .getByRole("button", {
-            name: translate("en", "interface.DocumentReader.larger"),
+            name: translate("en", "reader.zoomIn"),
             exact: true,
           })
           .click();
-        await expect(
-          reader.getByText(
-            translate("en", "interface.reader.zoom", { percent: 125 }),
-            {
-              exact: true,
-            },
-          ),
-        ).toBeVisible();
+        await expect(zoomShown(125)).toBeVisible();
         // Scaling the old image is not enough: await the helper's sharper raster.
         await expect
           .poll(() =>
@@ -592,20 +598,10 @@ export async function testNativeDialogs(
         await page.screenshot({
           path: testInfo.outputPath("native-pdf-reader-enlarged.png"),
         });
-        const fit = reader.getByRole("button", {
-          name: translate("en", "interface.DocumentReader.fitWidth"),
-          exact: true,
-        });
-        await fit.click();
-        await expect(
-          reader.getByText(
-            translate("en", "interface.reader.zoom", { percent: 100 }),
-            {
-              exact: true,
-            },
-          ),
-        ).toBeVisible();
-        await expect(fit).toBeDisabled();
+        // Fit width is named after the size it shows: "125%, fit width".
+        await zoomShown(125).click();
+        await expect(zoomShown(100)).toBeVisible();
+        await expect(zoomShown(100)).toBeDisabled();
         await expect
           .poll(() =>
             picture.evaluate((image: HTMLImageElement) =>
@@ -616,17 +612,7 @@ export async function testNativeDialogs(
         await expect(reader.getByRole("status")).toHaveText(where);
         await expect(pageArea).toHaveAttribute("aria-busy", "false");
         await expect
-          .poll(() =>
-            picture.evaluate((image) => {
-              const area = image.parentElement!;
-              const style = getComputedStyle(area);
-              const available =
-                area.clientWidth -
-                parseFloat(style.paddingLeft) -
-                parseFloat(style.paddingRight);
-              return Math.abs(image.getBoundingClientRect().width - available);
-            }),
-          )
+          .poll(() => picture.evaluate(fillsSheet))
           .toBeLessThanOrEqual(1);
         expect(
           await pageArea.evaluate(
@@ -637,14 +623,14 @@ export async function testNativeDialogs(
         await page.screenshot({
           path: testInfo.outputPath("native-pdf-reader-refitted.png"),
         });
-        // The document reader's first control is Back (it was Close before the overhaul).
+        // Close (X), at the end of the reader's toolbar.
         await reader
           .getByRole("button", {
-            name: translate("en", "reader.back"),
+            name: translate("en", "reader.close"),
             exact: true,
           })
           .click();
-        // PDF Read removed Details; Back returns directly to the library.
+        // PDF Read removed Details; Close returns directly to the library.
         await expect(reader).toHaveCount(0);
         await expect(picture).toHaveCount(0);
         await expect(records).toBeVisible();
@@ -738,7 +724,10 @@ export async function testNativeDialogs(
           "ddee7f163612ef7b893fafa12baeaf9970650850dcc5fcc65789b8b6f230cc72",
         );
         const importedSpaced = await Promise.allSettled([
-          chooseAdd(page, translate("en", "interface.AddMenu.importFile")),
+          chooseAdd(
+            page,
+            translate("en", "interface.AddMenu.importFileOrVideo"),
+          ),
           native("FILE_OPEN", "file", spacedPath),
         ]);
         for (const result of importedSpaced)
@@ -800,7 +789,7 @@ export async function testNativeDialogs(
           exact: true,
         });
         const copyPicture = copyReader.getByRole("img", {
-          name: translate("en", "interface.reader.textFollows", {
+          name: translate("en", "interface.reader.where", {
             page: 1,
             total: 1,
           }),
@@ -812,7 +801,7 @@ export async function testNativeDialogs(
         );
         await expect(
           copyReader.getByRole("region", {
-            name: translate("en", "interface.reader.page", { page: 1 }),
+            name: translate("en", "reader.pages"),
             exact: true,
           }),
         ).toHaveAttribute("aria-busy", "false");
@@ -852,7 +841,7 @@ export async function testNativeDialogs(
         });
         await copyReader
           .getByRole("button", {
-            name: translate("en", "reader.back"),
+            name: translate("en", "reader.close"),
             exact: true,
           })
           .click();
@@ -893,7 +882,7 @@ export async function testNativeDialogs(
           exact: true,
         });
         const originalArea = originalReader.getByRole("region", {
-          name: translate("en", "interface.reader.page", { page: 1 }),
+          name: translate("en", "reader.pages"),
           exact: true,
         });
         await expect(inlinePassword).toBeVisible();
@@ -906,7 +895,7 @@ export async function testNativeDialogs(
         await inlineOpen.click();
         await expect(inlinePassword).toHaveCount(0);
         const originalPicture = originalReader.getByRole("img", {
-          name: translate("en", "interface.reader.textFollows", {
+          name: translate("en", "interface.reader.where", {
             page: 1,
             total: 1,
           }),
@@ -947,7 +936,7 @@ export async function testNativeDialogs(
         });
         await originalReader
           .getByRole("button", {
-            name: translate("en", "reader.back"),
+            name: translate("en", "reader.close"),
             exact: true,
           })
           .click();
@@ -956,7 +945,7 @@ export async function testNativeDialogs(
         await expect(records).toBeVisible();
         await expect(originalRow).toBeVisible();
 
-        // The same original must ask again; Back ended the reading session.
+        // The same original must ask again; Close ended the reading session.
         await originalRow.click();
         await originalReader
           .getByRole("button", {
@@ -979,7 +968,7 @@ export async function testNativeDialogs(
         });
         await originalReader
           .getByRole("button", {
-            name: translate("en", "reader.back"),
+            name: translate("en", "reader.close"),
             exact: true,
           })
           .click();
@@ -1006,7 +995,9 @@ export async function testNativeDialogs(
         // This chosen public copy stays readable outside the locked vault.
         expect(await readFile(readableCopyPath)).toEqual(publicPdfBytes);
 
-        // Set aside only this synthetic vault through the real UI and owned dialog.
+        // Set aside only this synthetic vault through the real UI and owned dialog. Erasing acts
+        // on the vault whose username is typed, and the dialog names it (#489).
+        await page.getByLabel("Vault username", { exact: true }).fill("Main");
         await page
           .getByText("Forgot your passphrase?", { exact: true })
           .click();
@@ -1016,12 +1007,15 @@ export async function testNativeDialogs(
             { exact: true },
           )
           .fill("RESET MYCARLOS VAULT");
+        // An erase by username takes the app's one five-minute place for it before the dialog
+        // (and the restore above took the restore's place earlier still): see the follow-up below.
+        const erasedByNameAt = Date.now();
         const cleaned = await Promise.allSettled([
           page
             .getByRole("button", { name: "Set vault aside", exact: true })
             .click(),
           native(
-            "Set this myCarlos vault aside and start again?",
+            translate("en", "native.setAsideNamed.title", { name: "Main" }),
             "button",
             "Set it aside",
           ),
@@ -1044,6 +1038,11 @@ export async function testNativeDialogs(
         await test.step("owned follow-up failure preserves its error and leaves no active vault", async () => {
           const preRestoreAbsent = await followupCommand("vault_status");
           expect(preRestoreAbsent).toBe("absent");
+          // This step restores and erases by username again in the same app process. A restore
+          // and an erase by username are each allowed once every five minutes (#489, accepted
+          // 10 Dec 2026), so it waits until both places are free: the real commands, unchanged.
+          const metersFreeIn = erasedByNameAt + 5 * 60_000 + 5_000 - Date.now();
+          if (metersFreeIn > 0) await page.waitForTimeout(metersFreeIn);
           await restoreOwnedBackup();
           const beforeFaultLocked = await followupCommand("vault_status");
           expect(beforeFaultLocked).toBe("locked");

@@ -1,5 +1,10 @@
 # Real-model evaluation of the AI summary
 
+- **Covers:** the real-model evaluation of the AI summary: runs, scoring and comparison.
+- **For:** developers changing the AI summary.
+- **Source of truth:** `compare.py` and `src-tauri/tests/model_engine.rs` (`a_real_model_evaluation_run`); where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 A repeatable way to tell whether a change makes the AI summary better or worse: the same FAKE
 documents, summarized by the real model through the app's own helper, scored the same way, and
 compared with a baseline under a rule written down before the run.
@@ -137,7 +142,7 @@ python3 scripts/summary-evaluation/harness/compare.py score \
 ### Reusing an earlier run's answers (no model for what has not changed)
 The app decodes greedily, so for the same model file, the same prompt/grammar/caps (the build fingerprint) and the same pages the
 model's answer is the same tokens every time: a run on 11 documents, repeated a fortnight later under a different thread count,
-gave `answerHash` equal on all 11 (agent 4, 1 Dec 2026). What changes between such runs is the app's own steps after the model
+gave `answerHash` equal on all 11 (1 Dec 2026). What changes between such runs is the app's own steps after the model
 (addressee, safety, glossary, the absence drop). So a run records the helper's **raw answer** (`result.rawAnswer`), and a later run
 can reuse it:
 

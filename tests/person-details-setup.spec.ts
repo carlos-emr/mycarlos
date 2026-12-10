@@ -33,6 +33,9 @@ async function createForm(page: Page) {
     .getByRole("button", { name: en("comfort.continue"), exact: true })
     .click();
   await page
+    .getByLabel(en("newVault.name.label"), { exact: true })
+    .fill("FAKE Robin");
+  await page
     .getByLabel(en("create.profile.label"), { exact: true })
     .fill("FAKE Robin");
 }

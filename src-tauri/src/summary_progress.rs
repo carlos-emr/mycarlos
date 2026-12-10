@@ -1,5 +1,5 @@
-//! A summary's rough time left (#72, Ben's request of 17 Nov; design note
-//! `agent1-summary-progress-design`, v2): from the helper's own progress (`local_runner::Progress`)
+//! A summary's rough time left (#72, the owner's request of 17 Nov; the summary-progress
+//! design note, v2): from the helper's own progress (`local_runner::Progress`)
 //! and the speed this computer wrote its last summaries at, kept per model.
 //!
 //! What is kept, in the app's memory only, for as long as it runs (nothing is written, inside

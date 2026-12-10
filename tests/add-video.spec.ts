@@ -5,33 +5,70 @@ import { translate } from "./support/fluent";
 import {
   FAKE_PASSPHRASE,
   fakeCalls,
+  fakePickFiles,
   fakePickVideo,
   fakeVaultWith,
   myRecords,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
-// Add a video: the Add document menu's item picks one video, the vault checks it, and the page shows
-// the progress with Cancel, the answer in words, and the new record. The native side is faked
-// (support/vaultFake.ts); the real checks are Rust tests. The menu is the sidebar's on a computer
-// and the one beside the heading on a phone: `chooseAdd` presses the visible one.
+// Adding a video: the Add document menu's import (one way in for files, #489) picks one video, the
+// vault checks it, and the page shows the progress with Cancel, the answer in words, and the new
+// record. The native side is faked (support/vaultFake.ts); the real checks are Rust tests. The menu
+// is the sidebar's on a computer and the one beside the heading on a phone: `chooseAdd` presses the
+// visible one.
 
 const en = (
   key: Parameters<typeof translate>[1],
   params?: Parameters<typeof translate>[2],
 ) => translate("en", key, params);
 
-/** Presses "Add a video" in the Add document menu (opening it first). */
-const addVideo = (page: Page) => chooseAdd(page, en("interface.AddVideo.add"));
+/** Presses the import ("Import PDFs, pictures or videos") in the Add document menu. */
+const addVideo = (page: Page) =>
+  chooseAdd(page, en("interface.AddMenu.importFileOrVideo"));
 
-/** The menu's item, with the menu opened if it is closed: it is only on the page while open. */
-async function addVideoItem(page: Page) {
+/** The import item, with the menu opened if it is closed: it is only on the page while open. */
+async function importItem(page: Page) {
   const add = addButton(page);
   if ((await add.getAttribute("aria-expanded")) !== "true") await add.click();
   return page.getByRole("menuitem", {
-    name: en("interface.AddVideo.add"),
+    name: en("interface.AddMenu.importFileOrVideo"),
     exact: true,
   });
 }
+
+/** Waits until the fake's video import has ended (its progress is idle again), however it ended. */
+async function videoImportEnded(page: Page) {
+  await expect
+    .poll(async () =>
+      page.evaluate(async () => {
+        const internals = Reflect.get(window, "__TAURI_INTERNALS__") as {
+          invoke: (command: string) => Promise<{ stage: string }>;
+        };
+        return (await internals.invoke("vault_video_import_progress")).stage;
+      }),
+    )
+    .toBe("idle");
+}
+
+test("the Add document menu has one way in for files: no Add a video, and the import says it takes videos", async ({
+  page,
+}) => {
+  await fakeVaultWith(page, { start: "unlocked" });
+  await page.goto("/");
+  await expect(myRecords(page)).toBeVisible();
+  await expect(await importItem(page)).toBeEnabled();
+  await expect(
+    page.getByRole("menuitem", { name: en("interface.AddVideo.add") }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("menuitem", {
+      name: en("interface.AddMenu.importFile"),
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expectNoAxeViolations(page, "the Add document menu open");
+});
 
 test("a picked video is added, said so, shown in the records, and the focus is back on the Add document button", async ({
   page,
@@ -92,7 +129,7 @@ test("a slow video shows a bar, Cancel stops it, and nothing is added", async ({
   ).toBeVisible({ timeout: 10000 });
   await expect(bar).toHaveCount(0);
   await expect(page.getByText("FAKE long.mp4")).toHaveCount(0);
-  await expect(await addVideoItem(page)).toBeEnabled();
+  await expect(await importItem(page)).toBeEnabled();
 });
 
 test("a lock in the middle of adding a video leaves no bar, no alert and no stale answer after the next unlock", async ({
@@ -116,8 +153,10 @@ test("a lock in the middle of adding a video leaves no bar, no alert and no stal
   await expect(
     page.getByRole("heading", { name: en("unlock.title") }),
   ).toBeVisible();
-  // Let the stopped import end, then unlock: nothing of it is left on the library.
-  await page.waitForTimeout(1500);
+  // The stopped import ends (natively, a refusal of the locked vault) before the unlock: then
+  // nothing of it may be left on the library. Waited for, not timed.
+  await videoImportEnded(page);
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);
@@ -128,19 +167,18 @@ test("a lock in the middle of adding a video leaves no bar, no alert and no stal
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await expect(page.locator(".add-video-problem")).toBeEmpty();
   await expect(page.locator(".add-video-result[role=status]")).toBeEmpty();
-  await expect(await addVideoItem(page)).toBeEnabled();
+  await expect(await importItem(page)).toBeEnabled();
 });
 
-test("the Add menu's file item takes one video from the same picker and adds it as a video", async ({
+test("the import takes one video from its one picker and adds it as a video, and the video picker is not used", async ({
   page,
 }) => {
   await fakeVaultWith(page, { start: "unlocked" });
   await page.goto("/");
   await expect(myRecords(page)).toBeVisible();
   await fakePickVideo(page, "FAKE new clip.mp4");
-  // The Add menu's file item (there is no "+ New" button any more): the one picker, which hands a
-  // video that is the whole pick to the video import.
-  await chooseAdd(page, en("interface.AddMenu.importFile"));
+  // The one picker hands a video that is the whole pick to the video import.
+  await addVideo(page);
   await expect(
     page
       .getByRole("status")
@@ -148,6 +186,25 @@ test("the Add menu's file item takes one video from the same picker and adds it 
   ).toBeVisible();
   await expect(page.getByText("FAKE new clip.mp4").first()).toBeVisible();
   expect(await fakeCalls(page, "vault_import_any_pick")).toHaveLength(1);
+  expect(await fakeCalls(page, "vault_import_video_pick")).toEqual([]);
   expect(await fakeCalls(page, "vault_import_video_picked")).toHaveLength(1);
+  expect(await fakeCalls(page, "vault_import_picked")).toEqual([]);
+});
+
+test("a video picked with a document is refused in one sentence, and nothing is added", async ({
+  page,
+}) => {
+  await fakeVaultWith(page, { start: "unlocked" });
+  await page.goto("/");
+  await expect(myRecords(page)).toBeVisible();
+  await fakePickVideo(page, "FAKE mixed clip.mp4");
+  await fakePickFiles(page, ["FAKE mixed letter.pdf"]);
+  await addVideo(page);
+  await expect(
+    page.getByText(en("interface.AddVideo.videoAlone"), { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("FAKE mixed clip.mp4")).toHaveCount(0);
+  await expect(page.getByText("FAKE mixed letter.pdf")).toHaveCount(0);
+  expect(await fakeCalls(page, "vault_import_video_picked")).toEqual([]);
   expect(await fakeCalls(page, "vault_import_picked")).toEqual([]);
 });

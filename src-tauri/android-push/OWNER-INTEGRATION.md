@@ -1,5 +1,10 @@
 # Native Android push integration
 
+- **Covers:** how the native Android push integration talks to the portal.
+- **For:** developers of the Android notices and the portal.
+- **Source of truth:** `src-tauri/src/android_push.rs` and this folder; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 `VaultStore` owns remote notice consent in the encrypted manifest. It reserves destinations for completed links before enrollment. Opt-out queues revocations durably. The device key for the active link signs the two existing Portal requests.
 
 - POST `/api/mycarlos/availability/subscriptions` takes exactly `platform` (`android_fcm`), `destination_id`, `remote_enabled`, `remote_consent_version` (1) and `permission_observed`.

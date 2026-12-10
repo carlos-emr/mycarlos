@@ -79,6 +79,16 @@ async function fortyMore(page: Page, folderIds: string[] = []) {
   }, folderIds);
 }
 
+/** How far down the list has been scrolled: the list's own region on a wide window (the head
+ * stays in view there), the page on a phone. */
+const scrolledDown = (page: Page) =>
+  page.evaluate(() => {
+    const region = document.querySelector(".library-list-scroll");
+    return region && getComputedStyle(region).overflowY === "auto"
+      ? region.scrollTop
+      : window.scrollY;
+  });
+
 /** Forty more documents, scrolled down to the last of them. */
 async function longList(page: Page) {
   await fortyMore(page);
@@ -93,7 +103,7 @@ async function longList(page: Page) {
 }
 
 const keepsPlace = async (
-  heading: Locator,
+  page: Page,
   target: Locator,
   before: number | undefined,
 ) => {
@@ -101,15 +111,19 @@ const keepsPlace = async (
     (await target.boundingBox())?.y,
     "where the document is on screen",
   ).toBeCloseTo(before ?? NaN, 0);
-  await expect(heading).not.toBeInViewport();
+  // Still scrolled down: nothing jumped back to the top or to the heading.
+  expect(
+    await scrolledDown(page),
+    "how far the list is scrolled",
+  ).toBeGreaterThan(0);
 };
 
 test("closing a document's details far down a long list keeps the place (#90)", async ({
   page,
 }) => {
-  const { heading, target } = await longList(page);
+  const { target } = await longList(page);
   await settle(page);
-  await expect(heading).not.toBeInViewport();
+  expect(await scrolledDown(page)).toBeGreaterThan(0);
   const before = (await target.boundingBox())?.y;
 
   await press(target);
@@ -119,7 +133,7 @@ test("closing a document's details far down a long list keeps the place (#90)", 
   await expect(details).toBeHidden();
   await settle(page);
 
-  await keepsPlace(heading, target, before);
+  await keepsPlace(page, target, before);
   await focusOnPage(page);
   await expectOnlyFakedCommands(page);
 });
@@ -128,9 +142,9 @@ test("closing a document's details far down a long list keeps the place (#90)", 
 test("Escape closing details opened with a pointer keeps the place (#90)", async ({
   page,
 }) => {
-  const { heading, target } = await longList(page);
+  const { target } = await longList(page);
   await settle(page);
-  await expect(heading).not.toBeInViewport();
+  expect(await scrolledDown(page)).toBeGreaterThan(0);
   const before = (await target.boundingBox())?.y;
 
   await press(target);
@@ -140,7 +154,7 @@ test("Escape closing details opened with a pointer keeps the place (#90)", async
   await expect(details).toBeHidden();
   await settle(page);
 
-  await keepsPlace(heading, target, before);
+  await keepsPlace(page, target, before);
   await focusOnPage(page);
   await expectOnlyFakedCommands(page);
 });
@@ -149,14 +163,14 @@ test("a key that keeps the vault open after pointer use keeps the place (#90)", 
   page,
 }) => {
   await page.clock.install();
-  const { heading, target } = await longList(page);
+  const { target } = await longList(page);
   await page.clock.runFor(1000);
   await press(target);
   const details = page.getByRole("dialog");
   await press(details.getByRole("button", { name: "Close document details" }));
   await expect(details).toBeHidden();
   await page.clock.runFor(1000);
-  await expect(heading).not.toBeInViewport();
+  expect(await scrolledDown(page)).toBeGreaterThan(0);
   const before = (await target.boundingBox())?.y;
 
   // Idle until the warning, 30 seconds before the five-minute lock. Any key
@@ -168,7 +182,7 @@ test("a key that keeps the vault open after pointer use keeps the place (#90)", 
   await expect(warning).toBeHidden();
   await page.clock.runFor(1000);
 
-  await keepsPlace(heading, target, before);
+  await keepsPlace(page, target, before);
   await focusOnPage(page);
   await expectOnlyFakedCommands(page);
 });
@@ -188,11 +202,14 @@ test("after typing in Search, pointer actions leave focus on the page (#90)", as
   await expect(search).toBeFocused();
   await page.keyboard.type("Letter");
 
-  // The Add document menu: press the button, then its Import a file item.
+  // The Add document menu: press the button, then its import item.
   const importer = addButton(page);
   await press(importer);
   await press(
-    page.getByRole("menuitem", { name: "Import a file", exact: true }),
+    page.getByRole("menuitem", {
+      name: "Import PDFs, pictures or videos",
+      exact: true,
+    }),
   );
   await expect(
     page.getByText(
@@ -235,7 +252,21 @@ test("opening a folder with a pointer leaves focus on the new heading or the pag
   // A tap scrolls the folder into view first (phone): measure from there.
   await opener.scrollIntoViewIfNeeded();
   await settle(page);
-  const before = await page.evaluate(() => window.scrollY);
+  // What scrolls the page: on a wide window the pane beside the sidebar (the window holds
+  // still), on a narrow one the window.
+  const scrolled = () =>
+    page.evaluate(() => {
+      const pane = document.querySelector<HTMLElement>(".library-main");
+      const own = pane && getComputedStyle(pane).overflowY === "auto";
+      const scroller = own
+        ? pane
+        : (document.scrollingElement ?? document.documentElement);
+      return {
+        y: scroller.scrollTop,
+        furthest: scroller.scrollHeight - scroller.clientHeight,
+      };
+    });
+  const before = (await scrolled()).y;
   await press(opener);
   const heading = page.getByRole("heading", { name: "FAKE Letters", level: 1 });
   await expect(heading).toBeVisible();
@@ -252,13 +283,7 @@ test("opening a folder with a pointer leaves focus on the new heading or the pag
     /^(the page|the heading FAKE Letters)$/,
   );
   if (focus === "the page") {
-    const after = await page.evaluate(() => {
-      const scroller = document.scrollingElement ?? document.documentElement;
-      return {
-        y: window.scrollY,
-        furthest: scroller.scrollHeight - scroller.clientHeight,
-      };
-    });
+    const after = await scrolled();
     // A shorter new page can't stay scrolled as far down, and that's all.
     expect(after.y, "page scroll").toBeCloseTo(
       Math.min(before, after.furthest),
@@ -275,6 +300,7 @@ test("putting off the recovery key offer with a pointer focuses the heading", as
 }) => {
   await fakeVault(page, "locked", { recoveryKey: false });
   await page.goto("/");
+  await page.getByLabel("Vault username", { exact: true }).fill("Main");
   await press(page.getByLabel("Passphrase", { exact: true }));
   await page.keyboard.type("FAKE passphrase for the fake");
   await press(page.getByRole("button", { name: "Unlock", exact: true }));

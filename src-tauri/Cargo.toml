@@ -20,8 +20,10 @@ android-push = []
 # (src/model_helper.rs), so CI tests the launcher, sandbox, cancel and lock without a model. No
 # installer enables it; CI fails a build of the app that accepts the stub argument.
 ai-helper-stub = []
-# The patient's own cloud AI key and, in later changes, the send path (#72, THREAT_MODEL AI-11 and
-# NET-05). Off by default and not in any release build until the #25 review signs off.
+# The patient's own cloud AI key and send path (#72, THREAT_MODEL AI-11 and NET-09). Off by default.
+# It compiles in evaluation and development builds (the debug profile) and NOT in a release build
+# (`src/cloud_ai/gate.rs`); the release-safety gate refuses it in any release build command and
+# its marker in any store artifact.
 cloud-ai = []
 
 [build-dependencies]
@@ -78,6 +80,7 @@ unicode-normalization = "=0.1.25"
 thiserror = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
 x509-cert = "=0.2.5"
+# The `zeroize` feature wipes the sealed inbox's X25519 secret when it is dropped (sealed_inbox.rs).
 x25519-dalek = { version = "=3.0.0", default-features = false, features = ["static_secrets", "zeroize"] }
 zeroize = { version = "1", features = ["derive"] }
 zxcvbn = { version = "3.1.1", default-features = false }
@@ -101,6 +104,7 @@ jni = "=0.22.4"
 [target.'cfg(target_os = "ios")'.dependencies]
 tauri-plugin-ios-push = { path = "ios-push" }
 tauri-plugin-ios-audio-route = { path = "ios-audio-route" }
+tauri-plugin-ios-pdf = { path = "ios-pdf" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "=2.0.2", features = ["v2_8"] }

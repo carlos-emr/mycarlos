@@ -9,6 +9,7 @@ import {
   myRecords,
   scriptFake,
   sidebar,
+  fillVaultUsername,
 } from "./support/vaultFake";
 import { chooseAdd } from "./support/menus";
 
@@ -116,6 +117,7 @@ test("the lock delay is set in Security; the warning comes before the lock, Keep
   expect(await fakeCalls(page, "vault_lock")).toHaveLength(1);
 
   // Unlocking opens the library again.
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);
@@ -139,7 +141,7 @@ test("minimized under a picker it opened, the vault stays open; once the picker 
   // Android) when myCarlos is minimized: no lock, the chosen files would be
   // lost with the session.
   await scriptFake(page, "vault_import_any_pick", { pending: true });
-  await chooseAdd(page, en("interface.AddMenu.importFile"));
+  await chooseAdd(page, en("interface.AddMenu.importFileOrVideo"));
   await expect
     .poll(async () => (await fakeCalls(page, "vault_import_any_pick")).length)
     .toBe(1);
@@ -163,6 +165,7 @@ test("minimized under a picker it opened, the vault stays open; once the picker 
 
   // Brought back and unlocked: the library, and no second lock.
   await shown(page, true);
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);

@@ -162,6 +162,17 @@ const AI_LABEL = "Written by AI and may be wrong. Check with your doctor.";
 const firstPage = () =>
   screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
 
+/** Goes to a page the way a reader does by hand: its number in the toolbar's page box. */
+async function goToPage(
+  user: ReturnType<typeof userEvent.setup>,
+  page: number,
+) {
+  const box = screen.getByRole("textbox", { name: "Page" });
+  await user.click(box);
+  await user.keyboard(`${page}{Enter}`);
+  await waitFor(() => expect(box).toHaveValue(String(page)));
+}
+
 describe("the reader's AI helper", () => {
   it("offers nothing where the AI helper cannot run", async () => {
     renderReader(null);
@@ -451,12 +462,12 @@ describe("the reader's AI helper", () => {
     expect(mark).toHaveTextContent(/^Repeat in 2 weeks$/);
     expect(mark).toBeVisible();
     await waitFor(() => expect(mark).toHaveFocus());
-    await user.click(screen.getByRole("button", { name: "Previous page" }));
-    await firstPage();
+    // Going to another page ends the highlight.
+    await goToPage(user, 1);
     expect(document.querySelector(".native-reader-text mark")).toBeNull();
   });
 
-  it("closes the page text on a page turn, and opens it on the page a summary sentence points to", async () => {
+  it("closes the page text when the page box goes to another page, and opens it on the page a summary sentence points to", async () => {
     const model = fakeLocalModel({
       sentences: () => [
         {
@@ -475,23 +486,23 @@ describe("the reader's AI helper", () => {
     await user.click(screen.getByText(humanText("Text on this page")));
     expect(pageText().open).toBe(true);
     expect(await screen.findByText(pageTexts[0])).toBeVisible();
-    // A page turn by hand closes the text, as the reader does without the AI
+    // Going to a page with the page box closes the text, as the reader does without the AI
     // helper; one click on "Text on this page" opens it again on the new page.
-    await user.click(screen.getByRole("button", { name: "Next page" }));
-    await screen.findByRole("img", { name: humanText(/^Page 2 of 2/) });
+    await goToPage(user, 2);
     await waitFor(() => expect(pageText().open).toBe(false));
     await user.click(screen.getByText(humanText("Text on this page")));
     expect(pageText().open).toBe(true);
     expect(await screen.findByText(pageTexts[1].trim())).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Previous page" }));
-    await firstPage();
+    await goToPage(user, 1);
     await waitFor(() => expect(pageText().open).toBe(false));
-    // "Show me in the document" turns to the sentence's page with the text open.
+    // "Show me in the document" goes to the sentence's page with the text open.
     await user.click(screen.getByRole("button", { name: "Summary" }));
     await user.click(
       await screen.findByRole("button", { name: "Show me in the document" }),
     );
-    await screen.findByRole("img", { name: humanText(/^Page 2 of 2/) });
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Page" })).toHaveValue("2"),
+    );
     await waitFor(() => expect(pageText().open).toBe(true));
     const mark = await waitFor(() => {
       const found = document.querySelector(".native-reader-text mark");
@@ -2116,7 +2127,7 @@ describe("the AI helper beside a clinic reading aid", () => {
       screen.getByRole("button", { name: "Open the original document" }),
     );
     // Back on the original: no panel, no marked words, and the page text is closed.
-    await screen.findByRole("img", { name: humanText(/^Page \d of 2/) });
+    await screen.findAllByRole("img", { name: humanText(/^Page \d of 2/) });
     expect(
       screen.queryByRole("region", { name: "Summary in plain words" }),
     ).toBeNull();
@@ -2321,7 +2332,7 @@ describe("Show me in the document also marks the page picture (#292)", () => {
       ];
     };
     const before = place();
-    await user.click(screen.getByRole("button", { name: "Larger" }));
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
     await waitFor(() => expect(place()[3]).toBeGreaterThan(before[3] * 1.2));
     const after = place();
     for (const index of [0, 1, 2])
@@ -2386,12 +2397,11 @@ describe("Show me in the document also marks the page picture (#292)", () => {
     );
     await waitFor(() => expect(overlay()).not.toBeNull());
     expect(pageBoxes).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole("button", { name: "Previous page" }));
-    await firstPage();
+    await goToPage(user, 1);
     expect(overlay()).toBeNull();
   });
 
-  it("gives the picture room while a quote is shown: the page text and the AI panel take less height", async () => {
+  it("gives the picture room while a quote is shown: the page text takes less height, and the summary keeps its whole column beside the pages", async () => {
     const pageBoxes = vi.fn(async () => ({
       rects: [[0.1, 0.2, 0.5, 0.25]] as [number, number, number, number][],
     }));
@@ -2400,28 +2410,33 @@ describe("Show me in the document also marks the page picture (#292)", () => {
     const reader = document.querySelector(".native-reader")!;
     const text = document.querySelector("details.native-reader-text")!;
     const panel = document.querySelector(".native-reader-ai")!;
-    const height = (element: Element) =>
-      parseFloat(getComputedStyle(element).maxHeight);
     expect(reader).toHaveClass("native-reader-highlighting");
     // The cap is on the text's own scrolling box: max(5em, 16vh).
     const box = text.querySelector("div")!;
-    expect(height(box)).toBeCloseTo(
+    expect(parseFloat(getComputedStyle(box).maxHeight)).toBeCloseTo(
       Math.max(
         5 * parseFloat(getComputedStyle(box).fontSize),
         window.innerHeight * 0.16,
       ),
       0,
     );
-    expect(height(panel)).toBeCloseTo(window.innerHeight * 0.25, 0);
-    // A page turn ends the highlight, and the usual heights come back.
-    await user.click(screen.getByRole("button", { name: "Previous page" }));
-    await firstPage();
+    // The summary is in a column beside the pages, not under them: it takes no height from the
+    // picture, so it is not capped, and its column scrolls as a whole.
+    expect(getComputedStyle(panel).maxHeight).toBe("none");
+    const column = panel
+      .closest(".native-reader-column")!
+      .getBoundingClientRect();
+    const pagesBox = document
+      .getElementById("reader-pages")!
+      .getBoundingClientRect();
+    expect(column.left).toBeGreaterThanOrEqual(pagesBox.right - 1);
+    // Going to another page ends the highlight.
+    await goToPage(user, 1);
     expect(reader).not.toHaveClass("native-reader-highlighting");
-    expect(height(panel)).toBeCloseTo(window.innerHeight * 0.4, 0);
   });
 
-  // On a narrow or short window, browser zoom included, the summary folds to
-  // one line while a quote is shown, so the picture keeps room (#292).
+  // The summary never folds in this reader (#292's fold is for a summary under the page): on a
+  // computer it has a column beside the pages, and on a phone the Document tab takes its place.
   const oneBox = () =>
     vi.fn(async () => ({
       rects: [[0.1, 0.2, 0.5, 0.25]] as [number, number, number, number][],
@@ -2430,55 +2445,20 @@ describe("Show me in the document also marks the page picture (#292)", () => {
     screen.queryByRole("button", { name: "Show the whole summary" });
 
   it.each([
-    [560, 760, "narrow"],
-    [1100, 400, "short, as a large screen at 200% zoom"],
+    [1100, 760, "a large window"],
+    [1100, 400, "a short window, as a large screen at 200% zoom"],
   ])(
-    "folds the summary to one line on a %i x %i window (%s) while a quote is shown, and unfolds it on request",
+    "keeps the whole summary on a %i x %i window (%s) while a quote is shown",
     async (width, height) => {
       await browser.viewport(width, height);
       try {
-        const { user } = await show({ pageBoxes: oneBox() });
-        const unfold = await screen.findByRole("button", {
-          name: "Show the whole summary",
-        });
-        // Its state and why it is folded are said with the button.
-        expect(unfold).toHaveAttribute("aria-expanded", "false");
-        expect(unfold).toHaveAccessibleDescription(
-          "The summary is folded so the page has room.",
-        );
-        // Still the summary's region, by its name; the sentences are folded
-        // away, kept rather than written again.
-        expect(
-          screen.getByRole("region", { name: "Summary in plain words" }),
-        ).toContainElement(unfold);
-        expect(
-          screen.queryByRole("button", { name: "Show me in the document" }),
-        ).toBeNull();
-        expect(document.getElementById("reader-ai-whole")).not.toBeVisible();
-        // The marked words keep the focus, as on a large window.
-        await waitFor(() =>
-          expect(
-            document.querySelector(".native-reader-text mark"),
-          ).toHaveFocus(),
-        );
-        // Unfolded: the whole summary, with its label, and the focus back on
-        // the sentence whose words are shown.
-        await user.click(unfold);
-        const shown = screen.getByRole("button", {
-          name: "Show me in the document",
-        });
-        await waitFor(() => expect(shown).toHaveFocus());
+        await show({ pageBoxes: oneBox() });
+        await waitFor(() => expect(overlay()).not.toBeNull());
         expect(unfoldButton()).toBeNull();
         expect(
-          screen.getByText(
-            "Written by AI and may be wrong. Check with your doctor.",
-          ),
+          screen.getByRole("button", { name: "Show me in the document" }),
         ).toBeVisible();
-        // Showing the words again folds it again.
-        await user.click(shown);
-        expect(
-          await screen.findByRole("button", { name: "Show the whole summary" }),
-        ).toBeVisible();
+        expect(document.getElementById("reader-ai-whole")).toBeVisible();
         await waitFor(() =>
           expect(
             document.querySelector(".native-reader-text mark"),
@@ -2490,51 +2470,52 @@ describe("Show me in the document also marks the page picture (#292)", () => {
     },
   );
 
-  it("keeps the whole summary on a large window", async () => {
-    await show({ pageBoxes: oneBox() });
-    await waitFor(() => expect(overlay()).not.toBeNull());
-    expect(unfoldButton()).toBeNull();
-    expect(
-      screen.getByRole("button", { name: "Show me in the document" }),
-    ).toBeVisible();
-  });
-
-  it("folds when the window gets smaller while a quote is shown, and keeps the focus in the panel", async () => {
+  it("on a phone, shows the quote on the Document tab and keeps the summary for the Summary tab, asked once", async () => {
+    await browser.viewport(390, 844);
     try {
-      await show({ pageBoxes: oneBox() });
-      await waitFor(() => expect(overlay()).not.toBeNull());
-      const shown = screen.getByRole("button", {
-        name: "Show me in the document",
-      });
-      act(() => shown.focus());
-      await browser.viewport(1100, 400);
-      const unfold = await screen.findByRole("button", {
-        name: "Show the whole summary",
-      });
-      await waitFor(() => expect(unfold).toHaveFocus());
-    } finally {
-      await browser.viewport(1100, 760);
-    }
-  });
-
-  it("does not fold once the quote's page is left", async () => {
-    try {
-      await browser.viewport(560, 760);
-      const { user } = await show({ pageBoxes: oneBox() });
-      await screen.findByRole("button", { name: "Show the whole summary" });
-      await user.click(screen.getByRole("button", { name: "Previous page" }));
+      const model = repeat();
+      renderReader(model, { pageBoxes: oneBox() });
       await firstPage();
+      const user = userEvent.setup();
+      const documentTab = screen.getByRole("tab", { name: "Document" });
+      const summaryTab = screen.getByRole("tab", { name: "Summary" });
+      await user.click(summaryTab);
+      await user.click(
+        await screen.findByRole("button", { name: "Show me in the document" }),
+      );
+      // The Document tab, with the quote's page and its words marked.
+      await waitFor(() =>
+        expect(documentTab).toHaveAttribute("aria-selected", "true"),
+      );
+      expect(summaryTab).toHaveAttribute("aria-selected", "false");
+      expect(document.getElementById("reader-pages")).toBeVisible();
+      await waitFor(() => expect(overlay()).not.toBeNull());
+      await waitFor(() =>
+        expect(
+          document.querySelector(".native-reader-text mark"),
+        ).toHaveFocus(),
+      );
+      // The summary is kept, out of sight, not folded and not closed.
+      expect(
+        screen.queryByRole("region", { name: "Summary in plain words" }),
+      ).toBeNull();
+      expect(document.querySelector(".native-reader-ai")).not.toBeNull();
       expect(unfoldButton()).toBeNull();
+      // Back on the Summary tab: the same summary, and the model was asked once.
+      await user.click(summaryTab);
+      expect(summaryTab).toHaveAttribute("aria-selected", "true");
       expect(
         screen.getByRole("button", { name: "Show me in the document" }),
       ).toBeVisible();
+      expect(
+        model.calls.filter((call) => call.tool === "summary"),
+      ).toHaveLength(1);
     } finally {
       await browser.viewport(1100, 760);
     }
   });
 
-  it("does not fold while Summarize again is working, and forgets the sentence shown once the new summary is in", async () => {
-    await browser.viewport(560, 760);
+  it("keeps the summary whole while Summarize again is working, and says once the new summary is in", async () => {
     try {
       // A kept summary whose sentence has a place, then a re-run that waits.
       const start = pageTexts[1].indexOf("Repeat in 2 weeks");
@@ -2584,7 +2565,9 @@ describe("Show me in the document also marks the page picture (#292)", () => {
       await user.click(
         screen.getByRole("button", { name: "Show me in the document" }),
       );
-      await screen.findByRole("img", { name: humanText(/^Page 2 of 2/) });
+      await waitFor(() =>
+        expect(screen.getByRole("textbox", { name: "Page" })).toHaveValue("2"),
+      );
       expect(unfoldButton()).toBeNull();
       expect(document.getElementById("reader-ai-whole")).toBeVisible();
       act(() => release());
@@ -2593,25 +2576,6 @@ describe("Show me in the document also marks the page picture (#292)", () => {
       await waitFor(() => expect(status()).toContain("The summary is ready."));
       expect(unfoldButton()).toBeNull();
       expect(document.activeElement).not.toBe(document.body);
-    } finally {
-      await browser.viewport(1100, 760);
-    }
-  });
-
-  it("gives the focus to the sentence shown when the window grows while the fold's button has it", async () => {
-    try {
-      await browser.viewport(560, 760);
-      await show({ pageBoxes: oneBox() });
-      const unfold = await screen.findByRole("button", {
-        name: "Show the whole summary",
-      });
-      act(() => unfold.focus());
-      await browser.viewport(1100, 760);
-      await waitFor(() =>
-        expect(
-          screen.getByRole("button", { name: "Show me in the document" }),
-        ).toHaveFocus(),
-      );
     } finally {
       await browser.viewport(1100, 760);
     }

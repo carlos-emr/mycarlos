@@ -256,7 +256,15 @@ describe("the text the operating system shows for myCarlos", () => {
   // confirmation dialogs, file filters, the notices and the tray). The notice and tray ones are
   // pinned above; a new one of any kind has to be placed here.
   const NATIVE_IDS_USED = [
+    "NativeAddVaultConfirm",
+    "NativeAddVaultDecline",
+    "NativeAddVaultMessage",
+    "NativeAddVaultTitle",
     "NativeCancel",
+    "NativeCloudSendBody",
+    "NativeCloudSendGo",
+    "NativeCloudSendKeep",
+    "NativeCloudSendTitle",
     "NativeFilterBackups",
     "NativeFilterModels",
     "NativeFilterPdf",
@@ -273,6 +281,7 @@ describe("the text the operating system shows for myCarlos", () => {
     "NativeRecoveryWarning",
     "NativeResetPhrase",
     "NativeRestoreChanged",
+    "NativeRestoreNamedTitle",
     "NativeRestoreOther",
     "NativeRestoreReplace",
     "NativeRestoreSame",
@@ -282,6 +291,8 @@ describe("the text the operating system shows for myCarlos", () => {
     "NativeSetAsideDesktop",
     "NativeSetAsideKept",
     "NativeSetAsideMobile",
+    "NativeSetAsideNamedTitle",
+    "NativeSetAsideNamedWarning",
     "NativeSetAsideTitle",
     "NativeSetAsideWarning",
     "NativeTrayOpen",
@@ -291,7 +302,8 @@ describe("the text the operating system shows for myCarlos", () => {
     "NativeVaultKeep",
   ];
   /** The only native messages that take a parameter, and which: counts and a sentence of the
-   * dialog's own, never a name. */
+   * dialog's own, never a name from a record. The one name is the vault username the patient
+   * typed, shown back in the confirmation that patient opens. */
   const NATIVE_PARAMETERS: Record<string, string[]> = {
     // The restore confirmation: `documents` is a count phrase and `kept` the dialog's own
     // sentence about the set-aside vault (lib.rs builds both from the catalogue, not from a name).
@@ -306,7 +318,27 @@ describe("the text the operating system shows for myCarlos", () => {
     // computer, shown in a native dialog the patient opens; not a name from a record), and
     // `kept` / `removal` are the dialog's own sentences.
     "native-setAside-desktop": ["folder"],
+    // The cloud AI send confirmation (#72): the one confirmation per send, built natively from the
+    // vault and the re-checked text. The patient chose to send this document with their own key, so
+    // the dialog names it (with the provider and host, the key's own label, the model, and the size
+    // and cost estimate); it is a native modal the patient opened, never an operating-system notice.
+    "native-cloud-send-body": [
+      "characters",
+      "cost",
+      "document",
+      "host",
+      "key",
+      "model",
+      "provider",
+      "tokens",
+    ],
+    "native-cloud-send-title": ["provider"],
     "native-setAside-warning": ["kept", "removal"],
+    // A restore or an erase by vault username (#489): `name` is the username as the patient
+    // typed it on the unlock screen, so that the confirmation says which vault it acts on.
+    "native-restoreNamed-title": ["name"],
+    "native-setAsideNamed-title": ["name"],
+    "native-setAsideNamed-warning": ["kept", "name", "removal"],
   };
 
   it("pins every native message id the native code asks for, and which of them take a parameter", () => {

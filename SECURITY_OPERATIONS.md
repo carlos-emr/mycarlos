@@ -1,5 +1,10 @@
 # Security and privacy operations baseline
 
+- **Covers:** the security and privacy operating rules of the evaluation: diagnostics, the PDF helper's sandbox, vulnerability response, supply chain, portal pickup, notices, the AI helper.
+- **For:** the security reviewer and developers.
+- **Source of truth:** the code each section names; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 This baseline applies to the synthetic-data evaluation. It records decisions that can be made
 without creating a production service or collecting patient data. It does not authorize a pilot.
 
@@ -18,8 +23,20 @@ production end-of-support schedule remain an owner decision and release gate.
   the AI helper's model download (#72, #219, on main). The fields pickup may send are listed
   under [Portal pickup](#portal-pickup-what-may-leave-the-device); the download sends none
   ([AI helper](#ai-helper-72-nothing-about-the-patient-leaves-the-device)); nothing else may leave the device.
-- The AI helper (#72) adds one host to the allow-list, for the model file only: its "cloud" way is
-  a text file the patient saves, and its model helper has no network.
+- Native code downloads local model files from the reviewed model addresses. The model helper runs
+  offline. Patients can save a text file for use outside the app.
+- **Proposed cloud send (#72, the patient's own key):** the off-by-default `cloud-ai` feature can run
+  in evaluation builds. Release builds refuse it. The native client's planned egress allowlist is:
+  - Anthropic, `api.anthropic.com:443`, `POST /v1/messages` and `GET /v1/models`.
+  - OpenAI, `api.openai.com:443`, `POST /v1/chat/completions` and `GET /v1/models`.
+  - Google Gemini, `generativelanguage.googleapis.com:443`, `POST /v1beta/models/{model}:generateContent`
+    for a verified model ID, and `GET /v1beta/models`.
+
+  What may leave: the re-checked, de-identified text of one document, the app's fixed instructions and
+  schema, the patient's API key in the selected provider's authentication header, a fixed
+  `myCarlos` user-agent with no identifier, and the time. Nothing else: no profile, vault, device or
+  document identifier, no cookies, no referrer. The key, the text, the answer and the request and
+  response bodies are never logged (THREAT_MODEL AI-11, NET-09).
 - There is no automatic support bundle. A future bundle must be generated locally, display every
   field to the patient before export, contain no document/profile/file name/path, key material,
   passphrase-derived value, vault/object ID or free-form log, and require an explicit save action.
@@ -37,7 +54,7 @@ AppContainer with no capabilities, inside a job object, on Windows. The code is 
 - **It fails closed.** Where the sandbox cannot be set up, the helper reads nothing, and the patient
   is told the document cannot be opened (or shown) safely on this system. Nothing is added. Known
   causes: a Linux kernel without seccomp filters, or a processor other than x86_64 or aarch64; on
-  Windows, an install folder that AppContainers may not read (see below). A report of these messages
+  Windows, an install folder that AppContainers may not read (the next item, "Windows install folder"). A report of these messages
   is a support case, not a reason to weaken the sandbox.
 - **Windows install folder.** An AppContainer can only start a program that
   `ALL APPLICATION PACKAGES` (S-1-15-2-1) may read and run. The installer grants read and run on the
@@ -104,7 +121,9 @@ OS/app version, exact build hash, steps and artifact hash.
 
 ## Portal pickup: what may leave the device
 
-Planned with carlos-portal #41 and not built yet. The field names are the shared spec's
+Built: the explicit check, consented automatic collection while unlocked, and receipts
+(`src-tauri/src/portal_pickup.rs`, `src-tauri/src/vault/delivery.rs`; the whole flow is in
+[docs/PORTAL_LINK.md](docs/PORTAL_LINK.md)). The field names are the shared spec's
 (carlos-portal#42 at c35649b, `docs/architecture/mycarlos-delivery.md`, with the shared vectors
 `tests/fixtures/delivery-contract.json`); this list is the allow-list that the
 pickup code must meet ([THREAT_MODEL](THREAT_MODEL.md) NET-01 to NET-03 and DEL-01 to DEL-06).
@@ -117,7 +136,7 @@ portal the patient linked:
   link's per-link device keys (`x25519_public_key`, `ed25519_public_key`), a pair made fresh for
   this link, so no two portals see the same key ID, and with the per-link `vault_head_link` below,
   clinics cannot link the same device by anything myCarlos sends (each portal still sees the IP
-  address it is reached from; see below); and a link assertion signed by the new key (`aud`, `iss`,
+  address it is reached from: the paragraph "The network still sees" at the end of this section); and a link assertion signed by the new key (`aud`, `iss`,
   `kid`, `jti`, `iat`, `exp`, `request_hash`).
 - **With every device request:** the `X-MyCarlos-Device-Assertion` header, signed by this link's
   Ed25519 key: `aud`, `iss`, `kid` (this link's `device_key_id`), `recipient_id` (random per
@@ -186,8 +205,8 @@ check takes over.
 reconciliation (`sync_keys`) while the vault is open, respecting the switches: every completed link
 without a key gets one, registered with the Portal in the same step. A key the Portal refuses, or
 cannot be asked about, is not kept (an unregistered key would only be a secret at rest) and is
-made again at the next unlock. A restored backup holds no key; the next unlock makes one. Supervisor
-default while Ben is away: a key is made only while tray notices are wanted, so a vault that never
+made again at the next unlock. A restored backup holds no key; the next unlock makes one. Maintainer
+decision (default until the owner decides otherwise): a key is made only while tray notices are wanted, so a vault that never
 turns them on keeps no key outside it (the 5 November note said "at link time" in any case).
 
 **Revoking and wiping (as built).** The local waiting key is wiped (its slot in `notice-keys.v1`; the
@@ -212,7 +231,7 @@ paragraphs after this one describe the earlier plan and are kept for their reaso
   (`DELETE /api/mycarlos/availability/waiting`, signed by the waiting key), subject to the
   authorization/retry handoff before local wiping described below;
 - when the portal answers `404`: the key was revoked there, the device was removed, or the portal
-  refused it for another reason it doesn't give. **Decided (supervisor default while Ben is away):
+  refused it for another reason it doesn't give. **Decided (maintainer default until the owner decides otherwise):
   the first `404` wipes the key and the device stops asking.** A wrong wipe heals itself: at the
   next unlock the reconciliation finds a completed link without a key and makes a fresh one (a
   device the Portal really removed is refused again, and the link is marked gone). The
@@ -238,7 +257,7 @@ Credential Manager by hand.
 
 ## AI helper (#72): nothing about the patient leaves the device
 
-The anonymized text export (part B) is built on main (#171, computers only), and so are the reader's Summary and Explain behind the notice (#217), the model runtime (#218), the model download (#219) and kept answers (#212) ([THREAT_MODEL](THREAT_MODEL.md) AI-01 to AI-10). Ben decided
+The anonymized text export (part B) is built on main (#171, computers only), and so are the reader's Summary and Explain behind the notice (#217), the model runtime (#218), the model download (#219) and kept answers (#212) ([THREAT_MODEL](THREAT_MODEL.md) AI-01 to AI-10). The owner decided
 on 29 October 2026 that the helper uses no cloud provider, so:
 
 - **What may leave the device: nothing about the patient.** The model runs in a sandboxed helper

@@ -1,5 +1,10 @@
 # Android release settings (issue #422)
 
+- **Covers:** the settings Google Play checks for a release (SDK levels, 16 KB pages, the bundle and its version code) and the Play and direct-APK route.
+- **For:** whoever prepares an Android release.
+- **Source of truth:** `src-tauri/tauri.android.conf.json`, `scripts/configure-android-security.mjs`, `scripts/check-android-release-settings.mjs`; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 (claude assist) The numbers Google Play checks for a release, and where each is pinned. This file grows
 with the release work: page alignment and the signed bundle are added by their own changes.
 
@@ -17,12 +22,12 @@ runner fails a pull request instead of an upload.
 
 **minSdk is a product decision, kept at 24 for now.** It is unchanged from what the app already
 declared; this change only writes it down in one place that the generated project reads. Raising it
-(Android 8.0, API 26, would drop about 1 % of devices and let the app drop its fallbacks) is Ben's call:
+(Android 8.0, API 26, would drop about 1 % of devices and let the app drop its fallbacks) is the owner's call:
 change `MIN_SDK` in the script, the three places above and `PRODUCT_DECISIONS.md` together.
 
 Run locally: `npm run check:android-release` (source files) and `npm run test:android-release-settings`.
 The CI steps are in the patch `mycarlos-422-1-android-pins-workflow-20261124.patch` (a change under
-`.github/` is Ben's to apply).
+`.github/` is the owner's to apply).
 
 ## 16 KB memory pages
 
@@ -60,7 +65,7 @@ already does it.
 `scripts/build-android-release.sh` builds the signed App Bundle for Google Play. **No key is in the
 repository.** The person building supplies the _upload_ key (Play App Signing keeps the real app signing
 key) through `MYCARLOS_UPLOAD_KEYSTORE`, `MYCARLOS_UPLOAD_KEYSTORE_PASSWORD`, `MYCARLOS_UPLOAD_KEY_ALIAS`
-and `MYCARLOS_UPLOAD_KEY_PASSWORD`; Ben adds them as secrets of a protected GitHub environment when a
+and `MYCARLOS_UPLOAD_KEY_PASSWORD`; the owner adds them as secrets of a protected GitHub environment when a
 workflow builds it. The script stops before any build if one is missing, so a release can never fall back
 to the debug key.
 
@@ -91,7 +96,7 @@ wrapped; if myCarlos ever adopts one, change the scheme deliberately here and in
 `scripts/android-version-code.mjs` before the first upload, because a version code can never go down.
 Symbol and mapping upload (native debug symbols, R8 mapping) is for later: it needs the Play Console app.
 
-## Google Play and the direct APK download (decided by Ben, 24 Nov 2026)
+## Google Play and the direct APK download (decided by the owner, 24 Nov 2026)
 
 Android goes to **both** Google Play and a direct APK download, signed so that one can update the other:
 **Play App Signing is used, and the direct download is the universal APK that Play Console generates for
@@ -106,12 +111,12 @@ What follows from it:
   channels rise together; Play needs it to go up on every upload.
 - Each release's direct download is a manual step: upload the `.aab`, then download the universal APK from
   Play Console and publish that file (with its checksum) on the download page.
-- It needs the Play Console app and Play App Signing enrolment first (still to do, below). Ben chose this
+- It needs the Play Console app and Play App Signing enrolment first (still to do, below). The owner chose this
   over giving Play our own app-signing key (which would let CI sign the direct APK itself) and over two
   package ids; if that is ever revisited, the choice of app-signing key is made when the app is created in
   Play Console and cannot be changed afterwards.
 
-**Not done here** (Ben or later): the upload keystore itself, the Play Console app and Play App Signing
+**Not done here** (the owner or later): the upload keystore itself, the Play Console app and Play App Signing
 enrolment, the product name (the app is still named "myCarlos Evaluation"), and a workflow that runs
 this script with the secrets (a `.github` change).
 

@@ -8,9 +8,11 @@ import { messagePattern, translate } from "./support/fluent";
 import {
   FAKE_PASSPHRASE,
   FAKE_VAULT_KEY,
+  FAKE_VAULT_USERNAME,
   escapeRegExp,
   fakeCalls,
   fakeVaultWith,
+  fillVaultUsername,
   mistypedKey,
   refusal,
   scriptFake,
@@ -63,25 +65,36 @@ test("a wrong passphrase, then the wait after wrong tries, are said by the Passp
   await page.goto("/");
   const { heading, passphrase, unlock } = unlockScreen(page);
   await expect(heading).toBeVisible();
-  await expect(passphrase).toBeFocused();
+  // The username comes first, and is empty (#489).
+  const username = page.getByLabel(en("unlock.vaultName"), { exact: true });
+  await expect(username).toBeFocused();
 
-  // Wrong: said by the box, which is emptied for the next try.
+  // No username: said beside it, and nothing is tried.
   await passphrase.fill(WRONG_PASSPHRASE);
   await unlock.click();
-  const wrong = en("native.error.16");
+  await expect(username).toHaveAccessibleDescription(
+    messagePattern("en", "unlock.vaultName.missing"),
+  );
+  await expect(username).toBeFocused();
+  expect(await fakeCalls(page, "vault_unlock_named")).toEqual([]);
+  await fillVaultUsername(page);
+
+  // Wrong: said by the box, which is emptied for the next try; the one message names both.
+  await unlock.click();
+  const wrong = en("unlock.failed");
   await expect(page.getByText(wrong, { exact: true })).toBeVisible();
   await expect(passphrase).toHaveAccessibleDescription(
-    messagePattern("en", "native.error.16"),
+    messagePattern("en", "unlock.failed"),
   );
   await expect(passphrase).toHaveValue("");
   await expect(heading).toBeVisible();
-  expect(await fakeCalls(page, "vault_unlock")).toEqual([
-    { request: { passphrase: WRONG_PASSPHRASE } },
+  expect(await fakeCalls(page, "vault_unlock_named")).toEqual([
+    { request: { name: "Main", passphrase: WRONG_PASSPHRASE } },
   ]);
 
   // Too many wrong tries: the native side refuses before checking, and says
   // how long to wait. That replaces the earlier message.
-  await scriptFake(page, "vault_unlock", {
+  await scriptFake(page, "vault_unlock_named", {
     reject: refusal("too_many_attempts", "native.error.05", {
       retryAfterMs: 30_000,
     }),
@@ -102,10 +115,10 @@ test("a wrong passphrase, then the wait after wrong tries, are said by the Passp
     page.getByRole("heading", { name: en("sidebar.myRecords"), exact: true }),
   ).toBeVisible();
   await expectAnnounced(page, en("notice.unlocked"));
-  expect(await fakeCalls(page, "vault_unlock")).toEqual([
-    { request: { passphrase: WRONG_PASSPHRASE } },
-    { request: { passphrase: FAKE_PASSPHRASE } },
-    { request: { passphrase: FAKE_PASSPHRASE } },
+  expect(await fakeCalls(page, "vault_unlock_named")).toEqual([
+    { request: { name: "Main", passphrase: WRONG_PASSPHRASE } },
+    { request: { name: "Main", passphrase: FAKE_PASSPHRASE } },
+    { request: { name: "Main", passphrase: FAKE_PASSPHRASE } },
   ]);
 
   // Locked again, the screen says so, and nothing of the earlier refusals.
@@ -132,6 +145,8 @@ test("Forgot your passphrase: a wrong recovery key is said in that form and kept
   await page.goto("/");
   const { heading, passphrase } = unlockScreen(page);
   await expect(heading).toBeVisible();
+  // The key is tried on the vault whose username is typed (#489).
+  await fillVaultUsername(page);
 
   const summary = en("unlock.forgot.summary");
   await page.getByText(summary, { exact: true }).click();
@@ -157,7 +172,8 @@ test("Forgot your passphrase: a wrong recovery key is said in that form and kept
   await newPassphrase.fill(NEW_PASSPHRASE);
   await confirmNew.fill(NEW_PASSPHRASE);
   await submit.click();
-  const refused = en("native.error.44");
+  // With a username typed, the one answer for a wrong key and a username no vault has (#489).
+  const refused = en("unlock.recoverFailed");
   await expect(forgot.getByRole("status")).toHaveText(refused);
   await expect(passphrase).not.toHaveAccessibleDescription(escaped(refused));
   await expect(keyBox).toHaveValue(typo);
@@ -165,7 +181,13 @@ test("Forgot your passphrase: a wrong recovery key is said in that form and kept
   await expect(confirmNew).toHaveValue("");
   await expect(heading).toBeVisible();
   expect(await fakeCalls(page, "vault_recover")).toEqual([
-    { request: { recoveryKey: typo, newPassphrase: NEW_PASSPHRASE } },
+    {
+      request: {
+        name: FAKE_VAULT_USERNAME,
+        recoveryKey: typo,
+        newPassphrase: NEW_PASSPHRASE,
+      },
+    },
   ]);
 
   // The right key, typed in groups with spaces, opens the vault and replaces
@@ -181,10 +203,15 @@ test("Forgot your passphrase: a wrong recovery key is said in that form and kept
   await expect(
     page.getByText(en("notice.recovered"), { exact: true }),
   ).toBeVisible();
-  expect(await fakeCalls(page, "vault_recover")).toEqual([
-    { request: { recoveryKey: typo, newPassphrase: NEW_PASSPHRASE } },
-    { request: { recoveryKey: typed, newPassphrase: NEW_PASSPHRASE } },
-  ]);
+  expect(await fakeCalls(page, "vault_recover")).toEqual(
+    [typo, typed].map((recoveryKey) => ({
+      request: {
+        name: FAKE_VAULT_USERNAME,
+        recoveryKey,
+        newPassphrase: NEW_PASSPHRASE,
+      },
+    })),
+  );
   // Opened with its key, the vault is not offered another one.
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expectOnlyFakedCommands(page);

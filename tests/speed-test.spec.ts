@@ -11,6 +11,7 @@ import {
   refusal,
   scriptFake,
   sidebar,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
 // The passphrase speed test in Security, for testers (#39): measuring while
@@ -129,6 +130,7 @@ test("a speed test answered 'locked' locks the app too, and the vault unlocks ag
     page.getByText(en("notice.locked"), { exact: true }),
   ).toBeVisible();
   expect(await fakeCalls(page, "vault_lock")).toHaveLength(1);
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);
@@ -179,6 +181,7 @@ test("a late 'locked' answer, after leaving Security or after the vault locked b
     reject: refusal("locked", "native.error.36"),
   });
   await expect(unlockTitle).toBeVisible();
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);

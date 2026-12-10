@@ -45,6 +45,8 @@ test("first setup is named and ordered for a screen reader", async ({
   ).toBeVisible();
   await screenReaderSmoke(page, "create the vault");
 
+  // Vaults are opened by a username and a passphrase (#489): set-up asks for the username too.
+  await page.getByRole("textbox", { name: "Vault username" }).fill("Main");
   await page
     .getByRole("textbox", { name: "Whose records" })
     .fill("FAKE Patient");
@@ -74,6 +76,7 @@ test("unlocking, the library and its dialogs are named, ordered and read out", a
   ).toBeVisible();
   await screenReaderSmoke(page, "unlock");
 
+  await page.getByLabel("Vault username", { exact: true }).fill("Main");
   await page
     .getByLabel("Passphrase", { exact: true })
     .fill("FAKE passphrase for the fake");
@@ -83,7 +86,7 @@ test("unlocking, the library and its dialogs are named, ordered and read out", a
   await screenReaderSmoke(page, "library");
 
   // Files arriving: an import's result.
-  await chooseAdd(page, "Import a file");
+  await chooseAdd(page, "Import PDFs, pictures or videos");
   await expect(
     page.getByRole("button", { name: "FAKE Scan.pdf", exact: true }),
   ).toBeVisible();
@@ -130,9 +133,9 @@ test("unlocking, the library and its dialogs are named, ordered and read out", a
     .getByRole("button", { name: /Lock now/ })
     .first()
     .click();
-  const passphrase = page.getByLabel("Passphrase", { exact: true });
-  await expect(passphrase).toBeFocused();
-  await expect(passphrase).toHaveAccessibleDescription(/Vault locked\./);
+  const username = page.getByLabel("Vault username", { exact: true });
+  await expect(username).toBeFocused();
+  await expect(username).toHaveAccessibleDescription(/Vault locked\./);
   await expectOnlyFakedCommands(page);
 });
 
@@ -141,6 +144,7 @@ test("a vault without a recovery key offers one in a named dialog", async ({
 }) => {
   await fakeVault(page, "locked", { recoveryKey: false });
   await page.goto("/");
+  await page.getByLabel("Vault username", { exact: true }).fill("Main");
   await page
     .getByLabel("Passphrase", { exact: true })
     .fill("FAKE passphrase for the fake");
@@ -288,9 +292,9 @@ test("the lock warning is named, read once, and the lock says why", async ({
     translate("en", "lockWarning.title", { count: 30 }),
   );
   await page.clock.runFor(10 * 1000);
-  const passphrase = page.getByLabel("Passphrase", { exact: true });
-  await expect(passphrase).toBeFocused();
-  await expect(passphrase).toHaveAccessibleDescription(
+  const username = page.getByLabel("Vault username", { exact: true });
+  await expect(username).toBeFocused();
+  await expect(username).toHaveAccessibleDescription(
     messagePattern("en", "notice.lockedIdle", { count: 5 }),
   );
   await expectOnlyFakedCommands(page);

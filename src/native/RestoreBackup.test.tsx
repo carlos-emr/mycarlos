@@ -1,12 +1,22 @@
 import { humanText } from "../test/humanText";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { RestorePreview } from "../vault";
 import { RestoreBackup } from "./RestoreBackup";
 import { setLocaleOverride, translate } from "../i18n";
 
-function setUp(preview: Partial<RestorePreview> = {}, overrides = {}) {
+function setUp(
+  preview: Partial<RestorePreview> = {},
+  overrides = {},
+  vaultName?: string,
+) {
   const bridge = {
     pickRestoreSource: vi.fn().mockResolvedValue("pick-1"),
     inspectRestore: vi.fn().mockResolvedValue({
@@ -20,8 +30,15 @@ function setUp(preview: Partial<RestorePreview> = {}, overrides = {}) {
     ...overrides,
   };
   const onRestored = vi.fn();
-  render(<RestoreBackup bridge={bridge} onRestored={onRestored} />);
-  return { bridge, onRestored };
+  const view = (name?: string) => (
+    <RestoreBackup bridge={bridge} onRestored={onRestored} vaultName={name} />
+  );
+  const { rerender } = render(view(vaultName));
+  return {
+    bridge,
+    onRestored,
+    changeVaultName: (name: string) => rerender(view(name)),
+  };
 }
 
 async function chooseAndCheck(
@@ -48,9 +65,12 @@ describe("RestoreBackup", () => {
     expect(status).toBeEmptyDOMElement();
     await chooseAndCheck(user);
 
-    expect(bridge.inspectRestore).toHaveBeenCalledWith("pick-1", {
-      passphrase: "river-azimuth-cobalt-sparrow-934",
-    });
+    // No vault username is asked here, so none is sent (#489).
+    expect(bridge.inspectRestore).toHaveBeenCalledWith(
+      "pick-1",
+      { passphrase: "river-azimuth-cobalt-sparrow-934" },
+      undefined,
+    );
     expect(status).toHaveHumanTextContent(
       "The backup holds 2 documents. Restoring puts this vault on this device.",
     );
@@ -61,6 +81,7 @@ describe("RestoreBackup", () => {
       "pick-1",
       { passphrase: "river-azimuth-cobalt-sparrow-934" },
       false,
+      undefined,
     );
     expect(onRestored).toHaveBeenCalledOnce();
   });
@@ -81,9 +102,89 @@ describe("RestoreBackup", () => {
     await user.click(
       screen.getByRole("button", { name: humanText("Check backup") }),
     );
-    expect(bridge.inspectRestore).toHaveBeenCalledWith("pick-1", {
-      recoveryKey: "ABCD-EFGH",
+    expect(bridge.inspectRestore).toHaveBeenCalledWith(
+      "pick-1",
+      { recoveryKey: "ABCD-EFGH" },
+      undefined,
+    );
+  });
+
+  it("requires a fresh preview and agreement when the restore username changes", async () => {
+    const user = userEvent.setup();
+    const { bridge, changeVaultName } = setUp(
+      { replaces: "otherVault" },
+      {},
+      "FAKE One",
+    );
+    const restore = () =>
+      screen.queryByRole("button", { name: humanText("Restore backup") });
+    const agreement = () => screen.getByRole("checkbox");
+    const check = () =>
+      screen.getByRole("button", { name: humanText("Check backup") });
+    await chooseAndCheck(user);
+    expect(bridge.inspectRestore).toHaveBeenCalledWith(
+      "pick-1",
+      expect.anything(),
+      "FAKE One",
+    );
+    await user.click(agreement());
+    expect(restore()).toBeEnabled();
+
+    changeVaultName("FAKE Two");
+    expect(restore()).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(bridge.restore).not.toHaveBeenCalled();
+
+    await user.click(check());
+    expect(bridge.inspectRestore).toHaveBeenNthCalledWith(
+      2,
+      "pick-1",
+      expect.anything(),
+      "FAKE Two",
+    );
+    expect(agreement()).not.toBeChecked();
+    expect(restore()).toBeDisabled();
+    await user.click(agreement());
+    await user.click(restore()!);
+    expect(bridge.restore).toHaveBeenCalledExactlyOnceWith(
+      "pick-1",
+      expect.anything(),
+      true,
+      "FAKE Two",
+    );
+  });
+
+  it("discards an inspection in flight even if the username changes back", async () => {
+    const user = userEvent.setup();
+    let finishInspection!: (preview: RestorePreview) => void;
+    const pending = new Promise<RestorePreview>((resolve) => {
+      finishInspection = resolve;
     });
+    const inspectRestore = vi.fn().mockReturnValue(pending);
+    const { bridge, changeVaultName } = setUp(
+      {},
+      { inspectRestore },
+      "FAKE One",
+    );
+    await chooseAndCheck(user);
+    changeVaultName("FAKE Two");
+    changeVaultName("FAKE One");
+    await act(async () =>
+      finishInspection({
+        replaces: "nothing",
+        differsFromThisDevice: false,
+        documentCount: 2,
+        leftOut: 0,
+      }),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: humanText("Restore backup") }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: humanText("Check backup") }),
+    ).toBeEnabled();
+    expect(bridge.restore).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -121,6 +222,7 @@ describe("RestoreBackup", () => {
         "pick-1",
         expect.anything(),
         true,
+        undefined,
       );
     },
   );
@@ -189,9 +291,12 @@ describe("RestoreBackup", () => {
     await user.click(
       screen.getByRole("button", { name: humanText("Check backup") }),
     );
-    expect(bridge.inspectRestore).toHaveBeenNthCalledWith(2, "pick-2", {
-      passphrase: "river-azimuth-cobalt-sparrow-934",
-    });
+    expect(bridge.inspectRestore).toHaveBeenNthCalledWith(
+      2,
+      "pick-2",
+      { passphrase: "river-azimuth-cobalt-sparrow-934" },
+      undefined,
+    );
     expect(agreement()).not.toBeChecked();
     const restore = screen.getByRole("button", {
       name: humanText("Restore backup"),
@@ -205,6 +310,7 @@ describe("RestoreBackup", () => {
       "pick-2",
       { passphrase: "river-azimuth-cobalt-sparrow-934" },
       true,
+      undefined,
     );
     expect(pickRestoreSource).toHaveBeenCalledTimes(3);
     expect(onRestored).toHaveBeenCalledOnce();
@@ -224,6 +330,7 @@ describe("RestoreBackup", () => {
       "pick-1",
       expect.anything(),
       true,
+      undefined,
     );
   });
 
@@ -328,6 +435,35 @@ describe("RestoreBackup", () => {
     // An ordinary backup says nothing of the kind.
   });
 
+  it("says, before the patient agrees, that the backup has cloud AI turned on, and that each send still asks (#72)", async () => {
+    setLocaleOverride("en");
+    const user = userEvent.setup();
+    const { bridge } = setUp({ cloudAiConsent: true });
+    await chooseAndCheck(user);
+    expect(
+      await screen.findByText(
+        humanText(
+          "This backup has cloud AI turned on, so the restored vault will have it on too. Turn it off in Settings if you do not want it; every send still asks you first.",
+        ),
+      ),
+    ).toBeVisible();
+    expect(bridge.restore).not.toHaveBeenCalled();
+  });
+
+  it("says nothing about cloud AI when the backup has it off, or an older build does not say", async () => {
+    setLocaleOverride("en");
+    const user = userEvent.setup();
+    setUp({ cloudAiConsent: false });
+    await chooseAndCheck(user);
+    await screen.findByRole("button", { name: humanText("Restore backup") });
+    expect(screen.queryByText(humanText(/cloud AI/))).toBeNull();
+    cleanup();
+    setUp();
+    await chooseAndCheck(user);
+    await screen.findByRole("button", { name: humanText("Restore backup") });
+    expect(screen.queryByText(humanText(/cloud AI/))).toBeNull();
+  });
+
   it("says nothing about videos for an ordinary backup", async () => {
     setLocaleOverride("en");
     const user = userEvent.setup();
@@ -370,6 +506,7 @@ describe("RestoreBackup", () => {
           {
             passphrase: originalSecret,
           },
+          undefined,
         );
         const field = screen.getByLabelText(humanText("Backup passphrase"));
         await user.clear(field);
@@ -398,9 +535,11 @@ describe("RestoreBackup", () => {
           screen.getByRole("button", { name: humanText("Check backup") }),
         );
         expect(bridge.inspectRestore).toHaveBeenCalledTimes(2);
-        expect(bridge.inspectRestore).toHaveBeenLastCalledWith("pick-1", {
-          passphrase: revisedSecret,
-        });
+        expect(bridge.inspectRestore).toHaveBeenLastCalledWith(
+          "pick-1",
+          { passphrase: revisedSecret },
+          undefined,
+        );
         expect(
           await screen.findByRole("button", {
             name: humanText("Restore backup"),
@@ -491,6 +630,7 @@ describe("RestoreBackup", () => {
           change === "method switch"
             ? { recoveryKey: freshSecret }
             : { passphrase: freshSecret },
+          undefined,
         );
         expect(
           await screen.findByRole("button", {
@@ -640,9 +780,11 @@ describe("RestoreBackup", () => {
       ).toBeNull();
       expect(screen.getByRole("status")).toBeEmptyDOMElement();
       expect(bridge.pickRestoreSource).toHaveBeenCalledTimes(1);
-      expect(bridge.inspectRestore).toHaveBeenCalledExactlyOnceWith("pick-1", {
-        passphrase: secret,
-      });
+      expect(bridge.inspectRestore).toHaveBeenCalledExactlyOnceWith(
+        "pick-1",
+        { passphrase: secret },
+        undefined,
+      );
       expect(bridge.restore).not.toHaveBeenCalled();
       expect(onRestored).not.toHaveBeenCalled();
     } finally {

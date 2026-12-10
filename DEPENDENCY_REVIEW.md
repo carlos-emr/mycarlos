@@ -1,4 +1,9 @@
-# Dependency review — PR #1
+# Dependency review
+
+- **Covers:** every dependency decision: what was added, removed, pinned or patched, and why.
+- **For:** reviewers of a dependency change.
+- **Source of truth:** `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/vendor/`; where this page and the source differ, the source wins.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
 
 ## Windows second-launch forwarding (#53, partial)
 
@@ -208,7 +213,7 @@ as `lopdf` does.
   this, its only other user, `png` (for the app's own trusted icons), used
   `miniz_oxide`.
 
-This is why the reader parses PDFs only in the helper, never beside the vault
+This is why the desktop reader parses PDFs only in the helper, never beside the vault
 keys. The helper's real sandbox is #63. `image` 0.25 (already present through
 `hayro`) writes the page picture as PNG, with only the `png` feature. Before display,
 the parent also uses this existing codec to decode and re-encode only RGBA8 page
@@ -472,6 +477,22 @@ This run predates restoration of mobile live reload and is historical evidence.
 The restoration triggers fresh checks, including both mobile development builds.
 Device testing and release review remain separate gates.
 
+## Draft iPhone PDF preview
+
+`src-tauri/ios-pdf` is a first-party Tauri mobile plugin; it adds no third-party PDF engine
+or new registry packages. It uses Apple's `WKWebView.load(Data, mimeType:...)`, a separate
+configuration without Tauri scripts/message handlers, JavaScript disabled and a nonpersistent
+data store. The app writes no plaintext temporary file. Input is limited to 10 MiB (half of
+Android's, until the memory is measured on a device) before export and again in Swift; URLs, new windows, downloads and external context-menu actions
+are refused. Cancellation is checked in both Rust and the native presentation queue.
+
+This is a different boundary from the desktop helper: WebKit controls PDF implementation
+and process placement. No desktop-equivalent parser sandbox or process isolation is claimed.
+Mac/iOS compilation, lifecycle, rendering and accessibility checks remain draft gates.
+API references: [Tauri mobile plugins](https://v2.tauri.app/develop/plugins/develop-mobile/),
+[Apple WKWebView](https://developer.apple.com/documentation/webkit/wkwebview),
+[nonpersistent data store](https://developer.apple.com/documentation/webkit/wkwebsitedatastore/nonpersistent()).
+
 ## Current signed-PDF digest and import analysis (#101)
 
 The pinned RustCrypto versions remain unchanged. CMS signed attributes are decoded as
@@ -631,7 +652,7 @@ A phone can fill the Connect form from the QR code on the patient portal's Link 
 the split below: no Google in the regular Android build.** Tauri's own barcode-scanner plugin reads QR codes on
 Android through `com.google.android.gms:play-services-mlkit-barcode-scanning:18.1.0`, that is, Google Play
 services' ML Kit module (plus CameraX). That would put Play services into every Android build and make
-scanning impossible on phones without it. Ben chose (1 December): the official plugin on iPhone only, and on
+scanning impossible on phones without it. The owner chose (1 December): the official plugin on iPhone only, and on
 Android a small first-party scanner on CameraX and ZXing, both bundled and offline. The regular Android build
 still has no Play services (Firebase push stays the optional, off-by-default profile above).
 

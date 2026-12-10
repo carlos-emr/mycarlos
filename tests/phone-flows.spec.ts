@@ -7,6 +7,7 @@ import {
   fakeCalls,
   fakeVaultWith,
   myRecords,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
 // The daily flows on a phone, where the sidebar is a row of section tabs:
@@ -34,6 +35,7 @@ test("on a phone: unlock, the section tabs, details, hide, Hidden and Restore, b
 }) => {
   await fakeVaultWith(page, { start: "locked" });
   await page.goto("/");
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);

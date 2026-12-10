@@ -377,6 +377,29 @@ const MONTH = `(?:${[...MONTH_WORDS.keys()]
   .map(escapeRegExp)
   .join("|")})\\.?`;
 
+// Spanish, Portuguese and Polish short months, folded, read ONLY inside a date that has a
+// number on each side ("17-abr-1961", "17 de set. de 1961", "17 kwi 1961"): alone, "ago",
+// "set", "dic", "out" or "sie" are ordinary words, so they stay out of `MONTH` and the forms
+// that have no day or no year.
+const SHORT_MONTH_WORDS = new Map<string, number>();
+for (const words of [
+  "ene feb mar abr may jun jul ago sep oct nov dic",
+  "jan fev mar abr mai jun jul ago set out nov dez",
+  "sty lut mar kwi maj cze lip sie wrz paz lis gru",
+])
+  words.split(" ").forEach((word, index) => {
+    if (!MONTH_WORDS.has(word)) SHORT_MONTH_WORDS.set(word, index + 1);
+  });
+SHORT_MONTH_WORDS.set("set", 9);
+/** A month for a date with a number on each side: `MONTH` and the short forms above. */
+const MONTH_BETWEEN_NUMBERS = `(?:${[
+  ...MONTH_WORDS.keys(),
+  ...SHORT_MONTH_WORDS.keys(),
+]
+  .sort((a, b) => b.length - a.length)
+  .map(escapeRegExp)
+  .join("|")})\\.?`;
+
 /** A date form: how to find it, and how to read it back as numbers. */
 interface DateForm {
   id:
@@ -392,6 +415,10 @@ interface DateForm {
     | "monthYear"
     | "dayMonth"
     | "zhYmd"
+    | "zhRocYmd"
+    | "zhShortYmd"
+    | "zhNumeralYmd"
+    | "romanDmy"
     | "zhMonthYear"
     | "zhMonthDay"
     | "monthDay"
@@ -409,6 +436,9 @@ interface DateForm {
     | "numericMonthYear"
     | "numericYearMonth";
   pattern: string;
+  /** The pattern to read a date already found with (a form that needs a cue after the date, such as
+   * the Polish "r.", finds it with `pattern` and reads it, cue trimmed off, with this one). */
+  readPattern?: string;
   /** Read only after a date label (see RULES). */
   labelOnly?: true;
   /** A month and a year, a day and a month with no year, or a year alone:
@@ -432,8 +462,10 @@ const DOSE_UNIT =
 // A word that makes a following "2020/12" a code or a version, not a month: "ICD 2020/12".
 const CODE_WORD_BEFORE =
   "\\b(?:ICD|CPT|DRG|SNOMED|version|ver|rev|release|build)[ \\t.-]*";
-const monthOf = (word: string) =>
-  MONTH_WORDS.get(word.toLowerCase().replace(/\.$/, ""))?.month ?? 0;
+const monthOf = (word: string) => {
+  const bare = word.toLowerCase().replace(/\.$/, "");
+  return MONTH_WORDS.get(bare)?.month ?? SHORT_MONTH_WORDS.get(bare) ?? 0;
+};
 // The days of the month in words: "eighth", "twenty-first", "thirty-first".
 const ORDINAL_DAYS =
   "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth twenty-first twenty-second twenty-third twenty-fourth twenty-fifth twenty-sixth twenty-seventh twenty-eighth twenty-ninth thirtieth thirty-first".split(
@@ -453,6 +485,43 @@ const twoDigitYear = (year: number) => {
   const century = Math.floor(now / 100) * 100;
   return century + year > now + 1 ? century - 100 + year : century + year;
 };
+// Chinese numerals in a date: 一九六一年 reads digit by digit; a month, a day (十七, 二十) and a
+// Republic of China year (五十, 一百一十二) by place value.
+const ZH_DIGITS = "〇零一二三四五六七八九";
+const ZH_DIGIT_VALUE = new Map(
+  [...ZH_DIGITS].map((digit, index) => [digit, index < 2 ? 0 : index - 1]),
+);
+const zhCount = (text: string) => {
+  let total = 0;
+  let current = 0;
+  for (const character of text) {
+    if (character === "百") {
+      total += (current || 1) * 100;
+      current = 0;
+    } else if (character === "十") {
+      total += (current || 1) * 10;
+      current = 0;
+    } else current = ZH_DIGIT_VALUE.get(character) ?? 0;
+  }
+  return total + current;
+};
+// The Roman numerals for the months: Polish records write 17.IV.1961.
+const ROMAN_MONTHS = [
+  "I",
+  "II",
+  "III",
+  "IV",
+  "V",
+  "VI",
+  "VII",
+  "VIII",
+  "IX",
+  "X",
+  "XI",
+  "XII",
+];
+const ROMAN_MONTH = "XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I";
+const ROMAN_MONTH_LONG = "XII|XI|IX|VIII|VII|VI|IV|III|II";
 const DATE_FORMS: DateForm[] = [
   {
     // 2026-10-08
@@ -468,6 +537,60 @@ const DATE_FORMS: DateForm[] = [
     read: (m) => ({ year: +m[1], month: +m[2], day: +m[3] }),
   },
   {
+    // 民國50年4月17日 (Taiwan: the year counts from 1911)
+    id: "zhRocYmd",
+    pattern:
+      "(?<!\\d)民[國国][ ]?(\\d{1,3})[ ]?年[ ]?(\\d{1,2})[ ]?月[ ]?(\\d{1,2})[ ]?日",
+    read: (m) => ({ year: 1911 + +m[1], month: +m[2], day: +m[3] }),
+  },
+  {
+    // 112年3月3日 (Taiwan, no 民國: three digits count from 1911) and 61年4月17日 (two digits
+    // could be either era or a short year: read as unclear, a plain mark)
+    id: "zhShortYmd",
+    pattern: "(?<![\\d民國国])(\\d{2,3})年[ ]?(\\d{1,2})月[ ]?(\\d{1,2})日",
+    read: (m) => {
+      if (m[1].length === 3)
+        return { year: 1911 + +m[1], month: +m[2], day: +m[3] };
+      // An impossible month or day ("61年13月99日") is no date, unclear or not.
+      const year = twoDigitYear(+m[1]);
+      const probe = new Date(0);
+      probe.setUTCFullYear(year, +m[2] - 1, +m[3]);
+      if (
+        +m[2] < 1 ||
+        +m[2] > 12 ||
+        +m[3] < 1 ||
+        probe.getUTCMonth() !== +m[2] - 1
+      )
+        return null;
+      return { year, month: +m[2], day: +m[3], unclear: true };
+    },
+  },
+  {
+    // 一九六一年四月十七日, 二〇二三年三月三日, 民國五十年四月十七日
+    id: "zhNumeralYmd",
+    pattern: `(?:(?<![\\d${ZH_DIGITS}])([${ZH_DIGITS}]{4})|民[國国][ ]?([${ZH_DIGITS}十百]{1,5}))年[ ]?([一二三四五六七八九十]{1,3})月[ ]?([一二三四五六七八九十]{1,3})日`,
+    read: (m) => ({
+      year: m[1]
+        ? +[...m[1]].map((digit) => ZH_DIGIT_VALUE.get(digit)).join("")
+        : 1911 + zhCount(m[2]),
+      month: zhCount(m[3]),
+      day: zhCount(m[4]),
+    }),
+  },
+  {
+    // 17.IV.1961 and 17. IV. 1961 (Polish: the month in Roman numerals, between full stops), and
+    // 17 IV 1961 r. / 17 IV 1961 roku (spaced: only with the Polish "r." or "roku" after the
+    // year, and two letters or more). "Give 5 IV 2000 mL" and "Stage 3 II 2020" are no dates.
+    id: "romanDmy",
+    pattern: `\\b(\\d{1,2})(?:\\.[ ]?(${ROMAN_MONTH})\\.[ ]?(\\d{4})\\b|[ ]+(${ROMAN_MONTH_LONG})[ ]+(\\d{4})(?=[ ]?(?:r\\.|roku)(?![\\p{L}])))`,
+    readPattern: `\\b(\\d{1,2})(?:\\.[ ]?(${ROMAN_MONTH})\\.[ ]?(\\d{4})\\b|[ ]+(${ROMAN_MONTH_LONG})[ ]+(\\d{4})\\b)`,
+    read: (m) => ({
+      year: +(m[3] ?? m[5]),
+      month: ROMAN_MONTHS.indexOf((m[2] ?? m[4]).toUpperCase()) + 1,
+      day: +m[1],
+    }),
+  },
+  {
     // 2026/10/08
     id: "slashYmd",
     pattern: "\\b(\\d{4})/(\\d{1,2})/(\\d{1,2})\\b",
@@ -476,20 +599,20 @@ const DATE_FORMS: DateForm[] = [
   {
     // 2026-Oct-08
     id: "ymdWord",
-    pattern: `\\b(\\d{4})-(${MONTH})-(\\d{1,2})\\b`,
+    pattern: `\\b(\\d{4})-(${MONTH_BETWEEN_NUMBERS})-(\\d{1,2})\\b`,
     read: (m) => ({ year: +m[1], month: monthOf(m[2]), day: +m[3] }),
   },
   {
     // 8 October 2026, 17-Apr-1961, 2 mars 1958, 1er mars 1958, 8th October
     // 2026, 8th of October 2026
     id: "dmy",
-    pattern: `\\b(\\d{1,2})(?:er|st|nd|rd|th|\\.o|o|a|°)?(?:[ ]+(?:of|de|do))?([ -])(${MONTH})(?:[ ,-]+del?[ ]+|[ ,-]*)(\\d{4})\\b`,
+    pattern: `\\b(\\d{1,2})(?:er|st|nd|rd|th|\\.o|o|a|°)?(?:[ ]+(?:of|de|do))?([ -])(${MONTH_BETWEEN_NUMBERS})(?:[ ,-]+del?[ ]+|[ ,-]*)(\\d{4})\\b`,
     read: (m) => ({ year: +m[4], month: monthOf(m[3]), day: +m[1] }),
   },
   {
-    // October 8, 2026, Oct. 8 2026 and October 8th, 2026
+    // October 8, 2026, Oct. 8 2026, October 8th, 2026 and abril 17 de 1961
     id: "mdy",
-    pattern: `(?<![\\p{L}])(${MONTH}) (\\d{1,2})(?:st|nd|rd|th)?,? (\\d{4})\\b`,
+    pattern: `(?<![\\p{L}])(${MONTH}) (\\d{1,2})(?:st|nd|rd|th)?(?:,|[ ]+del?)? (\\d{4})\\b`,
     read: (m) => ({ year: +m[3], month: monthOf(m[1]), day: +m[2] }),
   },
   {
@@ -764,7 +887,10 @@ function readDateText(text: string, dayFirst: boolean): DateReading | null {
     .replace(WEEKDAY_SUFFIX, "")
     .replace(POLISH_YEAR_SUFFIX, "");
   for (const form of DATE_FORMS) {
-    const match = new RegExp(`^${form.pattern}$`, "iu").exec(dateText);
+    const match = new RegExp(
+      `^${form.readPattern ?? form.pattern}$`,
+      "iu",
+    ).exec(dateText);
     if (!match) continue;
     const parts = form.read(match, dayFirst);
     if (!parts) return null;
@@ -806,7 +932,10 @@ function readDate(text: string, dayFirst: boolean): string[] {
     .replace(POLISH_YEAR_SUFFIX, "");
   for (const form of DATE_FORMS) {
     if (form.partial) continue;
-    const match = new RegExp(`^${form.pattern}$`, "iu").exec(dateText);
+    const match = new RegExp(
+      `^${form.readPattern ?? form.pattern}$`,
+      "iu",
+    ).exec(dateText);
     if (!match) continue;
     const iso = (parts: { year: number; month: number; day: number }) =>
       `${parts.year}-${pad(parts.month)}-${pad(parts.day)}`;
@@ -856,6 +985,21 @@ const AS_WRITTEN = `${LABEL_PART}(?:[ \\t]+(?:${PARTICLE_ANY_CASE}[ \\t]+)*${LAB
 const LABELLED_NAME = `(?:${SURNAME_FIRST}|${AS_WRITTEN})`;
 // Initials before a name: "Dr. J. Smith", "cc: Dr. A. Patel" (#80 review).
 const INITIALS = `(?:${UPPER}\\.[ \\t]*)*`;
+// One or two initials before a surname after "by", with or without a full stop: "Dictated by
+// M Chen", "Seen by J. R. Okafor". A lone "A" or "I" is an article or a pronoun, never taken
+// without its full stop ("seen by A Smith" reads "a Smith"; "checked by I Think" is no name).
+// "X Ray" is a department, not an initial and a surname ("Checked by X Ray Department").
+const BY_INITIALS = `(?:(?:${UPPER}\\.[ \\t]*|(?![AI][ \\t])(?!X[ \\t]+[Rr]ay(?![\\p{L}]))${UPPER}[ \\t]+)){1,2}`;
+// Lower-case particles that START a surname written after a title or initials ("Dr. de Souza",
+// "Mme de la Fontaine", "P. van der Berg"): a capitalised name word must still follow them. The
+// first is never the article le, la or les: "M. le Directeur" and "vu par le Dr Tremblay" put a
+// role or a title there, not a surname.
+const FIRST_PARTICLE = `(?!(?:le|la|les)[ \\t])${PARTICLE}`;
+const LEADING_PARTICLES = `(?:${FIRST_PARTICLE}[ \\t]+(?:${PARTICLE}[ \\t]+){0,2})?`;
+// After "by" / "por" a Spanish article starts a phrase, not a surname: "Revisado por el Servicio
+// de Cardiología", "Firmado por el Médico de Guardia", "por del Hospital General". So "el" and
+// "del" do not start a name there; after a title they still do ("Dr. el Sayed", "Sr. del Valle").
+const BY_FIRST_PARTICLE = `(?!(?:le|la|les|el|del)[ \\t])${PARTICLE}`;
 // A word of a name after a cue such as "Patient": in title case, not a run of capitals ("MRN"),
 // and one space between words, so that a header's column gap does not join the next field.
 const CUED_NAME_WORD = `(?!\\p{Lu}{2,}(?![\\p{L}]))${NAME_PART}`;
@@ -890,7 +1034,7 @@ function cuedNameOk(candidate: string, skipCommonWords: boolean): boolean {
 const ABBREVIATED_FIRST = `(?:(?:St|Ste|Mt|Wm|Jas|Chas|Thos|Geo|Robt)\\.[ \\t]+)?`;
 // A clinician after a title or a label: initials and a name, or surname
 // first ("Okafor, Margaret").
-const CLINICIAN_NAME = `(?:${SURNAME_FIRST}|${INITIALS}${AS_WRITTEN})`;
+const CLINICIAN_NAME = `(?:${SURNAME_FIRST}|${INITIALS}${LEADING_PARTICLES}${AS_WRITTEN})`;
 // Credentials after a name: "Jane Doe, MD", "OKAFOR, MARGARET, NP".
 const CREDENTIAL =
   "(?:MD|M\\.D\\.|NP|RN|RPN|FRCPC|FRCSC|CCFP|PhD|Ph\\.D\\.|PharmD|RPh|MSW|RSW)";
@@ -1307,6 +1451,34 @@ const FRENCH_STREET_TYPE = `(?:${[
 ]
   .map(either)
   .join("|")})`;
+// Spanish and Portuguese street types, in lower case or capitalized: "Calle Falsa 12", "Rua de Teste
+// 12", "Av. de Teste 5, 3º B". A street here is read with its house number and nothing else, so it
+// does not depend on a postal code or a town after it (a gazetteer town is replaced first and the
+// street must still go).
+const IBERIAN_STREET_TYPE = `(?:${[
+  "calle",
+  "avenida",
+  "avda.",
+  "av.",
+  "paseo",
+  "plaza",
+  "pza.",
+  "camino",
+  "carretera",
+  "ronda",
+  "travesía",
+  "rúa",
+  "rua",
+  "travessa",
+  "praça",
+  "largo",
+  "alameda",
+  "estrada",
+  "rodovia",
+]
+  .map(either)
+  .join("|")})`;
+const IBERIAN_LINK = "(?:de|del|da|do|dos|das|la|las|los|el|o|a)";
 // The town after a street address's comma: "77 Placeholder Crescent, Sampletown". Not a title or a
 // unit word.
 const TOWN_AFTER = `(?:,[ \\t]*(?!(?:Dr|Dre|Mr|Mrs|Ms|Mme|Mlle|Suite|Unit|Apt|App|Bureau|Local)\\b)${NAME_WORD}(?:[ -]${NAME_WORD}){0,3}(?:,?[ \\t]+${PROVINCES}\\b)?)?`;
@@ -1932,6 +2104,8 @@ interface Rule {
   uncuedHeader?: true;
   /** A Han name: taken only when it reads as a known surname and a given name (`isLikelyHanName`). */
   surnameGate?: true;
+  /** A number with a check digit: taken only when `valid` accepts it. */
+  valid?: (detail: string) => boolean;
   /** A name in a header's column: refused for a section heading ("PATIENT INFORMATION"). */
   columnLabel?: true;
   /** A town in brackets: refused for a bracket note or a medical word. */
@@ -2927,6 +3101,9 @@ function uncuedNotName(candidate: string): boolean {
       );
     });
 }
+// The town after a postal code: "Lisboa", "Kraków", "WARSZAWA", "A Coruña", "El Puerto de Santa María".
+const POSTAL_TOWN =
+  "(?:(?:A|O|El|La|Las|Los)[ \\t]+)?(?!\\p{Lu}{1,3}(?![\\p{L}]))\\p{Lu}[\\p{L}'’]{2,}(?:[ -]\\p{Lu}[\\p{L}'’]*){0,2}";
 const RULES: Rule[] = [
   {
     kind: "email",
@@ -2955,6 +3132,16 @@ const RULES: Rule[] = [
     pattern:
       /\b\d{4}[- ]\d{3}[- ]\d{3}(?:[- ]?[A-Z]{2})?\b|\b\d{10}[- ]?[A-Z]{2}\b|\b[A-Z]{4}[ -]?\d{4}[ -]?\d{4}\b/g,
   },
+  // An Ontario version code written apart from its card ("version code KX", "1234 567 890, VC
+  // KX"): the two letters belong to the card. "VC" alone is taken only right after a card's own
+  // digits (4-3-3 or ten in a row), so a "VC" meaning something else is left: "FVC 3.2, VC OK",
+  // "Dose 2 VC IV given".
+  {
+    kind: "healthCard",
+    pattern:
+      /(?:(?<![\p{L}])[Vv]ersion[ \t]+[Cc]ode|(?<=(?<![\d-])(?:\d{4}[- ]\d{3}[- ]\d{3}|\d{10})[ \t,;]{1,3})VC)[ \t]*[:#]?[ \t]*([A-Z]{2})(?![\p{L}\d])/gu,
+    group: 1,
+  },
   {
     kind: "recordNumber",
     pattern:
@@ -2981,7 +3168,7 @@ const RULES: Rule[] = [
   {
     kind: "recordNumber",
     pattern: new RegExp(
-      `(?<![\\p{L}])(?:Insurance policy|Policy|Certificate|Student ID|Student number|Exam|Examen|Visit|Clinic file|Claim|Reference|Référence patient|Référence|Usager|Numéro de police|Numéro scolaire|Numéro d['’]examen|Numéro d['’]usager|IPP|Identifiant patient IPP|NHC|Prontuário|Prontuario|Dossier|Nr księgi głównej|Nr księgi|Número de póliza|Número de apólice|Póliza|Polisa|Apólice|Pedido|N\\.?º de petición|Número de petición|historia clínica|historii choroby|Nr zlecenia|Numer zlecenia|numer prawa wykonywania zawodu|NPWZ|PWZ|Colegiada|Licencia|Licença|Licenca|CNH|CRM|COREN|CRO|CREFITO|Colegiado|Col\\.|Registro profissional)(?:-[A-Z]{2})?(?:[ \\t]+(?:number|no\\.?|nr\\.?|n°|nº|n\\.º|#|numéro|número|numer|de licencia|de licença))?[ \\t]*[:#]?[ \\t]*((?:[A-Z]{1,4}[ ](?=\\d{4}))?(?=(?:[A-Za-z/.-]*\\d){4})[A-Za-z0-9][A-Za-z0-9/.-]*(?:[ ]\\d{3,8})?)(?![ \\t]*(?:mg|mcg|µg|ug|g|kg|ml|l|dl|mmol|umol|µmol|meq|iu|u|%|mm|cm|m|bpm|mmhg|ng|pg|fl|\\/))`,
+      `(?<![\\p{L}])(?:Driver['’]s licen[cs]e|Drivers licen[cs]e|Driving licen[cs]e|Licen[cs]e|Permis de conduire|Passport|Passeport|Pasaporte|Passaporte|Paszport|Insurance policy|Policy|Certificate|Student ID|Student number|Exam|Examen|Visit|Clinic file|Claim|Reference|Référence patient|Référence|Usager|Numéro de police|Numéro scolaire|Numéro d['’]examen|Numéro d['’]usager|IPP|Identifiant patient IPP|NHC|Prontuário|Prontuario|Dossier|Nr księgi głównej|Nr księgi|Número de póliza|Número de apólice|Póliza|Polisa|Apólice|Pedido|N\\.?º de petición|Número de petición|historia clínica|historii choroby|Nr zlecenia|Numer zlecenia|numer prawa wykonywania zawodu|NPWZ|PWZ|Colegiada|Licencia|Licença|Licenca|CNH|CRM|COREN|CRO|CREFITO|Colegiado|Col\\.|Registro profissional)(?:-[A-Z]{2})?(?:[ \\t]+(?:number|no\\.?|nr\\.?|n°|nº|n\\.º|#|ID|numéro|número|numer|de licencia|de licença))?[ \\t]*[:#]?[ \\t]*((?:[A-Z]{1,4}[ ](?=\\d{4}))?(?=(?:[A-Za-z/.-]*\\d){4})[A-Za-z0-9][A-Za-z0-9/.-]*(?:[ ]\\d{3,8})?)(?![ \\t]*(?:mg|mcg|µg|ug|g|kg|ml|l|dl|mmol|umol|µmol|meq|iu|u|%|mm|cm|m|bpm|mmhg|ng|pg|fl|\\/))`,
       "giu",
     ),
     group: 1,
@@ -3054,7 +3241,7 @@ const RULES: Rule[] = [
   {
     kind: "phone",
     pattern:
-      /(?<![\p{L}\p{N}])(?:Phone|Téléphone|Telephone|Tél|Fax|Teléfono|Telefono|Telefone|Telefon|Tel|Tfno|Móvil|Movil|Celular|Cel|kom|tel\. kom)\.?(?:[ \t]+(?:number|no\.?|num\.?|#))?[ \t]*[:#]?[ \t]*(?:\r?\n[ \t]*)?(\+?[\d(][\d ().-]{5,16}\d(?:[ \t]*(?:ext\.?|x)[ \t]*\d{1,5}\b)?)(?![\p{L}\p{N}/-])/giu,
+      /(?<![\p{L}\p{N}])(?:Phone|Téléphone|Telephone|Tél|Fax|Teléfono|Telefono|Telefone|Telefon|Numer telefonu|Nr telefonu|Nr tel|Tel|Tfno|Móvil|Movil|Celular|Cel|Fone|WhatsApp|Contacto|Contato|kom|tel\. kom)\.?(?:[ \t]+(?:móvil|movil|fijo|celular|de contacto|de contato|particular|residencial|comercial|pessoal|principal|kontaktowy|komórkowy|stacjonarny|domowy|służbowy|kom\.?|kont\.?|number|no\.?|num\.?|#))?[ \t]*[:#]?[ \t]*(?:\r?\n[ \t]*)?(\+?[\d(][\d ().-]{5,16}\d(?:[ \t]*(?:ext\.?|x)[ \t]*\d{1,5}\b)?)(?![\p{L}\p{N}/-])/giu,
     group: 1,
     skipDates: true,
   },
@@ -3077,6 +3264,32 @@ const RULES: Rule[] = [
     group: 1,
     skipDates: true,
   },
+  // Chinese telephone fields (mainland and Taiwan): "电话：138 0013 8000", "聯絡電話：0912-345678",
+  // "手机号码：13912345678", "傳真：(02) 2345-6789". The label ends in a character that is also
+  // part of longer labels ("联系电话"), and Han text has no word edge, so no edge is asked of it.
+  {
+    kind: "phone",
+    pattern:
+      /(?:电话|電話|手机|手機|傳真|传真|座机|座機)(?:号码|號碼|号|號)?[ \t]*[:#]?[ \t]*(?:\r?\n[ \t]*)?(\+?[\d(][\d ().-]{5,18}\d)(?!\d)/g,
+    group: 1,
+    skipDates: true,
+  },
+  // Chinese numbers by their shape: a mainland mobile "138 0013 8000" or "138-0013-8000" (an
+  // eleven-digit run with no separator is read only after a label), and a landline with its
+  // area code and a hyphen: "010-12345678", "021-6123-4567", "02-2345-6789".
+  {
+    kind: "phone",
+    pattern:
+      /(?<![\d+-])1[3-9]\d([ -])\d{4}\1\d{4}(?![\d-])|(?<![\d+-])0\d{1,3}-\d{3,4}-?\d{4}(?![\d-])/g,
+  },
+  // A Spanish mobile with the digits in 3-2-2-2 ("612 34 56 78") and a Polish landline with its
+  // area code in brackets ("(22) 123-45-67"). Other groupings of two digits are read only after
+  // a label, because lists of values are written the same way.
+  {
+    kind: "phone",
+    pattern:
+      /(?<![\d+-])[67]\d{2}([ .-])\d{2}\1\d{2}\1\d{2}(?![\d-])|(?<![\d(])\(\d{2,3}\)[ ]?\d{3}[ -]\d{2}[ -]\d{2}(?![\d-])/g,
+  },
   // A national identity number after its label: DNI/NIE "12345678A", PESEL, CPF
   // "123.456.789-00", RG, NIF; and a CPF by its shape.
   {
@@ -3095,6 +3308,17 @@ const RULES: Rule[] = [
     pattern:
       /(?<![\p{L}])(?:[Tt]arjeta sanitaria(?: individual)?|TSI|CIP|CNS|[Cc]art[ãa]o (?:[Nn]acional de [Ss]a[úu]de|SUS|do SUS))[ \t]*(?:n[º°o.][ \t]*)?[:#]?[ \t]*((?=(?:[A-Z -]*\d){8})[A-Z0-9][A-Z0-9 -]{7,22}[A-Z0-9])(?![\p{L}\d])/gu,
     group: 1,
+  },
+  // A Chinese resident identity number: 18 characters, an area code, the date of birth
+  // (YYYYMMDD), a sequence number and a check character (a digit or X). Fixed shape, so it is
+  // taken with no label, but only when its check character is right (`residentIdValid`).
+  {
+    kind: "sin",
+    pattern:
+      // No digit or Latin letter on either side; a Han label may touch it ("身份证号1101…").
+      /(?<![\dA-Za-z])([1-9]\d{5}(?:18|19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx])(?![\dA-Za-z])/gu,
+    group: 1,
+    valid: residentIdValid,
   },
   // A social insurance number: nine digits in threes (joined by a space, a
   // hyphen or, as French documents write it, a point), or after its label.
@@ -3132,7 +3356,14 @@ const RULES: Rule[] = [
   {
     kind: "age",
     pattern:
-      /\b(?:(?:9\d|1[01]\d)[ -](?:years?|yrs?|y)[ -]?old|(?:9\d|1[01]\d)[ \t]?(?:y\.?o\.?|yo|y\/o)|(?:aged?|edad|idade|wiek)[ \t]*:?[ \t]*(?:9\d|1[01]\d)|(?:âgée?[ \t]+de[ \t]+)?(?:9\d|1[01]\d)[ \t]+(?:ans|años|anos|lat|lata))(?![\p{L}\d])/giu,
+      /\b(?:(?:9\d|1[01]\d)[ -](?:years?|yrs?|y)[ -]?old|(?:9\d|1[01]\d)[ \t]?(?:y\.?o\.?|yo|y\/o)|(?:aged?|edad|idade|wiek)[ \t]*:?[ \t]*(?:9\d|1[01]\d)|(?:âgée?[ \t]+de[ \t]+)?(?:9\d|1[01]\d)[ \t]+(?:ans|años|anos|lat|lata)|(?:9\d|1[01]\d)[ -]?letni[\p{L}]*)(?![\p{L}\d])/giu,
+  },
+  // The same in Chinese, which has no word edge: "104岁", "病患94歲", "年龄：94", and the age in
+  // numerals ("九十四岁", "一百零四岁", "一百一十岁").
+  {
+    kind: "age",
+    pattern:
+      /(?<![\d.])(?:9\d|1[01]\d)[ ]?[岁歲]|(?:年龄|年齡)[ \t]*[:：]?[ \t]*(?:(?:9\d|1[01]\d)(?!\d)|九十[一二三四五六七八九]?|一百(?:零[一二三四五六七八九]|一?十[一二三四五六七八九]?)?)|(?:九十[一二三四五六七八九]?|一百(?:零[一二三四五六七八九]|一?十[一二三四五六七八九]?)?)[ ]?[岁歲]/gu,
   },
   // The same age with no "old": "92 years", "91 yrs", "92 yr.", "91y", "92-yo", "92yoF", "91.5
   // years", "91 years of age". Not a span of years that is over ("100 years ago", "100 years of
@@ -3198,8 +3429,61 @@ const RULES: Rule[] = [
   {
     kind: "address",
     pattern:
-      /(?<![\p{L}])(?:Address|Mailing address|Home address|Home|Adresse|Domicile|Direcci[oó]n|Domicilio|Endere[cç]o|Adres)[ \t]*(?:[:：]|[ \t](?:–|—|-))[ \t]*([^\n]+)/giu,
+      /(?<![\p{L}])(?:Address|Mailing address|Home address|Home|Adresse|Domicile|Direcci[oó]n|Domicilio|Endere[cç]o|Morada|Resid[eê]ncia|Adres zamieszkania|Adres zameldowania|Adres|Zamieszkał[ay])[ \t]*(?:[:：]|[ \t](?:–|—|-))[ \t]*([^\n]+)/giu,
     group: 1,
+  },
+  // A Chinese address field: "地址：…", "通讯地址：…", "戶籍地址：…". The whole value is taken, as
+  // with the labels above. Han text has no word edge, so none is asked of the label.
+  {
+    kind: "address",
+    pattern: /(?:地址|住址|居住地|現住址|现住址)[ \t]*[:：][ \t]*([^\n]+)/gu,
+    group: 1,
+  },
+  // A Chinese address by its shape, with no label: province, city, district and so on, a road
+  // (Taiwan: with its section, lane and alley) and a number with 号/號, then the floor and room:
+  // "北京市朝阳区测试路12号", "台北市中正區測試路12號3樓", "高雄市前鎮區測試路二段100號". A road
+  // with no number is not read ("12号线" is a metro line), and nor is a number with no road.
+  {
+    kind: "address",
+    pattern:
+      /(?:[\p{Script=Han}]{1,4}(?:省|自治区|自治區|市|縣|县|區|区|鄉|乡|鎮|镇)){0,3}[\p{Script=Han}]{1,10}(?:路|街|大道|大街|巷|弄|道)(?:[一二三四五六七八九十]{1,3}段)?(?:\d{1,4}巷)?(?:\d{1,4}弄)?\d{1,5}(?:之\d{1,3})?[号號](?![线線])(?:\d{1,3}[楼樓层層F])?(?:\d{1,5}[室房])?/gu,
+  },
+  // A postal code after its label: "CEP: 01310100", "Código postal: 28001", "Kod pocztowy: 31-001",
+  // "邮政编码：200120", "郵遞區號：10051" (Taiwan: three digits, or the first three and two or
+  // three more).
+  {
+    kind: "postalCode",
+    pattern:
+      /(?<![\p{L}])(?:CEP|C[óo]digo[ \t]+postal|C[óo]d\.?[ \t]+postal|Kod[ \t]+pocztowy|Kod[ \t]+poczt\.)[ \t]*[:#]?[ \t]*(\d{5}-?\d{3}|\d{4}-\d{3}|\d{2}-\d{3}|\d{5}|\d{4})(?![\d-])/giu,
+    group: 1,
+  },
+  {
+    kind: "postalCode",
+    pattern:
+      /(?:邮政编码|邮政编号|邮编|郵遞區號|郵遞區碼|郵政編碼|郵政編號|郵區號碼|郵編)[ \t]*[:：#]?[ \t]*(\d{3,6})(?!\d)/gu,
+    group: 1,
+  },
+  // A postal code with its town, after a comma or at the start of a line: Portuguese
+  // "1000-001 Lisboa", Polish "31-001 Kraków", Spanish "28001 Madrid". The town is what tells it
+  // from a range of values ("1000-500 mg", "10-300 mg/dl"), so the code is taken with the town.
+  {
+    kind: "address",
+    // The town: a capitalised or all-capitals word (not a unit such as MCG or KGS: three capitals
+    // or fewer), after a short article ("A Coruña", "El Puerto"), with up to two more words.
+    pattern: new RegExp(
+      `(?<=,[ \\t]*|^[ \\t]*|\\n[ \\t]*)(?:\\d{4}-\\d{3}|\\d{2}-\\d{3})[ \\t]+${POSTAL_TOWN}|(?<=,[ \\t]*)\\d{5}[ \\t]+${POSTAL_TOWN}|(?<=^[ \\t]*|\\n[ \\t]*)\\d{5}[ \\t]+${POSTAL_TOWN}(?=[ \\t]*(?:,|\\.?[ \\t]*\\r?$))`,
+      "gmu",
+    ),
+  },
+  // A Spanish or Portuguese street with its house number: "Calle Falsa 12", "Rua de Teste 12", "Av.
+  // de Teste 5, 3º B", "Paseo del Prado 8". The house number is what makes it an address ("Rua de
+  // Teste" alone is a name), and it is read with no postal code or town beside it.
+  {
+    kind: "address",
+    pattern: new RegExp(
+      `(?<![\\p{L}])(?:${IBERIAN_STREET_TYPE}[ \\t]+|[Cc]/[ \\t]*)(?:${IBERIAN_LINK}[ \\t]+){0,2}${NAME_WORD}(?:[ \\t]+(?:${IBERIAN_LINK}[ \\t]+)?${NAME_WORD}){0,3},?[ \\t]*(?:n\\.?[º°o]?[ \\t]*)?\\d{1,5}[A-Za-z]?(?:[-/]\\d{1,4})?(?:,?[ \\t]*\\d{1,2}[º°ª](?:[ \\t]*[A-Za-z]\\b)?)?`,
+      "gu",
+    ),
   },
   {
     kind: "address",
@@ -3386,7 +3670,7 @@ const RULES: Rule[] = [
   {
     kind: "doctor",
     pattern: new RegExp(
-      `(?<![\\p{L}])(?:Dr|Dra|Dre|dr|Doctor|Doctora|Docteur|Docteure|Doutor|Doutora|(?:prof\\.[ \\t]*)?dr[ \\t]+hab\\.[ \\t]*n\\.[ \\t]*med|dr[ \\t]+n\\.[ \\t]*med|dr[ \\t]+hab|prof\\.[ \\t]*dr[ \\t]+hab|[Ll]ek\\.[ \\t]*(?:med|dent)\\.|(?<!(?:[Jj]eden|[Nn]owy|[Tt]en|[Ii]nny|[Kk]ażdy|[Dd]rugi|[Kk]olejny|[Jj]akiś|[Dd]any|[Tt]amten)[ \\t]+)lek\\.|[Mm]gr[ \\t]+(?:farm|inż)|[Mm]gr)\\.?[ \\t]+(${INITIALS}${CAPITALIZED_NAME})`,
+      `(?<![\\p{L}])(?:Dr|Dra|Dre|dr|Doctor|Doctora|Docteur|Docteure|Doutor|Doutora|(?:prof\\.[ \\t]*)?dr[ \\t]+hab\\.[ \\t]*n\\.[ \\t]*med|dr[ \\t]+n\\.[ \\t]*med|dr[ \\t]+hab|prof\\.[ \\t]*dr[ \\t]+hab|[Ll]ek\\.[ \\t]*(?:med|dent)\\.|(?<!(?:[Jj]eden|[Nn]owy|[Tt]en|[Ii]nny|[Kk]ażdy|[Dd]rugi|[Kk]olejny|[Jj]akiś|[Dd]any|[Tt]amten)[ \\t]+)lek\\.|[Mm]gr[ \\t]+(?:farm|inż)|[Mm]gr)\\.?[ \\t]+(${INITIALS}${LEADING_PARTICLES}${CAPITALIZED_NAME})`,
       "gu",
     ),
     group: 1,
@@ -3394,7 +3678,7 @@ const RULES: Rule[] = [
   {
     kind: "name",
     pattern: new RegExp(
-      `(?<![\\p{L}])(?:(?:Mr|Mrs|Ms|Miss|Mx|Prof|Pr|Rev|Reverend|Mme|Mlle|Sra|Srta|Sr|Don|Doña|Doña|Pani|Pan(?![ \\t]+Am(?:erican)?(?![\\p{L}])))\\.?|M\\.)[ \\t]+(${INITIALS}${ABBREVIATED_FIRST}${CAPITALIZED_NAME})`,
+      `(?<![\\p{L}])(?:(?:Mr|Mrs|Ms|Miss|Mx|Prof|Pr|Rev|Reverend|Mme|Mlle|Sra|Srta|Sr|Don|Doña|Doña|Pani|Pan(?![ \\t]+Am(?:erican)?(?![\\p{L}])))\\.?|M\\.)[ \\t]+(${INITIALS}${ABBREVIATED_FIRST}${LEADING_PARTICLES}${CAPITALIZED_NAME})`,
       "gu",
     ),
     group: 1,
@@ -3471,7 +3755,7 @@ const RULES: Rule[] = [
   {
     kind: "doctor",
     pattern: new RegExp(
-      `(?<![\\p{L}])${BY}[ \\t]+(${SURNAME_FIRST}|${INITIALS}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){1,3})`,
+      `(?<![\\p{L}])${BY}[ \\t]+(${SURNAME_FIRST}|${INITIALS}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){1,3}|${INITIALS}${BY_FIRST_PARTICLE}[ \\t]+(?:${PARTICLE}[ \\t]+){0,2}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){0,2}|${BY_INITIALS}${NAME_PART}(?:[ \\t]+(?:${PARTICLE}[ \\t]+)*${NAME_PART}){0,2})`,
       "gu",
     ),
     group: 1,
@@ -3650,6 +3934,49 @@ const RULES: Rule[] = [
     kind: "name",
     pattern: new RegExp(
       `(?<=(?:^|\\n)[ \\t]*[^\\n]{0,24}(?:计划|計劃|方案|总结|總結|小结|小結|报告|報告|评估|評估|记录|記錄|病历|病歷|转诊|轉診|出院)[ \\t]*(?:for|为|為|给|給|针对|針對|对于|對於)[ \\t]*)(\\p{Script=Han}{2,4})(?!\\p{Script=Han})`,
+      "gu",
+    ),
+    group: 1,
+    surnameGate: true,
+  },
+  // A Han name after a Chinese field label that asks for a name, and its colon: "姓名：张伟",
+  // "紧急联系人：李娜", "主治医生：王芳". The name must end there (punctuation, a space, a Latin
+  // letter or the line's end) and read as a name (`surnameGate`). A bare role ("患者：", "医生：",
+  // "家属：") is not such a label: it heads what that person said or has ("患者：高热，咳嗽三天",
+  // "患者：黄芪…"), and two to four characters starting with a common surname are as often a
+  // symptom, a herb or a plain word as a name. The label is part of the match and the name is the
+  // group: a look-behind would scan a long run of spaces again from every position. A name run
+  // straight into more Han text ("姓名：张伟主诉头痛") is left: the gate cannot tell where it ends.
+  {
+    kind: "name",
+    pattern: new RegExp(
+      `(?<!\\p{Script=Han})(?:患者姓名|病人姓名|姓名|紧急联系人|緊急聯絡人|联系人|聯絡人|聯繫人|主治医生|主治醫生|主治医师|主治醫師|签名|簽名|签字|簽字)[ \\t]*[:：][ \\t]*(\\p{Script=Han}{2,4})(?!\\p{Script=Han})`,
+      "gu",
+    ),
+    group: 1,
+    surnameGate: true,
+  },
+  // A bare role ("患者：", "家属：", "医生：") heads a name only when what follows says the words
+  // are a person: a sex or an age ("患者：陈大文，男，45岁。") or a relation in brackets ("家属：李娜
+  // （女儿）"). A symptom, a herb or a plain word there is followed by more care text ("患者：高热，
+  // 咳嗽三天。") or by nothing: a one-line answer after "患者：" ("患者：石淋", "患者：黄芪") is as
+  // often a diagnosis or a herb as a name, so it is left.
+  {
+    kind: "name",
+    pattern: new RegExp(
+      `(?<!\\p{Script=Han})(?:患者|病人|病患|家属|家屬|医生|醫生|医师|醫師)[ \\t]*[:：][ \\t]*(\\p{Script=Han}{2,4})(?=[ \\t]*(?:[，,、][ \\t]*(?:[男女]性?(?!\\p{Script=Han})|\\d{1,3}[ \\t]*[岁歲]|性[别別])|[（(][ \\t]*(?:女儿|女兒|儿子|兒子|妻子|丈夫|母亲|母親|父亲|父親|配偶|姐姐|妹妹|哥哥|弟弟|孙女|孫女|孙子|孫子|本人)[ \\t]*[）)]))`,
+      "gu",
+    ),
+    group: 1,
+    surnameGate: true,
+  },
+  // After a doctor's role alone, two to four Han characters that are all the line holds are the
+  // doctor's name ("医生：王芳"): a doctor's line names who, and care text after it says more
+  // ("医生：建议复查" does not read as a name).
+  {
+    kind: "name",
+    pattern: new RegExp(
+      `(?<!\\p{Script=Han})(?:医生|醫生|医师|醫師)[ \\t]*[:：][ \\t]*(\\p{Script=Han}{2,4})(?=[ \\t]*(?:\\r?\\n|$))`,
       "gu",
     ),
     group: 1,
@@ -4057,6 +4384,7 @@ for (const form of DATE_FORMS) {
   for (const hazard of foldHazardsIn(form.pattern))
     FOLD_HAZARDS.push(`date form ${form.id}: ${hazard}`);
   form.pattern = fold(form.pattern);
+  if (form.readPattern !== undefined) form.readPattern = fold(form.readPattern);
 }
 
 const DAY_WITH_ORDINAL = "(\\d{1,2}(?:er|st|nd|rd|th)?)";
@@ -4357,6 +4685,7 @@ function ruleFindings(text: string, options: DeidentifyOptions): Finding[] {
           continue;
       }
       if (rule.surnameGate && !isLikelyHanName(trimmed)) continue;
+      if (rule.valid && !rule.valid(trimmed)) continue;
       if (rule.columnLabel) {
         const words = trimmed
           .split(/[^\p{L}'’]+/u)
@@ -4607,16 +4936,22 @@ function find(text: string, options: DeidentifyOptions): Finding[] {
       ))
         found.push({
           kind: "name",
-          start: match.index,
-          end: match.index + match[0].length,
+          ...withJoinedSurname(
+            text,
+            match.index,
+            match.index + match[0].length,
+          ),
           person,
         });
     for (const word of nameWords(fold(name)))
       for (const match of text.matchAll(wordPattern(word)))
         found.push({
           kind: "name",
-          start: match.index,
-          end: match.index + match[0].length,
+          ...withJoinedSurname(
+            text,
+            match.index,
+            match.index + match[0].length,
+          ),
           person,
         });
   }
@@ -4633,7 +4968,7 @@ function find(text: string, options: DeidentifyOptions): Finding[] {
         ? nameOrders(parts)
         : [parts.join("\\s+")])
         for (const match of text.matchAll(
-          new RegExp(`(?<![\\p{L}])${order}(?![\\p{L}])`, "giu"),
+          new RegExp(hanAwareBounds(order), "giu"),
         ))
           found.push({
             kind,
@@ -4670,7 +5005,11 @@ function find(text: string, options: DeidentifyOptions): Finding[] {
   if (birthDates.size)
     for (const form of DATE_FORMS) {
       if (form.partial) continue;
-      for (const match of text.matchAll(new RegExp(form.pattern, "giu"))) {
+      // The loose pattern where a form has one: a birth date is known whatever follows it, so
+      // "ur. 17 IV 1961" is found though no "r." comes after (any other date needs it).
+      for (const match of text.matchAll(
+        new RegExp(form.readPattern ?? form.pattern, "giu"),
+      )) {
         const read = readDate(match[0], options.dayFirst ?? true);
         if (read.some((iso) => birthDates.has(iso)))
           found.push({
@@ -4844,11 +5183,116 @@ function nameOrders(parts: string[]): string[] {
 /** A capital first: "Avery", "AVERY", "O'Neil-Smith", "d'Amours". */
 const writtenAsName = (word: string) => /^(?:[dD]['’])?\p{Lu}/u.test(word);
 
+/**
+ * A name pattern bounded on each side by "no letter other than Han". Han text has no spaces
+ * between words, so a name stands right against Han characters: "请王小明医生复诊",
+ * "请Blake Sample医生复诊". A side that is itself a Han character takes no boundary at all. The
+ * pattern is already escaped; escaping never touches a Han character, so its first and last
+ * characters are the name's own.
+ */
+const hanAwareBounds = (pattern: string) => {
+  const chars = [...pattern];
+  const before = HAN.test(chars[0] ?? "")
+    ? ""
+    : "(?<![^\\P{L}\\p{Script=Han}])";
+  const after = HAN.test(chars.at(-1) ?? "")
+    ? ""
+    : "(?![^\\P{L}\\p{Script=Han}])";
+  return `${before}${pattern}${after}`;
+};
+
+/**
+ * Whether an 18-character Chinese resident identity number has the right check character
+ * (GB 11643-1999: weights 2^(17-i) mod 11 over the first 17 digits, the sum mod 11 indexing
+ * "10X98765432").
+ */
+function residentIdValid(value: string): boolean {
+  if (!/^\d{17}[\dXx]$/u.test(value)) return false;
+  const weights = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
+  let sum = 0;
+  for (let i = 0; i < 17; i++) sum += Number(value[i]) * weights[i];
+  return "10X98765432"[sum % 11] === value[17].toUpperCase();
+}
+
 // Han text has no spaces between words, so a Han name stands anywhere.
 const wordPattern = (word: string) =>
   HAN.test(word)
     ? new RegExp(escapeRegExp(word), "gu")
     : new RegExp(`(?<![\\p{L}])${escapeRegExp(word)}(?![\\p{L}])`, "giu");
+
+// A known surname hyphen-joined to others ("Avery Example-Nordwick", "Nordwick-Example",
+// "Example-Nordwick-Lee") is one surname, and leaving any part would leave part of the name: the
+// whole capitalised chain is taken. A part is taken only when it is capitalised (no i flag), so
+// "Example-like" or "Example-related" keeps its word. A prefix is not a surname ("Anti-Smith
+// antibody" keeps "Anti-"). A chain that is as a whole an eponym named for several people
+// ("Smith-Lemli-Opitz", "Mallory-Weiss") is not a person's surnames: there only the known name is
+// taken, whatever words follow.
+const JOINED_AFTER = /^[-‐‑]\p{Lu}[\p{L}'’]+(?![\p{L}])/u;
+const JOINED_BEFORE = /(?<![\p{L}])\p{Lu}[\p{L}'’]+[-‐‑]$/u;
+const NOT_A_SURNAME_BEFORE =
+  /^(?:Anti|Non|Pre|Post|Pro|Para|Pseudo|Neo|Mid|Ex|Sub|Peri|Inter|Intra|Trans|Co)[-‐‑]$/u;
+// Eponyms named for several people that the allow-list does not carry, and that hold a common
+// surname. The allow-list's own ("Wolff-Parkinson-White", "Stevens-Johnson") are read from it.
+const MORE_JOINED_EPONYMS = [
+  "Smith-Lemli-Opitz",
+  "Smith-Magenis",
+  "Beckwith-Wiedemann",
+  "Klippel-Feil",
+  "Klippel-Trenaunay",
+  "Klippel-Trénaunay",
+  "Klippel-Trenaunay-Weber",
+  "Klippel-Trénaunay-Weber",
+  "Bardet-Biedl",
+  "Dandy-Walker",
+  "Hand-Schuller-Christian",
+  "Hand-Schüller-Christian",
+  "Rubinstein-Taybi",
+  "Russell-Silver",
+  "Silver-Russell",
+  "Wolf-Hirschhorn",
+  "Kasabach-Merritt",
+  "Jervell-Lange-Nielsen",
+  "Romano-Ward",
+  "Kearns-Sayre",
+  "Miller-Dieker",
+  "Bernard-Soulier",
+  "Chediak-Higashi",
+  "Hermansky-Pudlak",
+  "Fitz-Hugh-Curtis",
+  "Mayer-Rokitansky-Kuster-Hauser",
+  "Mayer-Rokitansky-Küster-Hauser",
+];
+function isJoinedEponym(chain: string): boolean {
+  const key = guardKey(chain).replace(/[‐‑]/gu, "-");
+  return (
+    BARE_NAME_FORMS.has(key) ||
+    MORE_JOINED_EPONYMS.some((name) => guardKey(name) === key)
+  );
+}
+function withJoinedSurname(
+  text: string,
+  start: number,
+  end: number,
+): { start: number; end: number } {
+  let chainStart = start;
+  let chainEnd = end;
+  let more: RegExpExecArray | null;
+  while ((more = JOINED_AFTER.exec(text.slice(chainEnd, chainEnd + 64))))
+    chainEnd += more[0].length;
+  const leftOf = (at: number) => text.slice(Math.max(0, at - 64), at);
+  while (
+    (more = JOINED_BEFORE.exec(leftOf(chainStart))) &&
+    !NOT_A_SURNAME_BEFORE.test(more[0])
+  )
+    chainStart -= more[0].length;
+  if (chainStart === start && chainEnd === end) return { start, end };
+  if (
+    isJoinedEponym(text.slice(chainStart, chainEnd)) ||
+    isMedicalTerm(text, chainStart, chainEnd)
+  )
+    return { start, end };
+  return { start: chainStart, end: chainEnd };
+}
 
 /**
  * Public medical terms a name rule must never remove (the allow-list): an eponym's name word
@@ -4972,6 +5416,35 @@ function readsAsDrug(
 // the allow-list (#228 review).
 const TITLE_RIGHT_BEFORE =
   /(?:(?<![\p{L}])(?:Dr|Dre|Mr|Mrs|Ms|Mx|Miss|Mme|Mlle|Prof|Pr|Sr|Sra|Srta|Nurse|Pani|Pan)\.?|(?<![\p{L}])M\.)(?:[ \t]+|[ \t]*\r?\n[ \t]*)$/u;
+// A field that asks for a person: what follows its colon is a name, even one that is also an
+// eponym ("Next of kin: Ramsay Hunt").
+const PERSON_FIELD_BEFORE =
+  /(?<![\p{L}])(?:next of kin|(?:emergency[ \t]+)?contact|name|substitute decision[- ]maker|SDM|POA|power of attorney|guardian|nom|nombre|nome)[ \t]*:[ \t]*$/iu;
+// Contact details or a relation in brackets right after the words. A phone number has a phone's
+// shape (3-3-4, or a local 3-4), so a date ("2015-03-01") or a year range ("2019-2021") after a
+// condition is not taken for one.
+const PERSON_DETAILS_AFTER =
+  /^[ \t]*[,;]?[ \t]*(?:(?:\+\d{1,3}[ .-]?)?(?:\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}|\d{3}[ .-]\d{4})(?!\d)|[\w.+-]+@[\w-]+\.|\([ \t]*(?:daughter|son|wife|husband|mother|father|partner|spouse|sister|brother|friend|neighbour|neighbor|self)[ \t]*\))/iu;
+/**
+ * Whether an eponym's bare form ("guillain barre") still guards a word a rule found after a
+ * relation, a role or a label. It does for an eponym of three names or more ("Wolff Parkinson
+ * White", "Charcot Marie Tooth"), which no person is called, and after a label's colon that is
+ * not a person field: "Mother: Ehlers Danlos." and "Patient: Guillain Barre, recovering." are
+ * family and personal history, not names. After a label, contact details or a relation in
+ * brackets right after the words say they are a person: "Daughter: Mallory Weiss, 555-0100".
+ */
+function bareFormStillGuards(
+  text: string,
+  start: number,
+  end: number,
+  form: string,
+): boolean {
+  if (form.split(/[ -]+/u).length >= 3) return true;
+  const before = text.slice(Math.max(0, start - 48), start);
+  if (!/:[ \t]*$/u.test(before) || PERSON_FIELD_BEFORE.test(before))
+    return false;
+  return !PERSON_DETAILS_AFTER.test(text.slice(end, end + 48));
+}
 /** `afterPerson`: a name rule found the word right after a role, a relation or a title. */
 function isMedicalTerm(
   text: string,
@@ -5001,6 +5474,15 @@ function isMedicalTerm(
     if (!forms) continue;
     for (const form of forms) {
       if (titled && form === span) continue;
+      // A form made up from the names alone ("mallory weiss", "stevens-johnson") guards the eponym
+      // standing alone, but not a name a rule found right after a relation, a role or a label: "Her
+      // daughter Mallory Weiss" is a person. Its clinical phrases ("Mallory-Weiss tear") still spare it.
+      if (
+        afterPerson &&
+        BARE_NAME_FORMS.has(form) &&
+        !bareFormStillGuards(text, start, end, form)
+      )
+        continue;
       for (
         let at = window.indexOf(form);
         at >= 0;
@@ -5010,6 +5492,21 @@ function isMedicalTerm(
     }
   }
   return false;
+}
+
+/**
+ * Whether the word at `start`..`end` of `text` stands in a public medical term there, as the name
+ * rules see it: an eponym inside one of its clinical phrases ("Wilson's disease"), a look-alike
+ * phrase, or a drug name that reads as a drug. A bare "Wilson" is a name to the rules, so it is not
+ * one here. Read by the preview's list of words that may identify someone, so that the list skips a
+ * word only where the rules would spare it; it decides nothing about what is removed.
+ */
+export function readsAsMedicalTerm(
+  text: string,
+  start: number,
+  end: number,
+): boolean {
+  return isMedicalTerm(text, start, end);
 }
 
 /**
@@ -5229,12 +5726,26 @@ function resolve(findings: Finding[]): Finding[] {
   const kept: Finding[] = [];
   for (const finding of ranked) {
     if (finding.end <= finding.start) continue;
-    if (
-      kept.some(
-        (other) => finding.start < other.end && other.start < finding.end,
-      )
-    )
-      continue;
+    const overlapping = kept.filter(
+      (other) => finding.start < other.end && other.start < finding.end,
+    );
+    if (overlapping.length) {
+      // A telephone number or postal code outranks an address, but one written inside a whole
+      // address must not leave the rest of that address in the text: the address takes its place.
+      // A value that begins with a telephone number ("Home: 416-555-0142", with or without a
+      // bracket or plus sign) is a telephone field, and stays one.
+      const holdsThemAll =
+        finding.kind === "address" &&
+        overlapping.every(
+          (other) =>
+            (other.kind === "postalCode" ||
+              (other.kind === "phone" && other.start > finding.start + 1)) &&
+            finding.start <= other.start &&
+            other.end <= finding.end,
+        );
+      if (!holdsThemAll) continue;
+      for (const other of overlapping) kept.splice(kept.indexOf(other), 1);
+    }
     kept.push(finding);
   }
   return kept.sort((a, b) => a.start - b.start);
@@ -5261,7 +5772,7 @@ export function deidentify(
   const labels = { ...DEFAULT_LABELS, ...options.labels };
   const notes = { ...DEFAULT_NOTES, ...options.notes };
   const cleaned = cleanText(text);
-  const matching = matchingCopy(cleaned.text);
+  const matching = matchingCopy(cleaned.text, { capBlankRuns: true });
   const copy = matching.copy;
   const found = resolve(find(copy, options));
   const findings = resolve([

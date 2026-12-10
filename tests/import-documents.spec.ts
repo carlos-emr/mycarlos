@@ -38,7 +38,7 @@ test("Add documents: a cancelled picker changes nothing, chosen files are added 
   await expect(myRecords(page)).toBeVisible();
   // Importing is the Add document menu's first item.
   const add = {
-    click: () => chooseAdd(page, en("interface.AddMenu.importFile")),
+    click: () => chooseAdd(page, en("interface.AddMenu.importFileOrVideo")),
   };
   const row = (name: string) => page.getByRole("button", { name, exact: true });
 
@@ -125,7 +125,7 @@ test("Add documents: a cancelled picker changes nothing, chosen files are added 
     .click();
   await expect(
     page.getByRole("img", {
-      name: en("interface.reader.textFollows", {
+      name: en("interface.reader.where", {
         page: 1,
         total: FAKE_PAGE_COUNT,
       }),

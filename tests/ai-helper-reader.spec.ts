@@ -74,7 +74,7 @@ async function openReader(page: Page, setup: FakeAiSetup = {}) {
   const reader = page.getByRole("dialog", { name: LETTER, exact: true });
   await expect(
     reader.getByRole("img", {
-      name: en("interface.reader.textFollows", {
+      name: en("interface.reader.where", {
         page: 1,
         total: FAKE_PAGE_COUNT,
       }),
@@ -187,7 +187,7 @@ test("leaving the reader while its Summary reads the text stops the read", async
   );
   await expect.poll(() => aiHeld(page)).toEqual([AI_COMMANDS.documentText]);
 
-  await button(reader, en("reader.back")).click();
+  await button(reader, en("reader.close")).click();
   await expect(reader).toBeHidden();
   expect(await aiCalls(page, AI_COMMANDS.cancelText)).toHaveLength(1);
   await expect.poll(() => aiHeld(page)).toEqual([]);
@@ -269,7 +269,7 @@ test.describe("with a model on this device", () => {
       .click();
     await expect(
       reader.getByRole("img", {
-        name: en("interface.reader.textFollows", {
+        name: en("interface.reader.where", {
           page: 2,
           total: FAKE_PAGE_COUNT,
         }),
@@ -346,7 +346,7 @@ test.describe("with a model on this device", () => {
     for (let presses = 0; presses < 8; presses++) {
       await page.keyboard.press("Tab");
       await expect(
-        reader.getByRole("button", { name: en("reader.back"), exact: true }),
+        reader.getByRole("button", { name: en("reader.close"), exact: true }),
       ).not.toBeFocused();
       if (await about.evaluate((node) => node === document.activeElement))
         break;
@@ -362,7 +362,7 @@ test.describe("with a model on this device", () => {
     await page.keyboard.press("Tab");
     await expect(show.first()).toBeFocused();
     await expect(
-      reader.getByRole("button", { name: en("reader.back"), exact: true }),
+      reader.getByRole("button", { name: en("reader.close"), exact: true }),
     ).not.toBeFocused();
     // Shift+Tab from the marked words: back in the page's order. First the
     // page text's own box, which holds them and takes the focus so that the
@@ -431,7 +431,7 @@ test.describe("with a model on this device", () => {
     await holdAi(page, AI_COMMANDS.summarize);
     await firstUse(page, reader, en("ai.summary.button"));
     await expect.poll(() => aiHeld(page)).toEqual([AI_COMMANDS.summarize]);
-    await button(reader, en("reader.back")).click();
+    await button(reader, en("reader.close")).click();
     await expect(reader).toBeHidden();
     expect(await aiCalls(page, AI_COMMANDS.cancel)).toHaveLength(1);
     await expect.poll(() => aiHeld(page)).toEqual([]);

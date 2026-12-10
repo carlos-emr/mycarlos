@@ -1,7 +1,15 @@
 # Reviewed native dependency patches
 
+- **Covers:** every native dependency kept here as a patched source snapshot, why, how it is verified, and how
+  each is retired.
+- **For:** developers changing a native dependency, and reviewers.
+- **Source of truth:** `upstream.json`, the `.patch` files in this folder and `scripts/verify-native-vendor.py`;
+  where this page and they differ, they win.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+
 This directory contains complete, pinned crates.io source snapshots for glib, the Windows
-single-instance plugin and wry, and (below) the platform verifier's Android Kotlin component. Their licenses and source revisions are preserved.
+single-instance plugin and wry, and the platform verifier's Android Kotlin component
+([its section](#rustls-platform-verifier-android-kotlin-component-020-android-only)). Their licenses and source revisions are preserved.
 `upstream.json` records each original archive checksum; each named `.patch` (`glib.patch`,
 `wry.patch`, and the single-instance plugin's) contains the complete local change.
 
@@ -86,7 +94,7 @@ package names are unchanged, so its JNI calls find the patched class.
   private constant `false` takes its place.
 
 Run `python3 scripts/verify-native-vendor.py`: it downloads each file at the pinned commit, checks its SHA-256, applies the
-patch and compares the result with the checked-in copy, as for the crates above. Carrying it to a new version: take the new
+patch and compares the result with the checked-in copy, as for the vendored crates. Carrying it to a new version: take the new
 tag's commit, update the manifest and the file hashes, re-apply the patch (the system trust manager line and the revocation
 call are the only places that can conflict), and keep `Cargo.lock`'s `rustls-platform-verifier-android` version equal to the
 manifest's (a test checks it). The emulator check `scripts/android-portal-trust-check.mjs` runs the debug app against the
@@ -98,7 +106,7 @@ The previous Tauri patch and source snapshot have been removed to restore mobile
 live reload. Tauri 2.11.5 comes directly from crates.io; its mobile development
 proxy uses reqwest/hyper/hyper-util again. This is an intentional development
 tradeoff, not a false-positive classification of Socket's package warning.
-See [the dependency review](../../../DEPENDENCY_REVIEW.md).
+See [the dependency review](../../DEPENDENCY_REVIEW.md).
 
 ## tauri-plugin-single-instance 2.4.0 (Windows only)
 
@@ -189,4 +197,4 @@ and tests. Tauri 3 alpha was considered but is not adopted as a production-safet
 
 This backport addresses the identified glib defect. It does not approve
 patient data, make Linux a supported release, replace device testing, or satisfy
-the remaining security/recovery/signing gates in `MVP_STATUS.md`.
+the remaining security/recovery/signing gates in `docs/STATUS.md`.

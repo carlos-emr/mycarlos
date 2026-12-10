@@ -1,7 +1,11 @@
-import { test } from "@playwright/test";
-import { fakeVaultWith, openDetails } from "./support/vaultFake";
+import { expect, test } from "@playwright/test";
+import {
+  FAKE_PAGE_COUNT,
+  fakeVaultWith,
+  openDetails,
+} from "./support/vaultFake";
 
-// Screenshots for the overhaul PR (not part of the suite: run by hand with OUT set).
+// Screenshots for the overhaul PR. Set SHOTS_OUT to choose the output directory.
 const OUT = process.env.SHOTS_OUT ?? "/tmp/shots";
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -34,7 +38,14 @@ test("library, security, preferences, ai, reader", async ({ page }, info) => {
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/6-details.png` });
   await details.getByRole("button", { name: "Read", exact: true }).click();
-  await page.locator(".native-reader-page img").waitFor({ timeout: 60000 });
+  const firstPage = page
+    .getByRole("region", { name: "Document pages", exact: true })
+    .getByRole("img", {
+      name: new RegExp(
+        `^Page \\u2068?1\\u2069? of \\u2068?${FAKE_PAGE_COUNT}\\u2069?$`,
+      ),
+    });
+  await expect(firstPage).toBeVisible({ timeout: 60000 });
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/7-reader.png` });
 });

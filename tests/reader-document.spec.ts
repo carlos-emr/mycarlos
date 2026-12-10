@@ -50,21 +50,33 @@ function readerOf(page: Page, name: string) {
       reader.getByRole("button", { name: en(key), exact: true }),
     picture: (n: number) =>
       reader.getByRole("img", {
-        name: en("interface.reader.textFollows", {
+        name: en("interface.reader.where", {
           page: n,
           total: FAKE_PAGE_COUNT,
         }),
         exact: true,
       }),
-    pageArea: (n: number) =>
-      reader.getByRole("region", {
-        name: en("interface.reader.page", { page: n }),
-        exact: true,
-      }),
+    /** The one column of pages, which scrolls. */
+    pages: reader.getByRole("region", {
+      name: en("reader.pages"),
+      exact: true,
+    }),
+    pageBox: reader.getByRole("textbox", {
+      name: en("reader.pageBox"),
+      exact: true,
+    }),
     where: (n: number) =>
       en("interface.reader.where", { page: n, total: FAKE_PAGE_COUNT }),
+    /** The size as the reader says it ("125%"): its spoken line, there at every width (on a
+     * narrow window the zoom buttons are in More). */
     zoom: (percent: number) =>
-      reader.getByText(en("interface.reader.zoom", { percent }), {
+      reader
+        .locator(".native-reader-zoom-said")
+        .filter({ hasText: en("interface.reader.zoom", { percent }) }),
+    /** The Fit width button on a wide window's bar, named after the size it shows. */
+    fitButton: (percent: number) =>
+      reader.getByRole("button", {
+        name: en("reader.fit", { percent }),
         exact: true,
       }),
   };
@@ -99,15 +111,12 @@ test("reads a document page by page, with zoom and the page's text, and Close go
     .click();
 
   // Page 1, drawn by the native side for the reader's width.
-  const { reader, button, picture, pageArea, where, zoom } = readerOf(
-    page,
-    LETTER,
-  );
+  const { reader, button, picture, pages, pageBox, where, zoom, fitButton } =
+    readerOf(page, LETTER);
   await expect(picture(1)).toBeVisible();
-  await expect(pageArea(1)).toBeVisible();
+  await expect(pages).toBeVisible();
   await expect(reader.getByRole("status")).toHaveText(where(1));
-  await expect(button("interface.DocumentReader.previousPage")).toBeDisabled();
-  await expect(button("interface.DocumentReader.nextPage")).toBeEnabled();
+  await expect(pageBox).toHaveValue("1");
   await expect(zoom(100)).toBeVisible();
   const first = (await fakeCalls(page, "vault_view_page"))[0];
   expect(first).toEqual({
@@ -120,12 +129,12 @@ test("reads a document page by page, with zoom and the page's text, and Close go
   });
   expect(Number(first.request?.width)).toBeGreaterThan(0);
 
-  // The next page: another picture, and its own text.
-  await button("interface.DocumentReader.nextPage").click();
-  await expect(picture(2)).toBeVisible();
-  await expect(pageArea(2)).toBeVisible();
+  // Page 2, by its number in the page box: the pages scroll to it, and "Text on this page" is
+  // its text.
+  await pageBox.fill("2");
+  await pageBox.press("Enter");
+  await expect(picture(2)).toBeInViewport({ ratio: 0.5 });
   await expect(reader.getByRole("status")).toHaveText(where(2));
-  await expect(button("interface.DocumentReader.previousPage")).toBeEnabled();
   expect(await fakeCalls(page, "vault_view_page")).toContainEqual({
     request: {
       recordId: FAKE_IDS.letter,
@@ -144,20 +153,19 @@ test("reads a document page by page, with zoom and the page's text, and Close go
     reader.getByText(fakePageText(LETTER, 1), { exact: true }),
   ).toHaveCount(0);
 
-  // Larger draws the page again, wider by the zoom step, in picture pixels
-  // (CSS pixels times the screen's pixel ratio); Fit width goes back to the
-  // drawn page.
+  // Zoom in draws the page in view again, wider by the zoom step, in picture pixels
+  // (CSS pixels times the screen's pixel ratio); Fit width goes back to the drawn page.
   const ratio = await page.evaluate(() => window.devicePixelRatio);
   const fitted = Number(
     (await fakeCalls(page, "vault_view_page"))
       .filter((call) => call.request?.page === 1)
       .at(-1)?.request?.width,
   );
-  await button("interface.DocumentReader.larger").click();
+  await button("reader.zoomIn").click();
   await expect(zoom(125)).toBeVisible();
   await expect
-    .poll(async () => (await fakeCalls(page, "vault_view_page")).at(-1))
-    .toEqual({
+    .poll(async () => await fakeCalls(page, "vault_view_page"))
+    .toContainEqual({
       request: {
         recordId: FAKE_IDS.letter,
         page: 1,
@@ -165,30 +173,24 @@ test("reads a document page by page, with zoom and the page's text, and Close go
         password: null,
       },
     });
-  await expect(picture(2)).toBeVisible();
-  await button("interface.DocumentReader.fitWidth").click();
+  await expect(picture(2)).toBeInViewport();
+  await fitButton(125).click();
   await expect(zoom(100)).toBeVisible();
-  await expect(button("interface.DocumentReader.fitWidth")).toBeDisabled();
-  // Check the rendered page, not just the zoom label: it fills the page
-  // area's content box without leaving a horizontal scrollbar.
+  await expect(fitButton(100)).toBeDisabled();
+  // The rendered page, not just the zoom label: the picture fills its sheet, and the
+  // pages have no horizontal scrollbar.
+  const fills = (image: HTMLElement) => {
+    const sheet = image.closest(".native-reader-sheet")!;
+    return Math.abs(
+      image.getBoundingClientRect().width - sheet.getBoundingClientRect().width,
+    );
+  };
   await expect
-    .poll(async () =>
-      picture(2).evaluate((image) => {
-        const area = image.parentElement!;
-        const style = getComputedStyle(area);
-        const available =
-          area.clientWidth -
-          parseFloat(style.paddingLeft) -
-          parseFloat(style.paddingRight);
-        return Math.abs(image.getBoundingClientRect().width - available);
-      }),
-    )
+    .poll(async () => picture(2).evaluate(fills))
     .toBeLessThanOrEqual(1);
+  expect(await pages.evaluate((area) => area.clientWidth)).toBeGreaterThan(200);
   expect(
-    await pageArea(2).evaluate((area) => area.clientWidth),
-  ).toBeGreaterThan(200);
-  expect(
-    await pageArea(2).evaluate((area) => area.scrollWidth <= area.clientWidth),
+    await pages.evaluate((area) => area.scrollWidth <= area.clientWidth),
   ).toBe(true);
 
   // Resizing the same open page refits it without changing the page or zoom.
@@ -212,28 +214,26 @@ test("reads a document page by page, with zoom and the page's text, and Close go
       reader.getByText(fakePageText(LETTER, 2), { exact: true }),
     ).toBeVisible();
     await expect
-      .poll(async () =>
-        picture(2).evaluate((image) => {
-          const area = image.parentElement!;
-          const style = getComputedStyle(area);
-          const available =
-            area.clientWidth -
-            parseFloat(style.paddingLeft) -
-            parseFloat(style.paddingRight);
-          return Math.abs(image.getBoundingClientRect().width - available);
-        }),
-      )
+      .poll(async () => picture(2).evaluate(fills))
       .toBeLessThanOrEqual(1);
     expect(
-      await pageArea(2).evaluate(
-        (area) => area.scrollWidth <= area.clientWidth,
-      ),
+      await pages.evaluate((area) => area.scrollWidth <= area.clientWidth),
     ).toBe(true);
     const narrowWidth = await picture(2).evaluate(
       (image) => image.getBoundingClientRect().width,
     );
+    // The page in view is drawn again for the new width (and the pages near it, one at a time).
+    // The widths page 2 was asked for, in order: a failure then says which width was drawn again
+    // (it was 720, the first width, before the cache kept the page in view's pictures longest).
+    const page2Draws = async () =>
+      (await fakeCalls(page, "vault_view_page"))
+        .filter((call) => call.request?.page === 1)
+        .map((call) => call.request?.width);
+    await expect
+      .poll(async () => (await fakeCalls(page, "vault_view_page")).length)
+      .toBeGreaterThan(drawsBeforeResize);
     const drawsAfterResize = (await fakeCalls(page, "vault_view_page")).length;
-    expect(drawsAfterResize).toBe(drawsBeforeResize + 1);
+    const page2DrawsAfterResize = await page2Draws();
     await page.screenshot({
       path: testInfo.outputPath("reader-page2-narrow.png"),
     });
@@ -250,9 +250,8 @@ test("reads a document page by page, with zoom and the page's text, and Close go
     await expect(
       reader.getByText(fakePageText(LETTER, 2), { exact: true }),
     ).toBeVisible();
-    expect((await fakeCalls(page, "vault_view_page")).length).toBe(
-      drawsAfterResize,
-    );
+    // Page 2 at its first width was kept: it is not drawn again.
+    expect(await page2Draws()).toEqual(page2DrawsAfterResize);
     await page.screenshot({
       path: testInfo.outputPath("reader-page2-restored.png"),
     });
@@ -271,13 +270,14 @@ test("reads a document page by page, with zoom and the page's text, and Close go
     await page.setViewportSize(originalViewport);
   }
 
-  await button("interface.DocumentReader.previousPage").click();
-  await expect(picture(1)).toBeVisible();
+  await pageBox.fill("1");
+  await pageBox.press("Enter");
+  await expect(picture(1)).toBeInViewport({ ratio: 0.5 });
   await expect(reader.getByRole("status")).toHaveText(where(1));
 
   // Close: the reader is gone, a page still being drawn is stopped, and the
   // focus is back on the document it was opened from.
-  await button("reader.back").click();
+  await button("reader.close").click();
   await expect(reader).toBeHidden();
   await expect(
     page.getByRole("button", { name: LETTER, exact: true }),
@@ -356,7 +356,7 @@ test(
     await expect(button("interface.DocumentReader.open")).toBeInViewport({
       ratio: 1,
     });
-    await expect(button("reader.back")).toBeInViewport({ ratio: 1 });
+    await expect(button("reader.close")).toBeInViewport({ ratio: 1 });
     const retryGeometry = await reader.evaluate((dialog) => ({
       viewportWidth: window.innerWidth,
       pageWidth: document.documentElement.scrollWidth,
@@ -392,14 +392,13 @@ test(
       },
     });
 
-    // The right one opens it; the next page is asked for with it too.
+    // The right one opens it; the next page, drawn as the one near it, is asked for with it too.
     await page.keyboard.insertText(FAKE_DOCUMENT_PASSWORD);
     await page.keyboard.press("Enter");
     await expect(picture(1)).toBeVisible();
     await expect(password).toHaveCount(0);
     await expect(reader.getByRole("alert")).toHaveCount(0);
-    await button("interface.DocumentReader.nextPage").click();
-    await expect(picture(2)).toBeVisible();
+    await expect(picture(2)).toBeAttached();
     expect(await fakeCalls(page, "vault_view_page")).toContainEqual({
       request: {
         recordId: FAKE_IDS.locked,
@@ -417,7 +416,7 @@ test(
         ),
     ).not.toContain(FAKE_DOCUMENT_PASSWORD);
 
-    await button("reader.back").click();
+    await button("reader.close").click();
     await expect(reader).toBeHidden();
     await expect(
       page.getByRole("button", { name: LOCKED, exact: true }),
@@ -495,7 +494,11 @@ test("Unlock in a locked document's details adds a copy that opens without the p
     .click();
   const { reader, picture } = readerOf(page, LOCKED);
   await expect(picture(1)).toBeVisible();
-  expect((await fakeCalls(page, "vault_view_page")).at(-1)).toEqual({
+  // Page 1, and the pages near it after, all without a password.
+  const copyCalls = (await fakeCalls(page, "vault_view_page")).filter(
+    (call) => call.request?.recordId === FAKE_IDS.unlocked,
+  );
+  expect(copyCalls[0]).toEqual({
     request: {
       recordId: FAKE_IDS.unlocked,
       page: 0,
@@ -503,8 +506,9 @@ test("Unlock in a locked document's details adds a copy that opens without the p
       password: null,
     },
   });
+  expect(copyCalls.every((call) => call.request?.password === null)).toBe(true);
   await reader
-    .getByRole("button", { name: en("reader.back"), exact: true })
+    .getByRole("button", { name: en("reader.close"), exact: true })
     .click();
   await expect(reader).toBeHidden();
 
@@ -605,7 +609,7 @@ test("a clinic reading aid opens under its notice before the original, and the o
     reader.getByRole("note").getByText("FAKE notice heading"),
   ).toBeVisible();
   await reader
-    .getByRole("button", { name: en("reader.back"), exact: true })
+    .getByRole("button", { name: en("reader.close"), exact: true })
     .click();
   await expect(reader).toHaveCount(0);
 });
@@ -627,7 +631,7 @@ test("Read still opens the original, with the aid one tap away; a document witho
   await expect(reader.getByRole("note")).toHaveCount(0);
   await expect(button("readingAid.open")).toBeVisible();
   await reader
-    .getByRole("button", { name: en("reader.back"), exact: true })
+    .getByRole("button", { name: en("reader.close"), exact: true })
     .click();
 });
 

@@ -2,12 +2,15 @@ import { fireEvent, screen } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { humanText } from "./humanText";
 
+/** A menu item's name: its words, a pattern, or a matcher such as `humanText(...)` gives. */
+type ItemName = string | RegExp | ((name: string) => boolean);
+
 /** The sidebar's Add document button (the menu is closed until it is pressed). */
 const addButton = () =>
   screen.getByRole("button", { name: humanText("Add document") });
 
 /** Opens a menu button's menu if it is not open, and returns the item named `name`, now. */
-function openAndFind(trigger: HTMLElement, name: string | RegExp) {
+function openAndFind(trigger: HTMLElement, name: ItemName) {
   if (trigger.getAttribute("aria-expanded") !== "true")
     fireEvent.click(trigger);
   const accessibleName = typeof name === "string" ? humanText(name) : name;
@@ -20,18 +23,22 @@ function openAndFind(trigger: HTMLElement, name: string | RegExp) {
 /** An item of the Add document menu (Import a file, Take a photo, Record a video, New folder),
  * found at once: it opens the menu first. For a test under fake timers, or one that is
  * already sure the library is shown. */
-export const addMenuItemNow = (name: string | RegExp) =>
+export const addMenuItemNow = (name: ItemName) =>
   openAndFind(addButton(), name);
 
 /** The same, after waiting for the library (the Add document button) to be shown. */
-export async function addMenuItem(name: string | RegExp) {
+export async function addMenuItem(name: ItemName) {
   await screen.findByRole("button", { name: humanText("Add document") });
   return addMenuItemNow(name);
 }
 
-/** The "Import a file" item: what the "New" button used to be. */
-export const importMenuItem = () => addMenuItem("Import a file");
-export const importMenuItemNow = () => addMenuItemNow("Import a file");
+/** The import item: what the "New" button used to be. "Import a file", or "Import PDFs, pictures or
+ * videos" where its picker takes a video too (#489); the label itself is tested on its own. */
+const IMPORT_ITEM = humanText(
+  /^(Import a file|Import PDFs, pictures or videos)$/,
+);
+export const importMenuItem = () => addMenuItem(IMPORT_ITEM);
+export const importMenuItemNow = () => addMenuItemNow(IMPORT_ITEM);
 
 /** An item of the head's "…" menu (rename, details, hide). */
 export const headMenuItemNow = (name: string | RegExp) =>

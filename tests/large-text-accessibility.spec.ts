@@ -303,7 +303,7 @@ async function mockNativeVault(page: Page, status: "absent" | "locked") {
             state: "ok",
             checkNow: false,
           };
-        if (command === "vault_unlock") {
+        if (command === "vault_unlock" || command === "vault_unlock_named") {
           current = "unlocked";
           return {
             ...structuredClone(snapshot),
@@ -447,6 +447,7 @@ async function walkTheVault(large: LargeText) {
     page.getByRole("heading", { name: "Unlock your vault" }),
   ).toBeVisible();
   await expectNoViolations(page, "unlock", large.cutOff);
+  await page.getByLabel("Vault username", { exact: true }).fill("Main");
   await page
     .getByLabel("Passphrase", { exact: true })
     .fill("FAKE passphrase for the mock");
