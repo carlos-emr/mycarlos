@@ -6,7 +6,11 @@ import type { RestorePreview } from "../vault";
 import { RestoreBackup } from "./RestoreBackup";
 import { setLocaleOverride, translate } from "../i18n";
 
-function setUp(preview: Partial<RestorePreview> = {}, overrides = {}) {
+function setUp(
+  preview: Partial<RestorePreview> = {},
+  overrides = {},
+  vaultName?: string,
+) {
   const bridge = {
     pickRestoreSource: vi.fn().mockResolvedValue("pick-1"),
     inspectRestore: vi.fn().mockResolvedValue({
@@ -20,8 +24,15 @@ function setUp(preview: Partial<RestorePreview> = {}, overrides = {}) {
     ...overrides,
   };
   const onRestored = vi.fn();
-  render(<RestoreBackup bridge={bridge} onRestored={onRestored} />);
-  return { bridge, onRestored };
+  const view = (name?: string) => (
+    <RestoreBackup bridge={bridge} onRestored={onRestored} vaultName={name} />
+  );
+  const { rerender } = render(view(vaultName));
+  return {
+    bridge,
+    onRestored,
+    changeVaultName: (name: string) => rerender(view(name)),
+  };
 }
 
 async function chooseAndCheck(
@@ -90,6 +101,84 @@ describe("RestoreBackup", () => {
       { recoveryKey: "ABCD-EFGH" },
       undefined,
     );
+  });
+
+  it("requires a fresh preview and agreement when the restore username changes", async () => {
+    const user = userEvent.setup();
+    const { bridge, changeVaultName } = setUp(
+      { replaces: "otherVault" },
+      {},
+      "FAKE One",
+    );
+    const restore = () =>
+      screen.queryByRole("button", { name: humanText("Restore backup") });
+    const agreement = () => screen.getByRole("checkbox");
+    const check = () =>
+      screen.getByRole("button", { name: humanText("Check backup") });
+    await chooseAndCheck(user);
+    expect(bridge.inspectRestore).toHaveBeenCalledWith(
+      "pick-1",
+      expect.anything(),
+      "FAKE One",
+    );
+    await user.click(agreement());
+    expect(restore()).toBeEnabled();
+
+    changeVaultName("FAKE Two");
+    expect(restore()).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(bridge.restore).not.toHaveBeenCalled();
+
+    await user.click(check());
+    expect(bridge.inspectRestore).toHaveBeenNthCalledWith(
+      2,
+      "pick-1",
+      expect.anything(),
+      "FAKE Two",
+    );
+    expect(agreement()).not.toBeChecked();
+    expect(restore()).toBeDisabled();
+    await user.click(agreement());
+    await user.click(restore()!);
+    expect(bridge.restore).toHaveBeenCalledExactlyOnceWith(
+      "pick-1",
+      expect.anything(),
+      true,
+      "FAKE Two",
+    );
+  });
+
+  it("discards an inspection in flight even if the username changes back", async () => {
+    const user = userEvent.setup();
+    let finishInspection!: (preview: RestorePreview) => void;
+    const pending = new Promise<RestorePreview>((resolve) => {
+      finishInspection = resolve;
+    });
+    const inspectRestore = vi.fn().mockReturnValue(pending);
+    const { bridge, changeVaultName } = setUp(
+      {},
+      { inspectRestore },
+      "FAKE One",
+    );
+    await chooseAndCheck(user);
+    changeVaultName("FAKE Two");
+    changeVaultName("FAKE One");
+    await act(async () =>
+      finishInspection({
+        replaces: "nothing",
+        differsFromThisDevice: false,
+        documentCount: 2,
+        leftOut: 0,
+      }),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: humanText("Restore backup") }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: humanText("Check backup") }),
+    ).toBeEnabled();
+    expect(bridge.restore).not.toHaveBeenCalled();
   });
 
   it.each([

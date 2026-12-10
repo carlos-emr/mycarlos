@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { Icon } from "../Icon";
+import { REMOVED } from "../deidentify/unicodeCleaningTable";
 
 import { MAX_PASSPHRASE_BYTES, utf8Length } from "../vault";
 import {
@@ -36,6 +37,16 @@ export { MIN_PASSPHRASE_CHARS, tooShortPassphrase };
 /** The longest name a vault can be given (the registry's own rule, `name_is_valid`): the
  * screen says so early instead of sending a name the native side would refuse. */
 export const MAX_VAULT_NAME_CHARS = 64;
+
+/** The registry's empty-name check before case folding. An invisible username must never be
+ * passed to a command that can interpret an empty name as the default vault. */
+function hasVaultName(name: string): boolean {
+  return Array.from(name.normalize("NFKC")).some((character) => {
+    if (/\p{White_Space}/u.test(character)) return false;
+    const point = character.codePointAt(0)!;
+    return !REMOVED.some(([first, last]) => point >= first && point <= last);
+  });
+}
 
 /** What restoring a backup needs from the bridge. */
 export type RestoreBridge = Pick<
@@ -197,18 +208,12 @@ export function CreateVault({
   // The username the new vault is opened by on the unlock screen.
   const asksVaultName = Boolean(newVault) || askVaultName;
   const [vaultName, setVaultName] = useState("");
+  const nameForVault = vaultName.trim();
   const vaultNameInvalid =
     asksVaultName &&
-    (!vaultName.trim() ||
-      Array.from(vaultName.trim()).length > MAX_VAULT_NAME_CHARS);
+    (!hasVaultName(vaultName) ||
+      Array.from(nameForVault).length > MAX_VAULT_NAME_CHARS);
   const newVaultNameRef = useRef<HTMLInputElement | null>(null);
-  // A backup restored here is opened by the username typed in this form (#489): it must be one
-  // a vault can have, as for Create; otherwise the focus goes to that field.
-  const restoreVaultName = (): string | null => {
-    if (!vaultNameInvalid) return vaultName.trim();
-    newVaultNameRef.current?.focus();
-    return null;
-  };
   const [details, setDetails] = useState<PersonDetails>({});
   const [birthDateUnknown, setBirthDateUnknown] = useState(false);
   const [detailsLater, setDetailsLater] = useState(false);
@@ -266,7 +271,6 @@ export function CreateVault({
     event.preventDefault();
     if (invalid) return;
     const secret = passphrase;
-    const nameForVault = vaultName.trim();
     setPassphrase("");
     setConfirmation("");
     setVaultName("");
@@ -443,7 +447,14 @@ export function CreateVault({
             <RestoreBackup
               bridge={restoreBridge}
               onRestored={onRestored}
-              vaultName={asksVaultName ? restoreVaultName : undefined}
+              vaultName={
+                asksVaultName
+                  ? vaultNameInvalid
+                    ? null
+                    : nameForVault
+                  : undefined
+              }
+              onInvalidVaultName={() => newVaultNameRef.current?.focus()}
               note={asksVaultName ? "restore.namedHere" : undefined}
             />
           </details>
@@ -516,13 +527,14 @@ export function UnlockVault({
   // The vault an action under the form is for (#489): the one whose username is typed above,
   // required as for Unlock. `undefined` where the screen asks for no username; `null` when it is
   // missing, which is said by the field before anything is sent.
-  const typedVaultName = (): string | null | undefined => {
-    if (!severalVaults) return undefined;
-    const named = vaultName.trim();
-    if (named !== "") return named;
+  const typedVaultName = severalVaults
+    ? hasVaultName(vaultName)
+      ? vaultName.trim()
+      : null
+    : undefined;
+  const reportMissingVaultName = () => {
     setNameMissing(true);
     vaultNameRef.current?.focus();
-    return null;
   };
   // No vault passphrase can be longer, so say so instead of sending it to a
   // native refusal that can only report invalid input.
@@ -530,18 +542,16 @@ export function UnlockVault({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (tooLong) return;
-    const named = severalVaults ? vaultName.trim() : "";
     // The username is required wherever the screen asks for one (#489). The passphrase is kept,
     // so only the username has to be added.
-    if (severalVaults && !named) {
-      setNameMissing(true);
-      vaultNameRef.current?.focus();
+    if (typedVaultName === null) {
+      reportMissingVaultName();
       return;
     }
     const secret = passphrase;
     setPassphrase("");
     setSource("unlock");
-    if (named) void onUnlock(secret, named);
+    if (typedVaultName !== undefined) void onUnlock(secret, typedVaultName);
     else void onUnlock(secret);
   };
   return (
@@ -648,9 +658,11 @@ export function UnlockVault({
             notice={source === "forgot" ? notice : ""}
             onRecover={(recoveryKey, newPassphrase) => {
               setSource("forgot");
-              const named = typedVaultName();
-              if (named === null) return Promise.resolve();
-              return onRecover(recoveryKey, newPassphrase, named);
+              if (typedVaultName === null) {
+                reportMissingVaultName();
+                return Promise.resolve();
+              }
+              return onRecover(recoveryKey, newPassphrase, typedVaultName);
             }}
           />
           <h2 className="vault-reset-heading">{t("unlock.noKey.heading")}</h2>
@@ -660,9 +672,11 @@ export function UnlockVault({
             actionLabel={t("reset.submit")}
             onReset={(confirmation) => {
               setSource("forgot");
-              const named = typedVaultName();
-              if (named === null) return Promise.resolve();
-              return onReset(confirmation, named);
+              if (typedVaultName === null) {
+                reportMissingVaultName();
+                return Promise.resolve();
+              }
+              return onReset(confirmation, typedVaultName);
             }}
           />
         </details>
@@ -671,6 +685,7 @@ export function UnlockVault({
           <RestoreBackup
             bridge={restoreBridge}
             vaultName={typedVaultName}
+            onInvalidVaultName={reportMissingVaultName}
             namedRefusal="unlock.restoreFailed"
             onRestored={() => {
               // Its message belongs by the Passphrase field, which is next,

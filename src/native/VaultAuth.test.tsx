@@ -156,6 +156,48 @@ describe("CreateVault: the first person's details (#234)", () => {
 });
 
 describe("CreateVault", () => {
+  it("rejects a visually empty first-vault username before creating it", () => {
+    const onCreate = vi.fn();
+    render(
+      <CreateVault
+        busy={false}
+        notice=""
+        restoreBridge={restoreBridge}
+        onRestored={vi.fn()}
+        onCreate={onCreate}
+        askVaultName
+      />,
+    );
+    const name = screen.getByLabelText(humanText("Vault username"));
+    fireEvent.change(name, { target: { value: "\u3164\u200b\u0085" } });
+    fireEvent.change(
+      screen.getByLabelText(humanText("Whose records will you keep here?")),
+      {
+        target: { value: "FAKE Robin" },
+      },
+    );
+    const passphrase = "river-azimuth-cobalt-sparrow-934";
+    for (const field of screen.getAllByLabelText(humanText(/passphrase/i))) {
+      fireEvent.change(field, { target: { value: passphrase } });
+    }
+    const create = screen.getByRole("button", {
+      name: humanText("Create vault"),
+    });
+    expect(create).toBeDisabled();
+    fireEvent.submit(create.closest("form")!);
+    expect(onCreate).not.toHaveBeenCalled();
+
+    fireEvent.change(name, { target: { value: "FAKE Robin" } });
+    expect(create).toBeEnabled();
+    fireEvent.click(create);
+    expect(onCreate).toHaveBeenCalledExactlyOnceWith(
+      "FAKE Robin",
+      passphrase,
+      undefined,
+      "FAKE Robin",
+    );
+  });
+
   it("refuses a passphrase under the minimum as the vault counts it", () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
     render(
@@ -571,6 +613,39 @@ describe("CreateVault passphrase help (#69)", () => {
 });
 
 describe("UnlockVault", () => {
+  it.each(["\u0085", "\u200b", "\u3164"])(
+    "treats invisible username %j as missing before unlock",
+    (username) => {
+      const onUnlock = vi.fn();
+      render(
+        <UnlockVault
+          busy={false}
+          notice=""
+          autoLockMinutes={5}
+          severalVaults={{}}
+          onUnlock={onUnlock}
+          onRecover={vi.fn()}
+          restoreBridge={restoreBridge}
+          onRestored={vi.fn()}
+          onReset={vi.fn()}
+        />,
+      );
+      const name = screen.getByLabelText(humanText("Vault username"));
+      const passphrase = screen.getByLabelText(humanText("Passphrase"));
+      fireEvent.change(name, { target: { value: username } });
+      fireEvent.change(passphrase, { target: { value: "FAKE passphrase" } });
+      fireEvent.click(
+        screen.getByRole("button", { name: humanText("Unlock") }),
+      );
+      expect(
+        screen.getByText(humanText("Enter your vault username.")),
+      ).toBeVisible();
+      expect(name).toHaveFocus();
+      expect(passphrase).toHaveValue("FAKE passphrase");
+      expect(onUnlock).not.toHaveBeenCalled();
+    },
+  );
+
   it("says a passphrase over the vault's byte limit cannot be right instead of sending it", () => {
     const onUnlock = vi.fn().mockResolvedValue(undefined);
     render(
