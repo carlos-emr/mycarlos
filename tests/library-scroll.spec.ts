@@ -58,10 +58,10 @@ test("on a wide window only the list scrolls: the page, the head and the search 
 
   const heading = page.getByRole("heading", { level: 1 }).first();
   const search = page.locator(".library-search-row");
-  const actions = page.locator(".head-actions");
+  const headMenu = page.getByRole("button", { name: /^More for / });
   const last = page.locator(".record-open").last();
   await expect(heading).toBeInViewport();
-  await expect(actions).toBeInViewport();
+  await expect(headMenu).toBeInViewport();
   await expect(search).toBeInViewport();
   await expect(last).not.toBeInViewport();
 
@@ -71,7 +71,7 @@ test("on a wide window only the list scrolls: the page, the head and the search 
   });
   await expect(last).toBeInViewport();
   await expect(heading).toBeInViewport();
-  await expect(actions).toBeInViewport();
+  await expect(headMenu).toBeInViewport();
   // The search sticks to the top of the list's region, so it is still there.
   await expect(search).toBeInViewport();
   await expect(sidebar(page)).toBeInViewport();
