@@ -6367,7 +6367,7 @@ async fn vault_restore_inspect(
         Ok(RestoreTarget::Named(named)) => (named, false, false),
         Ok(RestoreTarget::Unknown) => (store.clone(), true, false),
         Err(error) => {
-            if let Some(before) = reserved {
+            if let Some(before) = reserved.filter(|_| !matches!(error, VaultError::AlreadyExists)) {
                 release_add(&LAST_NAMED_RESTORE_MS, started, before);
             }
             return Err(error.into());
@@ -6532,7 +6532,7 @@ async fn vault_restore(
         Ok(RestoreTarget::Named(named)) => (named, false, false),
         Ok(RestoreTarget::Unknown) => (store, true, false),
         Err(error) => {
-            if let Some(before) = reserved {
+            if let Some(before) = reserved.filter(|_| !matches!(error, VaultError::AlreadyExists)) {
                 release_add(&LAST_NAMED_RESTORE_MS, started, before);
             }
             return Err(error.into());
@@ -6594,13 +6594,16 @@ async fn vault_restore(
         .take_within(request.pick_id, picks.session(), RESTORE_PICK_TTL)
         .ok_or(VaultError::NotFound)?;
     let target = store.clone();
-    run_blocking(store.arc(), move |store| {
+    let committed = Arc::new(AtomicBool::new(false));
+    let committed_here = Arc::clone(&committed);
+    let result = run_blocking(store.arc(), move |store| {
         let restore = || {
             store.restore_confirmed(
                 open_restore_source(&app, source.clone())?,
                 request.credential()?,
                 &preview,
             )?;
+            committed_here.store(true, Ordering::Release);
             store.restart_backup_reminder(request.local_date.as_deref());
             Ok(())
         };
@@ -6611,10 +6614,12 @@ async fn vault_restore(
         }
     })
     .await
-    .map_err(PublicError::of_restore)?;
-    // The vault the counts were about is replaced, or there was none.
-    forget_vault(throttle.inner(), &store).await;
-    Ok(true)
+    .map_err(PublicError::of_restore);
+    // The vault is in place even if a first restore could not save the requested name.
+    if committed.load(Ordering::Acquire) {
+        forget_vault(throttle.inner(), &store).await;
+    }
+    result.map(|()| true)
 }
 
 #[tauri::command]
@@ -9967,7 +9972,6 @@ async fn vault_reset(
         }
         (true, None) => return Err(VaultError::NotFound.into()),
     };
-    picks.clear();
     // Capture the known Keychain entries before the operation, but only erase them after the
     // vault we confirmed was actually set aside.
     #[cfg(target_os = "ios")]
@@ -9977,19 +9981,13 @@ async fn vault_reset(
     if let Some(expected) = expected {
         let target = store.clone();
         let name = zeroize::Zeroizing::new(name.to_owned());
-        let set_aside =
-            tauri::async_runtime::spawn_blocking(move || target.set_aside_named(&name, expected))
-                .await
-                .unwrap_or(Err(VaultError::Storage));
-        if let Err(error) = set_aside {
-            if let Some(before) = reserved.filter(|_| !matches!(error, VaultError::NotFound)) {
-                release_add(&LAST_NAMED_ERASE_MS, started, before);
-            }
-            return Err(error.into());
-        }
+        tauri::async_runtime::spawn_blocking(move || target.set_aside_named(&name, expected))
+            .await
+            .unwrap_or(Err(VaultError::Storage))?;
     } else {
         run_blocking(store.arc(), VaultStore::reset).await?;
     }
+    picks.clear();
     #[cfg(target_os = "ios")]
     {
         let memory = ios_push_native::KeychainMemory(app.clone());
@@ -11853,6 +11851,28 @@ mod tests {
         assert!(supplied_vault_name("  Ｍain  ").unwrap());
     }
 
+    #[test]
+    fn named_erase_refunds_the_meter_only_if_the_dialog_task_fails() {
+        let source = include_str!("lib.rs");
+        let body = source
+            .split("async fn vault_reset(")
+            .nth(1)
+            .unwrap()
+            .split("\n}\n")
+            .next()
+            .unwrap();
+        let reserve = body.find("reserve_add(&LAST_NAMED_ERASE_MS").unwrap();
+        let dialog = body.find("match confirmed {").unwrap();
+        let failure = body[dialog..].find("Err(_) =>").unwrap() + dialog;
+        let refund = body.find("release_add(&LAST_NAMED_ERASE_MS").unwrap();
+        let decline = body.find("if !confirmed {").unwrap();
+        let resolve = body.find("match (named, target)").unwrap();
+        let erase = body.find("target.set_aside_named(").unwrap();
+        assert!(reserve < dialog && failure < refund && refund < decline);
+        assert!(decline < resolve && resolve < erase);
+        assert_eq!(body.matches("release_add(&LAST_NAMED_ERASE_MS").count(), 1);
+    }
+
     /// A device with one vault and nothing else on it (the case where a right secret clears).
     fn solo() -> Holds {
         let only = Arc::new(VaultStore::new(
@@ -11966,7 +11986,7 @@ mod tests {
             ),
             (
                 "async fn vault_restore(",
-                ".map_err(PublicError::of_restore)?; forget_vault(throttle.inner(), &store).await; Ok(true)",
+                "if committed.load(Ordering::Acquire) { forget_vault(throttle.inner(), &store).await; } result.map(|()| true)",
             ),
         ] {
             let body = source.split(command).nth(1).unwrap();
@@ -14500,12 +14520,12 @@ mod tests {
         let fresh = tempfile::tempdir().unwrap();
         let (store, _slots) = open(fresh.path());
         assert!(matches!(
-            restore_target(&store, "  "),
+            restore_target(&store, ""),
             Ok(RestoreTarget::Screen)
         ));
         assert!(matches!(
             restore_target(&store, " Alex "),
-            Ok(RestoreTarget::First(name)) if name == "Alex"
+            Ok(RestoreTarget::First)
         ));
         assert!(matches!(
             restore_target(&store, &"x".repeat(65)),
@@ -14553,7 +14573,7 @@ mod tests {
         ));
         assert!(matches!(
             restore_target(&store, "Alex"),
-            Ok(RestoreTarget::First(name)) if name == "Alex"
+            Ok(RestoreTarget::First)
         ));
     }
 

@@ -573,7 +573,8 @@ impl VaultSlots {
     }
 
     /// The picker or confirmation may have been waiting while the registry changed. Revalidate the
-    /// exact destination under the device lock and keep it held through the write.
+    /// exact destination under the device lock and keep it held through the write. If saving the
+    /// first name fails after the write, the vault stays in its prior registered slot.
     fn restore_named(
         &self,
         target: &Arc<VaultStore>,
@@ -3375,6 +3376,65 @@ mod tests {
         assert_eq!(slots.current_slot(), third);
         assert!(Arc::ptr_eq(slots.current(), slots.store_of(third).unwrap()));
         assert_eq!(slot_on_disk(temp.path(), "Second"), None);
+    }
+
+    #[test]
+    fn a_failed_erase_registry_write_keeps_the_set_aside_vault_and_selects_the_default() {
+        let temp = tempfile::tempdir().unwrap();
+        let (second, third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        make_vault(&slots, second);
+        make_vault(&slots, third);
+        let target = slots.unlock_named("Second", PASSWORD, || {}).unwrap();
+        target.lock();
+
+        crate::vault_registry::FAIL_NEXT_SAVE.with(|fail| fail.set(true));
+        erase_confirmed(&slots, "Second").unwrap();
+
+        assert_eq!(slots.current_slot(), third);
+        assert_eq!(target.status().unwrap(), VaultStatus::Absent);
+        let destination = target.set_aside_folder().unwrap();
+        let mut saved = fs::read_dir(destination).unwrap();
+        let saved_vault = VaultStore::new(saved.next().unwrap().unwrap().path());
+        assert!(saved.next().is_none());
+        saved_vault.unlock(PASSWORD).unwrap();
+        assert_eq!(slot_on_disk(temp.path(), "Second"), Some(second));
+    }
+
+    #[test]
+    fn a_failed_first_restore_registry_write_leaves_the_backup_in_its_existing_slot() {
+        use crate::vault::RestoreCredential;
+        use std::io::Cursor;
+
+        let temp = tempfile::tempdir().unwrap();
+        let source = VaultStore::new(temp.path().join("source-vault"));
+        source.create(PASSWORD, "FAKE Person", 1).unwrap();
+        let mut backup = Vec::new();
+        source.backup(&mut backup, 2).unwrap();
+        let slots = slots_in(&temp.path().join("device"));
+        let target = Arc::clone(slots.current());
+        let preview = target
+            .inspect_backup(
+                Cursor::new(backup.clone()),
+                RestoreCredential::Passphrase(PASSWORD),
+            )
+            .unwrap();
+
+        crate::vault_registry::FAIL_NEXT_SAVE.with(|fail| fail.set(true));
+        let result = slots.restore_named(&target, "FAKE New", true, &mut || {
+            target.restore_confirmed(
+                Cursor::new(backup.clone()),
+                RestoreCredential::Passphrase(PASSWORD),
+                &preview,
+            )
+        });
+
+        assert!(matches!(result, Err(VaultError::Storage)));
+        assert_eq!(slots.current_slot(), SlotId::Main);
+        assert_eq!(target.status().unwrap(), VaultStatus::Locked);
+        assert!(slots.named_store("FAKE New").is_none());
+        let opened = slots.unlock_named("", PASSWORD, || {}).unwrap();
+        assert!(Arc::ptr_eq(&opened, &target));
     }
 
     #[test]

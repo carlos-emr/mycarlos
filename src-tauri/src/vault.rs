@@ -5885,9 +5885,11 @@ impl VaultStore {
     }
 
     fn reset_checked(&self, confirmed: Option<[u8; 32]>) -> Result<(), VaultError> {
-        self.invalidate_collection_cache();
-        self.portal_session.fetch_add(1, Ordering::AcqRel);
-        self.cancel_io.store(true, Ordering::Release);
+        if confirmed.is_none() {
+            self.invalidate_collection_cache();
+            self.portal_session.fetch_add(1, Ordering::AcqRel);
+            self.cancel_io.store(true, Ordering::Release);
+        }
         let mut guard = self.session();
         // Holding the mutex means the cancelled operation has stopped. Clear the
         // flag on every path, as `lock` does, so that no later session inherits it.
@@ -5897,9 +5899,14 @@ impl VaultStore {
             None => acquire_storage_lock(&self.root)?,
         };
         if let Some(expected) = confirmed {
+            // Recover a previous restore before the comparison. It may have installed a
+            // different vault, which this erase must leave in place.
+            finish_pending_resets(&self.root)?;
             if self.replacement_fingerprint()? != expected {
                 return Err(VaultError::Invalid);
             }
+            self.invalidate_collection_cache();
+            self.portal_session.fetch_add(1, Ordering::AcqRel);
         }
         let target = set_aside_path(&self.root)?;
         if let Some(unlocked) = guard.as_mut() {
@@ -5918,7 +5925,7 @@ impl VaultStore {
         self.idle.disarm();
         // How that vault's last session ended is nothing to the next one's.
         self.forget_last_session();
-        let resumed = finish_pending_resets(&self.root)?;
+        let resumed = confirmed.is_none() && finish_pending_resets(&self.root)?;
         if !self.root.exists() {
             return if resumed {
                 Ok(())
@@ -13703,6 +13710,7 @@ mod tests {
         let root = temp.path().join("vault");
         let store = VaultStore::new(root.clone());
         store.create(PASSWORD, "FAKE First", 1).unwrap();
+        store.lock();
         let (erase, _) = store.reset_target().unwrap();
         let preview = store
             .inspect_backup(
@@ -13719,7 +13727,7 @@ mod tests {
 
         assert!(matches!(
             store.reset_confirmed(erase),
-            Err(VaultError::BackupChanged)
+            Err(VaultError::Invalid)
         ));
         assert!(matches!(
             store.restore_confirmed(
@@ -13731,6 +13739,28 @@ mod tests {
         ));
         assert_eq!(set_aside_folders(&root).len(), 1);
         store.unlock(PASSPHRASE_REPLACEMENT).unwrap();
+    }
+
+    #[test]
+    fn a_confirmed_erase_does_not_move_the_vault_installed_by_a_recovered_restore() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("home").join("vault");
+        let (store, backup) = changed_since_its_backup(&root);
+        store.lock();
+        let (expected, _) = store.reset_target().unwrap();
+        let file = temp.path().join("FAKE-backup.mycarlosbackup");
+        fs::write(&file, backup).unwrap();
+        run_restore_termination_child(&root, &file, "restore.after-ready");
+        assert_eq!(store.replacement_fingerprint().unwrap(), expected);
+
+        assert!(matches!(
+            store.reset_confirmed(expected),
+            Err(VaultError::Invalid)
+        ));
+
+        assert_eq!(set_aside_folders(&root).len(), 1);
+        store.unlock(PASSWORD).unwrap();
+        assert_eq!(store.snapshot().unwrap().records.len(), 2);
     }
 
     #[test]
