@@ -2964,10 +2964,45 @@ describe("the New marker", () => {
       }),
     );
     await user.click(
+      screen.getByRole("button", { name: /^FAKE New\.pdf ?, New$/ }),
+    );
+    expect(markSeen).toHaveBeenCalledOnce();
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: humanText("Close document details"),
+      }),
+    );
+    await user.click(
       screen.getByRole("button", { name: /^FAKE Newer\.pdf ?, New$/ }),
     );
     await waitFor(() => expect(markSeen).toHaveBeenCalledTimes(2));
     expect(markSeen).toHaveBeenLastCalledWith(["c"]);
+  });
+
+  it("can retry marking a document seen after the first request fails", async () => {
+    const user = userEvent.setup();
+    const markSeen = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("FAKE mark-seen failure"))
+      .mockResolvedValue(undefined);
+    renderLibrary(
+      withRecords([clinicRecord("retry", "FAKE Retry.pdf", { isNew: true })]),
+      0,
+      { markSeen },
+    );
+    const documentButton = screen.getByRole("button", {
+      name: /^FAKE Retry\.pdf ?, New$/,
+    });
+    await user.click(documentButton);
+    await waitFor(() => expect(markSeen).toHaveBeenCalledOnce());
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: humanText("Close document details"),
+      }),
+    );
+    await user.click(documentButton);
+    await waitFor(() => expect(markSeen).toHaveBeenCalledTimes(2));
+    expect(markSeen).toHaveBeenLastCalledWith(["retry"]);
   });
 
   it("Clear all asks the vault to mark every one seen, and the page's heading takes the focus", async () => {
