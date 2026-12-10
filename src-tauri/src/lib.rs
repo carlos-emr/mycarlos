@@ -6353,8 +6353,8 @@ async fn vault_restore_inspect(
     // backup's secret learns from the answer whether a username is held (a wrong secret for one
     // no vault has, the preview for one that is), so at most one such answer every five minutes
     // ([`LAST_NAMED_RESTORE_MS`]). The place is taken before the username is looked up, so the
-    // lookup is metered too, and given back only when the backup itself could not be opened with
-    // what was typed: that answer is the same whatever the username.
+    // lookup is metered too. Give it back only for a failure independent of the username.
+    request.credential()?;
     let started = now_ms();
     let reserved = if supplied_vault_name(&request.name)? {
         Some(reserve_add(&LAST_NAMED_RESTORE_MS, started).map_err(PublicError::wait)?)
@@ -6374,8 +6374,8 @@ async fn vault_restore_inspect(
         }
     };
     let (pick_id, name) = (request.pick_id, request.name.clone());
-    let opened = Arc::new(AtomicBool::new(false));
-    let opened_here = Arc::clone(&opened);
+    let refundable = Arc::new(AtomicBool::new(false));
+    let refund_here = Arc::clone(&refundable);
     let result = tried(
         throttle.inner(),
         Attempt::Backup,
@@ -6384,9 +6384,20 @@ async fn vault_restore_inspect(
             run_blocking(into.arc(), move |store| {
                 let result = request.credential().and_then(|credential| {
                     let wrong = wrong_backup_secret(&credential);
+                    let source = open_restore_source(&app, source).inspect_err(|_| {
+                        refund_here.store(true, Ordering::Release);
+                    })?;
                     let preview =
-                        store.inspect_backup(open_restore_source(&app, source)?, credential)?;
-                    opened_here.store(true, Ordering::Release);
+                        store
+                            .inspect_backup(source, credential)
+                            .inspect_err(|error| {
+                                if matches!(
+                                    error,
+                                    VaultError::WrongPassphrase | VaultError::WrongRecoveryKey
+                                ) {
+                                    refund_here.store(true, Ordering::Release);
+                                }
+                            })?;
                     if unknown {
                         return Err(wrong);
                     }
@@ -6410,7 +6421,11 @@ async fn vault_restore_inspect(
                 name: vault_registry::normalise_name(&name),
                 started,
             });
-        } else if !opened.load(Ordering::Acquire) {
+        } else if refundable.load(Ordering::Acquire)
+            || result
+                .as_ref()
+                .is_err_and(|error| error.code == "too_many_attempts")
+        {
             release_add(&LAST_NAMED_RESTORE_MS, started, before);
         }
     }
@@ -11717,7 +11732,7 @@ mod tests {
     fn a_restore_by_username_is_metered_before_the_username_is_looked_up() {
         // With a backup whose secret they know, a wrong-secret answer tells a person that no
         // vault has the username typed (#489 review): the place is taken before the lookup, and
-        // given back only when the backup itself did not open, whatever the username.
+        // given back only if the failure is independent of the username.
         let source = include_str!("lib.rs");
         let body = source
             .split("async fn vault_restore_inspect(")
@@ -11734,20 +11749,20 @@ mod tests {
             .expect("a restore by username takes the place");
         let lookup = code.find("restore_target(&store").unwrap();
         assert!(reserve < lookup, "the place is taken before the lookup");
-        let opened = code
-            .find("opened_here.store(true")
-            .expect("the backup's opening is noted");
+        let credential_failure = code
+            .find("VaultError::WrongPassphrase | VaultError::WrongRecoveryKey")
+            .expect("only backup credential failures refund after the store is selected");
         let unknown = code.find("if unknown {").unwrap();
         assert!(
-            opened < unknown,
-            "the backup counts as opened before the unknown-username answer"
+            credential_failure < unknown,
+            "the unknown-username answer does not count as a wrong backup credential"
         );
         let release = code
             .rfind("release_add(&LAST_NAMED_RESTORE_MS, started, before)")
             .expect("the place can be given back");
         assert!(
-            code[..release].contains("opened.load("),
-            "the place is given back only when the backup did not open"
+            code[..release].contains("refundable.load("),
+            "the place is given back only for name-independent failures"
         );
         let noted = code
             .find("*INSPECTED_NAMED.lock()")
