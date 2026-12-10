@@ -533,8 +533,8 @@ export function UnlockVault({
         <p className="unlock-brand-name">myCarlos</p>
         <p className="unlock-brand-tagline">{t("unlock.brand.tagline")}</p>
       </div>
+      <LanguageButton />
       <div className="unlock-pane">
-        <LanguageButton />
         <section className="vault-card" aria-labelledby="unlock-title">
           <p className="vault-kicker">{t("auth.kicker")}</p>
           <h1 id="unlock-title">{t("unlock.title")}</h1>
