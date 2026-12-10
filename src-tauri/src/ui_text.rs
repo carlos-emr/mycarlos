@@ -416,6 +416,8 @@ mod tests {
             ("kept", "FAKE kept"),
             ("removal", "FAKE removal"),
             ("folder", "/FAKE/{folder}/אבג"),
+            // A vault's username, in the title of the restore that replaces it (#489).
+            ("name", "FAKE {name} مرحبا"),
             // The cloud send confirmation (#72).
             ("provider", "FAKE provider"),
             ("host", "fake.example"),

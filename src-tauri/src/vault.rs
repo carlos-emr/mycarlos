@@ -1630,6 +1630,15 @@ impl Drop for KdfWork<'_> {
 /// stands in for it.
 type FreeSpaceProbe = Box<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
 
+/// Finalizes the first slot's name after staging succeeds and before the vault becomes live.
+pub(crate) type BeforeVaultCommit<'a> = dyn FnMut() -> Result<(), VaultError> + 'a;
+
+/// Keeps the slot closed to other writers until its caller has finalized the registry change.
+pub(crate) struct SetAside {
+    _storage_lock: Arc<File>,
+    pub(crate) moved: bool,
+}
+
 pub struct VaultStore {
     root: PathBuf,
     // The backup reminder's file, read once per session (cleared at each unlock) and kept
@@ -2167,6 +2176,16 @@ impl VaultStore {
         initial_profile: &str,
         now_ms: u64,
     ) -> Result<(), VaultError> {
+        self.create_before_commit(passphrase, initial_profile, now_ms, &mut || Ok(()))
+    }
+
+    pub(crate) fn create_before_commit(
+        &self,
+        passphrase: &str,
+        initial_profile: &str,
+        now_ms: u64,
+        before_commit: &mut BeforeVaultCommit<'_>,
+    ) -> Result<(), VaultError> {
         let _work = self.start_kdf_work()?;
         validate_person_name(initial_profile)?;
         validate_new_passphrase(passphrase, &[initial_profile])?;
@@ -2248,6 +2267,7 @@ impl VaultStore {
                 .ok_or(VaultError::Storage)?;
             write_valid_manifest_at(&stage, &master_key, &manifest)?;
             sync_parent(&stage);
+            before_commit()?;
             fs::rename(&stage, &self.root)?;
             sync_parent(parent);
             *self
@@ -5688,6 +5708,104 @@ impl VaultStore {
         self.cancel_io.store(false, Ordering::Release);
         let (header, master_key, header_unreadable) =
             read_header_for_recovery_key(&self.root, &key)?;
+        self.finish_recovery(
+            &mut guard,
+            storage_lock,
+            header,
+            master_key,
+            header_unreadable,
+            new_passphrase,
+        )
+    }
+
+    /// The first half of a recovery, for a recovery by NAME (#489), as
+    /// [`derive_for_unlock`](Self::derive_for_unlock) is for an unlock: opens this vault's master
+    /// key with `recovery_key` from the headers [`pre_read_headers`](Self::pre_read_headers) read,
+    /// and opens nothing, reads no file and takes no session lock. Marked as key work, so a switch
+    /// is refused meanwhile. `derived` in a failure says whether the key was tried at all (a vault
+    /// with no header file is not tried: the recovery by name puts a decoy in its place).
+    pub(crate) fn derive_for_recovery(
+        &self,
+        recovery_key: &[u8; RECOVERY_KEY_BYTES],
+        pre: PreReadHeaders,
+    ) -> Result<DerivedRecovery, DeriveFailure> {
+        let _work = self.start_kdf_work().map_err(|error| DeriveFailure {
+            error,
+            derived: false,
+        })?;
+        let nothing_to_try = pre.files.candidates.is_empty();
+        let with_key = pre
+            .files
+            .candidates
+            .iter()
+            .filter(|header| header.recovery.is_some())
+            .count();
+        match header_for_recovery_key(&self.root, pre.files, recovery_key) {
+            Ok((header, master_key, header_unreadable)) => Ok(DerivedRecovery {
+                header,
+                master_key,
+                header_unreadable,
+            }),
+            Err(error) => {
+                // A failed try makes as many unwraps as a vault has copies, whether or not this
+                // vault has a recovery key, so a vault without one looks like any wrong key.
+                if !nothing_to_try {
+                    recovery_decoy_copies(recovery_key, HEADER_COPIES.saturating_sub(with_key));
+                }
+                Err(DeriveFailure {
+                    error,
+                    derived: !nothing_to_try,
+                })
+            }
+        }
+    }
+
+    /// The second half: what [`recover`](Self::recover) does once its header is opened, from a key
+    /// [`derive_for_recovery`](Self::derive_for_recovery) opened. Returns whether the passphrase
+    /// was replaced, as `recover` does. The key is zeroized on every path out.
+    pub(crate) fn install_recovery(
+        &self,
+        derived: DerivedRecovery,
+        new_passphrase: &str,
+    ) -> Result<bool, VaultError> {
+        let DerivedRecovery {
+            header,
+            master_key,
+            header_unreadable,
+        } = derived;
+        // The new passphrase's key is an Argon2 derivation.
+        let _work = self.start_kdf_work()?;
+        if new_passphrase.len() > MAX_PASSPHRASE_BYTES {
+            return Err(VaultError::Invalid);
+        }
+        let mut guard = self.session();
+        if guard.is_some() {
+            return Err(VaultError::Invalid);
+        }
+        let storage_lock = acquire_storage_lock(&self.root)?;
+        finish_pending_resets(&self.root)?;
+        self.cancel_io.store(false, Ordering::Release);
+        self.finish_recovery(
+            &mut guard,
+            storage_lock,
+            header,
+            master_key,
+            header_unreadable,
+            new_passphrase,
+        )
+    }
+
+    /// The rest of a recovery, once a recovery key has opened `header`: read-only when nothing may
+    /// be rewritten, else the new passphrase written and the vault opened as an unlock would.
+    fn finish_recovery(
+        &self,
+        guard: &mut Option<UnlockedVault>,
+        storage_lock: Arc<File>,
+        header: VaultHeader,
+        master_key: SecretKey,
+        header_unreadable: bool,
+        new_passphrase: &str,
+    ) -> Result<bool, VaultError> {
         let slots = read_manifest_slots(&self.root, &master_key, header.vault_id)?;
         let selected =
             select_manifest(&slots).map_err(|error| not_damage_if(header_unreadable, error))?;
@@ -5700,7 +5818,7 @@ impl VaultStore {
                 selected.recovery
             };
             self.open_session(
-                &mut guard,
+                guard,
                 UnlockedVault {
                     inbox_checked: false,
                     storage_lock,
@@ -5744,7 +5862,7 @@ impl VaultStore {
             // documents can be saved.
             Err(VaultError::NoSpace | VaultError::Storage) => {
                 self.open_session(
-                    &mut guard,
+                    guard,
                     UnlockedVault {
                         inbox_checked: false,
                         storage_lock,
@@ -5770,19 +5888,12 @@ impl VaultStore {
         // error from here on is reported although the passphrase is already
         // replaced; the recovery key still opens the vault.
         // Both header slots were read before they were written.
-        self.open_with_header(
-            &mut guard,
-            storage_lock,
-            first,
-            master_key,
-            wrapping_key,
-            false,
-        )?;
+        self.open_with_header(guard, storage_lock, first, master_key, wrapping_key, false)?;
         // Opened with the recovery key, which replaced the passphrase: both
         // in one commit, the unlock first, as it begins the session.
         let mut changed = HistoryEntry::new(HistoryEvent::PassphraseChanged, crate::now_ms());
         changed.how = Some("recoveryKey".to_owned());
-        self.record_unlock_with(&mut guard, "recoveryKey", vec![changed]);
+        self.record_unlock_with(guard, "recoveryKey", vec![changed]);
         Ok(true)
     }
 
@@ -5791,17 +5902,63 @@ impl VaultStore {
     /// recovery key it had still opens it. Nothing is erased. An open,
     /// writable vault records it in its history first.
     pub fn reset(&self) -> Result<(), VaultError> {
-        self.invalidate_collection_cache();
-        self.portal_session.fetch_add(1, Ordering::AcqRel);
-        self.cancel_io.store(true, Ordering::Release);
+        self.reset_checked(None).map(drop)
+    }
+
+    /// What was present when a trusted dialog was opened. Compared again under the storage lock.
+    pub(crate) fn replacement_fingerprint(&self) -> Result<[u8; 32], VaultError> {
+        replacement_fingerprint(&self.root, &read_header_files(&self.root))
+    }
+
+    pub(crate) fn reset_target(&self) -> Result<([u8; 32], Option<Uuid>), VaultError> {
+        let files = read_header_files(&self.root);
+        let id = files.candidates.first().map(|header| header.vault_id);
+        let id = id.filter(|id| files.candidates.iter().all(|header| header.vault_id == *id));
+        Ok((replacement_fingerprint(&self.root, &files)?, id))
+    }
+
+    pub(crate) fn reset_confirmed(&self, expected: [u8; 32]) -> Result<(), VaultError> {
+        if self.reset_confirmed_slot(expected)?.moved {
+            Ok(())
+        } else {
+            Err(VaultError::Missing)
+        }
+    }
+
+    pub(crate) fn reset_confirmed_slot(&self, expected: [u8; 32]) -> Result<SetAside, VaultError> {
+        self.reset_checked(Some(expected))
+    }
+
+    fn reset_checked(&self, confirmed: Option<[u8; 32]>) -> Result<SetAside, VaultError> {
+        if confirmed.is_none() {
+            self.invalidate_collection_cache();
+            self.portal_session.fetch_add(1, Ordering::AcqRel);
+            self.cancel_io.store(true, Ordering::Release);
+        }
         let mut guard = self.session();
         // Holding the mutex means the cancelled operation has stopped. Clear the
         // flag on every path, as `lock` does, so that no later session inherits it.
         self.cancel_io.store(false, Ordering::Release);
-        let _storage_lock = match guard.as_ref() {
+        let storage_lock = match guard.as_ref() {
             Some(unlocked) => Arc::clone(&unlocked.storage_lock),
             None => acquire_storage_lock(&self.root)?,
         };
+        if let Some(expected) = confirmed {
+            // Recover a previous restore before the comparison. It may have installed a
+            // different vault, which this erase must leave in place.
+            finish_pending_resets(&self.root)?;
+            if self.replacement_fingerprint()? != expected {
+                return Err(VaultError::Invalid);
+            }
+            if !self.root.exists() {
+                return Ok(SetAside {
+                    _storage_lock: storage_lock,
+                    moved: false,
+                });
+            }
+            self.invalidate_collection_cache();
+            self.portal_session.fetch_add(1, Ordering::AcqRel);
+        }
         let target = set_aside_path(&self.root)?;
         if let Some(unlocked) = guard.as_mut() {
             // Best effort: the patient asked for this, and it goes ahead
@@ -5830,10 +5987,13 @@ impl VaultStore {
         self.idle.disarm();
         // How that vault's last session ended is nothing to the next one's.
         self.forget_last_session();
-        let resumed = finish_pending_resets(&self.root)?;
+        let resumed = confirmed.is_none() && finish_pending_resets(&self.root)?;
         if !self.root.exists() {
             return if resumed {
-                Ok(())
+                Ok(SetAside {
+                    _storage_lock: storage_lock,
+                    moved: true,
+                })
             } else {
                 Err(VaultError::Missing)
             };
@@ -5845,7 +6005,10 @@ impl VaultStore {
             .last_set_aside
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(set_aside_name(&target));
-        Ok(())
+        Ok(SetAside {
+            _storage_lock: storage_lock,
+            moved: true,
+        })
     }
 
     /// Checks that a backup could be made, as `backup` checks it, without
@@ -6238,6 +6401,7 @@ impl VaultStore {
                     serde_json::to_vec(header).map_err(|_| VaultError::Storage)?,
                 );
                 sha2::Digest::update(&mut hash, manifest_data);
+                sha2::Digest::update(&mut hash, replacement_fingerprint(&self.root, &files)?);
                 sha2::Digest::finalize(hash).into()
             },
         })
@@ -6248,17 +6412,29 @@ impl VaultStore {
     /// then be another one (an older backup put in its place, in a shared or
     /// synced folder), or the vault on this device may have changed. Either
     /// is refused before anything is staged.
+    #[cfg(test)]
     pub fn restore_confirmed<R: Read + Send + 'static>(
         &self,
         source: R,
         credential: RestoreCredential<'_>,
         confirmed: &RestorePreview,
     ) -> Result<(), VaultError> {
+        self.restore_confirmed_before_commit(source, credential, confirmed, &mut || Ok(()))
+    }
+
+    pub(crate) fn restore_confirmed_before_commit<R: Read + Send + 'static>(
+        &self,
+        source: R,
+        credential: RestoreCredential<'_>,
+        confirmed: &RestorePreview,
+        before_commit: &mut BeforeVaultCommit<'_>,
+    ) -> Result<(), VaultError> {
         self.restore_checked(
             source,
             credential,
             confirmed.replaces != RestoreReplaces::Nothing,
             Some(confirmed),
+            before_commit,
         )
     }
 
@@ -6275,7 +6451,7 @@ impl VaultStore {
         credential: RestoreCredential<'_>,
         replace: bool,
     ) -> Result<(), VaultError> {
-        self.restore_checked(source, credential, replace, None)
+        self.restore_checked(source, credential, replace, None, &mut || Ok(()))
     }
 
     fn restore_checked<R: Read + Send + 'static>(
@@ -6284,6 +6460,7 @@ impl VaultStore {
         credential: RestoreCredential<'_>,
         replace: bool,
         confirmed: Option<&RestorePreview>,
+        before_commit: &mut BeforeVaultCommit<'_>,
     ) -> Result<(), VaultError> {
         let _work = self.start_kdf_work()?;
         // Held throughout, as `create` holds it: a lock or reset then waits
@@ -6461,9 +6638,11 @@ impl VaultStore {
             let _ = remove_owned_dir_all(directory, Removable::RestoreStage);
             sync_parent(home);
         };
-        if let Err(error) = fs::rename(&stage, &ready) {
+        let ready_result =
+            before_commit().and_then(|()| fs::rename(&stage, &ready).map_err(VaultError::from));
+        if let Err(error) = ready_result {
             discard(&stage);
-            return Err(error.into());
+            return Err(error);
         }
         sync_parent(home);
         terminate_at_test_boundary("restore.after-ready");
@@ -7662,6 +7841,14 @@ impl DerivedUnlock {
     }
 }
 
+/// A vault's master key, opened with a recovery key and not yet installed (see
+/// `VaultStore::derive_for_recovery`), with the header it came from. Zeroized when dropped.
+pub(crate) struct DerivedRecovery {
+    header: VaultHeader,
+    master_key: SecretKey,
+    header_unreadable: bool,
+}
+
 /// Why `derive_for_unlock` made no key, and whether a derivation was made all the same (the
 /// passphrase did not open the vault) or none could be (no vault, a busy key derivation, a reset
 /// that could not be finished): the unlock by name replaces a missing derivation with a decoy.
@@ -7745,6 +7932,14 @@ thread_local! {
     /// Passphrase derivations (real and decoy) made on this thread, for the tests that count the
     /// work of an unlock by name.
     pub(crate) static DERIVATIONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Recovery-key expansions (a try against a header copy, or a decoy's) made on this thread,
+    /// for the tests that count the work of a recovery by name.
+    pub(crate) static RECOVERY_EXPANSIONS: std::cell::Cell<usize> =
+        const { std::cell::Cell::new(0) };
 }
 
 /// The salt decoys derive with: fixed, and not any vault's.
@@ -7969,7 +8164,9 @@ fn key_check(key: &[u8; RECOVERY_KEY_BYTES], label: &[u8]) -> u16 {
 /// Reads a recovery key as typed: case, and anything but a letter or digit
 /// (spaces, dashes, other punctuation), do not matter, and I, L and O are
 /// read as 1, 1 and 0, as Crockford base32 allows.
-fn decode_recovery_key(text: &str) -> Result<Zeroizing<[u8; RECOVERY_KEY_BYTES]>, VaultError> {
+pub(crate) fn decode_recovery_key(
+    text: &str,
+) -> Result<Zeroizing<[u8; RECOVERY_KEY_BYTES]>, VaultError> {
     decode_key_text(text, RECOVERY_KEY_CHECK_LABEL)
 }
 
@@ -8072,6 +8269,19 @@ fn recovery_wrap_key(
     vault_id: Uuid,
     key_id: Uuid,
 ) -> Result<SecretKey, VaultError> {
+    #[cfg(test)]
+    RECOVERY_EXPANSIONS.with(|count| count.set(count.get() + 1));
+    expand_recovery_wrap_key(recovery_key, vault_id, key_id)
+}
+
+/// The derivation of [`recovery_wrap_key`], uncounted: only for the decoy's envelope, made once
+/// per process. Counted, that one-time set-up would add an expansion to whichever failed
+/// recovery first needed the decoy, a wrong key on a real vault included.
+fn expand_recovery_wrap_key(
+    recovery_key: &[u8; RECOVERY_KEY_BYTES],
+    vault_id: Uuid,
+    key_id: Uuid,
+) -> Result<SecretKey, VaultError> {
     let mut salt = [0_u8; 32];
     salt[..16].copy_from_slice(vault_id.as_bytes());
     salt[16..].copy_from_slice(key_id.as_bytes());
@@ -8080,6 +8290,45 @@ fn recovery_wrap_key(
     hkdf.expand(b"mycarlos/recovery-wrap/v1", key.as_mut())
         .map_err(|_| VaultError::Storage)?;
     Ok(key)
+}
+
+/// How many header copies a vault keeps, and so how many unwraps a wrong recovery key makes
+/// against one (`header_for_recovery_key` tries each copy before it refuses).
+const HEADER_COPIES: usize = 2;
+
+/// The work a wrong recovery key does against one vault, done against none: for a recovery by
+/// name whose name matched no vault (or a vault that cannot be read now), so the attempt does the
+/// same key expansions and unwraps whatever the name was (#489). The recovery wrap is HKDF over a
+/// 128-bit key, not Argon2, so this is microseconds; what matters is that the count of steps is
+/// the same. Nothing is read or written, and the result is dropped.
+pub(crate) fn recovery_decoy(recovery_key: &[u8; RECOVERY_KEY_BYTES]) {
+    recovery_decoy_copies(recovery_key, HEADER_COPIES);
+}
+
+/// [`recovery_decoy`] for `copies` header copies: what a failed try against a vault adds when it
+/// tried fewer copies than a vault has (a vault with no recovery key tries none), so every
+/// failed try makes [`HEADER_COPIES`] expansions and unwraps.
+fn recovery_decoy_copies(recovery_key: &[u8; RECOVERY_KEY_BYTES], copies: usize) {
+    // One envelope, made once, under a random key nobody has: each copy below is then exactly
+    // what a wrong key does against a real copy, one expansion and one unwrap that fails.
+    static DECOY: std::sync::OnceLock<Option<(Uuid, Uuid, WrappedSecret)>> =
+        std::sync::OnceLock::new();
+    let Some((vault_id, key_id, wrapped)) = DECOY.get_or_init(|| {
+        let (vault_id, key_id) = (Uuid::new_v4(), Uuid::new_v4());
+        let mut nobody = Zeroizing::new([0_u8; RECOVERY_KEY_BYTES]);
+        OsRng.fill_bytes(nobody.as_mut());
+        let wrap_key = expand_recovery_wrap_key(&nobody, vault_id, key_id).ok()?;
+        let secret = Zeroizing::new([0_u8; 32]);
+        let wrapped = wrap_secret(&wrap_key, &secret, &recovery_aad(vault_id, key_id)).ok()?;
+        Some((vault_id, key_id, wrapped))
+    }) else {
+        return;
+    };
+    for _ in 0..copies {
+        if let Ok(wrap_key) = recovery_wrap_key(recovery_key, *vault_id, *key_id) {
+            let _ = unwrap_secret(&wrap_key, wrapped, &recovery_aad(*vault_id, *key_id));
+        }
+    }
 }
 
 fn recovery_aad(vault_id: Uuid, key_id: Uuid) -> Vec<u8> {
@@ -8232,6 +8481,56 @@ struct HeaderFiles {
     file_unreadable: bool,
 }
 
+/// Private identity of the destination as seen by a confirmation. A new vault in the same slot,
+/// a replaced header, or a newly readable header all invalidate the prior confirmation.
+fn replacement_fingerprint(root: &Path, files: &HeaderFiles) -> Result<[u8; 32], VaultError> {
+    use sha2::Digest as _;
+
+    let mut hash = Sha256::new();
+    match fs::symlink_metadata(root) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => hash.update(b"absent"),
+        Err(error) => return Err(error.into()),
+        Ok(metadata) => {
+            if !metadata.is_dir() {
+                return Err(VaultError::Invalid);
+            }
+            hash.update(b"present");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt as _;
+                hash.update(metadata.dev().to_le_bytes());
+                hash.update(metadata.ino().to_le_bytes());
+            }
+            // A damaged vault may have no readable header. Its directory dates still bind a
+            // confirmation to what was there; if that cannot be measured we cannot confirm it.
+            let time = metadata.created().or_else(|error| {
+                if files.candidates.is_empty() {
+                    metadata.modified()
+                } else {
+                    Err(error)
+                }
+            });
+            match time {
+                Ok(time) => {
+                    let time = time
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default();
+                    hash.update(time.as_secs().to_le_bytes());
+                    hash.update(time.subsec_nanos().to_le_bytes());
+                }
+                Err(error) if files.candidates.is_empty() => return Err(error.into()),
+                Err(_) => {}
+            }
+            hash.update([
+                u8::from(files.slot_unreadable),
+                u8::from(files.file_unreadable),
+            ]);
+            hash.update(serde_json::to_vec(&files.candidates).map_err(|_| VaultError::Storage)?);
+        }
+    }
+    Ok(hash.finalize().into())
+}
+
 fn read_header_files(root: &Path) -> HeaderFiles {
     #[cfg(test)]
     HEADER_READS.with(|count| count.set(count.get() + 1));
@@ -8380,11 +8679,22 @@ fn read_header_for_recovery_key(
     root: &Path,
     recovery_key: &[u8; RECOVERY_KEY_BYTES],
 ) -> Result<(VaultHeader, SecretKey, bool), VaultError> {
+    header_for_recovery_key(root, read_header_files(root), recovery_key)
+}
+
+/// The second half of [`read_header_for_recovery_key`], on header files already read, as
+/// [`header_for_passphrase`] is for a passphrase: a recovery by name reads every vault's files
+/// first and tries the key afterwards (`VaultStore::derive_for_recovery`).
+fn header_for_recovery_key(
+    root: &Path,
+    files: HeaderFiles,
+    recovery_key: &[u8; RECOVERY_KEY_BYTES],
+) -> Result<(VaultHeader, SecretKey, bool), VaultError> {
     let HeaderFiles {
         mut candidates,
         slot_unreadable,
         file_unreadable,
-    } = read_header_files(root);
+    } = files;
     if candidates.is_empty() {
         return Err(if !root.exists() {
             VaultError::Missing
@@ -11503,7 +11813,7 @@ pub struct RestorePreview {
     /// was when the backup was made, so the summary says so; it is the one thing a restore turns
     /// on that the patient did not just choose.
     pub cloud_ai_consent: bool,
-    /// Which backup this describes: a hash of its header and manifest.
+    /// Which backup and destination the native confirmation describes.
     #[serde(skip)]
     pub(crate) fingerprint: [u8; 32],
 }
@@ -13512,6 +13822,66 @@ mod tests {
     }
 
     #[test]
+    fn a_confirmation_for_a_vault_does_not_apply_to_a_new_vault_at_the_same_path() {
+        let temp = tempfile::tempdir().unwrap();
+        let (_, backup, _) = backed_up_vault(&temp.path().join("backup-source").join("vault"));
+        let root = temp.path().join("vault");
+        let store = VaultStore::new(root.clone());
+        store.create(PASSWORD, "FAKE First", 1).unwrap();
+        store.lock();
+        let (erase, _) = store.reset_target().unwrap();
+        let preview = store
+            .inspect_backup(
+                Cursor::new(backup.clone()),
+                RestoreCredential::Passphrase(PASSWORD),
+            )
+            .unwrap();
+        assert_eq!(preview.replaces, RestoreReplaces::OtherVault);
+        store.reset().unwrap();
+        store
+            .create(PASSPHRASE_REPLACEMENT, "FAKE Replacement", 2)
+            .unwrap();
+        store.lock();
+
+        assert!(matches!(
+            store.reset_confirmed(erase),
+            Err(VaultError::Invalid)
+        ));
+        assert!(matches!(
+            store.restore_confirmed(
+                Cursor::new(backup),
+                RestoreCredential::Passphrase(PASSWORD),
+                &preview
+            ),
+            Err(VaultError::BackupChanged)
+        ));
+        assert_eq!(set_aside_folders(&root).len(), 1);
+        store.unlock(PASSPHRASE_REPLACEMENT).unwrap();
+    }
+
+    #[test]
+    fn a_confirmed_erase_does_not_move_the_vault_installed_by_a_recovered_restore() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("home").join("vault");
+        let (store, backup) = changed_since_its_backup(&root);
+        store.lock();
+        let (expected, _) = store.reset_target().unwrap();
+        let file = temp.path().join("FAKE-backup.mycarlosbackup");
+        fs::write(&file, backup).unwrap();
+        run_restore_termination_child(&root, &file, "restore.after-ready");
+        assert_eq!(store.replacement_fingerprint().unwrap(), expected);
+
+        assert!(matches!(
+            store.reset_confirmed(expected),
+            Err(VaultError::Invalid)
+        ));
+
+        assert_eq!(set_aside_folders(&root).len(), 1);
+        store.unlock(PASSWORD).unwrap();
+        assert_eq!(store.snapshot().unwrap().records.len(), 2);
+    }
+
+    #[test]
     fn a_reset_from_the_unlock_screen_sets_the_vault_aside_too() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("vault");
@@ -13905,12 +14275,7 @@ mod tests {
                 Err(VaultError::Busy)
             ));
             assert!(matches!(
-                store.restore_checked(
-                    io::empty(),
-                    RestoreCredential::Passphrase(PASSWORD),
-                    false,
-                    None
-                ),
+                store.restore(io::empty(), RestoreCredential::Passphrase(PASSWORD), false),
                 Err(VaultError::Busy)
             ));
             assert!(matches!(

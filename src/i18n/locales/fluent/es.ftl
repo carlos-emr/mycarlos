@@ -907,6 +907,8 @@ native-restore-title = ¿Reemplazar la bóveda de este dispositivo?
 
 native-restore-unreadable = No se pudo leer la bóveda de este dispositivo, por lo que myCarlos no puede saber si es aquella de la que se creó esta copia de seguridad. Al restaurar se aparta la bóveda de este dispositivo y se coloca la copia de seguridad ({ $documents }) en su lugar. { $kept }
 
+native-restoreNamed-title = ¿Reemplazar la bóveda «{ $name }» de este dispositivo?
+
 native-setAside-confirm = Apartarla
 
 native-setAside-desktop = Para eliminar una bóveda apartada y liberar su espacio, cierre myCarlos y elimine su carpeta en { $folder }.
@@ -918,6 +920,10 @@ native-setAside-mobile = En este teléfono, las bóvedas apartadas permanecen en
 native-setAside-title = ¿Apartar esta bóveda de myCarlos y empezar de nuevo?
 
 native-setAside-warning = Esto aparta la bóveda entera y empieza de nuevo con una vacía. { $kept } myCarlos nunca la elimina. Si está empezando de nuevo porque otra persona podría conocer su frase de contraseña, esa persona todavía puede abrir la bóveda apartada, así que elimine esa bóveda. { $removal }
+
+native-setAsideNamed-title = ¿Apartar la bóveda de myCarlos «{ $name }»?
+
+native-setAsideNamed-warning = Esto aparta la bóveda «{ $name }» entera, con todo lo que contiene. { $kept } myCarlos nunca la elimina. Si la está apartando porque otra persona podría conocer su frase de contraseña, esa persona todavía puede abrirla, así que elimínela. { $removal }
 
 native-vault-keep = Conservar esta bóveda
 native-notice-arrival = Ha llegado un documento de la clínica a myCarlos. Abra myCarlos para leerlo.
@@ -942,6 +948,8 @@ notice-eraseCancelled = No cambió nada: la bóveda no se dejó aparte.
 notice-iosKeepOpen = Mantenga myCarlos abierto: cambiar de aplicación pausa esta transferencia.
 
 notice-locked = Bóveda bloqueada.
+
+notice-setAsideNamed = La bóveda «{ $name }» se apartó y su nombre de usuario vuelve a estar libre. Sigue en este dispositivo, cifrada, pero myCarlos todavía no puede recuperarla.
 
 notice-signedOut = Has cerrado la sesión.
 
@@ -1194,6 +1202,8 @@ restore-method-passphrase = Su frase de contraseña
 
 restore-method-recoveryKey = Su clave de recuperación
 
+restore-namedHere = La bóveda restaurada se abre con el nombre de usuario escrito arriba, sea cual sea su nombre anterior.
+
 restore-openWith = Abrirla con
 
 restore-passphrase-label = Frase de contraseña de la copia de seguridad
@@ -1414,11 +1424,19 @@ unlock-submit = Desbloquear
 
 unlock-title = Desbloquee su bóveda
 
-unlock-vaultName = Nombre de la bóveda
+unlock-vaultName = Nombre de usuario de la bóveda
 
-unlock-vaultName-hint = El nombre que le dio a su bóveda. La primera bóveda de este dispositivo se llama Main. Un nombre no es una contraseña. myCarlos no guarda una lista de bóvedas, así que no puede mostrarle sus nombres.
+unlock-vaultName-hint = El nombre de usuario que eligió para su bóveda. No es una contraseña. myCarlos no guarda una lista de bóvedas, así que no puede mostrarle sus nombres de usuario.
 
-unlock-forgot-mainOnly = Aquí, recuperar con una clave, borrar y restaurar una copia de seguridad se refieren a la bóveda llamada Main. Borre el nombre de arriba, o escriba Main, para verlos.
+unlock-vaultName-missing = Escriba el nombre de usuario de su bóveda.
+
+unlock-failed = Ese nombre de usuario de bóveda y esa frase de contraseña no abrieron ninguna bóveda en este dispositivo. Compruebe ambos, y Bloq Mayús.
+
+unlock-recoverFailed = Ese nombre de usuario de bóveda y esa clave de recuperación no abrieron ninguna bóveda en este dispositivo. Compruebe ambos.
+
+unlock-eraseUnknown = Ninguna bóveda de este dispositivo tiene ese nombre de usuario. No se apartó nada.
+
+unlock-restoreFailed = Ese nombre de usuario de bóveda y la frase de contraseña o la clave de recuperación de la copia de seguridad no coinciden. Compruebe ambos.
 
 newVault-title = Crear una bóveda nueva
 
@@ -1426,11 +1444,11 @@ newVault-intro = Una bóveda nueva en este dispositivo tiene su propia frase de 
 
 newVault-others = Sus otras bóvedas no se tocan: cada una conserva su propia frase de contraseña y su clave de recuperación.
 
-newVault-name-label = Nombre de esta bóveda
+newVault-name-label = Nombre de usuario de la bóveda
 
-newVault-name-hint = Escribirá este nombre en la pantalla de desbloqueo para abrir esta bóveda. No es una contraseña: quien tenga este dispositivo y una copia de sus archivos podría probar suposiciones, así que no reemplaza la frase de contraseña.
+newVault-name-hint = Escribirá este nombre de usuario en la pantalla de desbloqueo para abrir esta bóveda. No es una contraseña: quien tenga este dispositivo y una copia de sus archivos podría probar suposiciones, así que no reemplaza la frase de contraseña.
 
-newVault-name-invalid = Elija un nombre de 1 a 64 caracteres.
+newVault-name-invalid = Elija un nombre de usuario de 1 a 64 caracteres.
 
 newVault-lockNote = Al elegir Crear bóveda se bloquea esta bóveda y luego se abre la nueva.
 
@@ -1448,7 +1466,7 @@ security-newVault-body = Cree una bóveda aparte con su propio nombre, frase de 
 
 security-newVault-button = Crear una bóveda nueva…
 
-notice-newVaultReady = La bóveda nueva está lista. Bloquéela cuando termine y vuelva a desbloquearla con su nombre y su frase de contraseña.
+notice-newVaultReady = La bóveda nueva está lista. Bloquéela cuando termine y vuelva a desbloquearla con su nombre de usuario y su frase de contraseña.
 
 unlock-waiting =
     { $count ->

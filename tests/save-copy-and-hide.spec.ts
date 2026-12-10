@@ -12,6 +12,7 @@ import {
   openDetails,
   scriptFake,
   sidebar,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
 // Two things a patient does with a document every week: save a readable copy
@@ -147,6 +148,7 @@ test("Hide takes a document out of view, Security > Hidden keeps it across a rel
     .getByRole("button", { name: en("security.lockNow"), exact: true })
     .click();
   await page.reload();
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);

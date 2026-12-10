@@ -774,9 +774,12 @@ export interface VaultBridge {
     passphrase: string,
     initialProfileName: string,
   ): Promise<PassphraseRules>;
+  /** `vaultName` is the vault username the person chose (#489), given where
+   * the device opens vaults by username (`unlockNamed`). */
   create(
     passphrase: string,
     initialProfileName: string,
+    vaultName?: string,
   ): Promise<VaultSnapshot>;
   unlock(passphrase: string): Promise<VaultSnapshot>;
   /** Several vaults on one device (#357). Opens the vault of that name with
@@ -885,8 +888,13 @@ export interface VaultBridge {
    * secret. */
   recoveryKeyLabel(): Promise<string>;
   cancelRecoveryKey(): Promise<void>;
-  /** Opens a locked vault with its recovery key and a new passphrase. */
-  recover(recoveryKey: string, newPassphrase: string): Promise<RecoverOutcome>;
+  /** Opens a locked vault with its recovery key and a new passphrase. `vaultName` is the
+   * vault's username as typed on the unlock screen (#489); without one, the default vault. */
+  recover(
+    recoveryKey: string,
+    newPassphrase: string,
+    vaultName?: string,
+  ): Promise<RecoverOutcome>;
   /** Asks where to save an encrypted backup; null if the picker was
    * cancelled. */
   /** `localDate`: today on the patient's calendar, `YYYY-MM-DD`, for the
@@ -937,18 +945,22 @@ export interface VaultBridge {
   }): Promise<ProfileImportOutcome>;
   /** Asks which backup to restore, while no vault is open. */
   pickRestoreSource(): Promise<string | null>;
-  /** Opens the chosen backup and says what restoring it would replace. */
+  /** Opens the chosen backup and says what restoring it would replace. `vaultName` (#489): the
+   * vault username typed with it; the backup goes into that vault, or, on a device with no
+   * vault yet, becomes its first vault under that username. Without one, the screen's vault. */
   inspectRestore(
     pickId: string,
     credential: RestoreCredential,
+    vaultName?: string,
   ): Promise<RestorePreview>;
   /** Restores it. `replace` says the patient agreed to replacing the vault
    * on this device, which a native dialog then confirms; false if they
-   * cancelled there. The vault is left locked. */
+   * cancelled there. The vault is left locked. `vaultName` as for `inspectRestore`. */
   restore(
     pickId: string,
     credential: RestoreCredential,
     replace: boolean,
+    vaultName?: string,
   ): Promise<boolean>;
   createProfile(displayName: string, details?: PersonDetails): Promise<string>;
   renameProfile(profileId: string, displayName: string): Promise<void>;
@@ -1237,7 +1249,9 @@ export interface VaultBridge {
   aiResults(recordId: string): Promise<AiResultInfo[]>;
   /** One kept answer's text. */
   readAiResult(recordId: string, resultId: string): Promise<string>;
-  reset(confirmation: string): Promise<boolean>;
+  /** Sets a vault aside after a native confirmation; false when it was declined. `vaultName`: the
+   * vault username typed on the unlock screen (#489); without one, the vault the screen is on. */
+  reset(confirmation: string, vaultName?: string): Promise<boolean>;
 }
 
 /** What the vault knows about a document's patient (#72 part B). */
@@ -1539,9 +1553,10 @@ export function createVaultBridge(): VaultBridge {
       invoke<PassphraseRules>("vault_passphrase_rules", {
         request: { passphrase, initialProfileName },
       }),
-    create: (passphrase, initialProfileName) =>
+    create: (passphrase, initialProfileName, vaultName) =>
       invoke<VaultSnapshot>("vault_create", {
-        request: { passphrase, initialProfileName },
+        // An undefined `vaultName` is left out of the JSON: the vault is made as before.
+        request: { passphrase, initialProfileName, vaultName },
       }),
     unlock: (passphrase) =>
       invoke<VaultSnapshot>("vault_unlock", { request: { passphrase } }),
@@ -1615,9 +1630,9 @@ export function createVaultBridge(): VaultBridge {
     benchmarkKdf: () => invoke<SpeedTestReport>("kdf_benchmark"),
     recoveryKeyLabel: () => invoke<string>("vault_recovery_key_label"),
     cancelRecoveryKey: () => invoke<void>("vault_recovery_key_cancel"),
-    recover: (recoveryKey, newPassphrase) =>
+    recover: (recoveryKey, newPassphrase, vaultName) =>
       invoke<RecoverOutcome>("vault_recover", {
-        request: { recoveryKey, newPassphrase },
+        request: { name: vaultName, recoveryKey, newPassphrase },
       }),
     pickBackupDestination: (localDate) =>
       invoke<string | null>("vault_backup_pick", { request: { localDate } }),
@@ -1661,11 +1676,11 @@ export function createVaultBridge(): VaultBridge {
       invoke<ProfileImportOutcome>("vault_profile_import", { request }),
     pickRestoreSource: () =>
       invoke<string | null>("vault_restore_pick", { locale: getLocale() }),
-    inspectRestore: (pickId, credential) =>
+    inspectRestore: (pickId, credential, vaultName) =>
       invoke<RestorePreview>("vault_restore_inspect", {
-        request: { pickId, ...credential },
+        request: { pickId, ...credential, name: vaultName },
       }),
-    restore: (pickId, credential, replace) =>
+    restore: (pickId, credential, replace, vaultName) =>
       invoke<boolean>("vault_restore", {
         locale: getLocale(),
         request: {
@@ -1673,6 +1688,7 @@ export function createVaultBridge(): VaultBridge {
           ...credential,
           replace,
           localDate: localDateText(new Date()),
+          name: vaultName,
         },
       }),
     createProfile: (displayName, details = {}) =>
@@ -2018,10 +2034,10 @@ export function createVaultBridge(): VaultBridge {
           ...(hiddenFolderDocuments > 0 ? { hiddenFolderDocuments } : {}),
         },
       }),
-    reset: (confirmation) =>
+    reset: (confirmation, vaultName) =>
       invoke<boolean>("vault_reset", {
         locale: getLocale(),
-        request: { confirmation },
+        request: { confirmation, name: vaultName },
       }),
   };
 }

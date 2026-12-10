@@ -9,6 +9,7 @@ import {
   myRecords,
   scriptFake,
   sidebar,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
 // The automatic lock (#68): the delay is set in Security, a warning comes
@@ -115,6 +116,7 @@ test("the lock delay is set in Security; the warning comes before the lock, Keep
   expect(await fakeCalls(page, "vault_lock")).toHaveLength(1);
 
   // Unlocking opens the library again.
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);
@@ -167,6 +169,7 @@ test("minimized under a picker it opened, the vault stays open; once the picker 
 
   // Brought back and unlocked: the library, and no second lock.
   await shown(page, true);
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);

@@ -907,6 +907,8 @@ native-restore-title = Remplacer le coffre-fort de cet appareil?
 
 native-restore-unreadable = Le coffre-fort de cet appareil n’a pas pu être lu. myCarlos ne peut donc pas savoir s’il s’agit de celui dont provient cette sauvegarde. La restauration met le coffre-fort de cet appareil de côté et le remplace par la sauvegarde ({ $documents }). { $kept }
 
+native-restoreNamed-title = Remplacer le coffre-fort « { $name } » de cet appareil?
+
 native-setAside-confirm = Le mettre de côté
 
 native-setAside-desktop = Pour supprimer un coffre-fort mis de côté et libérer son espace, fermez myCarlos et supprimez son dossier dans { $folder }.
@@ -918,6 +920,10 @@ native-setAside-mobile = Sur ce téléphone, les coffres-forts mis de côté res
 native-setAside-title = Mettre ce coffre-fort myCarlos de côté et recommencer?
 
 native-setAside-warning = Cela met tout le coffre-fort de côté et recommence avec un coffre-fort vide. { $kept } myCarlos ne le supprime jamais. Si vous recommencez parce qu’une autre personne pourrait connaître votre phrase secrète, elle peut toujours ouvrir le coffre-fort mis de côté; supprimez donc celui-ci. { $removal }
+
+native-setAsideNamed-title = Mettre le coffre-fort myCarlos « { $name } » de côté?
+
+native-setAsideNamed-warning = Cela met tout le coffre-fort « { $name } » de côté, avec tout ce qu’il contient. { $kept } myCarlos ne le supprime jamais. Si vous le mettez de côté parce qu’une autre personne pourrait connaître sa phrase secrète, elle peut toujours l’ouvrir; supprimez-le donc. { $removal }
 
 native-vault-keep = Conserver ce coffre-fort
 native-notice-arrival = Un document de la clinique est arrivé dans myCarlos. Ouvrez myCarlos pour le lire.
@@ -942,6 +948,8 @@ notice-eraseCancelled = Rien n’a changé : le coffre-fort n’a pas été mis 
 notice-iosKeepOpen = Gardez myCarlos ouvert : changer d’application met ce transfert en pause.
 
 notice-locked = Coffre-fort verrouillé.
+
+notice-setAsideNamed = Le coffre-fort « { $name } » a été mis de côté, et son nom d’utilisateur est de nouveau libre. Il reste sur cet appareil, chiffré, mais myCarlos ne peut pas encore le récupérer.
 
 notice-signedOut = Vous êtes déconnecté.
 
@@ -1194,6 +1202,8 @@ restore-method-passphrase = Sa phrase secrète
 
 restore-method-recoveryKey = Sa clé de récupération
 
+restore-namedHere = Le coffre-fort restauré s’ouvre avec le nom d’utilisateur saisi ci-dessus, quel que soit son nom précédent.
+
 restore-openWith = L’ouvrir avec
 
 restore-passphrase-label = Phrase secrète de la sauvegarde
@@ -1414,11 +1424,19 @@ unlock-submit = Déverrouiller
 
 unlock-title = Déverrouiller votre coffre-fort
 
-unlock-vaultName = Nom du coffre-fort
+unlock-vaultName = Nom d’utilisateur du coffre-fort
 
-unlock-vaultName-hint = Le nom que vous avez donné à votre coffre-fort. Le premier coffre-fort de cet appareil s’appelle Main. Un nom n’est pas un mot de passe. myCarlos ne garde aucune liste de coffres-forts : il ne peut donc pas vous en montrer les noms.
+unlock-vaultName-hint = Le nom d’utilisateur que vous avez choisi pour votre coffre-fort. Ce n’est pas un mot de passe. myCarlos ne garde aucune liste de coffres-forts : il ne peut donc pas vous en montrer les noms d’utilisateur.
 
-unlock-forgot-mainOnly = Ici, la récupération par clé, l’effacement et la restauration d’une sauvegarde concernent le coffre-fort appelé Main. Effacez le nom ci-dessus, ou saisissez Main, pour les voir.
+unlock-vaultName-missing = Saisissez le nom d’utilisateur de votre coffre-fort.
+
+unlock-failed = Ce nom d’utilisateur et cette phrase secrète n’ont ouvert aucun coffre-fort sur cet appareil. Vérifiez les deux, ainsi que la touche Verr. maj.
+
+unlock-recoverFailed = Ce nom d’utilisateur et cette clé de récupération n’ont ouvert aucun coffre-fort sur cet appareil. Vérifiez les deux.
+
+unlock-eraseUnknown = Aucun coffre-fort de cet appareil n’a ce nom d’utilisateur. Rien n’a été mis de côté.
+
+unlock-restoreFailed = Ce nom d’utilisateur et la phrase secrète ou la clé de récupération de la sauvegarde ne vont pas ensemble. Vérifiez les deux.
 
 newVault-title = Configurer un nouveau coffre-fort
 
@@ -1426,11 +1444,11 @@ newVault-intro = Un nouveau coffre-fort sur cet appareil a sa propre phrase secr
 
 newVault-others = Vos autres coffres-forts ne sont pas touchés : chacun garde sa propre phrase secrète et sa clé de récupération.
 
-newVault-name-label = Nom de ce coffre-fort
+newVault-name-label = Nom d’utilisateur du coffre-fort
 
-newVault-name-hint = Vous saisissez ce nom sur l’écran de déverrouillage pour ouvrir ce coffre-fort. Ce n’est pas un mot de passe : quiconque détient cet appareil et une copie de ses fichiers pourrait essayer des suppositions, il ne remplace donc pas la phrase secrète.
+newVault-name-hint = Vous saisissez ce nom d’utilisateur sur l’écran de déverrouillage pour ouvrir ce coffre-fort. Ce n’est pas un mot de passe : quiconque détient cet appareil et une copie de ses fichiers pourrait essayer des suppositions, il ne remplace donc pas la phrase secrète.
 
-newVault-name-invalid = Choisissez un nom de 1 à 64 caractères.
+newVault-name-invalid = Choisissez un nom d’utilisateur de 1 à 64 caractères.
 
 newVault-lockNote = Choisir Configurer le coffre-fort verrouille ce coffre-fort, puis ouvre le nouveau.
 
@@ -1448,7 +1466,7 @@ security-newVault-body = Configurez un coffre-fort distinct, avec son propre nom
 
 security-newVault-button = Configurer un nouveau coffre-fort…
 
-notice-newVaultReady = Le nouveau coffre-fort est prêt. Verrouillez-le quand vous avez terminé, puis déverrouillez-le de nouveau avec son nom et sa phrase secrète.
+notice-newVaultReady = Le nouveau coffre-fort est prêt. Verrouillez-le quand vous avez terminé, puis déverrouillez-le de nouveau avec son nom d’utilisateur et sa phrase secrète.
 
 unlock-waiting =
     { $count ->

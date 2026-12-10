@@ -884,6 +884,9 @@ native-restore-title = Replace the vault on this device?
 
 native-restore-unreadable = The vault on this device could not be read, so myCarlos cannot tell whether it is the one this backup was made from. Restoring sets the vault on this device aside and puts the backup ({ $documents }) in its place. { $kept }
 
+# Restoring a backup into the vault of a typed username (#489).
+native-restoreNamed-title = Replace the vault “{ $name }” on this device?
+
 native-setAside-confirm = Set it aside
 
 native-setAside-desktop = To remove a vault set aside, and free its space, close myCarlos and delete its folder in { $folder }.
@@ -895,6 +898,12 @@ native-setAside-mobile = On this phone, vaults set aside stay in myCarlos's priv
 native-setAside-title = Set this myCarlos vault aside and start again?
 
 native-setAside-warning = This sets the whole vault aside and starts again with an empty one. { $kept } myCarlos never deletes it. If you are starting again because someone else may know your passphrase, they can still open it, so remove it. { $removal }
+
+# Erasing by vault username from the unlock screen (#489). The same dialog whatever the username
+# is, known or not, so it says nothing about which usernames exist.
+native-setAsideNamed-title = Set the myCarlos vault “{ $name }” aside?
+
+native-setAsideNamed-warning = This sets the whole vault “{ $name }” aside, with everything in it. { $kept } myCarlos never deletes it. If you are setting it aside because someone else may know its passphrase, they can still open it, so remove it. { $removal }
 
 native-vault-keep = Keep this vault
 native-notice-arrival = A clinic document has arrived in myCarlos. Open myCarlos to read it.
@@ -918,6 +927,9 @@ notice-eraseCancelled = Nothing changed: the vault was not set aside.
 notice-iosKeepOpen = Keep myCarlos open: switching apps pauses this transfer.
 
 notice-locked = Vault locked.
+
+# After a vault other than the device's default was set aside by its username (#489).
+notice-setAsideNamed = The vault “{ $name }” was set aside, and its username is free again. It stays on this device, encrypted, but myCarlos can't bring it back yet.
 
 notice-signedOut = Signed out.
 
@@ -1167,6 +1179,10 @@ restore-method-passphrase = Its passphrase
 
 restore-method-recoveryKey = Its recovery key
 
+# On the set-up screen, when the device has no vault yet (#489): a backup restored here becomes
+# the device's first vault, opened by the username typed in the form above it.
+restore-namedHere = The restored vault opens with the vault username typed above, whatever it was called before.
+
 restore-openWith = Open it with
 
 restore-passphrase-label = Backup passphrase
@@ -1381,11 +1397,22 @@ unlock-submit = Unlock
 
 unlock-title = Unlock your vault
 
-unlock-vaultName = Vault name
+unlock-vaultName = Vault username
 
-unlock-vaultName-hint = The name you gave your vault. The first vault on this device is called Main. A name is not a password. myCarlos keeps no list of vaults, so it cannot show you their names.
+unlock-vaultName-hint = The username you chose for your vault. It is not a password. myCarlos keeps no list of vaults, so it cannot show you their usernames.
 
-unlock-forgot-mainOnly = Recovering with a key, erasing and restoring a backup here are for the vault called Main. Clear the name above, or type Main, to see them.
+unlock-vaultName-missing = Enter your vault username.
+
+unlock-failed = That vault username and passphrase didn't open a vault on this device. Check both, and Caps Lock.
+
+# A failed "Forgot your passphrase?" with a username: one answer, naming both.
+unlock-recoverFailed = That vault username and recovery key didn't open a vault on this device. Check both.
+
+# Said only after the person confirmed the set-aside dialog, at most once every five minutes.
+unlock-eraseUnknown = No vault on this device has that username. Nothing was set aside.
+
+# A backup that could not be restored by a username: one answer, as the device cannot say which was wrong.
+unlock-restoreFailed = That vault username and the backup's passphrase or recovery key don't go together. Check both.
 
 newVault-title = Set up a new vault
 
@@ -1393,11 +1420,11 @@ newVault-intro = A new vault on this device has its own passphrase, recovery key
 
 newVault-others = Your other vaults are not touched: each keeps its own passphrase and recovery key.
 
-newVault-name-label = Name for this vault
+newVault-name-label = Vault username
 
-newVault-name-hint = You type this name on the unlock screen to open this vault. It is not a password: anyone who holds this device and a copy of its files could try guesses at it, so it does not replace the passphrase.
+newVault-name-hint = You type this username on the unlock screen to open this vault. It is not a password: anyone who holds this device and a copy of its files could try guesses at it, so it does not replace the passphrase.
 
-newVault-name-invalid = Choose a name of 1 to 64 characters.
+newVault-name-invalid = Choose a username of 1 to 64 characters.
 
 newVault-lockNote = Choosing Set up vault locks this vault, then opens the new one.
 
@@ -1415,7 +1442,7 @@ security-newVault-body = Set up a separate vault with its own name, passphrase a
 
 security-newVault-button = Set up a new vault…
 
-notice-newVaultReady = The new vault is ready. Lock it when you are done, and unlock it again with its name and passphrase.
+notice-newVaultReady = The new vault is ready. Lock it when you are done, and unlock it again with its username and passphrase.
 
 unlock-waiting =
     { $count ->

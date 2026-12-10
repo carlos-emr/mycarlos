@@ -792,6 +792,8 @@ native-restore-title = 要取代此设备上的保险库吗？
 
 native-restore-unreadable = 无法读取此设备上的保险库，因此 myCarlos 无法判断它是否为创建此备份时使用的保险库。还原会搁置此设备上的保险库，并以备份（{ $documents }）取代。{ $kept }
 
+native-restoreNamed-title = 要取代此设备上的保险库“{ $name }”吗？
+
 native-setAside-confirm = 搁置保险库
 
 native-setAside-desktop = 若要移除搁置的保险库并释放空间，请关闭 myCarlos，然后删除 { $folder } 中的文件夹。
@@ -803,6 +805,10 @@ native-setAside-mobile = 在此手机上，搁置的保险库会留在 myCarlos 
 native-setAside-title = 要搁置此 myCarlos 保险库并重新开始吗？
 
 native-setAside-warning = 这会搁置整个保险库，并以空白保险库重新开始。{ $kept } myCarlos 绝不会删除搁置的保险库。如果您是因为担心他人知道密码短语而重新开始，对方仍能打开旧保险库，因此请将它移除。{ $removal }
+
+native-setAsideNamed-title = 要搁置 myCarlos 保险库“{ $name }”吗？
+
+native-setAsideNamed-warning = 这会搁置整个保险库“{ $name }”及其中的全部内容。{ $kept } myCarlos 绝不会删除搁置的保险库。如果您是因为担心他人知道其密码短语而搁置它，对方仍能打开它，因此请将它移除。{ $removal }
 
 native-vault-keep = 保留此保险库
 native-notice-arrival = 一份诊所文档已送达 myCarlos。请打开 myCarlos 阅读。
@@ -822,6 +828,8 @@ notice-eraseCancelled = 没有变更任何内容：保险库未搁置。
 notice-iosKeepOpen = 请保持 myCarlos 打开：切换应用会暂停此传输。
 
 notice-locked = 保险库已锁定。
+
+notice-setAsideNamed = 保险库“{ $name }”已搁置，其用户名已可再次使用。它仍以加密形式保留在此设备上，但 myCarlos 目前还无法将其恢复。
 
 notice-signedOut = 已退出登录。
 
@@ -1059,6 +1067,8 @@ restore-method-passphrase = 备份的密码短语
 
 restore-method-recoveryKey = 备份的恢复密钥
 
+restore-namedHere = 还原的保险库将使用上方输入的保险库用户名打开，无论它之前叫什么。
+
 restore-openWith = 打开方式
 
 restore-passphrase-label = 备份密码短语
@@ -1249,11 +1259,19 @@ unlock-submit = 解锁
 
 unlock-title = 解锁保险库
 
-unlock-vaultName = 保险库名称
+unlock-vaultName = 保险库用户名
 
-unlock-vaultName-hint = 您给保险库起的名称。此设备上的第一个保险库名为 Main。名称不是密码。myCarlos 不保存保险库列表，因此无法向您显示它们的名称。
+unlock-vaultName-hint = 您为保险库选择的用户名。它不是密码。myCarlos 不保存保险库列表，因此无法向您显示它们的用户名。
 
-unlock-forgot-mainOnly = 在此恢复密钥、清除和还原备份仅针对名为 Main 的保险库。清除上方的名称或输入 Main 即可看到它们。
+unlock-vaultName-missing = 请输入您的保险库用户名。
+
+unlock-failed = 该保险库用户名和密码短语无法打开此设备上的任何保险库。请检查两者，以及 Caps Lock。
+
+unlock-recoverFailed = 该保险库用户名和恢复密钥无法打开此设备上的任何保险库。请检查两者。
+
+unlock-eraseUnknown = 此设备上没有保险库使用该用户名。未搁置任何内容。
+
+unlock-restoreFailed = 该保险库用户名与备份的密码短语或恢复密钥不匹配。请检查两者。
 
 newVault-title = 设置新保险库
 
@@ -1261,11 +1279,11 @@ newVault-intro = 此设备上的新保险库有自己的密码短语、恢复密
 
 newVault-others = 您的其他保险库不受影响：每个保险库保留各自的密码短语和恢复密钥。
 
-newVault-name-label = 此保险库的名称
+newVault-name-label = 保险库用户名
 
-newVault-name-hint = 您在解锁屏幕输入此名称来打开这个保险库。它不是密码：任何持有此设备及其文件副本的人都可以尝试猜测，所以它不能取代密码短语。
+newVault-name-hint = 您在解锁屏幕输入此用户名来打开这个保险库。它不是密码：任何持有此设备及其文件副本的人都可以尝试猜测，所以它不能取代密码短语。
 
-newVault-name-invalid = 请选择 1 至 64 个字符的名称。
+newVault-name-invalid = 请选择 1 至 64 个字符的用户名。
 
 newVault-lockNote = 选择「设置保险库」会先锁定此保险库，然后打开新的保险库。
 
@@ -1283,7 +1301,7 @@ security-newVault-body = 设置一个单独的保险库，有自己的名称、�
 
 security-newVault-button = 设置新保险库…
 
-notice-newVaultReady = 新保险库已就绪。完成后请将其锁定，之后用它的名称和密码短语再次解锁。
+notice-newVaultReady = 新保险库已就绪。完成后请将其锁定，之后用它的用户名和密码短语再次解锁。
 
 unlock-waiting = 有 { $count } 个分享文件正在等候。解锁后，myCarlos 会先询问，再将它们加入「{ $folder }」。如果 myCarlos 先关闭，文件就不会保留，请重新分享。
 

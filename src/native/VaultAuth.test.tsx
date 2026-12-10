@@ -60,10 +60,13 @@ describe("CreateVault: the first person's details (#234)", () => {
     enterBirthDate(birthDate(), "1980-04-12");
     expect(create).toBeEnabled();
     fireEvent.click(create);
-    expect(onCreate).toHaveBeenCalledWith("FAKE Robin", PASS, {
-      fullName: "FAKE Robin Example",
-      birthDate: "1980-04-12",
-    });
+    // The last argument is the vault's username, asked only where one opens vaults.
+    expect(onCreate).toHaveBeenCalledWith(
+      "FAKE Robin",
+      PASS,
+      { fullName: "FAKE Robin Example", birthDate: "1980-04-12" },
+      undefined,
+    );
   });
 
   it("refuses a date in the future and takes an unknown one", () => {
@@ -81,9 +84,12 @@ describe("CreateVault: the first person's details (#234)", () => {
     );
     expect(create).toBeEnabled();
     fireEvent.click(create);
-    expect(onCreate).toHaveBeenCalledWith("FAKE Robin", PASS, {
-      fullName: "FAKE Robin Example",
-    });
+    expect(onCreate).toHaveBeenCalledWith(
+      "FAKE Robin",
+      PASS,
+      { fullName: "FAKE Robin Example" },
+      undefined,
+    );
   });
 
   it("says nothing in red before the details are started, unless only they hold Create back", () => {
@@ -150,6 +156,48 @@ describe("CreateVault: the first person's details (#234)", () => {
 });
 
 describe("CreateVault", () => {
+  it("rejects a visually empty first-vault username before creating it", () => {
+    const onCreate = vi.fn();
+    render(
+      <CreateVault
+        busy={false}
+        notice=""
+        restoreBridge={restoreBridge}
+        onRestored={vi.fn()}
+        onCreate={onCreate}
+        askVaultName
+      />,
+    );
+    const name = screen.getByLabelText(humanText("Vault username"));
+    fireEvent.change(name, { target: { value: "\u3164\u200b\u0085" } });
+    fireEvent.change(
+      screen.getByLabelText(humanText("Whose records will you keep here?")),
+      {
+        target: { value: "FAKE Robin" },
+      },
+    );
+    const passphrase = "river-azimuth-cobalt-sparrow-934";
+    for (const field of screen.getAllByLabelText(humanText(/passphrase/i))) {
+      fireEvent.change(field, { target: { value: passphrase } });
+    }
+    const create = screen.getByRole("button", {
+      name: humanText("Create vault"),
+    });
+    expect(create).toBeDisabled();
+    fireEvent.submit(create.closest("form")!);
+    expect(onCreate).not.toHaveBeenCalled();
+
+    fireEvent.change(name, { target: { value: "FAKE Robin" } });
+    expect(create).toBeEnabled();
+    fireEvent.click(create);
+    expect(onCreate).toHaveBeenCalledExactlyOnceWith(
+      "FAKE Robin",
+      passphrase,
+      undefined,
+      "FAKE Robin",
+    );
+  });
+
   it("refuses a passphrase under the minimum as the vault counts it", () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
     render(
@@ -565,6 +613,39 @@ describe("CreateVault passphrase help (#69)", () => {
 });
 
 describe("UnlockVault", () => {
+  it.each(["\u0085", "\u200b", "\u3164"])(
+    "treats invisible username %j as missing before unlock",
+    (username) => {
+      const onUnlock = vi.fn();
+      render(
+        <UnlockVault
+          busy={false}
+          notice=""
+          autoLockMinutes={5}
+          severalVaults={{}}
+          onUnlock={onUnlock}
+          onRecover={vi.fn()}
+          restoreBridge={restoreBridge}
+          onRestored={vi.fn()}
+          onReset={vi.fn()}
+        />,
+      );
+      const name = screen.getByLabelText(humanText("Vault username"));
+      const passphrase = screen.getByLabelText(humanText("Passphrase"));
+      fireEvent.change(name, { target: { value: username } });
+      fireEvent.change(passphrase, { target: { value: "FAKE passphrase" } });
+      fireEvent.click(
+        screen.getByRole("button", { name: humanText("Unlock") }),
+      );
+      expect(
+        screen.getByText(humanText("Enter your vault username.")),
+      ).toBeVisible();
+      expect(name).toHaveFocus();
+      expect(passphrase).toHaveValue("FAKE passphrase");
+      expect(onUnlock).not.toHaveBeenCalled();
+    },
+  );
+
   it("says a passphrase over the vault's byte limit cannot be right instead of sending it", () => {
     const onUnlock = vi.fn().mockResolvedValue(undefined);
     render(
@@ -673,9 +754,11 @@ describe("UnlockVault", () => {
     );
     expect(open).toBeEnabled();
     fireEvent.click(open);
+    // No vault username is asked on this screen, so none is sent (#489).
     expect(onRecover).toHaveBeenCalledWith(
       "abcd efgh jkmn pqrs tvwx yz01 2345",
       "lantern-orbit-willow-cascade-572",
+      undefined,
     );
 
     // Its answer is next to the recovery key, not by Unlock.

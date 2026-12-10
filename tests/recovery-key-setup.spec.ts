@@ -10,6 +10,7 @@ import {
   fakeVaultWith,
   mistypedKey,
   myRecords,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
 // Setting up a recovery key to the end, which every new patient does once and
@@ -25,6 +26,9 @@ const en = (
   key: Parameters<typeof translate>[1],
   params?: Parameters<typeof translate>[2],
 ) => translate("en", key, params);
+
+/** The username the first vault is made with here (#489). FAKE. */
+const NEW_VAULT_USERNAME = "FAKE Patient's vault";
 
 test.beforeEach(({}, testInfo) => {
   test.skip(
@@ -116,6 +120,10 @@ test("first setup: the key is shown, its kit saved, and it must be typed back wh
   await expect(
     page.getByRole("heading", { name: en("create.title"), exact: true }),
   ).toBeVisible();
+  // The first vault is opened by a username its person chooses (#489).
+  await page
+    .getByLabel(en("newVault.name.label"), { exact: true })
+    .fill(NEW_VAULT_USERNAME);
   await page
     .getByLabel(en("create.profile.label"), { exact: true })
     .fill("FAKE Patient");
@@ -143,6 +151,7 @@ test("first setup: the key is shown, its kit saved, and it must be typed back wh
       request: {
         passphrase: FAKE_PASSPHRASE,
         initialProfileName: "FAKE Patient",
+        vaultName: NEW_VAULT_USERNAME,
       },
     },
   ]);
@@ -225,14 +234,35 @@ test("first setup: the key is shown, its kit saved, and it must be typed back wh
     .locator(".titlebar")
     .getByRole("button", { name: en("security.lockNow"), exact: true })
     .click();
+  // Opened by the username it was made with, not by "Main".
+  const unlock = page.getByRole("button", {
+    name: en("unlock.submit"),
+    exact: true,
+  });
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);
+  await unlock.click();
+  await expect(
+    page.getByText(en("unlock.failed"), { exact: true }),
+  ).toBeVisible();
+  await fillVaultUsername(page, NEW_VAULT_USERNAME);
   await page
-    .getByRole("button", { name: en("unlock.submit"), exact: true })
-    .click();
+    .getByLabel(en("passphrase.label"), { exact: true })
+    .fill(FAKE_PASSPHRASE);
+  await unlock.click();
   await expect(myRecords(page)).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await fakeCalls(page, "vault_create")).toEqual([
+    {
+      request: {
+        passphrase: FAKE_PASSPHRASE,
+        initialProfileName: "FAKE Patient",
+        vaultName: NEW_VAULT_USERNAME,
+      },
+    },
+  ]);
   await expectOnlyFakedCommands(page);
 });
 
@@ -246,6 +276,7 @@ test("a vault without a recovery key is offered one at unlock, which asks for th
     newRecoveryKey: key,
   });
   await page.goto("/");
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);

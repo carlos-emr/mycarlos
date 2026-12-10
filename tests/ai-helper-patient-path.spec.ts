@@ -15,6 +15,7 @@ import {
   fakeVaultWith,
   myRecords,
   openDetails,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
 // The AI helper's patient path (#72), from a document to an answer with the
@@ -139,6 +140,7 @@ async function unlock(page: Page) {
     });
     document.dispatchEvent(new Event("visibilitychange"));
   });
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);

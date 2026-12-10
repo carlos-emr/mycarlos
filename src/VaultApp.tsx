@@ -8,6 +8,7 @@ import {
   message,
   type UiText,
   joinText,
+  UiError,
 } from "./i18n";
 import {
   useCallback,
@@ -974,9 +975,11 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
       // hidden, is locked as soon as the scan ends.
       scanLinkQr:
         bridge.scanLinkQr && ((labels) => track(bridge.scanLinkQr!(labels))),
-      restore: async (pickId, credential, replace) => {
+      // The vault username goes through (#489): without it the backup would go into the screen's
+      // own vault, whatever username was typed.
+      restore: async (pickId, credential, replace, vaultName) => {
         try {
-          return await bridge.restore(pickId, credential, replace);
+          return await bridge.restore(pickId, credential, replace, vaultName);
         } catch (error) {
           // Put in place at the next start: like a restore that finished, it
           // replaces the vault that what is held for the next unlock is about.
@@ -1987,10 +1990,16 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
         restoreBridge={trackedBridge}
         onRestored={restored}
         askDetails={Boolean(bridge.updateProfileDetails)}
-        onCreate={(profile, passphrase, details) =>
+        // Where vaults are opened by a username, the first one is too (#489).
+        askVaultName={Boolean(bridge.unlockNamed)}
+        onCreate={(profile, passphrase, details, vaultName) =>
           run(
             async () => {
-              const created = await bridge.create(passphrase, profile);
+              const created = await bridge.create(
+                passphrase,
+                profile,
+                vaultName,
+              );
               // The first person's details (#234), in the records Edit details
               // writes, with their history event. If this fails the vault is
               // still made, and the library's reminder asks for them again.
@@ -2194,7 +2203,17 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
         onUnlock={(passphrase, vaultName) =>
           run(async () => {
             const current = vaultName
-              ? await bridge.unlockNamed!(vaultName, passphrase)
+              ? await bridge.unlockNamed!(vaultName, passphrase).catch(
+                  (error: unknown) => {
+                    // One answer for every failed try by username (#489): it
+                    // names both, as the device cannot say which was wrong.
+                    if (hasVaultErrorCode(error, "wrong_passphrase"))
+                      throw new UiError(
+                        deferredText(() => translateNow("unlock.failed")),
+                      );
+                    throw error;
+                  },
+                )
               : await bridge.unlock(passphrase);
             const outcome = takeHeldOutcome(current);
             // A vault without a recovery key is one forgotten passphrase from
@@ -2233,10 +2252,22 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
             });
           }, ["box.passphrase"])
         }
-        onRecover={(recoveryKey, newPassphrase) =>
+        onRecover={(recoveryKey, newPassphrase, vaultName) =>
           run(async () => {
-            const { passphraseReplaced, snapshot: current } =
-              await bridge.recover(recoveryKey, newPassphrase);
+            const { passphraseReplaced, snapshot: current } = await bridge
+              .recover(recoveryKey, newPassphrase, vaultName)
+              .catch((error: unknown) => {
+                // As for an unlock by username (#489): one answer naming both,
+                // since the device cannot say which was wrong.
+                if (
+                  vaultName !== undefined &&
+                  hasVaultErrorCode(error, "wrong_recovery_key")
+                )
+                  throw new UiError(
+                    deferredText(() => translateNow("unlock.recoverFailed")),
+                  );
+                throw error;
+              });
             // A vault opened with its recovery key has one.
             setOpeningRecoverySetup(null);
             installOpeningSnapshot(current);
@@ -2254,9 +2285,35 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
             });
           }, ["box.recoveryKey", "box.newPassphrase"])
         }
-        onReset={(confirmation) =>
+        onReset={(confirmation, vaultName) =>
           run(async () => {
-            if (await bridge.reset(confirmation)) {
+            const setAside = await bridge
+              .reset(confirmation, vaultName)
+              .catch((error: unknown) => {
+                // Said only after the native dialog was confirmed, at most once every five
+                // minutes (#489).
+                if (
+                  vaultName !== undefined &&
+                  hasVaultErrorCode(error, "not_found")
+                )
+                  throw new UiError(
+                    deferredText(() => translateNow("unlock.eraseUnknown")),
+                  );
+                throw error;
+              });
+            // A vault other than the screen's own was set aside by its username (#489): the
+            // screen's vault is still there, locked, and nothing held for it is forgotten.
+            if (
+              setAside &&
+              vaultName !== undefined &&
+              (await bridge.status().catch(() => "absent")) !== "absent"
+            ) {
+              setNotice(
+                deferredText(() =>
+                  translateNow("notice.setAsideNamed", { name: vaultName }),
+                ),
+              );
+            } else if (setAside) {
               // The one path for "this vault is gone", as for a restore over it: it forgets
               // every note held for the vault's next unlock (the unfinished handover too, which
               // this path used to leave to be told at the next vault's unlock).

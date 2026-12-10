@@ -205,6 +205,7 @@ test("a keyboard choice is read back after the window reloads", async ({
   await expect(
     page.getByRole("heading", { name: "Unlock your vault", exact: true }),
   ).toBeVisible();
+  await page.getByLabel("Vault username", { exact: true }).fill("Main");
   await page.getByLabel("Passphrase", { exact: true }).fill(FAKE_PASSPHRASE);
   await page.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(myRecords(page)).toBeVisible();

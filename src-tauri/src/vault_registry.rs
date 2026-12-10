@@ -787,6 +787,10 @@ impl Registry {
     /// non-file at its place or as its folder. Callers that read, change and write hold
     /// [`Registry::update`]'s lock instead of calling this directly.
     pub(crate) fn save(&self, data_dir: &Path) -> Result<(), RegistryError> {
+        #[cfg(test)]
+        if FAIL_NEXT_SAVE.with(std::cell::Cell::take) {
+            return Err(RegistryError::Io);
+        }
         create_private_dir_all(data_dir)?;
         let folder = fs::symlink_metadata(data_dir)?;
         if !folder.is_dir() || folder.file_type().is_symlink() {
@@ -829,6 +833,17 @@ impl Registry {
         Ok(value)
     }
 
+    /// Holds the same lock as a registry update while a caller validates a name binding and
+    /// acts on the bound vault. The callback must not acquire the registry lock again.
+    pub(crate) fn with_lock<T>(
+        data_dir: &Path,
+        act: impl FnOnce() -> T,
+    ) -> Result<T, RegistryError> {
+        create_private_dir_all(data_dir)?;
+        let _lock = RegistryLock::take(data_dir)?;
+        Ok(act())
+    }
+
     /// Runs `act` while holding the device lock, and only if the registry, read under that lock,
     /// does not list `slot` (no registry file at all counts as not listing it). `None`, with `act`
     /// not run, when the slot is listed, or when the lock or the registry cannot be taken or read:
@@ -847,6 +862,11 @@ impl Registry {
             Err(_) => None,
         }
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static FAIL_NEXT_SAVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// The device lock of the registry: a file beside it, never removed or renamed (so no one can lock a

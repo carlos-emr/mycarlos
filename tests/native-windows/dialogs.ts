@@ -184,6 +184,8 @@ export async function testNativeDialogs(
             exact: true,
           }),
         ).toBeVisible();
+        // The backup becomes this device's first vault, opened by the username typed above (#489).
+        await page.getByLabel("Vault username", { exact: true }).fill("Main");
         await page.getByText("Restore from a backup", { exact: true }).click();
         const restore = page.locator("form.restore-backup");
         // The real native picker can hold CDP's click pending until it closes.
@@ -249,6 +251,10 @@ export async function testNativeDialogs(
                   exact: true,
                 }),
               ).toBeVisible();
+              // The vault the restore made, by the username it was given (#489).
+              await page
+                .getByLabel("Vault username", { exact: true })
+                .fill("Main");
               await page
                 .getByText("Forgot your passphrase?", { exact: true })
                 .click();
@@ -268,7 +274,9 @@ export async function testNativeDialogs(
                   })
                   .click(),
                 native(
-                  "Set this myCarlos vault aside and start again?",
+                  translate("en", "native.setAsideNamed.title", {
+                    name: "Main",
+                  }),
                   "button",
                   "Set it aside",
                 ),
@@ -302,6 +310,8 @@ export async function testNativeDialogs(
           path: testInfo.outputPath("native-key-backup-restored-locked.png"),
         });
 
+        // Recovery acts on the vault whose username is typed (#489).
+        await page.getByLabel("Vault username", { exact: true }).fill("Main");
         await page
           .getByText("Forgot your passphrase?", { exact: true })
           .click();
@@ -372,6 +382,8 @@ export async function testNativeDialogs(
           page.getByRole("heading", { name: "Unlock your vault", exact: true }),
         ).toBeVisible();
         await expect(records).toHaveCount(0);
+        // Unlocking takes the vault username as well (#489): the one the restore gave it.
+        await page.getByLabel("Vault username", { exact: true }).fill("Main");
         await page
           .getByLabel("Passphrase", { exact: true })
           .fill(newPassphrase);
@@ -1000,7 +1012,9 @@ export async function testNativeDialogs(
         // This chosen public copy stays readable outside the locked vault.
         expect(await readFile(readableCopyPath)).toEqual(publicPdfBytes);
 
-        // Set aside only this synthetic vault through the real UI and owned dialog.
+        // Set aside only this synthetic vault through the real UI and owned dialog. Erasing acts
+        // on the vault whose username is typed, and the dialog names it (#489).
+        await page.getByLabel("Vault username", { exact: true }).fill("Main");
         await page
           .getByText("Forgot your passphrase?", { exact: true })
           .click();
@@ -1010,12 +1024,15 @@ export async function testNativeDialogs(
             { exact: true },
           )
           .fill("RESET MYCARLOS VAULT");
+        // An erase by username takes the app's one five-minute place for it before the dialog
+        // (and the restore above took the restore's place earlier still): see the follow-up below.
+        const erasedByNameAt = Date.now();
         const cleaned = await Promise.allSettled([
           page
             .getByRole("button", { name: "Set vault aside", exact: true })
             .click(),
           native(
-            "Set this myCarlos vault aside and start again?",
+            translate("en", "native.setAsideNamed.title", { name: "Main" }),
             "button",
             "Set it aside",
           ),
@@ -1038,6 +1055,11 @@ export async function testNativeDialogs(
         await test.step("owned follow-up failure preserves its error and leaves no active vault", async () => {
           const preRestoreAbsent = await followupCommand("vault_status");
           expect(preRestoreAbsent).toBe("absent");
+          // This step restores and erases by username again in the same app process. A restore
+          // and an erase by username are each allowed once every five minutes (#489, accepted
+          // 10 Dec 2026), so it waits until both places are free: the real commands, unchanged.
+          const metersFreeIn = erasedByNameAt + 5 * 60_000 + 5_000 - Date.now();
+          if (metersFreeIn > 0) await page.waitForTimeout(metersFreeIn);
           await restoreOwnedBackup();
           const beforeFaultLocked = await followupCommand("vault_status");
           expect(beforeFaultLocked).toBe("locked");

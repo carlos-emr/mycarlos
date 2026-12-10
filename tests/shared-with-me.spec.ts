@@ -11,6 +11,7 @@ import {
   fakeVaultWith,
   myRecords,
   sidebar,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
 // Files another app shared to myCarlos (#61): they wait while the vault is
@@ -75,6 +76,7 @@ test("shared files wait for the unlock, the PDFs go into Shared with me, a non-P
 
   // Unlocked: the files are added at once; the one that is not a PDF is
   // named and forgotten.
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);

@@ -97,6 +97,10 @@ test("the unlock screen still lets a patient who forgot the passphrase start aga
   await expect(
     page.getByRole("heading", { name: "Unlock your vault" }),
   ).toBeVisible();
+  // The vault to set aside is the one whose username is typed (#489).
+  await page
+    .getByLabel(translate("en", "unlock.vaultName"), { exact: true })
+    .fill("Main");
   await page.getByText("Forgot your passphrase?").click();
   const setAside = page.getByRole("button", { name: "Set vault aside" });
   await expect(setAside).toBeDisabled();

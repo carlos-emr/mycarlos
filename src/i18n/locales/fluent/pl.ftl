@@ -930,6 +930,8 @@ native-restore-title = Zastąpić sejf na tym urządzeniu?
 
 native-restore-unreadable = Nie udało się odczytać sejfu na tym urządzeniu, więc myCarlos nie może stwierdzić, czy to sejf, z którego utworzono tę kopię zapasową. Przywrócenie odstawia sejf na tym urządzeniu na bok i umieszcza kopię zapasową ({ $documents }) w jego miejscu. { $kept }
 
+native-restoreNamed-title = Zastąpić sejf „{ $name }” na tym urządzeniu?
+
 native-setAside-confirm = Odstaw na bok
 
 native-setAside-desktop = Aby usunąć odstawiony sejf i zwolnić miejsce, proszę zamknąć myCarlos i usunąć jego folder w { $folder }.
@@ -941,6 +943,10 @@ native-setAside-mobile = Na tym telefonie odstawione sejfy pozostają w prywatne
 native-setAside-title = Odstawić ten sejf myCarlos na bok i zacząć od nowa?
 
 native-setAside-warning = Cały sejf zostanie odstawiony na bok i rozpocznie się praca z pustym sejfem. { $kept } myCarlos nigdy go nie usuwa. Jeśli powodem rozpoczęcia od nowa jest podejrzenie, że ktoś zna Twoje hasło główne, ta osoba nadal może go otworzyć, więc proszę go usunąć. { $removal }
+
+native-setAsideNamed-title = Odstawić sejf myCarlos „{ $name }” na bok?
+
+native-setAsideNamed-warning = Cały sejf „{ $name }” zostanie odstawiony na bok, ze wszystkim, co zawiera. { $kept } myCarlos nigdy go nie usuwa. Jeśli powodem jest podejrzenie, że ktoś zna jego hasło główne, ta osoba nadal może go otworzyć, więc proszę go usunąć. { $removal }
 
 native-vault-keep = Zachowaj ten sejf
 native-notice-arrival = Do myCarlos dotarł dokument z przychodni. Otwórz myCarlos, aby go przeczytać.
@@ -966,6 +972,8 @@ notice-eraseCancelled = Nic się nie zmieniło: sejf nie został odłożony na b
 notice-iosKeepOpen = Proszę nie zamykać myCarlos: przełączenie aplikacji wstrzymuje to przesyłanie.
 
 notice-locked = Sejf zablokowany.
+
+notice-setAsideNamed = Sejf „{ $name }” został odstawiony na bok, a jego nazwa użytkownika jest znowu wolna. Pozostaje na tym urządzeniu, zaszyfrowany, ale myCarlos nie może go jeszcze przywrócić.
 
 notice-signedOut = Wylogowano.
 
@@ -1221,6 +1229,8 @@ restore-method-passphrase = Jej hasła głównego
 
 restore-method-recoveryKey = Jej klucza odzyskiwania
 
+restore-namedHere = Przywrócony sejf otwiera się nazwą użytkownika wpisaną powyżej, niezależnie od tego, jak nazywał się wcześniej.
+
 restore-openWith = Otwórz za pomocą
 
 restore-passphrase-label = Hasło główne kopii zapasowej
@@ -1447,11 +1457,19 @@ unlock-submit = Odblokuj
 
 unlock-title = Odblokuj sejf
 
-unlock-vaultName = Nazwa sejfu
+unlock-vaultName = Nazwa użytkownika sejfu
 
-unlock-vaultName-hint = Nazwa, którą nadano Twojemu sejfowi. Pierwszy sejf na tym urządzeniu nazywa się Main. Nazwa nie jest hasłem. myCarlos nie przechowuje listy sejfów, więc nie może pokazać ich nazw.
+unlock-vaultName-hint = Nazwa użytkownika wybrana dla Twojego sejfu. Nie jest hasłem. myCarlos nie przechowuje listy sejfów, więc nie może pokazać nazw ich użytkowników.
 
-unlock-forgot-mainOnly = Odzyskiwanie kluczem, usuwanie i przywracanie kopii zapasowej dotyczą tutaj sejfu o nazwie Main. Wyczyść nazwę powyżej lub wpisz Main, aby je zobaczyć.
+unlock-vaultName-missing = Proszę wpisać nazwę użytkownika sejfu.
+
+unlock-failed = Ta nazwa użytkownika sejfu i to hasło główne nie otworzyły żadnego sejfu na tym urządzeniu. Proszę sprawdzić oba, a także Caps Lock.
+
+unlock-recoverFailed = Ta nazwa użytkownika sejfu i ten klucz odzyskiwania nie otworzyły żadnego sejfu na tym urządzeniu. Proszę sprawdzić oba.
+
+unlock-eraseUnknown = Żaden sejf na tym urządzeniu nie ma takiej nazwy użytkownika. Nic nie zostało odstawione na bok.
+
+unlock-restoreFailed = Ta nazwa użytkownika sejfu oraz hasło główne lub klucz odzyskiwania kopii zapasowej do siebie nie pasują. Proszę sprawdzić oba.
 
 newVault-title = Utwórz nowy sejf
 
@@ -1459,11 +1477,11 @@ newVault-intro = Nowy sejf na tym urządzeniu ma własne hasło główne, klucz 
 
 newVault-others = Twoje inne sejfy nie są zmieniane: każdy zachowuje własne hasło główne i klucz odzyskiwania.
 
-newVault-name-label = Nazwa tego sejfu
+newVault-name-label = Nazwa użytkownika sejfu
 
-newVault-name-hint = Wpisujesz tę nazwę na ekranie odblokowania, aby otworzyć ten sejf. To nie jest hasło: każdy, kto ma to urządzenie i kopię jego plików, mógłby próbować zgadywać, więc nie zastępuje ona hasła głównego.
+newVault-name-hint = Wpisujesz tę nazwę użytkownika na ekranie odblokowania, aby otworzyć ten sejf. To nie jest hasło: każdy, kto ma to urządzenie i kopię jego plików, mógłby próbować zgadywać, więc nie zastępuje ona hasła głównego.
 
-newVault-name-invalid = Wybierz nazwę o długości od 1 do 64 znaków.
+newVault-name-invalid = Wybierz nazwę użytkownika o długości od 1 do 64 znaków.
 
 newVault-lockNote = Wybranie opcji Utwórz sejf blokuje ten sejf, a potem otwiera nowy.
 
@@ -1481,7 +1499,7 @@ security-newVault-body = Utwórz osobny sejf z własną nazwą, hasłem główny
 
 security-newVault-button = Utwórz nowy sejf…
 
-notice-newVaultReady = Nowy sejf jest gotowy. Zablokuj go po skończeniu, a potem odblokuj ponownie jego nazwą i hasłem głównym.
+notice-newVaultReady = Nowy sejf jest gotowy. Zablokuj go po skończeniu, a potem odblokuj ponownie jego nazwą użytkownika i hasłem głównym.
 
 unlock-waiting =
     { $count ->

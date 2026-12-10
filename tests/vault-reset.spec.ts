@@ -9,6 +9,8 @@ import {
   myRecords,
   refusal,
   scriptFake,
+  fillVaultUsername,
+  FAKE_VAULT_USERNAME,
 } from "./support/vaultFake";
 
 // Setting the vault aside (#71), from the unlock screen only, when the
@@ -38,6 +40,8 @@ async function typeTheWords(page: Parameters<typeof fakeVaultWith>[0]) {
   await expect(
     page.getByRole("heading", { name: en("unlock.title"), exact: true }),
   ).toBeVisible();
+  // The vault to set aside is the one whose username is typed (#489).
+  await fillVaultUsername(page);
   await page.getByText(en("unlock.forgot.summary"), { exact: true }).click();
   const setAside = page.getByRole("button", {
     name: en("reset.submit"),
@@ -67,7 +71,10 @@ test("Set vault aside: the native side keeping the vault, or refusing, changes n
   ).toBeVisible();
   const asked = await fakeCalls(page, "vault_reset");
   expect(asked).toHaveLength(1);
-  expect(asked[0].request).toEqual({ confirmation: PHRASE });
+  expect(asked[0].request).toEqual({
+    confirmation: PHRASE,
+    name: FAKE_VAULT_USERNAME,
+  });
   // The typed words stay, so a second try needs no retyping.
   await expect(words).toHaveValue(PHRASE);
   await expect(setAside).toBeEnabled();
@@ -90,6 +97,7 @@ test("Set vault aside: the native side keeping the vault, or refusing, changes n
   ]);
 
   // Still the same vault: the passphrase opens it.
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);
@@ -135,6 +143,9 @@ test("Set vault aside erases the vault: myCarlos starts again from the comfort s
     page.getByRole("heading", { name: en("create.title"), exact: true }),
   ).toBeVisible();
   await page
+    .getByLabel(en("newVault.name.label"), { exact: true })
+    .fill(NEW_PATIENT);
+  await page
     .getByRole("textbox", { name: en("create.profile.label"), exact: true })
     .fill(NEW_PATIENT);
   await page
@@ -157,6 +168,7 @@ test("Set vault aside erases the vault: myCarlos starts again from the comfort s
   expect(created[0].request).toMatchObject({
     initialProfileName: NEW_PATIENT,
     passphrase: NEW_PASSPHRASE,
+    vaultName: NEW_PATIENT,
   });
   // Nothing of the old vault came along: its documents, its people, its key.
   const fresh = await fakeSnapshot(page);

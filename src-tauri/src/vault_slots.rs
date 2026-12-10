@@ -37,7 +37,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::unlock_plan::{run_plan, RealOutcome};
-use crate::vault::{derive_decoy, VaultError, VaultStore};
+use crate::vault::{derive_decoy, BeforeVaultCommit, VaultError, VaultStore};
 use crate::vault_registry::{
     set_aside_damaged, slot_home, slot_store_root, unregistered_slot_folders, HashCost, Registry,
     RegistryError, SlotId, UnlockPlan,
@@ -411,6 +411,18 @@ impl VaultSlots {
         derived: crate::vault::DerivedUnlock,
         stop_work: impl FnOnce(),
     ) -> Result<Arc<VaultStore>, VaultError> {
+        self.open_into(slot, |store| store.install_unlock(derived), stop_work)
+            .map(|(store, ())| store)
+    }
+
+    /// [`unlock_into`](Self::unlock_into) with what opens the vault given: an unlock's key, or a
+    /// recovery's (#489). Same mutex, same order, same refusals.
+    fn open_into<T>(
+        &self,
+        slot: SlotId,
+        install: impl FnOnce(&VaultStore) -> Result<T, VaultError>,
+        stop_work: impl FnOnce(),
+    ) -> Result<(Arc<VaultStore>, T), VaultError> {
         let _changing = self.changing.lock().unwrap_or_else(|p| p.into_inner());
         let Some(target) = self.nodes().position(|node| node.slot == slot) else {
             return Err(VaultError::Storage);
@@ -418,8 +430,8 @@ impl VaultSlots {
         let from = self.current.load(Ordering::Acquire);
         let new = Arc::clone(&self.node_at(target).store);
         if target == from {
-            new.install_unlock(derived)?;
-            return Ok(new);
+            let installed = install(&new)?;
+            return Ok((new, installed));
         }
         let old = &self.node_at(from).store;
         if !old.is_at_rest() || !new.is_at_rest() {
@@ -427,13 +439,219 @@ impl VaultSlots {
         }
         stop_work();
         old.lock();
-        new.install_unlock(derived)?;
+        let installed = install(&new)?;
         if !old.is_at_rest() {
             new.lock();
             return Err(VaultError::Busy);
         }
         self.current.store(target, Ordering::Release);
-        Ok(new)
+        Ok((new, installed))
+    }
+
+    /// Opens the vault a typed username stands for with its recovery key and replaces its
+    /// passphrase with `new_passphrase` (#489), as [`unlock_named`](Self::unlock_named) opens one
+    /// with its passphrase: one attempt by name at a time (`Busy` before the name is looked up),
+    /// every vault's headers read first whatever the name matched, then the key tried on the
+    /// matched vault, or on a decoy when the name matched none or its vault cannot be read now
+    /// (`recovery_decoy`: the same expansions and unwraps a wrong key makes), so **an unknown
+    /// name, a vault that cannot be read and a wrong key are all `WrongRecoveryKey`**. A key typed
+    /// wrongly (its check characters) is refused before the name is looked up, which says nothing
+    /// about the name. On success the vault is the screen's and open; returns its store and
+    /// whether the passphrase was replaced (`VaultStore::recover`).
+    ///
+    /// A refusal after the key opened the vault (`Busy`, the screen's vault or a transfer is not at
+    /// rest) can come after the new passphrase is written: the vault is then locked again and
+    /// opens with the new passphrase, which the person has just chosen.
+    pub(crate) fn recover_named(
+        &self,
+        typed: &str,
+        recovery_key: &str,
+        new_passphrase: &str,
+        stop_work: impl FnOnce(),
+    ) -> Result<(Arc<VaultStore>, bool), VaultError> {
+        let Some(_attempt) = self.begin_named_attempt() else {
+            return Err(VaultError::Busy);
+        };
+        let key = crate::vault::decode_recovery_key(recovery_key)?;
+        let plan = self.plan_for(typed);
+        let mut pre_read: Vec<_> = self
+            .nodes()
+            .map(|node| (node.slot, node.store.pre_read_headers()))
+            .collect();
+        let run = run_plan(
+            &plan,
+            |slot| {
+                let Some(store) = self.store_of(slot) else {
+                    return RealOutcome::NotThere;
+                };
+                let Some(at) = pre_read.iter().position(|(s, _)| *s == slot) else {
+                    return RealOutcome::NotThere;
+                };
+                let Ok(headers) = pre_read.swap_remove(at).1 else {
+                    return RealOutcome::NotThere;
+                };
+                match store.derive_for_recovery(&key, headers) {
+                    Ok(derived) => RealOutcome::Derived {
+                        cost: crate::vault::DeriveCost::DECOY,
+                        opened: Some(derived),
+                    },
+                    Err(failure) if failure.derived => RealOutcome::Derived {
+                        cost: crate::vault::DeriveCost::DECOY,
+                        opened: None,
+                    },
+                    Err(_) => RealOutcome::NotThere,
+                }
+            },
+            // The recovery wrap has no cost setting (HKDF): the decoy is the same at any cost.
+            |_cost| crate::vault::recovery_decoy(&key),
+        );
+        match run.winner {
+            Some((slot, derived)) => self.open_into(
+                slot,
+                |store| store.install_recovery(derived, new_passphrase),
+                stop_work,
+            ),
+            None => Err(VaultError::WrongRecoveryKey),
+        }
+    }
+
+    /// Makes the screen's vault, which does not exist yet (the device's first, or a slot emptied by
+    /// a set-aside), and gives it the username `name` (#489), so it is opened by the username the
+    /// person chose and no longer by the default one. The order is that of an add (#562 review F5):
+    /// **everything that can be refused is refused before anything is made** (a username that
+    /// cannot be one, a registry that cannot be read, a username another vault holds), **then the
+    /// vault, then its username**. A vault that exists is refused by `create` as ever, so this can
+    /// never rename one. The name becomes durable before the vault in this slot goes live.
+    fn create_named(
+        &self,
+        target: &Arc<VaultStore>,
+        name: &str,
+        passphrase: &str,
+        initial_profile_name: &str,
+        now_ms: u64,
+    ) -> Result<(), VaultError> {
+        self.restore_named(target, name, true, &mut |before_commit| {
+            target.create_before_commit(passphrase, initial_profile_name, now_ms, before_commit)
+        })
+    }
+
+    fn slot_of_store(&self, target: &Arc<VaultStore>) -> Result<SlotId, VaultError> {
+        self.nodes()
+            .find(|node| Arc::ptr_eq(&node.store, target))
+            .map(|node| node.slot)
+            .ok_or(VaultError::NotFound)
+    }
+
+    fn registry_for_names(&self) -> Result<Registry, VaultError> {
+        match Registry::load(&self.data_dir).map_err(registry_refusal)? {
+            Some(registry) => Ok(registry),
+            None => Registry::with_main(HashCost::DEVICE).map_err(registry_refusal),
+        }
+    }
+
+    /// Check whether this exact empty destination can be given the requested username.
+    fn check_first_name(&self, target: &Arc<VaultStore>, name: &str) -> Result<(), VaultError> {
+        if !crate::vault_registry::name_is_valid(name) {
+            return Err(VaultError::Invalid);
+        }
+        if self.registry_problem().is_some() {
+            return Err(VaultError::Storage);
+        }
+        let slot = self.slot_of_store(target)?;
+        self.registry_for_names()?
+            .set_name(slot, Some(name))
+            .map_err(registry_refusal)
+    }
+
+    /// The picker or confirmation may have been waiting while the registry changed. Revalidate the
+    /// exact destination under the device lock and keep it held through the write. A first
+    /// restore commits the name of its empty slot before the verified backup can go live.
+    fn restore_named(
+        &self,
+        target: &Arc<VaultStore>,
+        name: &str,
+        first: bool,
+        restore: &mut dyn FnMut(&mut BeforeVaultCommit<'_>) -> Result<(), VaultError>,
+    ) -> Result<(), VaultError> {
+        let _changing = self.changing.lock().unwrap_or_else(|p| p.into_inner());
+        let slot = self.slot_of_store(target)?;
+        let outcome = Registry::with_lock(&self.data_dir, || {
+            let mut registry = self.registry_for_names()?;
+            if first {
+                if !Arc::ptr_eq(self.current(), target) {
+                    return Err(VaultError::Busy);
+                }
+                registry
+                    .set_name(slot, Some(name))
+                    .map_err(registry_refusal)?;
+            } else if registry.slots_named(name).as_slice() != [slot] {
+                return Err(VaultError::NotFound);
+            }
+            restore(&mut || {
+                if first {
+                    registry.save(&self.data_dir).map_err(registry_refusal)?;
+                }
+                Ok(())
+            })
+        })
+        .map_err(registry_refusal)?;
+        self.reload_registry();
+        outcome
+    }
+
+    /// The vault a typed username stands for, before asking for confirmation.
+    pub(crate) fn named_store(&self, typed: &str) -> Option<(SlotId, Arc<VaultStore>)> {
+        let slot = *self.plan_for(typed).real.first()?;
+        Some((slot, Arc::clone(self.store_of(slot)?)))
+    }
+
+    /// Rechecks the name through set-aside. If the registry write fails after moving the vault,
+    /// repeat the confirmation on its empty slot to finish removing the name.
+    fn set_aside_named(
+        &self,
+        target: &Arc<VaultStore>,
+        name: &str,
+        expected: [u8; 32],
+    ) -> Result<(), VaultError> {
+        let Some(_attempt) = self.begin_named_attempt() else {
+            return Err(VaultError::Busy);
+        };
+        let _changing = self.changing.lock().unwrap_or_else(|p| p.into_inner());
+        let slot = self.slot_of_store(target)?;
+        let outcome = Registry::with_lock(&self.data_dir, || {
+            let mut registry = self.registry_for_names()?;
+            if registry.slots_named(name).as_slice() != [slot] {
+                return Err(VaultError::NotFound);
+            }
+            let default = registry.default_slot().ok_or(VaultError::Storage)?;
+            if default == slot {
+                return target.reset_confirmed(expected);
+            }
+            let fallback = if self.current_slot() == slot {
+                Some(
+                    self.nodes()
+                        .position(|node| node.slot == default)
+                        .ok_or(VaultError::Busy)?,
+                )
+            } else {
+                None
+            };
+            registry.remove(slot).map_err(registry_refusal)?;
+            let set_aside = target.reset_confirmed_slot(expected)?;
+            if let Some(index) = fallback {
+                self.current.store(index, Ordering::Release);
+            }
+            let saved = registry.save(&self.data_dir);
+            if set_aside.moved {
+                // The set-aside is durable, and the caller must finish its post-erase cleanup.
+                Ok(())
+            } else {
+                saved.map_err(registry_refusal)
+            }
+        })
+        .map_err(registry_refusal)?;
+        self.reload_registry();
+        outcome
     }
 
     /// Makes a new vault the owner will find by `name`, creates it with `passphrase` and its first
@@ -946,6 +1164,47 @@ impl VaultSource for VaultSlots {
         VaultSlots::unlock_named(self, name, passphrase, stop_work)
     }
 
+    fn recover_named(
+        &self,
+        name: &str,
+        recovery_key: &str,
+        new_passphrase: &str,
+        stop_work: &mut dyn FnMut(),
+    ) -> Result<(Arc<VaultStore>, bool), VaultError> {
+        VaultSlots::recover_named(self, name, recovery_key, new_passphrase, stop_work)
+    }
+
+    fn named_store(&self, name: &str) -> Option<(SlotId, Arc<VaultStore>)> {
+        VaultSlots::named_store(self, name)
+    }
+
+    fn set_aside_named(
+        &self,
+        target: &Arc<VaultStore>,
+        name: &str,
+        expected: [u8; 32],
+    ) -> Result<(), VaultError> {
+        VaultSlots::set_aside_named(self, target, name, expected)
+    }
+
+    fn vaults_folder(&self) -> Option<std::path::PathBuf> {
+        Some(self.data_dir.clone())
+    }
+
+    fn check_first_name(&self, target: &Arc<VaultStore>, name: &str) -> Result<(), VaultError> {
+        VaultSlots::check_first_name(self, target, name)
+    }
+
+    fn restore_named(
+        &self,
+        target: &Arc<VaultStore>,
+        name: &str,
+        first: bool,
+        restore: &mut dyn FnMut(&mut BeforeVaultCommit<'_>) -> Result<(), VaultError>,
+    ) -> Result<(), VaultError> {
+        VaultSlots::restore_named(self, target, name, first, restore)
+    }
+
     fn find_unlisted_vaults(
         &self,
         passphrase: &str,
@@ -977,6 +1236,17 @@ impl VaultSource for VaultSlots {
             now_ms,
             stop_work,
         )
+    }
+
+    fn create_named(
+        &self,
+        target: &Arc<VaultStore>,
+        name: &str,
+        passphrase: &str,
+        initial_profile_name: &str,
+        now_ms: u64,
+    ) -> Result<(), VaultError> {
+        VaultSlots::create_named(self, target, name, passphrase, initial_profile_name, now_ms)
     }
 
     fn unlisted_vault_exists(&self) -> bool {
@@ -1691,6 +1961,80 @@ mod tests {
             Err(VaultError::WrongPassphrase)
         ));
         assert!(slots.unlock_named("", PASSWORD, || {}).is_ok());
+    }
+
+    // ---- the first vault's username (#489) ----
+
+    #[test]
+    fn given_no_vault_when_made_with_a_username_then_that_username_opens_it_and_main_does_not() {
+        let temp = tempfile::tempdir().unwrap();
+        let slots = slots_in(temp.path());
+        slots
+            .create_named(slots.current(), " Robin ", PASSWORD, "FAKE Person", 1)
+            .unwrap();
+        // Made and open, on the screen's slot, and its username written.
+        assert_eq!(slots.current_slot(), SlotId::Main);
+        assert_eq!(open_vaults(&slots), vec![SlotId::Main]);
+        assert_eq!(registry_slots(temp.path()), vec![SlotId::Main]);
+        slots.current().lock();
+        // The username finds it at once (the registry in memory was read again); the default
+        // username no longer does, and both refusals are the one wrong-passphrase answer.
+        assert!(matches!(
+            slots.unlock_named("Main", PASSWORD, || {}),
+            Err(VaultError::WrongPassphrase)
+        ));
+        assert!(matches!(
+            slots.unlock_named("robin", OTHER_PASSWORD, || {}),
+            Err(VaultError::WrongPassphrase)
+        ));
+        let opened = slots.unlock_named("ROBIN", PASSWORD, || {}).unwrap();
+        assert!(Arc::ptr_eq(&opened, slots.store_of(SlotId::Main).unwrap()));
+        // And after a restart, from the file.
+        opened.lock();
+        let again = slots_in(temp.path());
+        assert!(again.unlock_named("robin", PASSWORD, || {}).is_ok());
+    }
+
+    #[test]
+    fn given_a_vault_that_exists_when_made_with_a_username_then_it_is_refused_and_not_renamed() {
+        let temp = tempfile::tempdir().unwrap();
+        let slots = slots_in(temp.path());
+        make_vault(&slots, SlotId::Main);
+        assert!(slots
+            .create_named(slots.current(), "Robin", OTHER_PASSWORD, "FAKE Person", 1)
+            .is_err());
+        // No username was written: no registry file, and the vault still opens by the default.
+        assert!(!temp.path().join(FILE_NAME).exists());
+        assert!(slots.unlock_named("Main", PASSWORD, || {}).is_ok());
+    }
+
+    #[test]
+    fn given_a_username_that_cannot_be_one_or_is_taken_when_made_then_nothing_is_made_or_written() {
+        let temp = tempfile::tempdir().unwrap();
+        // The screen is on Main, which has no vault; another vault holds "Second".
+        let mut registry = Registry::with_main(HashCost::TEST).unwrap();
+        let second = registry.add_extra("Second").unwrap();
+        registry.save(temp.path()).unwrap();
+        let slots = slots_in(temp.path());
+        make_vault_with(&slots, second, OTHER_PASSWORD);
+        let before = fs::read(temp.path().join(FILE_NAME)).unwrap();
+        let too_long = "x".repeat(65);
+        for (name, taken) in [
+            ("   ", false),
+            (too_long.as_str(), false),
+            (" second ", true),
+        ] {
+            let error = slots
+                .create_named(slots.current(), name, PASSWORD, "FAKE Person", 1)
+                .unwrap_err();
+            if taken {
+                assert!(matches!(error, VaultError::AlreadyExists), "{error:?}");
+            } else {
+                assert!(matches!(error, VaultError::Invalid), "{name:?}: {error:?}");
+            }
+            assert!(!slots.store_of(SlotId::Main).unwrap().holds_vault_header());
+            assert_eq!(fs::read(temp.path().join(FILE_NAME)).unwrap(), before);
+        }
     }
 
     // ---- add a vault (#357 4c) ----
@@ -2747,5 +3091,481 @@ mod tests {
             Err(VaultError::WrongPassphrase)
         ));
         assert!(open_vaults(&slots).is_empty());
+    }
+
+    // ---- recovery by username (#489) ------------------------------------------------------------
+
+    /// The passphrase a recovery sets in these tests.
+    const NEW_PASSWORD: &str = "harbor-quartz-meadow-signal-481";
+
+    /// Makes a vault in `slot` with `passphrase` and a recovery key, locks it, and gives the key.
+    fn make_vault_with_key(slots: &VaultSlots, slot: SlotId, passphrase: &str) -> String {
+        let store = slots.store_of(slot).unwrap();
+        store.create(passphrase, "FAKE Person", 1).unwrap();
+        let key = recovery_key_of(store, passphrase);
+        store.lock();
+        key
+    }
+
+    /// Sets a recovery key on an open store and gives it, typed back as the app sends it.
+    fn recovery_key_of(store: &VaultStore, passphrase: &str) -> String {
+        let key = store.begin_recovery_key(passphrase).unwrap().to_string();
+        let groups: Vec<String> = key.split('-').map(str::to_owned).collect();
+        let typed: Vec<(usize, &str)> = groups.iter().map(String::as_str).enumerate().collect();
+        store.confirm_recovery_key(&typed, 2).unwrap();
+        key
+    }
+
+    /// A key that is well formed and opens no vault of the device.
+    fn foreign_key() -> String {
+        let temp = tempfile::tempdir().unwrap();
+        let store = VaultStore::new(temp.path().join("vault"));
+        store.create(PASSWORD, "FAKE Other", 1).unwrap();
+        recovery_key_of(&store, PASSWORD)
+    }
+
+    fn reset_recovery_counters() {
+        reset_counters();
+        crate::vault::RECOVERY_EXPANSIONS.with(|count| count.set(0));
+    }
+
+    fn recovery_counters() -> (usize, usize) {
+        (
+            crate::vault::RECOVERY_EXPANSIONS.with(Cell::get),
+            crate::vault::HEADER_READS.with(Cell::get),
+        )
+    }
+
+    /// Every failed recovery by name makes one expansion per header copy (two), real or decoy.
+    const FAILED_RECOVERY_EXPANSIONS: usize = 2;
+
+    #[test]
+    fn given_two_vaults_with_recovery_keys_when_recovered_by_username_then_that_one_opens_with_the_new_passphrase(
+    ) {
+        let temp = tempfile::tempdir().unwrap();
+        let (second, third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        let _main_key = make_vault_with_key(&slots, SlotId::Main, PASSWORD);
+        let second_key = make_vault_with_key(&slots, second, OTHER_PASSWORD);
+        assert_eq!(slots.current_slot(), third);
+        let stopped = Cell::new(0);
+
+        reset_recovery_counters();
+        let (opened, replaced) = slots
+            .recover_named("  SECOND ", &second_key, NEW_PASSWORD, || {
+                stopped.set(stopped.get() + 1)
+            })
+            .unwrap();
+        assert!(replaced);
+        assert!(Arc::ptr_eq(&opened, slots.store_of(second).unwrap()));
+        assert_eq!(slots.current_slot(), second);
+        assert_eq!(open_vaults(&slots), vec![second]);
+        assert_eq!(stopped.get(), 1, "the old vault's work was stopped once");
+        // Every vault's header files were read once, before the key was tried.
+        assert_eq!(recovery_counters().1, 3);
+
+        // The new passphrase opens that vault, the old one no longer does, and the other vault is
+        // untouched.
+        opened.lock();
+        assert!(matches!(
+            slots.unlock_named("second", OTHER_PASSWORD, || {}),
+            Err(VaultError::WrongPassphrase)
+        ));
+        let again = slots.unlock_named("second", NEW_PASSWORD, || {}).unwrap();
+        assert!(Arc::ptr_eq(&again, slots.store_of(second).unwrap()));
+        again.lock();
+        let main = slots.unlock_named("Main", PASSWORD, || {}).unwrap();
+        assert!(Arc::ptr_eq(&main, slots.store_of(SlotId::Main).unwrap()));
+    }
+
+    #[test]
+    fn given_a_wrong_key_an_unknown_username_or_a_vault_without_a_key_when_recovered_then_the_work_and_the_answer_are_the_same(
+    ) {
+        let temp = tempfile::tempdir().unwrap();
+        let (second, _third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        let main_key = make_vault_with_key(&slots, SlotId::Main, PASSWORD);
+        // "Second" has no recovery key; "Third" is registered and was never made.
+        make_vault_with(&slots, second, OTHER_PASSWORD);
+        let foreign = foreign_key();
+        let before = slots.current_slot();
+        for (name, key) in [
+            ("Main", foreign.as_str()),
+            ("nobody", main_key.as_str()),
+            ("second", main_key.as_str()),
+            ("third", main_key.as_str()),
+        ] {
+            reset_recovery_counters();
+            let outcome = slots.recover_named(name, key, NEW_PASSWORD, || {});
+            assert!(
+                matches!(outcome, Err(VaultError::WrongRecoveryKey)),
+                "{name}"
+            );
+            assert_eq!(
+                recovery_counters(),
+                (FAILED_RECOVERY_EXPANSIONS, 3),
+                "{name}"
+            );
+            assert!(open_vaults(&slots).is_empty());
+            assert_eq!(slots.current_slot(), before);
+        }
+        // Nothing was changed: Main still opens with its own passphrase.
+        assert!(slots.unlock_named("Main", PASSWORD, || {}).is_ok());
+    }
+
+    #[test]
+    fn given_a_key_typed_wrongly_when_recovered_by_username_then_it_is_refused_before_anything_is_read(
+    ) {
+        let temp = tempfile::tempdir().unwrap();
+        let (second, _third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        let second_key = make_vault_with_key(&slots, second, OTHER_PASSWORD);
+        // One character changed: the key's check characters no longer match.
+        let mut typo = second_key.clone();
+        let last = typo.pop().unwrap();
+        // O is read as 0, so neither may stand in for the other.
+        typo.push(if matches!(last, '0' | 'O' | 'o') {
+            '2'
+        } else {
+            '0'
+        });
+        for name in ["second", "nobody"] {
+            reset_recovery_counters();
+            crate::vault_registry::NAME_HASHES.with(|count| count.set(0));
+            assert!(matches!(
+                slots.recover_named(name, &typo, NEW_PASSWORD, || {}),
+                Err(VaultError::RecoveryKeyTypo)
+            ));
+            // Nothing read, nothing tried, no name looked up: the answer is the same for any name.
+            assert_eq!(recovery_counters(), (0, 0), "{name}");
+            assert_eq!(crate::vault_registry::NAME_HASHES.with(Cell::get), 0);
+        }
+    }
+
+    #[test]
+    fn given_an_empty_username_when_recovered_then_it_is_the_default_vault() {
+        let temp = tempfile::tempdir().unwrap();
+        let (_second, third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        let third_key = make_vault_with_key(&slots, third, OTHER_PASSWORD);
+        let (opened, replaced) = slots
+            .recover_named("", &third_key, NEW_PASSWORD, || {})
+            .unwrap();
+        assert!(replaced);
+        assert!(Arc::ptr_eq(&opened, slots.store_of(third).unwrap()));
+    }
+
+    #[test]
+    fn given_a_named_attempt_in_flight_when_a_recovery_comes_then_it_is_busy_whatever_the_name() {
+        let temp = tempfile::tempdir().unwrap();
+        let (second, _third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        let second_key = make_vault_with_key(&slots, second, OTHER_PASSWORD);
+        let held = slots.begin_named_attempt().expect("the device is free");
+        reset_recovery_counters();
+        for name in ["second", "nobody", ""] {
+            assert!(matches!(
+                slots.recover_named(name, &second_key, NEW_PASSWORD, || {}),
+                Err(VaultError::Busy)
+            ));
+        }
+        assert_eq!(recovery_counters(), (0, 0));
+        drop(held);
+        assert!(slots
+            .recover_named("second", &second_key, NEW_PASSWORD, || {})
+            .is_ok());
+    }
+
+    // ---- erase by username (#489) ---------------------------------------------------------------
+
+    /// The slot a username stands for in the registry file on disk, as a new run would read it.
+    fn slot_on_disk(dir: &Path, name: &str) -> Option<SlotId> {
+        Registry::load(dir)
+            .unwrap()
+            .unwrap()
+            .slots_named(name)
+            .first()
+            .copied()
+    }
+
+    fn erase_confirmed(slots: &VaultSlots, name: &str) -> Result<(), VaultError> {
+        let (_, target) = slots.named_store(name).ok_or(VaultError::NotFound)?;
+        slots.set_aside_named(&target, name, target.replacement_fingerprint()?)
+    }
+
+    #[test]
+    fn a_rebound_name_does_not_move_or_restore_either_vault_after_confirmation() {
+        let temp = tempfile::tempdir().unwrap();
+        let (second, third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        make_vault(&slots, second);
+        make_vault(&slots, third);
+        let (_, target) = slots.named_store("Second").unwrap();
+        let fingerprint = target.replacement_fingerprint().unwrap();
+        let before_second = tree(&slot_home(temp.path(), second));
+        let before_third = tree(&slot_home(temp.path(), third));
+        Registry::update(
+            temp.path(),
+            || unreachable!(),
+            |registry| {
+                registry.set_name(second, Some("Renamed"))?;
+                registry.set_name(third, Some("Second"))
+            },
+        )
+        .unwrap();
+
+        assert!(matches!(
+            slots.set_aside_named(&target, "Second", fingerprint),
+            Err(VaultError::NotFound)
+        ));
+        assert!(matches!(
+            slots.restore_named(&target, "Second", false, &mut |_| panic!(
+                "stale restore ran"
+            )),
+            Err(VaultError::NotFound)
+        ));
+        assert_eq!(tree(&slot_home(temp.path(), second)), before_second);
+        assert_eq!(tree(&slot_home(temp.path(), third)), before_third);
+    }
+
+    #[test]
+    fn switching_slots_prevents_first_vault_work_from_naming_the_new_current_slot() {
+        let temp = tempfile::tempdir().unwrap();
+        let (second, third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        let target = Arc::clone(slots.current());
+        assert_eq!(slots.current_slot(), third);
+        make_vault(&slots, second);
+        let opened = slots.unlock_named("Second", PASSWORD, || {}).unwrap();
+        opened.lock();
+
+        assert!(matches!(
+            slots.create_named(&target, "FAKE new name", PASSWORD, "FAKE Person", 1),
+            Err(VaultError::Busy)
+        ));
+        assert!(matches!(
+            slots.restore_named(&target, "FAKE new name", true, &mut |_| panic!(
+                "stale first restore ran"
+            )),
+            Err(VaultError::Busy)
+        ));
+        assert_eq!(slot_on_disk(temp.path(), "Second"), Some(second));
+        assert_eq!(slot_on_disk(temp.path(), "Third"), Some(third));
+        assert_eq!(slot_on_disk(temp.path(), "FAKE new name"), None);
+        assert_eq!(target.status().unwrap(), VaultStatus::Absent);
+    }
+
+    #[test]
+    fn erasing_the_active_non_default_vault_selects_the_registered_default() {
+        let temp = tempfile::tempdir().unwrap();
+        let (second, third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        make_vault(&slots, second);
+        make_vault(&slots, third);
+        slots
+            .unlock_named("Second", PASSWORD, || {})
+            .unwrap()
+            .lock();
+        assert_eq!(slots.current_slot(), second);
+
+        erase_confirmed(&slots, "Second").unwrap();
+
+        assert_eq!(slots.current_slot(), third);
+        assert!(Arc::ptr_eq(slots.current(), slots.store_of(third).unwrap()));
+        assert_eq!(slot_on_disk(temp.path(), "Second"), None);
+    }
+
+    #[test]
+    fn a_failed_erase_registry_write_keeps_the_set_aside_vault_and_selects_the_default() {
+        let temp = tempfile::tempdir().unwrap();
+        let (second, third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        make_vault(&slots, second);
+        make_vault(&slots, third);
+        let target = slots.unlock_named("Second", PASSWORD, || {}).unwrap();
+        target.lock();
+
+        crate::vault_registry::FAIL_NEXT_SAVE.with(|fail| fail.set(true));
+        erase_confirmed(&slots, "Second").unwrap();
+
+        assert_eq!(slots.current_slot(), third);
+        assert_eq!(target.status().unwrap(), VaultStatus::Absent);
+        let destination = target.set_aside_folder().unwrap();
+        let mut saved = fs::read_dir(destination).unwrap();
+        let saved_vault = VaultStore::new(saved.next().unwrap().unwrap().path());
+        assert!(saved.next().is_none());
+        saved_vault.unlock(PASSWORD).unwrap();
+        assert_eq!(slot_on_disk(temp.path(), "Second"), Some(second));
+
+        // A new confirmation of the empty slot can now persist the pending name cleanup.
+        erase_confirmed(&slots, "Second").unwrap();
+        assert_eq!(slot_on_disk(temp.path(), "Second"), None);
+        assert!(saved_vault.open_vault_id().is_some());
+    }
+
+    #[test]
+    fn a_failed_first_restore_registry_write_leaves_no_live_vault_and_allows_named_retry() {
+        use crate::vault::RestoreCredential;
+        use crate::vault_source::StoreHandle;
+        use std::io::Cursor;
+
+        let temp = tempfile::tempdir().unwrap();
+        let source = VaultStore::new(temp.path().join("source-vault"));
+        source.create(PASSWORD, "FAKE Person", 1).unwrap();
+        let mut backup = Vec::new();
+        source.backup(&mut backup, 2).unwrap();
+        let slots = Arc::new(slots_in(&temp.path().join("device")));
+        let handle = StoreHandle::from_source(slots.clone()).pin();
+        let target = handle.arc();
+        let preview = target
+            .inspect_backup(
+                Cursor::new(backup.clone()),
+                RestoreCredential::Passphrase(PASSWORD),
+            )
+            .unwrap();
+
+        let restore = |before_commit: &mut BeforeVaultCommit<'_>| {
+            target.restore_confirmed_before_commit(
+                Cursor::new(backup.clone()),
+                RestoreCredential::Passphrase(PASSWORD),
+                &preview,
+                before_commit,
+            )
+        };
+        crate::vault_registry::FAIL_NEXT_SAVE.with(|fail| fail.set(true));
+        let result = handle.restore_named("FAKE New", true, restore);
+
+        assert!(matches!(result, Err(VaultError::Storage)));
+        assert_eq!(slots.current_slot(), SlotId::Main);
+        assert_eq!(target.status().unwrap(), VaultStatus::Absent);
+        assert!(slots.named_store("FAKE New").is_none());
+
+        handle.restore_named("FAKE New", true, restore).unwrap();
+        assert_eq!(target.status().unwrap(), VaultStatus::Locked);
+        let opened = handle.unlock_named("FAKE New", PASSWORD, || {}).unwrap();
+        assert!(Arc::ptr_eq(&opened, target));
+        assert_eq!(
+            opened.snapshot().unwrap().profiles[0].display_name,
+            "FAKE Person"
+        );
+    }
+
+    #[test]
+    fn given_three_vaults_when_one_is_erased_by_username_then_no_other_vault_folder_or_entry_changes(
+    ) {
+        let temp = tempfile::tempdir().unwrap();
+        let (second, third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        make_vault_with(&slots, SlotId::Main, PASSWORD);
+        make_vault_with(&slots, second, OTHER_PASSWORD);
+        make_vault_with(&slots, third, PASSWORD);
+        let main_before = tree(&slot_home(temp.path(), SlotId::Main));
+        let third_before = tree(&slot_home(temp.path(), third));
+        assert!(!main_before.is_empty() && !third_before.is_empty());
+
+        let (slot, store) = slots.named_store("  SECOND ").unwrap();
+        assert_eq!(slot, second);
+        assert!(Arc::ptr_eq(&store, slots.store_of(second).unwrap()));
+        erase_confirmed(&slots, "Second").unwrap();
+
+        // The other vaults' folders are byte for byte as they were, and their entries too.
+        assert_eq!(tree(&slot_home(temp.path(), SlotId::Main)), main_before);
+        assert_eq!(tree(&slot_home(temp.path(), third)), third_before);
+        assert_eq!(slot_on_disk(temp.path(), "Main"), Some(SlotId::Main));
+        assert_eq!(slot_on_disk(temp.path(), "Third"), Some(third));
+        let registry = Registry::load(temp.path()).unwrap().unwrap();
+        assert_eq!(registry.slots(), vec![SlotId::Main, third]);
+        assert_eq!(registry.default_slot(), Some(third));
+
+        // The erased vault's username is free again, here and on disk, and opens nothing.
+        assert_eq!(slot_on_disk(temp.path(), "Second"), None);
+        assert!(slots.named_store("second").is_none());
+        assert!(registry.name_has_room("Second").is_ok());
+        assert!(matches!(
+            slots.unlock_named("second", OTHER_PASSWORD, || {}),
+            Err(VaultError::WrongPassphrase)
+        ));
+        // Set aside, not deleted: its folder holds what was moved, and no vault where it was.
+        let set_aside = slots.store_of(second).unwrap().set_aside_folder().unwrap();
+        assert_eq!(fs::read_dir(set_aside).unwrap().count(), 1);
+        assert!(!slots.store_of(second).unwrap().holds_vault_header());
+
+        // The others still open with their own passphrases.
+        let main = slots.unlock_named("Main", PASSWORD, || {}).unwrap();
+        assert!(Arc::ptr_eq(&main, slots.store_of(SlotId::Main).unwrap()));
+        main.lock();
+        let default = slots.unlock_named("third", PASSWORD, || {}).unwrap();
+        assert!(Arc::ptr_eq(&default, slots.store_of(third).unwrap()));
+    }
+
+    #[test]
+    fn given_the_default_vault_when_erased_by_username_then_its_entry_and_username_stay() {
+        let temp = tempfile::tempdir().unwrap();
+        let (second, third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        make_vault_with(&slots, SlotId::Main, PASSWORD);
+        make_vault_with(&slots, second, OTHER_PASSWORD);
+        make_vault_with(&slots, third, PASSWORD);
+        let registry_before = fs::read(temp.path().join(FILE_NAME)).unwrap();
+        let second_before = tree(&slot_home(temp.path(), second));
+
+        let (slot, _) = slots.named_store("Third").unwrap();
+        assert_eq!(slot, third);
+        erase_confirmed(&slots, "Third").unwrap();
+
+        // The screen sets a new vault up in its place, under the same username.
+        assert!(!slots.store_of(third).unwrap().holds_vault_header());
+        assert_eq!(
+            fs::read(temp.path().join(FILE_NAME)).unwrap(),
+            registry_before
+        );
+        assert_eq!(slot_on_disk(temp.path(), "Third"), Some(third));
+        assert_eq!(tree(&slot_home(temp.path(), second)), second_before);
+    }
+
+    #[test]
+    fn given_a_device_without_a_registry_when_its_vault_is_erased_by_username_then_nothing_is_written(
+    ) {
+        let temp = tempfile::tempdir().unwrap();
+        let slots = slots_in(temp.path());
+        make_vault_with(&slots, SlotId::Main, PASSWORD);
+        let (slot, _) = slots.named_store("Main").unwrap();
+        assert_eq!(slot, SlotId::Main);
+        erase_confirmed(&slots, "Main").unwrap();
+        assert!(!slots.store_of(SlotId::Main).unwrap().holds_vault_header());
+        assert!(!temp.path().join(FILE_NAME).exists());
+    }
+
+    #[test]
+    fn given_an_unknown_username_then_no_vault_is_named_for_an_erase() {
+        let temp = tempfile::tempdir().unwrap();
+        let (_second, third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        assert!(slots.named_store("nobody").is_none());
+        // An empty username is the default vault, as for an unlock.
+        assert_eq!(slots.named_store("   ").unwrap().0, third);
+    }
+
+    #[test]
+    fn given_an_attempt_by_username_in_flight_when_erased_then_busy_and_nothing_moves() {
+        let temp = tempfile::tempdir().unwrap();
+        let (second, _third) = three_vault_device(temp.path());
+        let slots = slots_in(temp.path());
+        make_vault_with(&slots, second, OTHER_PASSWORD);
+        let registry_before = fs::read(temp.path().join(FILE_NAME)).unwrap();
+        let second_before = tree(&slot_home(temp.path(), second));
+        {
+            let _attempt = slots.begin_named_attempt().unwrap();
+            assert!(matches!(
+                erase_confirmed(&slots, "Second"),
+                Err(VaultError::Busy)
+            ));
+        }
+        assert_eq!(
+            fs::read(temp.path().join(FILE_NAME)).unwrap(),
+            registry_before
+        );
+        assert_eq!(tree(&slot_home(temp.path(), second)), second_before);
+        erase_confirmed(&slots, "Second").unwrap();
     }
 }

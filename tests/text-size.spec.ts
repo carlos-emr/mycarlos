@@ -7,6 +7,7 @@ import {
   fakeVaultWith,
   myRecords,
   sidebar,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
 // The app's own App zoom, under Settings > Preferences (#40): the buttons
@@ -141,6 +142,7 @@ test("App zoom: the buttons step through the sizes and ask the platform, a typed
   await expect
     .poll(async () => (await zoomsAsked(page)).slice(askedBefore))
     .toEqual([1.25]);
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);

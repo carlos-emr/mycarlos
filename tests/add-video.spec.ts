@@ -7,6 +7,7 @@ import {
   fakePickVideo,
   fakeVaultWith,
   myRecords,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
 // Add a video: the library's button picks one video, the vault checks it, and the page shows the
@@ -112,6 +113,7 @@ test("a lock in the middle of adding a video leaves no bar, no alert and no stal
   ).toBeVisible();
   // Let the stopped import end, then unlock: nothing of it is left on the library.
   await page.waitForTimeout(1500);
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);

@@ -284,6 +284,7 @@ test("putting off the recovery key offer with a pointer focuses the heading", as
 }) => {
   await fakeVault(page, "locked", { recoveryKey: false });
   await page.goto("/");
+  await page.getByLabel("Vault username", { exact: true }).fill("Main");
   await press(page.getByLabel("Passphrase", { exact: true }));
   await page.keyboard.type("FAKE passphrase for the fake");
   await press(page.getByRole("button", { name: "Unlock", exact: true }));

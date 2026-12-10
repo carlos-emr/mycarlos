@@ -7,6 +7,7 @@ import {
   fakeVaultWith,
   myRecords,
   sidebar,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
 // Changing the passphrase in Security: the form refuses what it can see is
@@ -119,12 +120,13 @@ test("Change passphrase: the form's own checks, a wrong current passphrase said,
     .locator(".titlebar")
     .getByRole("button", { name: en("security.lockNow"), exact: true })
     .click();
+  await fillVaultUsername(page);
   const passphrase = page.getByLabel(en("passphrase.label"), { exact: true });
   const unlock = page.getByRole("button", { name: en("unlock.submit") });
   await passphrase.fill(FAKE_PASSPHRASE);
   await unlock.click();
   await expect(
-    page.getByText(en("native.error.16"), { exact: true }),
+    page.getByText(en("unlock.failed"), { exact: true }),
   ).toBeVisible();
   await passphrase.fill(NEW_PASSPHRASE);
   await unlock.click();
