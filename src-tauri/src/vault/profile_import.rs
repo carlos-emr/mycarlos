@@ -2325,7 +2325,7 @@ mod tests {
                 .unwrap();
             assert_eq!(preview.previous_names_too_many, count > 16);
             assert_eq!(preview.previous_full_names, names[..16]);
-            assert_eq!(target.snapshot().unwrap().profiles, existing_profiles);
+            assert!(target.snapshot().unwrap().profiles == existing_profiles);
             assert_eq!(generation(&target), generation_before);
 
             if count == 16 {
@@ -2351,7 +2351,7 @@ mod tests {
                     take(&target, &bytes, &key, &options()),
                     Err(VaultError::ProfileAliasesTooMany)
                 ));
-                assert_eq!(target.snapshot().unwrap().profiles, existing_profiles);
+                assert!(target.snapshot().unwrap().profiles == existing_profiles);
                 assert_eq!(generation(&target), generation_before);
                 assert_eq!(target.history_entries().unwrap(), history_before);
                 assert_eq!(object_files(&target), files_before);
