@@ -32,6 +32,7 @@ import vaultRs from "../../src-tauri/src/vault.rs?raw";
 import deliveryRs from "../../src-tauri/src/vault/delivery.rs?raw";
 import approvalRs from "../../src-tauri/src/portal_approval.rs?raw";
 import aiResultsRs from "../../src-tauri/src/vault/ai_results.rs?raw";
+import cloudKeysRs from "../../src-tauri/src/vault/cloud_keys.rs?raw";
 
 const entry = (
   overrides: Partial<AuditHistoryEntry> = {},
@@ -825,7 +826,7 @@ describe("AuditHistory words for every recorded event and how", () => {
   const recordedHows = () => {
     // Passed in as arguments: an import's source, how a vault was opened.
     const found = new Set(["picked", "camera", "passphrase", "recoveryKey"]);
-    for (const source of [vaultRs, deliveryRs, historyRs])
+    for (const source of [vaultRs, deliveryRs, historyRs, cloudKeysRs])
       for (const [, how] of source.matchAll(/\.how = Some\(\s*"([A-Za-z_]+)"/g))
         found.add(how);
     // What the portal said to a pickup confirmation (settle_receipt).

@@ -91,6 +91,8 @@ test("unlocking and restoring fit their window at 200% default text, with full-s
 }) => {
   await openAt200(page, "locked");
   expect(await cutOffAtTheSides(page), "unlock: cut off").toEqual([]);
+  // A restore from the lock screen goes into the vault whose username is typed (#489).
+  await page.getByLabel("Vault username", { exact: true }).fill("Main");
   await page.getByText("Restore from a backup").click();
   await page.getByRole("button", { name: "Choose backup file…" }).click();
   await expect(page.getByRole("radio").first()).toBeVisible();

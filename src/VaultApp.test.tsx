@@ -957,9 +957,11 @@ describe("durable vault UI", () => {
     );
 
     await screen.findByRole("heading", { name: humanText("My records") });
+    // No username is asked where vaults are not opened by one (no unlockNamed).
     expect(bridge.create).toHaveBeenCalledWith(
       "river-azimuth-cobalt-sparrow-934",
       "Jamie",
+      undefined,
     );
   });
 
@@ -5911,10 +5913,12 @@ describe("durable vault UI", () => {
     await user.click(
       await screen.findByRole("button", { name: humanText("Restore backup") }),
     );
+    // No username typed: the tracked bridge passes the name on as it came.
     expect(bridge.restore).toHaveBeenCalledWith(
       "pick-3",
       { passphrase: "river-azimuth-cobalt-sparrow-934" },
       false,
+      undefined,
     );
     expect(
       await screen.findByRole("heading", {
@@ -7145,6 +7149,7 @@ describe("durable vault UI", () => {
     expect(bridge.recover).toHaveBeenCalledWith(
       RECOVERY_KEY,
       "lantern-orbit-willow-cascade-572",
+      undefined,
     );
     expect(
       await screen.findByRole("heading", { name: humanText("My records") }),
@@ -8715,6 +8720,10 @@ describe("durable vault UI", () => {
     "VaultApp.tsx interface.notice.receivedNotOpened": "held",
     // A dialog that is only rendered while unlocked (`status === "unlocked"`).
     "VaultApp.tsx interface.received.confirmTitleOne": "unmounted",
+    // The lock screen's own words (#489): said there after a vault was set aside by username, and
+    // the name is the username just typed on that screen, nothing from inside a vault; an unlock
+    // replaces the lock screen and its notice.
+    "VaultApp.tsx notice.setAsideNamed": "unmounted",
     "native/AiModelSetting.tsx ai.model.accepted": "unmounted",
     "native/FileUnder.tsx fileUnder.clinicWords": "unmounted",
     "native/FileUnder.tsx fileUnder.confirm": "unmounted",
@@ -13129,7 +13138,10 @@ describe("durable vault UI", () => {
     expect(erase).toBeEnabled();
     await user.click(erase);
     await waitFor(() =>
-      expect(bridge.reset).toHaveBeenCalledWith("RESET MYCARLOS VAULT"),
+      expect(bridge.reset).toHaveBeenCalledWith(
+        "RESET MYCARLOS VAULT",
+        undefined,
+      ),
     );
     await waitFor(() => expect(window.localStorage.getItem(guide)).toBeNull());
   });
@@ -18840,7 +18852,10 @@ describe("what the app does when its calls to the native side fail or are not as
       screen.getByRole("button", { name: humanText("Set vault aside") }),
     );
     await waitFor(() =>
-      expect(bridge.reset).toHaveBeenCalledWith("RESET MYCARLOS VAULT"),
+      expect(bridge.reset).toHaveBeenCalledWith(
+        "RESET MYCARLOS VAULT",
+        undefined,
+      ),
     );
     expect(
       await screen.findByText(
@@ -19392,12 +19407,11 @@ describe("several vaults on one device", () => {
       ...overrides,
     });
 
-  it("unlocks the vault of the name typed in the Vault name field, not the device's own", async () => {
+  it("unlocks the vault of the username typed in the Vault username field, not the device's own", async () => {
     const user = userEvent.setup();
     const bridge = severalVaultBridge();
     render(<VaultApp bridge={bridge} />);
-    const name = await screen.findByLabelText(humanText("Vault name"));
-    await user.clear(name);
+    const name = await screen.findByLabelText(humanText("Vault username"));
     await user.type(name, "FAKE Garden");
     await user.type(screen.getByLabelText(humanText("Passphrase")), PASS);
     await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
@@ -19410,19 +19424,103 @@ describe("several vaults on one device", () => {
     expect(bridge.unlock).not.toHaveBeenCalled();
   });
 
-  it("asks for a name and a passphrase on every login, the name pre-filled Main, with no link to another vault", async () => {
+  it("asks for a username and a passphrase on every login, the username empty and required, with no link to another vault", async () => {
     const user = userEvent.setup();
     const bridge = severalVaultBridge();
     render(<VaultApp bridge={bridge} />);
-    expect(await screen.findByLabelText(humanText("Vault name"))).toHaveValue(
-      "Main",
-    );
+    const name = await screen.findByLabelText(humanText("Vault username"));
+    expect(name).toHaveValue("");
     expect(screen.queryByText(humanText("Use a different vault"))).toBeNull();
     await user.type(screen.getByLabelText(humanText("Passphrase")), PASS);
+    await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
+    // Nothing is tried without one, by either route.
+    expect(
+      screen.getByText(humanText("Enter your vault username.")),
+    ).toBeVisible();
+    expect(bridge.unlockNamed).not.toHaveBeenCalled();
+    expect(bridge.unlock).not.toHaveBeenCalled();
+    // A vault made before usernames is opened by "Main", like any other username.
+    await user.type(name, "Main");
     await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
     await screen.findByRole("button", { name: humanText(/Security/) });
     expect(bridge.unlockNamed).toHaveBeenCalledExactlyOnceWith("Main", PASS);
     expect(bridge.unlock).not.toHaveBeenCalled();
+  });
+
+  it("answers every failed unlock by username with one message that names both, and keeps the username", async () => {
+    const user = userEvent.setup();
+    const bridge = severalVaultBridge({
+      unlockNamed: vi.fn().mockRejectedValue({
+        code: "wrong_passphrase",
+        message: "FAKE wrong",
+      }),
+    });
+    render(<VaultApp bridge={bridge} />);
+    const name = await screen.findByLabelText(humanText("Vault username"));
+    await user.type(name, "FAKE Garden");
+    await user.type(screen.getByLabelText(humanText("Passphrase")), PASS);
+    await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
+    expect(
+      await screen.findByText(
+        humanText(
+          "That vault username and passphrase didn't open a vault on this device. Check both, and Caps Lock.",
+        ),
+      ),
+    ).toBeVisible();
+    // Not the old words, which named the passphrase alone.
+    expect(
+      screen.queryByText(humanText(/That passphrase didn't open myCarlos/)),
+    ).toBeNull();
+    expect(name).toHaveValue("FAKE Garden");
+  });
+
+  it("other refusals of an unlock by username keep their own words", async () => {
+    const user = userEvent.setup();
+    const bridge = severalVaultBridge({
+      unlockNamed: vi
+        .fn()
+        .mockRejectedValue({ code: "busy", message: "FAKE busy" }),
+    });
+    render(<VaultApp bridge={bridge} />);
+    await user.type(
+      await screen.findByLabelText(humanText("Vault username")),
+      "FAKE Garden",
+    );
+    await user.type(screen.getByLabelText(humanText("Passphrase")), PASS);
+    await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
+    await waitFor(() => expect(bridge.unlockNamed).toHaveBeenCalledTimes(1));
+    expect(
+      screen.queryByText(humanText(/didn't open a vault on this device/)),
+    ).toBeNull();
+  });
+
+  it("sets up the device's first vault with the username typed for it", async () => {
+    const user = userEvent.setup();
+    const bridge = severalVaultBridge({
+      status: vi.fn().mockResolvedValue("absent"),
+    });
+    render(<VaultApp bridge={bridge} />);
+    await continuePastComfort();
+    await user.type(
+      await screen.findByLabelText(humanText("Vault username")),
+      "FAKE Robin",
+    );
+    await user.type(
+      screen.getByLabelText(humanText("Whose records will you keep here?")),
+      "FAKE Robin",
+    );
+    for (const field of screen.getAllByLabelText(humanText(/passphrase/i)))
+      await user.type(field, PASS);
+    await user.click(
+      screen.getByRole("button", { name: humanText("Create vault") }),
+    );
+    await waitFor(() =>
+      expect(bridge.create).toHaveBeenCalledExactlyOnceWith(
+        PASS,
+        "FAKE Robin",
+        "FAKE Robin",
+      ),
+    );
   });
 
   it("opens the device's own vault, as before, where the native side cannot open one by name", async () => {
@@ -19433,7 +19531,7 @@ describe("several vaults on one device", () => {
       await screen.findByLabelText(humanText("Passphrase")),
       PASS,
     );
-    expect(screen.queryByLabelText(humanText("Vault name"))).toBeNull();
+    expect(screen.queryByLabelText(humanText("Vault username"))).toBeNull();
     await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
     await screen.findByRole("button", { name: humanText(/Security/) });
     expect(bridge.unlock).toHaveBeenCalledExactlyOnceWith(PASS);
@@ -19443,7 +19541,7 @@ describe("several vaults on one device", () => {
   // confirmation the page cannot click, and an existing vault is never opened or locked by it.
   it("offers to set up a new vault on the unlock screen when the native side can add one", async () => {
     render(<VaultApp bridge={severalVaultBridge()} />);
-    await screen.findByLabelText(humanText("Vault name"));
+    await screen.findByLabelText(humanText("Vault username"));
     expect(
       screen.getByRole("button", { name: humanText("Set up a new vault…") }),
     ).toBeVisible();
@@ -19451,7 +19549,7 @@ describe("several vaults on one device", () => {
 
   it("does not offer it where the native side cannot add a vault", async () => {
     render(<VaultApp bridge={severalVaultBridge({ addVault: undefined })} />);
-    await screen.findByLabelText(humanText("Vault name"));
+    await screen.findByLabelText(humanText("Vault username"));
     expect(screen.queryByText(humanText(/Set up a new vault/))).toBeNull();
   });
 
@@ -19465,7 +19563,7 @@ describe("several vaults on one device", () => {
       }),
     );
     await user.type(
-      await screen.findByLabelText(humanText("Name for this vault")),
+      await screen.findByLabelText(humanText("Vault username")),
       "FAKE Garden",
     );
     await user.type(
@@ -19504,7 +19602,7 @@ describe("several vaults on one device", () => {
     expect(
       await screen.findByText(
         humanText(
-          "The new vault is ready. Lock it when you are done, and unlock it again with its name and passphrase.",
+          "The new vault is ready. Lock it when you are done, and unlock it again with its username and passphrase.",
         ),
       ),
     ).toBeVisible();
@@ -19531,7 +19629,7 @@ describe("several vaults on one device", () => {
     await waitFor(() => expect(bridge.addVault).toHaveBeenCalledTimes(1));
     // Still the set-up form, not a library; the vault name field is still there.
     expect(
-      await screen.findByLabelText(humanText("Name for this vault")),
+      await screen.findByLabelText(humanText("Vault username")),
     ).toBeVisible();
     expect(
       screen.queryByRole("button", { name: humanText(/Security/) }),
@@ -19549,7 +19647,9 @@ describe("several vaults on one device", () => {
       }),
     );
     await user.click(screen.getByRole("button", { name: humanText("Cancel") }));
-    expect(await screen.findByLabelText(humanText("Vault name"))).toBeVisible();
+    expect(
+      await screen.findByLabelText(humanText("Vault username")),
+    ).toBeVisible();
     expect(bridge.addVault).not.toHaveBeenCalled();
   });
 
@@ -19564,7 +19664,7 @@ describe("several vaults on one device", () => {
       }),
     );
     await user.type(
-      await screen.findByLabelText(humanText("Name for this vault")),
+      await screen.findByLabelText(humanText("Vault username")),
       "FAKE Garden",
     );
     await user.type(
@@ -19590,7 +19690,7 @@ describe("several vaults on one device", () => {
     expect(
       await screen.findByText(
         humanText(
-          "The new vault is ready. Lock it when you are done, and unlock it again with its name and passphrase.",
+          "The new vault is ready. Lock it when you are done, and unlock it again with its username and passphrase.",
         ),
       ),
     ).toBeVisible();

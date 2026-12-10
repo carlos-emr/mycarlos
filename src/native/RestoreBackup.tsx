@@ -10,9 +10,17 @@ import {
 import { SecretInput } from "./SecretInput";
 import { useHideWhenAway } from "./useHideWhenAway";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   MAX_PASSPHRASE_BYTES,
+  hasVaultErrorCode,
   utf8Length,
   vaultErrorMessage,
   type RestoreCredential,
@@ -49,15 +57,40 @@ function consequence(preview: RestorePreview): string {
 export function RestoreBackup({
   bridge,
   onRestored,
+  vaultName,
+  onInvalidVaultName,
+  namedRefusal,
+  note,
 }: {
   bridge: Pick<VaultBridge, "pickRestoreSource" | "inspectRestore" | "restore">;
   onRestored: () => void;
+  /** The current restore target. Omit it when the screen does not ask for one. */
+  vaultName?: string | null;
+  /** Focuses the username field when the target is missing or invalid. */
+  onInvalidVaultName?: () => void;
+  /** What a refused passphrase or recovery key is said as when a username came with it: where
+   * the username names an existing vault, the device cannot say which of the two was wrong. */
+  namedRefusal?: MessageKey;
+  /** A sentence under the intro (the set-up screen's: which username the restored vault gets). */
+  note?: MessageKey;
 }) {
   const { t } = useI18n();
+  const refusal = (failure: unknown, named: string | undefined) =>
+    named !== undefined &&
+    namedRefusal &&
+    (hasVaultErrorCode(failure, "wrong_passphrase") ||
+      hasVaultErrorCode(failure, "wrong_recovery_key"))
+      ? translateCurrent(namedRefusal)
+      : vaultErrorMessage(failure, [typedBox]);
   const [pickId, setPickId] = useState<string | null>(null);
   const [method, setMethod] = useState<Method>("passphrase");
   const [secret, setSecret] = useState("");
-  const [preview, setPreview] = useState<RestorePreview | null>(null);
+  const [checked, setChecked] = useState<{
+    name: string | undefined;
+    preview: RestorePreview;
+  } | null>(null);
+  const preview =
+    checked?.name === vaultName ? (checked?.preview ?? null) : null;
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useTextState();
@@ -79,7 +112,7 @@ export function RestoreBackup({
       setStatus("");
       setSecret("");
       setShown(false);
-      setPreview(null);
+      setChecked(null);
       setAgreed(false);
     };
     document.addEventListener("visibilitychange", clearWhenHidden);
@@ -92,7 +125,7 @@ export function RestoreBackup({
     const timer = window.setTimeout(() => {
       setSecret("");
       setShown(false);
-      setPreview(null);
+      setChecked(null);
       setAgreed(false);
       setStatus("");
     }, UNATTENDED_CLEAR_MS);
@@ -108,14 +141,20 @@ export function RestoreBackup({
     focusChoose.current = false;
     chooseRef.current?.focus();
   }, [busy]);
-  // A preview belongs to the secret it was checked with.
-  const forgetPreview = () => {
+  // A preview belongs to the secret and username it was checked with.
+  const forgetPreview = useCallback(() => {
     inspectionRef.current = null;
-    setPreview(null);
+    setChecked(null);
     setAgreed(false);
     setStatus("");
     setError("");
-  };
+  }, [setError, setStatus]);
+  const lastVaultName = useRef(vaultName);
+  useLayoutEffect(() => {
+    if (lastVaultName.current === vaultName) return;
+    lastVaultName.current = vaultName;
+    forgetPreview();
+  }, [forgetPreview, vaultName]);
 
   const secretLabel =
     method === "passphrase"
@@ -138,7 +177,7 @@ export function RestoreBackup({
     setBusy(true);
     setError("");
     setStatus("");
-    setPreview(null);
+    setChecked(null);
     setAgreed(false);
     try {
       const picked = await bridge.pickRestoreSource();
@@ -155,6 +194,16 @@ export function RestoreBackup({
   const check = async (event: FormEvent) => {
     event.preventDefault();
     if (!pickId || !secret || busy) return;
+    const named = vaultName;
+    if (named === null) {
+      onInvalidVaultName?.();
+      setChecked(null);
+      setStatus("");
+      setError(
+        deferredText(() => translateCurrent("unlock.vaultName.missing")),
+      );
+      return;
+    }
     const inspection = Symbol();
     inspectionRef.current = inspection;
     setBusy(true);
@@ -162,9 +211,9 @@ export function RestoreBackup({
     setStatus(deferredText(() => translateCurrent("restore.checking")));
     setAgreed(false);
     try {
-      const found = await bridge.inspectRestore(pickId, credential());
+      const found = await bridge.inspectRestore(pickId, credential(), named);
       if (inspectionRef.current !== inspection) return;
-      setPreview(found);
+      setChecked({ name: named, preview: found });
       setStatus(
         deferredText(() =>
           translateCurrent("restore.checked", {
@@ -175,26 +224,30 @@ export function RestoreBackup({
       );
     } catch (failure) {
       if (inspectionRef.current !== inspection) return;
-      setPreview(null);
+      setChecked(null);
       setStatus("");
-      setError(deferredText(() => vaultErrorMessage(failure, [typedBox])));
+      setError(deferredText(() => refusal(failure, named)));
     } finally {
       setBusy(false);
     }
   };
 
   const restore = async () => {
-    if (!pickId || !preview || busy || (needsAgreement && !agreed)) return;
+    if (!pickId || !checked || !preview || busy || (needsAgreement && !agreed))
+      return;
     if (working.current) return;
     working.current = true;
     setBusy(true);
     setError("");
     setStatus(deferredText(() => translateCurrent("restore.restoring")));
+    // The username the preview was checked for: what the restore was agreed to.
+    const named = checked.name;
     try {
       const restored = await bridge.restore(
         pickId,
         credential(),
         preview.replaces !== "nothing",
+        named,
       );
       if (!restored) {
         // Cancelled in the native confirmation: the backup is still chosen.
@@ -206,18 +259,18 @@ export function RestoreBackup({
       setSecret("");
       setShown(false);
       setPickId(null);
-      setPreview(null);
+      setChecked(null);
       setAgreed(false);
       setStatus("");
       onRestored();
     } catch (failure) {
       setStatus("");
-      setError(deferredText(() => vaultErrorMessage(failure, [typedBox])));
+      setError(deferredText(() => refusal(failure, named)));
       // Start again from the file: the pick may be used up.
       setSecret("");
       setShown(false);
       setPickId(null);
-      setPreview(null);
+      setChecked(null);
       setAgreed(false);
       focusChoose.current = true;
     } finally {
@@ -229,6 +282,7 @@ export function RestoreBackup({
   return (
     <form className="restore-backup" onSubmit={(event) => void check(event)}>
       <p>{t("restore.intro")}</p>
+      {note && <p>{t(note)}</p>}
       <button
         ref={chooseRef}
         className="button"
@@ -315,6 +369,9 @@ export function RestoreBackup({
         {status}
       </p>
       {error && <p role="alert">{error}</p>}
+      {preview?.cloudAiConsent && (
+        <p className="restore-cloud-ai">{t("restore.cloudAiOn")}</p>
+      )}
       {preview && preview.leftOut > 0 && (
         <p className="restore-left-out">{t("restore.leftOut")}</p>
       )}

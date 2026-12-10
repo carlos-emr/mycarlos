@@ -7,6 +7,7 @@ import {
   fakeMissingFiles,
   fakeVaultWith,
   myRecords,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
 test.beforeEach(({}, info) =>
@@ -73,6 +74,7 @@ test("import picks are bound to their target, consumed once, and record IDs surv
   ).toMatchObject({ code: "not_found" });
   await invoke(page, "vault_lock");
   await page.reload();
+  await fillVaultUsername(page);
   await page
     .getByLabel(translate("en", "passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);

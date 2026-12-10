@@ -325,6 +325,10 @@ export const MESSAGE_KEYS = [
   "native.backup.noteEmptied",
   "native.backup.noteUntouched",
   "native.cancel",
+  "native.cloud.send.title",
+  "native.cloud.send.body",
+  "native.cloud.send.keep",
+  "native.cloud.send.go",
   "native.error.01",
   "native.error.02",
   "native.error.03",
@@ -392,12 +396,15 @@ export const MESSAGE_KEYS = [
   "native.restore.same",
   "native.restore.title",
   "native.restore.unreadable",
+  "native.restoreNamed.title",
   "native.setAside.confirm",
   "native.setAside.desktop",
   "native.setAside.kept",
   "native.setAside.mobile",
   "native.setAside.title",
   "native.setAside.warning",
+  "native.setAsideNamed.title",
+  "native.setAsideNamed.warning",
   "native.vault.keep",
   "notice.autoLockSet",
   "notice.backupCutOff",
@@ -412,6 +419,7 @@ export const MESSAGE_KEYS = [
   "notice.recovered",
   "notice.recoveredReadOnly",
   "notice.restored",
+  "notice.setAsideNamed",
   "notice.signedOut",
   "notice.transferUnfinished",
   "notice.unlocked",
@@ -525,6 +533,7 @@ export const MESSAGE_KEYS = [
   "restore.intro",
   "restore.method.passphrase",
   "restore.method.recoveryKey",
+  "restore.namedHere",
   "restore.openWith",
   "restore.passphrase.label",
   "restore.passphrase.show",
@@ -622,7 +631,11 @@ export const MESSAGE_KEYS = [
   "unlock.title",
   "unlock.vaultName",
   "unlock.vaultName.hint",
-  "unlock.forgot.mainOnly",
+  "unlock.vaultName.missing",
+  "unlock.failed",
+  "unlock.recoverFailed",
+  "unlock.eraseUnknown",
+  "unlock.restoreFailed",
   "newVault.title",
   "newVault.intro",
   "newVault.others",
@@ -799,6 +812,9 @@ export const MESSAGE_KEYS = [
   "interface.history.how.patient",
   "interface.history.how.picked",
   "interface.history.how.recoveryKey",
+  "interface.history.how.reset",
+  "interface.history.how.switch",
+  "interface.history.how.lastKeyRemoved",
   "interface.history.how.replaced",
   "interface.history.intro",
   "interface.history.laterSessionNotRecorded",
@@ -1131,6 +1147,10 @@ export const MESSAGE_KEYS = [
   "interface.history.event.aiResultSaved",
   "interface.history.event.cloudKeyAdded",
   "interface.history.event.cloudKeyRemoved",
+  "interface.history.event.cloudAiOn",
+  "interface.history.event.cloudAiOff",
+  "interface.history.event.aiCloudSent",
+  "interface.history.event.aiCloudAnswered",
   "interface.history.how.summary",
   "interface.history.how.explain",
   "ai.summary.again",
@@ -1311,6 +1331,7 @@ export const MESSAGE_KEYS = [
   "security.backup.sizeNoVideos",
   "security.backup.leaveVideosOut",
   "security.backup.leaveVideosOutHelp",
+  "restore.cloudAiOn",
   "restore.leftOut",
   "security.backup.sizeCalculating",
   "interface.hidden.videoLeftOut",
@@ -1580,6 +1601,51 @@ export const MESSAGE_KEYS = [
   "interface.AddVideo.tooLarge",
   "interface.AddVideo.damaged",
   "interface.AddVideo.adding",
+  "cloudAi.title",
+  "cloudAi.syntheticOnly",
+  "cloudAi.notice",
+  "cloudAi.understand",
+  "cloudAi.enable",
+  "cloudAi.disable",
+  "cloudAi.enabledState",
+  "cloudAi.disabledState",
+  "cloudAi.noKey",
+  "cloudAi.keyItem",
+  "cloudAi.addKey",
+  "cloudAi.addTitle",
+  "cloudAi.labelField",
+  "cloudAi.keyField",
+  "cloudAi.keyHelp",
+  "cloudAi.add",
+  "cloudAi.cancel",
+  "cloudAi.remove",
+  "cloudAi.removeTitle",
+  "cloudAi.removeBody",
+  "cloudAi.removeConfirm",
+  "cloudAi.err.badShape",
+  "cloudAi.err.adminKey",
+  "cloudAi.err.duplicate",
+  "cloudAi.err.tooMany",
+  "cloudAi.err.badLabel",
+  "cloudAi.err.generic",
+  "cloudAi.send",
+  "cloudAi.previewNote",
+  "cloudAi.working",
+  "cloudAi.cancelSend",
+  "cloudAi.cancelled",
+  "cloudAi.answerTitle",
+  "cloudAi.answerLabel",
+  "cloudAi.keyTest",
+  "cloudAi.answerFlagged",
+  "cloudAi.keyTestRunning",
+  "cloudAi.keyTestAccepted",
+  "cloudAi.keyTestRejected",
+  "cloudAi.keyTestBusy",
+  "cloudAi.keyTestUnexpected",
+  "cloudAi.keyTestUnreachable",
+  "cloudAi.sendFailed",
+  "cloudAi.sendMayHaveArrived",
+  "cloudAi.notSent",
   "iphonePush.title",
   "iphonePush.allow",
   "iphonePush.help",
@@ -2036,6 +2102,10 @@ const FLUENT_IDS_BY_KEY = {
   "native.backup.noteEmptied": "native-backup-noteEmptied",
   "native.backup.noteUntouched": "native-backup-noteUntouched",
   "native.cancel": "native-cancel",
+  "native.cloud.send.title": "native-cloud-send-title",
+  "native.cloud.send.body": "native-cloud-send-body",
+  "native.cloud.send.keep": "native-cloud-send-keep",
+  "native.cloud.send.go": "native-cloud-send-go",
   "native.error.01": "native-error-01",
   "native.error.02": "native-error-02",
   "native.error.03": "native-error-03",
@@ -2103,12 +2173,15 @@ const FLUENT_IDS_BY_KEY = {
   "native.restore.same": "native-restore-same",
   "native.restore.title": "native-restore-title",
   "native.restore.unreadable": "native-restore-unreadable",
+  "native.restoreNamed.title": "native-restoreNamed-title",
   "native.setAside.confirm": "native-setAside-confirm",
   "native.setAside.desktop": "native-setAside-desktop",
   "native.setAside.kept": "native-setAside-kept",
   "native.setAside.mobile": "native-setAside-mobile",
   "native.setAside.title": "native-setAside-title",
   "native.setAside.warning": "native-setAside-warning",
+  "native.setAsideNamed.title": "native-setAsideNamed-title",
+  "native.setAsideNamed.warning": "native-setAsideNamed-warning",
   "native.vault.keep": "native-vault-keep",
   "notice.autoLockSet": "notice-autoLockSet",
   "notice.backupCutOff": "notice-backupCutOff",
@@ -2123,6 +2196,7 @@ const FLUENT_IDS_BY_KEY = {
   "notice.recovered": "notice-recovered",
   "notice.recoveredReadOnly": "notice-recoveredReadOnly",
   "notice.restored": "notice-restored",
+  "notice.setAsideNamed": "notice-setAsideNamed",
   "notice.signedOut": "notice-signedOut",
   "notice.transferUnfinished": "notice-transferUnfinished",
   "notice.unlocked": "notice-unlocked",
@@ -2236,6 +2310,7 @@ const FLUENT_IDS_BY_KEY = {
   "restore.intro": "restore-intro",
   "restore.method.passphrase": "restore-method-passphrase",
   "restore.method.recoveryKey": "restore-method-recoveryKey",
+  "restore.namedHere": "restore-namedHere",
   "restore.openWith": "restore-openWith",
   "restore.passphrase.label": "restore-passphrase-label",
   "restore.passphrase.show": "restore-passphrase-show",
@@ -2335,7 +2410,11 @@ const FLUENT_IDS_BY_KEY = {
   "unlock.title": "unlock-title",
   "unlock.vaultName": "unlock-vaultName",
   "unlock.vaultName.hint": "unlock-vaultName-hint",
-  "unlock.forgot.mainOnly": "unlock-forgot-mainOnly",
+  "unlock.vaultName.missing": "unlock-vaultName-missing",
+  "unlock.failed": "unlock-failed",
+  "unlock.recoverFailed": "unlock-recoverFailed",
+  "unlock.eraseUnknown": "unlock-eraseUnknown",
+  "unlock.restoreFailed": "unlock-restoreFailed",
   "newVault.title": "newVault-title",
   "newVault.intro": "newVault-intro",
   "newVault.others": "newVault-others",
@@ -2538,6 +2617,10 @@ const FLUENT_IDS_BY_KEY = {
   "interface.history.how.patient": "interface-history-how-patient",
   "interface.history.how.picked": "interface-history-how-picked",
   "interface.history.how.recoveryKey": "interface-history-how-recoveryKey",
+  "interface.history.how.reset": "interface-history-how-reset",
+  "interface.history.how.switch": "interface-history-how-switch",
+  "interface.history.how.lastKeyRemoved":
+    "interface-history-how-lastKeyRemoved",
   "interface.history.how.replaced": "interface-history-how-replaced",
   "interface.history.intro": "interface-history-intro",
   "interface.history.laterSessionNotRecorded":
@@ -2966,6 +3049,11 @@ const FLUENT_IDS_BY_KEY = {
     "interface-history-event-cloudKeyAdded",
   "interface.history.event.cloudKeyRemoved":
     "interface-history-event-cloudKeyRemoved",
+  "interface.history.event.cloudAiOn": "interface-history-event-cloudAiOn",
+  "interface.history.event.cloudAiOff": "interface-history-event-cloudAiOff",
+  "interface.history.event.aiCloudSent": "interface-history-event-aiCloudSent",
+  "interface.history.event.aiCloudAnswered":
+    "interface-history-event-aiCloudAnswered",
   "interface.history.how.summary": "interface-history-how-summary",
   "interface.history.how.explain": "interface-history-how-explain",
   "ai.summary.again": "ai-summary-again",
@@ -3203,6 +3291,7 @@ const FLUENT_IDS_BY_KEY = {
   "security.backup.sizeNoVideos": "security-backup-sizeNoVideos",
   "security.backup.leaveVideosOut": "security-backup-leaveVideosOut",
   "security.backup.leaveVideosOutHelp": "security-backup-leaveVideosOutHelp",
+  "restore.cloudAiOn": "restore-cloudAiOn",
   "restore.leftOut": "restore-leftOut",
   "security.backup.sizeCalculating": "security-backup-sizeCalculating",
   "interface.hidden.videoLeftOut": "interface-hidden-videoLeftOut",
@@ -3481,6 +3570,51 @@ const FLUENT_IDS_BY_KEY = {
   "interface.AddVideo.tooLarge": "interface-AddVideo-tooLarge",
   "interface.AddVideo.damaged": "interface-AddVideo-damaged",
   "interface.AddVideo.adding": "interface-AddVideo-adding",
+  "cloudAi.title": "cloudAi-title",
+  "cloudAi.syntheticOnly": "cloudAi-syntheticOnly",
+  "cloudAi.notice": "cloudAi-notice",
+  "cloudAi.understand": "cloudAi-understand",
+  "cloudAi.enable": "cloudAi-enable",
+  "cloudAi.disable": "cloudAi-disable",
+  "cloudAi.enabledState": "cloudAi-enabledState",
+  "cloudAi.disabledState": "cloudAi-disabledState",
+  "cloudAi.noKey": "cloudAi-noKey",
+  "cloudAi.keyItem": "cloudAi-keyItem",
+  "cloudAi.addKey": "cloudAi-addKey",
+  "cloudAi.addTitle": "cloudAi-addTitle",
+  "cloudAi.labelField": "cloudAi-labelField",
+  "cloudAi.keyField": "cloudAi-keyField",
+  "cloudAi.keyHelp": "cloudAi-keyHelp",
+  "cloudAi.add": "cloudAi-add",
+  "cloudAi.cancel": "cloudAi-cancel",
+  "cloudAi.remove": "cloudAi-remove",
+  "cloudAi.removeTitle": "cloudAi-removeTitle",
+  "cloudAi.removeBody": "cloudAi-removeBody",
+  "cloudAi.removeConfirm": "cloudAi-removeConfirm",
+  "cloudAi.err.badShape": "cloudAi-err-badShape",
+  "cloudAi.err.adminKey": "cloudAi-err-adminKey",
+  "cloudAi.err.duplicate": "cloudAi-err-duplicate",
+  "cloudAi.err.tooMany": "cloudAi-err-tooMany",
+  "cloudAi.err.badLabel": "cloudAi-err-badLabel",
+  "cloudAi.err.generic": "cloudAi-err-generic",
+  "cloudAi.send": "cloudAi-send",
+  "cloudAi.previewNote": "cloudAi-previewNote",
+  "cloudAi.working": "cloudAi-working",
+  "cloudAi.cancelSend": "cloudAi-cancelSend",
+  "cloudAi.cancelled": "cloudAi-cancelled",
+  "cloudAi.answerTitle": "cloudAi-answerTitle",
+  "cloudAi.answerLabel": "cloudAi-answerLabel",
+  "cloudAi.keyTest": "cloudAi-keyTest",
+  "cloudAi.answerFlagged": "cloudAi-answerFlagged",
+  "cloudAi.keyTestRunning": "cloudAi-keyTestRunning",
+  "cloudAi.keyTestAccepted": "cloudAi-keyTestAccepted",
+  "cloudAi.keyTestRejected": "cloudAi-keyTestRejected",
+  "cloudAi.keyTestBusy": "cloudAi-keyTestBusy",
+  "cloudAi.keyTestUnexpected": "cloudAi-keyTestUnexpected",
+  "cloudAi.keyTestUnreachable": "cloudAi-keyTestUnreachable",
+  "cloudAi.sendFailed": "cloudAi-sendFailed",
+  "cloudAi.sendMayHaveArrived": "cloudAi-sendMayHaveArrived",
+  "cloudAi.notSent": "cloudAi-notSent",
   "iphonePush.title": "iphonePush-title",
   "iphonePush.allow": "iphonePush-allow",
   "iphonePush.help": "iphonePush-help",
@@ -3892,6 +4026,19 @@ export interface MessageArgsByKey {
   "native.backup.noteEmptied": undefined;
   "native.backup.noteUntouched": undefined;
   "native.cancel": undefined;
+  "native.cloud.send.title": { provider: FluentArgument };
+  "native.cloud.send.body": {
+    characters: FluentArgument;
+    cost: FluentArgument;
+    document: FluentArgument;
+    host: FluentArgument;
+    key: FluentArgument;
+    model: FluentArgument;
+    provider: FluentArgument;
+    tokens: FluentArgument;
+  };
+  "native.cloud.send.keep": undefined;
+  "native.cloud.send.go": undefined;
   "native.error.01": undefined;
   "native.error.02": undefined;
   "native.error.03": undefined;
@@ -3966,12 +4113,19 @@ export interface MessageArgsByKey {
     documents: FluentArgument;
     kept: FluentArgument;
   };
+  "native.restoreNamed.title": { name: FluentArgument };
   "native.setAside.confirm": undefined;
   "native.setAside.desktop": { folder: FluentArgument };
   "native.setAside.kept": undefined;
   "native.setAside.mobile": undefined;
   "native.setAside.title": undefined;
   "native.setAside.warning": { kept: FluentArgument; removal: FluentArgument };
+  "native.setAsideNamed.title": { name: FluentArgument };
+  "native.setAsideNamed.warning": {
+    kept: FluentArgument;
+    name: FluentArgument;
+    removal: FluentArgument;
+  };
   "native.vault.keep": undefined;
   "notice.autoLockSet": { count: FluentArgument };
   "notice.backupCutOff": { note: FluentArgument };
@@ -3986,6 +4140,7 @@ export interface MessageArgsByKey {
   "notice.recovered": undefined;
   "notice.recoveredReadOnly": undefined;
   "notice.restored": undefined;
+  "notice.setAsideNamed": { name: FluentArgument };
   "notice.signedOut": undefined;
   "notice.transferUnfinished": undefined;
   "notice.unlocked": undefined;
@@ -4099,6 +4254,7 @@ export interface MessageArgsByKey {
   "restore.intro": undefined;
   "restore.method.passphrase": undefined;
   "restore.method.recoveryKey": undefined;
+  "restore.namedHere": undefined;
   "restore.openWith": undefined;
   "restore.passphrase.label": undefined;
   "restore.passphrase.show": undefined;
@@ -4213,7 +4369,11 @@ export interface MessageArgsByKey {
   "unlock.title": undefined;
   "unlock.vaultName": undefined;
   "unlock.vaultName.hint": undefined;
-  "unlock.forgot.mainOnly": undefined;
+  "unlock.vaultName.missing": undefined;
+  "unlock.failed": undefined;
+  "unlock.recoverFailed": undefined;
+  "unlock.eraseUnknown": undefined;
+  "unlock.restoreFailed": undefined;
   "newVault.title": undefined;
   "newVault.intro": undefined;
   "newVault.others": undefined;
@@ -4396,6 +4556,9 @@ export interface MessageArgsByKey {
   "interface.history.how.patient": undefined;
   "interface.history.how.picked": undefined;
   "interface.history.how.recoveryKey": undefined;
+  "interface.history.how.reset": undefined;
+  "interface.history.how.switch": undefined;
+  "interface.history.how.lastKeyRemoved": undefined;
   "interface.history.how.replaced": undefined;
   "interface.history.intro": undefined;
   "interface.history.laterSessionNotRecorded": undefined;
@@ -4754,6 +4917,10 @@ export interface MessageArgsByKey {
   "interface.history.event.aiResultSaved": undefined;
   "interface.history.event.cloudKeyAdded": undefined;
   "interface.history.event.cloudKeyRemoved": undefined;
+  "interface.history.event.cloudAiOn": undefined;
+  "interface.history.event.cloudAiOff": undefined;
+  "interface.history.event.aiCloudSent": undefined;
+  "interface.history.event.aiCloudAnswered": undefined;
   "interface.history.how.summary": undefined;
   "interface.history.how.explain": undefined;
   "ai.summary.again": undefined;
@@ -4952,6 +5119,7 @@ export interface MessageArgsByKey {
   "security.backup.sizeNoVideos": { size: FluentArgument };
   "security.backup.leaveVideosOut": undefined;
   "security.backup.leaveVideosOutHelp": undefined;
+  "restore.cloudAiOn": undefined;
   "restore.leftOut": undefined;
   "security.backup.sizeCalculating": undefined;
   "interface.hidden.videoLeftOut": undefined;
@@ -5227,6 +5395,55 @@ export interface MessageArgsByKey {
   "interface.AddVideo.tooLarge": undefined;
   "interface.AddVideo.damaged": undefined;
   "interface.AddVideo.adding": undefined;
+  "cloudAi.title": undefined;
+  "cloudAi.syntheticOnly": undefined;
+  "cloudAi.notice": undefined;
+  "cloudAi.understand": undefined;
+  "cloudAi.enable": undefined;
+  "cloudAi.disable": undefined;
+  "cloudAi.enabledState": undefined;
+  "cloudAi.disabledState": undefined;
+  "cloudAi.noKey": undefined;
+  "cloudAi.keyItem": {
+    date: FluentArgument;
+    label: FluentArgument;
+    last4: FluentArgument;
+  };
+  "cloudAi.addKey": undefined;
+  "cloudAi.addTitle": undefined;
+  "cloudAi.labelField": undefined;
+  "cloudAi.keyField": undefined;
+  "cloudAi.keyHelp": undefined;
+  "cloudAi.add": undefined;
+  "cloudAi.cancel": undefined;
+  "cloudAi.remove": undefined;
+  "cloudAi.removeTitle": undefined;
+  "cloudAi.removeBody": undefined;
+  "cloudAi.removeConfirm": undefined;
+  "cloudAi.err.badShape": undefined;
+  "cloudAi.err.adminKey": undefined;
+  "cloudAi.err.duplicate": undefined;
+  "cloudAi.err.tooMany": undefined;
+  "cloudAi.err.badLabel": undefined;
+  "cloudAi.err.generic": undefined;
+  "cloudAi.send": undefined;
+  "cloudAi.previewNote": undefined;
+  "cloudAi.working": undefined;
+  "cloudAi.cancelSend": undefined;
+  "cloudAi.cancelled": undefined;
+  "cloudAi.answerTitle": undefined;
+  "cloudAi.answerLabel": undefined;
+  "cloudAi.keyTest": undefined;
+  "cloudAi.answerFlagged": { marks: FluentArgument };
+  "cloudAi.keyTestRunning": undefined;
+  "cloudAi.keyTestAccepted": undefined;
+  "cloudAi.keyTestRejected": undefined;
+  "cloudAi.keyTestBusy": undefined;
+  "cloudAi.keyTestUnexpected": undefined;
+  "cloudAi.keyTestUnreachable": undefined;
+  "cloudAi.sendFailed": undefined;
+  "cloudAi.sendMayHaveArrived": undefined;
+  "cloudAi.notSent": undefined;
   "iphonePush.title": undefined;
   "iphonePush.allow": undefined;
   "iphonePush.help": undefined;

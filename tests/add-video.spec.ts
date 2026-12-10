@@ -9,6 +9,7 @@ import {
   fakePickVideo,
   fakeVaultWith,
   myRecords,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
 // Adding a video: the Add document menu's import (one way in for files, #489) picks one video, the
@@ -155,6 +156,7 @@ test("a lock in the middle of adding a video leaves no bar, no alert and no stal
   // The stopped import ends (natively, a refusal of the locked vault) before the unlock: then
   // nothing of it may be left on the library. Waited for, not timed.
   await videoImportEnded(page);
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);

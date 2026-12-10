@@ -17,7 +17,8 @@
 use std::ops::Deref;
 use std::sync::Arc;
 
-use crate::vault::{VaultError, VaultStore};
+use crate::vault::{BeforeVaultCommit, VaultError, VaultStore};
+use crate::vault_registry::SlotId;
 
 /// Where the vault that commands act on comes from.
 pub(crate) trait VaultSource: Send + Sync + 'static {
@@ -60,6 +61,76 @@ pub(crate) trait VaultSource: Send + Sync + 'static {
         Ok(Arc::clone(store))
     }
 
+    /// Opens the vault a typed `name` stands for with its recovery key, sets `new_passphrase`, and
+    /// makes it the current one (see `VaultSlots::recover_named`), giving its store and whether the
+    /// passphrase was replaced. With the one vault: a key typed wrongly is refused first, an empty
+    /// name is that vault's own recovery, and any other is "no such vault", a wrong key.
+    fn recover_named(
+        &self,
+        name: &str,
+        recovery_key: &str,
+        new_passphrase: &str,
+        _stop_work: &mut dyn FnMut(),
+    ) -> Result<(Arc<VaultStore>, bool), VaultError> {
+        let store = self.current();
+        crate::vault::decode_recovery_key(recovery_key)?;
+        if !crate::vault_registry::normalise_name(name).is_empty() {
+            return Err(VaultError::WrongRecoveryKey);
+        }
+        let replaced = store.recover(recovery_key, new_passphrase)?;
+        Ok((Arc::clone(store), replaced))
+    }
+
+    /// The vault a typed username stands for, for an erase or a restore from the unlock screen (see
+    /// `VaultSlots::named_store`). With the one vault, only an empty name is a vault: that one.
+    fn named_store(&self, name: &str) -> Option<(SlotId, Arc<VaultStore>)> {
+        crate::vault_registry::normalise_name(name)
+            .is_empty()
+            .then(|| (SlotId::Main, Arc::clone(self.current())))
+    }
+
+    /// Sets a vault aside after an erase by username was confirmed, and takes it off the device's
+    /// list unless it is the default (see `VaultSlots::set_aside_named`). The one vault is the
+    /// default: it is set aside, as an erase always did.
+    fn set_aside_named(
+        &self,
+        target: &Arc<VaultStore>,
+        _name: &str,
+        expected: [u8; 32],
+    ) -> Result<(), VaultError> {
+        target.reset_confirmed(expected)
+    }
+
+    /// The folder a named erase's dialog points to for removing what was set aside: the same
+    /// whatever username was typed, so the dialog says nothing about which usernames exist (each
+    /// vault's own set-aside folder is under it). The one vault: its own set-aside folder.
+    fn vaults_folder(&self) -> Option<std::path::PathBuf> {
+        self.current().set_aside_folder()
+    }
+
+    /// Whether the screen's empty slot could be given the username `name` (see
+    /// `VaultSlots::check_first_name`). The one vault has no usernames: any valid one is fine,
+    /// and it is not kept.
+    fn check_first_name(&self, _target: &Arc<VaultStore>, name: &str) -> Result<(), VaultError> {
+        if crate::vault_registry::name_is_valid(name) {
+            Ok(())
+        } else {
+            Err(VaultError::Invalid)
+        }
+    }
+
+    /// Restores into the pinned destination while its registry binding is protected. For the
+    /// single-vault source there is no registry; the restore still checks the destination itself.
+    fn restore_named(
+        &self,
+        _target: &Arc<VaultStore>,
+        _name: &str,
+        _first: bool,
+        restore: &mut dyn FnMut(&mut BeforeVaultCommit<'_>) -> Result<(), VaultError>,
+    ) -> Result<(), VaultError> {
+        restore(&mut || Ok(()))
+    }
+
     /// Looks for vaults the registry does not list (see `VaultSlots::find_unlisted_vaults`). The
     /// one vault has none to find: nothing is searched or counted.
     fn find_unlisted_vaults(
@@ -100,6 +171,20 @@ pub(crate) trait VaultSource: Send + Sync + 'static {
     /// written, a registry that was lost): such a vault is another vault for what a right
     /// passphrase may clear (#562 review). A doubt (a registry that cannot be read) is `true`. The
     /// one vault has no registry and nothing unlisted.
+    /// Makes the screen's vault, which does not exist yet, and gives it the username `name`
+    /// (#489): the device's first vault is opened by a username the person chose, as every vault
+    /// added later is. A source with no registry has no usernames: refused, nothing made.
+    fn create_named(
+        &self,
+        _target: &Arc<VaultStore>,
+        _name: &str,
+        _passphrase: &str,
+        _initial_profile_name: &str,
+        _now_ms: u64,
+    ) -> Result<(), VaultError> {
+        Err(VaultError::Invalid)
+    }
+
     fn unlisted_vault_exists(&self) -> bool {
         false
     }
@@ -183,6 +268,60 @@ impl StoreHandle {
         self.source.unlock_named(name, passphrase, &mut stop_work)
     }
 
+    /// A handle pinned to the vault a typed username stands for, with its slot (see
+    /// [`VaultSource::named_store`]); `None` when no vault has the username.
+    pub(crate) fn named(&self, name: &str) -> Option<(SlotId, StoreHandle)> {
+        self.source
+            .named_store(name)
+            .map(|(slot, store)| (slot, self.with_store(store)))
+    }
+
+    pub(crate) fn with_store(&self, store: Arc<VaultStore>) -> Self {
+        Self {
+            source: Arc::clone(&self.source),
+            pinned: Some(store),
+        }
+    }
+
+    /// See [`VaultSource::set_aside_named`]. Goes to the source even on a pinned handle.
+    pub(crate) fn set_aside_named(&self, name: &str, expected: [u8; 32]) -> Result<(), VaultError> {
+        self.source.set_aside_named(self.arc(), name, expected)
+    }
+
+    /// See [`VaultSource::vaults_folder`].
+    pub(crate) fn vaults_folder(&self) -> Option<std::path::PathBuf> {
+        self.source.vaults_folder()
+    }
+
+    /// See [`VaultSource::check_first_name`].
+    pub(crate) fn check_first_name(&self, name: &str) -> Result<(), VaultError> {
+        self.source.check_first_name(self.arc(), name)
+    }
+
+    /// See [`VaultSource::restore_named`].
+    pub(crate) fn restore_named(
+        &self,
+        name: &str,
+        first: bool,
+        mut restore: impl FnMut(&mut BeforeVaultCommit<'_>) -> Result<(), VaultError>,
+    ) -> Result<(), VaultError> {
+        self.source
+            .restore_named(self.arc(), name, first, &mut restore)
+    }
+
+    /// See [`VaultSource::recover_named`]. Goes to the source even on a pinned handle, as
+    /// `unlock_named` does: it moves the screen to the vault the name stands for.
+    pub(crate) fn recover_named(
+        &self,
+        name: &str,
+        recovery_key: &str,
+        new_passphrase: &str,
+        mut stop_work: impl FnMut(),
+    ) -> Result<(Arc<VaultStore>, bool), VaultError> {
+        self.source
+            .recover_named(name, recovery_key, new_passphrase, &mut stop_work)
+    }
+
     /// See [`VaultSource::find_unlisted_vaults`].
     pub(crate) fn find_unlisted_vaults(
         &self,
@@ -221,6 +360,18 @@ impl StoreHandle {
             now_ms,
             &mut stop_work,
         )
+    }
+
+    /// See [`VaultSource::create_named`]. Goes to the source: only it can write the username.
+    pub(crate) fn create_named(
+        &self,
+        name: &str,
+        passphrase: &str,
+        initial_profile_name: &str,
+        now_ms: u64,
+    ) -> Result<(), VaultError> {
+        self.source
+            .create_named(self.arc(), name, passphrase, initial_profile_name, now_ms)
     }
 
     /// See [`VaultSource::unlisted_vault_exists`].

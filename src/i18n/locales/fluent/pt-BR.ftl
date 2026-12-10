@@ -765,6 +765,10 @@ native-backup-noteEmptied = O arquivo no local escolhido para salvar pode estar 
 native-backup-noteUntouched = Um arquivo vazio (0 bytes) pode ficar no local que você escolheu para salvar: você pode excluí-lo. Guarde qualquer cópia de segurança que não esteja vazia.
 
 native-cancel = Cancelar
+native-cloud-send-title = Enviar para { $provider }?
+native-cloud-send-body = Enviar o texto de “{ $document }” para { $provider } ({ $host }), com a sua própria chave “{ $key }” e o modelo { $model }? Só vai o texto mostrado na pré-visualização, cerca de { $characters } caracteres, cerca de { $tokens } tokens, por cerca de { $cost } (uma estimativa aproximada que supõe uma resposta curta; o custo real pode ser maior). As regras de { $provider } para a sua conta decidem por quanto tempo ele guarda o texto; o myCarlos não pode vê-las nem alterá-las. Os dados removidos ficam neste dispositivo.
+native-cloud-send-keep = Não enviar
+native-cloud-send-go = Enviar
 
 native-error-01 = O myCarlos não conseguiu ler alguns dos seus arquivos agora, então nenhuma cópia de segurança foi salva. Seus documentos não foram alterados. Guarde suas cópias anteriores. Tente de novo. Se acontecer novamente, feche o myCarlos e abra-o de novo; no computador, verifique também se a unidade está conectada e pause qualquer ferramenta de sincronização ou antivírus.
 
@@ -913,6 +917,8 @@ native-restore-title = Substituir o cofre neste dispositivo?
 
 native-restore-unreadable = Não foi possível ler o cofre neste dispositivo, então o myCarlos não consegue saber se ele é o cofre de onde esta cópia de segurança foi feita. Restaurar deixa o cofre neste dispositivo de lado e coloca a cópia de segurança ({ $documents }) no lugar dele. { $kept }
 
+native-restoreNamed-title = Substituir o cofre “{ $name }” neste dispositivo?
+
 native-setAside-confirm = Deixar de lado
 
 native-setAside-desktop = Para remover um cofre deixado de lado e liberar espaço, feche o myCarlos e exclua a pasta dele em { $folder }.
@@ -924,6 +930,10 @@ native-setAside-mobile = Neste celular, os cofres deixados de lado continuam no 
 native-setAside-title = Deixar este cofre do myCarlos de lado e começar de novo?
 
 native-setAside-warning = Isso deixa todo o cofre de lado e começa de novo com um cofre vazio. { $kept } O myCarlos nunca o exclui. Se você está começando de novo porque outra pessoa pode saber sua frase secreta, ela ainda pode abri-lo, então remova-o. { $removal }
+
+native-setAsideNamed-title = Deixar o cofre do myCarlos “{ $name }” de lado?
+
+native-setAsideNamed-warning = Isso deixa todo o cofre “{ $name }” de lado, com tudo o que há nele. { $kept } O myCarlos nunca o exclui. Se você o está deixando de lado porque outra pessoa pode saber a frase secreta dele, ela ainda pode abri-lo, então remova-o. { $removal }
 
 native-vault-keep = Manter este cofre
 native-notice-arrival = Um documento da clínica chegou ao myCarlos. Abra o myCarlos para lê-lo.
@@ -948,6 +958,8 @@ notice-eraseCancelled = Nada mudou: o cofre não foi deixado de lado.
 notice-iosKeepOpen = Mantenha o myCarlos aberto: trocar de app pausa esta transferência.
 
 notice-locked = Cofre bloqueado.
+
+notice-setAsideNamed = O cofre “{ $name }” foi deixado de lado, e o nome de usuário dele está livre de novo. Ele continua neste dispositivo, criptografado, mas o myCarlos ainda não consegue recuperá-lo.
 
 notice-signedOut = Você saiu do cofre.
 
@@ -1200,6 +1212,8 @@ restore-method-passphrase = A frase secreta dela
 
 restore-method-recoveryKey = A chave de recuperação dela
 
+restore-namedHere = O cofre restaurado abre com o nome de usuário digitado acima, seja qual for o nome que tinha antes.
+
 restore-openWith = Abrir com
 
 restore-passphrase-label = Frase secreta da cópia de segurança
@@ -1426,11 +1440,19 @@ unlock-submit = Desbloquear
 
 unlock-title = Desbloqueie seu cofre
 
-unlock-vaultName = Nome do cofre
+unlock-vaultName = Nome de usuário do cofre
 
-unlock-vaultName-hint = O nome que você deu ao seu cofre. O primeiro cofre deste dispositivo se chama Main. Um nome não é uma senha. O myCarlos não guarda uma lista de cofres, então não pode mostrar os nomes deles.
+unlock-vaultName-hint = O nome de usuário que você escolheu para o seu cofre. Não é uma senha. O myCarlos não guarda uma lista de cofres, então não pode mostrar os nomes de usuário deles.
 
-unlock-forgot-mainOnly = Aqui, recuperar com uma chave, apagar e restaurar um backup se referem ao cofre chamado Main. Apague o nome acima, ou digite Main, para vê-los.
+unlock-vaultName-missing = Digite o nome de usuário do seu cofre.
+
+unlock-failed = Esse nome de usuário e essa frase secreta não abriram nenhum cofre neste dispositivo. Verifique os dois e a tecla Caps Lock.
+
+unlock-recoverFailed = Esse nome de usuário e essa chave de recuperação não abriram nenhum cofre neste dispositivo. Verifique os dois.
+
+unlock-eraseUnknown = Nenhum cofre neste dispositivo tem esse nome de usuário. Nada foi deixado de lado.
+
+unlock-restoreFailed = Esse nome de usuário e a frase secreta ou a chave de recuperação da cópia de segurança não combinam. Verifique os dois.
 
 newVault-title = Configurar um novo cofre
 
@@ -1438,11 +1460,11 @@ newVault-intro = Um novo cofre neste dispositivo tem sua própria frase secreta,
 
 newVault-others = Seus outros cofres não são alterados: cada um mantém sua própria frase secreta e chave de recuperação.
 
-newVault-name-label = Nome deste cofre
+newVault-name-label = Nome de usuário do cofre
 
-newVault-name-hint = Você digita este nome na tela de desbloqueio para abrir este cofre. Não é uma senha: quem tiver este dispositivo e uma cópia dos arquivos dele poderia tentar adivinhar, então ele não substitui a frase secreta.
+newVault-name-hint = Você digita este nome de usuário na tela de desbloqueio para abrir este cofre. Não é uma senha: quem tiver este dispositivo e uma cópia dos arquivos dele poderia tentar adivinhar, então ele não substitui a frase secreta.
 
-newVault-name-invalid = Escolha um nome de 1 a 64 caracteres.
+newVault-name-invalid = Escolha um nome de usuário de 1 a 64 caracteres.
 
 newVault-lockNote = Ao escolher Configurar cofre, este cofre é bloqueado e depois o novo é aberto.
 
@@ -1460,7 +1482,7 @@ security-newVault-body = Configure um cofre separado, com nome, frase secreta e 
 
 security-newVault-button = Configurar um novo cofre…
 
-notice-newVaultReady = O novo cofre está pronto. Bloqueie-o quando terminar e desbloqueie-o de novo com o nome e a frase secreta dele.
+notice-newVaultReady = O novo cofre está pronto. Bloqueie-o quando terminar e desbloqueie-o de novo com o nome de usuário e a frase secreta dele.
 
 unlock-waiting =
     { $count ->
@@ -1770,6 +1792,12 @@ interface-history-event-aiResultSaved = Resposta da IA guardada
 interface-history-event-cloudKeyAdded = Chave de IA na nuvem adicionada
 interface-history-event-cloudKeyRemoved = Chave de IA na nuvem removida
 
+interface-history-event-cloudAiOn = IA na nuvem ativada
+
+interface-history-event-cloudAiOff = IA na nuvem desativada
+interface-history-event-aiCloudSent = Texto enviado a uma IA na nuvem
+interface-history-event-aiCloudAnswered = Envio à IA na nuvem concluído
+
 interface-history-event-backupRestored = Backup restaurado
 
 interface-history-event-backupSaved = Backup criptografado salvo
@@ -1886,6 +1914,9 @@ interface-history-how-personFolder = Pasta de uma pessoa
 interface-history-how-picked = Importado de um arquivo escolhido
 
 interface-history-how-recoveryKey = Chave de recuperação
+interface-history-how-reset = Desativado porque o cofre foi posto de lado
+interface-history-how-switch = Desativado nas Configurações
+interface-history-how-lastKeyRemoved = Desativado porque a última chave foi removida
 
 interface-history-how-replaced = Restaurado substituindo um cofre existente
 
@@ -2787,7 +2818,9 @@ security-backup-sizeWithVideos = Cerca de { $size }, dos quais { $videos } são 
 security-backup-sizeNoVideos = Cerca de { $size }, sem vídeos.
 security-backup-leaveVideosOut = Deixar os vídeos de fora
 security-backup-leaveVideosOutHelp = O backup não conterá seus vídeos. Se você restaurá-lo, os vídeos não voltam.
-restore-leftOut = Este backup foi feito sem vídeos. Restaurá-lo traz de volta todo o resto, e seus vídeos não estarão lá. Eles aparecem entre os documentos ocultos, como arquivos ausentes.
+restore-cloudAiOn = Este backup tem a IA na nuvem ativada, então o cofre restaurado também a terá ativada. Você pode desativá-la nas Configurações; cada envio ainda pede sua confirmação.
+
+restore-leftOut =Este backup foi feito sem vídeos. Restaurá-lo traz de volta todo o resto, e seus vídeos não estarão lá. Eles aparecem entre os documentos ocultos, como arquivos ausentes.
 security-backup-sizeCalculating = Calculando o tamanho do backup…
 interface-hidden-videoLeftOut = Vídeo deixado de fora do backup
 
@@ -3385,4 +3418,49 @@ interface-AddVideo-damaged = Este vídeo está danificado ou cortado, então nã
 
 interface-AddVideo-adding = Adicionando o vídeo…
 
+cloudAi-title = IA na nuvem (opcional)
+cloudAi-syntheticOnly = Somente dados sintéticos por enquanto: não use informações reais de pacientes.
+cloudAi-notice = Ao tocar em Enviar em um documento, o myCarlos envia o texto dele, com nomes e outros detalhes substituídos, aos servidores da Anthropic usando a sua própria chave. Nada é enviado até você tocar em Enviar. Sua chave liga a solicitação à sua conta na Anthropic, então a Anthropic sabe de quem é a conta, mesmo que algo tenha sido removido. As regras da sua conta na Anthropic decidem por quanto tempo o texto é guardado e se ele é usado para melhorar os modelos; o myCarlos não pode ver nem mudar isso. Crie uma chave nova só para o myCarlos e defina um limite de gastos nela. Cada resumo custa alguns centavos ou menos, cobrados de você pela Anthropic.
+cloudAi-understand = Eu entendo
+cloudAi-enable = Ativar a IA na nuvem para este cofre
+cloudAi-disable = Desativar a IA na nuvem
+cloudAi-enabledState = A IA na nuvem está ativada.
+cloudAi-disabledState = A IA na nuvem está desativada.
+cloudAi-noKey = Nenhuma chave salva.
+cloudAi-keyItem = “{ $label }”: a chave termina em { $last4 }, adicionada em { $date }
+cloudAi-addKey = Adicionar chave
+cloudAi-addTitle = Adicionar sua chave da Anthropic
+cloudAi-labelField = Nome desta chave
+cloudAi-keyField = Chave de API da Anthropic
+cloudAi-keyHelp = Começa com sk-ant-. Ela é salva criptografada no seu cofre e nunca mais é exibida. Quem puder ver o que você digita ou cola poderá copiá-la: use uma chave criada para o myCarlos, com limite de gastos.
+cloudAi-add = Adicionar chave
+cloudAi-cancel = Cancelar
+cloudAi-remove = Remover chave
+cloudAi-removeTitle = Remover esta chave?
+cloudAi-removeBody = Isso remove a chave do myCarlos. Não a cancela na Anthropic: se mais alguém pôde vê-la, exclua-a também na sua conta da Anthropic. Backups mais antigos deste cofre ainda a contêm.
+cloudAi-removeConfirm = Remover chave
+cloudAi-err-badShape = Isso não parece uma chave de API da Anthropic.
+cloudAi-err-adminKey = É uma chave de administração, que pode gerenciar uma conta inteira. Crie uma chave de API comum.
+cloudAi-err-duplicate = Esta chave já está salva.
+cloudAi-err-tooMany = Já há quatro chaves salvas. Remova uma primeiro.
+cloudAi-err-badLabel = Dê à chave um nome curto (até 60 caracteres).
+cloudAi-err-generic = Não foi possível salvar a chave.
+cloudAi-send = Enviar ao meu provedor de IA…
+cloudAi-previewNote = Enviar mostra este texto à Anthropic. Confira primeiro as partes removidas.
+cloudAi-working = Aguardando a Anthropic…
+cloudAi-cancelSend = Cancelar
+cloudAi-cancelled = Cancelado. A Anthropic pode já ter recebido o texto e pode cobrar por ele.
+cloudAi-answerTitle = Resposta
+cloudAi-answerLabel = Escrito por uma IA e pode conter erros. Confirme com seu médico.
+cloudAi-sendFailed = Não foi possível enviar o texto, ou a resposta não pôde ser usada. Nada foi guardado.
+cloudAi-notSent = Cancelado. Nada foi enviado.
+cloudAi-sendMayHaveArrived =A resposta não pôde ser usada, mas a Anthropic pode já ter recebido o texto e pode cobrar por ele. Nada foi guardado aqui.
+cloudAi-keyTest = Testar esta chave
+cloudAi-answerFlagged = Estas marcas não foram recolocadas e aparecem como foram escritas: { $marks }.
+cloudAi-keyTestRunning = Testando a chave…
+cloudAi-keyTestAccepted = A chave foi aceita.
+cloudAi-keyTestRejected = A chave não foi aceita. Confira-a na sua conta.
+cloudAi-keyTestBusy = O serviço está ocupado. Tente mais tarde.
+cloudAi-keyTestUnexpected = O teste deu uma resposta inesperada.
+cloudAi-keyTestUnreachable = Não foi possível acessar o serviço.
 notification-android-newDocument = Há um novo documento no myCarlos.

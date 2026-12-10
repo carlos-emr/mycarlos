@@ -33,6 +33,10 @@ mod android_push_profile;
 mod android_push_queue;
 #[cfg(target_os = "macos")]
 mod native_confirmation_macos;
+// The native side of the cloud send (#72): compiled for tests and the `cloud-ai` feature only.
+#[cfg(any(feature = "cloud-ai", test))]
+#[allow(dead_code)]
+mod cloud_ai;
 #[cfg(test)]
 mod redact_debug_tests;
 mod ui_text;
@@ -795,12 +799,20 @@ impl Drop for PassphraseRulesRequest {
 struct CreateVaultRequest {
     passphrase: String,
     initial_profile_name: String,
+    /// The vault username the person chose (#489): given wherever the screen asks for one, and
+    /// then the vault is opened by it, as by any vault added later. Without it the vault is made
+    /// as before and is opened by the default username.
+    #[serde(default)]
+    vault_name: Option<String>,
 }
 
 // Wiped however the command ends.
 impl Drop for CreateVaultRequest {
     fn drop(&mut self) {
         self.passphrase.zeroize();
+        if let Some(name) = self.vault_name.as_mut() {
+            name.zeroize();
+        }
     }
 }
 
@@ -937,6 +949,66 @@ struct RestoreRequest {
     /// does for a backup saved (a restore counts as one).
     #[serde(default)]
     local_date: Option<String>,
+    /// The vault username typed with it (#489): see [`restore_target`]. Empty: the vault the
+    /// screen is on, as before.
+    #[serde(default)]
+    name: String,
+}
+
+/// Where a restore goes, from the vault username typed with it (#489).
+enum RestoreTarget {
+    /// No username: the vault the screen is on, as before.
+    Screen,
+    /// The screen's slot holds no vault (a new device, a fresh install, or the default vault
+    /// set aside): the backup becomes that vault, opened from then on by the typed username,
+    /// whatever its vault was called where the backup was made.
+    First,
+    /// The vault of that username, which the backup replaces after the native confirmation.
+    Named(StoreHandle),
+    /// No vault has that username. The backup is opened all the same (the same work as for a
+    /// known username), and the answer is that of a wrong passphrase or recovery key, counted as
+    /// one. Someone who knows their own backup's secret can still read that answer as "no such
+    /// username", where a held one goes on to the replace step: so a restore by username is
+    /// metered as an erase by username is, one answer every five minutes
+    /// (`vault_restore_inspect`).
+    Unknown,
+}
+
+fn restore_target(store: &StoreHandle, name: &str) -> Result<RestoreTarget, VaultError> {
+    let store = store.pin();
+    if !supplied_vault_name(name)? {
+        return Ok(RestoreTarget::Screen);
+    }
+    if matches!(store.status()?, VaultStatus::Absent) {
+        // The refusals naming it would meet, before anything is read (as for a new vault).
+        store.check_first_name(name)?;
+        return Ok(RestoreTarget::First);
+    }
+    Ok(match store.named(name) {
+        Some((_, named)) => RestoreTarget::Named(named),
+        None => RestoreTarget::Unknown,
+    })
+}
+
+/// Only the literally empty legacy argument selects the screen vault. A typed but empty
+/// username after Unicode normalization is a refusal, as is any other invalid username.
+fn supplied_vault_name(name: &str) -> Result<bool, VaultError> {
+    if name.is_empty() {
+        Ok(false)
+    } else if vault_registry::name_is_valid(name) {
+        Ok(true)
+    } else {
+        Err(VaultError::Invalid)
+    }
+}
+
+/// The answer to a backup opened for a username no vault has: that of a wrong secret of the
+/// kind typed.
+fn wrong_backup_secret(credential: &RestoreCredential<'_>) -> VaultError {
+    match credential {
+        RestoreCredential::Passphrase(_) => VaultError::WrongPassphrase,
+        RestoreCredential::RecoveryKey(_) => VaultError::WrongRecoveryKey,
+    }
 }
 
 impl RestoreRequest {
@@ -945,6 +1017,13 @@ impl RestoreRequest {
             (Some(passphrase), None) => Ok(RestoreCredential::Passphrase(passphrase)),
             (None, Some(key)) => Ok(RestoreCredential::RecoveryKey(key)),
             _ => Err(VaultError::Invalid),
+        }
+    }
+
+    fn check_credential_format(&self) -> Result<(), VaultError> {
+        match self.credential()? {
+            RestoreCredential::Passphrase(_) => Ok(()),
+            RestoreCredential::RecoveryKey(key) => vault::decode_recovery_key(key).map(drop),
         }
     }
 
@@ -969,6 +1048,9 @@ impl Drop for RestoreRequest {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct RecoverRequest {
+    /// The vault's username, as typed on the unlock screen (#489); empty is the default vault.
+    #[serde(default)]
+    name: String,
     recovery_key: String,
     new_passphrase: String,
 }
@@ -976,6 +1058,7 @@ struct RecoverRequest {
 // Wiped however the command ends, including a try refused before it runs.
 impl Drop for RecoverRequest {
     fn drop(&mut self) {
+        self.name.zeroize();
         self.recovery_key.zeroize();
         self.new_passphrase.zeroize();
     }
@@ -2173,6 +2256,10 @@ struct AiResultRequest {
 #[serde(deny_unknown_fields)]
 struct ResetRequest {
     confirmation: String,
+    /// The vault username typed on the unlock screen (#489). Empty: the vault the screen is on, as
+    /// an erase always was.
+    #[serde(default)]
+    name: String,
 }
 
 fn current_runtime_info() -> RuntimeInfo {
@@ -3560,15 +3647,45 @@ async fn vault_create(
     let started = desktop_background::close_locks();
     let relock = Arc::clone(picks.inner());
     let picks = Arc::clone(picks.inner());
-    let created = run_blocking(store.arc(), move |store| {
-        let result = store
-            .create(&request.passphrase, &request.initial_profile_name, now_ms())
-            .inspect(|_| picks.clear())
-            .and_then(|_| store.snapshot());
-        request.passphrase.zeroize();
-        result
-    })
-    .await;
+    let created = match request.vault_name.take() {
+        // A username for the vault (#489): the vault is made, then its username written, by the
+        // source, which can reach the registry.
+        Some(name) => {
+            let name = zeroize::Zeroizing::new(name);
+            let passphrase = zeroize::Zeroizing::new(std::mem::take(&mut request.passphrase));
+            let profile = std::mem::take(&mut request.initial_profile_name);
+            drop(request);
+            let vaults = store.clone();
+            let made = tauri::async_runtime::spawn_blocking(move || {
+                vaults
+                    .create_named(&name, &passphrase, &profile, now_ms())
+                    .inspect(|_| {
+                        picks.clear();
+                        cloud_ai_on_lock();
+                    })
+            })
+            .await
+            .map_err(|_| PublicError::from(VaultError::Storage))?;
+            match made {
+                Ok(()) => run_blocking(store.arc(), VaultStore::snapshot).await,
+                Err(error) => Err(error.into()),
+            }
+        }
+        None => {
+            run_blocking(store.arc(), move |store| {
+                let result = store
+                    .create(&request.passphrase, &request.initial_profile_name, now_ms())
+                    .inspect(|_| {
+                        picks.clear();
+                        cloud_ai_on_lock();
+                    })
+                    .and_then(|_| store.snapshot());
+                request.passphrase.zeroize();
+                result
+            })
+            .await
+        }
+    };
     // Wrong tries at an earlier vault say nothing about this one.
     if created.is_ok() {
         forget_vault(throttle.inner(), &store).await;
@@ -3601,7 +3718,10 @@ async fn vault_unlock(
                 // A pick can read the session after a lock clears it but pass its
                 // unlocked check before the lock lands. Starting a new session here
                 // leaves such a pick in the one that ended.
-                .inspect(|_| picks.clear());
+                .inspect(|_| {
+                    picks.clear();
+                    cloud_ai_on_lock();
+                });
             request.passphrase.zeroize();
             result
         }),
@@ -4134,6 +4254,8 @@ fn stop_work_for_lock(picks: &PendingPicks) {
     pdf_view::cancel_views();
     pdf_view::cancel_text_reads();
     local_runner::on_lock();
+    // The cloud AI session (#72): what was prepared is dropped, a send is stopped, consent goes off.
+    cloud_ai_on_lock();
 }
 
 /// How often the native timer checks the idle deadline.
@@ -4175,6 +4297,13 @@ fn lock_if_idle(store: &VaultStore, picks: &PendingPicks, now: Instant) -> bool 
         stop_work_for_lock(picks);
     }
     locked
+}
+
+/// A lock, an idle lock or a reset ends the cloud AI session (#72): what was prepared is dropped, a
+/// send that is running is asked to stop, and consent goes off. Nothing with the feature off.
+fn cloud_ai_on_lock() {
+    #[cfg(feature = "cloud-ai")]
+    cloud_ai::on_lock();
 }
 
 /// Counts time as activity until it is dropped, on every path, for at most
@@ -5190,40 +5319,62 @@ async fn vault_recovery_key_cancel(store: State<'_, StoreHandle>) -> CommandResu
     .await
 }
 
+/// "Forgot your passphrase?": opens the vault whose username is typed with its recovery key and
+/// sets a new passphrase (#489). The vault is found as `vault_unlock_named` finds it
+/// (`VaultSlots::recover_named`): an unknown username, a vault that cannot be read and a wrong key
+/// are one answer, and every attempt is one counted recovery-key try, taken before the lookup.
 #[tauri::command]
 async fn vault_recover(
+    app: tauri::AppHandle,
     store: State<'_, StoreHandle>,
     picks: State<'_, Arc<PendingPicks>>,
+    received: State<'_, Arc<ReceivedFiles>>,
     throttle: State<'_, Arc<AttemptThrottle>>,
     mut request: RecoverRequest,
 ) -> CommandResult<RecoverResponse> {
     let store = store.pin();
+    supplied_vault_name(&request.name)?;
     // iOS: no vault is created or opened while the data folder cannot be kept out of device
     // backups; the flag is set again on every attempt (backup_exclusion.rs).
     backup_exclusion::ensure().map_err(PublicError::from)?;
     let started = desktop_background::close_locks();
     let relock = Arc::clone(picks.inner());
     let picks = Arc::clone(picks.inner());
-    let passphrase_replaced = tried(
+    let received = Arc::clone(received.inner());
+    let back_received = Arc::clone(&received);
+    let vaults = store.clone();
+    let (opened, passphrase_replaced) = tried_with_holds(
         throttle.inner(),
         Attempt::RecoveryKey,
-        Holds::of(&store),
-        run_blocking(store.arc(), move |store| {
-            let result = store
-                .recover(&request.recovery_key, &request.new_passphrase)
-                // As for unlock: a pick from the session that ended stays there.
-                .inspect(|_| picks.clear());
-            request.recovery_key.zeroize();
-            request.new_passphrase.zeroize();
-            result
-        }),
+        |(opened, _): &(Arc<VaultStore>, bool)| Holds::of(&store.with_store(Arc::clone(opened))),
+        async move {
+            let name = zeroize::Zeroizing::new(std::mem::take(&mut request.name));
+            let key = zeroize::Zeroizing::new(std::mem::take(&mut request.recovery_key));
+            let passphrase = zeroize::Zeroizing::new(std::mem::take(&mut request.new_passphrase));
+            drop(request);
+            tauri::async_runtime::spawn_blocking(move || {
+                vaults
+                    .recover_named(&name, &key, &passphrase, || {
+                        cancel_native_pdf(&app);
+                        stop_work_for_switch(&picks, &received)
+                    })
+                    // As for unlock: a pick from the session that ended stays there.
+                    .inspect(|_| {
+                        picks.clear();
+                        cloud_ai_on_lock();
+                    })
+            })
+            .await
+            .map_err(|_| PublicError::from(VaultError::Storage))?
+            .map_err(Into::into)
+        },
     )
     .await?;
-    refuse_unlock_closed_meanwhile(store.arc(), &relock, started).await?;
-    after_open(store.arc(), &store.all());
+    refuse_moved_unlock_closed_meanwhile(&opened, &store, &relock, &back_received, started).await?;
+    after_open(&opened, &store.all());
     Ok(RecoverResponse {
         passphrase_replaced,
-        snapshot: run_blocking(store.arc(), VaultStore::snapshot).await?,
+        snapshot: run_blocking(&opened, VaultStore::snapshot).await?,
     })
 }
 
@@ -5315,6 +5466,15 @@ async fn tried<T>(
     holds: Holds,
     command: impl std::future::Future<Output = CommandResult<T>>,
 ) -> CommandResult<T> {
+    tried_with_holds(throttle, attempt, |_| holds, command).await
+}
+
+async fn tried_with_holds<T>(
+    throttle: &Arc<AttemptThrottle>,
+    attempt: Attempt,
+    holds: impl FnOnce(&T) -> Holds,
+    command: impl std::future::Future<Output = CommandResult<T>>,
+) -> CommandResult<T> {
     // A try the app is killed during stays counted: that must not be a way
     // round the count.
     let now = now_ms();
@@ -5325,7 +5485,11 @@ async fn tried<T>(
     let now = now_ms();
     // A right secret clears the counts only when the device holds one vault: with several, it
     // opens one of them and says nothing of guesses at the others (#562 review F1).
-    let alone = result.is_ok() && holds.alone_on_device().await;
+    let holds = result.as_ref().ok().map(holds);
+    let alone = match holds {
+        Some(holds) => holds.alone_on_device().await,
+        None => false,
+    };
     let outcome = match &result {
         Ok(_) if alone => Outcome::Right,
         Ok(_) => Outcome::RightWithOthers,
@@ -6217,14 +6381,65 @@ async fn vault_restore_inspect(
         .restores
         .peek_within(request.pick_id, picks.session(), RESTORE_PICK_TTL)
         .ok_or(VaultError::NotFound)?;
-    tried(
+    // A vault username (#489) is metered as an erase by username is: someone who knows their own
+    // backup's secret learns from the answer whether a username is held (a wrong secret for one
+    // no vault has, the preview for one that is), so at most one such answer every five minutes
+    // ([`LAST_NAMED_RESTORE_MS`]). The place is taken before the username is looked up, so the
+    // lookup is metered too. Give it back only for a failure independent of the username.
+    let started = now_ms();
+    let reserved = if supplied_vault_name(&request.name)? {
+        request.check_credential_format()?;
+        Some(reserve_add(&LAST_NAMED_RESTORE_MS, started).map_err(PublicError::wait)?)
+    } else {
+        None
+    };
+    let (into, unknown, first) = match restore_target(&store, &request.name) {
+        Ok(RestoreTarget::Screen) => (store.clone(), false, false),
+        Ok(RestoreTarget::First) => (store.clone(), false, true),
+        Ok(RestoreTarget::Named(named)) => (named, false, false),
+        Ok(RestoreTarget::Unknown) => (store.clone(), true, false),
+        Err(error) => {
+            if let Some(before) = reserved.filter(|_| !matches!(error, VaultError::AlreadyExists)) {
+                release_add(&LAST_NAMED_RESTORE_MS, started, before);
+            }
+            return Err(error.into());
+        }
+    };
+    let (pick_id, name) = (request.pick_id, request.name.clone());
+    let refundable = Arc::new(AtomicBool::new(false));
+    let refund_here = Arc::clone(&refundable);
+    let result = tried(
         throttle.inner(),
         Attempt::Backup,
-        Holds::of(&store),
+        Holds::of(&into),
         async move {
-            run_blocking(store.arc(), move |store| {
+            run_blocking(into.arc(), move |store| {
                 let result = request.credential().and_then(|credential| {
-                    store.inspect_backup(open_restore_source(&app, source)?, credential)
+                    let wrong = wrong_backup_secret(&credential);
+                    let source = open_restore_source(&app, source).inspect_err(|_| {
+                        refund_here.store(true, Ordering::Release);
+                    })?;
+                    let preview =
+                        store
+                            .inspect_backup(source, credential)
+                            .inspect_err(|error| {
+                                if matches!(
+                                    error,
+                                    VaultError::WrongPassphrase
+                                        | VaultError::WrongRecoveryKey
+                                        | VaultError::BackupUnreadable
+                                        | VaultError::BackupNewerFormat
+                                ) {
+                                    refund_here.store(true, Ordering::Release);
+                                }
+                            })?;
+                    if unknown {
+                        return Err(wrong);
+                    }
+                    if first && preview.replaces != RestoreReplaces::Nothing {
+                        return Err(VaultError::BackupChanged);
+                    }
+                    Ok(preview)
                 });
                 request.zeroize();
                 result
@@ -6233,7 +6448,56 @@ async fn vault_restore_inspect(
             .map_err(PublicError::of_restore)
         },
     )
-    .await
+    .await;
+    if let Some(before) = reserved {
+        if result.is_ok() {
+            *INSPECTED_NAMED.lock().unwrap_or_else(|e| e.into_inner()) = Some(InspectedNamed {
+                pick: pick_id,
+                name: vault_registry::normalise_name(&name),
+                started,
+            });
+        } else if refundable.load(Ordering::Acquire)
+            || result
+                .as_ref()
+                .is_err_and(|error| error.code == "too_many_attempts")
+        {
+            release_add(&LAST_NAMED_RESTORE_MS, started, before);
+        }
+    }
+    result
+}
+
+/// When a restore by vault username last answered about a username.
+static LAST_NAMED_RESTORE_MS: AtomicU64 = AtomicU64::new(0);
+
+struct InspectedNamed {
+    pick: Uuid,
+    name: zeroize::Zeroizing<String>,
+    started: u64,
+}
+
+/// One successful inspection grants one commit attempt for that pick and name, within its meter
+/// window. The entry is removed atomically when claimed.
+static INSPECTED_NAMED: Mutex<Option<InspectedNamed>> = Mutex::new(None);
+
+fn claim_named_inspection(
+    inspected: &mut Option<InspectedNamed>,
+    pick: Uuid,
+    name: &str,
+    current_reservation: u64,
+    now: u64,
+) -> bool {
+    if inspected.as_ref().is_some_and(|entry| {
+        entry.pick == pick
+            && entry.name.as_str() == name
+            && entry.started == current_reservation
+            && now.saturating_sub(entry.started) < ADD_INTERVAL_MS
+    }) {
+        inspected.take();
+        true
+    } else {
+        false
+    }
 }
 
 /// What the native confirmation says before a restore replaces a vault. It
@@ -6269,6 +6533,10 @@ fn restore_warning_in(
 /// for a reset, a trusted native dialog confirms that first, and says what
 /// would change; the renderer's own agreement is not enough. Returns false if the
 /// patient cancelled there.
+///
+/// With a vault username (#489, [`restore_target`]) it restores into the vault of that username,
+/// whose dialog names it; onto a device with no vault in the screen's slot it makes the backup
+/// that vault under the typed username. A username no vault has is answered as a wrong secret.
 #[tauri::command]
 async fn vault_restore(
     app: tauri::AppHandle,
@@ -6288,6 +6556,38 @@ async fn vault_restore(
         .restores
         .peek_within(request.pick_id, picks.session(), RESTORE_PICK_TTL)
         .ok_or(VaultError::NotFound)?;
+    let named = supplied_vault_name(&request.name)?;
+    let started = now_ms();
+    let reserved = if named {
+        request.check_credential_format()?;
+        let typed = vault_registry::normalise_name(&request.name);
+        let inspected = claim_named_inspection(
+            &mut INSPECTED_NAMED.lock().unwrap_or_else(|e| e.into_inner()),
+            request.pick_id,
+            &typed,
+            LAST_NAMED_RESTORE_MS.load(Ordering::Acquire),
+            started,
+        );
+        if inspected {
+            None
+        } else {
+            Some(reserve_add(&LAST_NAMED_RESTORE_MS, started).map_err(PublicError::wait)?)
+        }
+    } else {
+        None
+    };
+    let (store, unknown, first) = match restore_target(&store, &request.name) {
+        Ok(RestoreTarget::Screen) => (store, false, false),
+        Ok(RestoreTarget::First) => (store, false, true),
+        Ok(RestoreTarget::Named(named)) => (named, false, false),
+        Ok(RestoreTarget::Unknown) => (store, true, false),
+        Err(error) => {
+            if let Some(before) = reserved.filter(|_| !matches!(error, VaultError::AlreadyExists)) {
+                release_add(&LAST_NAMED_RESTORE_MS, started, before);
+            }
+            return Err(error.into());
+        }
+    };
     let request = Arc::new(request);
     let preview = {
         let (app, request) = (app.clone(), Arc::clone(&request));
@@ -6296,7 +6596,17 @@ async fn vault_restore(
             Attempt::Backup,
             Holds::of(&store),
             run_blocking(store.arc(), move |store| {
-                store.inspect_backup(open_restore_source(&app, source)?, request.credential()?)
+                let credential = request.credential()?;
+                let wrong = wrong_backup_secret(&credential);
+                let preview =
+                    store.inspect_backup(open_restore_source(&app, source)?, credential)?;
+                if unknown {
+                    return Err(wrong);
+                }
+                if first && preview.replaces != RestoreReplaces::Nothing {
+                    return Err(VaultError::BackupChanged);
+                }
+                Ok(preview)
             }),
         )
         .await
@@ -6307,7 +6617,15 @@ async fn vault_restore(
         if !request.replace {
             return Err(PublicError::from(VaultError::AlreadyExists));
         }
-        let title = locale.text(MessageId::NativeRestoreTitle)?;
+        // The vault it replaces is named as typed, when it was chosen by its username.
+        let title = if !named {
+            locale.text(MessageId::NativeRestoreTitle)?
+        } else {
+            locale.render(
+                MessageId::NativeRestoreNamedTitle,
+                &[("name", request.name.trim())],
+            )?
+        };
         let keep = locale.text(MessageId::NativeVaultKeep)?;
         let replace = locale.text(MessageId::NativeRestoreReplace)?;
         let cancel = locale.text(MessageId::NativeCancel)?;
@@ -6325,18 +6643,23 @@ async fn vault_restore(
         .restores
         .take_within(request.pick_id, picks.session(), RESTORE_PICK_TTL)
         .ok_or(VaultError::NotFound)?;
+    let target = store.clone();
     run_blocking(store.arc(), move |store| {
-        // The file is opened again here. Another backup in its place by now,
-        // or a vault that appeared or changed since, is not what the dialog
-        // described, and is refused.
-        store.restore_confirmed(
-            open_restore_source(&app, source)?,
-            request.credential()?,
-            &preview,
-        )?;
-        // The restore itself started the reminder from the UTC day; the patient's own day replaces it.
-        store.restart_backup_reminder(request.local_date.as_deref());
-        Ok(())
+        let restore = |before_commit: &mut vault::BeforeVaultCommit<'_>| {
+            store.restore_confirmed_before_commit(
+                open_restore_source(&app, source.clone())?,
+                request.credential()?,
+                &preview,
+                before_commit,
+            )?;
+            store.restart_backup_reminder(request.local_date.as_deref());
+            Ok(())
+        };
+        if named {
+            target.restore_named(&request.name, first, restore)
+        } else {
+            restore(&mut || Ok(()))
+        }
     })
     .await
     .map_err(PublicError::of_restore)?;
@@ -9006,6 +9329,7 @@ async fn vault_unlock_named(
     mut request: NamedPassphraseRequest,
 ) -> CommandResult<VaultSnapshot> {
     let store = store.pin();
+    supplied_vault_name(&request.name)?;
     // As `vault_unlock`, which the lock screen no longer calls for a sign-in: iOS opens no vault
     // while the data folder cannot be kept out of device backups (backup_exclusion.rs), and an
     // unlock that finishes after the window was closed to the tray is closed again and refused
@@ -9570,6 +9894,48 @@ fn set_aside_vault_warning_in(
     )
 }
 
+/// The set-aside warning of an erase by username (#489): the vault named as typed, and on a
+/// desktop the folder that holds every vault ([`StoreHandle::vaults_folder`]), never the vault's
+/// own, so the dialog is the same whether the username is a vault's or not.
+fn set_aside_named_warning_in(
+    folder: &std::path::Path,
+    name: &str,
+    locale: UiLocale,
+) -> Result<String, ui_text::UiTextError> {
+    let removal = if cfg!(any(target_os = "android", target_os = "ios")) {
+        locale.text(MessageId::NativeSetAsideMobile)?
+    } else {
+        locale.render(
+            MessageId::NativeSetAsideDesktop,
+            &[("folder", &folder.display().to_string())],
+        )?
+    };
+    locale.render(
+        MessageId::NativeSetAsideNamedWarning,
+        &[
+            ("name", name),
+            ("kept", &locale.text(MessageId::NativeSetAsideKept)?),
+            ("removal", &removal),
+        ],
+    )
+}
+
+/// When the last erase by username began (milliseconds, 0 when none has since the app started):
+/// at most one every [`ADD_INTERVAL_MS`] (#489). After its dialog is confirmed, an erase by a
+/// username no vault has says so, which tells whether a username exists; this limit makes that a
+/// visible act at most once every five minutes. A declined dialog keeps the place for
+/// [`DECLINE_COOLDOWN_MS`], as an add does, so the dialogs themselves are metered.
+static LAST_NAMED_ERASE_MS: AtomicU64 = AtomicU64::new(0);
+
+/// Sets a vault aside ("erase") from the unlock screen, after the typed phrase and a trusted
+/// native confirmation. Returns false when the dialog was declined.
+///
+/// With a vault username (#489) it acts on the vault of that username, not the screen's: the
+/// dialog names it as typed, and is the same for a username no vault has, which is refused only
+/// after it (`not_found`). A vault other than the default is then taken off the device's list,
+/// so its username is free again (`VaultSlots::set_aside_named`); the default keeps its entry,
+/// and the screen sets up a new vault in its place, as before. At most one erase by username
+/// every five minutes ([`LAST_NAMED_ERASE_MS`]).
 #[tauri::command]
 async fn vault_reset(
     app: tauri::AppHandle,
@@ -9584,45 +9950,105 @@ async fn vault_reset(
     if !locale.reset_phrase_matches(&request.confirmation)? {
         return Err(PublicError::from(VaultError::Invalid));
     }
-    let warning = set_aside_vault_warning_in(
-        &store.set_aside_folder().ok_or(VaultError::Storage)?,
-        locale,
-    )?;
-    let title = locale.text(MessageId::NativeSetAsideTitle)?;
+    let named = supplied_vault_name(&request.name)?;
+    let name = request.name.trim();
+    let (title, warning) = if named {
+        let folder = store.vaults_folder().ok_or(VaultError::Storage)?;
+        (
+            locale.render(MessageId::NativeSetAsideNamedTitle, &[("name", name)])?,
+            set_aside_named_warning_in(&folder, name, locale)?,
+        )
+    } else {
+        let folder = store.set_aside_folder().ok_or(VaultError::Storage)?;
+        (
+            locale.text(MessageId::NativeSetAsideTitle)?,
+            set_aside_vault_warning_in(&folder, locale)?,
+        )
+    };
     let keep = locale.text(MessageId::NativeVaultKeep)?;
     let confirm = locale.text(MessageId::NativeSetAsideConfirm)?;
     let cancel = locale.text(MessageId::NativeCancel)?;
+    // The place is taken before the username is looked up, so the lookup is metered too.
+    let started = now_ms();
+    let reserved = if named {
+        Some(reserve_add(&LAST_NAMED_ERASE_MS, started).map_err(PublicError::wait)?)
+    } else {
+        None
+    };
+    let target = if named {
+        match store.named(name) {
+            Some((_, target)) => {
+                let checked = run_blocking(target.arc(), VaultStore::reset_target).await;
+                Some((target, checked))
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
     let dialog_app = app.clone();
     let confirmed = tauri::async_runtime::spawn_blocking(move || {
         confirmed_natively(&dialog_app, &title, warning, &keep, &confirm, &cancel)
     })
-    .await
-    .map_err(|_| PublicError::from(VaultError::Storage))?;
+    .await;
+    let confirmed = match confirmed {
+        Ok(confirmed) => confirmed,
+        Err(_) => {
+            if let Some(before) = reserved {
+                release_add(&LAST_NAMED_ERASE_MS, started, before);
+            }
+            return Err(VaultError::Storage.into());
+        }
+    };
     if !confirmed {
+        if named {
+            hold_add_after_decline(&LAST_NAMED_ERASE_MS, started, now_ms());
+        }
         return Ok(false);
     }
+    // After the dialog, never before: the place stays taken (one such answer every five minutes).
+    let (store, expected, reset_id) = match (named, target) {
+        (false, _) => {
+            let id = run_blocking(store.arc(), |vault| Ok(vault.notice_key_vault().id())).await?;
+            (store, None, id)
+        }
+        (true, Some((target, checked))) => {
+            let (fingerprint, id) = checked?;
+            (target, Some(fingerprint), id)
+        }
+        (true, None) => return Err(VaultError::NotFound.into()),
+    };
+    // Capture the known Keychain entries before the operation, but only erase them after the
+    // vault we confirmed was actually set aside.
+    #[cfg(target_os = "ios")]
+    let ids = store.iphone_destination_ids().unwrap_or_default();
+    #[cfg(target_os = "ios")]
+    let open_vault = store.open_vault_id();
+    if let Some(expected) = expected {
+        let target = store.clone();
+        let name = zeroize::Zeroizing::new(name.to_owned());
+        tauri::async_runtime::spawn_blocking(move || target.set_aside_named(&name, expected))
+            .await
+            .unwrap_or(Err(VaultError::Storage))?;
+    } else {
+        run_blocking(store.arc(), VaultStore::reset).await?;
+    }
     picks.clear();
-    // The id the vault has now, for its notice keys after it is gone (#357).
-    let reset_id = run_blocking(store.arc(), |vault| Ok(vault.notice_key_vault().id())).await?;
-    // The Keychain's digests of the iPhone push handles go with the vault. Best effort: the
-    // destinations are known only while the vault is open, and a digest is not the token.
+    cloud_ai_on_lock();
     #[cfg(target_os = "ios")]
     {
-        let ids = store.iphone_destination_ids().unwrap_or_default();
-        let vault = store.open_vault_id();
         let memory = ios_push_native::KeychainMemory(app.clone());
         let _ = tauri::async_runtime::spawn_blocking(move || {
             use ios_push_handles::HandleMemory as _;
             for id in ids {
                 memory.forget(id);
             }
-            if let Some(vault) = vault {
+            if let Some(vault) = open_vault {
                 memory.set_attention(vault, false);
             }
         })
         .await;
     }
-    run_blocking(store.arc(), VaultStore::reset).await?;
     // Its notice keys go with it (#230); another vault's stay (#357).
     wipe_notice_keys_of_reset_vault(store.arc(), store.all(), reset_id).await;
     // The vault the counts were about is gone.
@@ -10003,6 +10429,12 @@ pub fn run() {
             app.manage(models);
             app.manage(Arc::new(ModelAddActive::default()));
             app.manage(Arc::new(PendingPicks::default()));
+            #[cfg(feature = "cloud-ai")]
+            {
+                let session = Arc::new(cloud_ai::commands::CloudSession::default());
+                cloud_ai::install(Arc::clone(&session));
+                app.manage(session);
+            }
             // The startup receipt of files named on the command line, and a second launch's, belong
             // to `run` (#133): the received files are managed there, before any plugin.
             let vaults = app.state::<StoreHandle>().inner().clone();
@@ -10074,6 +10506,24 @@ pub fn run() {
             ai_model_speed,
             ai_explain,
             ai_cancel,
+            #[cfg(feature = "cloud-ai")]
+            cloud_ai::commands::cloud_ai_enabled,
+            #[cfg(feature = "cloud-ai")]
+            cloud_ai::commands::cloud_ai_set_enabled,
+            #[cfg(feature = "cloud-ai")]
+            cloud_ai::commands::cloud_key_list,
+            #[cfg(feature = "cloud-ai")]
+            cloud_ai::commands::cloud_key_add,
+            #[cfg(feature = "cloud-ai")]
+            cloud_ai::commands::cloud_key_remove,
+            #[cfg(feature = "cloud-ai")]
+            cloud_ai::commands::cloud_key_test,
+            #[cfg(feature = "cloud-ai")]
+            cloud_ai::commands::cloud_send_prepare,
+            #[cfg(feature = "cloud-ai")]
+            cloud_ai::commands::cloud_send,
+            #[cfg(feature = "cloud-ai")]
+            cloud_ai::commands::cloud_send_cancel,
             #[cfg(debug_assertions)]
             kdf_benchmark,
             vault_status,
@@ -11334,6 +11784,184 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_restore_by_username_is_metered_before_the_username_is_looked_up() {
+        // With a backup whose secret they know, a wrong-secret answer tells a person that no
+        // vault has the username typed (#489 review): the place is taken before the lookup, and
+        // given back only if the failure is independent of the username.
+        let source = include_str!("lib.rs");
+        let body = source
+            .split("async fn vault_restore_inspect(")
+            .nth(1)
+            .unwrap();
+        let body = body.split("\n}\n").next().unwrap();
+        let code: String = body
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let reserve = code
+            .find("reserve_add(&LAST_NAMED_RESTORE_MS, started)")
+            .expect("a restore by username takes the place");
+        let lookup = code.find("restore_target(&store").unwrap();
+        assert!(code.find("request.check_credential_format()").unwrap() < reserve);
+        assert!(reserve < lookup, "the place is taken before the lookup");
+        let credential_failure = code
+            .find("VaultError::WrongPassphrase")
+            .expect("wrong backup credentials refund after the store is selected");
+        let unknown = code.find("if unknown {").unwrap();
+        assert!(
+            credential_failure < unknown,
+            "the unknown-username answer does not count as a wrong backup credential"
+        );
+        let release = code
+            .rfind("release_add(&LAST_NAMED_RESTORE_MS, started, before)")
+            .expect("the place can be given back");
+        assert!(
+            code[..release].contains("refundable.load("),
+            "the place is given back only for name-independent failures"
+        );
+        let noted = code
+            .find("*INSPECTED_NAMED.lock()")
+            .expect("an opened inspection is noted for the restore");
+        assert!(noted < release, "noted on the opened branch");
+
+        // The restore itself does not rely on the page asking for the inspection first: unless
+        // this pick under this username was inspected (and metered) there, it takes the place.
+        let body = source.split("async fn vault_restore(").nth(1).unwrap();
+        let body = body.split("\n}\n").next().unwrap();
+        let code: String = body
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let inspected = code
+            .find("INSPECTED_NAMED")
+            .expect("the restore checks for a metered inspection");
+        let reserve = code
+            .find("reserve_add(&LAST_NAMED_RESTORE_MS, started)")
+            .expect("an uninspected restore by username takes the place");
+        let lookup = code.find("restore_target(&store").unwrap();
+        assert!(code.find("request.check_credential_format()").unwrap() < reserve);
+        assert!(
+            inspected < reserve && reserve < lookup,
+            "checked and metered before the lookup"
+        );
+        let release = code.find("release_add(&LAST_NAMED_RESTORE_MS").unwrap();
+        let open = code.find("open_restore_source(").unwrap();
+        assert!(lookup < release && release < open);
+        assert_eq!(
+            code.matches("release_add(&LAST_NAMED_RESTORE_MS").count(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_named_inspection_grants_one_commit_for_the_same_pick_name_and_reservation() {
+        let pick = Uuid::new_v4();
+        let started = 100;
+        let entry = || {
+            Some(InspectedNamed {
+                pick,
+                name: zeroize::Zeroizing::new("personal".to_owned()),
+                started,
+            })
+        };
+        let mut inspected = entry();
+        assert!(!claim_named_inspection(
+            &mut inspected,
+            Uuid::new_v4(),
+            "personal",
+            started,
+            started + 1
+        ));
+        assert!(!claim_named_inspection(
+            &mut inspected,
+            pick,
+            "another",
+            started,
+            started + 1
+        ));
+        assert!(claim_named_inspection(
+            &mut inspected,
+            pick,
+            "personal",
+            started,
+            started + 1
+        ));
+        assert!(!claim_named_inspection(
+            &mut inspected,
+            pick,
+            "personal",
+            started,
+            started + 2
+        ));
+        assert!(!claim_named_inspection(
+            &mut entry(),
+            pick,
+            "personal",
+            started + 1,
+            started + 1
+        ));
+        assert!(!claim_named_inspection(
+            &mut entry(),
+            pick,
+            "personal",
+            started,
+            started + ADD_INTERVAL_MS
+        ));
+    }
+
+    #[test]
+    fn an_explicit_username_that_normalises_to_nothing_is_not_the_screen_vault() {
+        assert!(!supplied_vault_name("").unwrap());
+        for name in [" ", "\u{0085}", "\u{200b}", "\u{3000}\u{00ad}"] {
+            assert!(matches!(
+                supplied_vault_name(name),
+                Err(VaultError::Invalid)
+            ));
+        }
+        assert!(supplied_vault_name("  Ｍain  ").unwrap());
+    }
+
+    #[test]
+    fn named_restore_preflight_reports_a_recovery_key_typo() {
+        let request = RestoreRequest {
+            pick_id: Uuid::new_v4(),
+            passphrase: None,
+            recovery_key: Some("FAKE recovery key with a typo".to_owned()),
+            replace: false,
+            local_date: None,
+            name: "FAKE Personal".to_owned(),
+        };
+        assert!(matches!(
+            request.check_credential_format(),
+            Err(VaultError::RecoveryKeyTypo)
+        ));
+    }
+
+    #[test]
+    fn named_erase_refunds_the_meter_only_if_the_dialog_task_fails() {
+        let source = include_str!("lib.rs");
+        let body = source
+            .split("async fn vault_reset(")
+            .nth(1)
+            .unwrap()
+            .split("\n}\n")
+            .next()
+            .unwrap();
+        let reserve = body.find("reserve_add(&LAST_NAMED_ERASE_MS").unwrap();
+        let dialog = body.find("match confirmed {").unwrap();
+        let failure = body[dialog..].find("Err(_) =>").unwrap() + dialog;
+        let refund = body.find("release_add(&LAST_NAMED_ERASE_MS").unwrap();
+        let decline = body.find("if !confirmed {").unwrap();
+        let resolve = body.find("match (named, target)").unwrap();
+        let erase = body.find("target.set_aside_named(").unwrap();
+        assert!(reserve < dialog && failure < refund && refund < decline);
+        assert!(decline < resolve && resolve < erase);
+        assert_eq!(body.matches("release_add(&LAST_NAMED_ERASE_MS").count(), 1);
+    }
+
     /// A device with one vault and nothing else on it (the case where a right secret clears).
     fn solo() -> Holds {
         let only = Arc::new(VaultStore::new(
@@ -11383,21 +12011,48 @@ mod tests {
     #[test]
     fn every_command_that_checks_a_secret_is_counted() {
         let source = include_str!("lib.rs");
-        for (command, attempt) in [
-            ("async fn vault_unlock(", "Attempt::Unlock"),
-            ("async fn vault_change_passphrase(", "Attempt::Unlock"),
-            ("async fn vault_recovery_key_begin(", "Attempt::Unlock"),
-            ("async fn vault_recover(", "Attempt::RecoveryKey"),
-            ("async fn vault_restore_inspect(", "Attempt::Backup"),
-            ("async fn vault_restore(", "Attempt::Backup"),
+        for (command, attempt, target) in [
+            (
+                "async fn vault_unlock(",
+                "Attempt::Unlock",
+                "Holds::of(&store)",
+            ),
+            (
+                "async fn vault_change_passphrase(",
+                "Attempt::Unlock",
+                "Holds::of(&store)",
+            ),
+            (
+                "async fn vault_recovery_key_begin(",
+                "Attempt::Unlock",
+                "Holds::of(&store)",
+            ),
+            (
+                "async fn vault_recover(",
+                "Attempt::RecoveryKey",
+                "Holds::of(&store.with_store(",
+            ),
+            (
+                "async fn vault_restore_inspect(",
+                "Attempt::Backup",
+                "Holds::of(&into)",
+            ),
+            (
+                "async fn vault_restore(",
+                "Attempt::Backup",
+                "Holds::of(&store)",
+            ),
         ] {
             let body = source.split(command).nth(1).unwrap();
             let body = &body[..body.find("\n}\n").unwrap()];
-            assert!(body.contains("tried("), "{command}");
+            assert!(
+                body.contains("tried(") || body.contains("tried_with_holds("),
+                "{command}"
+            );
             assert!(body.contains(attempt), "{command}");
             // What a right secret clears depends on how many vaults the device holds (#562 review
             // F1), so each of these says which vaults there are.
-            assert!(body.contains("Holds::of(&store)"), "{command}");
+            assert!(body.contains(target), "{command}");
         }
         // A new, erased or restored vault starts its counts again, and only
         // once it is: a create refused because a vault exists, or a restore
@@ -11414,7 +12069,6 @@ mod tests {
             (
                 "async fn vault_reset(",
                 concat!(
-                    "VaultStore::reset).await?; ",
                     "wipe_notice_keys_of_reset_vault(store.arc(), store.all(), reset_id).await; ",
                     "forget_vault(throttle.inner(), &store).await; Ok(true)",
                 ),
@@ -11437,17 +12091,30 @@ mod tests {
         }
         // What follows a right secret is outside the try, so that its failure
         // does not leave the count.
-        for command in ["async fn vault_unlock(", "async fn vault_recover("] {
+        // A recovery by username (#489) snapshots the vault it opened, as an unlock by name does.
+        for (command, snapshot) in [
+            (
+                "async fn vault_unlock(",
+                "run_blocking(store.arc(), VaultStore::snapshot)",
+            ),
+            (
+                "async fn vault_recover(",
+                "run_blocking(&opened, VaultStore::snapshot)",
+            ),
+        ] {
             let body = source.split(command).nth(1).unwrap();
             let body = &body[..body.find("\n}\n").unwrap()];
-            let tried = &body[body.find("tried(").unwrap()..body.find(".await?;").unwrap()];
+            let tried = body
+                .split_once("tried(")
+                .or_else(|| body.split_once("tried_with_holds("))
+                .unwrap()
+                .1
+                .split(".await?;")
+                .next()
+                .unwrap();
             assert!(!tried.contains("snapshot"), "{command}");
-            assert!(body.contains("run_blocking(store.arc(), VaultStore::snapshot)"));
+            assert!(body.contains(snapshot), "{command}");
         }
-        // The restore clears them at its very end, past every early return.
-        let restore = source.split("async fn vault_restore(").nth(1).unwrap();
-        let restore = &restore[..restore.find("\n}\n").unwrap()];
-        assert!(restore.ends_with("forget_vault(throttle.inner(), &store).await;\n    Ok(true)"));
     }
 
     /// An add of a vault, from the lock screen or from an open vault, goes through the same gates in
@@ -12074,6 +12741,7 @@ mod tests {
             files,
             [
                 "appearance.json",
+                "cloud-ai.json",
                 "default.json",
                 "events.json",
                 "zoom.json"
@@ -13925,6 +14593,80 @@ mod tests {
         }
     }
 
+    /// Where a restore by vault username goes (#489): the screen's vault with none, a new
+    /// device's first vault, the vault of that username, or no vault (answered as a wrong secret).
+    #[test]
+    fn a_restore_by_username_goes_to_that_vault_or_a_new_device_s_first_or_nowhere() {
+        use crate::vault_registry::{HashCost, Registry, SlotId, FILE_NAME};
+        use crate::vault_slots::VaultSlots;
+        const PASSWORD: &str = "river-azimuth-cobalt-sparrow-934";
+        let open = |dir: &std::path::Path| {
+            let slots = Arc::new(VaultSlots::open(dir.to_path_buf(), "FAKE.app".into()));
+            (StoreHandle::from_source(slots.clone()), slots)
+        };
+
+        // A new device, or a fresh install: no vault, no registry. A username makes the backup the
+        // first vault, under that username; nothing is written by looking.
+        let fresh = tempfile::tempdir().unwrap();
+        let (store, _slots) = open(fresh.path());
+        assert!(matches!(
+            restore_target(&store, ""),
+            Ok(RestoreTarget::Screen)
+        ));
+        assert!(matches!(
+            restore_target(&store, " Alex "),
+            Ok(RestoreTarget::First)
+        ));
+        assert!(matches!(
+            restore_target(&store, &"x".repeat(65)),
+            Err(VaultError::Invalid)
+        ));
+        assert!(!fresh.path().join(FILE_NAME).exists());
+
+        // A device with vaults: a username is its vault, made or not; another is none.
+        let several = tempfile::tempdir().unwrap();
+        let mut registry = Registry::with_main(HashCost::TEST).unwrap();
+        let second = registry.add_extra("Second").unwrap();
+        registry.save(several.path()).unwrap();
+        let (store, slots) = open(several.path());
+        let main = slots.store_of(SlotId::Main).unwrap();
+        main.create(PASSWORD, "FAKE Person", 1).unwrap();
+        main.lock();
+        match restore_target(&store, "main") {
+            Ok(RestoreTarget::Named(named)) => assert!(Arc::ptr_eq(named.arc(), main)),
+            _ => panic!("Main is a vault"),
+        }
+        match restore_target(&store, " SECOND ") {
+            Ok(RestoreTarget::Named(named)) => {
+                assert!(Arc::ptr_eq(named.arc(), slots.store_of(second).unwrap()))
+            }
+            _ => panic!("Second is a vault's username"),
+        }
+        assert!(matches!(
+            restore_target(&store, "nobody"),
+            Ok(RestoreTarget::Unknown)
+        ));
+
+        // The default vault set aside, another vault there: the backup takes the default's place,
+        // under a username no other vault has.
+        let emptied = tempfile::tempdir().unwrap();
+        let mut registry = Registry::with_main(HashCost::TEST).unwrap();
+        let second = registry.add_extra("Second").unwrap();
+        registry.save(emptied.path()).unwrap();
+        let (store, slots) = open(emptied.path());
+        let other = slots.store_of(second).unwrap();
+        other.create(PASSWORD, "FAKE Person", 1).unwrap();
+        other.lock();
+        assert!(matches!(
+            restore_target(&store, "second"),
+            Err(VaultError::AlreadyExists)
+        ));
+        assert!(matches!(
+            restore_target(&store, "Alex"),
+            Ok(RestoreTarget::First)
+        ));
+    }
+
     #[test]
     fn the_restore_confirmation_says_what_would_be_lost() {
         // Only these human-copy assertions ignore Fluent's FSI/PDI. The
@@ -13935,6 +14677,7 @@ mod tests {
             differs_from_this_device: differs,
             document_count: 3,
             left_out: 0,
+            cloud_ai_consent: false,
             fingerprint: [0; 32],
         };
         assert!(restore_warning(&preview(RestoreReplaces::Nothing, false)).is_none());
@@ -14731,6 +15474,13 @@ mod tests {
                 "app.manage(Arc::new(PendingPicks::default()))",
             ),
             ("Arc<ReceivedFiles>", ".manage(Arc::clone(&received))"),
+            (
+                "Arc<CloudSession>",
+                concat!(
+                    "let session = Arc::new(cloud_ai::commands::CloudSession::default());",
+                    "cloud_ai::install(Arc::clone(&session)); app.manage(session);",
+                ),
+            ),
         ];
         let library = include_str!("lib.rs");
         let startup = library.split_once("\n#[cfg(test)]\nmod tests {").unwrap().0;
@@ -14890,6 +15640,53 @@ mod tests {
             }
         }
         found
+    }
+
+    /// The cloud AI commands (#72) live in `cloud_ai/commands.rs`, compiled only with the `cloud-ai`
+    /// feature. Each is declared in build.rs (so its permission exists in every build), granted by
+    /// `capabilities/cloud-ai.json` and never by default.json, and registered here behind the feature.
+    #[test]
+    fn the_cloud_ai_commands_are_declared_granted_and_registered_together() {
+        let commands_source = include_str!("cloud_ai/commands.rs");
+        let build_script = include_str!("../build.rs");
+        let library = include_str!("lib.rs");
+        let cloud: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/cloud-ai.json")).unwrap();
+        let default: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+        let granted: Vec<&str> = cloud["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|permission| permission.as_str().unwrap())
+            .collect();
+        let marker = ["#[tauri", "::command]\npub(crate) async fn "].concat();
+        let names: Vec<&str> = commands_source
+            .split(&marker)
+            .skip(1)
+            .map(|rest| rest.split('(').next().unwrap())
+            .collect();
+        assert_eq!(names.len(), 9, "{names:?}");
+        assert_eq!(granted.len(), names.len());
+        for name in names {
+            let permission = format!("allow-{}", name.replace('_', "-"));
+            assert!(granted.contains(&permission.as_str()), "{name}");
+            assert!(build_script.contains(&format!("\"{name}\"")), "{name}");
+            assert!(
+                library.contains(&format!(
+                    "#[cfg(feature = \"cloud-ai\")]\n            cloud_ai::commands::{name},\n"
+                )),
+                "{name}"
+            );
+            // Never granted by default: a build with the feature off has no cloud grant to widen.
+            assert!(!default["permissions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p.as_str() == Some(permission.as_str())));
+        }
+        // The window the grant is for is the one window.
+        assert_eq!(cloud["windows"], serde_json::json!(["main"]));
     }
 
     #[test]

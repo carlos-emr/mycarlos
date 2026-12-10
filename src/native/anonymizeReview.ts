@@ -1,5 +1,9 @@
 import allowList from "../deidentify/eponymAllowList.json";
-import type { Removed, RemovedKind } from "../deidentify/deidentify";
+import {
+  readsAsMedicalTerm,
+  type Removed,
+  type RemovedKind,
+} from "../deidentify/deidentify";
 
 /**
  * Helpers for the preview of the text prepared for an AI (AnonymizePreview.tsx). They only read
@@ -30,14 +34,15 @@ export interface WordToCheck {
 }
 
 /**
- * Capitalised words in the text of public medical terms, never worth a "check this": the
- * eponym and drug lists the name rules already use (read, not changed), a title before a name,
- * and the days and months. The match is by the lower-cased word.
+ * Capitalised words never worth a "check this" wherever they stand: the drug list the name rules
+ * already use (read, not changed), a title before a name, and the days of the week. The match is by
+ * the lower-cased word. Eponym words are NOT here: "Wilson" is a surname as often as a disease, so it
+ * is skipped only inside one of its clinical phrases (`readsAsMedicalTerm`), as the name rules skip
+ * it. Months are not here either: "May", "June" and "April" are also first names, so a month is
+ * skipped only beside a date (`MONTHS`, `standsInADate`).
  */
 const KNOWN_WORDS: ReadonlySet<string> = (() => {
   const words = new Set<string>();
-  for (const eponym of allowList.eponyms)
-    for (const token of eponym.tokens) words.add(token.toLowerCase());
   for (const drug of allowList.drugs) words.add(drug.toLowerCase());
   for (const word of [
     // Titles.
@@ -53,8 +58,7 @@ const KNOWN_WORDS: ReadonlySet<string> = (() => {
     "pr",
     "sr",
     "sra",
-    // Weekdays in English, French and Spanish, and months in English and French (the other
-    // languages' months are not listed, so a name such as "Junio" is flagged).
+    // Weekdays in English, French and Spanish.
     "monday",
     "tuesday",
     "wednesday",
@@ -76,34 +80,65 @@ const KNOWN_WORDS: ReadonlySet<string> = (() => {
     "viernes",
     "sábado",
     "domingo",
-    "january",
-    "february",
-    "march",
-    "april",
-    "may",
-    "june",
-    "july",
-    "august",
-    "september",
-    "october",
-    "november",
-    "december",
-    "janvier",
-    "février",
-    "mars",
-    "avril",
-    "mai",
-    "juin",
-    "juillet",
-    "août",
-    "septembre",
-    "octobre",
-    "novembre",
-    "décembre",
   ])
     words.add(word);
   return words;
 })();
+
+/** Months in English and French (the other languages' months are not listed, so a name such as
+ * "Junio" is flagged), skipped only where `standsInADate` says the word is used as a month. */
+const MONTHS: ReadonlySet<string> = new Set([
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+  "janvier",
+  "février",
+  "mars",
+  "avril",
+  "mai",
+  "juin",
+  "juillet",
+  "août",
+  "septembre",
+  "octobre",
+  "novembre",
+  "décembre",
+]);
+
+// A number next to the month ("June 3", "June 2024", "3 June", "1er mai"), or a word that puts a
+// time before it ("in May", "since April", "depuis juin"). "Seen with June Smith" has neither.
+// "by", "from" and "of" also stand before a person ("Call from May", "Referred by April"), so
+// after them the month needs its number ("by May 2024", "of June 3").
+const NUMBER_AFTER = /^[ \t]*,?[ \t]*\d/u;
+const NUMBER_BEFORE = /\d(?:st|nd|rd|th|er|e)?[ \t.,\-/]*$/iu;
+const TIME_WORD_BEFORE =
+  /(?<![\p{L}])(?:in|since|until|till|through|early|late|mid|next|last|this|en|depuis|jusqu['’]en|de|d['’]|du|au|desde|hasta|em)[ \t]*-?[ \t]*$/iu;
+
+function standsInADate(text: string, start: number, end: number): boolean {
+  const before = text.slice(Math.max(0, start - 24), start);
+  return (
+    NUMBER_AFTER.test(text.slice(end, end + 8)) ||
+    NUMBER_BEFORE.test(before) ||
+    TIME_WORD_BEFORE.test(before)
+  );
+}
+
+/** Whether one part of a word (or the whole word) at `start`..`end` is a known public word there. */
+function isKnownHere(text: string, start: number, end: number): boolean {
+  const lower = text.slice(start, end).toLowerCase();
+  if (KNOWN_WORDS.has(lower)) return true;
+  if (MONTHS.has(lower)) return standsInADate(text, start, end);
+  return readsAsMedicalTerm(text, start, end);
+}
 
 const WORD = /\p{L}[\p{L}\p{M}]*(?:-\p{L}[\p{L}\p{M}]*)*/gu;
 const LONG_NUMBER = /(?<![\p{L}\p{N}])\d{3,}(?![\p{L}\p{N}])/gu;
@@ -147,8 +182,15 @@ export function wordsToCheck(
     if (!/^\p{Lu}/u.test(word) || !/\p{Ll}/u.test(word) || word.length < 2)
       continue;
     if (covered(start, end) || startsASentence(toSend, start)) continue;
-    if (word.split("-").some((part) => KNOWN_WORDS.has(part.toLowerCase())))
-      continue;
+    // A hyphenated word is skipped only when EVERY part is known here: "Wolff-Parkinson-White" is,
+    // "Lee-Addison" and "Marie-Mai" are names with one known part and are looked at.
+    let at = start;
+    const known = word.split("-").every((piece) => {
+      const pieceStart = at;
+      at += piece.length + 1;
+      return isKnownHere(toSend, pieceStart, pieceStart + piece.length);
+    });
+    if (known) continue;
     found.push({ start, end, word });
   }
   for (const match of toSend.matchAll(LONG_NUMBER)) {

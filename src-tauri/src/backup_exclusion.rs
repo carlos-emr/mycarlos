@@ -191,7 +191,10 @@ mod tests {
             let start = lib
                 .find(&format!("async fn {command}(\n"))
                 .unwrap_or_else(|| panic!("{command} exists"));
-            let body = &lib[start..start + 1500];
+            // The whole function: its first use of the store can sit well down it (a restore by
+            // username is metered before it looks the username up).
+            let body = &lib[start..];
+            let body = &body[..body.find("\n}\n").expect("the function ends")];
             let pin = body
                 .find("let store = store.pin();")
                 .expect("it pins the store");
@@ -199,10 +202,15 @@ mod tests {
                 .find("backup_exclusion::ensure()")
                 .unwrap_or_else(|| panic!("{command} calls the guard"));
             assert!(pin < guard, "{command}: the store is pinned first");
+            // A command can also hand the store to a blocking task (`store.clone()`, as
+            // `vault_create` does for a vault made with a username).
             let used = body
                 .find("store.arc()")
                 .into_iter()
                 .chain(body.find("run_blocking("))
+                .chain(body.find("store.clone()"))
+                // A restore by vault username first reads the pinned store to choose its vault.
+                .chain(body.find("restore_target(&store"))
                 .min()
                 .expect("it uses the store");
             assert!(

@@ -15,6 +15,7 @@ import {
   myRecords,
   scriptFake,
   sidebar,
+  fillVaultUsername,
 } from "./support/vaultFake";
 
 // Handing a person's records over and adding one from a file (#360): the two
@@ -543,6 +544,7 @@ test("A lock while the key is shown ends the handover, and the next unlock says 
     Reflect.deleteProperty(document, "hidden");
     document.dispatchEvent(new Event("visibilitychange"));
   });
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);
@@ -554,6 +556,7 @@ test("A lock while the key is shown ends the handover, and the next unlock says 
     .locator(".titlebar")
     .getByRole("button", { name: en("security.lockNow"), exact: true })
     .click();
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);
@@ -594,6 +597,7 @@ test("On the key step Escape and Cancel ask before leaving, a click outside does
     .locator(".titlebar")
     .getByRole("button", { name: en("security.lockNow"), exact: true })
     .click();
+  await fillVaultUsername(page);
   await page
     .getByLabel(en("passphrase.label"), { exact: true })
     .fill(FAKE_PASSPHRASE);

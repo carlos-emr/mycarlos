@@ -765,6 +765,10 @@ native-backup-noteEmptied = El archivo donde eligió guardar puede estar vacío 
 native-backup-noteUntouched = Puede quedar un archivo vacío (0 bytes) donde eligió guardar: puede eliminarlo. Conserve cualquier copia de seguridad que no esté vacía.
 
 native-cancel = Cancelar
+native-cloud-send-title = ¿Enviar a { $provider }?
+native-cloud-send-body = ¿Enviar el texto de «{ $document }» a { $provider } ({ $host }), con su propia clave «{ $key }» y el modelo { $model }? Solo se envía el texto que muestra la vista previa, unos { $characters } caracteres, unos { $tokens } tokens, por unos { $cost } (una estimación aproximada que supone una respuesta corta; el costo real puede ser mayor). Las reglas de { $provider } para su cuenta deciden cuánto tiempo conserva el texto; myCarlos no puede verlas ni cambiarlas. Los datos eliminados permanecen en este dispositivo.
+native-cloud-send-keep = No enviar
+native-cloud-send-go = Enviar
 
 native-error-01 = myCarlos no pudo leer algunos de sus archivos en este momento, por lo que no se guardó ninguna copia de seguridad. Sus documentos no se han modificado. Conserve sus copias de seguridad antiguas. Inténtelo de nuevo. Si vuelve a ocurrir, cierre myCarlos y ábralo de nuevo; en un equipo, compruebe también que la unidad esté conectada y pause cualquier herramienta de sincronización o antivirus.
 
@@ -913,6 +917,8 @@ native-restore-title = ¿Reemplazar la bóveda de este dispositivo?
 
 native-restore-unreadable = No se pudo leer la bóveda de este dispositivo, por lo que myCarlos no puede saber si es aquella de la que se creó esta copia de seguridad. Al restaurar se aparta la bóveda de este dispositivo y se coloca la copia de seguridad ({ $documents }) en su lugar. { $kept }
 
+native-restoreNamed-title = ¿Reemplazar la bóveda «{ $name }» de este dispositivo?
+
 native-setAside-confirm = Apartarla
 
 native-setAside-desktop = Para eliminar una bóveda apartada y liberar su espacio, cierre myCarlos y elimine su carpeta en { $folder }.
@@ -924,6 +930,10 @@ native-setAside-mobile = En este teléfono, las bóvedas apartadas permanecen en
 native-setAside-title = ¿Apartar esta bóveda de myCarlos y empezar de nuevo?
 
 native-setAside-warning = Esto aparta la bóveda entera y empieza de nuevo con una vacía. { $kept } myCarlos nunca la elimina. Si está empezando de nuevo porque otra persona podría conocer su frase de contraseña, esa persona todavía puede abrir la bóveda apartada, así que elimine esa bóveda. { $removal }
+
+native-setAsideNamed-title = ¿Apartar la bóveda de myCarlos «{ $name }»?
+
+native-setAsideNamed-warning = Esto aparta la bóveda «{ $name }» entera, con todo lo que contiene. { $kept } myCarlos nunca la elimina. Si la está apartando porque otra persona podría conocer su frase de contraseña, esa persona todavía puede abrirla, así que elimínela. { $removal }
 
 native-vault-keep = Conservar esta bóveda
 native-notice-arrival = Ha llegado un documento de la clínica a myCarlos. Abra myCarlos para leerlo.
@@ -948,6 +958,8 @@ notice-eraseCancelled = No cambió nada: la bóveda no se dejó aparte.
 notice-iosKeepOpen = Mantenga myCarlos abierto: cambiar de aplicación pausa esta transferencia.
 
 notice-locked = Bóveda bloqueada.
+
+notice-setAsideNamed = La bóveda «{ $name }» se apartó y su nombre de usuario vuelve a estar libre. Sigue en este dispositivo, cifrada, pero myCarlos todavía no puede recuperarla.
 
 notice-signedOut = Has cerrado la sesión.
 
@@ -1200,6 +1212,8 @@ restore-method-passphrase = Su frase de contraseña
 
 restore-method-recoveryKey = Su clave de recuperación
 
+restore-namedHere = La bóveda restaurada se abre con el nombre de usuario escrito arriba, sea cual sea su nombre anterior.
+
 restore-openWith = Abrirla con
 
 restore-passphrase-label = Frase de contraseña de la copia de seguridad
@@ -1426,11 +1440,19 @@ unlock-submit = Desbloquear
 
 unlock-title = Desbloquee su bóveda
 
-unlock-vaultName = Nombre de la bóveda
+unlock-vaultName = Nombre de usuario de la bóveda
 
-unlock-vaultName-hint = El nombre que le dio a su bóveda. La primera bóveda de este dispositivo se llama Main. Un nombre no es una contraseña. myCarlos no guarda una lista de bóvedas, así que no puede mostrarle sus nombres.
+unlock-vaultName-hint = El nombre de usuario que eligió para su bóveda. No es una contraseña. myCarlos no guarda una lista de bóvedas, así que no puede mostrarle sus nombres de usuario.
 
-unlock-forgot-mainOnly = Aquí, recuperar con una clave, borrar y restaurar una copia de seguridad se refieren a la bóveda llamada Main. Borre el nombre de arriba, o escriba Main, para verlos.
+unlock-vaultName-missing = Escriba el nombre de usuario de su bóveda.
+
+unlock-failed = Ese nombre de usuario de bóveda y esa frase de contraseña no abrieron ninguna bóveda en este dispositivo. Compruebe ambos, y Bloq Mayús.
+
+unlock-recoverFailed = Ese nombre de usuario de bóveda y esa clave de recuperación no abrieron ninguna bóveda en este dispositivo. Compruebe ambos.
+
+unlock-eraseUnknown = Ninguna bóveda de este dispositivo tiene ese nombre de usuario. No se apartó nada.
+
+unlock-restoreFailed = Ese nombre de usuario de bóveda y la frase de contraseña o la clave de recuperación de la copia de seguridad no coinciden. Compruebe ambos.
 
 newVault-title = Crear una bóveda nueva
 
@@ -1438,11 +1460,11 @@ newVault-intro = Una bóveda nueva en este dispositivo tiene su propia frase de 
 
 newVault-others = Sus otras bóvedas no se tocan: cada una conserva su propia frase de contraseña y su clave de recuperación.
 
-newVault-name-label = Nombre de esta bóveda
+newVault-name-label = Nombre de usuario de la bóveda
 
-newVault-name-hint = Escribirá este nombre en la pantalla de desbloqueo para abrir esta bóveda. No es una contraseña: quien tenga este dispositivo y una copia de sus archivos podría probar suposiciones, así que no reemplaza la frase de contraseña.
+newVault-name-hint = Escribirá este nombre de usuario en la pantalla de desbloqueo para abrir esta bóveda. No es una contraseña: quien tenga este dispositivo y una copia de sus archivos podría probar suposiciones, así que no reemplaza la frase de contraseña.
 
-newVault-name-invalid = Elija un nombre de 1 a 64 caracteres.
+newVault-name-invalid = Elija un nombre de usuario de 1 a 64 caracteres.
 
 newVault-lockNote = Al elegir Crear bóveda se bloquea esta bóveda y luego se abre la nueva.
 
@@ -1460,7 +1482,7 @@ security-newVault-body = Cree una bóveda aparte con su propio nombre, frase de 
 
 security-newVault-button = Crear una bóveda nueva…
 
-notice-newVaultReady = La bóveda nueva está lista. Bloquéela cuando termine y vuelva a desbloquearla con su nombre y su frase de contraseña.
+notice-newVaultReady = La bóveda nueva está lista. Bloquéela cuando termine y vuelva a desbloquearla con su nombre de usuario y su frase de contraseña.
 
 unlock-waiting =
     { $count ->
@@ -1770,6 +1792,12 @@ interface-history-event-aiResultSaved = Respuesta de la IA guardada
 interface-history-event-cloudKeyAdded = Clave de IA en la nube añadida
 interface-history-event-cloudKeyRemoved = Clave de IA en la nube quitada
 
+interface-history-event-cloudAiOn = IA en la nube activada
+
+interface-history-event-cloudAiOff = IA en la nube desactivada
+interface-history-event-aiCloudSent = Texto enviado a una IA en la nube
+interface-history-event-aiCloudAnswered = Terminó el envío a la IA en la nube
+
 interface-history-event-backupRestored = Copia de seguridad restaurada
 
 interface-history-event-backupSaved = Copia de seguridad cifrada guardada
@@ -1886,6 +1914,9 @@ interface-history-how-personFolder = Carpeta de una persona
 interface-history-how-picked = Importado desde un archivo elegido
 
 interface-history-how-recoveryKey = Clave de recuperación
+interface-history-how-reset = Desactivado porque la bóveda se apartó
+interface-history-how-switch = Desactivado en Ajustes
+interface-history-how-lastKeyRemoved = Desactivado porque se quitó la última clave
 
 interface-history-how-replaced = Restaurado reemplazando una bóveda existente
 
@@ -2787,7 +2818,9 @@ security-backup-sizeWithVideos = Unos { $size }, de los cuales los videos son { 
 security-backup-sizeNoVideos = Unos { $size }, sin videos.
 security-backup-leaveVideosOut = Dejar fuera los videos
 security-backup-leaveVideosOutHelp = La copia de seguridad no contendrá tus videos. Si la restauras, los videos no se recuperan.
-restore-leftOut = Esta copia de seguridad se hizo sin videos. Al restaurarla se recupera todo lo demás, y tus videos no estarán. Aparecen entre los documentos ocultos, como archivos que faltan.
+restore-cloudAiOn = Esta copia de seguridad tiene la IA en la nube activada, así que la bóveda restaurada también la tendrá activada. Puede desactivarla en Configuración; cada envío le pide confirmación antes.
+
+restore-leftOut =Esta copia de seguridad se hizo sin videos. Al restaurarla se recupera todo lo demás, y tus videos no estarán. Aparecen entre los documentos ocultos, como archivos que faltan.
 security-backup-sizeCalculating = Calculando el tamaño de la copia de seguridad…
 interface-hidden-videoLeftOut = Video que se dejó fuera de la copia de seguridad
 
@@ -3385,4 +3418,49 @@ interface-AddVideo-damaged = Este video está dañado o cortado, así que no se 
 
 interface-AddVideo-adding = Añadiendo el video…
 
+cloudAi-title = IA en la nube (opcional)
+cloudAi-syntheticOnly = Solo datos sintéticos por ahora: no use información real de pacientes.
+cloudAi-notice = Cuando pulsa Enviar en un documento, myCarlos envía su texto, con los nombres y otros datos reemplazados, a los servidores de Anthropic con su propia clave. No se envía nada hasta que pulse Enviar. Su clave vincula la solicitud con su cuenta de Anthropic, así que Anthropic sabe de quién es la cuenta aunque se haya quitado algo. Las reglas de su cuenta de Anthropic deciden cuánto tiempo conserva el texto y si lo usa para mejorar sus modelos; myCarlos no puede verlas ni cambiarlas. Cree una clave nueva solo para myCarlos y póngale un límite de gasto. Cada resumen cuesta unos centavos o menos, que le factura Anthropic.
+cloudAi-understand = Lo entiendo
+cloudAi-enable = Activar la IA en la nube para esta bóveda
+cloudAi-disable = Desactivar la IA en la nube
+cloudAi-enabledState = La IA en la nube está activada.
+cloudAi-disabledState = La IA en la nube está desactivada.
+cloudAi-noKey = No hay ninguna clave guardada.
+cloudAi-keyItem = «{ $label }»: la clave termina en { $last4 }, añadida el { $date }
+cloudAi-addKey = Añadir clave
+cloudAi-addTitle = Añadir su clave de Anthropic
+cloudAi-labelField = Nombre de esta clave
+cloudAi-keyField = Clave de API de Anthropic
+cloudAi-keyHelp = Empieza por sk-ant-. Se guarda cifrada en su bóveda y no se vuelve a mostrar. Cualquiera que vea lo que escribe o pega podría copiarla: use una clave creada para myCarlos con un límite de gasto.
+cloudAi-add = Añadir clave
+cloudAi-cancel = Cancelar
+cloudAi-remove = Quitar clave
+cloudAi-removeTitle = ¿Quitar esta clave?
+cloudAi-removeBody = Esto quita la clave de myCarlos. No la cancela en Anthropic: si alguien más pudo verla, elimínela también en su cuenta de Anthropic. Las copias de seguridad anteriores de esta bóveda aún la contienen.
+cloudAi-removeConfirm = Quitar clave
+cloudAi-err-badShape = Eso no parece una clave de API de Anthropic.
+cloudAi-err-adminKey = Es una clave de administración, que puede gestionar toda una cuenta. Cree en su lugar una clave de API normal.
+cloudAi-err-duplicate = Esta clave ya está guardada.
+cloudAi-err-tooMany = Ya hay cuatro claves guardadas. Quite una primero.
+cloudAi-err-badLabel = Dé a la clave un nombre corto (hasta 60 caracteres).
+cloudAi-err-generic = No se pudo guardar la clave.
+cloudAi-send = Enviar a mi proveedor de IA…
+cloudAi-previewNote = Enviar muestra este texto a Anthropic. Revise primero las partes quitadas.
+cloudAi-working = Esperando a Anthropic…
+cloudAi-cancelSend = Cancelar
+cloudAi-cancelled = Cancelado. Es posible que Anthropic ya haya recibido el texto y que lo cobre.
+cloudAi-answerTitle = Respuesta
+cloudAi-answerLabel = Escrito por una IA y puede contener errores. Consúltelo con su médico.
+cloudAi-sendFailed = No se pudo enviar el texto, o no se pudo usar la respuesta. No se conservó nada.
+cloudAi-notSent = Cancelado. No se envió nada.
+cloudAi-sendMayHaveArrived =No se pudo usar la respuesta, pero es posible que Anthropic ya haya recibido el texto y que lo cobre. Aquí no se conservó nada.
+cloudAi-keyTest = Probar esta clave
+cloudAi-answerFlagged = Estas marcas no se volvieron a sustituir y se muestran tal como están: { $marks }.
+cloudAi-keyTestRunning = Probando la clave…
+cloudAi-keyTestAccepted = Se aceptó la clave.
+cloudAi-keyTestRejected = No se aceptó la clave. Revísela en su cuenta.
+cloudAi-keyTestBusy = El servicio está ocupado. Inténtelo más tarde.
+cloudAi-keyTestUnexpected = La prueba dio una respuesta inesperada.
+cloudAi-keyTestUnreachable = No se pudo conectar con el servicio.
 notification-android-newDocument = Hay un documento nuevo en myCarlos.

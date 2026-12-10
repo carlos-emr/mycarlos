@@ -650,6 +650,10 @@ native-backup-noteEmptied = 您選擇的檔案可能為空或不完整；如果�
 native-backup-noteUntouched = 您選擇的儲存位置可能留下空檔案（0 位元組）；您可以刪除該檔案。請保留所有非空的備份。
 
 native-cancel = 取消
+native-cloud-send-title = 要傳送給 { $provider } 嗎？
+native-cloud-send-body = 要用您自己的金鑰「{ $key }」和模型 { $model }，把「{ $document }」的文字傳送給 { $provider }（{ $host }）嗎？只會傳送預覽中顯示的文字，約 { $characters } 個字元，約 { $tokens } 個 token，費用約 { $cost }（粗略估算，假設回答較短；實際費用可能更高）。{ $provider } 會依其對您帳戶的規則決定保留文字多久；myCarlos 看不到也無法變更。已移除的資料會留在此裝置上。
+native-cloud-send-keep = 不傳送
+native-cloud-send-go = 傳送
 
 native-error-01 = myCarlos 剛才無法讀取部分檔案，因此沒有儲存備份。您的文件未受變更。請保留較舊的備份並重試。如果問題再次發生，請關閉 myCarlos 再重新開啟；在電腦上也請確認磁碟已連接，並暫停同步或防毒工具。
 
@@ -798,6 +802,8 @@ native-restore-title = 要取代此裝置上的保險庫嗎？
 
 native-restore-unreadable = 無法讀取此裝置上的保險庫，因此 myCarlos 無法判斷它是否為建立此備份時使用的保險庫。還原會擱置此裝置上的保險庫，並以備份（{ $documents }）取代。{ $kept }
 
+native-restoreNamed-title = 要取代此裝置上的保險庫「{ $name }」嗎？
+
 native-setAside-confirm = 擱置保險庫
 
 native-setAside-desktop = 若要移除擱置的保險庫並釋出空間，請關閉 myCarlos，然後刪除 { $folder } 中的資料夾。
@@ -809,6 +815,10 @@ native-setAside-mobile = 在此手機上，擱置的保險庫會留在 myCarlos 
 native-setAside-title = 要擱置此 myCarlos 保險庫並重新開始嗎？
 
 native-setAside-warning = 這會擱置整個保險庫，並以空白保險庫重新開始。{ $kept } myCarlos 絕不會刪除擱置的保險庫。如果您是因為擔心他人知道密語而重新開始，對方仍能開啟舊保險庫，因此請將它移除。{ $removal }
+
+native-setAsideNamed-title = 要擱置 myCarlos 保險庫「{ $name }」嗎？
+
+native-setAsideNamed-warning = 這會擱置整個保險庫「{ $name }」及其中的全部內容。{ $kept } myCarlos 絕不會刪除擱置的保險庫。如果您是因為擔心他人知道其密語而擱置它，對方仍能開啟它，因此請將它移除。{ $removal }
 
 native-vault-keep = 保留此保險庫
 native-notice-arrival = 一份診所文件已送達 myCarlos。請開啟 myCarlos 閱讀。
@@ -828,6 +838,8 @@ notice-eraseCancelled = 沒有變更任何內容：保險庫未擱置。
 notice-iosKeepOpen = 請保持 myCarlos 開啟：切換 App 會暫停此傳輸。
 
 notice-locked = 保險庫已鎖定。
+
+notice-setAsideNamed = 保險庫「{ $name }」已擱置，其使用者名稱已可再次使用。它仍以加密形式保留在此裝置上，但 myCarlos 目前還無法將其復原。
 
 notice-signedOut = 已登出。
 
@@ -1065,6 +1077,8 @@ restore-method-passphrase = 備份的密語
 
 restore-method-recoveryKey = 備份的復原金鑰
 
+restore-namedHere = 還原的保險庫將使用上方輸入的保險庫使用者名稱開啟，無論它之前叫什麼。
+
 restore-openWith = 開啟方式
 
 restore-passphrase-label = 備份密語
@@ -1261,11 +1275,19 @@ unlock-submit = 解鎖
 
 unlock-title = 解鎖保險庫
 
-unlock-vaultName = 保險庫名稱
+unlock-vaultName = 保險庫使用者名稱
 
-unlock-vaultName-hint = 您為保險庫取的名稱。此裝置上的第一個保險庫名為 Main。名稱不是密碼。myCarlos 不保存保險庫清單，因此無法向您顯示它們的名稱。
+unlock-vaultName-hint = 您為保險庫選擇的使用者名稱。它不是密碼。myCarlos 不保存保險庫清單，因此無法向您顯示它們的使用者名稱。
 
-unlock-forgot-mainOnly = 在此以金鑰復原、清除和還原備份僅針對名為 Main 的保險庫。清除上方的名稱或輸入 Main 即可看到它們。
+unlock-vaultName-missing = 請輸入您的保險庫使用者名稱。
+
+unlock-failed = 該保險庫使用者名稱和密語無法開啟此裝置上的任何保險庫。請檢查兩者，以及 Caps Lock。
+
+unlock-recoverFailed = 該保險庫使用者名稱和復原金鑰無法開啟此裝置上的任何保險庫。請檢查兩者。
+
+unlock-eraseUnknown = 此裝置上沒有保險庫使用該使用者名稱。未擱置任何內容。
+
+unlock-restoreFailed = 該保險庫使用者名稱與備份的密語或復原金鑰不相符。請檢查兩者。
 
 newVault-title = 設定新保險庫
 
@@ -1273,11 +1295,11 @@ newVault-intro = 此裝置上的新保險庫有自己的密語、復原金鑰和
 
 newVault-others = 您的其他保險庫不受影響：每個保險庫保留各自的密語和復原金鑰。
 
-newVault-name-label = 此保險庫的名稱
+newVault-name-label = 保險庫使用者名稱
 
-newVault-name-hint = 您在解鎖畫面輸入此名稱來開啟這個保險庫。它不是密碼：任何持有此裝置及其檔案副本的人都可以嘗試猜測，所以它不能取代密語。
+newVault-name-hint = 您在解鎖畫面輸入此使用者名稱來開啟這個保險庫。它不是密碼：任何持有此裝置及其檔案副本的人都可以嘗試猜測，所以它不能取代密語。
 
-newVault-name-invalid = 請選擇 1 至 64 個字元的名稱。
+newVault-name-invalid = 請選擇 1 至 64 個字元的使用者名稱。
 
 newVault-lockNote = 選擇「設定保險庫」會先鎖定此保險庫，然後開啟新的保險庫。
 
@@ -1295,7 +1317,7 @@ security-newVault-body = 設定一個獨立的保險庫，有自己的名稱、�
 
 security-newVault-button = 設定新保險庫…
 
-notice-newVaultReady = 新保險庫已就緒。完成後請將其鎖定，之後用它的名稱和密語再次解鎖。
+notice-newVaultReady = 新保險庫已就緒。完成後請將其鎖定，之後用它的使用者名稱和密語再次解鎖。
 
 unlock-waiting = 有 { $count } 個分享檔案正在等候。解鎖後，myCarlos 會先詢問，再將它們加入「{ $folder }」。如果 myCarlos 先關閉，檔案就不會保留，請重新分享。
 
@@ -1586,6 +1608,12 @@ interface-history-event-aiResultSaved = AI 回答已保存
 interface-history-event-cloudKeyAdded = 已新增雲端 AI 金鑰
 interface-history-event-cloudKeyRemoved = 已移除雲端 AI 金鑰
 
+interface-history-event-cloudAiOn = 已開啟雲端 AI
+
+interface-history-event-cloudAiOff = 已關閉雲端 AI
+interface-history-event-aiCloudSent = 文字已傳送到雲端 AI
+interface-history-event-aiCloudAnswered = 傳送到雲端 AI 已結束
+
 interface-history-event-backupRestored = 備份已還原
 
 interface-history-event-backupSaved = 加密備份已儲存
@@ -1697,6 +1725,9 @@ interface-history-how-personFolder = 某人的資料夾
 interface-history-how-picked = 從所選檔案匯入
 
 interface-history-how-recoveryKey = 復原金鑰
+interface-history-how-reset = 已關閉,因為保險庫被擱置
+interface-history-how-switch = 已在設定中關閉
+interface-history-how-lastKeyRemoved = 已關閉,因為最後一把金鑰已移除
 
 interface-history-how-replaced = 還原並取代了現有保險庫
 
@@ -2519,7 +2550,9 @@ security-backup-sizeWithVideos = 約 { $size }，其中影片佔 { $videos }。
 security-backup-sizeNoVideos = 約 { $size }，不含影片。
 security-backup-leaveVideosOut = 不包含影片
 security-backup-leaveVideosOutHelp = 備份將不包含您的影片。如果您還原該備份，影片不會還原。
-restore-leftOut = 此備份是在不含影片的情況下製作的。還原它會帶回其他所有內容，但您的影片不會在其中。它們會作為遺失的檔案列在隱藏文件中。
+restore-cloudAiOn = 此備份已開啟雲端 AI，因此還原後的保險庫也會開啟。若不需要，可在「設定」中關閉；每次傳送仍會先徵求您的確認。
+
+restore-leftOut =此備份是在不含影片的情況下製作的。還原它會帶回其他所有內容，但您的影片不會在其中。它們會作為遺失的檔案列在隱藏文件中。
 security-backup-sizeCalculating = 正在計算備份大小…
 interface-hidden-videoLeftOut = 備份中未包含的影片
 
@@ -3048,4 +3081,49 @@ interface-AddVideo-damaged = 此影片已損毀或被截斷，無法新增。請
 
 interface-AddVideo-adding = 正在新增影片…
 
+cloudAi-title = 雲端 AI（選用）
+cloudAi-syntheticOnly = 目前僅限合成資料：請勿使用真實的病患資訊。
+cloudAi-notice = 當您對某份文件按下「傳送」時，myCarlos 會使用您自己的金鑰，把該文件已取代姓名及其他細節的文字傳送到 Anthropic 的伺服器。在您按下「傳送」之前不會傳送任何內容。您的金鑰會把請求與您的 Anthropic 帳戶連結，所以無論移除了什麼，Anthropic 都知道這是誰的帳戶。您的 Anthropic 帳戶規則決定文字保存多久，以及是否用於改進其模型；myCarlos 無法查看或變更。請專門為 myCarlos 建立新的金鑰並為它設定支出上限。每份摘要的費用為幾美分或更少，由 Anthropic 向您收費。
+cloudAi-understand = 我了解
+cloudAi-enable = 為此保險庫開啟雲端 AI
+cloudAi-disable = 關閉雲端 AI
+cloudAi-enabledState = 雲端 AI 已開啟。
+cloudAi-disabledState = 雲端 AI 已關閉。
+cloudAi-noKey = 尚未儲存金鑰。
+cloudAi-keyItem = 「{ $label }」：金鑰以 { $last4 } 結尾，新增於 { $date }
+cloudAi-addKey = 新增金鑰
+cloudAi-addTitle = 新增您的 Anthropic 金鑰
+cloudAi-labelField = 此金鑰的名稱
+cloudAi-keyField = Anthropic API 金鑰
+cloudAi-keyHelp = 它以 sk-ant- 開頭。它會加密儲存在您的保險庫中，且不會再次顯示。任何能看到您輸入或貼上內容的人都可能複製它，因此請使用專為 myCarlos 建立且設有支出上限的金鑰。
+cloudAi-add = 新增金鑰
+cloudAi-cancel = 取消
+cloudAi-remove = 移除金鑰
+cloudAi-removeTitle = 移除此金鑰？
+cloudAi-removeBody = 這會從 myCarlos 移除該金鑰，但不會在 Anthropic 取消它：如果別人可能看過它，請同時在您的 Anthropic 帳戶中刪除。此保險庫的舊備份仍保留著它。
+cloudAi-removeConfirm = 移除金鑰
+cloudAi-err-badShape = 這看起來不像 Anthropic API 金鑰。
+cloudAi-err-adminKey = 這是管理金鑰，可以管理整個帳戶。請改用一般的 API 金鑰。
+cloudAi-err-duplicate = 此金鑰已儲存。
+cloudAi-err-tooMany = 已儲存四個金鑰。請先移除一個。
+cloudAi-err-badLabel = 請為金鑰取一個簡短的名稱（最多 60 個字元）。
+cloudAi-err-generic = 無法儲存金鑰。
+cloudAi-send = 傳送給我的 AI 供應商…
+cloudAi-previewNote = 傳送會讓 Anthropic 看到此文字。請先檢查已移除的部分。
+cloudAi-working = 正在等待 Anthropic…
+cloudAi-cancelSend = 取消
+cloudAi-cancelled = 已取消。Anthropic 可能已經收到文字，並可能收費。
+cloudAi-answerTitle = 回答
+cloudAi-answerLabel = 由 AI 撰寫，可能有誤。請向您的醫師確認。
+cloudAi-sendFailed = 無法傳送文字，或無法使用該回答。未保留任何內容。
+cloudAi-notSent = 已取消。未傳送任何內容。
+cloudAi-sendMayHaveArrived =無法使用該回答，但 Anthropic 可能已經收到文字，並可能收費。此處未保留任何內容。
+cloudAi-keyTest = 測試此金鑰
+cloudAi-answerFlagged = 這些標記未被還原，按原樣顯示：{ $marks }。
+cloudAi-keyTestRunning = 正在測試金鑰…
+cloudAi-keyTestAccepted = 金鑰已被接受。
+cloudAi-keyTestRejected = 金鑰未被接受。請在您的帳戶中檢查。
+cloudAi-keyTestBusy = 服務忙碌中，請稍後再試。
+cloudAi-keyTestUnexpected = 測試傳回了非預期的結果。
+cloudAi-keyTestUnreachable = 無法連線到服務。
 notification-android-newDocument = myCarlos 中有一份新文件。
