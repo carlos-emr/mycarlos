@@ -180,7 +180,10 @@ const MANIFEST_FORMAT_CLOUD_KEYS: u32 = 19;
 /// fields) or the events as a corrupt history. A renumber changes this line, the section in
 /// VAULT_FORMAT.md and the tests that name it (they use the constant).
 const MANIFEST_FORMAT_LINK_STATE: u32 = 20;
-const VAULT_FORMAT: u32 = MANIFEST_FORMAT_LINK_STATE;
+/// Remembered cloud consent and the four cloud send/consent history events (#624).
+/// Both slots must be upgraded before an older reader could encounter one of those events.
+const MANIFEST_FORMAT_CLOUD_SEND: u32 = 21;
+const VAULT_FORMAT: u32 = MANIFEST_FORMAT_CLOUD_SEND;
 /// At most this many entries of a person's old history are kept on an imported profile.
 const MAX_IMPORTED_HISTORY: usize = 2_000;
 /// And at most this many across every imported profile of a vault, so that handing over many
@@ -939,6 +942,12 @@ struct Manifest {
     /// manifest and so in every backup. Format 19. Never given to the page (cloud_keys.rs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     cloud_ai_keys: Vec<StoredCloudKey>,
+    /// Whether the patient turned cloud AI on for this vault (#72). Off by default, remembered
+    /// across locks and unlocks, and encrypted with the rest of the manifest: it is this vault's,
+    /// never a device setting, so another vault on the same device does not inherit it. Format 21.
+    /// Every send still asks for its own native confirmation.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    cloud_ai_consent: bool,
 }
 
 impl Manifest {
@@ -2062,6 +2071,9 @@ impl VaultStore {
             *guard = None;
             self.idle.disarm();
             self.unlocked.clear_poison();
+            // The session is gone: a cloud AI session that began in it is over too (#72).
+            #[cfg(feature = "cloud-ai")]
+            crate::cloud_ai::on_lock();
             guard
         })
     }
@@ -2214,6 +2226,7 @@ impl VaultStore {
                 remote_notices: Default::default(),
                 refused_deliveries: Vec::new(),
                 cloud_ai_keys: Vec::new(),
+                cloud_ai_consent: false,
             };
             // The history's first entry (#71), in the stage like the rest. A
             // vault made after this run set one aside names where it went.
@@ -2509,7 +2522,11 @@ impl VaultStore {
         let header_healthy =
             header_redundancy_healthy(&self.root, &header, &wrapping_key, &master_key);
         let mut recovery = None;
-        let manifest = if manifest_healthy {
+        // The two-slot upgrade below also repairs redundancy. An early cloud-send draft
+        // with consent cannot be rewritten under its old format, even to repair a slot.
+        let draft_consent =
+            manifest.format_version < MANIFEST_FORMAT_CLOUD_SEND && manifest.cloud_ai_consent;
+        let manifest = if manifest_healthy || draft_consent {
             manifest
         } else {
             match repair_manifest_redundancy(&self.root, &master_key, manifest.clone()) {
@@ -5789,9 +5806,20 @@ impl VaultStore {
         if let Some(unlocked) = guard.as_mut() {
             // Best effort: the patient asked for this, and it goes ahead
             // whether or not it can be recorded.
-            let entry = HistoryEntry::new(HistoryEvent::SetAside, crate::now_ms())
-                .with_place(&set_aside_name(&target));
-            record_in_session(&self.root, unlocked, vec![entry]);
+            let now = crate::now_ms();
+            let entry =
+                HistoryEntry::new(HistoryEvent::SetAside, now).with_place(&set_aside_name(&target));
+            let mut entries = vec![entry];
+            // The set-aside copy no longer allows cloud AI: opening it again starts with it off,
+            // and the history of that copy says it was turned off by the reset.
+            if unlocked.manifest.cloud_ai_consent {
+                let mut off = HistoryEntry::new(HistoryEvent::CloudAiOff, now);
+                off.how = Some("reset".to_owned());
+                entries.push(off);
+            }
+            record_in_session_with(&self.root, unlocked, entries, |manifest| {
+                manifest.cloud_ai_consent = false;
+            });
         }
         // A recording in progress is parked in the vault being set aside, and its
         // keys dropped, before the session goes: it must not write into a vault
@@ -6202,6 +6230,7 @@ impl VaultStore {
             differs_from_this_device,
             document_count: manifest.records.len(),
             left_out: opened.omitted.len(),
+            cloud_ai_consent: manifest.cloud_ai_consent,
             fingerprint: {
                 let mut hash = <Sha256 as sha2::Digest>::new();
                 sha2::Digest::update(
@@ -7015,6 +7044,16 @@ fn valid_folder_hidden(folder: &VaultFolder, format_version: u32, vault_id: Uuid
 }
 
 fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<(), VaultError> {
+    if manifest.format_version < MANIFEST_FORMAT_CLOUD_SEND && manifest.cloud_ai_consent {
+        return Err(VaultError::Corrupt);
+    }
+    validate_readable_manifest(manifest, vault_id)
+}
+
+// Early evaluation builds of #624 could persist consent in the former cloud-key format.
+// Recognize their authenticated slots on input. Writable unlock upgrades both slots before
+// enabling writes; new commits use the stricter version check above.
+fn validate_readable_manifest(manifest: &Manifest, vault_id: Uuid) -> Result<(), VaultError> {
     if !(MANIFEST_FORMAT_V1..=VAULT_FORMAT).contains(&manifest.format_version)
         || manifest.vault_id != vault_id
         || manifest.generation == 0
@@ -7164,7 +7203,9 @@ fn validate_manifest_structure(manifest: &Manifest, vault_id: Uuid) -> Result<()
     }
     // The patient's own cloud AI keys (#72): format 19, a bounded number, each well formed, no
     // key twice.
-    if manifest.format_version < MANIFEST_FORMAT_CLOUD_KEYS && !manifest.cloud_ai_keys.is_empty() {
+    if manifest.format_version < MANIFEST_FORMAT_CLOUD_KEYS
+        && (!manifest.cloud_ai_keys.is_empty() || manifest.cloud_ai_consent)
+    {
         return Err(VaultError::Corrupt);
     }
     if manifest.cloud_ai_keys.len() > cloud_keys::MAX_CLOUD_KEYS
@@ -9024,10 +9065,21 @@ fn record_in_session(
     unlocked: &mut UnlockedVault,
     entries: Vec<HistoryEntry>,
 ) -> bool {
+    record_in_session_with(root, unlocked, entries, |_| {})
+}
+
+/// As `record_in_session`, with a change to the manifest committed in the same write.
+fn record_in_session_with(
+    root: &Path,
+    unlocked: &mut UnlockedVault,
+    entries: Vec<HistoryEntry>,
+    change: impl FnOnce(&mut Manifest),
+) -> bool {
     if unlocked.recovery.is_some() {
         return false;
     }
-    let next = unlocked.manifest.clone();
+    let mut next = unlocked.manifest.clone();
+    change(&mut next);
     match commit_with_history(
         root,
         &unlocked.master_key,
@@ -9237,7 +9289,7 @@ fn open_manifest(
         .map_err(|_| ManifestRefusal::Damaged)?;
     let plaintext = Zeroizing::new(plaintext);
     if let Ok(manifest) = serde_json::from_slice::<Manifest>(&plaintext) {
-        if validate_manifest_structure(&manifest, vault_id).is_ok() {
+        if validate_readable_manifest(&manifest, vault_id).is_ok() {
             return Ok(manifest);
         }
     }
@@ -11447,6 +11499,10 @@ pub struct RestorePreview {
     /// zero for an ordinary backup. Restoring brings the rest back, and each of
     /// these comes back as a record with no file.
     pub left_out: usize,
+    /// Whether the backup has cloud AI turned on (#72). A restore brings the setting back as it
+    /// was when the backup was made, so the summary says so; it is the one thing a restore turns
+    /// on that the patient did not just choose.
+    pub cloud_ai_consent: bool,
     /// Which backup this describes: a hash of its header and manifest.
     #[serde(skip)]
     pub(crate) fingerprint: [u8; 32],
@@ -12975,6 +13031,7 @@ mod tests {
             remote_notices: Default::default(),
             refused_deliveries: Vec::new(),
             cloud_ai_keys: Vec::new(),
+            cloud_ai_consent: false,
         };
         (vault_id, manifest)
     }
@@ -18741,6 +18798,7 @@ mod tests {
             remote_notices: Default::default(),
             refused_deliveries: Vec::new(),
             cloud_ai_keys: Vec::new(),
+            cloud_ai_consent: false,
         }
     }
 
@@ -20874,6 +20932,10 @@ mod tests {
             MANIFEST_FORMAT_HIDDEN_PROFILES,
             // Link removal, format 16: the last before device approval contract v2 (17, #418).
             MANIFEST_FORMAT_LINK_REMOVAL,
+            MANIFEST_FORMAT_APPROVAL_V2,
+            MANIFEST_FORMAT_HIDDEN_FOLDERS,
+            MANIFEST_FORMAT_CLOUD_KEYS,
+            MANIFEST_FORMAT_LINK_STATE,
         ] {
             let root = temp.path().join(format!("format-{from}"));
             let (store, imported, master_key, vault_id) =
@@ -20923,12 +20985,103 @@ mod tests {
     }
 
     #[test]
+    fn cloud_send_format_upgrades_before_recording_consent_or_send_history() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("vault");
+        let (store, records, master, id) =
+            old_format_vault(&root, &["FAKE note.pdf"], MANIFEST_FORMAT_LINK_STATE);
+        store.unlock(PASSWORD).unwrap();
+        assert!(slots(&root, &master, id)
+            .iter()
+            .all(|(format, _, _)| *format == VAULT_FORMAT));
+        assert!(!store.cloud_ai_consent().unwrap());
+        store.set_cloud_ai_consent(true, 10).unwrap();
+        let mut sent = HistoryEntry::new(HistoryEvent::AiCloudSent, 11);
+        sent.record_id = Some(records[0]);
+        sent.detail = Some("FAKE model".into());
+        store.cloud_record_event(sent).unwrap();
+        let mut answered = HistoryEntry::new(HistoryEvent::AiCloudAnswered, 12);
+        answered.record_id = Some(records[0]);
+        answered.detail = Some("ok id=FAKE in=2 out=1".into());
+        store.cloud_record_event(answered).unwrap();
+        store.set_cloud_ai_consent(false, 13).unwrap();
+        store.set_cloud_ai_consent(true, 14).unwrap();
+        store.lock();
+        store.unlock(PASSWORD).unwrap();
+        assert!(store.cloud_ai_consent().unwrap());
+        let entries = history_events(&store);
+        let cloud: Vec<_> = entries
+            .iter()
+            .filter(|entry| {
+                matches!(
+                    entry.event,
+                    HistoryEvent::CloudAiOn
+                        | HistoryEvent::CloudAiOff
+                        | HistoryEvent::AiCloudSent
+                        | HistoryEvent::AiCloudAnswered
+                )
+            })
+            .collect();
+        assert_eq!(
+            cloud.iter().map(|entry| entry.event).collect::<Vec<_>>(),
+            [
+                HistoryEvent::CloudAiOn,
+                HistoryEvent::AiCloudSent,
+                HistoryEvent::AiCloudAnswered,
+                HistoryEvent::CloudAiOff,
+                HistoryEvent::CloudAiOn
+            ]
+        );
+        assert_eq!(cloud[1].detail.as_deref(), Some("FAKE model"));
+        assert_eq!(cloud[2].record_id, Some(records[0]));
+        assert_eq!(cloud[2].detail.as_deref(), Some("ok id=FAKE in=2 out=1"));
+        assert_eq!(cloud[3].how.as_deref(), Some("switch"));
+    }
+
+    #[test]
+    fn a_cloud_send_draft_vault_keeps_its_consent_and_audit_when_upgraded() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("vault");
+        let (store, _, master, id) =
+            old_format_vault(&root, &["FAKE note.pdf"], MANIFEST_FORMAT_LINK_STATE);
+        store.unlock(PASSWORD).unwrap();
+        store.set_cloud_ai_consent(true, 10).unwrap();
+        let history_before = history_events(&store);
+        let mut draft = store.session().as_ref().unwrap().manifest.clone();
+        store.lock();
+        // Recreate the authenticated bytes written by the pre-bump evaluation build.
+        draft.format_version = MANIFEST_FORMAT_LINK_STATE;
+        for _ in 0..2 {
+            draft.generation += 1;
+            write_manifest_at(&root, &master, &draft).unwrap();
+        }
+        for one_slot in [false, true] {
+            let copy = temp
+                .path()
+                .join(if one_slot { "one-slot" } else { "both-slots" });
+            copy_directory(&root, &copy);
+            if one_slot {
+                fs::remove_file(manifest_path(&copy, draft.generation - 1)).unwrap();
+            }
+            let reopened = VaultStore::new(copy.clone());
+            reopened.unlock(PASSWORD).unwrap();
+            assert_eq!(reopened.snapshot().unwrap().recovery, None);
+            assert!(reopened.cloud_ai_consent().unwrap());
+            assert!(slots(&copy, &master, id)
+                .iter()
+                .all(|(format, _, _)| *format == VAULT_FORMAT));
+            assert!(history_events(&reopened).starts_with(&history_before));
+        }
+    }
+
+    #[test]
     fn a_crash_between_the_upgrade_writes_leaves_nothing_an_older_build_could_lose() {
         let temp = tempfile::tempdir().unwrap();
         for from in [
             MANIFEST_FORMAT_V1,
             MANIFEST_FORMAT_HIDDEN,
             MANIFEST_FORMAT_HISTORY,
+            MANIFEST_FORMAT_LINK_STATE,
         ] {
             let template = temp.path().join(format!("template-{from}"));
             let (_store, imported, master_key, vault_id) =

@@ -1508,7 +1508,7 @@ This build understands manifest formats 1–19. The manifest may contain `cloudA
 
 ## Format 20 (provisional): stopping checks on a clinic and the saved "clinic removed" marker (#160 stage 3)
 
-This build understands manifest formats 1–20. **The number is provisional** and is taken at merge, with no gap (see "Format numbers are taken at merge"): 19 is the cloud AI key's (#389, merged), so this is the next free number; it becomes a later one if another bump merges first. A renumber changes `MANIFEST_FORMAT_LINK_STATE` in `vault.rs` (`VAULT_FORMAT` uses it), this heading and the tests that name it (they use the constant). A vault at a lower format upgrades at its next writable unlock, in a commit of its own, like any older one. An older build refuses format 20 as newer, so it never reads these fields as damage (a link refuses fields it does not know) or the events below as a corrupt history. Header, object and backup container formats do not change.
+This build understands manifest formats 1–20. **The number is provisional** and is taken at merge, with no gap (see "Format numbers are taken at merge"): 19 is the cloud AI key's (#389, merged), so this is the next free number; it becomes a later one if another bump merges first. A renumber changes `MANIFEST_FORMAT_LINK_STATE` in `vault.rs`, this heading and the tests that name it (they use the constant). A vault at a lower format upgrades at its next writable unlock, in a commit of its own, like any older one. An older build refuses format 20 as newer, so it never reads these fields as damage (a link refuses fields it does not know) or the events below as a corrupt history. Header, object and backup container formats do not change.
 
 Stage 3 of #160 adds two optional fields to a link in `portalLinks[]` and two history events:
 
@@ -1517,6 +1517,16 @@ Stage 3 of #160 adds two optional fields to a link in `portalLinks[]` and two hi
 - the events `portalLinkStopped` and `portalLinkClinicRemoved`, each with the link's id, the profile id and the clinic name, never keys, device ids or documents. ("Remove all incomplete attempts" writes one `portalLinkRemoved` per link, the event of format 16.)
 
 Both fields are left out when not set. A manifest that declares a format below 20, or a link that has no clinic yet, that carries either is damaged (`Corrupt`). A link with either field set is never asked in a check, a notice or a poll, and no notice key is enrolled for it (one already held is given up and wiped); stopping is refused with `Invalid` while a notice destination is enrolled, as for a removal. A manual check still asks a clinic-removed link once per run (the clinic may have taken the device back), and an answer clears `clinicRemovedAtMs`. "Remove all incomplete attempts" removes every link that never finished linking in one commit and returns the count; linked clinics and saved documents are untouched.
+
+## Format 21: Cloud AI consent and send history (#624)
+
+Format 21 adds per-vault consent and four events to the encrypted history. Every build reads and upgrades the same format, including builds with Cloud AI disabled. The format-19 key records and the format-20 link fields keep their existing meanings.
+
+**Per-vault consent.** The manifest may also contain `cloudAiConsent`, a boolean: whether the patient turned cloud AI on for THIS vault. It is written only while it is `true` (absence is off, the default), is encrypted with the manifest, and is therefore in every backup, so a restore brings it back as it was when the backup was made (the restore summary says so). Writers may persist consent only at format 21 or later. It is cleared by the switch in Settings, when the last key is removed, and in the copy a reset sets aside when the reset is made while the vault is unlocked; a reset from the lock screen cannot write to the encrypted manifest, so that copy may still hold `true`, and a vault opened from the `set-aside/` folder never allows cloud AI whatever it holds (and cannot turn it on). In recovery mode (nothing on disk may be replaced) it can be turned off for the session only, never on. Every change writes a history entry (`cloudAiOn`, `cloudAiOff`).
+
+The new events are `cloudAiOn`, `cloudAiOff`, `aiCloudSent` and `aiCloudAnswered`. An off entry records the reason in `how`. A send or answer may carry a `detail` string of up to 160 characters for the model or outcome, request ID and token counts. Document text, answers and keys stay out of these entries.
+
+A writable unlock upgrades both authenticated manifest slots before writing a new event. Existing format-20 vaults retain their keys, links and history, with consent off by default. An authenticated vault from an earlier evaluation build of this change may already contain consent or cloud events. The upgrade preserves them. A format-20 build opening the upgraded vault reports that it needs a newer build before reading the new history. Header, object and backup container formats are unchanged.
 
 ## Sealed inbox (inbox format 1, #49)
 
