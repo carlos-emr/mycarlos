@@ -1024,6 +1024,9 @@ export async function testNativeDialogs(
             { exact: true },
           )
           .fill("RESET MYCARLOS VAULT");
+        // An erase by username takes the app's one five-minute place for it before the dialog
+        // (and the restore above took the restore's place earlier still): see the follow-up below.
+        const erasedByNameAt = Date.now();
         const cleaned = await Promise.allSettled([
           page
             .getByRole("button", { name: "Set vault aside", exact: true })
@@ -1052,6 +1055,11 @@ export async function testNativeDialogs(
         await test.step("owned follow-up failure preserves its error and leaves no active vault", async () => {
           const preRestoreAbsent = await followupCommand("vault_status");
           expect(preRestoreAbsent).toBe("absent");
+          // This step restores and erases by username again in the same app process. A restore
+          // and an erase by username are each allowed once every five minutes (#489, accepted
+          // 10 Dec 2026), so it waits until both places are free: the real commands, unchanged.
+          const metersFreeIn = erasedByNameAt + 5 * 60_000 + 5_000 - Date.now();
+          if (metersFreeIn > 0) await page.waitForTimeout(metersFreeIn);
           await restoreOwnedBackup();
           const beforeFaultLocked = await followupCommand("vault_status");
           expect(beforeFaultLocked).toBe("locked");
