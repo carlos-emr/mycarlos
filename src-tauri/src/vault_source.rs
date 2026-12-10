@@ -17,7 +17,7 @@
 use std::ops::Deref;
 use std::sync::Arc;
 
-use crate::vault::{VaultError, VaultStore};
+use crate::vault::{BeforeVaultCommit, VaultError, VaultStore};
 use crate::vault_registry::SlotId;
 
 /// Where the vault that commands act on comes from.
@@ -126,9 +126,9 @@ pub(crate) trait VaultSource: Send + Sync + 'static {
         _target: &Arc<VaultStore>,
         _name: &str,
         _first: bool,
-        restore: &mut dyn FnMut() -> Result<(), VaultError>,
+        restore: &mut dyn FnMut(&mut BeforeVaultCommit<'_>) -> Result<(), VaultError>,
     ) -> Result<(), VaultError> {
-        restore()
+        restore(&mut || Ok(()))
     }
 
     /// Looks for vaults the registry does not list (see `VaultSlots::find_unlisted_vaults`). The
@@ -303,7 +303,7 @@ impl StoreHandle {
         &self,
         name: &str,
         first: bool,
-        mut restore: impl FnMut() -> Result<(), VaultError>,
+        mut restore: impl FnMut(&mut BeforeVaultCommit<'_>) -> Result<(), VaultError>,
     ) -> Result<(), VaultError> {
         self.source
             .restore_named(self.arc(), name, first, &mut restore)

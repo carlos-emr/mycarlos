@@ -37,7 +37,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::unlock_plan::{run_plan, RealOutcome};
-use crate::vault::{derive_decoy, VaultError, VaultStore};
+use crate::vault::{derive_decoy, BeforeVaultCommit, VaultError, VaultStore};
 use crate::vault_registry::{
     set_aside_damaged, slot_home, slot_store_root, unregistered_slot_folders, HashCost, Registry,
     RegistryError, SlotId, UnlockPlan,
@@ -521,9 +521,7 @@ impl VaultSlots {
     /// **everything that can be refused is refused before anything is made** (a username that
     /// cannot be one, a registry that cannot be read, a username another vault holds), **then the
     /// vault, then its username**. A vault that exists is refused by `create` as ever, so this can
-    /// never rename one. If the username cannot be written after the vault was made (no room, a
-    /// failed write, another window taking it in between), the vault is locked again and the
-    /// error given: it is left made, opened by the username it had before.
+    /// never rename one. The name becomes durable before the vault in this slot goes live.
     fn create_named(
         &self,
         target: &Arc<VaultStore>,
@@ -532,16 +530,9 @@ impl VaultSlots {
         initial_profile_name: &str,
         now_ms: u64,
     ) -> Result<(), VaultError> {
-        let mut created = false;
-        let result = self.restore_named(target, name, true, &mut || {
-            target.create(passphrase, initial_profile_name, now_ms)?;
-            created = true;
-            Ok(())
-        });
-        if created && result.is_err() {
-            target.lock();
-        }
-        result
+        self.restore_named(target, name, true, &mut |before_commit| {
+            target.create_before_commit(passphrase, initial_profile_name, now_ms, before_commit)
+        })
     }
 
     fn slot_of_store(&self, target: &Arc<VaultStore>) -> Result<SlotId, VaultError> {
@@ -573,14 +564,14 @@ impl VaultSlots {
     }
 
     /// The picker or confirmation may have been waiting while the registry changed. Revalidate the
-    /// exact destination under the device lock and keep it held through the write. If saving the
-    /// first name fails after the write, the vault stays in its prior registered slot.
+    /// exact destination under the device lock and keep it held through the write. A first
+    /// restore commits the name of its empty slot before the verified backup can go live.
     fn restore_named(
         &self,
         target: &Arc<VaultStore>,
         name: &str,
         first: bool,
-        restore: &mut dyn FnMut() -> Result<(), VaultError>,
+        restore: &mut dyn FnMut(&mut BeforeVaultCommit<'_>) -> Result<(), VaultError>,
     ) -> Result<(), VaultError> {
         let _changing = self.changing.lock().unwrap_or_else(|p| p.into_inner());
         let slot = self.slot_of_store(target)?;
@@ -596,11 +587,12 @@ impl VaultSlots {
             } else if registry.slots_named(name).as_slice() != [slot] {
                 return Err(VaultError::NotFound);
             }
-            restore()?;
-            if first {
-                registry.save(&self.data_dir).map_err(registry_refusal)?;
-            }
-            Ok(())
+            restore(&mut || {
+                if first {
+                    registry.save(&self.data_dir).map_err(registry_refusal)?;
+                }
+                Ok(())
+            })
         })
         .map_err(registry_refusal)?;
         self.reload_registry();
@@ -1208,7 +1200,7 @@ impl VaultSource for VaultSlots {
         target: &Arc<VaultStore>,
         name: &str,
         first: bool,
-        restore: &mut dyn FnMut() -> Result<(), VaultError>,
+        restore: &mut dyn FnMut(&mut BeforeVaultCommit<'_>) -> Result<(), VaultError>,
     ) -> Result<(), VaultError> {
         VaultSlots::restore_named(self, target, name, first, restore)
     }
@@ -3327,7 +3319,7 @@ mod tests {
             Err(VaultError::NotFound)
         ));
         assert!(matches!(
-            slots.restore_named(&target, "Second", false, &mut || panic!(
+            slots.restore_named(&target, "Second", false, &mut |_| panic!(
                 "stale restore ran"
             )),
             Err(VaultError::NotFound)
@@ -3352,7 +3344,7 @@ mod tests {
             Err(VaultError::Busy)
         ));
         assert!(matches!(
-            slots.restore_named(&target, "FAKE new name", true, &mut || panic!(
+            slots.restore_named(&target, "FAKE new name", true, &mut |_| panic!(
                 "stale first restore ran"
             )),
             Err(VaultError::Busy)
@@ -3412,8 +3404,9 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_first_restore_registry_write_leaves_the_backup_in_its_existing_slot() {
+    fn a_failed_first_restore_registry_write_leaves_no_live_vault_and_allows_named_retry() {
         use crate::vault::RestoreCredential;
+        use crate::vault_source::StoreHandle;
         use std::io::Cursor;
 
         let temp = tempfile::tempdir().unwrap();
@@ -3421,8 +3414,9 @@ mod tests {
         source.create(PASSWORD, "FAKE Person", 1).unwrap();
         let mut backup = Vec::new();
         source.backup(&mut backup, 2).unwrap();
-        let slots = slots_in(&temp.path().join("device"));
-        let target = Arc::clone(slots.current());
+        let slots = Arc::new(slots_in(&temp.path().join("device")));
+        let handle = StoreHandle::from_source(slots.clone()).pin();
+        let target = handle.arc();
         let preview = target
             .inspect_backup(
                 Cursor::new(backup.clone()),
@@ -3430,21 +3424,30 @@ mod tests {
             )
             .unwrap();
 
-        crate::vault_registry::FAIL_NEXT_SAVE.with(|fail| fail.set(true));
-        let result = slots.restore_named(&target, "FAKE New", true, &mut || {
-            target.restore_confirmed(
+        let restore = |before_commit: &mut BeforeVaultCommit<'_>| {
+            target.restore_confirmed_before_commit(
                 Cursor::new(backup.clone()),
                 RestoreCredential::Passphrase(PASSWORD),
                 &preview,
+                before_commit,
             )
-        });
+        };
+        crate::vault_registry::FAIL_NEXT_SAVE.with(|fail| fail.set(true));
+        let result = handle.restore_named("FAKE New", true, restore);
 
         assert!(matches!(result, Err(VaultError::Storage)));
         assert_eq!(slots.current_slot(), SlotId::Main);
-        assert_eq!(target.status().unwrap(), VaultStatus::Locked);
+        assert_eq!(target.status().unwrap(), VaultStatus::Absent);
         assert!(slots.named_store("FAKE New").is_none());
-        let opened = slots.unlock_named("", PASSWORD, || {}).unwrap();
-        assert!(Arc::ptr_eq(&opened, &target));
+
+        handle.restore_named("FAKE New", true, restore).unwrap();
+        assert_eq!(target.status().unwrap(), VaultStatus::Locked);
+        let opened = handle.unlock_named("FAKE New", PASSWORD, || {}).unwrap();
+        assert!(Arc::ptr_eq(&opened, target));
+        assert_eq!(
+            opened.snapshot().unwrap().profiles[0].display_name,
+            "FAKE Person"
+        );
     }
 
     #[test]

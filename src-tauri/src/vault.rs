@@ -1621,6 +1621,9 @@ impl Drop for KdfWork<'_> {
 /// stands in for it.
 type FreeSpaceProbe = Box<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
 
+/// Finalizes the first slot's name after staging succeeds and before the vault becomes live.
+pub(crate) type BeforeVaultCommit<'a> = dyn FnMut() -> Result<(), VaultError> + 'a;
+
 /// Keeps the slot closed to other writers until its caller has finalized the registry change.
 pub(crate) struct SetAside {
     _storage_lock: Arc<File>,
@@ -2161,6 +2164,16 @@ impl VaultStore {
         initial_profile: &str,
         now_ms: u64,
     ) -> Result<(), VaultError> {
+        self.create_before_commit(passphrase, initial_profile, now_ms, &mut || Ok(()))
+    }
+
+    pub(crate) fn create_before_commit(
+        &self,
+        passphrase: &str,
+        initial_profile: &str,
+        now_ms: u64,
+        before_commit: &mut BeforeVaultCommit<'_>,
+    ) -> Result<(), VaultError> {
         let _work = self.start_kdf_work()?;
         validate_person_name(initial_profile)?;
         validate_new_passphrase(passphrase, &[initial_profile])?;
@@ -2241,6 +2254,7 @@ impl VaultStore {
                 .ok_or(VaultError::Storage)?;
             write_valid_manifest_at(&stage, &master_key, &manifest)?;
             sync_parent(&stage);
+            before_commit()?;
             fs::rename(&stage, &self.root)?;
             sync_parent(parent);
             *self
@@ -6369,17 +6383,29 @@ impl VaultStore {
     /// then be another one (an older backup put in its place, in a shared or
     /// synced folder), or the vault on this device may have changed. Either
     /// is refused before anything is staged.
+    #[cfg(test)]
     pub fn restore_confirmed<R: Read + Send + 'static>(
         &self,
         source: R,
         credential: RestoreCredential<'_>,
         confirmed: &RestorePreview,
     ) -> Result<(), VaultError> {
+        self.restore_confirmed_before_commit(source, credential, confirmed, &mut || Ok(()))
+    }
+
+    pub(crate) fn restore_confirmed_before_commit<R: Read + Send + 'static>(
+        &self,
+        source: R,
+        credential: RestoreCredential<'_>,
+        confirmed: &RestorePreview,
+        before_commit: &mut BeforeVaultCommit<'_>,
+    ) -> Result<(), VaultError> {
         self.restore_checked(
             source,
             credential,
             confirmed.replaces != RestoreReplaces::Nothing,
             Some(confirmed),
+            before_commit,
         )
     }
 
@@ -6396,7 +6422,7 @@ impl VaultStore {
         credential: RestoreCredential<'_>,
         replace: bool,
     ) -> Result<(), VaultError> {
-        self.restore_checked(source, credential, replace, None)
+        self.restore_checked(source, credential, replace, None, &mut || Ok(()))
     }
 
     fn restore_checked<R: Read + Send + 'static>(
@@ -6405,6 +6431,7 @@ impl VaultStore {
         credential: RestoreCredential<'_>,
         replace: bool,
         confirmed: Option<&RestorePreview>,
+        before_commit: &mut BeforeVaultCommit<'_>,
     ) -> Result<(), VaultError> {
         let _work = self.start_kdf_work()?;
         // Held throughout, as `create` holds it: a lock or reset then waits
@@ -6582,9 +6609,11 @@ impl VaultStore {
             let _ = remove_owned_dir_all(directory, Removable::RestoreStage);
             sync_parent(home);
         };
-        if let Err(error) = fs::rename(&stage, &ready) {
+        let ready_result =
+            before_commit().and_then(|()| fs::rename(&stage, &ready).map_err(VaultError::from));
+        if let Err(error) = ready_result {
             discard(&stage);
-            return Err(error.into());
+            return Err(error);
         }
         sync_parent(home);
         terminate_at_test_boundary("restore.after-ready");

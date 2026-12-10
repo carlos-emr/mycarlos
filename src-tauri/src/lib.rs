@@ -1016,6 +1016,13 @@ impl RestoreRequest {
         }
     }
 
+    fn check_credential_format(&self) -> Result<(), VaultError> {
+        match self.credential()? {
+            RestoreCredential::Passphrase(_) => Ok(()),
+            RestoreCredential::RecoveryKey(key) => vault::decode_recovery_key(key).map(drop),
+        }
+    }
+
     fn zeroize(&mut self) {
         if let Some(passphrase) = &mut self.passphrase {
             passphrase.zeroize();
@@ -6354,9 +6361,9 @@ async fn vault_restore_inspect(
     // no vault has, the preview for one that is), so at most one such answer every five minutes
     // ([`LAST_NAMED_RESTORE_MS`]). The place is taken before the username is looked up, so the
     // lookup is metered too. Give it back only for a failure independent of the username.
-    request.credential()?;
     let started = now_ms();
     let reserved = if supplied_vault_name(&request.name)? {
+        request.check_credential_format()?;
         Some(reserve_add(&LAST_NAMED_RESTORE_MS, started).map_err(PublicError::wait)?)
     } else {
         None
@@ -6393,7 +6400,10 @@ async fn vault_restore_inspect(
                             .inspect_err(|error| {
                                 if matches!(
                                     error,
-                                    VaultError::WrongPassphrase | VaultError::WrongRecoveryKey
+                                    VaultError::WrongPassphrase
+                                        | VaultError::WrongRecoveryKey
+                                        | VaultError::BackupUnreadable
+                                        | VaultError::BackupNewerFormat
                                 ) {
                                     refund_here.store(true, Ordering::Release);
                                 }
@@ -6501,8 +6511,7 @@ fn restore_warning_in(
 ///
 /// With a vault username (#489, [`restore_target`]) it restores into the vault of that username,
 /// whose dialog names it; onto a device with no vault in the screen's slot it makes the backup
-/// that vault and gives it the typed username, after the restore (as a new vault is named after it
-/// is made); and a username no vault has is answered as a wrong secret.
+/// that vault under the typed username. A username no vault has is answered as a wrong secret.
 #[tauri::command]
 async fn vault_restore(
     app: tauri::AppHandle,
@@ -6525,6 +6534,7 @@ async fn vault_restore(
     let named = supplied_vault_name(&request.name)?;
     let started = now_ms();
     let reserved = if named {
+        request.check_credential_format()?;
         let typed = vault_registry::normalise_name(&request.name);
         let inspected = claim_named_inspection(
             &mut INSPECTED_NAMED.lock().unwrap_or_else(|e| e.into_inner()),
@@ -6609,32 +6619,28 @@ async fn vault_restore(
         .take_within(request.pick_id, picks.session(), RESTORE_PICK_TTL)
         .ok_or(VaultError::NotFound)?;
     let target = store.clone();
-    let committed = Arc::new(AtomicBool::new(false));
-    let committed_here = Arc::clone(&committed);
-    let result = run_blocking(store.arc(), move |store| {
-        let restore = || {
-            store.restore_confirmed(
+    run_blocking(store.arc(), move |store| {
+        let restore = |before_commit: &mut vault::BeforeVaultCommit<'_>| {
+            store.restore_confirmed_before_commit(
                 open_restore_source(&app, source.clone())?,
                 request.credential()?,
                 &preview,
+                before_commit,
             )?;
-            committed_here.store(true, Ordering::Release);
             store.restart_backup_reminder(request.local_date.as_deref());
             Ok(())
         };
         if named {
             target.restore_named(&request.name, first, restore)
         } else {
-            restore()
+            restore(&mut || Ok(()))
         }
     })
     .await
-    .map_err(PublicError::of_restore);
-    // The vault is in place even if a first restore could not save the requested name.
-    if committed.load(Ordering::Acquire) {
-        forget_vault(throttle.inner(), &store).await;
-    }
-    result.map(|()| true)
+    .map_err(PublicError::of_restore)?;
+    // The vault the counts were about is replaced, or there was none.
+    forget_vault(throttle.inner(), &store).await;
+    Ok(true)
 }
 
 #[tauri::command]
@@ -11748,10 +11754,11 @@ mod tests {
             .find("reserve_add(&LAST_NAMED_RESTORE_MS, started)")
             .expect("a restore by username takes the place");
         let lookup = code.find("restore_target(&store").unwrap();
+        assert!(code.find("request.check_credential_format()").unwrap() < reserve);
         assert!(reserve < lookup, "the place is taken before the lookup");
         let credential_failure = code
-            .find("VaultError::WrongPassphrase | VaultError::WrongRecoveryKey")
-            .expect("only backup credential failures refund after the store is selected");
+            .find("VaultError::WrongPassphrase")
+            .expect("wrong backup credentials refund after the store is selected");
         let unknown = code.find("if unknown {").unwrap();
         assert!(
             credential_failure < unknown,
@@ -11785,6 +11792,7 @@ mod tests {
             .find("reserve_add(&LAST_NAMED_RESTORE_MS, started)")
             .expect("an uninspected restore by username takes the place");
         let lookup = code.find("restore_target(&store").unwrap();
+        assert!(code.find("request.check_credential_format()").unwrap() < reserve);
         assert!(
             inspected < reserve && reserve < lookup,
             "checked and metered before the lookup"
@@ -11864,6 +11872,22 @@ mod tests {
             ));
         }
         assert!(supplied_vault_name("  Ｍain  ").unwrap());
+    }
+
+    #[test]
+    fn named_restore_preflight_reports_a_recovery_key_typo() {
+        let request = RestoreRequest {
+            pick_id: Uuid::new_v4(),
+            passphrase: None,
+            recovery_key: Some("FAKE recovery key with a typo".to_owned()),
+            replace: false,
+            local_date: None,
+            name: "FAKE Personal".to_owned(),
+        };
+        assert!(matches!(
+            request.check_credential_format(),
+            Err(VaultError::RecoveryKeyTypo)
+        ));
     }
 
     #[test]
@@ -12001,7 +12025,7 @@ mod tests {
             ),
             (
                 "async fn vault_restore(",
-                "if committed.load(Ordering::Acquire) { forget_vault(throttle.inner(), &store).await; } result.map(|()| true)",
+                ".map_err(PublicError::of_restore)?; forget_vault(throttle.inner(), &store).await; Ok(true)",
             ),
         ] {
             let body = source.split(command).nth(1).unwrap();
