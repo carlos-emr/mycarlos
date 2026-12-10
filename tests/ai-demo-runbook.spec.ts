@@ -224,7 +224,7 @@ test("the demo runbook, steps 3 to 12, matches the app", async ({ page }) => {
     const reader = page.getByRole("dialog", { name, exact: true });
     await expect(
       reader.getByRole("img", {
-        name: new RegExp(`Page .?1.? of .?${FAKE_PAGE_COUNT}.?\\.`),
+        name: new RegExp(`^Page .?1.? of .?${FAKE_PAGE_COUNT}.?$`),
       }),
     ).toBeVisible();
 
