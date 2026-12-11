@@ -72,6 +72,7 @@ test("reader Save a copy keeps the same document and page through the question a
     .getByRole("button", { name: en("common.cancel"), exact: true })
     .click();
   await expect(reader).toBeVisible();
+  await expect(save).toBeFocused();
   await expect(reader.locator(".native-reader-pill")).toHaveText(
     en("interface.reader.where", { page: 2, total: 3 }),
   );

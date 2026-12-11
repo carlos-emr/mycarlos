@@ -231,6 +231,7 @@ it("closes the reader copy question if its document disappears from the snapshot
   rerenderSnapshot({ ...snapshot, records: [] });
 
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(screen.getByRole("heading", { name: "My records" })).toBeVisible();
   expect(bridge.pickExportDestination).not.toHaveBeenCalled();
 });
 

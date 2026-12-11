@@ -4,13 +4,7 @@ import {
   showFullAiLabelAgain,
 } from "../aiLabelPreference";
 import { humanText, visibleText } from "../test/humanText";
-import {
-  act,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { page as browser } from "vitest/browser";
@@ -2241,6 +2235,17 @@ describe("Show me in the document also marks the page picture (#292)", () => {
         picture.width,
       ];
     };
+    // Opening Summary narrows the page column. Wait for the fitted page to resize
+    // before comparing it with the zoomed page in that same column.
+    const pages = document.getElementById("reader-pages")!;
+    await waitFor(() => {
+      const style = getComputedStyle(pages);
+      const available =
+        pages.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight);
+      expect(place()[3]).toBeLessThanOrEqual(available + 1);
+    });
     const before = place();
     await user.click(screen.getByRole("button", { name: "Zoom in" }));
     await waitFor(() => expect(place()[3]).toBeGreaterThan(before[3] * 1.2));

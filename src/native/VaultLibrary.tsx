@@ -914,6 +914,9 @@ export function VaultLibrary({
     records.find((record) => record.id === activeRecordId) ?? null;
   const readerRecord =
     records.find((record) => record.id === readerRecordId) ?? null;
+  useEffect(() => {
+    if (readerRecordId && !readerRecord) setReaderRecordId(null);
+  }, [readerRecordId, readerRecord]);
   const confirmationRecord = confirmation
     ? records.find(
         (record) => record.id === confirmation.recordId && record.available,

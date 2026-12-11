@@ -14,7 +14,7 @@ describe("the AI helper notice", () => {
     });
     expect(screen.getByText(/synthetic \(made-up\) files only/)).toBeVisible();
     expect(screen.getByText(/The file is unencrypted/)).toBeVisible();
-    expect(screen.getByText(/AI can be wrong/)).toBeVisible();
+    expect(screen.getByText("AI can be wrong.")).toBeVisible();
     expect(screen.queryByText(/Cloud AI is optional/)).toBeNull();
     const example = screen.getByText(/Appendectomy 2019/);
     expect(example).not.toBeVisible();
