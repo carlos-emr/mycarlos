@@ -5577,6 +5577,15 @@ button:disabled,
   :root[data-theme] a:any-link {
     color: LinkText;
   }
+  .native-bell-button,
+  .native-bell-button.waiting {
+    border-color: ButtonBorder;
+    background: ButtonFace;
+    color: ButtonText;
+  }
+  .native-bell-button[aria-current="page"] {
+    outline-color: Highlight;
+  }
   .side-nav button.selected,
   .chip.selected,
   button[aria-pressed="true"],
