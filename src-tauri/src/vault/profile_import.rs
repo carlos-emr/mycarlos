@@ -1372,11 +1372,11 @@ mod tests {
         target
             .restore(
                 std::io::Cursor::new(backup),
-                crate::vault::RestoreCredential::Passphrase(PASSWORD),
+                crate::vault::RestoreCredential::Passphrase(TARGET_PASSWORD),
                 true,
             )
             .unwrap();
-        target.unlock(PASSWORD).unwrap();
+        target.unlock(TARGET_PASSWORD).unwrap();
         assert!(!target.root.join("staging").exists());
         let done = imported(take(&target, &bytes, &key, &options()));
         assert_eq!(done.documents, 3);
