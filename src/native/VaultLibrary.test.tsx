@@ -1,9 +1,9 @@
 import { computeAccessibleName } from "dom-accessibility-api";
 import { humanText, humanValue, visibleText } from "../test/humanText";
 import {
-  addMenuItemNow,
+  addChoiceNow,
   headMenuItemNow,
-  queryAddMenuItem,
+  queryAddChoice,
   toolbarMenuItemNow,
 } from "../test/menus";
 import { LOCALES, resolveText, setLocaleOverride, translate } from "../i18n";
@@ -3850,7 +3850,7 @@ describe("VaultLibrary folder tools that are not a drag", () => {
   });
 });
 
-describe("VaultLibrary Add a video, an item of the Add document menu (#490)", () => {
+describe("VaultLibrary Add a video, in the Add file dialog (#490)", () => {
   const addApi = (over: Partial<AddVideoApi> = {}): AddVideoApi => ({
     canAdd: true,
     start: vi.fn().mockResolvedValue(undefined),
@@ -3897,8 +3897,8 @@ describe("VaultLibrary Add a video, an item of the Add document menu (#490)", ()
       ],
     ] as const) {
       withPickers(extra, pickers);
-      expect(queryAddMenuItem("Add a video")).toBeNull();
-      expect(queryAddMenuItem("Import file")).not.toBeNull();
+      expect(queryAddChoice("Add a video")).toBeNull();
+      expect(queryAddChoice("Import file")).not.toBeNull();
       cleanup();
     }
   });
@@ -3909,7 +3909,7 @@ describe("VaultLibrary Add a video, an item of the Add document menu (#490)", ()
       .fn()
       .mockResolvedValue({ kind: "video", pickId: "pick-video" });
     withPickers({ addVideo, cameraPlatform: "windows" }, { pickImportAny });
-    fireEvent.click(addMenuItemNow("Import file"));
+    fireEvent.click(addChoiceNow("Import file"));
     await vi.waitFor(() =>
       expect(addVideo.addPicked).toHaveBeenLastCalledWith(
         "pick-video",
@@ -3918,7 +3918,7 @@ describe("VaultLibrary Add a video, an item of the Add document menu (#490)", ()
       ),
     );
     openFolder(/^FAKE Letters/);
-    fireEvent.click(addMenuItemNow("Import file"));
+    fireEvent.click(addChoiceNow("Import file"));
     await vi.waitFor(() =>
       expect(addVideo.addPicked).toHaveBeenLastCalledWith(
         "pick-video",
@@ -3936,14 +3936,14 @@ describe("VaultLibrary Add a video, an item of the Add document menu (#490)", ()
       { addVideo: addApi({ working: true }), cameraPlatform: "windows" },
       { pickImportAny, pickImportFiles },
     );
-    const item = addMenuItemNow("Import file");
+    const item = addChoiceNow("Import file");
     expect(item).toBeEnabled();
     fireEvent.click(item);
     await vi.waitFor(() => expect(pickImportFiles).toHaveBeenCalledOnce());
     expect(pickImportAny).not.toHaveBeenCalled();
   });
 
-  it("gives the focus to the Add document button when the import ends, and takes none from a person who moved on", () => {
+  it("gives the focus to the Add file button when the import ends, and takes none from a person who moved on", () => {
     const extra: Partial<ComponentProps<typeof VaultLibrary>> = {
       addVideo: addApi({ working: true }),
       cameraPlatform: "windows",
@@ -3958,7 +3958,7 @@ describe("VaultLibrary Add a video, an item of the Add document menu (#490)", ()
     rerenderSnapshot(snapshot);
     // Cancel left the page with the import: the focus did not drop to the page.
     const adds = screen.getAllByRole("button", {
-      name: humanText("Add document"),
+      name: humanText("Add file"),
     });
     expect(adds).toContain(document.activeElement);
 

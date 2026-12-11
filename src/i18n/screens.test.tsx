@@ -242,8 +242,7 @@ describe("the person-folder sidebar in each language", () => {
         }),
       );
       const props = {
-        addItems: [],
-        addDisabled: false,
+        addActions: null,
         people,
         profileId: "p2",
         section: "shared" as const,

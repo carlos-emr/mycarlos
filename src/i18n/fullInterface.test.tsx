@@ -10,7 +10,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { LOCALES, setLocaleOverride, translate, type Locale } from "./index";
-import { addMenuItemNow, importMenuItem } from "../test/menus";
+import { addChoiceNow, importChoice } from "../test/menus";
 import VaultApp from "../VaultApp";
 import { VaultLibrary } from "../native/VaultLibrary";
 import { DocumentReader } from "../native/DocumentReader";
@@ -115,7 +115,7 @@ describe("the installed interface in the selected language", () => {
     library();
     const search = screen.getByRole("searchbox");
     fireEvent.change(search, { target: { value: "FAKE {count}" } });
-    fireEvent.click(addMenuItemNow("New folder"));
+    fireEvent.click(addChoiceNow("New folder"));
     const draft = screen.getByLabelText("Folder name");
     fireEvent.change(draft, {
       target: { value: "FAKE {name} Shared with me" },
@@ -156,7 +156,7 @@ describe("the installed interface in the selected language", () => {
     setLocaleOverride("en");
     const native = bridge();
     render(<VaultApp bridge={native} />);
-    fireEvent.click(await importMenuItem());
+    fireEvent.click(await importChoice());
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent(
         "No files selected. Nothing changed.",
@@ -173,21 +173,25 @@ describe("the installed interface in the selected language", () => {
     expect(native.pickImportFiles).toHaveBeenCalledTimes(1);
   });
 
-  it("names the Add document button and its Import item by the words they show, in every language", async () => {
+  it("names the Add file button and its Import item by the words they show, in every language", async () => {
     setLocaleOverride("en");
     render(<VaultApp bridge={bridge()} />);
-    await importMenuItem();
+    const add = await screen.findByRole("button", {
+      name: translate("en", "interface.AddMenu.addFile"),
+    });
+    await importChoice();
     for (const locale of LOCALES) {
       changeLanguage(locale);
-      // WCAG 2.5.3: each name is the words shown; the menu is still open across the change.
-      const add = screen.getByRole("button", {
-        name: translate(locale, "interface.AddMenu.addDocument"),
-      });
+      expect(
+        screen.getByRole("dialog", {
+          name: translate(locale, "interface.AddMenu.addFile"),
+        }),
+      ).toBeVisible();
       expect(add).toHaveTextContent(
-        translate(locale, "interface.AddMenu.addDocument"),
+        translate(locale, "interface.AddMenu.addFile"),
       );
       expect(
-        screen.getByRole("menuitem", {
+        screen.getByRole("button", {
           name: translate(locale, "interface.AddMenu.importFile"),
         }),
       ).toBeVisible();
@@ -205,10 +209,10 @@ describe("the installed interface in the selected language", () => {
     );
     native.importPickedFiles = vi.fn();
     render(<VaultApp bridge={native} />);
-    const item = await importMenuItem();
-    const button = screen.getByRole("button", {
-      name: translate("en", "interface.AddMenu.addDocument"),
+    const button = await screen.findByRole("button", {
+      name: translate("en", "interface.AddMenu.addFile"),
     });
+    const item = await importChoice();
     fireEvent.click(item);
     expect(button).toBeDisabled();
 
@@ -222,12 +226,12 @@ describe("the installed interface in the selected language", () => {
       "Nie wybrano plików. Nic się nie zmieniło.",
     );
     expect(button).toHaveTextContent(
-      translate("pl", "interface.AddMenu.addDocument"),
+      translate("pl", "interface.AddMenu.addFile"),
     );
 
     changeLanguage("pt-BR");
     expect(button).toHaveTextContent(
-      translate("pt-BR", "interface.AddMenu.addDocument"),
+      translate("pt-BR", "interface.AddMenu.addFile"),
     );
     expect(screen.getByRole("status")).toHaveTextContent(
       "Nenhum arquivo selecionado. Nada mudou.",
@@ -263,10 +267,10 @@ describe("the installed interface in the selected language", () => {
       }),
     );
     render(<VaultApp bridge={native} />);
-    const item = await importMenuItem();
-    const button = screen.getByRole("button", {
-      name: translate("en", "interface.AddMenu.addDocument"),
+    const button = await screen.findByRole("button", {
+      name: translate("en", "interface.AddMenu.addFile"),
     });
+    const item = await importChoice();
     fireEvent.click(item);
     await waitFor(() =>
       expect(native.importPickedFiles).toHaveBeenCalledExactlyOnceWith(
@@ -290,7 +294,7 @@ describe("the installed interface in the selected language", () => {
       "Zaszyfrowano i dodano 1 dokument. Pominięto 2 duplikaty.",
     );
     expect(button).toHaveTextContent(
-      translate("pl", "interface.AddMenu.addDocument"),
+      translate("pl", "interface.AddMenu.addFile"),
     );
     expect(screen.getByText("FAKE Newly imported.pdf")).toBeVisible();
 
@@ -299,7 +303,7 @@ describe("the installed interface in the selected language", () => {
       "1 documento criptografado e adicionado. 2 duplicatas ignoradas.",
     );
     expect(button).toHaveTextContent(
-      translate("pt-BR", "interface.AddMenu.addDocument"),
+      translate("pt-BR", "interface.AddMenu.addFile"),
     );
     expect(native.pickImportFiles).toHaveBeenCalledExactlyOnceWith(
       "person",
@@ -321,7 +325,7 @@ describe("the installed interface in the selected language", () => {
       noteKey: "native.backup.noteEmptied",
     });
     render(<VaultApp bridge={native} />);
-    fireEvent.click(await importMenuItem());
+    fireEvent.click(await importChoice());
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent(
         "The backup could not be saved there.",

@@ -457,7 +457,7 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
         setNotice(
           deferredText(() =>
             translateCurrent("notice.dropRefused", {
-              button: `${translateCurrent("interface.AddMenu.addDocument")} › ${translateCurrent("interface.AddMenu.importFile")}`,
+              button: `${translateCurrent("interface.AddMenu.addFile")} › ${translateCurrent("interface.AddMenu.importFile")}`,
             }),
           ),
         );

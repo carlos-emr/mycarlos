@@ -1574,7 +1574,9 @@ export const MESSAGE_KEYS = [
   "notificationsPage.pageOf",
   "preferences.moreAutomatic",
   "preferences.moreBackground",
-  "interface.AddMenu.addDocument",
+  "interface.AddMenu.addFile",
+  "interface.AddMenu.takePhoto",
+  "interface.AddMenu.recordVideo",
   "interface.AddMenu.importFile",
   "sidebar.folders",
   "sidebar.foldersOf",
@@ -3581,7 +3583,9 @@ const FLUENT_IDS_BY_KEY = {
   "notificationsPage.pageOf": "notificationsPage-pageOf",
   "preferences.moreAutomatic": "preferences-moreAutomatic",
   "preferences.moreBackground": "preferences-moreBackground",
-  "interface.AddMenu.addDocument": "interface-AddMenu-addDocument",
+  "interface.AddMenu.addFile": "interface-AddMenu-addFile",
+  "interface.AddMenu.takePhoto": "interface-AddMenu-takePhoto",
+  "interface.AddMenu.recordVideo": "interface-AddMenu-recordVideo",
   "interface.AddMenu.importFile": "interface-AddMenu-importFile",
   "sidebar.folders": "sidebar-folders",
   "sidebar.foldersOf": "sidebar-foldersOf",
@@ -5449,7 +5453,9 @@ export interface MessageArgsByKey {
   "notificationsPage.pageOf": { page: FluentArgument; pages: FluentArgument };
   "preferences.moreAutomatic": undefined;
   "preferences.moreBackground": undefined;
-  "interface.AddMenu.addDocument": undefined;
+  "interface.AddMenu.addFile": undefined;
+  "interface.AddMenu.takePhoto": undefined;
+  "interface.AddMenu.recordVideo": undefined;
   "interface.AddMenu.importFile": undefined;
   "sidebar.folders": undefined;
   "sidebar.foldersOf": { name: FluentArgument };

@@ -1,11 +1,10 @@
 import { t as translateNow, useI18n } from "../i18n";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Icon } from "../Icon";
 
 import type { PatientProfile, VaultFolder, VaultRecord } from "../vault";
 import type { VaultDragDrop } from "./useVaultDragDrop";
 import { SpokenCount } from "./SpokenCount";
-import { AddDocumentMenu, type AddMenuItem } from "./AddDocumentMenu";
 
 interface LibrarySidebarProps {
   /** The people whose records the vault keeps, each a top-level folder
@@ -41,11 +40,7 @@ interface LibrarySidebarProps {
   onOpenFolder: (profileId: string, folderId: string) => void;
   /** Hidden can be opened from Shared with me; keep its whole-vault footer. */
   hiddenFromShared?: boolean;
-  /** What the Add document menu offers here, and whether it can be used now. */
-  addItems: AddMenuItem[];
-  addDisabled: boolean;
-  /** Something is running: the Add document button says "Working…". */
-  addWorking?: boolean;
+  addActions: ReactNode;
   onOpenSecurity: () => void;
   onOpenPreferences: () => void;
   /** The AI helper's settings (#72): given only where the helper can run,
@@ -109,9 +104,7 @@ export function LibrarySidebar({
   onOpenShared,
   vaultTotals,
   hiddenFromShared = false,
-  addItems,
-  addDisabled,
-  addWorking = false,
+  addActions,
   onOpenSecurity,
   onOpenPreferences,
   onOpenAi,
@@ -157,11 +150,7 @@ export function LibrarySidebar({
   const folderPerson = people.find((person) => person.id === profileId);
   return (
     <aside className="sidebar">
-      <AddDocumentMenu
-        items={addItems}
-        disabled={addDisabled}
-        working={addWorking}
-      />
+      {addActions}
       <nav className="side-nav" aria-label={translateNow("sidebar.label")}>
         {/* Beside the people and inside no one's: what cannot be placed yet.
             It cannot be renamed, moved or deleted. */}

@@ -274,7 +274,7 @@ On every platform:
    they give the time it was saved instead). Replace the key once more with "I just want a new
    key": the app says to keep the old kit safe, and says nothing about deleting backups. The vault
    does not lock by itself while that dialog is open.
-4. Press **Add document**, choose **Import file**, and select all five sample PDFs together (on
+4. Press **Add file**, choose **Import file**, and select all five sample PDFs together (on
    Windows or macOS, select them all in the folder; on Android, press and hold the first file,
    then tap the others; on iOS, tap **Select**). The app should say `4 file(s) encrypted and imported. 1 duplicate(s) skipped.`:
    the two Bloodwork files are identical.
@@ -311,7 +311,7 @@ On every platform:
     the window loses the focus: copying a shown key to or from a password manager, or a native
     dialog over the app, hides it again. That is by design (a phone takes the app switcher's
     picture before the page is reported hidden); press **Show** again to see it.
-12. On a computer with a camera (Windows, macOS or Linux), choose **Add document**, then **Take a photo**.
+12. On a computer with a camera (Windows, macOS or Linux), choose **Add file**, then **Take photo**.
     The first time, the window explains why myCarlos uses the camera; choose **Use the
     camera**. On a Mac, macOS then asks whether myCarlos may use the camera, with the same reason;
     Windows and Linux ask nothing more. The camera's light comes on. Point it at a FAKE document,
@@ -324,8 +324,8 @@ On every platform:
     says where to turn it back on, and the rest of the app keeps working. Also check that the
     light goes off when you choose **Cancel**, press Escape, minimize the window while the camera
     is on, or let the vault lock.
-    **On a phone** (Android, or a real iPhone: the iOS Simulator has no camera), **Take a photo**
-    is in the **Add document** menu too (beside the heading, because a phone's width hides the
+    **On a phone** (Android, or a real iPhone: the iOS Simulator has no camera), **Take photo**
+    is in the **Add file** dialog too (beside the heading, because a phone's width hides the
     sidebar). The first time, the window says the phone asks once; choose **Use the
     camera**, and the phone asks whether myCarlos may use the camera (an iPhone with the reason
     "myCarlos uses the camera to save photos of your health documents…"). Allow it. The vault
@@ -334,7 +334,7 @@ On every platform:
     - **No copy anywhere:** after saving a photo, nothing new is in the phone's Photos or Gallery
       app, or in its Files app.
     - **Refused:** in the phone's Settings, turn the camera off for myCarlos (Android: Apps →
-      myCarlos → Permissions → Camera; iPhone: myCarlos → Camera) and choose **Take a photo**:
+      myCarlos → Permissions → Camera; iPhone: myCarlos → Camera) and choose **Take photo**:
       the window says where to turn it back on, and the rest of the app keeps working. Turn it
       on and choose **Try again**. On Android, also choose **Don't allow** twice when asked:
       Android then stops asking, and the window still says where to allow it.
@@ -436,7 +436,7 @@ unchanged default PDF handling and Windows 11 Share remain separate acceptance w
 
 On Android, also check the items in [issue #4](https://github.com/carlos-emr/mycarlos/issues/4):
 
-- Press **Add document**, choose **Import file**, then press Home while the picker is open, and
+- Press **Add file**, choose **Import file**, then press Home while the picker is open, and
   return: the vault should be locked.
 - With the lock delay at 1 minute, browse in the picker for more than a minute, then choose a
   file: it should still import.
@@ -457,9 +457,9 @@ and point the camera at something harmless. Sound is recorded: anyone talking ne
 
 **On every platform**
 
-1. In **My records** choose **Record a video**. Where the webview cannot record MP4 the button is
+1. In **My records**, choose **Add file**, then **Record video**. Where the webview cannot record MP4 the button is
    replaced by "Video recording isn't available on this device" and a **Why?** that explains: check
-   that, and that **Take a photo** still works.
+   that, and that **Take photo** still works.
 2. In the dialog read the notice about sound, then choose **Use the camera and microphone**. The system
    (or, on Windows and Linux, the app alone) allows it; nothing is recorded yet. Then **Start recording**.
 3. Check the **Recording** badge and the **Recorded 0:07** time. Press **Pause recording**: the badge says
@@ -481,7 +481,7 @@ and point the camera at something harmless. Sound is recorded: anyone talking ne
    asks "myCarlos closed while you were recording. Keep the video that was saved?" with **Keep the video**
    focused. Try **Delete it**: it asks again and says it cannot be undone. Keep it and play it.
 8. **Hiding while recording.** Switch to another app while recording: the recording ends and is saved.
-9. **Room.** On a device or volume with little free space (a small disk image is enough), **Record a video**
+9. **Room.** On a device or volume with little free space (a small disk image is enough), **Record video**
    with under 1 GB free: the dialog says there is not enough room and neither the camera nor the
    microphone turns on. With a little more, record until it warns about the room left and then stops by
    itself, saved: "Saved. There was no more room." (If the disk fills before it can stop, the message says the video is kept as an unfinished recording and will be finished when there is room. On iOS and Android the free space myCarlos sees can be less than Settings shows, because it leaves out what the system can reclaim.)
@@ -522,9 +522,9 @@ asks it is compiled and run only on an Apple device, so it needs these checks. U
 iPhone or iPad build (not `tauri dev`: the development server is refused on purpose, so the camera does not
 work there).
 
-1. **A photo** (My records, **Take a photo**): the system asks for the camera once; the preview appears; take a
+1. **A photo** (My records, **Add file**, **Take photo**): the system asks for the camera once; the preview appears; take a
    photo. It must work as before the patch.
-2. **A video with sound** (**Record a video**): the system asks for the camera and then the microphone, once each;
+2. **A video with sound** (**Record video**): the system asks for the camera and then the microphone, once each;
    recording, pause, resume and stop work, and the sound is in the saved video.
 3. **Denied in Settings.** Turn the camera off for myCarlos in System Settings (macOS: Privacy & Security;
    iOS: Settings > myCarlos), then try again: the dialog says it could not start, and the camera light stays
@@ -554,7 +554,7 @@ even use the recording category there, so CI proves only that the code builds. U
 (or another Bluetooth speaker) paired, and note the iOS version in your report.
 
 1. **Check this first: it should already follow the iPhone's own choice.** Do not use the button yet. Open
-   **Record a video**, play something with the AirPods in, then in **Control Center** pick the AirPods as the
+   **Record video**, play something with the AirPods in, then in **Control Center** pick the AirPods as the
    sound output, and tap **Test microphone**. The test's playback should be heard in the AirPods. Then pick the
    iPhone in Control Center and run it again: it should be heard from the iPhone. Say in your report whether it
    followed. If it did not, the button is not enough and the audio session needs a change scoped to this dialog:
@@ -1136,7 +1136,7 @@ the public fixture tests and does not establish a production authenticated clini
 
 Not run on a real device by the authors; the Rust and component tests use small FAKE files. By hand:
 
-1. On a computer, add (**Add document ▸ Import file**) a short H.264 + AAC MP4 from a phone that has a place set. The
+1. On a computer, add (**Add file ▸ Import file**) a short H.264 + AAC MP4 from a phone that has a place set. The
    video is added, plays, and its details show no place or device (`ffprobe` on a *Save a copy* shows no
    `©xyz` or `com.apple.quicktime.*` keys; creation times may remain, as the threat model says).
 2. The same with an HEVC (H.265) video, an M4A voice memo and a HEIC photo renamed `.mp4`: each is refused

@@ -2440,7 +2440,9 @@ interface-history-status = Stan
 
 interface-RecordDetails-anonymizeText = Przygotuj tekst dla AI…
 
-interface-AddMenu-addDocument = Dodaj dokument
+interface-AddMenu-addFile = Dodaj plik
+interface-AddMenu-takePhoto = Zrób zdjęcie
+interface-AddMenu-recordVideo = Nagraj film
 
 interface-AddMenu-importFile = Importuj plik
 

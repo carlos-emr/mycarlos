@@ -1,5 +1,5 @@
 import { humanText } from "../test/humanText";
-import { addMenuItemNow, queryAddMenuItem } from "../test/menus";
+import { addChoiceNow, queryAddChoice } from "../test/menus";
 import { useTextState } from "../i18n";
 import {
   act,
@@ -229,7 +229,7 @@ describe("taking a photo from the library", () => {
   it("opens with no message left over from the library", async () => {
     renderLibrary(base, {}, "windows", "Vault unlocked.");
     expect(screen.getByText(humanText("Vault unlocked."))).toBeVisible();
-    fireEvent.click(addMenuItemNow("Take a photo"));
+    fireEvent.click(addChoiceNow("Take photo"));
     const camera = screen.getByRole("dialog", {
       name: humanText("Take a photo"),
     });
@@ -247,7 +247,7 @@ describe("taking a photo from the library", () => {
         throw { code: "storage", message: "FAKE" };
       }),
     });
-    fireEvent.click(addMenuItemNow("Take a photo"));
+    fireEvent.click(addChoiceNow("Take photo"));
     const camera = screen.getByRole("dialog", {
       name: humanText("Take a photo"),
     });
@@ -269,15 +269,14 @@ describe("taking a photo from the library", () => {
 
   it("is offered on a computer", () => {
     renderLibrary(base);
-    expect(addMenuItemNow("Take a photo")).toBeEnabled();
+    expect(addChoiceNow("Take photo")).toBeEnabled();
   });
 
   it("keeps the library out of reach while open, and gives the focus back", async () => {
     renderLibrary(base);
-    // The Add document menu: the photo is an item of it, and the menu returns the focus to its
-    // button before the camera opens, so that is where the focus comes back to.
-    const add = screen.getByRole("button", { name: humanText("Add document") });
-    fireEvent.click(addMenuItemNow("Take a photo"));
+    // Closing the camera returns focus to the chooser's opener.
+    const add = screen.getByRole("button", { name: humanText("Add file") });
+    fireEvent.click(addChoiceNow("Take photo"));
     const camera = screen.getByRole("dialog", {
       name: humanText("Take a photo"),
     });
@@ -297,13 +296,13 @@ describe("taking a photo from the library", () => {
 
   it("is not offered on a phone or tablet", () => {
     renderLibrary(base, {}, null);
-    expect(queryAddMenuItem("Take a photo")).toBeNull();
+    expect(queryAddChoice("Take photo")).toBeNull();
   });
 
   it("is not offered while the vault is read-only", () => {
     renderLibrary({ ...base, recovery: "writeFailed" });
     expect(
-      screen.getByRole("button", { name: humanText("Add document") }),
+      screen.getByRole("button", { name: humanText("Add file") }),
     ).toBeDisabled();
   });
 
@@ -315,7 +314,7 @@ describe("taking a photo from the library", () => {
     fireEvent.click(
       within(sidebar).getByRole("button", { name: humanText(/^FAKE Cards/) }),
     );
-    fireEvent.click(addMenuItemNow("Take a photo"));
+    fireEvent.click(addChoiceNow("Take photo"));
     const camera = screen.getByRole("dialog", {
       name: humanText("Take a photo"),
     });
@@ -376,7 +375,7 @@ describe("taking a photo from the library", () => {
         skippedDuplicates: ["Photo, 17 Oct 2026, 3.05 PM.jpg"],
       })),
     });
-    fireEvent.click(addMenuItemNow("Take a photo"));
+    fireEvent.click(addChoiceNow("Take photo"));
     const shutter = screen.getByRole("button", {
       name: humanText("Take photo"),
     });

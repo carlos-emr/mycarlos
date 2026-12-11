@@ -2179,7 +2179,9 @@ interface-history-status = 状态
 
 interface-RecordDetails-anonymizeText = 为 AI 准备文本…
 
-interface-AddMenu-addDocument = 添加文档
+interface-AddMenu-addFile = 添加文件
+interface-AddMenu-takePhoto = 拍摄相片
+interface-AddMenu-recordVideo = 录制视频
 
 interface-AddMenu-importFile = 导入文件
 

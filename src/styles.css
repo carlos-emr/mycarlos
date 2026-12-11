@@ -633,13 +633,10 @@ p {
   color: var(--ink-faint);
   font-size: 0.875rem;
 }
-/* The Add document menu at the top of the sidebar, the people with their initials, and Settings
+/* The library's menus, the people with their initials, and Settings
    at the foot of it ("Today, decluttered"). */
 .menu-button {
   position: relative;
-}
-.menu-button-primary {
-  margin: 0 0 12px;
 }
 .menu-button-trigger {
   display: inline-flex;
@@ -662,24 +659,8 @@ p {
   width: 44px;
   padding: 0;
 }
-.menu-button-primary .menu-button-trigger {
-  width: 100%;
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--teal);
-  color: var(--on-accent);
-  font-weight: 700;
-  text-align: left;
-}
-.menu-button-primary .menu-button-trigger:hover:not(:disabled) {
-  background: var(--teal-dark);
-}
 .menu-button-trigger:disabled {
   opacity: 0.6;
-}
-.menu-button-label {
-  flex: 1;
 }
 .menu-button-list {
   position: absolute;
@@ -699,10 +680,6 @@ p {
 }
 .menu-button-list-end {
   right: 0;
-}
-.menu-button-primary .menu-button-list {
-  right: 0;
-  left: 0;
 }
 .menu-button-list button {
   display: flex;
@@ -5694,16 +5671,6 @@ button:disabled,
      button rather than LinkText behind it. A toggle's thumb is no text: on
      LinkText it is Canvas, a pair every contrast theme keeps apart. */
   .button.primary:not(:disabled):not([aria-disabled="true"]),
-  .menu-button-primary .menu-button-trigger:not(:disabled) {
-    border: 1px solid ButtonBorder;
-    background: ButtonFace;
-    color: ButtonText;
-  }
-  .menu-button-primary .menu-button-trigger:disabled {
-    border: 1px solid GrayText;
-    background: Canvas;
-    color: GrayText;
-  }
   .toggle:not(.off)::after {
     background: Canvas;
   }
@@ -6550,16 +6517,35 @@ button:disabled,
   min-width: 0;
   max-width: 100%;
 }
-.phone-add .menu-button-primary {
-  margin: 0;
+.library-add-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
-.phone-add .menu-button-trigger {
-  width: auto;
+.sidebar > .library-add-actions {
+  flex-direction: column;
+  margin-block-end: 12px;
+}
+.library-add-actions .button {
+  min-height: 44px;
   max-width: 100%;
-  height: auto;
-  padding-block: 6px;
   white-space: normal;
-  text-align: start;
+}
+.sidebar > .library-add-actions .button {
+  justify-content: flex-start;
+}
+.add-file-dialog {
+  width: min(100%, 26rem);
+}
+.add-file-choices {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+}
+.add-file-choices .button {
+  min-height: 48px;
+  justify-content: flex-start;
+  white-space: normal;
 }
 .library-search-row {
   align-items: center;
@@ -6607,7 +6593,7 @@ button:disabled,
   min-height: 40px;
 }
 
-/* Add document in the head: only where the sidebar (which holds the main one) is hidden. */
+/* Add actions in the head: only where the sidebar (which holds the main one) is hidden. */
 .phone-add {
   display: none;
 }

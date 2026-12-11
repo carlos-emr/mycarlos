@@ -27,11 +27,12 @@ import { bellCountText } from "./notificationPages";
 import { notificationCount } from "./notificationCount";
 import { PersonSuggestion } from "./PersonSuggestion";
 import { usePersonSuggestions } from "./usePersonSuggestions";
+import { MenuButton, type MenuItem } from "./MenuButton";
 import {
-  AddDocumentMenu,
-  MenuButton,
-  type AddMenuItem,
-} from "./AddDocumentMenu";
+  LibraryAddActions,
+  AddFileDialog,
+  type AddFileChoice,
+} from "./AddFileDialog";
 import { LibrarySidebar, personFolderName } from "./LibrarySidebar";
 import { sharedAddedText } from "./receivedNotice";
 import {
@@ -469,6 +470,7 @@ export function VaultLibrary({
     );
   };
   const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
+  const [addFileOpen, setAddFileOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   // Video (#359): the recording dialog, the "Why?" help, the player, and the
   // recordings a crash or a lock left to ask about.
@@ -994,6 +996,7 @@ export function VaultLibrary({
       readerRecordId ||
       shownPhoto ||
       renameTarget ||
+      addFileOpen ||
       cameraOpen ||
       videoUiOpen ||
       folderToHide ||
@@ -1323,6 +1326,7 @@ export function VaultLibrary({
         readerRecordId ||
         shownPhoto ||
         renameTarget ||
+        addFileOpen ||
         cameraOpen ||
         videoUiOpen ||
         confirmation ||
@@ -1361,6 +1365,7 @@ export function VaultLibrary({
     if (
       !dialogResult ||
       renameTarget ||
+      addFileOpen ||
       cameraOpen ||
       videoUiOpen ||
       shownPhoto ||
@@ -1408,6 +1413,7 @@ export function VaultLibrary({
     clinicDialogOpen,
     recoverySetup,
     renameTarget,
+    addFileOpen,
     cameraOpen,
     videoUiOpen,
     shownPhoto,
@@ -2543,7 +2549,7 @@ export function VaultLibrary({
       ? personFolderName(profile, people)
       : translateNow("sidebar.myRecords");
   // An import of a video ends: its Cancel button, which held the focus, leaves the page, and the
-  // focus would drop to the page (WCAG 2.4.3). Give it to the visible Add document button (the
+  // focus would drop to the page (WCAG 2.4.3). Give it to the visible Add file button (the
   // sidebar's, or the one beside the heading on a phone), unless the person has already moved on.
   const addingVideo = Boolean(addVideo?.working);
   const wasAddingVideo = useRef(false);
@@ -2558,25 +2564,23 @@ export function VaultLibrary({
       Boolean(active.closest(".add-video-status"));
     if (!lost) return;
     Array.from(
-      document.querySelectorAll<HTMLButtonElement>(
-        ".menu-button-primary > .menu-button-trigger",
-      ),
+      document.querySelectorAll<HTMLButtonElement>(".add-file-trigger"),
     )
       .find((button) => !button.disabled && button.getClientRects().length > 0)
       ?.focus();
   }, [addingVideo]);
-  // The Add document menu (sidebar): what can be put in here. It is always on the screen, so from
+  // The Add file chooser: what can be put in here. It is always on the screen, so from
   // any other section a choice first shows the open person's top level, where the result lands.
   const addHere = (action: () => void) => () => {
     if (section !== "records") openPerson(profileId, null);
     action();
   };
   // The import item uses the same label with either picker (see `importFiles`).
-  const addItems: AddMenuItem[] = [
+  const addChoices: AddFileChoice[] = [
     {
       id: "import",
       label: translateNow("interface.AddMenu.importFile"),
-      icon: "plus",
+      icon: "folder",
       disabled: busy || readOnly || !profileId,
       onChoose: () => {
         if (section !== "records") openPerson(profileId, null);
@@ -2587,7 +2591,7 @@ export function VaultLibrary({
       ? [
           {
             id: "photo",
-            label: translateNow("interface.CameraDialog.takeAPhoto"),
+            label: translateNow("interface.AddMenu.takePhoto"),
             icon: "camera" as const,
             disabled: busy || readOnly || !profileId,
             onChoose: addHere(() => {
@@ -2605,7 +2609,7 @@ export function VaultLibrary({
       ? [
           {
             id: "video",
-            label: translateNow("interface.RecordDialog.recordAVideo"),
+            label: translateNow("interface.AddMenu.recordVideo"),
             icon: "video" as const,
             disabled: busy || readOnly || !profileId,
             onChoose: addHere(() => {
@@ -2615,22 +2619,21 @@ export function VaultLibrary({
           },
         ]
       : []),
-    // No separate "Add a video" (main's #490): the import above takes a video, and its progress
-    // and answer still show under the head (AddVideoStatus), whichever section it was started from.
-    {
-      id: "folder",
-      label: translateNow("interface.VaultLibrary.newFolder"),
-      icon: "folder-plus",
-      disabled: readOnly,
-      onChoose: addHere(() => setShowFolderForm(true)),
-    },
   ];
+  const addActions = (
+    <LibraryAddActions
+      disabled={readOnly}
+      working={busy}
+      onOpen={() => setAddFileOpen(true)}
+      onNewFolder={addHere(() => setShowFolderForm(true))}
+    />
+  );
   const locationTitle = inShared
     ? rootLocationTitle
     : (currentFolder?.name ?? rootLocationTitle);
 
   // The head's "…" menu (next to the heading): what can be done to this person or folder.
-  const headItems: AddMenuItem[] = [];
+  const headItems: MenuItem[] = [];
   if (!inShared && currentFolder)
     headItems.push({
       id: "rename",
@@ -2803,6 +2806,7 @@ export function VaultLibrary({
       readerRecordId ||
       confirmation ||
       renameTarget ||
+      addFileOpen ||
       cameraOpen ||
       videoUiOpen ||
       profileDialogOpen ||
@@ -2990,9 +2994,7 @@ export function VaultLibrary({
                   .length,
                 folders: snapshot.folders.length,
               }}
-              addItems={addItems}
-              addDisabled={readOnly}
-              addWorking={busy}
+              addActions={addActions}
               onOpenShared={openShared}
               onOpenSecurity={openSecurity}
               onOpenPreferences={() => setSection("preferences")}
@@ -3111,16 +3113,7 @@ export function VaultLibrary({
                         {locationTitle}
                       </h1>
                       {headMenu}
-                      {/* The sidebar, and the Add document menu in it, is hidden on a phone's
-                          width: this copy is shown there instead (and hidden by the style
-                          wherever the sidebar is shown, so only one is ever reachable). */}
-                      <div className="phone-add">
-                        <AddDocumentMenu
-                          items={addItems}
-                          disabled={readOnly}
-                          working={busy}
-                        />
-                      </div>
+                      <div className="phone-add">{addActions}</div>
                     </div>
                     {/* Only the heading's description: the line under it
                         shows the same counts. */}
@@ -4043,6 +4036,12 @@ export function VaultLibrary({
                 })
               }
               onClose={() => setRenameTarget(null)}
+            />
+          )}
+          {addFileOpen && (
+            <AddFileDialog
+              choices={addChoices}
+              onClose={() => setAddFileOpen(false)}
             />
           )}
           {cameraOpen && cameraPlatform && (
