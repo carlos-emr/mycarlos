@@ -62,7 +62,10 @@ test("generator CLI runs and rejects stale strings from a spaced, accented check
     assert.match(current.stdout, /1 key\(s\) in 7 languages are current/);
 
     fs.writeFileSync(
-      path.join(temp, "src-tauri/ios-push/Resources/en.lproj/Localizable.strings"),
+      path.join(
+        temp,
+        "src-tauri/ios-push/Resources/en.lproj/Localizable.strings",
+      ),
       '"MYCARLOS_DOCUMENT_WAITING" = "stale";\n',
     );
     const stale = run(script, "--check");
@@ -73,12 +76,21 @@ test("generator CLI runs and rejects stale strings from a spaced, accented check
 test("wiring CLI reports changes and refuses a project without sources", () =>
   checkout(({ temp, scripts }) => {
     const script = path.join(scripts, "wire-ios-push-strings.mjs");
-    fs.copyFileSync(path.join(source, "scripts/wire-ios-push-strings.mjs"), script);
+    fs.copyFileSync(
+      path.join(source, "scripts/wire-ios-push-strings.mjs"),
+      script,
+    );
     const project = path.join(temp, "project.yml");
-    fs.writeFileSync(project, "targets:\n  myCarlos:\n    sources:\n      - path: App.swift\n");
+    fs.writeFileSync(
+      project,
+      "targets:\n  myCarlos:\n    sources:\n      - path: App.swift\n",
+    );
     const wired = run(script, project);
     assert.equal(wired.status, 0, wired.stderr);
-    assert.match(wired.stdout, /iPhone notice strings wired into the app bundle/);
+    assert.match(
+      wired.stdout,
+      /iPhone notice strings wired into the app bundle/,
+    );
     const alreadyWired = run(script, project);
     assert.equal(alreadyWired.status, 0, alreadyWired.stderr);
     assert.match(alreadyWired.stdout, /already wired/);
@@ -93,7 +105,10 @@ test("wiring CLI reports changes and refuses a project without sources", () =>
 test("bundle checker reports a complete bundle and rejects a missing strings file", () =>
   checkout(({ temp, scripts }) => {
     const script = path.join(scripts, "check-ios-push-bundle.mjs");
-    fs.copyFileSync(path.join(source, "scripts/check-ios-push-bundle.mjs"), script);
+    fs.copyFileSync(
+      path.join(source, "scripts/check-ios-push-bundle.mjs"),
+      script,
+    );
     const app = path.join(temp, "Fake.app");
     for (const lproj of new Set(Object.values(manifest.locales))) {
       const directory = path.join(app, `${lproj}.lproj`);
@@ -110,5 +125,8 @@ test("bundle checker reports a complete bundle and rejects a missing strings fil
     fs.unlinkSync(path.join(app, "fr.lproj/Localizable.strings"));
     const incomplete = run(script, app);
     assert.equal(incomplete.status, 1, incomplete.stdout);
-    assert.match(incomplete.stderr, /fr\.lproj\/Localizable\.strings is not in the app's root/);
+    assert.match(
+      incomplete.stderr,
+      /fr\.lproj\/Localizable\.strings is not in the app's root/,
+    );
   }));
