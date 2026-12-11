@@ -89,6 +89,7 @@ test("reader Save a copy keeps the same document and page through the question a
   await expect(
     reader.getByText(en("interface.VaultLibrary.saveCancelledNothingChanged")),
   ).toBeVisible();
+  await expect(save).toBeFocused();
   expect(await fakeCalls(page, "vault_export_picked")).toEqual([]);
 
   await save.click();
@@ -101,6 +102,7 @@ test("reader Save a copy keeps the same document and page through the question a
   await expect(
     reader.getByText(en("interface.notice.copySaved")),
   ).toBeVisible();
+  await expect(save).toBeFocused();
   expect(await fakeCalls(page, "vault_export_pick")).toEqual([
     { request: { recordId: FAKE_IDS.letter, localDate: expect.any(String) } },
     { request: { recordId: FAKE_IDS.letter, localDate: expect.any(String) } },
@@ -119,6 +121,7 @@ test("reader Save a copy keeps the same document and page through the question a
     })
     .click();
   await expect(reader.getByText(en("native.error.34"))).toBeVisible();
+  await expect(save).toBeFocused();
   expect(await fakeCalls(page, "vault_export_picked")).toHaveLength(1);
   await expect(reader.locator(".native-reader-pill")).toHaveText(
     en("interface.reader.where", { page: 2, total: 3 }),

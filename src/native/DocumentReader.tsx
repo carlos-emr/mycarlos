@@ -1380,15 +1380,14 @@ function ReadingDocument({
               </button>
             )}
             {!narrow && onSaveCopy && (
-              <button
-                className="reader-tool native-reader-labelled"
-                type="button"
-                disabled={saveCopyBusy}
-                onClick={onSaveCopy}
+              <ReaderButton
+                className="native-reader-labelled"
+                unavailable={saveCopyBusy}
+                onPress={onSaveCopy}
               >
                 <Icon name="save" />
                 <span>{saveLabel}</span>
-              </button>
+              </ReaderButton>
             )}
             {narrow && menuItems.length > 0 && (
               <span className="native-reader-more">
