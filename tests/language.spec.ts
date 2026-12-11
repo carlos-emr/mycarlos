@@ -29,9 +29,10 @@ test("language choices persist, preserve High contrast and work from the keyboar
   await page.goto("/");
   await preferences(page);
   await page.locator('.appearance-choice input[value="high-contrast"]').check();
-  await page
-    .getByRole("button", { name: translate("en", "language.change") })
-    .click();
+  const change = page.getByRole("button", {
+    name: translate("en", "language.change"),
+  });
+  if (await change.isVisible()) await change.click();
   const english = page.getByRole("radio", { name: "English", exact: true });
   await english.check();
   await expect(english).toBeChecked();
@@ -68,9 +69,10 @@ test("language choices persist, preserve High contrast and work from the keyboar
   await preferences(page);
   // Closed again after the reload: the language in use is named, in its own script.
   await expect(page.locator(".language-current strong")).toHaveText("繁體中文");
-  await page
-    .getByRole("button", { name: translate("zh-TW", "language.change") })
-    .click();
+  const changeAgain = page.getByRole("button", {
+    name: translate("zh-TW", "language.change"),
+  });
+  if (await changeAgain.isVisible()) await changeAgain.click();
   await expect(page.getByRole("radio", { name: "繁體中文" })).toBeChecked();
   await expect(
     page.locator('.appearance-choice input[value="high-contrast"]'),
@@ -355,9 +357,8 @@ test("the language dialog's Close stays at the top right of its title with 200% 
   expect(problems).toEqual([]);
 });
 
-// Preferences names the language in use beside a Change button; Change opens the real radio
-// buttons in place as a compact list with a tick: two columns, four with room, one with very
-// large text, and nothing runs past the window. A finger still gets 44px. Done closes it.
+// Preferences shows the choices directly on wide windows; on narrow ones Change opens the same
+// radios. The list fits its room, and a finger still gets 44px.
 for (const [width, zoom] of [
   [320, ""],
   [412, ""],
@@ -380,21 +381,28 @@ for (const [width, zoom] of [
       await page.locator("html").evaluate((element, size) => {
         element.style.fontSize = size;
       }, zoom);
-    // Closed: the language in use and Change, no list.
+    // Wide windows show the list directly; narrow windows retain Change and Done.
     const change = page.getByRole("button", { name: "Change", exact: true });
-    await expect(change).toHaveAttribute("aria-expanded", "false");
-    await expect(change).toHaveAccessibleDescription(
-      "Now: System default (English)",
+    const narrow = await page.evaluate(
+      () => matchMedia("(max-width: 40em)").matches,
     );
-    await expect(page.getByRole("radio", { name: "English" })).toHaveCount(0);
-    const closedBox = (await change.boundingBox())!;
-    expect(closedBox.height).toBeGreaterThanOrEqual(
-      info.project.name === "phone" ? 44 : 32,
-    );
-    await change.click();
     const done = page.getByRole("button", { name: "Done", exact: true });
-    await expect(done).toHaveAttribute("aria-expanded", "true");
-    await expect(done).toBeFocused();
+    if (narrow) {
+      await expect(change).toHaveAttribute("aria-expanded", "false");
+      await expect(change).toHaveAccessibleDescription(
+        "Now: System default (English)",
+      );
+      await expect(page.getByRole("radio", { name: "English" })).toHaveCount(0);
+      const closedBox = (await change.boundingBox())!;
+      expect(closedBox.height).toBeGreaterThanOrEqual(
+        info.project.name === "phone" ? 44 : 32,
+      );
+      await change.click();
+      await expect(done).toHaveAttribute("aria-expanded", "true");
+      await expect(done).toBeFocused();
+    } else {
+      await expect(change).toHaveCount(0);
+    }
     const group = page.getByRole("group", { name: "Language" });
     await expect(group.getByRole("radio")).toHaveCount(8);
     const layout = await group.evaluate((fieldset) => {
@@ -452,8 +460,12 @@ for (const [width, zoom] of [
     await expect(group.locator('[lang="zh-CN"]')).toHaveText("简体中文");
     await expectNoAxeViolations(page, "Preferences, language list open");
     await page.screenshot({ path: info.outputPath("language-open.png") });
-    await done.click();
-    await expect(page.getByRole("radio", { name: "English" })).toHaveCount(0);
-    await expect(change).toBeFocused();
+    if (narrow) {
+      await done.click();
+      await expect(page.getByRole("radio", { name: "English" })).toHaveCount(0);
+      await expect(change).toBeFocused();
+    } else {
+      await expect(page.getByRole("radio", { name: "English" })).toBeVisible();
+    }
   });
 }

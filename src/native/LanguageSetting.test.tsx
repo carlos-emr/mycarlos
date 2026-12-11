@@ -7,7 +7,8 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
 import {
   getLanguagePreference,
   getLocale,
@@ -67,12 +68,11 @@ describe("saved app language", () => {
   for (const locale of LOCALES) {
     it(`switches Preferences immediately and restores ${locale} before rendering`, () => {
       render(<PreferencesSettings />);
-      // Preferences shows the list once Change is pressed.
-      fireEvent.click(
-        screen.getByRole("button", {
-          name: translate(getLocale(), "language.change"),
-        }),
-      );
+      // Narrow Preferences opens the list with Change; wide Preferences shows it directly.
+      const change = screen.queryByRole("button", {
+        name: translate(getLocale(), "language.change"),
+      });
+      if (change) fireEvent.click(change);
       const choice = document.querySelector<HTMLInputElement>(
         `.language-choice input[value="${locale}"]`,
       )!;
@@ -349,7 +349,34 @@ describe("Language drawn as a grid of buttons", () => {
 // buttons in place as a compact list with a tick. Elsewhere (set-up, the language dialog) the
 // list is always shown.
 describe("Preferences: the language in use, and Change", () => {
-  afterEach(cleanup);
+  beforeEach(async () => page.viewport(320, 760));
+  afterEach(async () => {
+    cleanup();
+    await page.viewport(1280, 800);
+  });
+
+  it("shows all choices directly on a wide window and can switch from another language", async () => {
+    await page.viewport(1100, 760);
+    act(() => rememberLocale("fr"));
+    const user = userEvent.setup();
+    render(<LanguageSetting collapsible />);
+    expect(
+      screen.queryByRole("button", {
+        name: translate("fr", "language.change"),
+      }),
+    ).toBeNull();
+    expect(screen.getAllByRole("radio")).toHaveLength(8);
+    expect(screen.getByRole("radio", { name: "Français" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "繁體中文" })).toBeVisible();
+    expect(
+      screen.getByRole("radio", { name: "Português (Brasil)" }),
+    ).toBeVisible();
+    const english = screen.getByRole("radio", { name: "English" });
+    english.focus();
+    await user.keyboard(" ");
+    expect(english).toBeChecked();
+    expect(document.documentElement.lang).toBe("en");
+  });
 
   it("shows the language in use and hides the list until Change is pressed", async () => {
     const user = userEvent.setup();

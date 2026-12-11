@@ -6831,8 +6831,8 @@ button:disabled,
   mix-blend-mode: multiply;
 }
 
-/* Preferences > Language (#489, Ben's review): the language in use and a Change button; Change
-   opens the choices in place as a compact list with a tick: rows with a line under each, no
+/* Preferences > Language: choices are visible on wide windows; Change opens them on narrow ones.
+   The compact list has a tick and rows with a line under each, no
    boxes, two columns (four with room, one with very large text). They are the same real radio
    buttons, with the same names; only the look differs from the language dialog's grid. */
 .language-collapsible .language-current {

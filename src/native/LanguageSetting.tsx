@@ -7,6 +7,7 @@ import {
   type Locale,
 } from "../i18n";
 import { ChoiceCheck } from "./ChoiceCheck";
+import { useMediaMatch } from "./smallWindow";
 
 // Autonyms remain recognizable after an accidental language change. Most
 // Mandarin speakers write Simplified Chinese: the English word lets someone
@@ -31,10 +32,8 @@ export function languageName(locale: Locale): string {
  * the language dialog's title already says it, so it passes false and the
  * list does not repeat it. The group stays named for a screen reader.
  *
- * `collapsible` (Preferences) shows the language in use and a Change button
- * that opens the list in place, as a compact list with a tick: the card stays
- * short, and the button says plainly that the language can be changed (#489,
- * Ben's review). An error opens the list, so it is never hidden. */
+ * `collapsible` (Preferences) shows the list directly on wide windows, and a
+ * Change button on narrow windows. An error always opens the list. */
 export function LanguageSetting({
   compact = false,
   showTitle = true,
@@ -48,7 +47,9 @@ export function LanguageSetting({
   const { t, locale } = useI18n();
   const id = useId();
   const [opened, setOpened] = useState(false);
-  const listShown = !collapsible || opened || Boolean(state.error);
+  const wide = useMediaMatch("(min-width: 40.001em)");
+  const canCollapse = collapsible && !wide;
+  const listShown = !canCollapse || opened || Boolean(state.error);
   return (
     <section
       className={
@@ -84,16 +85,18 @@ export function LanguageSetting({
               <strong lang={state.choice}>{languageName(state.choice)}</strong>
             )}
           </p>
-          <button
-            type="button"
-            className="button"
-            aria-expanded={listShown}
-            aria-controls={`${id}-list`}
-            aria-describedby={`${id}-current`}
-            onClick={() => setOpened(!listShown)}
-          >
-            {listShown ? t("language.changeDone") : t("language.change")}
-          </button>
+          {canCollapse && (
+            <button
+              type="button"
+              className="button"
+              aria-expanded={listShown}
+              aria-controls={`${id}-list`}
+              aria-describedby={`${id}-current`}
+              onClick={() => setOpened(!listShown)}
+            >
+              {listShown ? t("language.changeDone") : t("language.change")}
+            </button>
+          )}
         </div>
       )}
       <fieldset
