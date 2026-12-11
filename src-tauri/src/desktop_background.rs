@@ -270,7 +270,7 @@ fn with_lock_lifecycle<T>(work: impl FnOnce(&mut LockLifecycle) -> T) -> T {
 }
 
 fn lock_lifecycle_epoch() -> OpeningEpoch {
-    with_lock_lifecycle(LockLifecycle::opening_epoch)
+    with_lock_lifecycle(|state| state.opening_epoch())
 }
 
 fn lock_lifecycle_closed_to_tray() {
@@ -281,27 +281,27 @@ fn lock_lifecycle_shown_again() {
     with_lock_lifecycle(LockLifecycle::shown_again);
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn lock_lifecycle_minimized() -> Option<(u64, bool)> {
     with_lock_lifecycle(LockLifecycle::minimized)
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn lock_lifecycle_restoring() -> MinimizeRestore {
     with_lock_lifecycle(LockLifecycle::restoring)
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn lock_lifecycle_acknowledged(generation: u64) -> MinimizeAck {
     with_lock_lifecycle(|state| state.renderer_acknowledged(generation))
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn lock_lifecycle_worker_completed() -> MinimizeAck {
     with_lock_lifecycle(LockLifecycle::worker_completed)
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn lock_lifecycle_prepare_child_show() -> MinimizeRestore {
     with_lock_lifecycle(LockLifecycle::prepare_child_show)
 }
@@ -328,31 +328,31 @@ pub(crate) fn shown_again() {
 
 /// A true Windows minimize invalidates operations already opening a vault and keeps new ones
 /// refused until the renderer has acknowledged the lock.
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 pub(crate) fn minimized() -> Option<(u64, bool)> {
     lock_lifecycle_minimized()
 }
 
 /// Returns whether an early restore must wait for renderer cleanup before showing the window.
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 pub(crate) fn restoring() -> MinimizeRestore {
     lock_lifecycle_restoring()
 }
 
 /// Completes the minimized lifecycle lock after the renderer's native lock command succeeds.
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 pub(crate) fn minimize_lock_acknowledged(generation: u64) -> MinimizeAck {
     lock_lifecycle_acknowledged(generation)
 }
 
 /// Records completion of the native lock worker for this exact minimize generation.
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 pub(crate) fn minimize_lock_completed() -> MinimizeAck {
     lock_lifecycle_worker_completed()
 }
 
 /// Prepares the child WebView for a tray reopen without exposing a pending minimize generation.
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 pub(crate) fn prepare_child_webview_show() -> MinimizeRestore {
     lock_lifecycle_prepare_child_show()
 }
