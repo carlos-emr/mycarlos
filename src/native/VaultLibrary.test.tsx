@@ -1,3 +1,4 @@
+import { computeAccessibleName } from "dom-accessibility-api";
 import { humanText, humanValue, visibleText } from "../test/humanText";
 import {
   addMenuItemNow,
@@ -22,7 +23,12 @@ import { dayOf } from "./backupReminder";
 import userEvent from "@testing-library/user-event";
 import { page } from "vitest/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PortalLinkSummary, VaultBridge, VaultSnapshot } from "../vault";
+import type {
+  PortalLinkSummary,
+  VaultBridge,
+  VaultRecord,
+  VaultSnapshot,
+} from "../vault";
 import { VaultLibrary } from "./VaultLibrary";
 import type { ModelStatus } from "../ai/types";
 import { FAKE_MODEL, fakeDocumentText } from "../test/fakeLocalModel";
@@ -73,6 +79,21 @@ const snapshot: VaultSnapshot = {
   records: [],
   recovery: null,
 };
+
+/** The Notifications bell: its name is "Notifications" or "Notifications, N waiting". */
+const bellButton = (locale: Parameters<typeof translate>[0] = "en") =>
+  screen.getByRole("button", {
+    name: (name) =>
+      visibleText(name).startsWith(
+        visibleText(translate(locale, "notificationsPage.bell")),
+      ),
+  });
+/** The bell's name as a reader hears it (Fluent's isolation marks around the number removed). */
+const bellName = (locale: Parameters<typeof translate>[0] = "en") =>
+  visibleText(computeAccessibleName(bellButton(locale)));
+/** Opens the Notifications page, where the reminders and the New strip now live. */
+const openNotifications = (locale: Parameters<typeof translate>[0] = "en") =>
+  fireEvent.click(bellButton(locale));
 
 function renderLibrary(
   shown: VaultSnapshot = snapshot,
@@ -126,13 +147,17 @@ function renderLibrary(
   const setNotice = vi.fn();
   const onLock = vi.fn().mockResolvedValue(undefined);
   const onAutoLockMinutes = vi.fn();
-  const library = (current: VaultSnapshot, newInShared = sharedNew) => (
+  const library = (
+    current: VaultSnapshot,
+    newInShared = sharedNew,
+    currentNotice = "",
+  ) => (
     <VaultLibrary
       bridge={bridge}
       snapshot={current}
       busy={activity.busy ?? false}
       portalBusy={activity.portalBusy ?? false}
-      notice=""
+      notice={currentNotice}
       setNotice={setNotice}
       run={async (operation) => operation()}
       refresh={async () => shown}
@@ -150,7 +175,9 @@ function renderLibrary(
     /** Files arrive in Shared with me while the library is open. */
     setSharedNew: (count: number) => view.rerender(library(shown, count)),
     setNotice,
-    rerenderSnapshot: (next: VaultSnapshot) => view.rerender(library(next)),
+    rerenderSnapshot: (next: VaultSnapshot, notice?: string) =>
+      view.rerender(library(next, sharedNew, notice)),
+    unmount: view.unmount,
   };
 }
 
@@ -1443,10 +1470,14 @@ describe("the reminder to add a person's details (#234)", () => {
       { id: "profile-2", displayName: "FAKE Child", createdAtMs: 2 },
     ],
   };
-  const withDetails = (shown: VaultSnapshot = people) =>
-    renderLibrary(shown, 0, {
+  // The reminder lives on the Notifications page now, so each case opens it.
+  const withDetails = (shown: VaultSnapshot = people) => {
+    const view = renderLibrary(shown, 0, {
       updateProfileDetails: vi.fn().mockResolvedValue(undefined),
     });
+    openNotifications();
+    return view;
+  };
   const note = () =>
     screen.queryByRole("note", {
       name: humanText("Full name and date of birth"),
@@ -2284,9 +2315,21 @@ describe("VaultLibrary for a screen reader (#121)", () => {
       setLocaleOverride(locale);
       renderLibrary();
       const lockNow = translate(locale, "security.lockNow");
-      const lock = within(
+      const titlebar = within(
         document.querySelector(".titlebar") as HTMLElement,
-      ).getByRole("button");
+      );
+      const lock = titlebar.getByRole("button", {
+        name: (name) => visibleText(name) === visibleText(lockNow),
+      });
+      // The Notifications bell is beside it, named in the same language.
+      expect(
+        titlebar.getByRole("button", {
+          name: (name) =>
+            visibleText(name).startsWith(
+              visibleText(translate(locale, "notificationsPage.bell")),
+            ),
+        }),
+      ).toBeVisible();
       // WCAG 2.5.3: the button shows exactly the words it is named by, so
       // saying "click" and what it shows works by voice. The vault's state is
       // shown beside it in the pill, as text, not as part of the button (#149).
@@ -2729,7 +2772,806 @@ describe("the AI helper's notice before the reader's first Summary", () => {
   });
 });
 
+describe("the New marker", () => {
+  const clinicRecord = (
+    id: string,
+    name: string,
+    extra: Partial<VaultRecord> = {},
+  ): VaultRecord => ({
+    ...record(id, name, []),
+    clinicId: "clinic-one",
+    clinicName: "FAKE Clinic One",
+    verifiedClinicName: "FAKE Clinic One",
+    newMarkerEligible: true,
+    ...extra,
+  });
+  const withRecords = (records: VaultRecord[]): VaultSnapshot => ({
+    ...snapshot,
+    records,
+  });
+  // The names of the document buttons in the list, as a reader hears them.
+  const listedNames = () =>
+    [...document.querySelectorAll(".record-open")].map((button) =>
+      visibleText(computeAccessibleName(button)).replace(/ ,/g, ","),
+    );
+  const stripHeading = () =>
+    screen.queryByRole("heading", {
+      level: 2,
+      name: humanText(/ new from your /),
+    });
+  const politeLine = () =>
+    document.querySelector<HTMLElement>('p.sr-only[aria-live="polite"]')!;
+
+  afterEach(() => {
+    setLocaleOverride(null);
+  });
+
+  it("does not present uncertain documents as New or Cleared and can retry marker verification", async () => {
+    const user = userEvent.setup();
+    const unavailable = {
+      ...withRecords([
+        clinicRecord("new", "FAKE New.pdf", { isNew: true }),
+        clinicRecord("seen", "FAKE Seen.pdf"),
+      ]),
+      newMarkerAvailable: false,
+      recoveryKeySetAtMs: 1,
+      backupReminder: { savedDay: dayOf(Date.now()) },
+    };
+    const available = { ...unavailable, newMarkerAvailable: true };
+    const refresh = vi.fn().mockResolvedValue(available);
+    const { rerenderSnapshot } = renderLibrary(
+      unavailable,
+      0,
+      {},
+      true,
+      {},
+      { refresh },
+    );
+
+    expect(document.querySelectorAll(".new-tag")).toHaveLength(0);
+    expect(listedNames()).toEqual(["FAKE New.pdf", "FAKE Seen.pdf"]);
+    openNotifications();
+    expect(screen.getByRole("alert")).toHaveHumanTextContent(
+      "myCarlos couldn't verify which clinic documents are new. Try again to check.",
+    );
+    expect(
+      screen.queryByRole("region", { name: humanText("New from your clinic") }),
+    ).toBeNull();
+    expect(screen.queryByText("Nothing is waiting.")).toBeNull();
+    const retry = screen.getByRole("button", { name: "Try again" });
+    expect(retry).toBeEnabled();
+
+    await user.click(retry);
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    rerenderSnapshot(available);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(
+      screen.getByRole("region", { name: humanText("New from your clinic") }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1 })).toHaveFocus(),
+    );
+  });
+
+  it("keeps the warning when a retry returns a stale available snapshot", async () => {
+    const user = userEvent.setup();
+    let finishRefresh: (value: VaultSnapshot) => void = () => undefined;
+    const unavailable = {
+      ...withRecords([clinicRecord("new", "FAKE New.pdf", { isNew: true })]),
+      newMarkerAvailable: false,
+      recoveryKeySetAtMs: 1,
+      backupReminder: { savedDay: dayOf(Date.now()) },
+    };
+    const refresh = vi.fn(
+      () =>
+        new Promise<VaultSnapshot>((resolve) => {
+          finishRefresh = resolve;
+        }),
+    );
+    const { rerenderSnapshot } = renderLibrary(
+      unavailable,
+      0,
+      {},
+      true,
+      {},
+      { refresh },
+    );
+    openNotifications();
+    const heading = screen.getByRole("heading", {
+      level: 1,
+      name: humanText("Notifications"),
+    });
+    const focus = vi.spyOn(heading, "focus");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+
+    const newerUnavailable = {
+      ...unavailable,
+      capture: {
+        ...unavailable.capture,
+        sequence: unavailable.capture.sequence + 2,
+      },
+    };
+    const staleAvailable = {
+      ...unavailable,
+      newMarkerAvailable: true,
+      capture: {
+        ...unavailable.capture,
+        sequence: unavailable.capture.sequence + 1,
+      },
+    };
+    rerenderSnapshot(newerUnavailable);
+    focus.mockClear();
+    await act(async () => {
+      finishRefresh(staleAvailable);
+      await Promise.resolve();
+    });
+    await act(
+      () =>
+        new Promise<void>((resolve) =>
+          window.requestAnimationFrame(() => resolve()),
+        ),
+    );
+
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(focus).not.toHaveBeenCalled();
+    focus.mockRestore();
+  });
+
+  it("keeps a failed retry visible and available to try again", async () => {
+    const user = userEvent.setup();
+    const unavailable = {
+      ...withRecords([clinicRecord("new", "FAKE New.pdf", { isNew: true })]),
+      newMarkerAvailable: false,
+      recoveryKeySetAtMs: 1,
+      backupReminder: { savedDay: dayOf(Date.now()) },
+    };
+    const refresh = vi
+      .fn()
+      .mockRejectedValue(new Error("FAKE: history could not be checked"));
+    const { setNotice } = renderLibrary(
+      unavailable,
+      0,
+      {},
+      true,
+      {},
+      { refresh },
+    );
+    openNotifications();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    await waitFor(() => expect(setNotice).toHaveBeenCalled());
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+  });
+
+  it("does not move focus back to Notifications when a retry finishes after leaving it", async () => {
+    const user = userEvent.setup();
+    let finishRefresh: (value: VaultSnapshot) => void = () => undefined;
+    const unavailable = {
+      ...withRecords([clinicRecord("new", "FAKE New.pdf", { isNew: true })]),
+      newMarkerAvailable: false,
+      recoveryKeySetAtMs: 1,
+      backupReminder: { savedDay: dayOf(Date.now()) },
+    };
+    const available = { ...unavailable, newMarkerAvailable: true };
+    const refresh = vi.fn(
+      () =>
+        new Promise<VaultSnapshot>((resolve) => {
+          finishRefresh = resolve;
+        }),
+    );
+    const { rerenderSnapshot } = renderLibrary(
+      unavailable,
+      0,
+      {},
+      true,
+      {},
+      { refresh },
+    );
+    openNotifications();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await user.click(
+      screen.getByRole("button", { name: humanText("Back to your documents") }),
+    );
+    const recordsHeading = screen.getByRole("heading", { level: 1 });
+    const focus = vi.spyOn(recordsHeading, "focus");
+    // Leave focus somewhere that remains on the page so the normal page focus fallback cannot
+    // account for a heading focus after the async retry completes.
+    bellButton().focus();
+    focus.mockClear();
+
+    await act(async () => {
+      finishRefresh(available);
+      await Promise.resolve();
+    });
+    rerenderSnapshot(available);
+    await act(
+      () =>
+        new Promise<void>((resolve) =>
+          window.requestAnimationFrame(() => resolve()),
+        ),
+    );
+
+    expect(focus).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: "Notifications" })).toBeNull();
+    focus.mockRestore();
+  });
+
+  it("does not focus the Records heading if navigation happens before the retry focus frame", async () => {
+    const user = userEvent.setup();
+    let finishRefresh: (value: VaultSnapshot) => void = () => undefined;
+    const focusFrames: FrameRequestCallback[] = [];
+    const unavailable = {
+      ...withRecords([clinicRecord("new", "FAKE New.pdf", { isNew: true })]),
+      newMarkerAvailable: false,
+      recoveryKeySetAtMs: 1,
+      backupReminder: { savedDay: dayOf(Date.now()) },
+    };
+    const available = { ...unavailable, newMarkerAvailable: true };
+    const refresh = vi.fn(
+      () =>
+        new Promise<VaultSnapshot>((resolve) => {
+          finishRefresh = resolve;
+        }),
+    );
+    const { rerenderSnapshot } = renderLibrary(
+      unavailable,
+      0,
+      {},
+      true,
+      {},
+      { refresh },
+    );
+    openNotifications();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    const requestFrame = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((callback) => {
+        focusFrames.push(callback);
+        return 1;
+      });
+
+    await act(async () => {
+      finishRefresh(available);
+      await Promise.resolve();
+    });
+    const previousFrames = focusFrames.length;
+    rerenderSnapshot(available);
+    await waitFor(() =>
+      expect(focusFrames.length).toBeGreaterThan(previousFrames),
+    );
+    const retryFocusFrame = focusFrames.at(-1)!;
+    await user.click(
+      screen.getByRole("button", { name: humanText("Back to your documents") }),
+    );
+    const recordsHeading = screen.getByRole("heading", { level: 1 });
+    const focus = vi.spyOn(recordsHeading, "focus");
+
+    await act(() => retryFocusFrame(0));
+
+    const recordsHeadingFocusCount = focus.mock.calls.length;
+    focus.mockRestore();
+    requestFrame.mockRestore();
+    expect(recordsHeadingFocusCount).toBe(0);
+  });
+
+  it("does not update focus after the library unmounts during a retry", async () => {
+    const user = userEvent.setup();
+    let finishRefresh: (value: VaultSnapshot) => void = () => undefined;
+    const unavailable = {
+      ...withRecords([clinicRecord("new", "FAKE New.pdf", { isNew: true })]),
+      newMarkerAvailable: false,
+      recoveryKeySetAtMs: 1,
+      backupReminder: { savedDay: dayOf(Date.now()) },
+    };
+    const refresh = vi.fn(
+      () =>
+        new Promise<VaultSnapshot>((resolve) => {
+          finishRefresh = resolve;
+        }),
+    );
+    const { unmount } = renderLibrary(
+      unavailable,
+      0,
+      {},
+      true,
+      {},
+      { refresh },
+    );
+    openNotifications();
+    const heading = screen.getByRole("heading", {
+      level: 1,
+      name: humanText("Notifications"),
+    });
+    const focus = vi.spyOn(heading, "focus");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    unmount();
+
+    await act(async () => {
+      finishRefresh({ ...unavailable, newMarkerAvailable: true });
+      await Promise.resolve();
+    });
+    await act(
+      () =>
+        new Promise<void>((resolve) =>
+          window.requestAnimationFrame(() => resolve()),
+        ),
+    );
+
+    expect(focus).not.toHaveBeenCalled();
+    focus.mockRestore();
+  });
+
+  it("counts the new clinic documents, tags only those rows, and ends their names with New", () => {
+    renderLibrary(
+      withRecords([
+        clinicRecord("a", "FAKE Blood test.pdf", { isNew: true }),
+        clinicRecord("b", "FAKE X-ray.pdf", { isNew: true }),
+        clinicRecord("c", "FAKE Old letter.pdf"),
+        // Hidden documents are never new, whatever they say.
+        clinicRecord("d", "FAKE Hidden.pdf", {
+          isNew: true,
+          hidden: { atMs: 1, reason: "patient" },
+        }),
+      ]),
+    );
+    expect(
+      screen.getByRole("button", { name: /^FAKE Blood test\.pdf ?, New$/ }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /^FAKE X-ray\.pdf ?, New$/ }),
+    ).toBeVisible();
+    // The old one is not tagged, and its name is just its own.
+    expect(
+      screen.getByRole("button", { name: humanText("FAKE Old letter.pdf") }),
+    ).toBeVisible();
+    expect(document.querySelectorAll(".new-tag")).toHaveLength(2);
+    // The count is not above the list any more: it is on the Notifications page.
+    expect(stripHeading()).toBeNull();
+    openNotifications();
+    // On the page: one row per new document; the hidden one and the old one are not there.
+    const region = screen.getByRole("region", {
+      name: humanText("New from your clinic"),
+    });
+    expect(
+      [...region.querySelectorAll("li strong")].map((name) => name.textContent),
+    ).toEqual(["FAKE Blood test.pdf", "FAKE X-ray.pdf"]);
+    // The bell carries a number only: no clinic's name, no document's name.
+    expect(bellButton().textContent).not.toMatch(/FAKE/);
+  });
+
+  it("says clinics when the new documents come from more than one", () => {
+    renderLibrary(
+      withRecords([
+        clinicRecord("a", "FAKE A.pdf", { isNew: true }),
+        clinicRecord("b", "FAKE B.pdf", {
+          isNew: true,
+          clinicId: "clinic-two",
+          clinicName: "FAKE Clinic One",
+        }),
+      ]),
+    );
+    // The strip comes back above the list while it shows only the new documents.
+    openNotifications();
+    fireEvent.click(
+      screen.getByRole("button", { name: humanText(/^Show them/) }),
+    );
+    expect(stripHeading()).toHaveHumanTextContent("2 new from your clinics");
+  });
+
+  it("shows no strip and no tag when nothing is new, and the page says nothing is waiting", () => {
+    // The recovery key is set and a recent backup exists, so no reminder waits either.
+    renderLibrary({
+      ...withRecords([clinicRecord("c", "FAKE Old letter.pdf")]),
+      recoveryKeySetAtMs: 1,
+      backupReminder: { savedDay: dayOf(Date.now()) },
+    });
+    expect(stripHeading()).toBeNull();
+    expect(document.querySelector(".new-tag")).toBeNull();
+    expect(bellName()).toBe("Notifications");
+    openNotifications();
+    expect(stripHeading()).toBeNull();
+    expect(screen.getByText("Nothing is waiting.")).toBeVisible();
+  });
+
+  it("Show them lists only the new documents, wherever they are filed, and Show all documents comes back", async () => {
+    const user = userEvent.setup();
+    renderLibrary({
+      ...snapshot,
+      records: [
+        clinicRecord("a", "FAKE New in a folder.pdf", {
+          isNew: true,
+          folderIds: ["letters"],
+          importedAtMs: 1,
+        }),
+        clinicRecord("b", "FAKE New at the top.pdf", {
+          isNew: true,
+          clinicId: "clinic-two",
+          clinicName: "FAKE Clinic Two",
+          importedAtMs: 2,
+        }),
+        clinicRecord("c", "FAKE Old at the top.pdf"),
+      ],
+    });
+    expect(listedNames()).toEqual([
+      "FAKE New at the top.pdf, New",
+      "FAKE Old at the top.pdf",
+    ]);
+    search("Search everything in My records", "no matching document");
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: humanText("Clinic") }),
+      "clinic-one",
+    );
+    expect(listedNames()).toEqual([]);
+    // "Show them" is on the Notifications page; it leaves for the list with the filter on.
+    openNotifications();
+    await user.click(
+      screen.getByRole("button", { name: humanText(/^Show them/) }),
+    );
+    expect(
+      screen.getByRole("searchbox", {
+        name: humanText("Search everything in My records"),
+      }),
+    ).toHaveValue("");
+    expect(
+      screen.getByRole("combobox", { name: humanText("Clinic") }),
+    ).toHaveValue("");
+    expect(screen.getByText("Showing only the new documents.")).toBeVisible();
+    expect(listedNames()).toEqual([
+      "FAKE New at the top.pdf, New",
+      "FAKE New in a folder.pdf, New",
+    ]);
+    await user.click(
+      screen.getByRole("button", { name: humanText("Show all documents") }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1 })).toHaveFocus(),
+    );
+    expect(listedNames()).toEqual([
+      "FAKE New at the top.pdf, New",
+      "FAKE Old at the top.pdf",
+    ]);
+  });
+
+  it("opening a new document marks that one seen; looking at the list or opening an old one marks nothing", async () => {
+    const user = userEvent.setup();
+    const markSeen = vi.fn().mockResolvedValue(undefined);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    renderLibrary(
+      withRecords([
+        clinicRecord("a", "FAKE New.pdf", { isNew: true }),
+        clinicRecord("b", "FAKE Old.pdf"),
+        clinicRecord("c", "FAKE Newer.pdf", { isNew: true }),
+      ]),
+      0,
+      {
+        markSeen,
+        viewPage: vi.fn().mockResolvedValue({
+          pageCount: 1,
+          width: 1,
+          height: 1,
+          image: canvas.toDataURL("image/png"),
+          text: "FAKE",
+        }),
+        cancelView: vi.fn().mockResolvedValue(undefined),
+      },
+    );
+    // Looking at the list clears nothing.
+    expect(listedNames()).toHaveLength(3);
+    expect(markSeen).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole("button", { name: humanText("FAKE Old.pdf") }),
+    );
+    expect(markSeen).not.toHaveBeenCalled();
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: humanText("Close document details"),
+      }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: /^FAKE New\.pdf ?, New$/ }),
+    );
+    await waitFor(() => expect(markSeen).toHaveBeenCalledOnce());
+    expect(markSeen).toHaveBeenCalledWith(["a"]);
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: humanText("Read"),
+      }),
+    );
+    expect(markSeen).toHaveBeenCalledOnce();
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: humanText("Close"),
+      }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: /^FAKE New\.pdf ?, New$/ }),
+    );
+    expect(markSeen).toHaveBeenCalledOnce();
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: humanText("Close document details"),
+      }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: /^FAKE Newer\.pdf ?, New$/ }),
+    );
+    await waitFor(() => expect(markSeen).toHaveBeenCalledTimes(2));
+    expect(markSeen).toHaveBeenLastCalledWith(["c"]);
+  });
+
+  it("can retry marking a document seen after the first request fails", async () => {
+    const user = userEvent.setup();
+    const markSeen = vi
+      .fn()
+      .mockRejectedValueOnce({ message: "FAKE mark-seen failure" })
+      .mockResolvedValue(undefined);
+    const { setNotice } = renderLibrary(
+      withRecords([clinicRecord("retry", "FAKE Retry.pdf", { isNew: true })]),
+      0,
+      { markSeen },
+    );
+    const documentButton = screen.getByRole("button", {
+      name: /^FAKE Retry\.pdf ?, New$/,
+    });
+    await user.click(documentButton);
+    await waitFor(() => expect(markSeen).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(
+        setNotice.mock.calls.map(([notice]) => resolveText(notice)),
+      ).toContain("FAKE mark-seen failure"),
+    );
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: humanText("Close document details"),
+      }),
+    );
+    await user.click(documentButton);
+    await waitFor(() => expect(markSeen).toHaveBeenCalledTimes(2));
+    expect(markSeen).toHaveBeenLastCalledWith(["retry"]);
+  });
+
+  it("reports a failed refresh after marking a document seen and retries on reopening", async () => {
+    const user = userEvent.setup();
+    const markSeen = vi.fn().mockResolvedValue(undefined);
+    const seen = withRecords([clinicRecord("retry-refresh", "FAKE Retry.pdf")]);
+    const refreshFailure =
+      "myCarlos marked this document as seen, but couldn't refresh the list. Its New label may remain; open it again to refresh.";
+    const refresh = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("FAKE snapshot refresh failure"))
+      .mockResolvedValue(seen);
+    const { setNotice, rerenderSnapshot } = renderLibrary(
+      withRecords([
+        clinicRecord("retry-refresh", "FAKE Retry.pdf", { isNew: true }),
+      ]),
+      0,
+      { markSeen },
+      true,
+      {},
+      { refresh },
+    );
+    const documentButton = screen.getByRole("button", {
+      name: /^FAKE Retry\.pdf ?, New$/,
+    });
+
+    await user.click(documentButton);
+    await waitFor(() => expect(markSeen).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(
+        setNotice.mock.calls.map(([notice]) => resolveText(notice)),
+      ).toContain(refreshFailure),
+    );
+    expect(listedNames()).toEqual(["FAKE Retry.pdf, New"]);
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: humanText("Close document details"),
+      }),
+    );
+    await user.click(documentButton);
+
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+    expect(markSeen).toHaveBeenCalledOnce();
+    rerenderSnapshot(seen, refreshFailure);
+    await waitFor(() => expect(listedNames()).toEqual(["FAKE Retry.pdf"]));
+    await waitFor(() => expect(setNotice).toHaveBeenLastCalledWith(""));
+  });
+
+  it("reports the stale New label when a successful refresh is discarded or leaves it unchanged", async () => {
+    const user = userEvent.setup();
+    const markSeen = vi.fn().mockResolvedValue(undefined);
+    const current = withRecords([
+      clinicRecord("stale-refresh", "FAKE Stale.pdf", { isNew: true }),
+    ]);
+    const refresh = vi.fn().mockResolvedValue(current);
+    const { setNotice } = renderLibrary(
+      current,
+      0,
+      { markSeen },
+      true,
+      {},
+      { refresh },
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /^FAKE Stale\.pdf ?, New$/ }),
+    );
+    await waitFor(() => expect(markSeen).toHaveBeenCalledOnce());
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(
+        setNotice.mock.calls.map(([notice]) => resolveText(notice)),
+      ).toContain(
+        "myCarlos marked this document as seen, but couldn't refresh the list. Its New label may remain; open it again to refresh.",
+      ),
+    );
+    expect(listedNames()).toEqual(["FAKE Stale.pdf, New"]);
+  });
+
+  it("does not refresh after the library unmounts while mark-seen is pending", async () => {
+    const user = userEvent.setup();
+    let finishMarkSeen: (() => void) | undefined;
+    const markSeen = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishMarkSeen = resolve;
+        }),
+    );
+    const refresh = vi.fn().mockResolvedValue(snapshot);
+    const { unmount } = renderLibrary(
+      withRecords([
+        clinicRecord("unmounted-mark", "FAKE Unmounted.pdf", { isNew: true }),
+      ]),
+      0,
+      { markSeen },
+      true,
+      {},
+      { refresh },
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /^FAKE Unmounted\.pdf ?, New$/,
+      }),
+    );
+    await waitFor(() => expect(markSeen).toHaveBeenCalledOnce());
+    unmount();
+    await act(async () => {
+      finishMarkSeen?.();
+      await Promise.resolve();
+    });
+
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("Clear all asks the vault to mark every one seen, and the page's heading takes the focus", async () => {
+    const user = userEvent.setup();
+    const markAllSeen = vi.fn().mockResolvedValue(undefined);
+    const view = renderLibrary(
+      withRecords([
+        clinicRecord("a", "FAKE New.pdf", { isNew: true }),
+        clinicRecord("b", "FAKE Newer.pdf", { isNew: true }),
+      ]),
+      0,
+      { markAllSeen },
+    );
+    openNotifications();
+    await user.click(
+      screen.getByRole("button", { name: humanText("Clear all") }),
+    );
+    expect(markAllSeen).toHaveBeenCalledOnce();
+    // The vault's answer: nothing is new any more, and the group leaves the page.
+    view.rerenderSnapshot(
+      withRecords([
+        clinicRecord("a", "FAKE New.pdf"),
+        clinicRecord("b", "FAKE Newer.pdf"),
+      ]),
+    );
+    expect(
+      screen.queryByRole("region", { name: humanText("New from your clinic") }),
+    ).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1 })).toHaveFocus(),
+    );
+  });
+
+  it("Mark all as seen on the strip above the filtered list still asks the vault", async () => {
+    const user = userEvent.setup();
+    const markAllSeen = vi.fn().mockResolvedValue(undefined);
+    renderLibrary(
+      withRecords([clinicRecord("a", "FAKE New.pdf", { isNew: true })]),
+      0,
+      { markAllSeen },
+    );
+    openNotifications();
+    await user.click(
+      screen.getByRole("button", { name: humanText(/^Show them/) }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: humanText(/^Mark all as seen/) }),
+    );
+    expect(markAllSeen).toHaveBeenCalledOnce();
+  });
+
+  it("says a rise in the count politely and once, and says nothing at unlock or on a fall", () => {
+    const one = clinicRecord("a", "FAKE One.pdf", { isNew: true });
+    const two = clinicRecord("b", "FAKE Two.pdf", { isNew: true });
+    const view = renderLibrary(withRecords([one]));
+    // The count the vault opened with is not announced.
+    expect(politeLine()).toHaveTextContent("");
+    view.rerenderSnapshot(withRecords([one, two]));
+    return waitFor(() =>
+      expect(politeLine()).toHaveHumanTextContent("2 new from your clinic"),
+    ).then(() => {
+      // A fall (a document opened) does not say anything new.
+      view.rerenderSnapshot(withRecords([{ ...one, isNew: false }, two]));
+      expect(politeLine()).toHaveHumanTextContent("2 new from your clinic");
+    });
+  });
+
+  it.each(LOCALES)(
+    "uses %s for the strip, the tag and the buttons",
+    (locale) => {
+      setLocaleOverride(locale);
+      renderLibrary(
+        withRecords([clinicRecord("a", "FAKE New.pdf", { isNew: true })]),
+      );
+      // The tag is on the list; the strip is on the Notifications page.
+      expect(
+        screen.getByText(
+          humanText(translate(locale, "interface.VaultLibrary.newTag")),
+        ),
+      ).toBeVisible();
+      // The bell's name is in the language too, and carries the number its badge shows.
+      const badge = bellButton(locale).querySelector(".native-bell-count");
+      expect(bellName(locale)).toBe(
+        visibleText(
+          translate(locale, "notificationsPage.bellWaiting", {
+            count: Number(badge?.textContent),
+          }),
+        ),
+      );
+      openNotifications(locale);
+      expect(
+        screen.getByRole("heading", {
+          level: 1,
+          name: humanText(translate(locale, "notificationsPage.title")),
+        }),
+      ).toBeVisible();
+      expect(
+        screen.getByRole("heading", {
+          level: 2,
+          name: humanText(translate(locale, "notificationsPage.newFromClinic")),
+        }),
+      ).toBeVisible();
+      for (const key of [
+        "notificationsPage.open",
+        "notificationsPage.clear",
+        "interface.clinicNew.showThem",
+      ] as const)
+        expect(
+          screen.getByRole("button", {
+            name: (name) =>
+              visibleText(name).startsWith(visibleText(translate(locale, key))),
+          }),
+        ).toBeVisible();
+    },
+  );
+});
+
+// The backup reminder lives on the Notifications page: every case below opens it after rendering,
+// so "the note is not there" is checked on the page where it would be, not on the list.
+const renderLibraryList = renderLibrary;
 describe("backup reminder", () => {
+  const renderLibrary = (...args: Parameters<typeof renderLibraryList>) => {
+    const view = renderLibraryList(...args);
+    openNotifications();
+    return view;
+  };
   const DAY = 24 * 60 * 60 * 1000;
   const withDocuments = (
     count = 1,
@@ -3161,3 +4003,361 @@ describe("VaultLibrary passphrase speed test row", () => {
     await vi.waitFor(() => expect(speedButton()).not.toBeNull());
   });
 });
+
+describe("the Notifications bell and page", () => {
+  // Three documents (so the backup reminder is due), two of them new from a clinic, a person with no
+  // full name yet (so the details reminder shows) and no recovery key: five things wait.
+  const waiting = (): VaultSnapshot => ({
+    ...snapshot,
+    sharedProfileId: "FAKE-shared-for-bell",
+    records: Array.from({ length: 3 }, (_, index) => ({
+      ...record(`FAKE-bell-${index}`, `FAKE Letter ${index}.pdf`, []),
+      importedAtMs: Date.now(),
+      verifiedClinicName: "FAKE Clinic One",
+      isNew: index < 2,
+    })),
+  });
+  const extras = { updateProfileDetails: vi.fn().mockResolvedValue(undefined) };
+  // The three reminders that used to sit above the list.
+  const notes = () =>
+    [
+      screen.queryByRole("note", {
+        name: humanText("Full name and date of birth"),
+      }),
+      screen.queryByRole("note", { name: humanText("Backup reminder") }),
+    ].filter(Boolean);
+  const stripRegion = () =>
+    screen.queryByRole("region", { name: humanText(/ new from your clinic/) });
+
+  afterEach(() => {
+    setLocaleOverride(null);
+  });
+
+  it("keeps the head of the list short: no reminder, no warning and no strip above the documents", () => {
+    renderLibrary(waiting(), 0, extras);
+    expect(notes()).toHaveLength(0);
+    expect(stripRegion()).toBeNull();
+    expect(screen.queryByText(/No recovery key yet/)).toBeNull();
+    // The documents themselves are right there, with their New tags.
+    expect(document.querySelectorAll(".new-tag")).toHaveLength(2);
+  });
+
+  it("names the bell with the number of things waiting, and shows the same number as a badge", () => {
+    renderLibrary(waiting(), 0, extras);
+    // details reminder 1 + backup 1 + recovery key 1 + 2 new documents = 5
+    expect(bellName()).toBe("Notifications, 5 waiting");
+    expect(bellButton().querySelector(".native-bell-count")).toHaveTextContent(
+      "5",
+    );
+  });
+
+  it("is named just Notifications, with no badge, when nothing waits", () => {
+    renderLibrary(
+      {
+        ...snapshot,
+        recoveryKeySetAtMs: 1,
+        backupReminder: { savedDay: dayOf(Date.now()) },
+      },
+      0,
+      { updateProfileDetails: undefined },
+    );
+    expect(bellName()).toBe("Notifications");
+    expect(bellButton().querySelector(".native-bell-count")).toBeNull();
+  });
+
+  it("opens a page with the heading in focus, every reminder under Needs you and each new document under New from your clinic", async () => {
+    renderLibrary(waiting(), 0, extras);
+    openNotifications();
+    const heading = screen.getByRole("heading", {
+      level: 1,
+      name: humanText("Notifications"),
+    });
+    await waitFor(() => expect(heading).toHaveFocus());
+    const group = screen.getByRole("region", { name: humanText("Needs you") });
+    expect(
+      within(group).getByRole("note", {
+        name: humanText("Full name and date of birth"),
+      }),
+    ).toBeVisible();
+    expect(
+      within(group).getByRole("note", { name: humanText("Backup reminder") }),
+    ).toBeVisible();
+    expect(within(group).getByText(/No recovery key yet/)).toBeVisible();
+    const fresh = screen.getByRole("region", {
+      name: humanText("New from your clinic"),
+    });
+    // One row per new document, by name, with the day it was filed; the old one is not there.
+    expect(
+      [...fresh.querySelectorAll("li strong")].map((name) => name.textContent),
+    ).toEqual(["FAKE Letter 0.pdf", "FAKE Letter 1.pdf"]);
+    expect(within(fresh).getAllByText(/^Filed /)).toHaveLength(2);
+    // The strip is not drawn on the page: its rows replace it.
+    expect(stripRegion()).toBeNull();
+    expect(bellButton()).toHaveAttribute("aria-current", "page");
+  });
+
+  it("returns focus to Notifications when recovery setup removes its reminder", async () => {
+    const user = userEvent.setup();
+    const key = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345";
+    const current = waiting();
+    const saved = { ...current, recoveryKeySetAtMs: 1 };
+    let applyRefresh: (next: VaultSnapshot) => void = () => {};
+    const { rerenderSnapshot } = renderLibrary(
+      current,
+      0,
+      {
+        ...extras,
+        beginRecoveryKey: vi.fn().mockResolvedValue(key),
+        confirmRecoveryKey: vi.fn().mockResolvedValue(saved),
+        recoveryKeyLabel: vi.fn().mockResolvedValue("7F3A"),
+      },
+      true,
+      {},
+      {
+        refresh: async (known) => {
+          if (known) applyRefresh(known);
+          return known ?? current;
+        },
+      },
+    );
+    applyRefresh = rerenderSnapshot;
+    openNotifications();
+    const notifications = screen.getByRole("heading", {
+      level: 1,
+      name: humanText("Notifications"),
+    });
+    const needsYou = screen.getByRole("region", {
+      name: humanText("Needs you"),
+    });
+    await user.click(
+      within(needsYou).getByRole("button", {
+        name: humanText("Set up recovery key"),
+      }),
+    );
+    await user.type(
+      screen.getByLabelText("Passphrase"),
+      "river-azimuth-cobalt-sparrow-934",
+    );
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    await user.click(
+      screen.getByRole("button", { name: "Next: check your recovery key" }),
+    );
+    await user.type(screen.getByLabelText("Your recovery key"), key);
+    await user.click(screen.getByRole("button", { name: "Check and save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByText(/No recovery key yet/)).toBeNull(),
+    );
+    await waitFor(() => expect(notifications).toHaveFocus());
+  });
+
+  it("returns to the still-present setup button when recovery setup is canceled", async () => {
+    const user = userEvent.setup();
+    renderLibrary(waiting(), 0, {
+      ...extras,
+      cancelRecoveryKey: vi.fn().mockResolvedValue(undefined),
+    });
+    openNotifications();
+    const setup = screen.getByRole("button", {
+      name: humanText("Set up recovery key"),
+    });
+    await user.click(setup);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(setup).toHaveFocus());
+  });
+
+  it("lowers the number when a reminder is put off, and the page says nothing waits once all are dealt with", async () => {
+    const user = userEvent.setup();
+    const view = renderLibrary(
+      { ...waiting(), recoveryKeySetAtMs: 1 },
+      0,
+      extras,
+    );
+    expect(bellName()).toBe("Notifications, 4 waiting");
+    openNotifications();
+    // The details reminder's Not now: it leaves the page and the bell counts one fewer.
+    await user.click(
+      within(
+        screen.getByRole("note", {
+          name: humanText("Full name and date of birth"),
+        }),
+      ).getByRole("button", { name: humanText("Not now") }),
+    );
+    expect(bellName()).toBe("Notifications, 3 waiting");
+    // The vault's answer once the documents are seen and a recent backup exists.
+    view.rerenderSnapshot({
+      ...snapshot,
+      recoveryKeySetAtMs: 1,
+      backupReminder: { savedDay: dayOf(Date.now()) },
+    });
+    expect(screen.getByText("Nothing is waiting.")).toBeVisible();
+    expect(bellName()).toBe("Notifications");
+  });
+
+  it("goes back to the documents, and the bell goes back to not being the current page", async () => {
+    const user = userEvent.setup();
+    renderLibrary(waiting(), 0, extras);
+    openNotifications();
+    await user.click(
+      screen.getByRole("button", { name: humanText(/Back to your documents/) }),
+    );
+    expect(bellButton()).not.toHaveAttribute("aria-current");
+    expect(listedNamesOf()).toHaveLength(3);
+  });
+
+  it("Clear on a row marks that one document seen, and Clear all marks every one", async () => {
+    const user = userEvent.setup();
+    const markSeen = vi.fn().mockResolvedValue(undefined);
+    const markAllSeen = vi.fn().mockResolvedValue(undefined);
+    renderLibrary(waiting(), 0, { ...extras, markSeen, markAllSeen });
+    openNotifications();
+    await user.click(
+      screen.getByRole("button", {
+        name: humanText(/^Clear, FAKE Letter 1\.pdf/),
+      }),
+    );
+    await waitFor(() => expect(markSeen).toHaveBeenCalledOnce());
+    expect(markSeen).toHaveBeenCalledWith(["FAKE-bell-1"]);
+    await user.click(
+      screen.getByRole("button", { name: humanText("Clear all") }),
+    );
+    await waitFor(() => expect(markAllSeen).toHaveBeenCalledOnce());
+  });
+
+  it("offers Clear all only when more than one document is new", () => {
+    renderLibrary(
+      {
+        ...waiting(),
+        records: waiting().records.map((entry, index) => ({
+          ...entry,
+          isNew: index === 0,
+        })),
+      },
+      0,
+      extras,
+    );
+    openNotifications();
+    expect(
+      screen.queryByRole("button", { name: humanText("Clear all") }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: humanText(/^Clear, FAKE Letter 0/) }),
+    ).toBeVisible();
+  });
+
+  it("keeps the documents already seen in a closed Cleared list, newest first, each still openable", async () => {
+    const user = userEvent.setup();
+    const seen = (id: string, name: string, importedAtMs: number) => ({
+      ...record(id, name, []),
+      importedAtMs,
+      verifiedClinicName: "FAKE Clinic One",
+      newMarkerEligible: true,
+    });
+    renderLibrary(
+      {
+        ...snapshot,
+        recoveryKeySetAtMs: 1,
+        records: [
+          seen("FAKE-old", "FAKE Older.pdf", Date.UTC(2026, 0, 2)),
+          seen("FAKE-new", "FAKE Newer.pdf", Date.UTC(2026, 5, 2)),
+          {
+            ...record("FAKE-carried", "FAKE Carried.pdf", []),
+            importedAtMs: Date.UTC(2026, 11, 2),
+            verifiedClinicName: "FAKE Clinic One",
+            newMarkerEligible: false,
+          },
+          {
+            ...record("FAKE-unclassified", "FAKE Unclassified.pdf", []),
+            importedAtMs: Date.UTC(2026, 11, 1),
+            verifiedClinicName: "FAKE Clinic One",
+          },
+          // Not from a clinic: never a notification.
+          { ...record("FAKE-own", "FAKE Own scan.pdf", []), importedAtMs: 9 },
+        ],
+      },
+      0,
+      { updateProfileDetails: undefined },
+    );
+    openNotifications();
+    const cleared = document.querySelector<HTMLDetailsElement>(
+      ".native-notifications-cleared",
+    )!;
+    expect(cleared.open).toBe(false);
+    expect(
+      [...cleared.querySelectorAll("li strong")].map(
+        (name) => name.textContent,
+      ),
+    ).toEqual(["FAKE Newer.pdf", "FAKE Older.pdf"]);
+    expect(cleared.textContent).not.toContain("FAKE Carried.pdf");
+    expect(cleared.textContent).not.toContain("FAKE Unclassified.pdf");
+    await user.click(within(cleared).getByText("Cleared"));
+    await user.click(
+      within(cleared).getByRole("button", {
+        name: humanText(/^Open, FAKE Older\.pdf/),
+      }),
+    );
+    expect(
+      await screen.findByRole("dialog", { name: humanText(/FAKE Older\.pdf/) }),
+    ).toBeVisible();
+  });
+
+  it("opens a new document filed under another person in that person's place", async () => {
+    const user = userEvent.setup();
+    renderLibrary(
+      {
+        ...snapshot,
+        recoveryKeySetAtMs: 1,
+        profiles: [
+          ...snapshot.profiles,
+          { id: "profile-2", displayName: "FAKE Blake", createdAtMs: 2 },
+        ],
+        records: [
+          {
+            ...record("FAKE-blake-1", "FAKE Blake's letter.pdf", []),
+            profileId: "profile-2",
+            importedAtMs: Date.now(),
+            verifiedClinicName: "FAKE Clinic One",
+            newMarkerEligible: true,
+            isNew: true,
+          },
+        ],
+      },
+      0,
+      { updateProfileDetails: undefined },
+    );
+    openNotifications();
+    await user.click(
+      screen.getByRole("button", {
+        name: humanText(/^Open, FAKE Blake's letter\.pdf/),
+      }),
+    );
+    expect(
+      await screen.findByRole("dialog", {
+        name: humanText(/FAKE Blake's letter\.pdf/),
+      }),
+    ).toBeVisible();
+  });
+
+  it("lists a put-off backup reminder under Cleared with the day it comes back", () => {
+    const today = dayOf(Date.now());
+    renderLibrary(
+      {
+        ...waiting(),
+        recoveryKeySetAtMs: 1,
+        backupReminder: { snoozedUntilDay: today + 3 },
+      },
+      0,
+      { updateProfileDetails: undefined },
+    );
+    openNotifications();
+    expect(
+      screen.queryByRole("note", { name: humanText("Backup reminder") }),
+    ).toBeNull();
+    expect(
+      document.querySelector(".native-notifications-cleared")!.textContent,
+    ).toMatch(/Backup reminder: back on /);
+  });
+});
+
+// The names of the document buttons in the list.
+const listedNamesOf = () => [...document.querySelectorAll(".record-open")];

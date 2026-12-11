@@ -1760,6 +1760,52 @@ portal-deviceRemoved = Este dispositivo foi removido da sua conta do portal da c
 portal-errorRateLimited = O portal da clínica pediu ao myCarlos que aguarde antes de tentar novamente.
 hidden-backToSecurity = Voltar para Segurança
 
+notificationsPage-title = Notificações
+
+notificationsPage-bell = Notificações
+
+notificationsPage-bellWaiting = Notificações, pendentes: { $count }
+
+notificationsPage-needsYou = Precisa da sua atenção
+
+notificationsPage-empty = Não há nada pendente.
+
+notificationsPage-back = Voltar para seus documentos
+
+notificationsPage-newFromClinic = Novo da sua clínica
+
+notificationsPage-markerUnavailable = O myCarlos não conseguiu verificar quais documentos da clínica são novos. Tente novamente para verificar.
+
+notificationsPage-markerCapacity = O myCarlos não conseguiu atualizar com segurança quais documentos da clínica foram vistos. O status de novo ou visto não mudou.
+
+notificationsPage-seenRefreshFailed = O myCarlos marcou este documento como visto, mas não conseguiu atualizar a lista. Ele pode continuar aparecendo como novo; abra-o novamente para atualizar.
+
+notificationsPage-filed = Arquivado em { $date }
+
+notificationsPage-open = Abrir
+
+notificationsPage-clear = Limpar
+
+notificationsPage-clearAll = Limpar tudo
+
+notificationsPage-cleared = Limpos
+
+notificationsPage-backupReturns = Lembrete de backup: volta em { $date }
+
+notificationsPage-detailsLater = Dados de { $name }: voltam na próxima vez que o cofre for desbloqueado
+
+notificationsPage-pages = { $list }: páginas
+
+notificationsPage-previous = Anterior
+
+notificationsPage-previousPage = Página anterior
+
+notificationsPage-next = Próxima
+
+notificationsPage-nextPage = Próxima página
+
+notificationsPage-pageOf = Página { $page } de { $pages }
+
 interface-history-appVersion = Versão do myCarlos
 
 interface-history-approval-accepted = Aprovada
@@ -3371,6 +3417,32 @@ interface-received-removeKept =
     }
 
 native-backupExclusionFailed = Este telefone não conseguiu manter o cofre fora dos backups do dispositivo. Tente novamente.
+
+interface-clinicNew-fromClinic =
+    { $count ->
+    [one] { $count } documento novo da sua clínica
+    [many] { $count } documentos novos da sua clínica
+    *[other] { $count } documentos novos da sua clínica
+    }
+
+interface-clinicNew-fromClinics =
+    { $count ->
+    [one] { $count } documento novo das suas clínicas
+    [many] { $count } documentos novos das suas clínicas
+    *[other] { $count } documentos novos das suas clínicas
+    }
+
+interface-clinicNew-named = { $action }, { $detail }
+
+interface-clinicNew-showThem = Mostrar
+
+interface-clinicNew-showAll = Mostrar todos os documentos
+
+interface-clinicNew-markAll = Marcar tudo como visto
+
+interface-clinicNew-showing = Mostrando apenas os documentos novos.
+
+interface-VaultLibrary-newTag = Novo
 
 interface-AddVideo-add = Adicionar um vídeo
 

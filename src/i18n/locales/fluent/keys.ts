@@ -1539,6 +1539,29 @@ export const MESSAGE_KEYS = [
   "notifications.testWait",
   "notifications.testFailed",
   "notifications.testOff",
+  "notificationsPage.title",
+  "notificationsPage.bell",
+  "notificationsPage.bellWaiting",
+  "notificationsPage.needsYou",
+  "notificationsPage.empty",
+  "notificationsPage.back",
+  "notificationsPage.newFromClinic",
+  "notificationsPage.markerUnavailable",
+  "notificationsPage.markerCapacity",
+  "notificationsPage.seenRefreshFailed",
+  "notificationsPage.filed",
+  "notificationsPage.open",
+  "notificationsPage.clear",
+  "notificationsPage.clearAll",
+  "notificationsPage.cleared",
+  "notificationsPage.backupReturns",
+  "notificationsPage.detailsLater",
+  "notificationsPage.pages",
+  "notificationsPage.previous",
+  "notificationsPage.previousPage",
+  "notificationsPage.next",
+  "notificationsPage.nextPage",
+  "notificationsPage.pageOf",
   "preferences.moreAutomatic",
   "preferences.moreBackground",
   "interface.AddMenu.addDocument",
@@ -1578,6 +1601,14 @@ export const MESSAGE_KEYS = [
   "interface.receive.inboxKeyChanged",
   "interface.received.removeKept",
   "native.backupExclusionFailed",
+  "interface.clinicNew.fromClinic",
+  "interface.clinicNew.fromClinics",
+  "interface.clinicNew.named",
+  "interface.clinicNew.showThem",
+  "interface.clinicNew.showAll",
+  "interface.clinicNew.markAll",
+  "interface.clinicNew.showing",
+  "interface.VaultLibrary.newTag",
   "interface.AddVideo.add",
   "interface.AddVideo.hint",
   "interface.AddVideo.checking",
@@ -3505,6 +3536,29 @@ const FLUENT_IDS_BY_KEY = {
   "notifications.testWait": "notifications-testWait",
   "notifications.testFailed": "notifications-testFailed",
   "notifications.testOff": "notifications-testOff",
+  "notificationsPage.title": "notificationsPage-title",
+  "notificationsPage.bell": "notificationsPage-bell",
+  "notificationsPage.bellWaiting": "notificationsPage-bellWaiting",
+  "notificationsPage.needsYou": "notificationsPage-needsYou",
+  "notificationsPage.empty": "notificationsPage-empty",
+  "notificationsPage.back": "notificationsPage-back",
+  "notificationsPage.newFromClinic": "notificationsPage-newFromClinic",
+  "notificationsPage.markerUnavailable": "notificationsPage-markerUnavailable",
+  "notificationsPage.markerCapacity": "notificationsPage-markerCapacity",
+  "notificationsPage.seenRefreshFailed": "notificationsPage-seenRefreshFailed",
+  "notificationsPage.filed": "notificationsPage-filed",
+  "notificationsPage.open": "notificationsPage-open",
+  "notificationsPage.clear": "notificationsPage-clear",
+  "notificationsPage.clearAll": "notificationsPage-clearAll",
+  "notificationsPage.cleared": "notificationsPage-cleared",
+  "notificationsPage.backupReturns": "notificationsPage-backupReturns",
+  "notificationsPage.detailsLater": "notificationsPage-detailsLater",
+  "notificationsPage.pages": "notificationsPage-pages",
+  "notificationsPage.previous": "notificationsPage-previous",
+  "notificationsPage.previousPage": "notificationsPage-previousPage",
+  "notificationsPage.next": "notificationsPage-next",
+  "notificationsPage.nextPage": "notificationsPage-nextPage",
+  "notificationsPage.pageOf": "notificationsPage-pageOf",
   "preferences.moreAutomatic": "preferences-moreAutomatic",
   "preferences.moreBackground": "preferences-moreBackground",
   "interface.AddMenu.addDocument": "interface-AddMenu-addDocument",
@@ -3547,6 +3601,14 @@ const FLUENT_IDS_BY_KEY = {
   "interface.receive.inboxKeyChanged": "interface-receive-inboxKeyChanged",
   "interface.received.removeKept": "interface-received-removeKept",
   "native.backupExclusionFailed": "native-backupExclusionFailed",
+  "interface.clinicNew.fromClinic": "interface-clinicNew-fromClinic",
+  "interface.clinicNew.fromClinics": "interface-clinicNew-fromClinics",
+  "interface.clinicNew.named": "interface-clinicNew-named",
+  "interface.clinicNew.showThem": "interface-clinicNew-showThem",
+  "interface.clinicNew.showAll": "interface-clinicNew-showAll",
+  "interface.clinicNew.markAll": "interface-clinicNew-markAll",
+  "interface.clinicNew.showing": "interface-clinicNew-showing",
+  "interface.VaultLibrary.newTag": "interface-VaultLibrary-newTag",
   "interface.AddVideo.add": "interface-AddVideo-add",
   "interface.AddVideo.hint": "interface-AddVideo-hint",
   "interface.AddVideo.checking": "interface-AddVideo-checking",
@@ -5333,6 +5395,29 @@ export interface MessageArgsByKey {
   "notifications.testWait": undefined;
   "notifications.testFailed": undefined;
   "notifications.testOff": undefined;
+  "notificationsPage.title": undefined;
+  "notificationsPage.bell": undefined;
+  "notificationsPage.bellWaiting": { count: FluentArgument };
+  "notificationsPage.needsYou": undefined;
+  "notificationsPage.empty": undefined;
+  "notificationsPage.back": undefined;
+  "notificationsPage.newFromClinic": undefined;
+  "notificationsPage.markerUnavailable": undefined;
+  "notificationsPage.markerCapacity": undefined;
+  "notificationsPage.seenRefreshFailed": undefined;
+  "notificationsPage.filed": { date: FluentArgument };
+  "notificationsPage.open": undefined;
+  "notificationsPage.clear": undefined;
+  "notificationsPage.clearAll": undefined;
+  "notificationsPage.cleared": undefined;
+  "notificationsPage.backupReturns": { date: FluentArgument };
+  "notificationsPage.detailsLater": { name: FluentArgument };
+  "notificationsPage.pages": { list: FluentArgument };
+  "notificationsPage.previous": undefined;
+  "notificationsPage.previousPage": undefined;
+  "notificationsPage.next": undefined;
+  "notificationsPage.nextPage": undefined;
+  "notificationsPage.pageOf": { page: FluentArgument; pages: FluentArgument };
   "preferences.moreAutomatic": undefined;
   "preferences.moreBackground": undefined;
   "interface.AddMenu.addDocument": undefined;
@@ -5372,6 +5457,17 @@ export interface MessageArgsByKey {
   "interface.receive.inboxKeyChanged": undefined;
   "interface.received.removeKept": { count: FluentArgument };
   "native.backupExclusionFailed": undefined;
+  "interface.clinicNew.fromClinic": { count: FluentArgument };
+  "interface.clinicNew.fromClinics": { count: FluentArgument };
+  "interface.clinicNew.named": {
+    action: FluentArgument;
+    detail: FluentArgument;
+  };
+  "interface.clinicNew.showThem": undefined;
+  "interface.clinicNew.showAll": undefined;
+  "interface.clinicNew.markAll": undefined;
+  "interface.clinicNew.showing": undefined;
+  "interface.VaultLibrary.newTag": undefined;
   "interface.AddVideo.add": undefined;
   "interface.AddVideo.hint": undefined;
   "interface.AddVideo.checking": undefined;

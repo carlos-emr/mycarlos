@@ -3503,6 +3503,410 @@ p {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+/* The Notifications button sits at the right of the title bar, just before the lock pill (the
+   pill's own auto margin moves to it, so the two stay together). A pill like the lock pill: light
+   green when nothing waits, dark green (the primary button's colour) with a count when something
+   does. At least 44px tall to tap. */
+.native-bell-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: -6px 0;
+  margin-left: auto;
+  padding: 4px 12px;
+  border: 1px solid var(--green-line);
+  border-radius: 999px;
+  background: var(--green-soft);
+  color: var(--green);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.native-bell-button.waiting {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--paper);
+}
+.native-bell-button[aria-current="page"] {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+.native-bell-button svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.native-bell-count {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--green);
+  /* 14px, the app's smallest text (the target-size suite checks it). */
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.native-bell-button + .unlock-pill {
+  margin-left: 8px;
+}
+/* A narrow window (a phone) cannot hold the logo, the bell with its word and the lock pill on one
+   line: at 390 px the lock pill ran off the edge. The word goes; the bell and its number stay, and
+   the button's name still starts with "Notifications". Should even that not fit (large text), the
+   title bar wraps rather than cut anything off. In em, so it follows the reader's text size. */
+@media (max-width: 36em) {
+  .native-bell-word {
+    display: none;
+  }
+  .native-vault-page .titlebar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+}
+/* One line on a phone (360 to 390 px wide): the logo without the word "myCarlos", and the lock
+   pill as its icon and "Lock now". The two words stay for screen readers (hidden as .sr-only hides,
+   not removed), so the title still says "myCarlos" and the pill still says "Unlocked". The pill
+   only shows "Lock now" while the vault is unlocked, so its state stays plain on screen too. */
+@media (max-width: 36em) {
+  .native-vault-page .window-title-word,
+  .native-vault-page .native-lock-state {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+/* The Notifications page (Ben, 9 Dec: the right functionality, but it looked unclean; 10 Dec: use
+   the width so it takes less height, and page long lists). It takes the content pane's width, as
+   the rest of the library does. Each group is a heading with its count and its own actions, then
+   one list in a single box whose rows share one pattern: on a wide window each entry is one line,
+   an icon, the title, then the date and quiet buttons at the right edge. Only a reminder's main
+   action is a primary button, and only Needs you is tinted: it is the part that asks something of
+   the patient. On a phone a row takes two lines: the title, then the date and the buttons. Long
+   lists show one page of rows with Previous and Next under them. */
+/* Keep the library chrome and Notifications heading in view. The document list on a
+   wide window uses the same flex chain down to a scrollable list. Notifications also
+   uses its own region on phones. Print keeps the content in normal document flow. */
+@media screen {
+  .native-vault-page.native-notifications-open {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .native-notifications-open > .page-wrap,
+  .native-vault-page.native-notifications-open .app-window {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .native-notifications-open > .page-wrap {
+    width: 100%;
+  }
+  .native-notifications-open .app-window > header,
+  .native-notifications-open .app-window > nav {
+    flex: none;
+  }
+  .native-vault-page.native-notifications-open .app-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .native-notifications-open .sidebar {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .native-notifications-open .native-notifications {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .native-notifications > .breadcrumb {
+    align-self: flex-start;
+  }
+  .native-notifications > :not(.native-notifications-scroll) {
+    flex: none;
+  }
+  .native-notifications-scroll {
+    flex: 1 1 auto;
+    min-height: min(8rem, 35dvh);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scroll-padding-block: 4px;
+    margin-inline: -4px;
+    padding-inline: 4px;
+  }
+  .native-notifications-scroll:focus-visible {
+    outline-offset: -2px;
+  }
+}
+.native-notifications-group,
+.native-notifications-cleared,
+.native-notifications-empty {
+  margin-top: 24px;
+}
+/* Under the heading, the first group starts 32px down: no room for an empty status line. */
+.native-notifications .main-head {
+  margin-bottom: 8px;
+}
+.native-notifications .status-line:empty {
+  min-height: 0;
+  margin-bottom: 0;
+}
+.native-notifications-marker-error {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.native-notifications-marker-error > span {
+  flex: 1 1 16rem;
+}
+.native-notifications-marker-error > button {
+  margin-left: auto;
+}
+.native-notifications-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+.native-notifications-group-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.native-notifications-count {
+  min-width: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--canvas-2);
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+}
+.native-notifications-group-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.native-notifications-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.native-notifications-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 44px;
+  padding: 4px 12px;
+  overflow-wrap: anywhere;
+}
+/* The buttons keep the library's 44px height (a touch target for every button on the page), so
+   a one-line row is 44px plus 4px above and below. */
+.native-notifications-row + .native-notifications-row {
+  border-top: 1px solid var(--line);
+}
+.native-notifications-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--canvas-2);
+  color: var(--ink-soft);
+}
+.native-notifications-icon .icon {
+  width: 18px;
+  height: 18px;
+}
+.native-notifications-needs .native-notifications-icon {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+.native-notifications-title {
+  min-width: 0;
+  font-weight: 600;
+}
+/* A row with nothing after its title (a reminder put off): the title takes the rest of the row. */
+.native-notifications-row > .native-notifications-title:last-child {
+  grid-column: 2 / -1;
+  font-weight: 400;
+}
+.native-notifications-date {
+  color: var(--ink-faint);
+  font-size: 0.875rem;
+  text-align: right;
+  white-space: nowrap;
+}
+.native-notifications-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* A reminder: its words, then its buttons under them, the main one first. The note keeps its own
+   markup (it was a box of its own above the list); here the row is the box. */
+.native-notifications-reminder {
+  align-items: start;
+}
+.native-notifications-body {
+  grid-column: 2 / -1;
+  align-self: center;
+  min-width: 0;
+}
+.native-notifications .native-notifications-body > * {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-size: 1rem;
+}
+/* The reminder's words take the line and its buttons sit at the right end of it; when the words
+   need more than the room left, the buttons go under them. */
+.native-notifications .native-notifications-body > * > :is(p, span) {
+  flex: 1 1 20rem;
+  margin: 0;
+}
+/* The recovery note brings its own icon; the row already has one. */
+.native-notifications .native-notifications-body > * > .icon {
+  display: none;
+}
+/* A quiet button: the same size and border as any button, without the fill and the shadow. */
+.button.quiet {
+  background: transparent;
+  box-shadow: none;
+  color: var(--teal-dark);
+}
+.button.quiet:hover:not(:disabled) {
+  background: var(--teal-soft);
+}
+.native-notifications-cleared > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 44px;
+  padding-right: 8px;
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+.native-notifications-cleared > summary::-webkit-details-marker {
+  display: none;
+}
+/* The disclosure's chevron: right when closed, down when open. */
+.native-notifications-cleared > summary::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin: 0 4px 0 2px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 120ms ease-out;
+}
+.native-notifications-cleared[open] > summary::before {
+  transform: rotate(45deg);
+}
+.native-notifications-cleared > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.native-notifications-cleared .native-notifications-list {
+  margin-top: 8px;
+}
+.native-notifications-cleared .native-notifications-title {
+  font-weight: 400;
+}
+.native-notifications-empty {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.native-notifications-empty p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+/* Under a list of more than one page: Previous at the left, where the reader is, the page number
+   between, Next at the right. */
+.native-notifications-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-top: 8px;
+}
+.native-notifications-page {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+/* A list heading takes the focus after a page change; it is not a control, so no ring. */
+.native-notifications-group-head h2:focus {
+  outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .native-notifications-cleared > summary::before {
+    transition: none;
+  }
+}
+@media (max-width: 36em) {
+  /* Two lines: the title, then the date at the left and the buttons at the right. */
+  .native-notifications-row {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    row-gap: 4px;
+    padding: 8px 12px;
+  }
+  .native-notifications-row > .native-notifications-icon {
+    grid-row: span 2;
+    align-self: start;
+  }
+  .native-notifications-row > .native-notifications-title {
+    grid-column: 2 / -1;
+  }
+  .native-notifications-date {
+    grid-column: 2;
+    text-align: start;
+    white-space: normal;
+  }
+  .native-notifications-row-actions {
+    grid-column: 3;
+    flex-wrap: wrap;
+  }
+}
 .native-lock-button:disabled {
   cursor: default;
 }
@@ -5183,6 +5587,15 @@ button:disabled,
   :root[data-theme] a:any-link {
     color: LinkText;
   }
+  .native-bell-button,
+  .native-bell-button.waiting {
+    border-color: ButtonBorder;
+    background: ButtonFace;
+    color: ButtonText;
+  }
+  .native-bell-button[aria-current="page"] {
+    outline-color: Highlight;
+  }
   .side-nav button.selected,
   .chip.selected,
   button[aria-pressed="true"],
@@ -6461,6 +6874,58 @@ button:disabled,
     z-index: 2;
     padding: 4px 0 8px;
     background: var(--paper);
+  }
+}
+
+/* The New marker: the strip above the list and the tag on a row. Colours come from the note
+   tokens (contrast checked in both themes); the tag is words, never colour alone. */
+.clinic-new-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+  padding: 11px 13px;
+  border: 1px solid var(--teal-line);
+  border-radius: var(--radius-sm);
+  background: var(--teal-soft);
+  color: var(--teal-dark);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.clinic-new-strip h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+}
+.clinic-new-strip p {
+  margin: 0;
+}
+.clinic-new-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.new-tag {
+  display: inline-block;
+  margin-inline-start: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--teal-line);
+  border-radius: 999px;
+  background: var(--teal-soft);
+  color: var(--teal-dark);
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 1.5;
+  vertical-align: baseline;
+}
+@media (forced-colors: active) {
+  .clinic-new-strip,
+  .new-tag {
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
   }
 }
 

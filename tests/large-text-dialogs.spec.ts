@@ -331,12 +331,19 @@ for (const large of LARGE_TEXT)
           })
           .click();
 
-        // The recovery key's steps.
+        // Recovery setup is a reminder on Notifications, not a shortcut on Records.
         await page
+          .getByRole("button", {
+            name: translate(locale, "notificationsPage.bell"),
+          })
+          .click();
+        const needsYou = page.getByRole("region", {
+          name: translate(locale, "notificationsPage.needsYou"),
+        });
+        await needsYou
           .getByRole("button", {
             name: translate(locale, "security.recoveryKey.setUp"),
           })
-          .first()
           .click();
         const recovery = page.getByRole("dialog");
         await expect(recovery).toBeVisible();
@@ -369,6 +376,11 @@ for (const large of LARGE_TEXT)
           })
           .click();
         await expect(recovery).toHaveCount(0);
+        await page
+          .getByRole("button", {
+            name: translate(locale, "notificationsPage.back"),
+          })
+          .click();
 
         // A document in a folder whose name is one long word.
         await page

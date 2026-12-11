@@ -1736,6 +1736,52 @@ portal-deviceRemoved = This device was removed from your clinic portal account. 
 portal-errorRateLimited = The clinic portal asked myCarlos to wait before trying again.
 hidden-backToSecurity = Back to Security
 
+notificationsPage-title = Notifications
+
+notificationsPage-bell = Notifications
+
+notificationsPage-bellWaiting = Notifications, { $count } waiting
+
+notificationsPage-needsYou = Needs you
+
+notificationsPage-empty = Nothing is waiting.
+
+notificationsPage-back = Back to your documents
+
+notificationsPage-newFromClinic = New from your clinic
+
+notificationsPage-markerUnavailable = myCarlos couldn't verify which clinic documents are new. Try again to check.
+
+notificationsPage-markerCapacity = myCarlos couldn't safely update which clinic documents have been seen. Their New and Cleared status is unchanged.
+
+notificationsPage-seenRefreshFailed = myCarlos marked this document as seen, but couldn't refresh the list. Its New label may remain; open it again to refresh.
+
+notificationsPage-filed = Filed { $date }
+
+notificationsPage-open = Open
+
+notificationsPage-clear = Clear
+
+notificationsPage-clearAll = Clear all
+
+notificationsPage-cleared = Cleared
+
+notificationsPage-backupReturns = Backup reminder: back on { $date }
+
+notificationsPage-detailsLater = Details for { $name }: back the next time the vault is unlocked
+
+notificationsPage-pages = { $list }: pages
+
+notificationsPage-previous = Previous
+
+notificationsPage-previousPage = Previous page
+
+notificationsPage-next = Next
+
+notificationsPage-nextPage = Next page
+
+notificationsPage-pageOf = Page { $page } of { $pages }
+
 interface-history-appVersion = myCarlos version
 
 interface-history-approval-accepted = Approved
@@ -3351,6 +3397,22 @@ interface-received-removeKept =
     }
 
 native-backupExclusionFailed = This phone could not keep the vault out of device backups. Try again.
+
+interface-clinicNew-fromClinic = { $count } new from your clinic
+
+interface-clinicNew-fromClinics = { $count } new from your clinics
+
+interface-clinicNew-named = { $action }, { $detail }
+
+interface-clinicNew-showThem = Show them
+
+interface-clinicNew-showAll = Show all documents
+
+interface-clinicNew-markAll = Mark all as seen
+
+interface-clinicNew-showing = Showing only the new documents.
+
+interface-VaultLibrary-newTag = New
 
 interface-AddVideo-add = Add a video
 

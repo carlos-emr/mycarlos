@@ -54,10 +54,15 @@ export function BackupReminderNote({
               : "backupReminder.computer",
         )}
       </p>
-      <button className="button" type="button" disabled={busy} onClick={onMake}>
+      <button
+        className="button primary"
+        type="button"
+        disabled={busy}
+        onClick={onMake}
+      >
         {t("backupReminder.make")}
       </button>
-      <button className="button" type="button" onClick={onNotNow}>
+      <button className="button quiet" type="button" onClick={onNotNow}>
         {t("backupReminder.notNow")}
       </button>
     </div>

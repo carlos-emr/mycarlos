@@ -1798,6 +1798,52 @@ portal-deviceRemoved = To urządzenie zostało usunięte z konta w portalu przyc
 portal-errorRateLimited = Portal przychodni poprosił myCarlos, aby odczekał przed ponowną próbą.
 hidden-backToSecurity = Powrót do zabezpieczeń
 
+notificationsPage-title = Powiadomienia
+
+notificationsPage-bell = Powiadomienia
+
+notificationsPage-bellWaiting = Powiadomienia, oczekujące: { $count }
+
+notificationsPage-needsYou = Wymaga Twojej uwagi
+
+notificationsPage-empty = Nic nie czeka.
+
+notificationsPage-back = Wróć do dokumentów
+
+notificationsPage-newFromClinic = Nowe z Twojej przychodni
+
+notificationsPage-markerUnavailable = myCarlos nie mógł sprawdzić, które dokumenty z przychodni są nowe. Spróbuj ponownie, aby sprawdzić.
+
+notificationsPage-markerCapacity = myCarlos nie mógł bezpiecznie zaktualizować informacji o obejrzanych dokumentach z przychodni. Ich status „Nowy” ani „Obejrzany” się nie zmienił.
+
+notificationsPage-seenRefreshFailed = myCarlos oznaczył ten dokument jako obejrzany, ale nie mógł odświeżyć listy. Może nadal być oznaczony jako nowy; otwórz go ponownie, aby odświeżyć.
+
+notificationsPage-filed = Dodano { $date }
+
+notificationsPage-open = Otwórz
+
+notificationsPage-clear = Wyczyść
+
+notificationsPage-clearAll = Wyczyść wszystko
+
+notificationsPage-cleared = Wyczyszczone
+
+notificationsPage-backupReturns = Przypomnienie o kopii zapasowej: wróci { $date }
+
+notificationsPage-detailsLater = Dane osoby { $name }: wrócą przy następnym odblokowaniu sejfu
+
+notificationsPage-pages = { $list }: strony
+
+notificationsPage-previous = Poprzednia
+
+notificationsPage-previousPage = Poprzednia strona
+
+notificationsPage-next = Następna
+
+notificationsPage-nextPage = Następna strona
+
+notificationsPage-pageOf = Strona { $page } z { $pages }
+
 interface-history-appVersion = Wersja myCarlos
 
 interface-history-approval-accepted = Zatwierdzona
@@ -3471,6 +3517,34 @@ interface-received-removeKept =
     }
 
 native-backupExclusionFailed = Ten telefon nie zdołał wyłączyć skarbca z kopii zapasowych urządzenia. Spróbuj ponownie.
+
+interface-clinicNew-fromClinic =
+    { $count ->
+    [one] { $count } nowy dokument od Twojej kliniki
+    [few] { $count } nowe dokumenty od Twojej kliniki
+    [many] { $count } nowych dokumentów od Twojej kliniki
+    *[other] { $count } nowego dokumentu od Twojej kliniki
+    }
+
+interface-clinicNew-fromClinics =
+    { $count ->
+    [one] { $count } nowy dokument od Twoich klinik
+    [few] { $count } nowe dokumenty od Twoich klinik
+    [many] { $count } nowych dokumentów od Twoich klinik
+    *[other] { $count } nowego dokumentu od Twoich klinik
+    }
+
+interface-clinicNew-named = { $action }, { $detail }
+
+interface-clinicNew-showThem = Pokaż je
+
+interface-clinicNew-showAll = Pokaż wszystkie dokumenty
+
+interface-clinicNew-markAll = Oznacz wszystkie jako obejrzane
+
+interface-clinicNew-showing = Wyświetlane są tylko nowe dokumenty.
+
+interface-VaultLibrary-newTag = Nowy
 
 interface-AddVideo-add = Dodaj film
 

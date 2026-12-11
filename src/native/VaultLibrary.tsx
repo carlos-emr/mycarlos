@@ -21,7 +21,10 @@ import type {
   PendingRecording,
   PersonDetails,
 } from "../vault";
+import { NotificationsPage } from "./NotificationsPage";
 import { ClinicNewStrip } from "./ClinicNewStrip";
+import { bellCountText } from "./notificationPages";
+import { notificationCount } from "./notificationCount";
 import { PersonSuggestion } from "./PersonSuggestion";
 import { usePersonSuggestions } from "./usePersonSuggestions";
 import {
@@ -49,6 +52,7 @@ import {
   isMissingVaultError,
   localDateText,
   namedDamage,
+  vaultErrorMessage,
   type BoxKey,
   type SavedBackup,
   type VaultBridge,
@@ -94,7 +98,12 @@ import { RecordingRecovery } from "./RecordingRecovery";
 import { isNoSpace, videoRecordingAvailable } from "./video";
 import { namedAsPdf, photoName } from "./photo";
 import { BackupReminderNote, type BackupDevice } from "./BackupReminderNote";
-import { dueBackupReminder, SNOOZE_DAYS } from "./backupReminder";
+import {
+  dayOf,
+  dayStartMs,
+  dueBackupReminder,
+  SNOOZE_DAYS,
+} from "./backupReminder";
 import { LibraryItems } from "./LibraryItems";
 import {
   NAME_INPUT_MAX_LENGTH,
@@ -124,6 +133,7 @@ type NativeSection =
   | "security"
   | "preferences"
   | "notices"
+  | "notifications"
   | "ai";
 /** The phone's tabs. Records holds the people and Shared with me, as the
  * sidebar's top-level folders do on a computer (Ben, 21 Oct). */
@@ -279,6 +289,10 @@ export function VaultLibrary({
     () => peopleOf(snapshot)[0]?.id ?? "",
   );
   const [section, setSection] = useState<NativeSection>("records");
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
+  const markerRetryPendingRef = useRef(false);
+  const [retryingNewMarker, setRetryingNewMarker] = useState(false);
   // Whether the app's build has the passphrase speed test (#579): its answer when it can be asked
   // (the Security row stays hidden until it says yes, and for a release build always), the build
   // flags of a browser run when there is no app to ask.
@@ -338,6 +352,8 @@ export function VaultLibrary({
   const announcedSearchRef = useRef(searchRequest);
   const [view, setView] = useState<NativeView>("list");
   const [sort, setSort] = useState<NativeSort>("newest");
+  // "Show them" on the New strip: the person's new documents only, wherever they are filed.
+  const [showNewOnly, setShowNewOnly] = useState(false);
   // The clinic filter (#88): the id of one clinic ("" for all) and the place it was chosen in.
   const [clinicFilter, setClinicFilter] = useState({ place: "", id: "" });
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -676,12 +692,42 @@ export function VaultLibrary({
       : hiddenScope
         ? personFolderName(hiddenScope, people)
         : translateNow("sidebar.myRecords");
+  const newMarkerUnavailable = snapshot.newMarkerAvailable === false;
   const records = useMemo(
     () =>
-      snapshot.records.filter(
-        (record) => record.profileId === locationProfileId && !record.hidden,
-      ),
-    [snapshot.records, locationProfileId],
+      snapshot.records
+        .filter(
+          (record) => record.profileId === locationProfileId && !record.hidden,
+        )
+        .map((record) =>
+          newMarkerUnavailable && record.isNew === true
+            ? { ...record, isNew: false }
+            : record,
+        ),
+    [snapshot.records, locationProfileId, newMarkerUnavailable],
+  );
+  // Clinic documents the patient has not looked at yet on this device (the New marker). Counted
+  // across every person they can see, never named.
+  const newRecords = useMemo(
+    () =>
+      newMarkerUnavailable
+        ? []
+        : snapshot.records.filter(
+            (record) => record.isNew === true && !record.hidden,
+          ),
+    [snapshot.records, newMarkerUnavailable],
+  );
+  const newCount = newRecords.length;
+  const newClinics = useMemo(
+    () =>
+      new Set(
+        newRecords.map((record) =>
+          record.clinicId === undefined
+            ? "document:" + record.id
+            : "clinic:" + record.clinicId,
+        ),
+      ).size,
+    [newRecords],
   );
   const hiddenRecords = useMemo(
     () =>
@@ -760,7 +806,10 @@ export function VaultLibrary({
     () =>
       // No folder rows while a clinic is chosen without a search: the list is that clinic's
       // documents wherever they are filed.
-      (inShared || (activeClinicId && !normalizedQuery) ? [] : folders)
+      (inShared || showNewOnly || (activeClinicId && !normalizedQuery)
+        ? []
+        : folders
+      )
         .filter((folder) =>
           normalizedQuery
             ? folder.id !== currentFolderId &&
@@ -781,6 +830,7 @@ export function VaultLibrary({
       folderById,
       folders,
       inShared,
+      showNewOnly,
       normalizedQuery,
       searchScope,
     ],
@@ -789,6 +839,13 @@ export function VaultLibrary({
   const visibleRecords = useMemo(() => {
     const matching = records.filter((record) => {
       if (activeClinicId && record.clinicId !== activeClinicId) return false;
+      // "Show them": the person's new documents, wherever they are filed.
+      if (showNewOnly)
+        return (
+          record.isNew === true &&
+          (!normalizedQuery ||
+            searchKey(record.displayName).includes(normalizedQuery))
+        );
       const inScope =
         !searchScope || record.folderIds.some((id) => searchScope.has(id));
       if (normalizedQuery)
@@ -816,6 +873,7 @@ export function VaultLibrary({
     normalizedQuery,
     records,
     searchScope,
+    showNewOnly,
     sort,
   ]);
   const selectedRecords = records.filter((record) =>
@@ -856,6 +914,15 @@ export function VaultLibrary({
         snapshot.backupReminder ?? {},
         Date.now(),
       );
+  // The recovery key is one more thing that waits (the warning used to sit above the list).
+  const recoveryKeyMissing = !readOnly && !snapshot.recoveryKeySetAtMs;
+  // The number on the Notifications bell: the reminders plus the new clinic documents.
+  const waitingCount = notificationCount({
+    detailsReminder: detailsReminder !== undefined,
+    backupReminder: backupReminder !== null,
+    recoveryKeyMissing,
+    newDocuments: newCount,
+  });
   const backupDevice: BackupDevice =
     cameraPlatform === "ios"
       ? "ios"
@@ -1180,6 +1247,23 @@ export function VaultLibrary({
     stickyObserver.current = new ResizeObserver(measure);
     stickyObserver.current.observe(row);
   }, []);
+  // There is one page heading at a time. The recovery-key dialog and page
+  // actions must have a focus target on Notifications as well as Records.
+  const notificationsHeadingRef = pageHeadingRef;
+  useEffect(() => {
+    if (!markerRetryPendingRef.current || newMarkerUnavailable) return;
+    markerRetryPendingRef.current = false;
+    if (section === "notifications") {
+      setNotice("");
+      window.requestAnimationFrame(() => {
+        if (mountedRef.current && sectionRef.current === "notifications")
+          notificationsHeadingRef.current?.focus();
+      });
+    }
+  }, [newMarkerUnavailable, section, setNotice]);
+  useEffect(() => {
+    if (section !== "notifications") markerRetryPendingRef.current = false;
+  }, [section]);
   const locationSummaryId = useId();
   const locationCountId = useId();
   // Rename keeps the whole page behind it from a screen reader: the parts
@@ -1376,6 +1460,202 @@ export function VaultLibrary({
   useEffect(() => {
     if (inShared && sharedNew > 0) onSharedSeen?.();
   }, [inShared, onSharedSeen, sharedNew]);
+
+  // The New strip. A rise in the count while the vault is open is said politely, once, through the
+  // same line as Shared with me's news (so it waits while Rename is open); the count at unlock,
+  // and a fall, are not said.
+  const clinicNewSeen = useRef(newCount);
+  useEffect(() => {
+    const before = clinicNewSeen.current;
+    clinicNewSeen.current = newCount;
+    if (newCount > before)
+      setSharedAnnouncement(
+        deferredText(() =>
+          translateNow(
+            newClinics > 1
+              ? "interface.clinicNew.fromClinics"
+              : "interface.clinicNew.fromClinic",
+            { count: newCount },
+          ),
+        ),
+      );
+  }, [newCount, newClinics]);
+  // Nothing new left: back to the whole list.
+  useEffect(() => {
+    if (newCount === 0) setShowNewOnly(false);
+  }, [newCount]);
+  // The patient opened a document: it stops being new on this device. Not done by looking at the
+  // list, scrolling or unlocking.
+  const markedSeenInThisViewRef = useRef(new Set<string>());
+  const seenRefreshPendingRef = useRef(new Set<string>());
+  const seenRefreshInFlightRef = useRef(new Set<string>());
+  const seenRefreshCompletedRef = useRef(new Set<string>());
+  const [seenRefreshAttempt, setSeenRefreshAttempt] = useState(0);
+  const seenMarkerEpochRef = useRef(snapshot.capture.epoch);
+  if (seenMarkerEpochRef.current !== snapshot.capture.epoch) {
+    seenMarkerEpochRef.current = snapshot.capture.epoch;
+    markedSeenInThisViewRef.current.clear();
+    seenRefreshPendingRef.current.clear();
+    seenRefreshInFlightRef.current.clear();
+    seenRefreshCompletedRef.current.clear();
+  }
+  useEffect(() => {
+    if (newMarkerUnavailable) return;
+    const prefix = `${snapshot.capture.epoch}:`;
+    let resultChanged = false;
+    for (const key of seenRefreshPendingRef.current) {
+      if (!key.startsWith(prefix)) continue;
+      const record = snapshot.records.find(
+        (candidate) => candidate.id === key.slice(prefix.length),
+      );
+      if (!record || record.isNew !== true) {
+        seenRefreshPendingRef.current.delete(key);
+        seenRefreshCompletedRef.current.delete(key);
+        resultChanged = true;
+      } else if (seenRefreshCompletedRef.current.delete(key)) {
+        // A fulfilled refresh can still be stale and discarded by VaultApp's capture arbiter.
+        // The applied prop is authoritative: keep the pending refresh and tell the patient the
+        // visible New label may not yet reflect the saved marker.
+        resultChanged = true;
+        setNotice(
+          deferredText(() =>
+            translateNow("notificationsPage.seenRefreshFailed"),
+          ),
+        );
+      }
+    }
+    if (
+      resultChanged &&
+      seenRefreshPendingRef.current.size === 0 &&
+      notice === translateNow("notificationsPage.seenRefreshFailed")
+    )
+      setNotice("");
+  }, [
+    newMarkerUnavailable,
+    notice,
+    setNotice,
+    seenRefreshAttempt,
+    snapshot.capture.epoch,
+    snapshot.records,
+  ]);
+  const refreshSeenStatus = (recordId: string, epoch: string) => {
+    const key = `${epoch}:${recordId}`;
+    if (
+      !seenRefreshPendingRef.current.has(key) ||
+      seenRefreshInFlightRef.current.has(key)
+    )
+      return;
+    seenRefreshInFlightRef.current.add(key);
+    const completed = () => {
+      seenRefreshInFlightRef.current.delete(key);
+      if (!mountedRef.current || seenMarkerEpochRef.current !== epoch) return;
+      seenRefreshCompletedRef.current.add(key);
+      setSeenRefreshAttempt((attempt) => attempt + 1);
+    };
+    void Promise.resolve()
+      .then(() => refresh())
+      .then(completed, completed)
+      .finally(() => seenRefreshInFlightRef.current.delete(key));
+  };
+  const markOpened = (recordId: string) => {
+    if (!bridge.markSeen) return;
+    const epoch = snapshot.capture.epoch;
+    const key = `${epoch}:${recordId}`;
+    const record = snapshot.records.find(
+      (candidate) => candidate.id === recordId,
+    );
+    if (newMarkerUnavailable || !record || record.isNew !== true) return;
+    if (markedSeenInThisViewRef.current.has(key)) {
+      refreshSeenStatus(recordId, epoch);
+      return;
+    }
+    // Details and the reader are both deliberate opens. Do not send the same id twice when the
+    // person continues from Details to Read before the refreshed snapshot arrives.
+    markedSeenInThisViewRef.current.add(key);
+    void bridge
+      .markSeen([recordId])
+      .then(() => {
+        if (!mountedRef.current || seenMarkerEpochRef.current !== epoch) return;
+        seenRefreshPendingRef.current.add(key);
+        refreshSeenStatus(recordId, epoch);
+      })
+      .catch((error: unknown) => {
+        if (seenMarkerEpochRef.current === epoch) {
+          markedSeenInThisViewRef.current.delete(key);
+          seenRefreshPendingRef.current.delete(key);
+          if (mountedRef.current)
+            setNotice(deferredText(() => vaultErrorMessage(error)));
+        }
+      });
+  };
+  useEffect(() => {
+    if (readerRecordId) markOpened(readerRecordId);
+    // Once per document opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readerRecordId]);
+  // "Show them": the person with new documents who is on screen, or else the first who has some.
+  const showNewDocuments = () => {
+    const target = newRecords.some((record) => record.profileId === profileId)
+      ? profileId
+      : (newRecords.find((record) =>
+          people.some((person) => person.id === record.profileId),
+        )?.profileId ?? profileId);
+    setQuery("");
+    setSearchRequest(null);
+    setClinicFilter({ place: clinicPlace, id: "" });
+    if (target !== profileId || section !== "records") openPerson(target);
+    setShowNewOnly(true);
+  };
+  const retryNewMarker = async () => {
+    if (busy || retryingNewMarker) return;
+    markerRetryPendingRef.current = true;
+    setRetryingNewMarker(true);
+    try {
+      // The owner can discard a stale capture even though `refresh` returns it.
+      // Wait for the applied snapshot prop to report that the marker is available.
+      await refresh();
+    } catch (error) {
+      markerRetryPendingRef.current = false;
+      if (mountedRef.current && sectionRef.current === "notifications")
+        setNotice(deferredText(() => vaultErrorMessage(error)));
+    } finally {
+      if (mountedRef.current) setRetryingNewMarker(false);
+    }
+  };
+  const markAllSeen = () =>
+    run(async () => {
+      await bridge.markAllSeen?.();
+      setShowNewOnly(false);
+      await refresh();
+      // The strip leaves the page: the focus goes to the heading of the page it was on (the list's,
+      // or the Notifications page's).
+      window.requestAnimationFrame(() =>
+        (pageHeadingRef.current ?? notificationsHeadingRef.current)?.focus(),
+      );
+    });
+
+  // A clinic document as the Notifications page lists it.
+  const notificationDocument = (record: VaultRecord) => ({
+    id: record.id,
+    name: record.displayName,
+    filedAtMs: record.importedAtMs,
+  });
+  // Open on the Notifications page does what opening the document from the list does: its details,
+  // and it stops being new on this device.
+  // The details dialog finds a document only among the records of the place on show, so the
+  // document's own place opens first: the person it is filed under (and its first folder), or
+  // Shared with me. A document of another person would otherwise open nothing.
+  const openFromNotifications = (recordId: string) => {
+    const record = snapshot.records.find(
+      (candidate) => candidate.id === recordId,
+    );
+    if (!record) return;
+    if (record.profileId === sharedProfileId) openShared();
+    else openPerson(record.profileId, record.folderIds[0] ?? null);
+    setNotice("");
+    setActiveRecordId(recordId);
+    markOpened(recordId);
+  };
 
   const importFiles = (inFolder?: string | null) =>
     run(async () => {
@@ -2507,7 +2787,7 @@ export function VaultLibrary({
   return (
     <div
       ref={libraryRef}
-      className="evaluation-page native-vault-page native-library-page"
+      className={`evaluation-page native-vault-page ${section === "notifications" ? "native-notifications-open" : "native-library-page"}`}
       inert={covered}
     >
       {/* Polite, but not a second status line: the library has one. While
@@ -2546,13 +2826,46 @@ export function VaultLibrary({
               <span className="titlebar-logo">
                 <img src={carlosLogo} alt="" width="24" height="24" />
               </span>
-              myCarlos
+              <span className="window-title-word">myCarlos</span>
             </span>
             {/* The pill shows the vault's state, then the button. The button
                 shows exactly the words it is named by, "Lock now", so voice
                 control's "click Lock now" works in every language and the
                 visible label is the whole name (WCAG 2.5.3); the state is
                 plain text beside it, not part of the button (#121, #149). */}
+            {/* The Notifications button: a bell, the word and what waits for the patient, one
+                number. Light green like the lock pill when nothing waits, dark green when something
+                does. Its name starts with the visible word ("Notifications, 3 waiting", WCAG 2.5.3);
+                the badge is hidden from readers, the name already carries it. */}
+            <button
+              className={
+                waitingCount > 0
+                  ? "native-bell-button waiting"
+                  : "native-bell-button"
+              }
+              type="button"
+              aria-current={section === "notifications" ? "page" : undefined}
+              aria-label={
+                waitingCount > 0
+                  ? translateNow("notificationsPage.bellWaiting", {
+                      count: waitingCount,
+                    })
+                  : translateNow("notificationsPage.bell")
+              }
+              onClick={() => {
+                setSection("notifications");
+              }}
+            >
+              <Icon name="bell" />
+              <span className="native-bell-word">
+                {translateNow("notificationsPage.bell")}
+              </span>
+              {waitingCount > 0 && (
+                <span className="native-bell-count" aria-hidden="true">
+                  {bellCountText(waitingCount)}
+                </span>
+              )}
+            </button>
             <span className="unlock-pill native-lock-pill">
               <Icon name="lock-open" />
               <span className="native-lock-state">
@@ -2842,72 +3155,6 @@ export function VaultLibrary({
                     </p>
                   )}
 
-                  {!inShared && detailsReminder && (
-                    <div
-                      className="native-details-reminder"
-                      role="note"
-                      aria-label={translateNow("personDetails.setup")}
-                    >
-                      <p>
-                        {translateNow("personDetails.reminder", {
-                          name: detailsReminder.displayName,
-                        })}
-                      </p>
-                      <button
-                        className="button"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          setDetailsFor({ profileId: detailsReminder.id });
-                          openSecurity();
-                        }}
-                      >
-                        {translateNow("personDetails.edit")}
-                      </button>
-                      <button
-                        className="button"
-                        type="button"
-                        onClick={() =>
-                          setDetailsNotNow((ids) => [
-                            ...ids,
-                            detailsReminder.id,
-                          ])
-                        }
-                      >
-                        {translateNow("personDetails.notNow")}
-                      </button>
-                    </div>
-                  )}
-                  {backupReminder && (
-                    <BackupReminderNote
-                      reminder={backupReminder}
-                      device={backupDevice}
-                      busy={busy}
-                      onMake={() => {
-                        setFocusBackup(true);
-                        openSecurity();
-                      }}
-                      onNotNow={() =>
-                        void run(async () => {
-                          await bridge.snoozeBackupReminder?.();
-                          await refresh();
-                          // The note is gone: say so, and keep the place.
-                          setNotice(
-                            deferredText(() =>
-                              translateNow("backupReminder.postponed", {
-                                days: SNOOZE_DAYS,
-                              }),
-                            ),
-                          );
-                          pageHeadingRef.current?.focus();
-                        })
-                      }
-                    />
-                  )}
-
-                  {/* The "N new from your clinic" strip goes here (shows nothing until the marker lands). */}
-                  <ClinicNewStrip count={0} />
-
                   {inShared && (
                     <p className="purpose-note native-shared-intro">
                       <Icon name="info" />
@@ -3028,30 +3275,6 @@ export function VaultLibrary({
                       </span>
                     </div>
                   )}
-                  {!readOnly && !snapshot.recoveryKeySetAtMs && (
-                    <div className="purpose-note warning">
-                      <Icon name="info" />
-                      <span>
-                        <strong>
-                          {translateNow(
-                            "interface.VaultLibrary.noRecoveryKeyYet",
-                          )}
-                        </strong>{" "}
-                        {translateNow(
-                          "interface.VaultLibrary.ifYouForgetYourPassphraseWithoutOne",
-                        )}
-                      </span>
-                      <button
-                        className="button"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => setRecoverySetup({ required: false })}
-                      >
-                        {translateNow("security.recoveryKey.setUp")}
-                      </button>
-                    </div>
-                  )}
-
                   {/* Check for new documents sits to the right of the search box when the row
                     has room; otherwise it goes under the box (#84 large text). */}
                   <div className="library-search-row" ref={searchRowRef}>
@@ -3182,6 +3405,21 @@ export function VaultLibrary({
                   </div>
                   {showHelp && helpPanel}
 
+                  {showNewOnly && (
+                    <ClinicNewStrip
+                      count={newCount}
+                      clinics={newClinics}
+                      showing
+                      onShowAll={() => {
+                        setShowNewOnly(false);
+                        window.requestAnimationFrame(() =>
+                          pageHeadingRef.current?.focus(),
+                        );
+                      }}
+                      onMarkAllSeen={() => void markAllSeen()}
+                    />
+                  )}
+
                   {selectedIds.length > 0 && (
                     <div className="bulkbar" role="status">
                       <strong>
@@ -3290,6 +3528,7 @@ export function VaultLibrary({
                       // an earlier operation would read as being about this record.
                       setNotice("");
                       setActiveRecordId(recordId);
+                      markOpened(recordId);
                     }}
                     onRenameFolder={renameFolder}
                     onHideFolder={
@@ -3337,6 +3576,167 @@ export function VaultLibrary({
 
             {section === "notices" && (
               <OpenSourceNotices onBack={() => setSection("preferences")} />
+            )}
+
+            {section === "notifications" && (
+              <NotificationsPage
+                headingRef={notificationsHeadingRef}
+                notice={notice}
+                newMarkerUnavailable={newMarkerUnavailable}
+                onRetryNewMarker={() => void retryNewMarker()}
+                retryingNewMarker={retryingNewMarker || busy}
+                onBack={() => {
+                  openedPlace(placeKey("records", profileId, currentFolderId));
+                  setSection("records");
+                }}
+                needsYou={[
+                  ...(detailsReminder
+                    ? [
+                        <div
+                          key="details"
+                          className="native-details-reminder"
+                          role="note"
+                          aria-label={translateNow("personDetails.setup")}
+                        >
+                          <p>
+                            {translateNow("personDetails.reminder", {
+                              name: detailsReminder.displayName,
+                            })}
+                          </p>
+                          <button
+                            className="button primary"
+                            type="button"
+                            disabled={busy}
+                            onClick={() => {
+                              setDetailsFor({ profileId: detailsReminder.id });
+                              openSecurity();
+                            }}
+                          >
+                            {translateNow("personDetails.edit")}
+                          </button>
+                          <button
+                            className="button quiet"
+                            type="button"
+                            onClick={() =>
+                              setDetailsNotNow((ids) => [
+                                ...ids,
+                                detailsReminder.id,
+                              ])
+                            }
+                          >
+                            {translateNow("personDetails.notNow")}
+                          </button>
+                        </div>,
+                      ]
+                    : []),
+                  ...(backupReminder
+                    ? [
+                        <BackupReminderNote
+                          key="backup"
+                          reminder={backupReminder}
+                          device={backupDevice}
+                          busy={busy}
+                          onMake={() => {
+                            setFocusBackup(true);
+                            openSecurity();
+                          }}
+                          onNotNow={() =>
+                            void run(async () => {
+                              await bridge.snoozeBackupReminder?.();
+                              await refresh();
+                              // The note is gone: say so, and keep the place.
+                              setNotice(
+                                deferredText(() =>
+                                  translateNow("backupReminder.postponed", {
+                                    days: SNOOZE_DAYS,
+                                  }),
+                                ),
+                              );
+                              notificationsHeadingRef.current?.focus();
+                            })
+                          }
+                        />,
+                      ]
+                    : []),
+                  ...(recoveryKeyMissing
+                    ? [
+                        <div key="recovery" className="purpose-note warning">
+                          <Icon name="info" />
+                          <span>
+                            <strong>
+                              {translateNow(
+                                "interface.VaultLibrary.noRecoveryKeyYet",
+                              )}
+                            </strong>{" "}
+                            {translateNow(
+                              "interface.VaultLibrary.ifYouForgetYourPassphraseWithoutOne",
+                            )}
+                          </span>
+                          <button
+                            className="button primary"
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              setRecoverySetup({ required: false })
+                            }
+                          >
+                            {translateNow("security.recoveryKey.setUp")}
+                          </button>
+                        </div>,
+                      ]
+                    : []),
+                ]}
+                newDocuments={{
+                  documents: newRecords.map(notificationDocument),
+                  busy,
+                  onOpen: openFromNotifications,
+                  onClear: (recordId) =>
+                    void run(async () => {
+                      await bridge.markSeen?.([recordId]);
+                      await refresh();
+                      // The row is gone: keep the place at the page's heading.
+                      window.requestAnimationFrame(() =>
+                        notificationsHeadingRef.current?.focus(),
+                      );
+                    }),
+                  onClearAll: () => void markAllSeen(),
+                  onShowInList: showNewDocuments,
+                }}
+                cleared={{
+                  // Delivered by a clinic and no longer new: derived, nothing new is stored.
+                  documents: snapshot.records
+                    .filter(
+                      (record) =>
+                        !newMarkerUnavailable &&
+                        record.newMarkerEligible === true &&
+                        record.isNew !== true &&
+                        !record.hidden,
+                    )
+                    .map(notificationDocument),
+                  onOpen: openFromNotifications,
+                }}
+                putOff={[
+                  ...(backupReminder === null &&
+                  !readOnly &&
+                  snapshot.backupReminder?.snoozedUntilDay !== undefined &&
+                  snapshot.backupReminder.snoozedUntilDay > dayOf(Date.now())
+                    ? [
+                        translateNow("notificationsPage.backupReturns", {
+                          date: new Date(
+                            dayStartMs(snapshot.backupReminder.snoozedUntilDay),
+                          ).toLocaleDateString(undefined, { timeZone: "UTC" }),
+                        }),
+                      ]
+                    : []),
+                  ...people
+                    .filter((person) => detailsNotNow.includes(person.id))
+                    .map((person) =>
+                      translateNow("notificationsPage.detailsLater", {
+                        name: person.displayName,
+                      }),
+                    ),
+                ]}
+              />
             )}
 
             {section === "ai" && computer && (

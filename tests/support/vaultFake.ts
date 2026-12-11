@@ -280,6 +280,16 @@ export interface FakeVaultSetup {
    * library offers to play. The fake holds no video file: `vault_video_open` answers a made-up
    * address, so a journey that plays one supplies the media element's clock itself. */
   videos?: string[];
+
+  /** Clinic documents (FAKE Clinic note 1.pdf ...) the patient has not looked at yet, from
+   * "FAKE Clinic One" (and "FAKE Clinic Two" for the last one when `newFromTwoClinics`): each is
+   * new until it is opened or "Mark all as seen" is pressed. Default: none. */
+  newClinicDocuments?: number;
+  newFromTwoClinics?: boolean;
+  /** Clinic documents from "FAKE Clinic One" already seen (FAKE Seen clinic note 1.pdf ...),
+   * filed an hour apart from 1 Sep 2026: what the Notifications page's Cleared list holds.
+   * Default: none. */
+  seenClinicDocuments?: number;
   /** What runtime_info reports: "windows" (default), "macos", "linux",
    * "android" or "ios". A computer has the app's own zoom; a phone has not. */
   platform?: string;
@@ -367,7 +377,13 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         plaintextSize: number;
         importedAtMs: number;
         available: boolean;
+        /** A clinic document not looked at yet on this device (the New marker). */
+        isNew?: boolean;
+        /** Whether this clinic document participates in the New marker on this device. */
+        newMarkerEligible?: boolean;
         hidden?: { atMs: number; reason: "patient" | "damaged" } | null;
+        clinicId?: string;
+        clinicName?: string;
         verifiedClinicName?: string;
         /** What the clinic wrote as the patient, on a document in Shared with me (#340). */
         clinicPatient?: {
@@ -661,6 +677,51 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             available: true,
           });
           documentPasswords[setup.ids.locked] = setup.documentPassword;
+        }
+        for (let index = 0; index < setup.newClinicDocuments; index += 1) {
+          records.push({
+            // Past the 99th, ids come from a range of their own: 1000 and up are import picks.
+            id: makeUuid(index < 99 ? 900 + index + 1 : 0x100000 + index),
+            profileId: setup.ids.profile,
+            folderIds: [],
+            displayName: `FAKE Clinic note ${index + 1}.pdf`,
+            sourceLabel: "Clinic delivery",
+            mediaType: "application/pdf",
+            plaintextSize: 1500 + index,
+            importedAtMs: Date.UTC(2026, 9, 6, 12, index),
+            available: true,
+            isNew: true,
+            newMarkerEligible: true,
+            clinicId:
+              setup.newFromTwoClinics && index === setup.newClinicDocuments - 1
+                ? "FAKE-clinic-two"
+                : "FAKE-clinic-one",
+            clinicName:
+              setup.newFromTwoClinics && index === setup.newClinicDocuments - 1
+                ? "FAKE Clinic Two"
+                : "FAKE Clinic One",
+            verifiedClinicName:
+              setup.newFromTwoClinics && index === setup.newClinicDocuments - 1
+                ? "FAKE Clinic Two"
+                : "FAKE Clinic One",
+          });
+        }
+        for (let index = 0; index < setup.seenClinicDocuments; index += 1) {
+          records.push({
+            id: makeUuid(0x200000 + index),
+            profileId: setup.ids.profile,
+            folderIds: [],
+            displayName: `FAKE Seen clinic note ${index + 1}.pdf`,
+            sourceLabel: "Clinic delivery",
+            mediaType: "application/pdf",
+            plaintextSize: 1800 + index,
+            importedAtMs: Date.UTC(2026, 8, 1, 12) + index * 3_600_000,
+            available: true,
+            newMarkerEligible: true,
+            clinicId: "FAKE-clinic-one",
+            clinicName: "FAKE Clinic One",
+            verifiedClinicName: "FAKE Clinic One",
+          });
         }
         const photoUrls: Record<string, string> = {};
         for (const [index, name] of setup.photos.entries()) {
@@ -1966,6 +2027,20 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           case "vault_unhide_record":
             recordById(request.recordId).hidden = null;
             return;
+          // The New marker: opening a document, or "Mark all as seen".
+          case "vault_mark_seen": {
+            for (const id of request.recordIds as string[]) {
+              const found = state.snapshot.records.find(
+                (record) => record.id === id,
+              );
+              if (found) found.isNew = false;
+            }
+            return;
+          }
+          case "vault_mark_all_seen":
+            for (const record of state.snapshot.records)
+              if (!record.hidden) record.isNew = false;
+            return;
           case "vault_hide_folder":
           case "vault_restore_folder": {
             refusePaused();
@@ -2781,6 +2856,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       identities: setup.identities ?? {},
       damagedHistory: setup.damagedHistory ?? false,
       photos: setup.photos ?? [],
+      newClinicDocuments: setup.newClinicDocuments ?? 0,
+      newFromTwoClinics: setup.newFromTwoClinics ?? false,
+      seenClinicDocuments: setup.seenClinicDocuments ?? 0,
       videos: setup.videos ?? [],
       platform: setup.platform ?? "windows",
       speedTest: setup.speedTest ?? null,

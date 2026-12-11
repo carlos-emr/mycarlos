@@ -125,6 +125,14 @@ test("Save a backup saves where the patient chose and says so, and a cancelled p
 const reminderNote = (page: import("@playwright/test").Page) =>
   page.getByRole("note", { name: en("backupReminder.label"), exact: true });
 
+// The reminders live on the Notifications page; the bell opens it.
+async function openNotificationsPage(page: import("@playwright/test").Page) {
+  await page.getByRole("button", { name: /^Notifications/ }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Notifications" }),
+  ).toBeVisible();
+}
+
 async function backToRecords(page: import("@playwright/test").Page) {
   await sidebar(page)
     // The button's name carries the document count ("My records 1 document").
@@ -140,7 +148,10 @@ test("the backup reminder goes after a whole backup and stays after one that lef
   await fakeVaultWith(page, { start: "unlocked", backupVideos: 2 });
   await page.goto("/");
   await expect(myRecords(page)).toBeVisible();
-  // Documents and no backup yet: the note is there (the demo documents are weeks old).
+  // Documents and no backup yet: the note is on the Notifications page (the demo documents are
+  // weeks old), and not above the list.
+  await expect(reminderNote(page)).toHaveCount(0);
+  await openNotificationsPage(page);
   await expect(reminderNote(page)).toBeVisible();
 
   const save = page.getByRole("button", {
@@ -165,7 +176,7 @@ test("the backup reminder goes after a whole backup and stays after one that lef
       (call) => (call.request as { leaveVideosOut: boolean }).leaveVideosOut,
     ),
   ).toEqual([true]);
-  await backToRecords(page);
+  await openNotificationsPage(page);
   await expect(reminderNote(page)).toBeVisible();
   await expect(reminderNote(page)).toContainText(en("backupReminder.partial"));
 
@@ -181,7 +192,7 @@ test("the backup reminder goes after a whole backup and stays after one that lef
       { exact: true },
     ),
   ).toBeVisible();
-  await backToRecords(page);
+  await openNotificationsPage(page);
   await expect(reminderNote(page)).toHaveCount(0);
   await expectOnlyFakedCommands(page);
 });

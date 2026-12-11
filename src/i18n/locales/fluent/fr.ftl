@@ -1760,6 +1760,52 @@ portal-deviceRemoved = Cet appareil a été retiré de votre compte du portail d
 portal-errorRateLimited = Le portail de la clinique a demandé à myCarlos d’attendre avant de réessayer.
 hidden-backToSecurity = Retour à la sécurité
 
+notificationsPage-title = Notifications
+
+notificationsPage-bell = Notifications
+
+notificationsPage-bellWaiting = Notifications, en attente : { $count }
+
+notificationsPage-needsYou = Demande votre attention
+
+notificationsPage-empty = Rien n’est en attente.
+
+notificationsPage-back = Retour à vos documents
+
+notificationsPage-newFromClinic = Nouveau de votre clinique
+
+notificationsPage-markerUnavailable = myCarlos n’a pas pu vérifier quels documents de la clinique sont nouveaux. Réessayez pour vérifier.
+
+notificationsPage-markerCapacity = myCarlos n’a pas pu mettre à jour en toute sécurité les documents de la clinique qui ont été vus. Leur statut « Nouveau » ou « Consulté » n’a pas changé.
+
+notificationsPage-seenRefreshFailed = myCarlos a marqué ce document comme consulté, mais n’a pas pu actualiser la liste. Son étiquette « Nouveau » peut rester; rouvrez-le pour actualiser.
+
+notificationsPage-filed = Classé le { $date }
+
+notificationsPage-open = Ouvrir
+
+notificationsPage-clear = Effacer
+
+notificationsPage-clearAll = Tout effacer
+
+notificationsPage-cleared = Effacés
+
+notificationsPage-backupReturns = Rappel de sauvegarde : revient le { $date }
+
+notificationsPage-detailsLater = Renseignements de { $name } : reviennent au prochain déverrouillage du coffre-fort
+
+notificationsPage-pages = { $list } : pages
+
+notificationsPage-previous = Précédent
+
+notificationsPage-previousPage = Page précédente
+
+notificationsPage-next = Suivant
+
+notificationsPage-nextPage = Page suivante
+
+notificationsPage-pageOf = Page { $page } sur { $pages }
+
 interface-history-appVersion = Version de myCarlos
 
 interface-history-approval-accepted = Approuvée
@@ -3371,6 +3417,32 @@ interface-received-removeKept =
     }
 
 native-backupExclusionFailed = Ce téléphone n’a pas pu garder le coffre-fort hors des sauvegardes de l’appareil. Veuillez réessayer.
+
+interface-clinicNew-fromClinic =
+    { $count ->
+    [one] { $count } nouveau document de votre clinique
+    [many] { $count } nouveaux documents de votre clinique
+    *[other] { $count } nouveaux documents de votre clinique
+    }
+
+interface-clinicNew-fromClinics =
+    { $count ->
+    [one] { $count } nouveau document de vos cliniques
+    [many] { $count } nouveaux documents de vos cliniques
+    *[other] { $count } nouveaux documents de vos cliniques
+    }
+
+interface-clinicNew-named = { $action }, { $detail }
+
+interface-clinicNew-showThem = Les afficher
+
+interface-clinicNew-showAll = Afficher tous les documents
+
+interface-clinicNew-markAll = Tout marquer comme vu
+
+interface-clinicNew-showing = Seuls les nouveaux documents sont affichés.
+
+interface-VaultLibrary-newTag = Nouveau
 
 interface-AddVideo-add = Ajouter une vidéo
 

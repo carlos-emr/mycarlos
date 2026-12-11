@@ -34,6 +34,23 @@ const windowLock = (name: string | RegExp = "Lock now") =>
     "button",
     { name: typeof name === "string" ? humanText(name) : name },
   );
+async function recoveryReminderButton(
+  user: ReturnType<typeof userEvent.setup>,
+): Promise<HTMLElement> {
+  const bell = await screen.findByRole("button", {
+    name: (name) =>
+      visibleText(name).startsWith(
+        visibleText(translate("en", "notificationsPage.bell")),
+      ),
+  });
+  await user.click(bell);
+  const needsYou = await screen.findByRole("region", {
+    name: humanText("Needs you"),
+  });
+  return within(needsYou).findByRole("button", {
+    name: humanText("Set up recovery key"),
+  });
+}
 import { StrictMode, createElement } from "react";
 import type { ComponentProps } from "react";
 import VaultApp from "./VaultApp";
@@ -4936,11 +4953,8 @@ describe("durable vault UI", () => {
       beginRecoveryKey: vi.fn().mockResolvedValue(RECOVERY_KEY),
     });
     render(<VaultApp bridge={bridge} />);
-    await user.click(
-      await screen.findByRole("button", {
-        name: humanText("Set up recovery key"),
-      }),
-    );
+    const opener = await recoveryReminderButton(user);
+    await user.click(opener);
     const dialog = screen.getByRole("dialog");
     await user.type(
       within(dialog).getByLabelText(humanText("Passphrase")),
@@ -4958,6 +4972,7 @@ describe("durable vault UI", () => {
         ),
       ),
     ).toBeVisible();
+    await waitFor(() => expect(opener).toHaveFocus());
   });
 
   it("clears a recovery form left unattended", async () => {
@@ -5026,9 +5041,7 @@ describe("durable vault UI", () => {
     expect(await screen.findByText(humanText("Vault unlocked."))).toBeVisible();
     expect(screen.queryByText(humanText(/setup was not finished/))).toBeNull();
     // The library still offers it.
-    expect(
-      screen.getByRole("button", { name: humanText("Set up recovery key") }),
-    ).toBeVisible();
+    expect(await recoveryReminderButton(user)).toBeVisible();
   });
 
   it("says how a key setup ended before it offers another", async () => {
@@ -5058,9 +5071,7 @@ describe("durable vault UI", () => {
     expect(
       window.localStorage.getItem("mycarlos.recoveryOfferHour.v1"),
     ).toBeNull();
-    expect(
-      screen.getByRole("button", { name: humanText("Set up recovery key") }),
-    ).toBeVisible();
+    expect(await recoveryReminderButton(user)).toBeVisible();
   });
 
   it("offers a recovery key at unlock once a day, and the notice the rest of the time", async () => {
@@ -5091,9 +5102,7 @@ describe("durable vault UI", () => {
     // Again the same day: the library opens, with its notice and no dialog.
     await unlock();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: humanText("Set up recovery key") }),
-    ).toBeVisible();
+    expect(await recoveryReminderButton(user)).toBeVisible();
     await lock();
 
     // A day later it is offered again.
@@ -5229,11 +5238,8 @@ describe("durable vault UI", () => {
       status: vi.fn().mockResolvedValue("unlocked"),
     });
     render(<VaultApp bridge={bridge} />);
-    await user.click(
-      await screen.findByRole("button", {
-        name: humanText("Set up recovery key"),
-      }),
-    );
+    const opener = await recoveryReminderButton(user);
+    await user.click(opener);
     const dialog = screen.getByRole("dialog", {
       name: humanText("Set up a recovery key"),
     });
@@ -5243,6 +5249,7 @@ describe("durable vault UI", () => {
     );
     expect(bridge.cancelRecoveryKey).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(opener).toHaveFocus());
   });
 
   it("tells the native save to leave the videos out only when the box is ticked", async () => {
@@ -8070,6 +8077,10 @@ describe("durable vault UI", () => {
     platform: "allowed",
     snapshot: "allowed",
     history: "allowed",
+    // The New marker (#502): only the small local seen file is written, never the vault, so a
+    // read-only vault can still mark what the patient opened as seen.
+    markSeen: "allowed",
+    markAllSeen: "allowed",
     linkPortal: "write",
     // Reading a scan and opening the camera compute and pick: nothing is saved or sent (#639).
     parseLinkQr: "allowed",
@@ -8817,6 +8828,9 @@ describe("durable vault UI", () => {
     "native/VaultLibrary.tsx interface.RecordDetails.encryptedDocument":
       "fixed",
     "native/VaultLibrary.tsx interface.person.records": "unmounted",
+    // A snoozed details reminder names a person only in Notifications, which
+    // locking the vault removes.
+    "native/VaultLibrary.tsx notificationsPage.detailsLater": "unmounted",
     // The decluttered toolbar's labels and the hide-a-person confirmation sit in the library,
     // which the lock removes; the sidebar's "folders of" is a label of the same kind.
     "native/LibrarySidebar.tsx sidebar.foldersOf": "unmounted",
@@ -19313,6 +19327,8 @@ describe("a file picker that is cancelled, fails, or is left behind never keeps 
     await waitFor(() => expect(pickImportFiles).toHaveBeenCalledTimes(2));
     // The first session's picker ends while the new one is still open: the new one is still working.
     await act(async () => first.settle(null));
+    // In the overhaul the Add document button says "Working…" too, beside the status line: more
+    // than one place says it, so the check is that the state is shown, not that it is shown once.
     expect(screen.getAllByText(humanText("Working…")).length).toBeGreaterThan(
       0,
     );

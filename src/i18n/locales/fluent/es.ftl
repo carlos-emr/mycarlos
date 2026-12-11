@@ -1760,6 +1760,52 @@ portal-deviceRemoved = Este dispositivo se quitó de su cuenta del portal de la 
 portal-errorRateLimited = El portal de la clínica pidió a myCarlos que espere antes de volver a intentarlo.
 hidden-backToSecurity = Volver a Seguridad
 
+notificationsPage-title = Notificaciones
+
+notificationsPage-bell = Notificaciones
+
+notificationsPage-bellWaiting = Notificaciones, pendientes: { $count }
+
+notificationsPage-needsYou = Requiere su atención
+
+notificationsPage-empty = No hay nada pendiente.
+
+notificationsPage-back = Volver a sus documentos
+
+notificationsPage-newFromClinic = Nuevo de su clínica
+
+notificationsPage-markerUnavailable = myCarlos no pudo comprobar qué documentos de la clínica son nuevos. Vuelva a intentarlo para comprobarlo.
+
+notificationsPage-markerCapacity = myCarlos no pudo actualizar de forma segura qué documentos de la clínica se han visto. Su estado de nuevo o visto no cambió.
+
+notificationsPage-seenRefreshFailed = myCarlos marcó este documento como visto, pero no pudo actualizar la lista. Puede que siga apareciendo como nuevo; ábralo de nuevo para actualizar.
+
+notificationsPage-filed = Archivado el { $date }
+
+notificationsPage-open = Abrir
+
+notificationsPage-clear = Descartar
+
+notificationsPage-clearAll = Descartar todo
+
+notificationsPage-cleared = Descartados
+
+notificationsPage-backupReturns = Recordatorio de copia de seguridad: vuelve el { $date }
+
+notificationsPage-detailsLater = Datos de { $name }: vuelve la próxima vez que desbloquee la bóveda
+
+notificationsPage-pages = { $list }: páginas
+
+notificationsPage-previous = Anterior
+
+notificationsPage-previousPage = Página anterior
+
+notificationsPage-next = Siguiente
+
+notificationsPage-nextPage = Página siguiente
+
+notificationsPage-pageOf = Página { $page } de { $pages }
+
 interface-history-appVersion = Versión de myCarlos
 
 interface-history-approval-accepted = Aprobada
@@ -3371,6 +3417,32 @@ interface-received-removeKept =
     }
 
 native-backupExclusionFailed = Este teléfono no pudo mantener la bóveda fuera de las copias de seguridad del dispositivo. Inténtelo de nuevo.
+
+interface-clinicNew-fromClinic =
+    { $count ->
+    [one] { $count } documento nuevo de su clínica
+    [many] { $count } documentos nuevos de su clínica
+    *[other] { $count } documentos nuevos de su clínica
+    }
+
+interface-clinicNew-fromClinics =
+    { $count ->
+    [one] { $count } documento nuevo de sus clínicas
+    [many] { $count } documentos nuevos de sus clínicas
+    *[other] { $count } documentos nuevos de sus clínicas
+    }
+
+interface-clinicNew-named = { $action }, { $detail }
+
+interface-clinicNew-showThem = Mostrarlos
+
+interface-clinicNew-showAll = Mostrar todos los documentos
+
+interface-clinicNew-markAll = Marcar todo como visto
+
+interface-clinicNew-showing = Se muestran solo los documentos nuevos.
+
+interface-VaultLibrary-newTag = Nuevo
 
 interface-AddVideo-add = Añadir un video
 

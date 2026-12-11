@@ -1674,6 +1674,11 @@ impl VaultStore {
             }
             return Ok((record.id, false));
         }
+        // The marker must not hold up delivery. If a previous snapshot could not save the
+        // initial local fence, retry it before changing the authenticated history.
+        unlocked
+            .new_marker
+            .retry_pending_save(&self.new_marker_context(unlocked));
         let shared = shared_profile_id(unlocked.manifest.vault_id);
         let person = &opened.manifest.patient;
         let matches = unlocked
@@ -10361,6 +10366,31 @@ mod approval_recovery_tests {
     }
 
     // ---- commit_delivery_controlled: filing, and what stops it ----
+
+    #[test]
+    fn a_restored_vault_recreates_staging_for_clinic_filing() {
+        let (_temp, store, link, outer, _) = filing_setup();
+        let mut backup = Vec::new();
+        store.backup(&mut backup, 6_000).unwrap();
+        store.lock();
+        store
+            .restore(
+                std::io::Cursor::new(backup),
+                crate::vault::RestoreCredential::Passphrase(PASSWORD),
+                true,
+            )
+            .unwrap();
+        store.unlock(PASSWORD).unwrap();
+        assert!(!store.root.join("staging").exists());
+        let (_, _, opened, checked) = signed_delivery();
+        let session = store.portal_link_ticket();
+        let (id, added) = store
+            .commit_delivery(&outer, opened, &link, &checked, crate::now_ms(), session)
+            .unwrap();
+        assert!(added);
+        assert_eq!(store.snapshot().unwrap().records[0].id, id);
+        assert!(store.root.join("staging").is_dir());
+    }
 
     #[test]
     fn should_file_a_verified_delivery_once_with_its_receipt_and_history() {

@@ -1576,6 +1576,52 @@ portal-deviceRemoved = 此裝置已從您的診所入口網站帳戶中移除。
 portal-errorRateLimited = 診所入口網站要求 myCarlos 稍候再試。
 hidden-backToSecurity = 返回「安全性」
 
+notificationsPage-title = 通知
+
+notificationsPage-bell = 通知
+
+notificationsPage-bellWaiting = 通知，待處理 { $count } 項
+
+notificationsPage-needsYou = 需要您處理
+
+notificationsPage-empty = 沒有待處理的內容。
+
+notificationsPage-back = 返回文件
+
+notificationsPage-newFromClinic = 來自您診所的新文件
+
+notificationsPage-markerUnavailable = myCarlos 無法確認哪些診所文件是新的。請再試一次查看。
+
+notificationsPage-markerCapacity = myCarlos 無法安全地更新哪些診所文件已檢視。文件的新舊狀態沒有改變。
+
+notificationsPage-seenRefreshFailed = myCarlos 已將此文件標示為已檢視，但無法更新清單。它可能仍顯示為新文件；請重新開啟以更新。
+
+notificationsPage-filed = 歸檔於 { $date }
+
+notificationsPage-open = 開啟
+
+notificationsPage-clear = 清除
+
+notificationsPage-clearAll = 全部清除
+
+notificationsPage-cleared = 已清除
+
+notificationsPage-backupReturns = 備份提醒：將於 { $date } 再次出現
+
+notificationsPage-detailsLater = { $name } 的資料：下次解鎖保險庫時再次出現
+
+notificationsPage-pages = { $list }：分頁
+
+notificationsPage-previous = 上一頁
+
+notificationsPage-previousPage = 上一頁
+
+notificationsPage-next = 下一頁
+
+notificationsPage-nextPage = 下一頁
+
+notificationsPage-pageOf = 第 { $page } 頁，共 { $pages } 頁
+
 interface-history-appVersion = myCarlos 版本
 
 interface-history-approval-accepted = 已核准
@@ -3034,6 +3080,22 @@ interface-receive-inboxKeyChanged = myCarlos 鎖定時用來保存分享檔案�
 interface-received-removeKept = 刪除這 { $count } 個已保存的檔案
 
 native-backupExclusionFailed = 這支手機無法讓保險庫不被裝置備份。請再試一次。
+
+interface-clinicNew-fromClinic = { $count } 份來自您診所的新文件
+
+interface-clinicNew-fromClinics = { $count } 份來自您各診所的新文件
+
+interface-clinicNew-named = { $action }，{ $detail }
+
+interface-clinicNew-showThem = 顯示這些文件
+
+interface-clinicNew-showAll = 顯示所有文件
+
+interface-clinicNew-markAll = 全部標示為已檢視
+
+interface-clinicNew-showing = 僅顯示新文件。
+
+interface-VaultLibrary-newTag = 新
 
 interface-AddVideo-add = 新增影片
 
