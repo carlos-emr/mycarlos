@@ -80,7 +80,7 @@ for (const [label, width, height] of [
     // Three new documents, one missing-details reminder and the due first-backup reminder wait.
     await expect(bell(page)).toHaveAttribute(
       "aria-label",
-      "Notifications, 5 waiting",
+      translate("en", "notificationsPage.bellWaiting", { count: 5 }),
     );
     await expect(bell(page).locator(".native-bell-count")).toHaveText("5");
     const box = await bell(page).boundingBox();
@@ -299,7 +299,7 @@ for (const [label, width, height] of [
     // documents live under Cleared and do not add to what waits.
     await expect(bell(page)).toHaveAttribute(
       "aria-label",
-      "Notifications, 502 waiting",
+      translate("en", "notificationsPage.bellWaiting", { count: 502 }),
     );
 
     const opened = Date.now();
