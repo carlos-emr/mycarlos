@@ -628,7 +628,12 @@ describe("the page's calls to the native vault commands", () => {
 describe("what the native side tells the page by events", () => {
   it.each([
     ["onVaultLocked", "vault-locked", { by: "idle" }, { by: "idle" }],
-    ["onVaultLocked", "vault-locked", { by: "minimized" }, { by: "minimized" }],
+    [
+      "onVaultLocked",
+      "vault-locked",
+      { by: "minimized", generation: 1 },
+      { by: "minimized", generation: 1 },
+    ],
     [
       "onAiAnswerStarted",
       "ai-answer-started",

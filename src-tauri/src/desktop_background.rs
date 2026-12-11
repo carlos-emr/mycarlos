@@ -25,7 +25,7 @@ use std::{
     io::{self, Read, Write},
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, Ordering},
         Arc, Mutex,
     },
 };
@@ -70,39 +70,305 @@ where
     }
 }
 
-/// How many times the window was closed to the tray (the vault locked with it).
-static CLOSE_LOCKS: AtomicU64 = AtomicU64::new(0);
-/// The window is hidden in the tray, since a close and until it is shown again.
-static HIDDEN_BY_CLOSE: AtomicBool = AtomicBool::new(false);
+/// A native lifecycle change can invalidate any open that started before it. Minimizing is a
+/// lock boundary too, even though it does not hide the window in the tray. Keep all transition
+/// fields together so a quick restore cannot race an acknowledgement into a permanently hidden
+/// or newly minimized state.
+#[derive(Default)]
+struct LockLifecycle {
+    epoch: u64,
+    hidden_by_close: bool,
+    minimized: bool,
+    #[cfg(any(windows, test))]
+    child_webview_shielded: bool,
+    minimize_lock: Option<u64>,
+    #[cfg(any(windows, test))]
+    restore_waiting_for_ack: Option<u64>,
+    #[cfg(any(windows, test))]
+    minimize_worker_complete: bool,
+    #[cfg(any(windows, test))]
+    renderer_acknowledged: bool,
+    #[cfg(any(windows, test))]
+    minimize_worker_running: bool,
+}
 
-/// The number of closes to the tray so far. An unlock, recovery or creation notes it as it starts
-/// and asks `unlock_refused` as it completes.
-pub(crate) fn close_locks() -> u64 {
-    CLOSE_LOCKS.load(Ordering::SeqCst)
+#[cfg(any(windows, test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MinimizeRestore {
+    None,
+    Ready,
+    WaitingForAck(u64),
+}
+
+#[cfg(any(windows, test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MinimizeAck {
+    Stale,
+    KeepHidden,
+    ShowRestoredWindow,
+}
+
+/// An operation that starts while a native lock is active must stay refused even if it finishes
+/// after the window has been restored and the lock lifecycle is otherwise clear.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct OpeningEpoch {
+    generation: u64,
+    blocked_at_start: bool,
+}
+
+impl LockLifecycle {
+    fn opening_epoch(&self) -> OpeningEpoch {
+        OpeningEpoch {
+            generation: self.epoch,
+            blocked_at_start: self.hidden_by_close
+                || self.minimized
+                || self.minimize_lock.is_some(),
+        }
+    }
+
+    fn closed_to_tray(&mut self) {
+        self.epoch += 1;
+        self.hidden_by_close = true;
+        // A close owns visibility from here; keep any child shield and generation so reopening
+        // the tray can reconcile it, but cancel a restore that was waiting to show the child.
+        self.minimized = false;
+        #[cfg(any(windows, test))]
+        {
+            self.restore_waiting_for_ack = None;
+        }
+    }
+
+    fn shown_again(&mut self) {
+        self.hidden_by_close = false;
+    }
+
+    #[cfg(any(windows, test))]
+    fn minimized(&mut self) -> Option<(u64, bool)> {
+        if self.minimized {
+            return None;
+        }
+        self.minimized = true;
+        self.epoch += 1;
+        let generation = self.epoch;
+        self.child_webview_shielded = true;
+        self.minimize_lock = Some(generation);
+        self.restore_waiting_for_ack = None;
+        self.minimize_worker_complete = false;
+        self.renderer_acknowledged = false;
+        let start_worker = !self.minimize_worker_running;
+        if start_worker {
+            self.minimize_worker_running = true;
+        }
+        Some((generation, start_worker))
+    }
+
+    #[cfg(any(windows, test))]
+    fn restoring(&mut self) -> MinimizeRestore {
+        if !self.minimized {
+            return MinimizeRestore::None;
+        }
+        self.minimized = false;
+        match self.minimize_lock {
+            Some(generation) => {
+                self.restore_waiting_for_ack = Some(generation);
+                MinimizeRestore::WaitingForAck(generation)
+            }
+            None if self.child_webview_shielded => {
+                self.child_webview_shielded = false;
+                MinimizeRestore::Ready
+            }
+            None => MinimizeRestore::None,
+        }
+    }
+
+    #[cfg(any(windows, test))]
+    fn finish_minimize_lock(&mut self, generation: u64) -> MinimizeAck {
+        if self.restore_waiting_for_ack == Some(generation) {
+            self.restore_waiting_for_ack = None;
+            if !self.hidden_by_close {
+                self.child_webview_shielded = false;
+                return MinimizeAck::ShowRestoredWindow;
+            }
+        }
+        MinimizeAck::KeepHidden
+    }
+
+    #[cfg(any(windows, test))]
+    fn renderer_acknowledged(&mut self, generation: u64) -> MinimizeAck {
+        if self.minimize_lock != Some(generation) {
+            return MinimizeAck::Stale;
+        }
+        self.renderer_acknowledged = true;
+        if self.minimize_worker_complete {
+            self.minimize_lock = None;
+            self.finish_minimize_lock(generation)
+        } else {
+            MinimizeAck::KeepHidden
+        }
+    }
+
+    #[cfg(any(windows, test))]
+    fn worker_completed(&mut self) -> MinimizeAck {
+        self.minimize_worker_running = false;
+        let Some(generation) = self.minimize_lock else {
+            return MinimizeAck::Stale;
+        };
+        self.minimize_worker_complete = true;
+        if self.renderer_acknowledged {
+            self.minimize_lock = None;
+            self.finish_minimize_lock(generation)
+        } else {
+            MinimizeAck::KeepHidden
+        }
+    }
+
+    #[cfg(any(windows, test))]
+    fn prepare_child_show(&mut self) -> MinimizeRestore {
+        if let Some(generation) = self.minimize_lock {
+            self.restore_waiting_for_ack = Some(generation);
+            MinimizeRestore::WaitingForAck(generation)
+        } else if self.child_webview_shielded {
+            self.child_webview_shielded = false;
+            MinimizeRestore::Ready
+        } else {
+            MinimizeRestore::None
+        }
+    }
+
+    fn unlock_refused(&self, started: OpeningEpoch) -> bool {
+        started.blocked_at_start
+            || must_refuse_unlock(
+                started.generation,
+                self.epoch,
+                self.hidden_by_close || self.minimized || self.minimize_lock.is_some(),
+            )
+    }
+}
+
+static LOCK_LIFECYCLE: Mutex<LockLifecycle> = Mutex::new(LockLifecycle {
+    epoch: 0,
+    hidden_by_close: false,
+    minimized: false,
+    #[cfg(any(windows, test))]
+    child_webview_shielded: false,
+    minimize_lock: None,
+    #[cfg(any(windows, test))]
+    restore_waiting_for_ack: None,
+    #[cfg(any(windows, test))]
+    minimize_worker_complete: false,
+    #[cfg(any(windows, test))]
+    renderer_acknowledged: false,
+    #[cfg(any(windows, test))]
+    minimize_worker_running: false,
+});
+
+fn with_lock_lifecycle<T>(work: impl FnOnce(&mut LockLifecycle) -> T) -> T {
+    let mut state = LOCK_LIFECYCLE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    work(&mut state)
+}
+
+fn lock_lifecycle_epoch() -> OpeningEpoch {
+    with_lock_lifecycle(LockLifecycle::opening_epoch)
+}
+
+fn lock_lifecycle_closed_to_tray() {
+    with_lock_lifecycle(LockLifecycle::closed_to_tray);
+}
+
+fn lock_lifecycle_shown_again() {
+    with_lock_lifecycle(LockLifecycle::shown_again);
+}
+
+#[cfg(any(windows, test))]
+fn lock_lifecycle_minimized() -> Option<(u64, bool)> {
+    with_lock_lifecycle(LockLifecycle::minimized)
+}
+
+#[cfg(any(windows, test))]
+fn lock_lifecycle_restoring() -> MinimizeRestore {
+    with_lock_lifecycle(LockLifecycle::restoring)
+}
+
+#[cfg(any(windows, test))]
+fn lock_lifecycle_acknowledged(generation: u64) -> MinimizeAck {
+    with_lock_lifecycle(|state| state.renderer_acknowledged(generation))
+}
+
+#[cfg(any(windows, test))]
+fn lock_lifecycle_worker_completed() -> MinimizeAck {
+    with_lock_lifecycle(LockLifecycle::worker_completed)
+}
+
+#[cfg(any(windows, test))]
+fn lock_lifecycle_prepare_child_show() -> MinimizeRestore {
+    with_lock_lifecycle(LockLifecycle::prepare_child_show)
+}
+
+fn lock_lifecycle_unlock_refused(started: OpeningEpoch) -> bool {
+    with_lock_lifecycle(|state| state.unlock_refused(started))
+}
+
+/// The lifecycle epoch an unlock, recovery, creation or vault switch notes when it starts and
+/// checks as it completes. Both close-to-tray and minimize advance it.
+pub(crate) fn opening_epoch() -> OpeningEpoch {
+    lock_lifecycle_epoch()
 }
 
 /// The window was closed to the tray: from now on a vault that finishes opening is closed again.
 pub(crate) fn closed_to_tray() {
-    CLOSE_LOCKS.fetch_add(1, Ordering::SeqCst);
-    HIDDEN_BY_CLOSE.store(true, Ordering::SeqCst);
+    lock_lifecycle_closed_to_tray();
 }
 
 /// The window was brought back from the tray.
 pub(crate) fn shown_again() {
-    HIDDEN_BY_CLOSE.store(false, Ordering::SeqCst);
+    lock_lifecycle_shown_again();
 }
 
-/// Whether an unlock (or recovery, or creation) that started when `started` closes had been
-/// counted must be refused as it completes: the window was closed to the tray meanwhile, or is
-/// still hidden there. Without this, a close that arrives while an unlock is in flight finds
-/// nothing to lock, the screen ignores the lock because it is not unlocked yet, and the queued
-/// unlock then opens the vault in a window nobody can see (#206 review).
-pub(crate) fn unlock_refused(started: u64) -> bool {
-    must_refuse_unlock(
-        started,
-        close_locks(),
-        HIDDEN_BY_CLOSE.load(Ordering::SeqCst),
-    )
+/// A true Windows minimize invalidates operations already opening a vault and keeps new ones
+/// refused until the renderer has acknowledged the lock.
+#[cfg(any(windows, test))]
+pub(crate) fn minimized() -> Option<(u64, bool)> {
+    lock_lifecycle_minimized()
+}
+
+/// Returns whether an early restore must wait for renderer cleanup before showing the window.
+#[cfg(any(windows, test))]
+pub(crate) fn restoring() -> MinimizeRestore {
+    lock_lifecycle_restoring()
+}
+
+/// Completes the minimized lifecycle lock after the renderer's native lock command succeeds.
+#[cfg(any(windows, test))]
+pub(crate) fn minimize_lock_acknowledged(generation: u64) -> MinimizeAck {
+    lock_lifecycle_acknowledged(generation)
+}
+
+/// Records completion of the native lock worker for this exact minimize generation.
+#[cfg(any(windows, test))]
+pub(crate) fn minimize_lock_completed() -> MinimizeAck {
+    lock_lifecycle_worker_completed()
+}
+
+/// Prepares the child WebView for a tray reopen without exposing a pending minimize generation.
+#[cfg(any(windows, test))]
+pub(crate) fn prepare_child_webview_show() -> MinimizeRestore {
+    lock_lifecycle_prepare_child_show()
+}
+
+/// The renderer queries this after its event listener is registered, in case it loaded after the
+/// minimize event was emitted.
+pub(crate) fn pending_minimize_generation() -> Option<u64> {
+    with_lock_lifecycle(|state| state.minimize_lock)
+}
+
+/// Whether an unlock (or recovery, creation, or switch) that started at `started` must be refused
+/// as it completes: the window closed to the tray, minimized, or remains hidden/minimized. Without
+/// this, a native lock can arrive while an open is in flight, find nothing to lock, and let the
+/// queued operation open the vault in a window nobody can see (#206 review).
+pub(crate) fn unlock_refused(started: OpeningEpoch) -> bool {
+    lock_lifecycle_unlock_refused(started)
 }
 
 /// The decision of `unlock_refused`, with its inputs, so it is tested without the global counters.
@@ -152,8 +418,8 @@ pub(crate) const BACKGROUND_ARG: &str = "--background";
 /// Whether closing the window to the tray locks the vault. True: the vault is locked as the window
 /// closes, so nothing that needs it (the document checks, the arrival notice) runs from the tray.
 /// False is the maintainer's option A: the vault is left as it was and the normal auto-lock timer
-/// still applies, so checks and notices run in the tray until auto-lock, with the same exposure as
-/// a minimized window. Not chosen yet; the decision is the maintainer's.
+/// still applies, so checks and notices run in the tray until auto-lock. Not chosen yet; the
+/// decision is the maintainer's.
 pub(crate) const LOCK_ON_CLOSE: bool = true;
 // Changing the line above is a decision about what stays exposed in the tray, not a refactor:
 // this fails the build until whoever changes it also changes this line and the PR says why.
@@ -786,6 +1052,20 @@ pub(crate) mod desktop {
     /// vault's contents before it is drawn (#206).
     pub(crate) fn show_main<R: tauri::Runtime>(app: &AppHandle<R>) {
         shown_again();
+        #[cfg(windows)]
+        match prepare_child_webview_show() {
+            MinimizeRestore::None => crate::tell_screen_if_locked(app),
+            MinimizeRestore::Ready => {
+                crate::tell_screen_if_locked(app);
+                if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                    let _ = window.as_ref().show();
+                }
+            }
+            MinimizeRestore::WaitingForAck(generation) => {
+                crate::tell_screen_minimize_lock(app, generation);
+            }
+        }
+        #[cfg(not(windows))]
         crate::tell_screen_if_locked(app);
         if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
             let _ = window.unminimize();
@@ -1028,6 +1308,111 @@ mod tests {
         assert!(must_refuse_unlock(3, 4, true));
         // The window is still hidden in the tray: refused, even with no new close.
         assert!(must_refuse_unlock(3, 3, true));
+    }
+
+    #[test]
+    fn a_minimize_invalidates_an_open_across_fast_restore_until_the_matching_ack() {
+        let mut lifecycle = LockLifecycle::default();
+        let started = lifecycle.opening_epoch();
+        let (generation, start_worker) = lifecycle.minimized().unwrap();
+        assert!(start_worker);
+
+        assert_ne!(generation, started.generation);
+        assert!(lifecycle.unlock_refused(started));
+        let queued_while_minimized = lifecycle.opening_epoch();
+        assert!(queued_while_minimized.blocked_at_start);
+        assert_eq!(
+            lifecycle.restoring(),
+            MinimizeRestore::WaitingForAck(generation)
+        );
+        // Restoring the top-level window cannot admit another open or reveal the old WebView.
+        assert!(lifecycle.unlock_refused(started));
+        assert_eq!(
+            lifecycle.renderer_acknowledged(generation),
+            MinimizeAck::KeepHidden
+        );
+        assert_eq!(
+            lifecycle.worker_completed(),
+            MinimizeAck::ShowRestoredWindow
+        );
+        assert!(lifecycle.unlock_refused(started));
+        assert!(lifecycle.unlock_refused(queued_while_minimized));
+        assert!(!lifecycle.unlock_refused(lifecycle.opening_epoch()));
+        assert_eq!(lifecycle.restoring(), MinimizeRestore::None);
+    }
+
+    #[test]
+    fn a_stale_minimize_ack_never_shows_a_later_restore() {
+        let mut lifecycle = LockLifecycle::default();
+        let (first, start_worker) = lifecycle.minimized().unwrap();
+        assert!(start_worker);
+        assert_eq!(
+            lifecycle.renderer_acknowledged(first),
+            MinimizeAck::KeepHidden
+        );
+        assert_eq!(lifecycle.worker_completed(), MinimizeAck::KeepHidden);
+        assert_eq!(lifecycle.restoring(), MinimizeRestore::Ready);
+
+        let (second, start_worker) = lifecycle.minimized().unwrap();
+        assert!(start_worker);
+        assert_ne!(first, second);
+        assert_eq!(
+            lifecycle.restoring(),
+            MinimizeRestore::WaitingForAck(second)
+        );
+        assert_eq!(lifecycle.renderer_acknowledged(first), MinimizeAck::Stale);
+        assert!(lifecycle.unlock_refused(lifecycle.opening_epoch()));
+        assert_eq!(lifecycle.worker_completed(), MinimizeAck::KeepHidden);
+        assert_eq!(
+            lifecycle.renderer_acknowledged(second),
+            MinimizeAck::ShowRestoredWindow
+        );
+    }
+
+    #[test]
+    fn a_new_minimize_replaces_a_restore_that_is_still_waiting_for_ack() {
+        let mut lifecycle = LockLifecycle::default();
+        let (first, start_worker) = lifecycle.minimized().unwrap();
+        assert!(start_worker);
+        assert_eq!(lifecycle.restoring(), MinimizeRestore::WaitingForAck(first));
+
+        let (second, start_worker) = lifecycle.minimized().unwrap();
+        assert!(!start_worker);
+        assert_ne!(first, second);
+        assert_eq!(lifecycle.renderer_acknowledged(first), MinimizeAck::Stale);
+        assert!(lifecycle.unlock_refused(lifecycle.opening_epoch()));
+        assert_eq!(
+            lifecycle.restoring(),
+            MinimizeRestore::WaitingForAck(second)
+        );
+        assert_eq!(lifecycle.worker_completed(), MinimizeAck::KeepHidden);
+        assert_eq!(
+            lifecycle.renderer_acknowledged(second),
+            MinimizeAck::ShowRestoredWindow
+        );
+    }
+
+    #[test]
+    fn closing_to_the_tray_cancels_a_pending_minimize_restore() {
+        let mut lifecycle = LockLifecycle::default();
+        let (generation, start_worker) = lifecycle.minimized().unwrap();
+        assert!(start_worker);
+        assert_eq!(
+            lifecycle.restoring(),
+            MinimizeRestore::WaitingForAck(generation)
+        );
+
+        lifecycle.closed_to_tray();
+
+        assert_eq!(
+            lifecycle.renderer_acknowledged(generation),
+            MinimizeAck::KeepHidden
+        );
+        assert_eq!(lifecycle.worker_completed(), MinimizeAck::KeepHidden);
+        assert!(lifecycle.unlock_refused(lifecycle.opening_epoch()));
+        lifecycle.shown_again();
+        assert_eq!(lifecycle.prepare_child_show(), MinimizeRestore::Ready);
+        assert!(!lifecycle.unlock_refused(lifecycle.opening_epoch()));
     }
 
     #[test]

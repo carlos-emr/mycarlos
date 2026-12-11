@@ -89,6 +89,17 @@ describe("each bridge method invokes its native command with its arguments", () 
       },
     ],
     ["lock", (b) => b.lock(), "vault_lock"],
+    [
+      "minimizeLockState",
+      (b) => b.minimizeLockState!(),
+      "vault_minimize_lock_state",
+    ],
+    [
+      "minimizeLockAck",
+      (b) => b.minimizeLockAck!(17),
+      "vault_minimize_lock_ack",
+      { generation: 17 },
+    ],
     ["touch", (b) => b.touch(), "vault_touch"],
     [
       "setAutoLock",
@@ -1118,7 +1129,7 @@ describe("native events the screen listens for", () => {
   it.each([
     ["onAiAnswerStarted", "ai-answer-started", { answerId: "a-1", limitMs: 5 }],
     ["onVaultLocked", "vault-locked", { by: "idle" }],
-    ["onVaultLocked", "vault-locked", { by: "minimized" }],
+    ["onVaultLocked", "vault-locked", { by: "minimized", generation: 1 }],
   ] as const)(
     "%s passes on the event's payload and stops listening on request",
     async (method, name, payload) => {

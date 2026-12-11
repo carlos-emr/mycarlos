@@ -36,6 +36,7 @@ import {
   type SnapshotCapture,
   type PortalLinkSummary,
   type VaultBridge,
+  type VaultLockNotice,
   type VaultSnapshot,
   type VaultStatus,
   type BoxKey,
@@ -835,22 +836,43 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
       stop?.();
     };
   }, [bridge]);
-  // The vault locked natively without this screen asking: the window was
-  // closed to the tray, Quit was chosen, Windows minimized it, or the native
-  // idle lock fell due (#206). The vault is already locked, so the screen lets go of everything
-  // it shows at once, as its own lock does, whatever is in flight. It does not
-  // wait for a `visibilitychange` that a hidden window may never get.
+  // Native locks conceal the renderer even when WebView2 never sends
+  // `visibilitychange`; minimize's native worker can still be waiting on an
+  // in-flight vault operation.
   const busyRef = useRef(false);
   busyRef.current = busy;
-  // A native lock that arrives while an unlock is in flight (the window was closed to the tray
-  // meanwhile): the vault is about to open, so the lock is remembered and applied the moment it
-  // does. The native side refuses such an unlock too; this covers the screen's own part.
+  // A native lock that arrives while an unlock is in flight: the lock is remembered and applied
+  // when it finishes. The native lifecycle epoch refuses the open too; this covers the screen's
+  // own part.
   const pendingNativeLockRef = useRef<"closed" | "minimized" | "idle" | null>(
     null,
   );
+  const [minimizeAckRequest, setMinimizeAckRequest] = useState<{
+    generation: number;
+    attempt: number;
+  } | null>(null);
+  const minimizeAckedGenerationRef = useRef(-1);
   useEffect(
     () =>
-      bridge.onVaultLocked?.(({ by }) => {
+      bridge.onVaultLocked?.((notice: VaultLockNotice) => {
+        const { by } = notice;
+        if (by === "minimized") {
+          if (notice.generation <= minimizeAckedGenerationRef.current) return;
+          // The add-vault form has priority over the generic concealed screen. Tear it down in the
+          // same update so a restore can never reveal its passphrase fields behind the shield.
+          setAddingVault(false);
+          setMinimizeAckRequest((current) => {
+            if (current && current.generation > notice.generation)
+              return current;
+            return {
+              generation: notice.generation,
+              attempt:
+                current?.generation === notice.generation
+                  ? current.attempt + 1
+                  : 0,
+            };
+          });
+        }
         if (statusRef.current !== "unlocked") {
           if (busyRef.current) pendingNativeLockRef.current = by;
           return;
@@ -860,7 +882,35 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
       }),
     [bridge, requestLock],
   );
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const pending = minimizeAckRequest;
+    if (!pending || !bridge.minimizeLockAck) return;
+    // A busy unlock can still be returning a snapshot after the native guard ran. Wait until the
+    // screen is either concealed or settled on a locked/absent view before acknowledging it.
+    if (
+      addingVault ||
+      (!concealed && (busy || (status !== "locked" && status !== "absent")))
+    )
+      return;
+    let live = true;
+    void bridge
+      .minimizeLockAck(pending.generation)
+      .then(() => {
+        if (!live) return;
+        minimizeAckedGenerationRef.current = Math.max(
+          minimizeAckedGenerationRef.current,
+          pending.generation,
+        );
+        setMinimizeAckRequest((current) =>
+          current?.generation === pending.generation ? null : current,
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [addingVault, bridge, busy, concealed, minimizeAckRequest, status]);
+  useLayoutEffect(() => {
     const pending = pendingNativeLockRef.current;
     if (status === "unlocked" && pending) {
       pendingNativeLockRef.current = null;

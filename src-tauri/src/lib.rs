@@ -3655,7 +3655,7 @@ async fn vault_create(
     // iOS: no vault is created or opened while the data folder cannot be kept out of device
     // backups; the flag is set again on every attempt (backup_exclusion.rs).
     backup_exclusion::ensure().map_err(PublicError::from)?;
-    let started = desktop_background::close_locks();
+    let started = desktop_background::opening_epoch();
     let relock = Arc::clone(picks.inner());
     let picks = Arc::clone(picks.inner());
     let created = match request.vault_name.take() {
@@ -3716,7 +3716,7 @@ async fn vault_unlock(
     // iOS: no vault is created or opened while the data folder cannot be kept out of device
     // backups; the flag is set again on every attempt (backup_exclusion.rs).
     backup_exclusion::ensure().map_err(PublicError::from)?;
-    let started = desktop_background::close_locks();
+    let started = desktop_background::opening_epoch();
     let relock = Arc::clone(picks.inner());
     let picks = Arc::clone(picks.inner());
     tried(
@@ -3743,6 +3743,31 @@ async fn vault_unlock(
     run_blocking(store.arc(), VaultStore::snapshot).await
 }
 
+#[tauri::command]
+fn vault_minimize_lock_state() -> Option<u64> {
+    desktop_background::pending_minimize_generation()
+}
+
+/// Called from the renderer's layout effect only after it has committed the concealed screen.
+/// This records the renderer acknowledgment for the same minimize generation; the independent
+/// native worker must also have completed before a restored child WebView can be shown.
+#[cfg(windows)]
+#[tauri::command]
+fn vault_minimize_lock_ack(app: tauri::AppHandle, generation: u64) {
+    use tauri::Manager;
+    let callback_app = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if desktop_background::minimize_lock_acknowledged(generation)
+            == desktop_background::MinimizeAck::ShowRestoredWindow
+        {
+            if let Some(window) = callback_app.get_webview_window("main") {
+                // Do not activate or focus the window: reveal only its concealed child WebView.
+                let _ = window.as_ref().show();
+            }
+        }
+    });
+}
+
 /// The screen's word that the vault locked natively, without the screen asking: the window was
 /// closed to the tray, Quit was chosen in the tray, Windows minimized it, or the native idle lock
 /// fell due. The vault is already locked when it is sent; the screen then lets go of everything it
@@ -3756,27 +3781,47 @@ const VAULT_LOCKED: &str = "vault-locked";
 enum LockedBy {
     /// Closing the window to the tray, or Quit from the tray.
     Closed,
+    #[cfg(any(windows, test))]
     /// Minimizing the Windows main window.
     Minimized,
     /// The native idle lock.
     Idle,
 }
 
-#[cfg(windows)]
-#[derive(Default)]
-struct WindowsMinimizeState(AtomicBool);
-
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct VaultLocked {
     by: LockedBy,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    generation: Option<u64>,
 }
 
-/// Tells the screen that the vault locked natively. Sent after the lock, never instead of it:
-/// the native lock never waits for the screen.
+/// Tells the screen the vault locked natively. Minimize has a separate generation-tagged signal
+/// sent before waiting for an in-flight vault operation so the renderer can conceal at once.
 fn tell_screen_vault_locked<R: tauri::Runtime>(app: &tauri::AppHandle<R>, by: LockedBy) {
     use tauri::Emitter;
-    let _ = app.emit(VAULT_LOCKED, VaultLocked { by });
+    let _ = app.emit(
+        VAULT_LOCKED,
+        VaultLocked {
+            by,
+            generation: None,
+        },
+    );
+}
+
+#[cfg(any(windows, test))]
+pub(crate) fn tell_screen_minimize_lock<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    generation: u64,
+) {
+    use tauri::Emitter;
+    let _ = app.emit(
+        VAULT_LOCKED,
+        VaultLocked {
+            by: LockedBy::Minimized,
+            generation: Some(generation),
+        },
+    );
 }
 
 /// Before a hidden window is shown again (from the tray, or by a second launch): if the vault is
@@ -3836,7 +3881,7 @@ fn lock_vault_for_close<R: tauri::Runtime>(
     vaults: &StoreHandle,
     picks: &PendingPicks,
 ) {
-    lock_vault_for_background(app, vaults, picks, LockedBy::Closed);
+    lock_vault_for_background(app, vaults, picks, LockedBy::Closed, false);
 }
 
 fn lock_vault_for_background<R: tauri::Runtime>(
@@ -3844,6 +3889,7 @@ fn lock_vault_for_background<R: tauri::Runtime>(
     vaults: &StoreHandle,
     picks: &PendingPicks,
     by: LockedBy,
+    #[cfg_attr(not(windows), allow(unused_variables))] minimize_worker: bool,
 ) {
     let vaults = vaults.pin();
     lock_vault_now(vaults.arc(), picks);
@@ -3856,41 +3902,82 @@ fn lock_vault_for_background<R: tauri::Runtime>(
         Some(received) => stop_work_for_switch(picks, received),
         None => stop_work_for_lock(picks),
     });
+    #[cfg(windows)]
+    if minimize_worker {
+        use tauri::Manager;
+        let lock_app = app.clone();
+        let callback_app = lock_app.clone();
+        let _ = lock_app.run_on_main_thread(move || {
+            let completion = desktop_background::minimize_lock_completed();
+            if completion == desktop_background::MinimizeAck::ShowRestoredWindow {
+                if let Some(window) = callback_app.get_webview_window("main") {
+                    let _ = window.as_ref().show();
+                }
+            }
+            if let Some(generation) = desktop_background::pending_minimize_generation() {
+                tell_screen_minimize_lock(&callback_app, generation);
+            }
+        });
+    } else {
+        tell_screen_vault_locked(app, by);
+    }
+    #[cfg(not(windows))]
     tell_screen_vault_locked(app, by);
 }
 
-/// Windows' WebView2 can remain `visible` when its top-level window is minimized. Tao forwards the
-/// Win32 `WM_SIZE` event as a zero-sized `Resized`; lock natively so this does not depend on a
-/// renderer `visibilitychange` event that the hidden WebView may never send.
+/// Windows' WebView2 can remain `visible` when its top-level window is minimized. Tauri's Wry
+/// adapter replaces Tao's WM_SIZE dimensions with a current client-size query, so ask the native
+/// window state on every resize instead. The event callback runs on Tao's event loop before it
+/// handles the next window event; this captures the minimize transition even if restore follows
+/// immediately. Do not use focus changes: native pickers and ordinary app navigation can change
+/// focus without leaving the app.
 #[cfg(windows)]
 fn windows_minimize_event<R: tauri::Runtime>(
     window: &tauri::Window<R>,
     event: &tauri::WindowEvent,
 ) {
     use tauri::Manager;
-    let tauri::WindowEvent::Resized(size) = event else {
+    let tauri::WindowEvent::Resized(_) = event else {
         return;
     };
     if window.label() != "main" {
         return;
     }
     let app = window.app_handle().clone();
-    let Some(state) = app.try_state::<Arc<WindowsMinimizeState>>() else {
-        return;
-    };
-    if size.width == 0 && size.height == 0 {
-        if state.0.swap(true, Ordering::AcqRel) {
+    if window.is_minimized().unwrap_or(false) {
+        let Some((generation, start_worker)) = desktop_background::minimized() else {
             return;
+        };
+        // Hide the child WebView before Windows can expose a restored frame. Keep the top-level
+        // window visible and recoverable in the taskbar while its native lock is pending.
+        if let Some(webview) = app.get_webview_window("main") {
+            let _ = webview.as_ref().hide();
         }
-        let vaults = app.state::<StoreHandle>().inner().clone();
-        let picks = Arc::clone(app.state::<Arc<PendingPicks>>().inner());
-        desktop_background::run_off_thread("minimize-lock", move || {
-            lock_vault_for_background(&app, &vaults, &picks, LockedBy::Minimized);
-        });
-    } else if state.0.swap(false, Ordering::AcqRel) {
-        // The renderer may not have received the lock event while minimized. Reannounce the
-        // already-locked state before the restored window is drawn.
-        tell_screen_if_locked_by(&app, LockedBy::Minimized);
+        // Conceal the renderer before its lock request waits on an in-flight native operation.
+        // The shared lifecycle epoch refuses that operation as it completes; the independent
+        // worker then locks the native store.
+        tell_screen_minimize_lock(&app, generation);
+        if start_worker {
+            let vaults = app.state::<StoreHandle>().inner().clone();
+            let picks = Arc::clone(app.state::<Arc<PendingPicks>>().inner());
+            desktop_background::run_off_thread("minimize-lock", move || {
+                lock_vault_for_background(&app, &vaults, &picks, LockedBy::Minimized, true);
+            });
+        }
+    } else {
+        match desktop_background::restoring() {
+            desktop_background::MinimizeRestore::None => {}
+            desktop_background::MinimizeRestore::WaitingForAck(generation) => {
+                // The child is already hidden from the confirmed minimize transition. Reannounce
+                // in case the minimized WebView missed the first event.
+                tell_screen_minimize_lock(&app, generation);
+            }
+            desktop_background::MinimizeRestore::Ready => {
+                if let Some(webview) = app.get_webview_window("main") {
+                    let _ = webview.as_ref().show();
+                }
+            }
+        }
     }
 }
 
@@ -3910,7 +3997,7 @@ fn lock_vault_now(store: &VaultStore, picks: &PendingPicks) {
 async fn refuse_unlock_closed_meanwhile(
     store: &Arc<VaultStore>,
     picks: &Arc<PendingPicks>,
-    started: u64,
+    started: desktop_background::OpeningEpoch,
 ) -> CommandResult<()> {
     if desktop_background::unlock_refused(started) {
         // On the blocking pool: the lock waits for the vault's mutex.
@@ -5402,7 +5489,7 @@ async fn vault_recover(
     // iOS: no vault is created or opened while the data folder cannot be kept out of device
     // backups; the flag is set again on every attempt (backup_exclusion.rs).
     backup_exclusion::ensure().map_err(PublicError::from)?;
-    let started = desktop_background::close_locks();
+    let started = desktop_background::opening_epoch();
     let relock = Arc::clone(picks.inner());
     let picks = Arc::clone(picks.inner());
     let received = Arc::clone(received.inner());
@@ -9400,7 +9487,7 @@ async fn vault_unlock_named(
     // unlock that finishes after the window was closed to the tray is closed again and refused
     // (#206), or the vault would stay open in a window nobody sees (#562 review).
     backup_exclusion::ensure().map_err(PublicError::from)?;
-    let started = desktop_background::close_locks();
+    let started = desktop_background::opening_epoch();
     let relock = Arc::clone(picks.inner());
     let picks = Arc::clone(picks.inner());
     let received = Arc::clone(received.inner());
@@ -9443,7 +9530,7 @@ async fn refuse_moved_unlock_closed_meanwhile(
     vaults: &StoreHandle,
     picks: &Arc<PendingPicks>,
     received: &Arc<ReceivedFiles>,
-    started: u64,
+    started: desktop_background::OpeningEpoch,
 ) -> CommandResult<()> {
     let vaults = vaults.pin();
     let refused = refuse_unlock_closed_meanwhile(opened, picks, started).await;
@@ -9566,7 +9653,7 @@ async fn vault_add_vault(
     let reader_app = app.clone();
     // As `vault_create` and `vault_unlock`: an add that finishes after the window was closed to the
     // tray is closed again and refused (#206), or the new vault would open in a window nobody sees.
-    let started = desktop_background::close_locks();
+    let started = desktop_background::opening_epoch();
     let relock = Arc::clone(picks.inner());
     let picks = Arc::clone(picks.inner());
     let received = Arc::clone(received.inner());
@@ -10515,8 +10602,6 @@ pub fn run() {
             app.manage(models);
             app.manage(Arc::new(ModelAddActive::default()));
             app.manage(Arc::new(PendingPicks::default()));
-            #[cfg(windows)]
-            app.manage(Arc::new(WindowsMinimizeState::default()));
             #[cfg(feature = "cloud-ai")]
             {
                 let session = Arc::new(cloud_ai::commands::CloudSession::default());
@@ -10625,6 +10710,9 @@ pub fn run() {
             vault_find_other_vaults,
             vault_name_found_vaults,
             vault_lock,
+            vault_minimize_lock_state,
+            #[cfg(windows)]
+            vault_minimize_lock_ack,
             vault_touch,
             vault_set_auto_lock,
             vault_snapshot,
@@ -12261,7 +12349,7 @@ mod tests {
             .filter(|line| !line.starts_with("//"))
             .collect::<Vec<_>>()
             .join(" ");
-        let started = code.find("desktop_background::close_locks()").unwrap();
+        let started = code.find("desktop_background::opening_epoch()").unwrap();
         let work = code.find("spawn_blocking").unwrap();
         let refused = code
             .find(
@@ -13210,18 +13298,17 @@ mod tests {
     }
 
     #[test]
-    fn a_minimized_window_reannounces_the_locked_vault_as_minimized() {
+    fn a_minimize_lock_notice_carries_its_generation() {
         let temp = tempfile::tempdir().unwrap();
-        let (app, store) = app_with_unlocked_vault(temp.path());
+        let (app, _store) = app_with_unlocked_vault(temp.path());
         let hears = screen_hears(&app);
-        store.lock();
 
-        tell_screen_if_locked_by(app.handle(), LockedBy::Minimized);
+        tell_screen_minimize_lock(app.handle(), 17);
 
         let said = hears.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&said).unwrap(),
-            serde_json::json!({ "by": "minimized" })
+            serde_json::json!({ "by": "minimized", "generation": 17 })
         );
     }
 
@@ -15360,19 +15447,22 @@ mod tests {
                 "{grant} is granted with the several-vaults screen (#357 PR 5)"
             );
         }
-        // Registered and compiled, but not granted to the renderer until a screen calls them
-        // (least privilege): the grant arrives with the screen that needs it.
+        // Registered and compiled, but not granted by the default capability until a screen
+        // needs them (least privilege); the Windows-only minimize grant lives separately.
         const WITHHELD: &[&str] = &[
             // Finding and naming vaults the registry does not list (#357 4c-2): the lock screen
             // no longer offers it (Ben, 30 Nov: a vault is opened by typing its name).
             "vault_find_other_vaults",
             "vault_name_found_vaults",
+            // Minimize lifecycle RPCs are granted only by windows-minimize.json.
+            "vault_minimize_lock_state",
+            "vault_minimize_lock_ack",
         ];
         for &command in WITHHELD {
             let grant = format!("allow-{}", command.replace('_', "-"));
             assert!(
                 !permissions.contains(&grant.as_str()),
-                "{grant} is withheld until its screen exists (#357 PR 5)"
+                "{grant} is not in the default capability"
             );
             assert!(library.contains(&format!("fn {command}(")));
             assert!(build_script.contains(&format!("\"{command}\"")));
@@ -15381,6 +15471,17 @@ mod tests {
         assert_eq!(
             permissions.len() + not_granted,
             library.matches(&command_marker).count()
+        );
+        let windows_minimize: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/windows-minimize.json")).unwrap();
+        assert_eq!(windows_minimize["platforms"][0], "windows");
+        assert_eq!(windows_minimize["windows"][0], "main");
+        assert_eq!(
+            windows_minimize["permissions"],
+            serde_json::json!([
+                "allow-vault-minimize-lock-state",
+                "allow-vault-minimize-lock-ack"
+            ])
         );
         for permission in permissions {
             assert!(!permission.contains(':'));
@@ -15527,7 +15628,7 @@ mod tests {
                 .unwrap()
                 .0;
             assert!(
-                body.contains("desktop_background::close_locks()")
+                body.contains("desktop_background::opening_epoch()")
                     && body.contains("refuse_moved_unlock_closed_meanwhile("),
                 "{command} must close a late unlock (#206) and send the screen back to the default"
             );

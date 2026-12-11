@@ -84,6 +84,7 @@ import type {
   SavedBackup,
   SavedProfileExport,
   VaultBridge,
+  VaultLockNotice,
   VaultSnapshot,
   ViewedPage,
 } from "./vault";
@@ -149,6 +150,8 @@ function nativeBridge(overrides: Partial<VaultBridge> = {}): VaultBridge {
       .fn()
       .mockImplementation(async () => captureSnapshot(emptySnapshot)),
     lock: vi.fn().mockResolvedValue(undefined),
+    minimizeLockState: vi.fn().mockResolvedValue(null),
+    minimizeLockAck: vi.fn().mockResolvedValue(undefined),
     touch: vi.fn().mockResolvedValue(undefined),
     setAutoLock: vi.fn().mockResolvedValue(undefined),
     platform: vi.fn().mockResolvedValue("windows"),
@@ -8179,6 +8182,8 @@ describe("durable vault UI", () => {
     aiModelSpeed: "allowed",
     onAiAnswerStarted: "allowed",
     onVaultLocked: "allowed",
+    minimizeLockState: "allowed",
+    minimizeLockAck: "allowed",
     trayWaiting: "allowed",
     onTrayWaiting: "allowed",
     documentText: "allowed",
@@ -18622,6 +18627,11 @@ describe("the vault locked natively (#206, #719)", () => {
 
   type LockListener = Parameters<NonNullable<VaultBridge["onVaultLocked"]>>[0];
 
+  const backgroundLocks = [
+    { by: "closed" },
+    { by: "minimized", generation: 1 },
+  ] as const;
+
   // An unlocked library with FAKE_Results.pdf, and the way to say what the
   // native side would emit.
   async function openLibrary(overrides: Partial<VaultBridge> = {}) {
@@ -18660,14 +18670,16 @@ describe("the vault locked natively (#206, #719)", () => {
       bridge,
       view,
       stop,
-      say: (by: Parameters<LockListener>[0]["by"]) =>
-        act(async () => say({ by })),
+      say: (notice: VaultLockNotice | "closed" | "idle") =>
+        act(async () =>
+          say(typeof notice === "string" ? { by: notice } : notice),
+        ),
     };
   }
 
-  it.each(["closed", "minimized"] as const)(
-    "conceals the library and open letter when the native window is %s, and says why",
-    async (by) => {
+  it.each(backgroundLocks)(
+    "conceals the library and open letter when the native window is $by, and says why",
+    async (notice) => {
       const { bridge, say } = await openLibrary();
       await act(async () => {
         fireEvent.click(screen.getByText(humanText("FAKE_Results.pdf")));
@@ -18682,7 +18694,7 @@ describe("the vault locked natively (#206, #719)", () => {
       ).toBeVisible();
 
       // No visibilitychange: a hidden window may never get one.
-      await say(by);
+      await say(notice);
 
       expect(
         await screen.findByRole("heading", {
@@ -18710,6 +18722,41 @@ describe("the vault locked natively (#206, #719)", () => {
       await screen.findByText(humanText("Locked after 1 minute without use.")),
     ).toBeVisible();
     expect(document.body).not.toHaveTextContent("FAKE_Results.pdf");
+  });
+
+  it("acknowledges a minimized vault only after the concealed view commits", async () => {
+    const ack = vi.fn().mockResolvedValue(undefined);
+    const { bridge, say } = await openLibrary({ minimizeLockAck: ack });
+
+    await say({ by: "minimized", generation: 12 });
+
+    expect(
+      await screen.findByRole("heading", {
+        name: humanText("Unlock your vault"),
+      }),
+    ).toBeVisible();
+    await waitFor(() => expect(ack).toHaveBeenCalledWith(12));
+    expect(bridge.lock).toHaveBeenCalledOnce();
+    expect(document.body).not.toHaveTextContent("FAKE_Results.pdf");
+  });
+
+  it("acknowledges a settled absent vault without issuing another lock", async () => {
+    let say: (notice: VaultLockNotice) => void = () => undefined;
+    const ack = vi.fn().mockResolvedValue(undefined);
+    const bridge = nativeBridge({
+      status: vi.fn().mockResolvedValue("absent"),
+      minimizeLockAck: ack,
+      onVaultLocked: vi.fn((handler: (notice: VaultLockNotice) => void) => {
+        say = handler;
+        return () => undefined;
+      }),
+    });
+    render(<VaultApp bridge={bridge} />);
+
+    await act(async () => say({ by: "minimized", generation: 13 }));
+
+    await waitFor(() => expect(ack).toHaveBeenCalledWith(13));
+    expect(bridge.lock).not.toHaveBeenCalled();
   });
 
   it("does nothing on a screen that is already locked, and stops listening when it goes", async () => {
@@ -18773,9 +18820,9 @@ describe("the vault locked natively (#206, #719)", () => {
     expect(document.body).not.toHaveTextContent("FAKE: a short summary.");
   });
 
-  it.each(["closed", "minimized"] as const)(
-    "conceals a late unlock result when the native window was %s while it was in flight",
-    async (by) => {
+  it.each(backgroundLocks)(
+    "conceals a late unlock result when the native window was $by while it was in flight",
+    async (notice) => {
       let say: LockListener = () => undefined;
       let finish: (snapshot: VaultSnapshot) => void = () => undefined;
       const bridge = nativeBridge({
@@ -18804,7 +18851,7 @@ describe("the vault locked natively (#206, #719)", () => {
       );
       await waitFor(() => expect(bridge.unlock).toHaveBeenCalled());
       // The native lock arrives before the outstanding unlock returns its library.
-      await act(async () => say({ by }));
+      await act(async () => say(notice));
       await act(async () => finish(captureSnapshot(snapshotWithRecord)));
       // The library never stays: the screen locks as the unlock completes.
       expect(
@@ -19572,6 +19619,41 @@ describe("several vaults on one device", () => {
     expect(
       screen.getByRole("button", { name: humanText("Set up a new vault…") }),
     ).toBeVisible();
+  });
+
+  it("closes the add-vault passphrase form before acknowledging a minimize", async () => {
+    let say: (notice: VaultLockNotice) => void = () => undefined;
+    const ack = vi.fn().mockResolvedValue(undefined);
+    const bridge = severalVaultBridge({
+      minimizeLockAck: ack,
+      onVaultLocked: vi.fn((handler: (notice: VaultLockNotice) => void) => {
+        say = handler;
+        return () => undefined;
+      }),
+    });
+    render(<VaultApp bridge={bridge} />);
+    await userEvent.setup().click(
+      await screen.findByRole("button", {
+        name: humanText("Set up a new vault…"),
+      }),
+    );
+    expect(
+      await screen.findByLabelText(
+        humanText("Whose records will you keep here?"),
+      ),
+    ).toBeVisible();
+
+    await act(async () => say({ by: "minimized", generation: 24 }));
+
+    expect(
+      await screen.findByRole("heading", {
+        name: humanText("Unlock your vault"),
+      }),
+    ).toBeVisible();
+    expect(
+      screen.queryByLabelText(humanText("Whose records will you keep here?")),
+    ).toBeNull();
+    await waitFor(() => expect(ack).toHaveBeenCalledWith(24));
   });
 
   it("does not offer it where the native side cannot add a vault", async () => {
