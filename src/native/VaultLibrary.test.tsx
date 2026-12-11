@@ -3848,6 +3848,11 @@ describe("the Notifications bell and page", () => {
             verifiedClinicName: "FAKE Clinic One",
             newMarkerEligible: false,
           },
+          {
+            ...record("FAKE-unclassified", "FAKE Unclassified.pdf", []),
+            importedAtMs: Date.UTC(2026, 11, 1),
+            verifiedClinicName: "FAKE Clinic One",
+          },
           // Not from a clinic: never a notification.
           { ...record("FAKE-own", "FAKE Own scan.pdf", []), importedAtMs: 9 },
         ],
@@ -3866,6 +3871,7 @@ describe("the Notifications bell and page", () => {
       ),
     ).toEqual(["FAKE Newer.pdf", "FAKE Older.pdf"]);
     expect(cleared.textContent).not.toContain("FAKE Carried.pdf");
+    expect(cleared.textContent).not.toContain("FAKE Unclassified.pdf");
     await user.click(within(cleared).getByText("Cleared"));
     await user.click(
       within(cleared).getByRole("button", {
