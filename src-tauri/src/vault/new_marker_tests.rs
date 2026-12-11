@@ -52,13 +52,65 @@ fn set_filed(store: &VaultStore, id: Uuid, at: u64) {
 fn set_state(store: &VaultStore, state: SeenState) {
     let guard = store.session();
     let unlocked = guard.as_ref().unwrap();
-    unlocked
-        .new_marker
-        .update(&store.new_marker_context(unlocked), 1, |current| {
-            *current = state;
-            true
+    let context = store.new_marker_context(unlocked);
+    let path = marker_order::path_beside(context.vault_home.unwrap(), context.vault_id).unwrap();
+    let key = new_marker::derive_key(context.vault_id, context.master_key);
+    let fence = marker_history_fence(&unlocked.manifest).unwrap();
+    marker_order::save(&path, &key, &marker_order::State::migrate(fence, state)).unwrap();
+    unlocked.new_marker.forget_for_test();
+}
+
+fn filed_delivery(store: &VaultStore, at: u64) -> Uuid {
+    let (link, person) = {
+        let guard = store.session();
+        let vault = guard.as_ref().unwrap();
+        let shared = shared_profile_id(vault.manifest.vault_id);
+        let link_id = vault
+            .manifest
+            .records
+            .iter()
+            .find_map(|record| record.delivery.as_ref())
+            .unwrap()
+            .link_id;
+        (
+            vault
+                .manifest
+                .portal_links
+                .iter()
+                .find(|link| link.id == link_id)
+                .unwrap()
+                .clone(),
+            vault
+                .manifest
+                .profiles
+                .iter()
+                .find(|person| person.id != shared)
+                .unwrap()
+                .id,
+        )
+    };
+    let id = delivery::automatic_pending_fixture_for_test(store, &link);
+    store
+        .mutate_recorded(|manifest, _| {
+            let record = manifest
+                .records
+                .iter_mut()
+                .find(|record| record.id == id)
+                .unwrap();
+            record.imported_at_ms = at;
+            record.profile_id = person;
+            Ok(())
         })
         .unwrap();
+    id
+}
+
+fn marker_state(store: &VaultStore) -> marker_order::State {
+    let guard = store.session();
+    let vault = guard.as_ref().unwrap();
+    let id = vault.manifest.vault_id;
+    let path = marker_order::path_beside(vault_home(&store.root).unwrap(), id).unwrap();
+    marker_order::load_for_test(&path, &new_marker::derive_key(id, &vault.master_key))
 }
 
 fn is_new(store: &VaultStore, id: Uuid) -> bool {
@@ -74,22 +126,13 @@ fn is_new(store: &VaultStore, id: Uuid) -> bool {
 
 fn seen_file(store: &VaultStore) -> std::path::PathBuf {
     let vault_id = store.session().as_ref().unwrap().manifest.vault_id;
-    new_marker::path_beside(vault_home(&store.root).unwrap(), vault_id).unwrap()
+    marker_order::path_beside(vault_home(&store.root).unwrap(), vault_id).unwrap()
 }
 
-fn after_tick(previous: u64) -> u64 {
-    let deadline = Instant::now() + Duration::from_secs(1);
-    loop {
-        let now = new_marker::now_ms();
-        if now > previous {
-            return now;
-        }
-        assert!(Instant::now() < deadline, "the test clock did not advance");
-        std::thread::sleep(Duration::from_millis(1));
-    }
-}
-
-fn restore_cutoff(store: &VaultStore, path: &Path) -> (new_marker::RestorePhase, u64) {
+fn restore_cutoff(
+    store: &VaultStore,
+    path: &Path,
+) -> (new_marker::RestorePhase, marker_order::Fence) {
     let session = store.session();
     let vault = session.as_ref().unwrap();
     let (phase, cutoff) = new_marker::restore_directory_cutoff(
@@ -99,7 +142,10 @@ fn restore_cutoff(store: &VaultStore, path: &Path) -> (new_marker::RestorePhase,
         &vault.master_key,
     )
     .unwrap();
-    (phase, cutoff.unwrap())
+    let Some(new_marker::RestoreBoundary::History(fence)) = cutoff else {
+        panic!("the verified restore omitted its history fence");
+    };
+    (phase, fence)
 }
 
 #[test]
@@ -188,12 +234,11 @@ fn only_a_truly_full_opened_list_triggers_clear_all() {
         store.mark_seen(&[target]).unwrap();
         assert!(!is_new(&store, target));
         assert_eq!(is_new(&store, unopened), has_obsolete);
-        let guard = store.session();
-        let unlocked = guard.as_ref().unwrap();
-        let state = unlocked
-            .new_marker
-            .state(&store.new_marker_context(unlocked), 6_000);
-        assert!(!state.is_new(hidden, hidden_filed));
+        if has_obsolete {
+            assert!(marker_state(&store).opened().contains(&hidden));
+        } else {
+            assert!(marker_state(&store).opened().is_empty());
+        }
     }
 }
 
@@ -203,10 +248,199 @@ fn mark_all_as_seen_clears_everything_filed_so_far_and_a_later_arrival_is_new() 
     store.mark_all_seen().unwrap();
     assert!(!is_new(&store, id));
     // The same vault later receives another document: filed after what was marked.
-    set_filed(&store, id, 9_000);
-    assert!(is_new(&store, id));
+    let later = filed_delivery(&store, 9_000);
+    assert!(is_new(&store, later));
     store.mark_all_seen().unwrap();
-    assert!(!is_new(&store, id));
+    assert!(!is_new(&store, later));
+}
+
+#[test]
+fn fresh_bootstrap_keeps_existing_future_records_seen_and_equal_or_backdated_arrivals_new() {
+    let (_temp, store, present) = vault(5_000, 1_000);
+    let path = seen_file(&store);
+    store.lock();
+    remove_owned_file(path, Removable::SeenMarker).unwrap();
+    store.unlock(PASSWORD).unwrap();
+    set_filed(&store, present, u64::MAX - 1);
+    assert!(!is_new(&store, present));
+    let equal = filed_delivery(&store, u64::MAX - 1);
+    let backdated = filed_delivery(&store, 1);
+    assert!(is_new(&store, equal));
+    assert!(is_new(&store, backdated));
+    store.mark_seen(&[equal]).unwrap();
+    store.lock();
+    store.unlock(PASSWORD).unwrap();
+    assert!(!is_new(&store, present));
+    assert!(!is_new(&store, equal));
+    assert!(is_new(&store, backdated));
+}
+
+#[test]
+fn v1_migration_preserves_pre_fence_unseen_and_opened_decisions() {
+    let (_temp, store, opened) = vault(5_000, 1_000);
+    let future_unseen = filed_delivery(&store, u64::MAX - 1);
+    let legacy_path = {
+        let guard = store.session();
+        let vault = guard.as_ref().unwrap();
+        let id = vault.manifest.vault_id;
+        let path = new_marker::path_beside(vault_home(&store.root).unwrap(), id).unwrap();
+        let key = new_marker::derive_key(id, &vault.master_key);
+        let mut state = SeenState::starting_at(1_000);
+        state.mark_opened(&[opened], &[], 10_000);
+        new_marker::save(&path, &key, &state).unwrap();
+        path
+    };
+    remove_owned_file(seen_file(&store), Removable::SeenMarker).unwrap();
+    with_slot(&store, |slot| slot.forget_for_test());
+    assert!(is_new(&store, future_unseen));
+    assert!(!is_new(&store, opened));
+    assert!(!legacy_path.exists());
+    let later = filed_delivery(&store, 1_000);
+    store.lock();
+    store.unlock(PASSWORD).unwrap();
+    assert!(is_new(&store, later));
+    assert!(is_new(&store, future_unseen));
+    assert!(!is_new(&store, opened));
+}
+
+#[test]
+fn a_missing_post_fence_segment_suppresses_markers_until_a_verified_retry() {
+    let (_temp, store, _present) = vault(5_000, 1_000);
+    let arrival = filed_delivery(&store, 1);
+    let marker = seen_file(&store);
+    let before = std::fs::read(&marker).unwrap();
+    let object = {
+        let guard = store.session();
+        let vault = guard.as_ref().unwrap();
+        let segment = vault
+            .manifest
+            .history
+            .segments
+            .iter()
+            .rev()
+            .find(|segment| segment.entry_count != 0)
+            .unwrap();
+        store.root.join("objects").join(&segment.object_name)
+    };
+    let saved = object.with_extension("FAKE-held");
+    std::fs::rename(&object, &saved).unwrap();
+    let unavailable = store.snapshot().unwrap();
+    assert!(!unavailable.new_marker_available);
+    assert!(unavailable
+        .records
+        .iter()
+        .all(|record| !record.is_new && !record.new_marker_eligible));
+    assert!(matches!(store.mark_all_seen(), Err(VaultError::Storage)));
+    assert_eq!(std::fs::read(&marker).unwrap(), before);
+    std::fs::rename(&saved, &object).unwrap();
+    assert!(is_new(&store, arrival));
+    assert_eq!(std::fs::read(marker).unwrap(), before);
+}
+
+#[test]
+fn a_divergent_or_over_budget_history_tip_cannot_replace_the_marker() {
+    let (_temp, store, id) = vault(5_000, 1_000);
+    assert!(is_new(&store, id));
+    let marker = seen_file(&store);
+    let before = std::fs::read(&marker).unwrap();
+    let (head, count) = {
+        let guard = store.session();
+        let vault = guard.as_ref().unwrap();
+        (
+            vault.manifest.history.head.clone(),
+            vault.manifest.history.count,
+        )
+    };
+    for (test_head, test_count) in [("0".repeat(64), count), (head.clone(), count + 32_769)] {
+        {
+            let mut guard = store.session();
+            let history = &mut guard.as_mut().unwrap().manifest.history;
+            history.head = test_head;
+            history.count = test_count;
+        }
+        assert!(!store.snapshot().unwrap().new_marker_available);
+        assert_eq!(std::fs::read(&marker).unwrap(), before);
+    }
+    {
+        let mut guard = store.session();
+        let history = &mut guard.as_mut().unwrap().manifest.history;
+        history.head = head;
+        history.count = count;
+    }
+    assert!(is_new(&store, id));
+}
+
+#[test]
+fn authenticated_order_ignores_record_reordering_and_retirement() {
+    let (_temp, store, present) = vault(5_000, 1_000);
+    let first = filed_delivery(&store, 1);
+    let second = filed_delivery(&store, 1);
+    store.mark_seen(&[first]).unwrap();
+    store
+        .mutate_recorded(|manifest, _| {
+            manifest.records.reverse();
+            manifest.records.retain(|record| record.id != present);
+            Ok(())
+        })
+        .unwrap();
+    store.lock();
+    store.unlock(PASSWORD).unwrap();
+    assert!(!is_new(&store, first));
+    assert!(is_new(&store, second));
+    assert!(store
+        .snapshot()
+        .unwrap()
+        .records
+        .iter()
+        .all(|record| record.id != present));
+}
+
+#[test]
+fn a_large_healthy_history_only_reads_the_suffix_after_bootstrap() {
+    let (_temp, store, present) = vault(5_000, 1_000);
+    let append = |events| {
+        store
+            .mutate_recorded(|_, history| {
+                history.extend((0..events).map(|at| HistoryEntry::new(HistoryEvent::Unlocked, at)));
+                Ok(())
+            })
+            .unwrap();
+    };
+    append(4_096);
+    let older = {
+        let guard = store.session();
+        let history = &guard.as_ref().unwrap().manifest.history;
+        assert!(
+            history
+                .segments
+                .iter()
+                .filter(|segment| segment.entry_count > 0)
+                .count()
+                > 2
+        );
+        store
+            .root
+            .join("objects")
+            .join(&history.segments[0].object_name)
+    };
+    let saved = older.with_extension("FAKE-held");
+    std::fs::rename(&older, &saved).unwrap();
+    remove_owned_file(seen_file(&store), Removable::SeenMarker).unwrap();
+    with_slot(&store, |slot| slot.forget_for_test());
+    assert!(!is_new(&store, present));
+    assert!(store.snapshot().unwrap().new_marker_available);
+    let start = marker_state(&store).fence();
+    let delivery = filed_delivery(&store, 1);
+    append(2_048);
+    let started = Instant::now();
+    assert!(is_new(&store, delivery));
+    eprintln!(
+        "verified 2,049 post-fence events in {:?}",
+        started.elapsed()
+    );
+    assert!(marker_state(&store).fence().count > start.count);
+    assert!(!is_new(&store, present));
+    std::fs::rename(&saved, &older).unwrap();
 }
 
 #[test]
@@ -226,12 +460,7 @@ fn a_document_the_patient_added_themselves_is_never_new() {
     assert!(!is_new(&store, id));
     // Nor does it enter the opened list.
     store.mark_seen(&[id]).unwrap();
-    let guard = store.session();
-    let unlocked = guard.as_ref().unwrap();
-    let state = unlocked
-        .new_marker
-        .state(&store.new_marker_context(unlocked), 1);
-    assert!(state.opened().is_empty());
+    assert!(marker_state(&store).opened().is_empty());
 }
 
 #[test]
@@ -270,7 +499,11 @@ fn only_a_delivered_visible_document_outside_shared_with_me_that_was_not_carried
         shared_profile_id(unlocked.manifest.vault_id)
     ));
     assert!(!is_new_candidate(record, record.profile_id));
-    assert!(new_marker_candidates(unlocked).contains_key(&id));
+    assert!(
+        new_marker_records(unlocked, &unlocked.manifest.folders_in_reach())
+            .iter()
+            .any(|record| record.id == id && record.visible)
+    );
 }
 
 #[test]
@@ -281,24 +514,17 @@ fn a_missing_file_means_nothing_is_new_and_the_file_is_written_at_once() {
     assert!(path.exists());
     assert_eq!(
         std::fs::metadata(&path).unwrap().len(),
-        new_marker::FILE_BYTES as u64
+        marker_order::FILE_BYTES as u64
     );
-    // A restored backup, a vault moved to another folder or a deleted file starts at "now": the
-    // documents already there are not new.
+    // A restored backup, a vault moved to another folder or a deleted file starts at the
+    // current history tip. This also covers records with future wall-clock timestamps.
+    set_filed(&store, id, u64::MAX - 1);
     store.lock();
     std::fs::rename(&path, path.with_extension("moved")).unwrap();
     store.unlock(PASSWORD).unwrap();
     assert!(!is_new(&store, id));
     assert!(path.exists());
-    // A file that does not belong (damaged, changed) is the same: never "everything is new".
-    store.lock();
-    std::fs::write(&path, b"not ours").unwrap();
-    store.unlock(PASSWORD).unwrap();
-    assert!(!is_new(&store, id));
-    assert_eq!(
-        std::fs::metadata(&path).unwrap().len(),
-        new_marker::FILE_BYTES as u64
-    );
+    assert!(store.snapshot().unwrap().new_marker_available);
 }
 
 #[test]
@@ -327,15 +553,13 @@ fn a_restored_vault_opens_and_retries_blocked_marker_cleanup_on_the_next_unlock(
     store.backup(&mut new_backup, 7_000).unwrap();
     assert!(!new_backup.windows(name.len()).any(|bytes| bytes == name));
 
-    let (phase, cutoff) = restore_cutoff(&store, &pending);
+    let (phase, _) = restore_cutoff(&store, &pending);
     assert_eq!(phase, new_marker::RestorePhase::Pending);
-    let filed = after_tick(cutoff);
-    set_filed(&store, id, filed);
+    let arrival = filed_delivery(&store, 1);
     for _ in 0..2 {
         store.lock();
-        after_tick(filed);
         store.unlock(PASSWORD).unwrap();
-        assert!(is_new(&store, id));
+        assert!(is_new(&store, arrival));
         assert_eq!(std::fs::read(&marker).unwrap(), previous);
         assert_eq!(
             find_restore_marker_directory(&store.root).unwrap(),
@@ -346,7 +570,7 @@ fn a_restored_vault_opens_and_retries_blocked_marker_cleanup_on_the_next_unlock(
     store.lock();
     drop(failure);
     store.unlock(PASSWORD).unwrap();
-    assert!(is_new(&store, id));
+    assert!(is_new(&store, arrival));
     assert!(marker.is_file());
     assert!(find_restore_marker_directory(&store.root)
         .unwrap()
@@ -368,15 +592,14 @@ fn moving_a_restored_vault_without_its_sidecar_starts_clean_in_the_new_slot() {
             true,
         )
         .unwrap();
+    let arrival;
     {
         let _failure = FailAtForTest::boundary(&["restore.before-sidecar-seed"]);
         store.unlock(PASSWORD).unwrap();
         let pending = find_restore_marker_directory(&store.root).unwrap().unwrap();
-        let (_, cutoff) = restore_cutoff(&store, &pending);
-        let filed = after_tick(cutoff);
-        set_filed(&store, id, filed);
-        assert!(is_new(&store, id));
-        after_tick(filed);
+        restore_cutoff(&store, &pending);
+        arrival = filed_delivery(&store, 1);
+        assert!(is_new(&store, arrival));
         store.lock();
     }
 
@@ -387,6 +610,7 @@ fn moving_a_restored_vault_without_its_sidecar_starts_clean_in_the_new_slot() {
     let moved = VaultStore::new(moved_root);
     moved.unlock(PASSWORD).unwrap();
     assert!(!is_new(&moved, id));
+    assert!(!is_new(&moved, arrival));
     assert_ne!(seen_file(&moved), marker);
     assert_eq!(std::fs::read(&marker).unwrap(), previous);
     assert!(find_restore_marker_directory(&moved.root)
@@ -451,29 +675,27 @@ fn a_restore_sync_failure_keeps_later_markers_in_memory_until_a_durable_open() {
     let seeded = std::fs::read(&marker).unwrap();
     let (phase, baseline) = restore_cutoff(&store, &applied);
     assert_eq!(phase, new_marker::RestorePhase::Applied);
-    for filed in [baseline - 1, baseline] {
-        set_filed(&store, id, filed);
-        assert!(!is_new(&store, id));
-    }
-    // An ordinary delivery after restore and before the next unlock must stay new.
-    let filed = after_tick(baseline);
-    set_filed(&store, id, filed);
-    assert!(is_new(&store, id));
-    assert!(matches!(store.mark_seen(&[id]), Err(VaultError::Storage)));
+    assert_eq!(marker_state(&store).fence(), baseline);
+    // A delivery after restore and before the next unlock stays new even with a backdated clock.
+    let arrival = filed_delivery(&store, 1);
+    assert!(is_new(&store, arrival));
+    assert!(matches!(
+        store.mark_seen(&[arrival]),
+        Err(VaultError::Storage)
+    ));
     assert_eq!(std::fs::read(&marker).unwrap(), seeded);
 
     store.lock();
     // Model the pending name returning after a rename that did not reach durable storage.
     std::fs::rename(&applied, &pending).unwrap();
-    after_tick(filed);
     store.unlock(PASSWORD).unwrap();
-    assert!(is_new(&store, id));
+    assert!(is_new(&store, arrival));
     assert!(!pending.exists());
     assert!(!applied.exists());
-    store.mark_seen(&[id]).unwrap();
+    store.mark_seen(&[arrival]).unwrap();
     store.lock();
     store.unlock(PASSWORD).unwrap();
-    assert!(!is_new(&store, id));
+    assert!(!is_new(&store, arrival));
 }
 
 #[test]
@@ -526,10 +748,12 @@ fn a_damaged_restore_boundary_does_not_reuse_or_overwrite_the_previous_marker() 
     let pending = find_restore_marker_directory(&store.root).unwrap().unwrap();
     // Swapping in an applied prefix cannot authenticate that the previous sidecar was seeded.
     let name = pending.file_name().unwrap().to_str().unwrap();
-    let hex = name.strip_prefix(new_marker::RESTORE_DIR_PREFIX).unwrap();
+    let hex = name
+        .strip_prefix(new_marker::RESTORE_ORDER_DIR_PREFIX)
+        .unwrap();
     let damaged = store
         .root
-        .join(format!("{}{hex}", new_marker::APPLIED_DIR_PREFIX));
+        .join(format!("{}{hex}", new_marker::APPLIED_ORDER_DIR_PREFIX));
     std::fs::rename(&pending, &damaged).unwrap();
 
     store.unlock(PASSWORD).unwrap();
@@ -630,7 +854,7 @@ fn the_state_is_per_vault_not_shared_by_two_vaults_on_one_device() {
         let context: Context<'_> = store.new_marker_context(unlocked);
         (
             context.vault_id,
-            new_marker::path_beside(context.vault_home.unwrap(), context.vault_id).unwrap(),
+            marker_order::path_beside(context.vault_home.unwrap(), context.vault_id).unwrap(),
         )
     };
     assert_ne!(context(&one), context(&two));
@@ -656,7 +880,7 @@ fn setting_the_vault_aside_removes_its_own_seen_file_and_no_other() {
 }
 
 /// The slot of the open session (the tests' way in).
-fn with_slot<R>(store: &VaultStore, then: impl FnOnce(&crate::new_marker::Slot) -> R) -> R {
+fn with_slot<R>(store: &VaultStore, then: impl FnOnce(&marker_order::Slot) -> R) -> R {
     let guard = store.session();
     then(&guard.as_ref().unwrap().new_marker)
 }
@@ -674,40 +898,30 @@ fn a_file_that_cannot_be_read_for_now_is_never_written_over_not_at_unlock_and_no
         slot.make_unreadable_for_test(true);
         slot.forget_for_test();
     });
-    // At unlock: the session starts at "now" in memory, and the file is as it was.
+    // Until it can authenticate the marker again, the snapshot suppresses its labels.
     assert!(!is_new(&store, id));
+    assert!(!store.snapshot().unwrap().new_marker_available);
     assert_eq!(std::fs::read(&path).unwrap(), sealed);
-    // A later mark works in memory too and does not replace the file with the "now" state.
-    store.mark_seen(&[id]).unwrap();
-    store.mark_all_seen().unwrap();
+    assert!(matches!(store.mark_seen(&[id]), Err(VaultError::Storage)));
+    assert!(matches!(store.mark_all_seen(), Err(VaultError::Storage)));
     assert_eq!(std::fs::read(&path).unwrap(), sealed);
     // When the file can be read again, its own history is what is read (not the "now" state).
     with_slot(&store, |slot| {
         slot.make_unreadable_for_test(false);
-        slot.forget_for_test();
     });
     assert!(!is_new(&store, id));
-    let state = {
-        let guard = store.session();
-        let unlocked = guard.as_ref().unwrap();
-        unlocked
-            .new_marker
-            .state(&store.new_marker_context(unlocked), 1)
-    };
-    assert_eq!(state.opened(), [id]);
+    assert!(store.snapshot().unwrap().new_marker_available);
+    assert_eq!(marker_state(&store).opened(), [id]);
 }
 
 #[test]
-fn a_file_that_is_missing_or_damaged_is_written_again_at_the_next_read() {
+fn a_damaged_ordered_marker_is_left_untouched() {
     let (_temp, store, _id) = vault(5_000, 1_000);
     let path = seen_file(&store);
     std::fs::write(&path, b"not ours").unwrap();
     with_slot(&store, |slot| slot.forget_for_test());
-    store.snapshot().unwrap();
-    assert_eq!(
-        std::fs::metadata(&path).unwrap().len(),
-        new_marker::FILE_BYTES as u64
-    );
+    assert!(!store.snapshot().unwrap().new_marker_available);
+    assert_eq!(std::fs::read(path).unwrap(), b"not ours");
 }
 
 #[test]
@@ -730,27 +944,23 @@ fn setting_a_locked_vault_aside_removes_the_file_of_every_header_candidate() {
     std::fs::write(&stranger, b"someone else's").unwrap();
     store.reset().unwrap();
     for id in ids {
-        let own = path.with_file_name(new_marker::file_name(id));
-        assert!(!own.exists(), "{id}");
+        let home = vault_home(&store.root).unwrap();
+        assert!(!new_marker::path_beside(home, id).unwrap().exists(), "{id}");
+        assert!(
+            !marker_order::path_beside(home, id).unwrap().exists(),
+            "{id}"
+        );
     }
     assert!(stranger.exists());
 }
 
 #[test]
 fn a_clock_that_ran_ahead_does_not_hide_a_document_filed_after_mark_all() {
-    let now = new_marker::now_ms();
-    // The delivery was stamped a day ahead of the clock.
-    let (_temp, store, id) = vault(now + 86_400_000, 1_000);
+    let (_temp, store, id) = vault(u64::MAX - 1, 1_000);
     assert!(is_new(&store, id));
     store.mark_all_seen().unwrap();
     // The one that was marked stays seen.
     assert!(!is_new(&store, id));
-    // "Seen up to" is not past now: a document stamped an hour from now would be new.
-    let guard = store.session();
-    let unlocked = guard.as_ref().unwrap();
-    let state = unlocked
-        .new_marker
-        .state(&store.new_marker_context(unlocked), now);
-    assert!(state.seen_up_to_ms() <= new_marker::now_ms());
-    assert!(state.is_new(Uuid::new_v4(), now + 3_600_000));
+    let later = filed_delivery(&store, 1);
+    assert!(is_new(&store, later));
 }
