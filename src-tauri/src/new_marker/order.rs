@@ -131,7 +131,12 @@ impl State {
         let offset = FENCE_BYTES + super::PLAIN;
         plain[FENCE_BYTES..offset].copy_from_slice(&self.legacy.to_plain());
         plain[offset..offset + 2].copy_from_slice(&(self.unseen.len() as u16).to_be_bytes());
-        for (bytes, id) in plain[offset + 2..].chunks_exact_mut(16).zip(&self.unseen) {
+        for (bytes, id) in plain[offset + 2..]
+            .as_chunks_mut::<16>()
+            .0
+            .iter_mut()
+            .zip(&self.unseen)
+        {
             bytes.copy_from_slice(id.as_bytes());
         }
         plain
@@ -149,7 +154,7 @@ impl State {
             return None;
         }
         let mut unseen = Vec::with_capacity(count);
-        for bytes in ids.chunks_exact(16).take(count) {
+        for bytes in ids.as_chunks::<16>().0.iter().take(count) {
             let id = Uuid::from_slice(bytes).ok()?;
             if unseen.contains(&id) || legacy.opened.contains(&id) {
                 return None;
