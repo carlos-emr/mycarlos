@@ -347,7 +347,7 @@ On every platform:
       is on **Use photo**. At the largest text size, every button can be reached.
 12a. **Pictures from files.** Take a FAKE JPEG that carries a place and time (a phone photo with Location on,
     or one made with `exiftool -GPSLatitude=1 -GPSLongitude=1 -DateTimeOriginal=...`) and choose **New** and that
-    file: it is added, and a note under the buttons says place, time and camera details are removed. Open it:
+    file. Open the added picture:
     it is shown upright (try a portrait photo a phone stored sideways). Run `exiftool` on the original: unchanged.
     **Export** it (or use a readable export) and run `exiftool` on that copy: no GPS, time, make or model, no
     thumbnail. Then choose a **HEIC** and a text file renamed `.pdf`: each is refused with a plain

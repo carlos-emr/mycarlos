@@ -3176,22 +3176,13 @@ export function VaultLibrary({
                   </div>
                 </div>
                 {/* On a wide window everything below the head scrolls in this region: the notices
-                    (the add-video status and the pictures note among them), the search (it sticks
+                    (including the add-video status), the search (it sticks
                     to the top of the region) and the list, while the title bar, the sidebar, the
                     path and the head with its actions stay in view (styles.css, "fits the
                     window"). A phone's page scrolls as a whole. */}
                 <div className="library-list-scroll" ref={listRegionRef}>
                   {cameraPlatform !== "ios" && addVideo?.canAdd && (
                     <AddVideoStatus add={addVideo} />
-                  )}
-
-                  {!readOnly && profileId && (
-                    <p className="purpose-note native-pictures-note">
-                      <Icon name="info" />
-                      <span>
-                        {translateNow("interface.VaultLibrary.picturesNote")}
-                      </span>
-                    </p>
                   )}
 
                   {inShared && (

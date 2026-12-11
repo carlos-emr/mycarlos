@@ -236,8 +236,6 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = 此文档使用密
 
 interface-UnlockPdfDialog-unlocking = 正在解锁…
 
-interface-VaultLibrary-picturesNote = 您添加的图片会去掉拍摄地点、时间和相机信息。
-
 interface-VaultApp-finishingTheTransfer = 正在完成传输
 
 interface-VaultApp-lockNowAndCancelTheTransfer = 立即锁定并取消传输

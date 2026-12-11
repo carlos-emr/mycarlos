@@ -746,7 +746,6 @@ pub enum MessageId {
     InterfaceVaultLibraryNoLocationChosenNothingChanged,
     InterfaceVaultLibraryNoRecoveryKeyYet,
     InterfaceVaultLibraryPassphraseChanged,
-    InterfaceVaultLibraryPicturesNote,
     InterfaceVaultLibraryPrivateVault,
     InterfaceVaultLibraryRecords,
     InterfaceVaultLibraryRecoveryKeySavedKeepYourKitSomewhere,
@@ -2461,7 +2460,6 @@ impl MessageId {
         Self::InterfaceVaultLibraryNoLocationChosenNothingChanged,
         Self::InterfaceVaultLibraryNoRecoveryKeyYet,
         Self::InterfaceVaultLibraryPassphraseChanged,
-        Self::InterfaceVaultLibraryPicturesNote,
         Self::InterfaceVaultLibraryPrivateVault,
         Self::InterfaceVaultLibraryRecords,
         Self::InterfaceVaultLibraryRecoveryKeySavedKeepYourKitSomewhere,
@@ -4484,7 +4482,6 @@ impl MessageId {
             Self::InterfaceVaultLibraryPassphraseChanged => {
                 "interface-VaultLibrary-passphraseChanged"
             }
-            Self::InterfaceVaultLibraryPicturesNote => "interface-VaultLibrary-picturesNote",
             Self::InterfaceVaultLibraryPrivateVault => "interface-VaultLibrary-privateVault",
             Self::InterfaceVaultLibraryRecords => "interface-VaultLibrary-records",
             Self::InterfaceVaultLibraryRecoveryKeySavedKeepYourKitSomewhere => {
@@ -5751,7 +5748,6 @@ impl MessageId {
                 Some(Self::InterfaceUnlockPdfDialogThisDocumentIsLockedWithAPassword)
             }
             "interface.UnlockPdfDialog.unlocking" => Some(Self::InterfaceUnlockPdfDialogUnlocking),
-            "interface.VaultLibrary.picturesNote" => Some(Self::InterfaceVaultLibraryPicturesNote),
             "interface.VaultApp.finishingTheTransfer" => {
                 Some(Self::InterfaceVaultAppFinishingTheTransfer)
             }

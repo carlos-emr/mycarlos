@@ -218,19 +218,27 @@ test("opening another folder or person starts at the top of its list, not where 
   expect(back.list!.top).toBe(0);
 });
 
-test("the notices above the search scroll with the list, inside its region", async ({
+test("the Shared with me instructions scroll with the shared documents", async ({
   page,
 }, testInfo) => {
   test.skip(
     testInfo.project.name === "phone",
     "a phone's page scrolls as a whole",
   );
-  await openLibrary(page, 1280, 800);
-  const note = page.locator(".native-pictures-note");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await fakeVaultWith(page, {
+    start: "unlocked",
+    received: Array.from({ length: 60 }, (_, i) => `FAKE Shared ${i}.pdf`),
+  });
+  await page.goto("/");
+  await sidebar(page)
+    .getByRole("button", { name: /^Shared with me/ })
+    .click();
+  const note = page.locator(".library-list-scroll .native-shared-intro");
   await expect(note).toBeInViewport();
   await expect(
-    page.locator(".library-list-scroll .native-pictures-note"),
-  ).toHaveCount(1);
+    page.getByText("FAKE Shared 59.pdf", { exact: true }).first(),
+  ).toBeAttached();
   await page.locator(".library-list-scroll").evaluate((region) => {
     region.scrollTop = 2000;
   });

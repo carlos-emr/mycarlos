@@ -119,7 +119,6 @@
   "interface.SecuritySettings.whatMyCarlosKeeps",
   "interface.UnlockPdfDialog.thisDocumentIsLockedWithAPassword",
   "interface.UnlockPdfDialog.unlocking",
-  "interface.VaultLibrary.picturesNote",
   "interface.VaultApp.finishingTheTransfer",
   "interface.VaultApp.lockNowAndCancelTheTransfer",
   "interface.VaultApp.myCarlosCouldNotLockTheVaultIts",

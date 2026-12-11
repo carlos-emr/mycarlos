@@ -120,7 +120,6 @@ export const MESSAGE_KEYS = [
   "interface.SecuritySettings.whatMyCarlosKeeps",
   "interface.UnlockPdfDialog.thisDocumentIsLockedWithAPassword",
   "interface.UnlockPdfDialog.unlocking",
-  "interface.VaultLibrary.picturesNote",
   "interface.VaultApp.finishingTheTransfer",
   "interface.VaultApp.lockNowAndCancelTheTransfer",
   "interface.VaultApp.myCarlosCouldNotLockTheVaultIts",
@@ -1872,7 +1871,6 @@ const FLUENT_IDS_BY_KEY = {
   "interface.UnlockPdfDialog.thisDocumentIsLockedWithAPassword":
     "interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword",
   "interface.UnlockPdfDialog.unlocking": "interface-UnlockPdfDialog-unlocking",
-  "interface.VaultLibrary.picturesNote": "interface-VaultLibrary-picturesNote",
   "interface.VaultApp.finishingTheTransfer":
     "interface-VaultApp-finishingTheTransfer",
   "interface.VaultApp.lockNowAndCancelTheTransfer":
@@ -3864,7 +3862,6 @@ export interface MessageArgsByKey {
   "interface.SecuritySettings.whatMyCarlosKeeps": undefined;
   "interface.UnlockPdfDialog.thisDocumentIsLockedWithAPassword": undefined;
   "interface.UnlockPdfDialog.unlocking": undefined;
-  "interface.VaultLibrary.picturesNote": undefined;
   "interface.VaultApp.finishingTheTransfer": undefined;
   "interface.VaultApp.lockNowAndCancelTheTransfer": undefined;
   "interface.VaultApp.myCarlosCouldNotLockTheVaultIts": undefined;

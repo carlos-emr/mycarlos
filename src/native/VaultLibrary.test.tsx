@@ -210,15 +210,13 @@ it("closes the reader copy question if its document disappears from the snapshot
     { ...snapshot, records: [document] },
     0,
     {
-      viewPage: vi
-        .fn()
-        .mockResolvedValue({
-          pageCount: 1,
-          width: 1,
-          height: 1,
-          image: "data:image/png;base64,AA==",
-          text: "FAKE",
-        }),
+      viewPage: vi.fn().mockResolvedValue({
+        pageCount: 1,
+        width: 1,
+        height: 1,
+        image: "data:image/png;base64,AA==",
+        text: "FAKE",
+      }),
       cancelView: vi.fn().mockResolvedValue(undefined),
       pickExportDestination: vi.fn(),
     },
@@ -370,13 +368,13 @@ describe("VaultLibrary folders", () => {
     expect(row).not.toHaveHumanTextContent(/\bFolder\b/);
   });
 
-  it("says that pictures lose their place, time and camera details when they are added", () => {
+  it("omits the picture metadata notice from the library list", () => {
     renderLibrary();
     expect(
-      screen.getByText(
+      screen.queryByText(
         humanText(/place, time and camera details are removed/i),
       ),
-    ).toBeInTheDocument();
+    ).not.toBeInTheDocument();
   });
 });
 

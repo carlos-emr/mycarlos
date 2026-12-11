@@ -479,8 +479,6 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = This document is l
 
 interface-UnlockPdfDialog-unlocking = Unlocking…
 
-interface-VaultLibrary-picturesNote = Place, time and camera details are removed from pictures you add.
-
 interface-VaultApp-finishingTheTransfer = Finishing the transfer
 
 interface-VaultApp-lockNowAndCancelTheTransfer = Lock now and cancel the transfer
