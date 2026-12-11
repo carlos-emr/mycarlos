@@ -23,9 +23,10 @@
 //!   to" past everything and empties the list. Nothing else clears it: not time, not scrolling,
 //!   not unlocking. When the list is full, the state does what "Mark all as seen" does rather than
 //!   forget which documents were opened (a document must not come back as new).
-//! - **Restore.** An empty cleanup instruction moves into place with the verified replacement.
-//!   The first authenticated open removes the restored vault's old sidecar; if cleanup is still
-//!   pending, the restored vault uses an in-memory marker. Neither file is part of a backup.
+//! - **Restore.** A sealed initial boundary moves into place with the verified replacement.
+//!   The first authenticated open replaces the old sidecar at that boundary. If cleanup is
+//!   still pending, the restored vault uses the same boundary in memory. Neither file is in a
+//!   backup.
 //!
 //! The state is per device: each device has its own vault copy and its own deliveries, so a
 //! document is new on a phone until it has been seen on the phone.
@@ -160,7 +161,6 @@ impl SeenState {
     }
 
     /// The "seen up to" time.
-    #[cfg(test)]
     pub(crate) fn seen_up_to_ms(&self) -> u64 {
         self.seen_up_to_ms
     }
@@ -347,15 +347,23 @@ impl Loaded {
 #[derive(Default)]
 pub(crate) struct Slot {
     loaded: Mutex<Option<Loaded>>,
-    memory_only: bool,
+    storage: Storage,
     /// Tests: the read of the file answers as an input or output error would.
     #[cfg(test)]
     unreadable: std::sync::atomic::AtomicBool,
 }
 
+#[derive(Default)]
+pub(crate) enum Storage {
+    #[default]
+    Persistent,
+    ReadOnly,
+    RestoredInMemory(u64),
+}
+
 impl Slot {
-    pub(crate) fn keep_in_memory(&mut self) {
-        self.memory_only = true;
+    pub(crate) fn set_storage(&mut self, storage: Storage) {
+        self.storage = storage;
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<Loaded>> {
@@ -396,9 +404,16 @@ impl Slot {
     ) -> &'a mut Loaded {
         guard.get_or_insert_with(|| {
             let key = derive_key(context.vault_id, context.master_key);
+            if let Storage::RestoredInMemory(boundary) = self.storage {
+                return Loaded {
+                    path: None,
+                    key,
+                    state: SeenState::starting_at(boundary),
+                    pending_save: false,
+                };
+            }
             let path = context
                 .vault_home
-                .filter(|_| !self.memory_only)
                 .and_then(|home| path_beside(home, context.vault_id));
             let read = |path: &Path| self.read(path);
             let (state, path, pending_save) = match path
@@ -409,11 +424,12 @@ impl Slot {
                 Some(Err(LoadError::Unreadable)) => (SeenState::starting_at(now_ms), None, false),
                 _ => (SeenState::starting_at(now_ms), path, true),
             };
+            let persistent = matches!(self.storage, Storage::Persistent);
             Loaded {
-                path,
+                path: path.filter(|_| persistent),
                 key,
                 state,
-                pending_save,
+                pending_save: pending_save && persistent,
             }
         })
     }
@@ -440,6 +456,9 @@ impl Slot {
         if !change(&mut next) {
             loaded.retry_initial_save();
             return Ok(());
+        }
+        if !matches!(self.storage, Storage::Persistent) {
+            return Err(io::Error::other("restore marker cleanup is pending"));
         }
         if let Some(path) = &loaded.path {
             save(path, &loaded.key, &next)?;

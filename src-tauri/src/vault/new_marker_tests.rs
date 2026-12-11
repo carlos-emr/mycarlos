@@ -325,27 +325,70 @@ fn a_restore_sync_failure_keeps_later_markers_in_memory_until_a_durable_open() {
             true,
         )
         .unwrap();
+    let pending = store.root.join(RESTORE_SEEN_RESET);
+    let applied = store.root.join(RESTORE_SEEN_APPLIED);
     {
         let _failure = FailAtForTest::boundary(&["restore.before-seen-reset-sync"]);
         store.unlock(PASSWORD).unwrap();
     }
-    assert!(!store.root.join(RESTORE_SEEN_RESET).exists());
+    assert!(!pending.exists());
+    assert!(applied.is_file());
     assert!(!is_new(&store, id));
-    // Simulate a later filing, as in the timestamp-boundary tests.
-    set_filed(&store, id, new_marker::now_ms() + 3_600_000);
+    let seeded = std::fs::read(&marker).unwrap();
+    let baseline = {
+        let session = store.session();
+        let vault = session.as_ref().unwrap();
+        let key = new_marker::derive_key(vault.manifest.vault_id, &vault.master_key);
+        new_marker::load(&applied, &key).unwrap().seen_up_to_ms()
+    };
+    for filed in [baseline - 1, baseline] {
+        set_filed(&store, id, filed);
+        assert!(!is_new(&store, id));
+    }
+    // An ordinary delivery after restore and before the next unlock must stay new.
+    let filed = new_marker::now_ms();
+    assert!(filed > baseline);
+    set_filed(&store, id, filed);
     assert!(is_new(&store, id));
-    assert!(!marker.exists(), "the instruction's unlink was not synced");
+    assert!(matches!(store.mark_seen(&[id]), Err(VaultError::Storage)));
+    assert_eq!(std::fs::read(&marker).unwrap(), seeded);
 
     store.lock();
-    // A crash can bring the instruction back after the failed sync.
-    atomic_bytes(&store.root.join(RESTORE_SEEN_RESET), b"").unwrap();
+    // Model the pending name returning after a rename that did not reach durable storage.
+    std::fs::rename(&applied, &pending).unwrap();
     store.unlock(PASSWORD).unwrap();
+    assert!(new_marker::now_ms() > filed);
     assert!(is_new(&store, id));
-    assert!(marker.is_file());
-    assert!(!store.root.join(RESTORE_SEEN_RESET).exists());
+    assert!(!pending.exists());
+    assert!(!applied.exists());
+    store.mark_seen(&[id]).unwrap();
     store.lock();
     store.unlock(PASSWORD).unwrap();
-    assert!(is_new(&store, id));
+    assert!(!is_new(&store, id));
+}
+
+#[test]
+fn a_damaged_restore_boundary_does_not_reuse_or_overwrite_the_previous_marker() {
+    let (_temp, store, id) = vault(5_000, 1_000);
+    let mut backup = Vec::new();
+    store.backup(&mut backup, 6_000).unwrap();
+    let marker = seen_file(&store);
+    let previous = std::fs::read(&marker).unwrap();
+    store.lock();
+    store
+        .restore(
+            std::io::Cursor::new(backup),
+            RestoreCredential::Passphrase(PASSWORD),
+            true,
+        )
+        .unwrap();
+    let pending = store.root.join(RESTORE_SEEN_RESET);
+    atomic_bytes(&pending, b"FAKE damaged boundary").unwrap();
+
+    store.unlock(PASSWORD).unwrap();
+    assert!(!is_new(&store, id));
+    assert_eq!(std::fs::read(&marker).unwrap(), previous);
+    assert_eq!(std::fs::read(&pending).unwrap(), b"FAKE damaged boundary");
 }
 
 #[test]

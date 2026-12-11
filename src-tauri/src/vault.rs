@@ -2630,9 +2630,11 @@ impl VaultStore {
     fn open_session(&self, guard: &mut Option<UnlockedVault>, mut vault: UnlockedVault) {
         self.invalidate_collection_cache();
         self.portal_session.fetch_add(1, Ordering::AcqRel);
-        if !finish_restored_marker_reset(&self.root, vault.manifest.vault_id) {
-            vault.new_marker.keep_in_memory();
-        }
+        vault.new_marker.set_storage(finish_restored_marker_reset(
+            &self.root,
+            vault.manifest.vault_id,
+            &vault.master_key,
+        ));
         // The reminder's file is read again for this session.
         *self
             .backup_reminder
@@ -6743,6 +6745,12 @@ impl VaultStore {
                 write_valid_manifest_at(&stage, &master_key, &restored)?;
             }
             remove_objects(&stage, &prepared.superseded, Removable::SupersededSegment);
+            let key = crate::new_marker::derive_key(header.vault_id, &master_key);
+            crate::new_marker::save(
+                &stage.join(RESTORE_SEEN_RESET),
+                &key,
+                &crate::new_marker::SeenState::starting_at(crate::new_marker::now_ms()),
+            )?;
             sync_dir(&stage)?;
             Ok(())
         })();
@@ -11910,9 +11918,10 @@ const MAX_BACKUP_NAME_BYTES: usize = 64;
 const MAX_BACKUP_TRAILER_BYTES: usize = 64 * 1024 * 1024;
 /// A restore being staged in the vault home, removed if a start finds it.
 const RESTORE_STAGE_PREFIX: &str = ".restore-";
-/// A local cleanup instruction that travels with a verified replacement through activation.
-/// It never contains marker state and is not an entry in a portable backup.
+/// A sealed initial marker boundary that travels with a verified replacement through activation.
+/// Neither name is an entry in a portable backup.
 const RESTORE_SEEN_RESET: &str = ".restore-seen-reset";
+const RESTORE_SEEN_APPLIED: &str = ".restore-seen-applied";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -12379,44 +12388,65 @@ fn restore_ready_path(root: &Path) -> Result<PathBuf, VaultError> {
     sibling_path(root, ".restore-ready")
 }
 
-fn restored_marker_reset_pending(root: &Path) -> bool {
-    !fs::symlink_metadata(root.join(RESTORE_SEEN_RESET))
-        .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
-}
-
 /// Use the authenticated vault ID at session open, under its storage lock. The caller keeps the
 /// marker in memory if it cannot establish that cleanup has finished durably.
-fn finish_restored_marker_reset(root: &Path, vault_id: Uuid) -> bool {
+fn finish_restored_marker_reset(
+    root: &Path,
+    vault_id: Uuid,
+    master_key: &[u8; 32],
+) -> crate::new_marker::Storage {
+    use crate::new_marker::{self, LoadError, Storage};
+
+    let pending = root.join(RESTORE_SEEN_RESET);
+    let applied = root.join(RESTORE_SEEN_APPLIED);
+    let key = new_marker::derive_key(vault_id, master_key);
+    let fresh = match new_marker::load_with(&pending, &key, &|path| {
+        read_bounded_regular_file(path, new_marker::FILE_BYTES)
+    }) {
+        Ok(fresh) => fresh,
+        Err(LoadError::Missing) => {
+            if fs::symlink_metadata(&applied)
+                .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+            {
+                return Storage::Persistent;
+            }
+            // A previous rename may have landed before its directory sync failed.
+            if sync_dir(root).is_err() {
+                return Storage::ReadOnly;
+            }
+            let _ = remove_owned_file(&applied, Removable::SeenMarker);
+            return Storage::Persistent;
+        }
+        // Leave damaged or unreadable instructions in place. Never load or overwrite the
+        // previous sidecar when the replacement's initial boundary cannot be confirmed.
+        Err(_) => return Storage::RestoredInMemory(new_marker::now_ms()),
+    };
+    let in_memory = Storage::RestoredInMemory(fresh.seen_up_to_ms());
     let Some(marker) = vault_home(root)
         .ok()
-        .and_then(|home| crate::new_marker::path_beside(home, vault_id))
+        .and_then(|home| new_marker::path_beside(home, vault_id))
     else {
-        return false;
+        return in_memory;
     };
-    if !restored_marker_reset_pending(root) {
-        // The previous session may have removed the instruction but failed to sync its parent.
-        // Before creating a missing marker, require a sync so an old instruction cannot come
-        // back after a crash and delete the new marker.
-        return !fs::symlink_metadata(&marker)
-            .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
-            || sync_dir(root).is_ok();
+
+    // Publish the same boundary before disarming the instruction. After the rename is
+    // durable, even a replay of the best-effort removal cannot resurface the pending name.
+    if new_marker::save(&marker, &key, &fresh).is_err() {
+        return in_memory;
     }
-    if remove_owned_file(&marker, Removable::SeenMarker)
-        .is_err_and(|error| error.kind() != io::ErrorKind::NotFound)
-    {
-        return false;
-    }
-    let Some(parent) = marker.parent() else {
-        return false;
-    };
-    if sync_dir(parent).is_err() {
-        return false;
-    }
-    // Make the sidecar's removal durable before forgetting the cleanup instruction.
-    remove_owned_file(root.join(RESTORE_SEEN_RESET), Removable::SeenMarker).is_ok()
-        && fail_at_test_boundary("restore.before-seen-reset-sync")
+    #[cfg(windows)]
+    let moved = publish_object(&pending, &applied);
+    #[cfg(not(windows))]
+    let moved = fs::rename(&pending, &applied);
+    if moved.is_err()
+        || fail_at_test_boundary("restore.before-seen-reset-sync")
             .and_then(|()| sync_dir(root))
-            .is_ok()
+            .is_err()
+    {
+        return in_memory;
+    }
+    let _ = remove_owned_file(&applied, Removable::SeenMarker);
+    Storage::Persistent
 }
 
 /// Puts a verified restore in place of the live vault. Each step is one
@@ -12435,10 +12465,6 @@ fn activate_restore(root: &Path) -> Result<bool, VaultError> {
         sync_parent(parent);
         return Ok(false);
     }
-    // The cleanup instruction and the restored vault must appear at the same rename. A crash
-    // before activation leaves the instruction with the verified replacement; a crash during
-    // or after activation leaves it where the next open will find it.
-    atomic_bytes(&ready.join(RESTORE_SEEN_RESET), b"")?;
     let mut retired_here = None;
     if root.exists() {
         let retired = set_aside_path(root)?;
@@ -18511,10 +18537,8 @@ mod tests {
             assert!(marker.exists(), "{boundary:?}");
             assert!(root.join(RESTORE_SEEN_RESET).is_file(), "{boundary:?}");
             restarted.unlock(PASSWORD).unwrap();
-            assert!(!marker.exists(), "{boundary:?}");
             assert!(!root.join(RESTORE_SEEN_RESET).exists(), "{boundary:?}");
             assert_eq!(fs::read(&unrelated).unwrap(), b"FAKE other vault marker");
-            restarted.snapshot().unwrap();
             let guard = restarted.session();
             let unlocked = guard.as_ref().unwrap();
             let key =
