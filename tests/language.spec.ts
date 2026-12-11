@@ -24,10 +24,18 @@ test("Preferences Tab visits every language and appearance choice without changi
   await page.goto("/");
   await preferences(page);
   const languages = page
-    .getByRole("radiogroup", { name: "Language" })
+    .getByRole("radiogroup", { name: /^(Language|Langue)$/ })
     .getByRole("radio");
   await expect(languages).toHaveCount(8);
-  await languages.nth(0).focus();
+  await languages.first().focus();
+  await page.keyboard.press("Shift+Tab");
+  expect(
+    await languages.evaluateAll((inputs) =>
+      inputs.includes(document.activeElement!),
+    ),
+  ).toBe(false);
+  await page.keyboard.press("Tab");
+  await expect(languages.first()).toBeFocused();
   for (let index = 1; index < 8; index++) {
     await page.keyboard.press("Tab");
     await expect(languages.nth(index)).toBeFocused();
@@ -50,7 +58,17 @@ test("Preferences Tab visits every language and appearance choice without changi
     .getByRole("radio");
   await expect(appearance).toHaveCount(4);
   const before = await page.locator("html").getAttribute("data-theme");
-  await appearance.nth(0).focus();
+  for (let index = 3; index < 8; index++) {
+    await page.keyboard.press("Tab");
+    await expect(languages.nth(index)).toBeFocused();
+  }
+  await page.keyboard.press("Tab");
+  await expect(appearance.first()).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(languages.last()).toBeFocused();
+  await expect(languages.nth(2)).toBeChecked();
+  await page.keyboard.press("Tab");
+  await expect(appearance.first()).toBeFocused();
   for (let index = 1; index < 4; index++) {
     await page.keyboard.press("Tab");
     await expect(appearance.nth(index)).toBeFocused();
@@ -86,7 +104,8 @@ test("narrow Preferences tabs through language choices only after Change opens t
     .getByRole("radiogroup", { name: "Language" })
     .getByRole("radio");
   await expect(choices).toHaveCount(8);
-  await choices.nth(0).focus();
+  await page.keyboard.press("Tab");
+  await expect(choices.first()).toBeFocused();
   for (let index = 1; index < 8; index++) {
     await page.keyboard.press("Tab");
     await expect(choices.nth(index)).toBeFocused();
@@ -133,6 +152,8 @@ test("language choices persist, preserve High contrast and work from the keyboar
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   await page.keyboard.press("ArrowUp");
   await expect(english).toBeFocused();
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  await page.keyboard.press("Enter");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   for (const [locale, autonym] of [
     ["en", "English"],
