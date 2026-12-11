@@ -6984,10 +6984,16 @@ button:disabled,
        grow past the window, with nothing to scroll it). */
     align-self: stretch;
   }
+  /* Give the folder list its own scrolling space. A sticky settings footer
+     can otherwise cover part of the last folder's pointer target. On a short
+     window the outer sidebar can still scroll to every section. */
+  .native-library-page .sidebar .side-nav {
+    min-height: 4rem;
+    overflow-y: auto;
+  }
+  .native-library-page .sidebar > .library-add-actions,
   .native-library-page .side-settings {
-    position: sticky;
-    bottom: 0;
-    background: var(--canvas);
+    flex: none;
   }
   .native-library-page .library-main {
     display: flex;
