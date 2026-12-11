@@ -2303,15 +2303,19 @@ p {
   color: var(--warning-ink);
 }
 .native-ai-about-entry {
-  width: 100%;
-  text-align: left;
-  cursor: pointer;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
 }
-.native-ai-about-entry strong {
-  text-decoration: underline;
+.native-ai-about-advice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
-.native-ai-about-entry:hover strong {
-  text-decoration-thickness: 2px;
+.native-ai-about-entry .button {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
 }
 .trash-list .file-head,
 .trash-list .file-row {
@@ -7066,7 +7070,7 @@ button:disabled,
     display: flex;
     flex-direction: column;
   }
-  .native-library-page .library-main:not(.security-screen) {
+  .native-library-page .library-main:not(.security-screen, .preferences-screen) {
     padding-bottom: 0;
   }
   .native-library-page .library-main > * {

@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   aiLabelSnapshot,
   anyShortAiLabel,
@@ -35,6 +41,7 @@ export function AiSettings({
   const { t } = useI18n();
   // Whether "Don't show this again" was chosen on any AI answer (#351).
   useSyncExternalStore(subscribeAiLabel, aiLabelSnapshot);
+  const adviceId = useId();
   const shortLabel = anyShortAiLabel();
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   // The full warning was just brought back from this screen: said once, for a screen reader.
@@ -50,25 +57,23 @@ export function AiSettings({
           <p>{t("ai.settings.subtitle")}</p>
         </div>
       </div>
-      {onOpenAiHelperNotice ? (
-        <button
-          className="purpose-note warning native-ai-about-entry"
-          type="button"
-          aria-haspopup="dialog"
-          onClick={onOpenAiHelperNotice}
-        >
+      <div className="purpose-note warning native-ai-about-entry">
+        <span className="native-ai-about-advice" id={adviceId}>
           <Icon name="info" />
-          <span>
-            {t("aiHelper.notice.adviceSummary")}{" "}
-            <strong>{t("aiHelper.notice.title")}</strong>
-          </span>
-        </button>
-      ) : (
-        <div className="purpose-note warning">
-          <Icon name="info" />
-          <span>{t("aiHelper.notice.adviceSummary")}</span>
-        </div>
-      )}
+          {t("aiHelper.notice.adviceSummary")}
+        </span>
+        {onOpenAiHelperNotice && (
+          <button
+            className="button"
+            type="button"
+            aria-describedby={adviceId}
+            aria-haspopup="dialog"
+            onClick={onOpenAiHelperNotice}
+          >
+            {t("aiHelper.notice.title")}
+          </button>
+        )}
+      </div>
       <div className="setting-list setting-cards">
         <section className="setting-row">
           <div>

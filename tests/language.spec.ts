@@ -16,6 +16,36 @@ async function preferences(page: Page) {
     .click();
 }
 
+for (const width of [1280, 540]) {
+  test(`Preferences leaves space below its last card at ${width}px`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "resized desktop window");
+    await fakeVault(page, "unlocked");
+    await page.setViewportSize({ width, height: 650 });
+    await page.goto("/");
+    await preferences(page);
+    const main = page.getByRole("main");
+    const last = main.locator(".setting-row").last();
+    await expect(last).toBeVisible();
+    const gap = await last.evaluate((card) => {
+      const pane = card.closest("main")!;
+      const scroller =
+        pane.scrollHeight > pane.clientHeight
+          ? pane
+          : document.scrollingElement!;
+      scroller.scrollTop = scroller.scrollHeight;
+      const bottom = Math.min(innerHeight, pane.getBoundingClientRect().bottom);
+      return bottom - card.getBoundingClientRect().bottom;
+    });
+    expect(gap).toBeGreaterThanOrEqual(20);
+    await expect(last).toBeInViewport();
+    await page.screenshot({
+      path: testInfo.outputPath("preferences-bottom.png"),
+    });
+  });
+}
+
 test("Preferences Tab visits every language and appearance choice without changing it", async ({
   page,
 }) => {

@@ -19,7 +19,7 @@ export function PreferencesSettings({
   const native = useNativeZoom();
   const { t } = useI18n();
   return (
-    <main className="library-main purpose-screen">
+    <main className="library-main purpose-screen preferences-screen">
       <div className="main-head">
         <div>
           <h1>{t("sidebar.preferences")}</h1>

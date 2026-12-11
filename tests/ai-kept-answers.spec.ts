@@ -249,7 +249,7 @@ test("a kept summary that came in a handover file says it came from an imported 
 
 test("the About notice opt-out survives a revisit and can be cleared from settings", async ({
   page,
-}) => {
+}, testInfo) => {
   await start(page);
   const notice = page.getByRole("dialog", {
     name: en("aiHelper.notice.title"),
@@ -291,6 +291,7 @@ test("the About notice opt-out survives a revisit and can be cleared from settin
   await expect(notice).toBeHidden();
   await button(summaryPanel(reader), en("aiHelper.notice.title")).click();
   await expect(choice).toBeChecked();
+  const readerNoticeText = await notice.innerText();
   await button(notice, en("interface.AnonymizePreview.close")).click();
   await close(reader);
 
@@ -298,19 +299,23 @@ test("the About notice opt-out survives a revisit and can be cleared from settin
     .getByRole("button", { name: en("ai.preferences.title"), exact: true })
     .click();
   const settingsAbout = page.getByRole("button", {
-    name: [
-      en("aiHelper.notice.adviceSummary"),
-      en("aiHelper.notice.title"),
-    ].join(" "),
+    name: en("aiHelper.notice.title"),
     exact: true,
   });
   await expect(settingsAbout).toHaveCount(1);
-  await expect(settingsAbout).toContainText(
+  await expect(settingsAbout).toHaveAccessibleDescription(
     en("aiHelper.notice.adviceSummary"),
   );
+  await page.screenshot({
+    path: testInfo.outputPath("ai-helper-settings-button.png"),
+  });
   await settingsAbout.focus();
   await page.keyboard.press("Enter");
   await expect(notice).toBeVisible();
+  expect(await notice.innerText()).toBe(readerNoticeText);
+  await page.screenshot({
+    path: testInfo.outputPath("ai-helper-settings-dialog.png"),
+  });
   await expect(choice).toBeChecked();
   await choice.uncheck();
   await expectNoAxeViolations(
