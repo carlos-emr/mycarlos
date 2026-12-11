@@ -431,6 +431,10 @@ export const MESSAGE_KEYS = [
   "passphrase.mismatch",
   "passphrase.new.label",
   "passphrase.rules",
+  "secret.show",
+  "secret.hide",
+  "passphrase.hide",
+  "recover.key.hide",
   "passphrase.show",
   "passphrase.show.inConfirm",
   "passphrase.tooLong",
@@ -2239,6 +2243,10 @@ const FLUENT_IDS_BY_KEY = {
   "passphrase.mismatch": "passphrase-mismatch",
   "passphrase.new.label": "passphrase-new-label",
   "passphrase.rules": "passphrase-rules",
+  "secret.show": "secret-show",
+  "secret.hide": "secret-hide",
+  "passphrase.hide": "passphrase-hide",
+  "recover.key.hide": "recover-key-hide",
   "passphrase.show": "passphrase-show",
   "passphrase.show.inConfirm": "passphrase-show-inConfirm",
   "passphrase.tooLong": "passphrase-tooLong",
@@ -4214,6 +4222,10 @@ export interface MessageArgsByKey {
   "passphrase.mismatch": undefined;
   "passphrase.new.label": undefined;
   "passphrase.rules": { min: FluentArgument };
+  "secret.show": undefined;
+  "secret.hide": undefined;
+  "passphrase.hide": undefined;
+  "recover.key.hide": undefined;
   "passphrase.show": undefined;
   "passphrase.show.inConfirm": undefined;
   "passphrase.tooLong": undefined;

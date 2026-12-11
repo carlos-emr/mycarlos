@@ -998,6 +998,14 @@ passphrase-new-label = Nouvelle phrase secrète
 
 passphrase-rules = Utilisez au moins { $min } caractères. Les espaces sont permis; les mots de passe courants, les noms et les suites prévisibles sont refusés sur cet appareil.
 
+secret-show = Afficher
+
+secret-hide = Masquer
+
+passphrase-hide = Masquer la phrase secrète
+
+recover-key-hide = Masquer la clé de récupération
+
 passphrase-show = Afficher la phrase secrète
 
 passphrase-show-inConfirm = dans Confirmer la phrase secrète

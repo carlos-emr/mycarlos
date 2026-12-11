@@ -303,12 +303,41 @@
 .comfort-actions .button {
   min-height: 44px;
 }
-/* #69: Show passphrase under each box, and the rules as a checklist that
-   ticks itself. */
-.vault-card .show-secret {
-  justify-self: start;
+/* The action has its own space inside the field, even with large text or a longer translation. */
+.revealable-secret {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.secret-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.secret-control input {
+  border: 0;
+  background: transparent;
+}
+.secret-control input::-ms-reveal {
+  display: none;
+}
+.secret-control button {
+  min-width: 44px;
   min-height: 44px;
-  margin-top: -4px;
+  padding: 0 0.65em;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--blue);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.secret-control button:hover {
+  text-decoration: underline;
 }
 .passphrase-checklist {
   display: grid;
@@ -1077,7 +1106,8 @@ p {
   --reader-sheet: #fff;
   --reader-sheet-waiting: rgb(255 255 255 / 88%);
   --reader-sheet-ink: #12211f;
-  --reader-sheet-shadow: 0 1px 3px rgb(0 0 0 / 35%), 0 4px 12px rgb(0 0 0 / 20%);
+  --reader-sheet-shadow:
+    0 1px 3px rgb(0 0 0 / 35%), 0 4px 12px rgb(0 0 0 / 20%);
   --reader-focus: #93bfff;
   --reader-tool: 36px;
 }
@@ -6570,6 +6600,36 @@ button:disabled,
   border: 0;
   box-shadow: none;
   background: transparent;
+}
+/* On a split screen, opening recovery scrolls the form within the space below
+   the language picker. The banner may wrap, so let it take its actual height. */
+@media screen and (min-width: 56.3125em) {
+  .native-auth-split {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+  }
+  .native-auth-split .native-auth-wrap {
+    width: 100%;
+    min-height: 0;
+  }
+  .native-auth-split .native-auth-window,
+  .native-auth-split .vault-auth {
+    height: 100%;
+    min-height: 0;
+  }
+  .native-auth-split .vault-auth {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .unlock-pane {
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+  .unlock-pane .vault-card {
+    flex: none;
+  }
 }
 @media (max-width: 56.25em) {
   .native-auth-split .vault-auth {

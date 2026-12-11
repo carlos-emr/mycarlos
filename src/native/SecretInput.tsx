@@ -54,3 +54,34 @@ export function SecretInput({
     </span>
   );
 }
+
+/** A labelled secret field with its visibility action inside the same border. */
+export function RevealableSecretField({
+  label,
+  actionLabel,
+  shown,
+  onToggle,
+  ...input
+}: Omit<Props, "id" | "type"> & {
+  label: string;
+  actionLabel: string;
+  shown: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useI18n();
+  const id = useId();
+  return (
+    <div className="revealable-secret">
+      <label htmlFor={id}>{label}</label>
+      <div className="secret-control">
+        <SecretInput {...input} id={id} type={shown ? "text" : "password"} />
+        <button type="button" aria-controls={id} onClick={onToggle}>
+          <span aria-hidden="true">
+            {t(shown ? "secret.hide" : "secret.show")}
+          </span>
+          <span className="sr-only">{actionLabel}</span>
+        </button>
+      </div>
+    </div>
+  );
+}

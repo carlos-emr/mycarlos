@@ -873,6 +873,14 @@ passphrase-new-label = 新密語
 
 passphrase-rules = 至少使用 { $min } 個字元。可以使用空格；常見密碼、姓名和容易猜測的模式會在此裝置上遭到拒絕。
 
+secret-show = 顯示
+
+secret-hide = 隱藏
+
+passphrase-hide = 隱藏密語
+
+recover-key-hide = 隱藏復原金鑰
+
 passphrase-show = 顯示密語
 
 passphrase-show-inConfirm = （在「確認密語」欄位）

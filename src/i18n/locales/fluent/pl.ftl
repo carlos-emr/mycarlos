@@ -1023,6 +1023,14 @@ passphrase-new-label = Nowe hasło główne
 
 passphrase-rules = Proszę użyć co najmniej { $min } znaków. Spacje są dozwolone; popularne hasła, imiona i nazwiska oraz łatwe do odgadnięcia wzorce są odrzucane na tym urządzeniu.
 
+secret-show = Pokaż
+
+secret-hide = Ukryj
+
+passphrase-hide = Ukryj hasło główne
+
+recover-key-hide = Ukryj klucz odzyskiwania
+
 passphrase-show = Pokaż hasło główne
 
 passphrase-show-inConfirm = w polu Powtórz hasło główne

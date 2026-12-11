@@ -326,6 +326,7 @@ describe("CreateVault", () => {
       .getByRole("button", {
         name: humanText("Show passphrase in Confirm passphrase"),
       })
+      .closest(".revealable-secret")!
       .getBoundingClientRect();
     const create = screen
       .getByRole("button", { name: humanText("Create vault") })
@@ -582,14 +583,16 @@ describe("CreateVault passphrase help (#69)", () => {
     const showConfirmation = screen.getByRole("button", {
       name: humanText("Show passphrase in Confirm passphrase"),
     });
-    expect(show).toHaveAttribute("aria-pressed", "false");
+    expect(show).toHaveAccessibleName("Show passphrase");
     fireEvent.click(show);
     expect(passphrase).toHaveAttribute("type", "text");
-    expect(show).toHaveAttribute("aria-pressed", "true");
+    expect(show).toHaveAccessibleName("Hide passphrase");
     expect(confirmation).toHaveAttribute("type", "password");
     fireEvent.click(showConfirmation);
     expect(confirmation).toHaveAttribute("type", "text");
-    expect(showConfirmation).toHaveAttribute("aria-pressed", "true");
+    expect(showConfirmation).toHaveAccessibleName(
+      "Hide passphrase in Confirm passphrase",
+    );
     // Shown, a passphrase is not handed to the spell checker, autocorrection
     // or keyboard learning.
     for (const box of [passphrase, confirmation]) {
@@ -609,7 +612,7 @@ describe("CreateVault passphrase help (#69)", () => {
     }
     expect(passphrase).toHaveAttribute("type", "password");
     expect(confirmation).toHaveAttribute("type", "password");
-    expect(show).toHaveAttribute("aria-pressed", "false");
+    expect(show).toHaveAccessibleName("Show passphrase");
   });
 });
 
@@ -698,12 +701,12 @@ describe("UnlockVault", () => {
     });
     expect(passphrase).toHaveAttribute("type", "password");
     expect(passphrase).toHaveAttribute("autocomplete", "current-password");
-    expect(show).toHaveAttribute("aria-pressed", "false");
+    expect(show).toHaveAccessibleName("Show passphrase");
     fireEvent.click(show);
     expect(passphrase).toHaveAttribute("type", "text");
     expect(passphrase).toHaveAttribute("autocomplete", "off");
     expect(passphrase).toHaveAttribute("spellcheck", "false");
-    expect(show).toHaveAttribute("aria-pressed", "true");
+    expect(show).toHaveAccessibleName("Hide passphrase");
     // Hidden again when the app goes to the background.
     const visibility = vi
       .spyOn(document, "visibilityState", "get")
@@ -877,10 +880,10 @@ describe("UnlockVault", () => {
     const show = screen.getByRole("button", {
       name: humanText("Show recovery key"),
     });
-    expect(show).toHaveAttribute("aria-pressed", "false");
+    expect(show).toHaveAccessibleName("Show passphrase");
     fireEvent.click(show);
     expect(field).toHaveAttribute("type", "text");
-    expect(show).toHaveAttribute("aria-pressed", "true");
+    expect(show).toHaveAccessibleName("Hide passphrase");
 
     const visibility = vi
       .spyOn(document, "visibilityState", "get")

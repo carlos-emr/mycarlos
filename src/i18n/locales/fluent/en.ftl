@@ -980,6 +980,14 @@ passphrase-new-label = New passphrase
 
 passphrase-rules = Use at least { $min } characters. Spaces are allowed; common passwords, names, and predictable patterns are rejected locally.
 
+secret-show = Show
+
+secret-hide = Hide
+
+passphrase-hide = Hide passphrase
+
+recover-key-hide = Hide recovery key
+
 passphrase-show = Show passphrase
 
 passphrase-show-inConfirm = in Confirm passphrase

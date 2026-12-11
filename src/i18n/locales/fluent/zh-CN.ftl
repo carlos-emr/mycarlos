@@ -873,6 +873,14 @@ passphrase-new-label = 新密码短语
 
 passphrase-rules = 至少使用 { $min } 个字符。可以使用空格；常见密码、姓名和容易猜测的模式会在此设备上遭到拒绝。
 
+secret-show = 显示
+
+secret-hide = 隐藏
+
+passphrase-hide = 隐藏密码短语
+
+recover-key-hide = 隐藏恢复密钥
+
 passphrase-show = 显示密码短语
 
 passphrase-show-inConfirm = （在「确认密码短语」字段）
