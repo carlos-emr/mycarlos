@@ -278,6 +278,7 @@ while ([DateTime]::UtcNow -lt $deadline) {
   Start-Sleep -Milliseconds 100
 }
 if ($null -eq $nativeWindow) {
+  if ($mainWindowAction) { throw 'Main app window not found' }
   $diagnostic = $windows | ConvertTo-Json -Compress -Depth 3
   throw "Native dialog not found: $Title; visible app windows: $diagnostic"
 }
