@@ -1489,17 +1489,20 @@ export function VaultLibrary({
   const markedSeenInThisViewRef = useRef(new Set<string>());
   const seenRefreshPendingRef = useRef(new Set<string>());
   const seenRefreshInFlightRef = useRef(new Set<string>());
+  const seenRefreshCompletedRef = useRef(new Set<string>());
+  const [seenRefreshAttempt, setSeenRefreshAttempt] = useState(0);
   const seenMarkerEpochRef = useRef(snapshot.capture.epoch);
   if (seenMarkerEpochRef.current !== snapshot.capture.epoch) {
     seenMarkerEpochRef.current = snapshot.capture.epoch;
     markedSeenInThisViewRef.current.clear();
     seenRefreshPendingRef.current.clear();
     seenRefreshInFlightRef.current.clear();
+    seenRefreshCompletedRef.current.clear();
   }
   useEffect(() => {
     if (newMarkerUnavailable) return;
     const prefix = `${snapshot.capture.epoch}:`;
-    let refreshed = false;
+    let resultChanged = false;
     for (const key of seenRefreshPendingRef.current) {
       if (!key.startsWith(prefix)) continue;
       const record = snapshot.records.find(
@@ -1507,11 +1510,22 @@ export function VaultLibrary({
       );
       if (!record || record.isNew !== true) {
         seenRefreshPendingRef.current.delete(key);
-        refreshed = true;
+        seenRefreshCompletedRef.current.delete(key);
+        resultChanged = true;
+      } else if (seenRefreshCompletedRef.current.delete(key)) {
+        // A fulfilled refresh can still be stale and discarded by VaultApp's capture arbiter.
+        // The applied prop is authoritative: keep the pending refresh and tell the patient the
+        // visible New label may not yet reflect the saved marker.
+        resultChanged = true;
+        setNotice(
+          deferredText(() =>
+            translateNow("notificationsPage.seenRefreshFailed"),
+          ),
+        );
       }
     }
     if (
-      refreshed &&
+      resultChanged &&
       seenRefreshPendingRef.current.size === 0 &&
       notice === translateNow("notificationsPage.seenRefreshFailed")
     )
@@ -1520,6 +1534,7 @@ export function VaultLibrary({
     newMarkerUnavailable,
     notice,
     setNotice,
+    seenRefreshAttempt,
     snapshot.capture.epoch,
     snapshot.records,
   ]);
@@ -1531,15 +1546,15 @@ export function VaultLibrary({
     )
       return;
     seenRefreshInFlightRef.current.add(key);
-    void refresh()
-      .catch(() => {
-        if (mountedRef.current && seenMarkerEpochRef.current === epoch)
-          setNotice(
-            deferredText(() =>
-              translateNow("notificationsPage.seenRefreshFailed"),
-            ),
-          );
-      })
+    const completed = () => {
+      seenRefreshInFlightRef.current.delete(key);
+      if (!mountedRef.current || seenMarkerEpochRef.current !== epoch) return;
+      seenRefreshCompletedRef.current.add(key);
+      setSeenRefreshAttempt((attempt) => attempt + 1);
+    };
+    void Promise.resolve()
+      .then(() => refresh())
+      .then(completed, completed)
       .finally(() => seenRefreshInFlightRef.current.delete(key));
   };
   const markOpened = (recordId: string) => {
@@ -1560,7 +1575,7 @@ export function VaultLibrary({
     void bridge
       .markSeen([recordId])
       .then(() => {
-        if (seenMarkerEpochRef.current !== epoch) return;
+        if (!mountedRef.current || seenMarkerEpochRef.current !== epoch) return;
         seenRefreshPendingRef.current.add(key);
         refreshSeenStatus(recordId, epoch);
       })

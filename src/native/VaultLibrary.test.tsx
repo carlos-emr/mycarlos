@@ -3381,6 +3381,73 @@ describe("the New marker", () => {
     await waitFor(() => expect(setNotice).toHaveBeenLastCalledWith(""));
   });
 
+  it("reports the stale New label when a successful refresh is discarded or leaves it unchanged", async () => {
+    const user = userEvent.setup();
+    const markSeen = vi.fn().mockResolvedValue(undefined);
+    const current = withRecords([
+      clinicRecord("stale-refresh", "FAKE Stale.pdf", { isNew: true }),
+    ]);
+    const refresh = vi.fn().mockResolvedValue(current);
+    const { setNotice } = renderLibrary(
+      current,
+      0,
+      { markSeen },
+      true,
+      {},
+      { refresh },
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /^FAKE Stale\.pdf ?, New$/ }),
+    );
+    await waitFor(() => expect(markSeen).toHaveBeenCalledOnce());
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(
+        setNotice.mock.calls.map(([notice]) => resolveText(notice)),
+      ).toContain(
+        "myCarlos marked this document as seen, but couldn't refresh the list. Its New label may remain; open it again to refresh.",
+      ),
+    );
+    expect(listedNames()).toEqual(["FAKE Stale.pdf, New"]);
+  });
+
+  it("does not refresh after the library unmounts while mark-seen is pending", async () => {
+    const user = userEvent.setup();
+    let finishMarkSeen: (() => void) | undefined;
+    const markSeen = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishMarkSeen = resolve;
+        }),
+    );
+    const refresh = vi.fn().mockResolvedValue(snapshot);
+    const { unmount } = renderLibrary(
+      withRecords([
+        clinicRecord("unmounted-mark", "FAKE Unmounted.pdf", { isNew: true }),
+      ]),
+      0,
+      { markSeen },
+      true,
+      {},
+      { refresh },
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /^FAKE Unmounted\.pdf ?, New$/,
+      }),
+    );
+    await waitFor(() => expect(markSeen).toHaveBeenCalledOnce());
+    unmount();
+    await act(async () => {
+      finishMarkSeen?.();
+      await Promise.resolve();
+    });
+
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it("Clear all asks the vault to mark every one seen, and the page's heading takes the focus", async () => {
     const user = userEvent.setup();
     const markAllSeen = vi.fn().mockResolvedValue(undefined);
