@@ -405,6 +405,46 @@ describe("VideoViewer", () => {
     expect(scrub).toHaveValue("42");
   });
 
+  it("reaches a fractional or whole-second end and resets for replay, seeking and a new video", () => {
+    const { video, rerender, onClose } = open();
+    const scrub = screen.getByRole("slider", { name: "Position" });
+    for (const duration of [2.375, 100]) {
+      Object.defineProperty(video, "duration", {
+        configurable: true,
+        value: duration,
+      });
+      video.currentTime = duration - 0.0625;
+      fireEvent.loadedMetadata(video);
+      expect(scrub).toHaveValue(String(duration - 0.0625));
+      fireEvent.ended(video);
+      expect(scrub).toHaveAttribute("max", String(duration));
+      expect(scrub).toHaveValue(String(duration));
+
+      fireEvent.change(scrub, { target: { value: "1.125" } });
+      expect(video.currentTime).toBe(1.125);
+      expect(scrub).toHaveValue("1.125");
+      fireEvent.ended(video);
+      video.currentTime = 0.5625;
+      fireEvent.seeking(video);
+      expect(scrub).toHaveValue("0.5625");
+      fireEvent.ended(video);
+      video.currentTime = 0;
+      fireEvent.play(video);
+      expect(scrub).toHaveValue("0");
+    }
+
+    fireEvent.ended(video);
+    rerender(
+      <VideoViewer
+        name="FAKE second video"
+        url={URL.slice(0, -1) + "1"}
+        onClose={onClose}
+      />,
+    );
+    expect(scrub).toBeDisabled();
+    expect(scrub).toHaveValue("0");
+  });
+
   it("shows no length and a scrubber that is off until the length is known", () => {
     const { video } = open();
     Object.defineProperty(video, "duration", {
@@ -526,21 +566,21 @@ describe("VideoViewer", () => {
     const before = video.currentTime;
     fireEvent.keyDown(scrubber, { key: "l" });
     expect(video.currentTime).toBe(before + BIG_SKIP_SECONDS);
-    // The arrows, Home and End stay the scrubber's own: the player does not also act on them.
-    for (const key of [
-      "ArrowLeft",
-      "ArrowRight",
-      "ArrowUp",
-      "ArrowDown",
-      "Home",
-      "End",
-    ]) {
+    fireEvent.loadedMetadata(video);
+    const volume = video.volume;
+    for (const [key, seconds] of [
+      ["ArrowLeft", -1],
+      ["ArrowRight", 1],
+      ["ArrowUp", 1],
+      ["ArrowDown", -1],
+    ] as const) {
       const time = video.currentTime;
-      const volume = video.volume;
-      expect(fireEvent.keyDown(scrubber, { key })).toBe(true);
-      expect(video.currentTime).toBe(time);
+      expect(fireEvent.keyDown(scrubber, { key })).toBe(false);
+      expect(video.currentTime).toBe(time + seconds);
       expect(video.volume).toBe(volume);
     }
+    for (const key of ["Home", "End"])
+      expect(fireEvent.keyDown(scrubber, { key })).toBe(true);
   });
 
   it("takes the full-screen button away when the web view cannot do it after all", async () => {

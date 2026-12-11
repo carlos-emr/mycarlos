@@ -434,6 +434,31 @@ export function VideoViewer({
     </button>
   );
   const known = Number.isFinite(length);
+  const scrubTo = (position: number) => {
+    const video = videoRef.current;
+    if (!video || !known) return;
+    video.currentTime = Math.min(Math.max(0, position), length);
+    setTime(video.currentTime);
+  };
+  const scrubByKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    let seconds: number;
+    switch (event.key) {
+      case "ArrowLeft":
+      case "ArrowDown":
+        seconds = -1;
+        break;
+      case "ArrowRight":
+      case "ArrowUp":
+        seconds = 1;
+        break;
+      default:
+        return;
+    }
+    // Keep the one-second arrow increment on a scrubber that accepts exact media times.
+    event.preventDefault();
+    scrubTo(event.currentTarget.valueAsNumber + seconds);
+  };
 
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
@@ -485,6 +510,7 @@ export function VideoViewer({
               act("playPause");
             }}
             onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
+            onSeeking={(event) => setTime(event.currentTarget.currentTime)}
             onSeeked={(event) => setTime(event.currentTarget.currentTime)}
             onLoadedMetadata={(event) => {
               const element = event.currentTarget;
@@ -498,7 +524,8 @@ export function VideoViewer({
               setLength(event.currentTarget.duration)
             }
             onVolumeChange={(event) => setMuted(event.currentTarget.muted)}
-            onPlay={() => {
+            onPlay={(event) => {
+              setTime(event.currentTarget.currentTime);
               setPlaying(true);
               keepFocusInPlayer();
             }}
@@ -507,7 +534,12 @@ export function VideoViewer({
               setPlaying(false);
               say(false);
             }}
-            onEnded={() => {
+            onEnded={(event) => {
+              const duration = event.currentTarget.duration;
+              if (Number.isFinite(duration)) {
+                setLength(duration);
+                setTime(duration);
+              }
               setPlaying(false);
               say(false);
             }}
@@ -537,7 +569,7 @@ export function VideoViewer({
                 type="range"
                 min={0}
                 max={known ? length : 0}
-                step={1}
+                step="any"
                 value={known ? Math.min(time, length) : 0}
                 disabled={!known}
                 aria-label={t("interface.VideoViewer.position")}
@@ -545,12 +577,8 @@ export function VideoViewer({
                   now: clock(time),
                   total: clock(length),
                 })}
-                onChange={(event) => {
-                  const video = videoRef.current;
-                  if (!video) return;
-                  video.currentTime = Number(event.currentTarget.value);
-                  setTime(video.currentTime);
-                }}
+                onKeyDown={scrubByKey}
+                onChange={(event) => scrubTo(event.currentTarget.valueAsNumber)}
               />
               <span className="video-time video-time-total" aria-hidden="true">
                 {clock(length)}

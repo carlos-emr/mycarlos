@@ -320,6 +320,35 @@ test("the scrubber moves the video, and the picture plays or pauses with a press
   await expect.poll(() => iconOf(page, playPause)).toBe(PLAY);
 });
 
+test("the playhead reaches the end of a fractional clip and moves back on seek and replay", async ({
+  page,
+}) => {
+  await openViewer(page);
+  const video = viewer(page).locator("video");
+  const scrub = viewer(page).getByRole("slider", {
+    name: en("interface.VideoViewer.position"),
+  });
+  await video.evaluate((element: HTMLVideoElement) => {
+    Object.defineProperty(element, "duration", { value: 2.375 });
+    element.currentTime = 2.3125;
+    element.dispatchEvent(new Event("loadedmetadata"));
+  });
+  await expect(scrub).toHaveValue("2.3125");
+  await video.dispatchEvent("ended");
+  await expect(scrub).toHaveValue("2.375");
+
+  await scrub.press("ArrowLeft");
+  await expect(scrub).toHaveValue("1.375");
+  expect(await clockOf(page)).toBe(1.375);
+
+  await video.dispatchEvent("ended");
+  await video.evaluate((element: HTMLVideoElement) => {
+    element.currentTime = 0;
+    element.dispatchEvent(new Event("play"));
+  });
+  await expect(scrub).toHaveValue("0");
+});
+
 test("on a laptop-sized window the picture, both control rows, the hint and Close all fit, with no scrolling", async ({
   page,
 }, testInfo) => {
