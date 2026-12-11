@@ -33,6 +33,10 @@ async function fakeReaderVault(page: Page, locale: Locale) {
       available: true,
     });
     const snapshot = {
+      capture: {
+        epoch: "00000000-0000-4000-8000-000000000001",
+        sequence: 1,
+      },
       profiles: [
         { id: "p1", displayName: "FAKE Avery Example", createdAtMs: 1 },
       ],
@@ -66,8 +70,13 @@ async function fakeReaderVault(page: Page, locale: Locale) {
         );
       return { image: canvas.toDataURL("image/png"), height: canvas.height };
     };
+    // The app subscribes to native events on mount. These browser-only reader tests never emit
+    // them, but the Tauri API still needs callback registration and listener cleanup hooks.
+    let nextCallback = 1;
     Reflect.set(window, "__TAURI_INTERNALS__", {
+      transformCallback: () => nextCallback++,
       invoke: async (command: string, args?: Record<string, unknown>) => {
+        if (command === "plugin:event|listen") return 1;
         if (command === "vault_status") return "unlocked";
         if (command === "vault_snapshot") return structuredClone(snapshot);
         if (command === "runtime_info") return { platform: "windows" };
@@ -89,6 +98,9 @@ async function fakeReaderVault(page: Page, locale: Locale) {
         }
         return undefined;
       },
+    });
+    Reflect.set(window, "__TAURI_EVENT_PLUGIN_INTERNALS__", {
+      unregisterListener: () => undefined,
     });
   }, locale);
 }
