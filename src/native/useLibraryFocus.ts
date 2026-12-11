@@ -93,6 +93,7 @@ export function useLibraryFocus(
       if (
         element instanceof HTMLElement &&
         root.current?.contains(element) &&
+        !element.closest('[aria-modal="true"]') &&
         available(element)
       )
         trigger.current = element;
