@@ -2773,7 +2773,10 @@ describe("the New marker", () => {
     extra: Partial<VaultRecord> = {},
   ): VaultRecord => ({
     ...record(id, name, []),
+    clinicId: "clinic-one",
+    clinicName: "FAKE Clinic One",
     verifiedClinicName: "FAKE Clinic One",
+    newMarkerEligible: true,
     ...extra,
   });
   const withRecords = (records: VaultRecord[]): VaultSnapshot => ({
@@ -2841,7 +2844,8 @@ describe("the New marker", () => {
         clinicRecord("a", "FAKE A.pdf", { isNew: true }),
         clinicRecord("b", "FAKE B.pdf", {
           isNew: true,
-          verifiedClinicName: "FAKE Clinic Two",
+          clinicId: "clinic-two",
+          clinicName: "FAKE Clinic One",
         }),
       ]),
     );
@@ -2880,6 +2884,8 @@ describe("the New marker", () => {
         }),
         clinicRecord("b", "FAKE New at the top.pdf", {
           isNew: true,
+          clinicId: "clinic-two",
+          clinicName: "FAKE Clinic Two",
           importedAtMs: 2,
         }),
         clinicRecord("c", "FAKE Old at the top.pdf"),
@@ -2889,11 +2895,25 @@ describe("the New marker", () => {
       "FAKE New at the top.pdf, New",
       "FAKE Old at the top.pdf",
     ]);
+    search("Search everything in My records", "no matching document");
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: humanText("Clinic") }),
+      "clinic-one",
+    );
+    expect(listedNames()).toEqual([]);
     // "Show them" is on the Notifications page; it leaves for the list with the filter on.
     openNotifications();
     await user.click(
       screen.getByRole("button", { name: humanText(/^Show them/) }),
     );
+    expect(
+      screen.getByRole("searchbox", {
+        name: humanText("Search everything in My records"),
+      }),
+    ).toHaveValue("");
+    expect(
+      screen.getByRole("combobox", { name: humanText("Clinic") }),
+    ).toHaveValue("");
     expect(screen.getByText("Showing only the new documents.")).toBeVisible();
     expect(listedNames()).toEqual([
       "FAKE New at the top.pdf, New",
@@ -2983,9 +3003,9 @@ describe("the New marker", () => {
     const user = userEvent.setup();
     const markSeen = vi
       .fn()
-      .mockRejectedValueOnce(new Error("FAKE mark-seen failure"))
+      .mockRejectedValueOnce({ message: "FAKE mark-seen failure" })
       .mockResolvedValue(undefined);
-    renderLibrary(
+    const { setNotice } = renderLibrary(
       withRecords([clinicRecord("retry", "FAKE Retry.pdf", { isNew: true })]),
       0,
       { markSeen },
@@ -2995,6 +3015,10 @@ describe("the New marker", () => {
     });
     await user.click(documentButton);
     await waitFor(() => expect(markSeen).toHaveBeenCalledOnce());
+    await waitFor(() => expect(setNotice).toHaveBeenCalledOnce());
+    expect(resolveText(setNotice.mock.calls.at(-1)![0])).toBe(
+      "FAKE mark-seen failure",
+    );
     await user.click(
       within(screen.getByRole("dialog")).getByRole("button", {
         name: humanText("Close document details"),
@@ -3808,6 +3832,7 @@ describe("the Notifications bell and page", () => {
       ...record(id, name, []),
       importedAtMs,
       verifiedClinicName: "FAKE Clinic One",
+      newMarkerEligible: true,
     });
     renderLibrary(
       {
@@ -3816,6 +3841,12 @@ describe("the Notifications bell and page", () => {
         records: [
           seen("FAKE-old", "FAKE Older.pdf", Date.UTC(2026, 0, 2)),
           seen("FAKE-new", "FAKE Newer.pdf", Date.UTC(2026, 5, 2)),
+          {
+            ...record("FAKE-carried", "FAKE Carried.pdf", []),
+            importedAtMs: Date.UTC(2026, 11, 2),
+            verifiedClinicName: "FAKE Clinic One",
+            newMarkerEligible: false,
+          },
           // Not from a clinic: never a notification.
           { ...record("FAKE-own", "FAKE Own scan.pdf", []), importedAtMs: 9 },
         ],
@@ -3833,6 +3864,7 @@ describe("the Notifications bell and page", () => {
         (name) => name.textContent,
       ),
     ).toEqual(["FAKE Newer.pdf", "FAKE Older.pdf"]);
+    expect(cleared.textContent).not.toContain("FAKE Carried.pdf");
     await user.click(within(cleared).getByText("Cleared"));
     await user.click(
       within(cleared).getByRole("button", {
@@ -3860,6 +3892,7 @@ describe("the Notifications bell and page", () => {
             profileId: "profile-2",
             importedAtMs: Date.now(),
             verifiedClinicName: "FAKE Clinic One",
+            newMarkerEligible: true,
             isNew: true,
           },
         ],

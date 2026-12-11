@@ -379,7 +379,11 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         available: boolean;
         /** A clinic document not looked at yet on this device (the New marker). */
         isNew?: boolean;
+        /** Whether this clinic document participates in the New marker on this device. */
+        newMarkerEligible?: boolean;
         hidden?: { atMs: number; reason: "patient" | "damaged" } | null;
+        clinicId?: string;
+        clinicName?: string;
         verifiedClinicName?: string;
         /** What the clinic wrote as the patient, on a document in Shared with me (#340). */
         clinicPatient?: {
@@ -687,6 +691,15 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             importedAtMs: Date.UTC(2026, 9, 6, 12, index),
             available: true,
             isNew: true,
+            newMarkerEligible: true,
+            clinicId:
+              setup.newFromTwoClinics && index === setup.newClinicDocuments - 1
+                ? "FAKE-clinic-two"
+                : "FAKE-clinic-one",
+            clinicName:
+              setup.newFromTwoClinics && index === setup.newClinicDocuments - 1
+                ? "FAKE Clinic Two"
+                : "FAKE Clinic One",
             verifiedClinicName:
               setup.newFromTwoClinics && index === setup.newClinicDocuments - 1
                 ? "FAKE Clinic Two"
@@ -704,6 +717,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             plaintextSize: 1800 + index,
             importedAtMs: Date.UTC(2026, 8, 1, 12) + index * 3_600_000,
             available: true,
+            newMarkerEligible: true,
+            clinicId: "FAKE-clinic-one",
+            clinicName: "FAKE Clinic One",
             verifiedClinicName: "FAKE Clinic One",
           });
         }

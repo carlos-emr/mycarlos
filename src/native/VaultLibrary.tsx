@@ -52,6 +52,7 @@ import {
   isMissingVaultError,
   localDateText,
   namedDamage,
+  vaultErrorMessage,
   type BoxKey,
   type SavedBackup,
   type VaultBridge,
@@ -706,7 +707,13 @@ export function VaultLibrary({
   const newCount = newRecords.length;
   const newClinics = useMemo(
     () =>
-      new Set(newRecords.map((record) => record.verifiedClinicName ?? "")).size,
+      new Set(
+        newRecords.map((record) =>
+          record.clinicId === undefined
+            ? "document:" + record.id
+            : "clinic:" + record.clinicId,
+        ),
+      ).size,
     [newRecords],
   );
   const hiddenRecords = useMemo(
@@ -1470,7 +1477,10 @@ export function VaultLibrary({
     void bridge
       .markSeen([recordId])
       .then(() => refresh().catch(() => undefined))
-      .catch(() => markedSeenInThisViewRef.current.delete(recordId));
+      .catch((error: unknown) => {
+        markedSeenInThisViewRef.current.delete(recordId);
+        setNotice(deferredText(() => vaultErrorMessage(error)));
+      });
   };
   useEffect(() => {
     if (readerRecordId) markOpened(readerRecordId);
@@ -1484,6 +1494,9 @@ export function VaultLibrary({
       : (newRecords.find((record) =>
           people.some((person) => person.id === record.profileId),
         )?.profileId ?? profileId);
+    setQuery("");
+    setSearchRequest(null);
+    setClinicFilter({ place: clinicPlace, id: "" });
     if (target !== profileId || section !== "records") openPerson(target);
     setShowNewOnly(true);
   };
@@ -3569,7 +3582,7 @@ export function VaultLibrary({
                   documents: snapshot.records
                     .filter(
                       (record) =>
-                        record.verifiedClinicName !== undefined &&
+                        record.newMarkerEligible === true &&
                         record.isNew !== true &&
                         !record.hidden,
                     )

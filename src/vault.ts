@@ -163,6 +163,9 @@ export interface VaultRecord {
   /** A clinic document the patient has not looked at yet on this device (the New marker); absent
    * or false for any other document. */
   isNew?: boolean;
+  /** Whether this document can participate in the New marker on this device. False for carried,
+   * hidden, out-of-reach and Shared with me deliveries, including documents already seen. */
+  newMarkerEligible?: boolean;
   /** False when the encrypted file was missing at unlock and cannot be saved. */
   available: boolean;
   /** Set while the document is hidden (#71): out of every view but Hidden,

@@ -77,13 +77,12 @@ for (const [label, width, height] of [
     await expect(page.locator("main").getByRole("note")).toHaveCount(0);
     await expect(page.locator(".clinic-new-strip")).toHaveCount(0);
 
-    // The bell's name carries the number; the badge shows the same one.
-    const name = (await bell(page).getAttribute("aria-label")) ?? "";
-    const count = Number(/\d+/.exec(name)?.[0]);
-    expect(count).toBeGreaterThanOrEqual(3);
-    await expect(bell(page).locator(".native-bell-count")).toHaveText(
-      String(count),
+    // Three new documents, one missing-details reminder and the due first-backup reminder wait.
+    await expect(bell(page)).toHaveAttribute(
+      "aria-label",
+      "Notifications, 5 waiting",
     );
+    await expect(bell(page).locator(".native-bell-count")).toHaveText("5");
     const box = await bell(page).boundingBox();
     expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -296,7 +295,12 @@ for (const [label, width, height] of [
 
     // The badge stops at 99+; the bell's name keeps the real number.
     await expect(bell(page).locator(".native-bell-count")).toHaveText("99+");
-    expect(await bell(page).getAttribute("aria-label")).toMatch(/\b50\d\b/);
+    // The 500 new documents plus the same two reminders are counted exactly; the 500 seen
+    // documents live under Cleared and do not add to what waits.
+    await expect(bell(page)).toHaveAttribute(
+      "aria-label",
+      "Notifications, 502 waiting",
+    );
 
     const opened = Date.now();
     await bell(page).click();
