@@ -414,7 +414,9 @@ fn setting_aside_a_restored_vault_removes_its_pending_marker_and_sibling() {
         .unwrap()
         .is_some());
     store.reset().unwrap();
-    let retired = store.set_aside_folder().unwrap();
+    let destination = store.last_set_aside.lock().unwrap().clone().unwrap();
+    let retired = vault_home(&store.root).unwrap().join(destination);
+    assert!(retired.is_dir());
     assert!(find_restore_marker_directory(&retired).unwrap().is_none());
     assert!(!marker.exists());
     assert_eq!(

@@ -18610,6 +18610,45 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn a_restore_marker_works_when_windows_staging_exceeds_max_path() {
+        use std::os::windows::ffi::OsStrExt as _;
+
+        let temp = tempfile::tempdir().unwrap();
+        let mut home = temp.path().join("vault-home");
+        while home.as_os_str().encode_wide().count() < 170 {
+            home.push("fake-home-with-a-long-path");
+        }
+        let root = home.join("vault-v1");
+        assert!(root.as_os_str().encode_wide().count() < 260);
+        let (store, backup, _) = backed_up_vault(&root);
+        store
+            .restore(
+                Cursor::new(backup),
+                RestoreCredential::Passphrase(PASSWORD),
+                true,
+            )
+            .unwrap();
+        let pending = find_restore_marker_directory(&root).unwrap().unwrap();
+        assert!(pending.as_os_str().encode_wide().count() >= 260);
+        store.unlock(PASSWORD).unwrap();
+        assert!(find_restore_marker_directory(&root).unwrap().is_none());
+        assert_eq!(store.snapshot().unwrap().records.len(), 2);
+        assert!(!root.join("staging").exists());
+        let profile = store.snapshot().unwrap().profiles[0].id;
+        store
+            .import(
+                profile,
+                vec![],
+                vec![source("later.pdf", b"FAKE later record")],
+                5,
+            )
+            .unwrap();
+        assert!(root.join("staging").is_dir());
+        assert_eq!(store.snapshot().unwrap().records.len(), 3);
+    }
+
     #[test]
     fn a_stage_left_by_a_restore_that_died_is_removed_at_the_next_start() {
         let temp = tempfile::tempdir().unwrap();
