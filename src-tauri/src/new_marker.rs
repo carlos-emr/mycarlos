@@ -14,6 +14,8 @@
 //!   state starts at "seen up to now" and is written at once, so a document that arrives later is
 //!   new and one that was already there is not. A file that cannot be read or does not
 //!   authenticate is treated the same way (it is never read as "everything is new").
+//!   If the initial save fails, later snapshots and no-op updates retry the original boundary.
+//!   A file that cannot be read at all is left alone for that session.
 //! - **The rule** ([`SeenState::is_new`]): a document is new when it was filed after "seen up to"
 //!   and its id is not in the opened list. Whether it is a clinic document, not carried, not
 //!   hidden and not in Shared with me is the caller's part (`vault.rs`).
@@ -21,6 +23,9 @@
 //!   to" past everything and empties the list. Nothing else clears it: not time, not scrolling,
 //!   not unlocking. When the list is full, the state does what "Mark all as seen" does rather than
 //!   forget which documents were opened (a document must not come back as new).
+//! - **Restore.** An empty cleanup instruction moves into place with the verified replacement.
+//!   The first authenticated open removes the restored vault's old sidecar; if cleanup is still
+//!   pending, the restored vault uses an in-memory marker. Neither file is part of a backup.
 //!
 //! The state is per device: each device has its own vault copy and its own deliveries, so a
 //! document is new on a phone until it has been seen on the phone.
@@ -160,7 +165,6 @@ impl SeenState {
         self.seen_up_to_ms
     }
 
-    #[cfg(test)]
     pub(crate) fn opened(&self) -> &[Uuid] {
         &self.opened
     }
@@ -323,6 +327,19 @@ struct Loaded {
     path: Option<PathBuf>,
     key: Zeroizing<[u8; 32]>,
     state: SeenState,
+    /// A missing or damaged file still needs the first session's boundary saved.
+    pending_save: bool,
+}
+
+impl Loaded {
+    fn retry_initial_save(&mut self) {
+        if self.pending_save {
+            self.pending_save = self
+                .path
+                .as_ref()
+                .is_some_and(|path| save(path, &self.key, &self.state).is_err());
+        }
+    }
 }
 
 /// The session's copy of the state: read once, when it is first asked for, and gone with the
@@ -363,10 +380,9 @@ impl Slot {
         fs::read(path)
     }
 
-    /// Reads the file (or starts the state at `now_ms` when there is none, or it is not ours, and
-    /// writes that at once so that "now" stays where it was put). A file that cannot be read at
-    /// all is another matter: this session works in memory only (no path is kept), so nothing
-    /// is ever written over it, now or at a later mark, and the next unlock can read it again.
+    /// Reads the file or starts at `now_ms` and prepares to save that boundary. A file that
+    /// cannot be read at all is left alone: this session works in memory only, and the next
+    /// unlock can try reading the file again.
     fn ensure<'a>(
         &self,
         guard: &'a mut Option<Loaded>,
@@ -379,26 +395,29 @@ impl Slot {
                 .vault_home
                 .and_then(|home| path_beside(home, context.vault_id));
             let read = |path: &Path| self.read(path);
-            let (state, path) = match path.as_deref().map(|path| load_with(path, &key, &read)) {
-                Some(Ok(state)) => (state, path),
-                Some(Err(LoadError::Unreadable)) => (SeenState::starting_at(now_ms), None),
-                _ => {
-                    let fresh = SeenState::starting_at(now_ms);
-                    if let Some(path) = &path {
-                        // A failed write leaves the state in memory for this session.
-                        let _ = save(path, &key, &fresh);
-                    }
-                    (fresh, path)
-                }
+            let (state, path, pending_save) = match path
+                .as_deref()
+                .map(|path| load_with(path, &key, &read))
+            {
+                Some(Ok(state)) => (state, path, false),
+                Some(Err(LoadError::Unreadable)) => (SeenState::starting_at(now_ms), None, false),
+                _ => (SeenState::starting_at(now_ms), path, true),
             };
-            Loaded { path, key, state }
+            Loaded {
+                path,
+                key,
+                state,
+                pending_save,
+            }
         })
     }
 
     /// A copy of the state, for working out which documents are new.
     pub(crate) fn state(&self, context: &Context<'_>, now_ms: u64) -> SeenState {
         let mut guard = self.lock();
-        self.ensure(&mut guard, context, now_ms).state.clone()
+        let loaded = self.ensure(&mut guard, context, now_ms);
+        loaded.retry_initial_save();
+        loaded.state.clone()
     }
 
     /// Changes the state and writes it when `change` says it changed. On a failed write the
@@ -413,12 +432,14 @@ impl Slot {
         let loaded = self.ensure(&mut guard, context, now_ms);
         let mut next = loaded.state.clone();
         if !change(&mut next) {
+            loaded.retry_initial_save();
             return Ok(());
         }
         if let Some(path) = &loaded.path {
             save(path, &loaded.key, &next)?;
         }
         loaded.state = next;
+        loaded.pending_save = false;
         Ok(())
     }
 }
@@ -630,6 +651,37 @@ mod tests {
         count[8..10].copy_from_slice(&((MAX_OPENED + 1) as u16).to_be_bytes());
         assert_eq!(SeenState::from_plain(&count), None);
         assert_eq!(SeenState::from_plain(&[0; 3]), None);
+    }
+
+    #[test]
+    fn an_initial_save_retries_the_same_boundary_on_a_read_or_no_op_update() {
+        for update in [false, true] {
+            let temp = tempfile::tempdir().unwrap();
+            let home = temp.path().join("vault-home");
+            let context = Context {
+                vault_id: id(9),
+                master_key: &KEY,
+                vault_home: Some(&home),
+            };
+            let path = path_beside(&home, context.vault_id).unwrap();
+            // A directory in the file's place refuses the initial write even when run as root.
+            fs::create_dir(&path).unwrap();
+            let slot = Slot::default();
+            assert_eq!(slot.state(&context, 100).seen_up_to_ms(), 100);
+            assert!(slot.state(&context, 300).is_new(id(1), 200));
+            fs::remove_dir(&path).unwrap();
+
+            if update {
+                slot.update(&context, 500, |_| false).unwrap();
+            } else {
+                assert_eq!(slot.state(&context, 500).seen_up_to_ms(), 100);
+            }
+            assert!(path.is_file());
+            // A later unlock must still count the delivery that arrived during the first session.
+            let reopened = Slot::default().state(&context, 900);
+            assert_eq!(reopened.seen_up_to_ms(), 100);
+            assert!(reopened.is_new(id(1), 200));
+        }
     }
 
     #[test]

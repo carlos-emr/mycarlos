@@ -109,6 +109,70 @@ fn opening_a_document_clears_that_one_and_only_that_one_and_nothing_else_does() 
 }
 
 #[test]
+fn only_a_truly_full_opened_list_triggers_clear_all() {
+    for has_obsolete in [false, true] {
+        let (_temp, store, target) = vault(5_000, 1_000);
+        let opened: Vec<_> = (1..=new_marker::MAX_OPENED as u128)
+            .map(Uuid::from_u128)
+            .collect();
+        let hidden = opened[0];
+        let obsolete = *opened.last().unwrap();
+        let unopened = Uuid::from_u128(10_001);
+        let already_seen = Uuid::from_u128(10_002);
+        let hidden_filed = u64::MAX - 1;
+        {
+            // Capacity concerns only record metadata. Reuse one synthetic delivery's shape
+            // in memory without manufacturing a thousand encrypted PDF objects.
+            let mut guard = store.session();
+            let unlocked = guard.as_mut().unwrap();
+            let template = unlocked
+                .manifest
+                .records
+                .iter()
+                .find(|record| record.id == target)
+                .unwrap()
+                .clone();
+            for id in opened.iter().copied().chain([unopened, already_seen]) {
+                if has_obsolete && id == obsolete {
+                    continue;
+                }
+                let mut record = template.clone();
+                record.id = id;
+                if id == hidden {
+                    record.imported_at_ms = hidden_filed;
+                    record.hidden = Some(Hidden {
+                        at_ms: 6_000,
+                        reason: HiddenReason::Patient,
+                    });
+                } else if id == already_seen {
+                    record.imported_at_ms = 1_000;
+                }
+                unlocked.manifest.records.push(record);
+            }
+        }
+        let mut state = SeenState::starting_at(1_000);
+        state.mark_opened(&opened, &[], 6_000);
+        set_state(&store, state);
+
+        // A visible document already below the boundary does not spend an opened slot.
+        if !has_obsolete {
+            store.mark_seen(&[already_seen]).unwrap();
+            assert!(is_new(&store, unopened));
+        }
+        assert!(is_new(&store, target));
+        store.mark_seen(&[target]).unwrap();
+        assert!(!is_new(&store, target));
+        assert_eq!(is_new(&store, unopened), has_obsolete);
+        let guard = store.session();
+        let unlocked = guard.as_ref().unwrap();
+        let state = unlocked
+            .new_marker
+            .state(&store.new_marker_context(unlocked), 6_000);
+        assert!(!state.is_new(hidden, hidden_filed));
+    }
+}
+
+#[test]
 fn mark_all_as_seen_clears_everything_filed_so_far_and_a_later_arrival_is_new() {
     let (_temp, store, id) = vault(5_000, 1_000);
     store.mark_all_seen().unwrap();
@@ -210,6 +274,36 @@ fn a_missing_file_means_nothing_is_new_and_the_file_is_written_at_once() {
         std::fs::metadata(&path).unwrap().len(),
         new_marker::FILE_BYTES as u64
     );
+}
+
+#[test]
+fn a_restored_vault_opens_and_retries_blocked_marker_cleanup_on_the_next_unlock() {
+    let (_temp, store, id) = vault(5_000, 1_000);
+    let mut backup = Vec::new();
+    store.backup(&mut backup, 6_000).unwrap();
+    let marker = seen_file(&store);
+    store.lock();
+    remove_owned_file(&marker, Removable::SeenMarker).unwrap();
+    std::fs::create_dir(&marker).unwrap();
+
+    store
+        .restore(
+            std::io::Cursor::new(backup),
+            RestoreCredential::Passphrase(PASSWORD),
+            true,
+        )
+        .unwrap();
+    store.unlock(PASSWORD).unwrap();
+    assert!(!is_new(&store, id));
+    assert!(marker.is_dir());
+    assert!(store.root.join(RESTORE_SEEN_RESET).is_file());
+
+    store.lock();
+    std::fs::remove_dir(&marker).unwrap();
+    store.unlock(PASSWORD).unwrap();
+    assert!(!is_new(&store, id));
+    assert!(marker.is_file());
+    assert!(!store.root.join(RESTORE_SEEN_RESET).exists());
 }
 
 #[test]
