@@ -876,6 +876,19 @@ export function VaultLibrary({
     showNewOnly,
     sort,
   ]);
+  const visibleIds = useMemo(
+    () => new Set(visibleRecords.map((record) => record.id)),
+    [visibleRecords],
+  );
+  // Keep bulk actions and drag-and-drop scoped to the displayed documents,
+  // including when a clinic filter or an updated snapshot hides selected rows.
+  useLayoutEffect(() => {
+    setSelectedIds((current) => {
+      if (!current.length) return current;
+      const remaining = current.filter((id) => visibleIds.has(id));
+      return remaining.length === current.length ? current : remaining;
+    });
+  }, [visibleIds]);
   const selectedRecords = records.filter((record) =>
     selectedIds.includes(record.id),
   );
@@ -1945,6 +1958,9 @@ export function VaultLibrary({
     folderId: string | null,
     toProfileId = profileId,
   ) => {
+    // A refresh or navigation can hide documents after the drag has started.
+    if (item.kind === "records" && item.ids.some((id) => !visibleIds.has(id)))
+      return;
     if (item.kind === "records" && (inShared || toProfileId !== profileId)) {
       moveToPerson(item.ids, toProfileId, folderId);
       return;

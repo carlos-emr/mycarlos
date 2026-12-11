@@ -508,6 +508,65 @@ describe("search and filter by the clinic a document came from (#88)", () => {
     expect(names()).toHaveLength(4);
   });
 
+  it("moves only documents still selected after filtering by clinic (#711)", async () => {
+    const { bridge } = renderLibrary({ ...clinics, folders: snapshot.folders });
+    for (const name of ["FAKE Blood test.pdf", "FAKE Referral.pdf"]) {
+      fireEvent.click(
+        screen.getByRole("button", { name: humanText(`Select ${name}`) }),
+      );
+    }
+    fireEvent.change(clinicSelect(), { target: { value: "clinic-a" } });
+    expect(names()).not.toContain("FAKE Referral.pdf");
+    expect(screen.getByText(humanText("1 selected"))).toBeVisible();
+
+    // Returning to All clinics must not reselect the previously hidden document.
+    fireEvent.change(clinicSelect(), { target: { value: "" } });
+    fireEvent.change(
+      screen.getByRole("combobox", { name: humanText("Move selected to") }),
+      {
+        target: { value: "letters" },
+      },
+    );
+    fireEvent.click(screen.getByRole("button", { name: humanText("Move") }));
+    await waitFor(() =>
+      expect(bridge.assignFoldersBatch).toHaveBeenCalledWith(
+        ["a1"],
+        ["letters"],
+      ),
+    );
+  });
+
+  it("cancels a drag when a refresh hides one of its documents (#711)", () => {
+    const shown = { ...clinics, folders: snapshot.folders };
+    const { bridge, rerenderSnapshot } = renderLibrary(shown);
+    for (const name of ["FAKE Blood test.pdf", "FAKE Referral.pdf"]) {
+      fireEvent.click(
+        screen.getByRole("button", { name: humanText(`Select ${name}`) }),
+      );
+    }
+    const transfer = new DataTransfer();
+    fireEvent.dragStart(
+      screen.getByRole("article", {
+        name: humanText("FAKE Blood test.pdf document"),
+      }),
+      { dataTransfer: transfer },
+    );
+    rerenderSnapshot({
+      ...shown,
+      records: shown.records.map((record) =>
+        record.id === "b1"
+          ? { ...record, folderIds: ["letters-2025"] }
+          : record,
+      ),
+    });
+    expect(names()).not.toContain("FAKE Referral.pdf");
+    fireEvent.drop(
+      screen.getByRole("article", { name: humanText("FAKE Letters folder") }),
+      { dataTransfer: transfer },
+    );
+    expect(bridge.assignFoldersBatch).not.toHaveBeenCalled();
+  });
+
   it("shows every document of the chosen clinic, filed in a folder or not, and no folder rows", () => {
     renderLibrary({
       ...clinics,
