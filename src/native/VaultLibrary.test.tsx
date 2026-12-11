@@ -194,6 +194,48 @@ function dragFolder(from: Element, to: Element) {
     );
 }
 
+it("closes the reader copy question if its document disappears from the snapshot", async () => {
+  const document: VaultRecord = {
+    id: "fake-copy-record",
+    profileId: "profile-1",
+    folderIds: [],
+    displayName: "FAKE Copy.pdf",
+    sourceLabel: "Manual import — unverified",
+    mediaType: "application/pdf",
+    plaintextSize: 1,
+    importedAtMs: 1,
+    available: true,
+  };
+  const { bridge, rerenderSnapshot } = renderLibrary(
+    { ...snapshot, records: [document] },
+    0,
+    {
+      viewPage: vi
+        .fn()
+        .mockResolvedValue({
+          pageCount: 1,
+          width: 1,
+          height: 1,
+          image: "data:image/png;base64,AA==",
+          text: "FAKE",
+        }),
+      cancelView: vi.fn().mockResolvedValue(undefined),
+      pickExportDestination: vi.fn(),
+    },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "FAKE Copy.pdf" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Read" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save a copy" }));
+  expect(
+    screen.getByRole("alertdialog", { name: "Save a readable copy?" }),
+  ).toBeVisible();
+
+  rerenderSnapshot({ ...snapshot, records: [] });
+
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(bridge.pickExportDestination).not.toHaveBeenCalled();
+});
+
 describe("VaultLibrary folders", () => {
   it("sends a person's top-level name correction to that same profile, not the folder mutator", async () => {
     const { bridge } = renderLibrary();

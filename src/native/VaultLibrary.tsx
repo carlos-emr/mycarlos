@@ -365,6 +365,10 @@ export function VaultLibrary({
   activeRecordIdRef.current = activeRecordId;
   // The document open in the reader, if any.
   const [readerRecordId, setReaderRecordId] = useState<string | null>(null);
+  const [readerCopyRecordId, setReaderCopyRecordId] = useState<string | null>(
+    null,
+  );
+  useEffect(() => setReaderCopyRecordId(null), [readerRecordId]);
   // Whether the reader opens on the clinic's reading aid (under its notice) rather than the original.
   const [readerShowsAid, setReaderShowsAid] = useState(false);
   // The AI helper (#72): on a computer only, as the reader's text is.
@@ -910,6 +914,14 @@ export function VaultLibrary({
     records.find((record) => record.id === activeRecordId) ?? null;
   const readerRecord =
     records.find((record) => record.id === readerRecordId) ?? null;
+  const confirmationRecord = confirmation
+    ? records.find(
+        (record) => record.id === confirmation.recordId && record.available,
+      )
+    : undefined;
+  useEffect(() => {
+    if (confirmation && !confirmationRecord) setConfirmation(null);
+  }, [confirmation, confirmationRecord]);
   const anonymizeRecord =
     records.find((record) => record.id === anonymizeRecordId) ?? null;
   const pendingAction =
@@ -4320,13 +4332,16 @@ export function VaultLibrary({
                     : translateNow("interface.LibrarySidebar.sharedWithMe"))
                 }
                 onSaveCopy={() => {
-                  // The save-a-copy question is asked over the library, so the reader steps aside.
-                  setReaderRecordId(null);
+                  if (busy) return;
+                  setNotice("");
+                  setReaderCopyRecordId(readerRecord.id);
                   setConfirmation({
                     action: "export",
                     recordId: readerRecord.id,
                   });
                 }}
+                saveCopyBusy={busy}
+                notice={readerCopyRecordId === readerRecord.id ? notice : ""}
                 onMore={() => {
                   setReaderRecordId(null);
                   setActiveRecordId(readerRecord.id);
@@ -4505,11 +4520,11 @@ export function VaultLibrary({
               </p>
             </ConfirmDialog>
           )}
-          {activeRecord && pendingAction === "export" && (
+          {confirmationRecord && confirmation?.action === "export" && (
             <ConfirmDialog
               title={translateNow("interface.VaultLibrary.saveAReadableCopy")}
               confirmLabel={translateNow("interface.VaultLibrary.saveACopy")}
-              onConfirm={() => exportRecord(activeRecord)}
+              onConfirm={() => exportRecord(confirmationRecord)}
               onCancel={() => setConfirmation(null)}
             >
               <p>

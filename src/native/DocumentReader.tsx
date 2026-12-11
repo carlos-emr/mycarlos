@@ -286,6 +286,9 @@ type DocumentReaderProps = {
   placeLabel?: string;
   /** Save a copy of the document to this computer (the toolbar's Save a copy). */
   onSaveCopy?: () => void;
+  saveCopyBusy?: boolean;
+  /** Result of saving a copy, scoped to this reader. */
+  notice?: string;
   /** Opens the document's own dialog: move, rename, hide and the rest (More… in Details). */
   onMore?: () => void;
 };
@@ -310,6 +313,8 @@ function ReadingDocument({
   onOpenOriginal,
   placeLabel,
   onSaveCopy,
+  saveCopyBusy = false,
+  notice,
   onMore,
 }: DocumentReaderProps) {
   useI18n();
@@ -1188,7 +1193,15 @@ function ReadingDocument({
             setPhonePages(false);
           },
         },
-        ...(onSaveCopy ? [{ label: saveLabel, action: onSaveCopy }] : []),
+        ...(onSaveCopy
+          ? [
+              {
+                label: saveLabel,
+                action: onSaveCopy,
+                unavailable: saveCopyBusy,
+              },
+            ]
+          : []),
         ...(offersExplain && !showingAid
           ? [
               {
@@ -1367,6 +1380,7 @@ function ReadingDocument({
               <button
                 className="reader-tool native-reader-labelled"
                 type="button"
+                disabled={saveCopyBusy}
                 onClick={onSaveCopy}
               >
                 <Icon name="save" />
@@ -1426,6 +1440,11 @@ function ReadingDocument({
             </button>
           </div>
         </header>
+        {notice && (
+          <p className="native-dialog-status" role="status">
+            {notice}
+          </p>
+        )}
         {narrow && ai && !showingAid && !(detailsOpen && !phonePages) && (
           <div
             className="native-reader-tabs"

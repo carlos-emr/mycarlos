@@ -35,6 +35,128 @@ test.beforeEach(({}, testInfo) => {
 
 const LETTER = "FAKE Letter.pdf";
 
+test("reader Save a copy keeps the same document and page through the question and picker", async ({
+  page,
+}) => {
+  await fakeVaultWith(page, { start: "unlocked" });
+  await page.goto("/");
+  const details = await openDetails(page, LETTER);
+  await details
+    .getByRole("button", {
+      name: en("interface.RecordDetails.read"),
+      exact: true,
+    })
+    .click();
+  const reader = page.getByRole("dialog", { name: LETTER, exact: true });
+  const pageBox = reader.getByRole("textbox", { name: en("reader.pageBox") });
+  await pageBox.fill("2");
+  await pageBox.press("Enter");
+  await expect(reader.locator(".native-reader-pill")).toHaveText(
+    en("interface.reader.where", { page: 2, total: 3 }),
+  );
+  const save = reader.getByRole("button", {
+    name: en("reader.saveCopy"),
+    exact: true,
+  });
+  const confirm = page.getByRole("alertdialog", {
+    name: en("interface.VaultLibrary.saveAReadableCopy"),
+  });
+
+  await save.click();
+  await expect(confirm).toBeVisible();
+  await confirm
+    .getByRole("button", { name: en("common.cancel"), exact: true })
+    .click();
+  await expect(reader).toBeVisible();
+  await expect(reader.locator(".native-reader-pill")).toHaveText(
+    en("interface.reader.where", { page: 2, total: 3 }),
+  );
+  expect(await fakeCalls(page, "vault_export_pick")).toEqual([]);
+
+  await scriptFake(page, "vault_export_pick", { resolve: null });
+  await save.click();
+  await confirm
+    .getByRole("button", {
+      name: en("interface.VaultLibrary.saveACopy"),
+      exact: true,
+    })
+    .click();
+  await expect(
+    reader.getByText(en("interface.VaultLibrary.saveCancelledNothingChanged")),
+  ).toBeVisible();
+  expect(await fakeCalls(page, "vault_export_picked")).toEqual([]);
+
+  await save.click();
+  await confirm
+    .getByRole("button", {
+      name: en("interface.VaultLibrary.saveACopy"),
+      exact: true,
+    })
+    .click();
+  await expect(
+    reader.getByText(en("interface.notice.copySaved")),
+  ).toBeVisible();
+  expect(await fakeCalls(page, "vault_export_pick")).toEqual([
+    { request: { recordId: FAKE_IDS.letter, localDate: expect.any(String) } },
+    { request: { recordId: FAKE_IDS.letter, localDate: expect.any(String) } },
+  ]);
+  expect(await fakeCalls(page, "vault_export_picked")).toEqual([
+    { request: { pickId: FAKE_IDS.exportPick, recordId: FAKE_IDS.letter } },
+  ]);
+  await scriptFake(page, "vault_export_pick", {
+    reject: { code: "storage", messageKey: "native.error.34" },
+  });
+  await save.click();
+  await confirm
+    .getByRole("button", {
+      name: en("interface.VaultLibrary.saveACopy"),
+      exact: true,
+    })
+    .click();
+  await expect(reader.getByText(en("native.error.34"))).toBeVisible();
+  expect(await fakeCalls(page, "vault_export_picked")).toHaveLength(1);
+  await expect(reader.locator(".native-reader-pill")).toHaveText(
+    en("interface.reader.where", { page: 2, total: 3 }),
+  );
+  await expectOnlyFakedCommands(page);
+});
+
+test("a lock during the reader's copy request conceals the reader and writes no copy", async ({
+  page,
+}) => {
+  await fakeVaultWith(page, { start: "unlocked" });
+  await page.goto("/");
+  const details = await openDetails(page, LETTER);
+  await details
+    .getByRole("button", {
+      name: en("interface.RecordDetails.read"),
+      exact: true,
+    })
+    .click();
+  const reader = page.getByRole("dialog", { name: LETTER, exact: true });
+  await scriptFake(page, "vault_export_pick", {
+    reject: { code: "locked", messageKey: "native.error.36" },
+  });
+  await reader
+    .getByRole("button", { name: en("reader.saveCopy"), exact: true })
+    .click();
+  const confirm = page.getByRole("alertdialog", {
+    name: en("interface.VaultLibrary.saveAReadableCopy"),
+  });
+  await confirm
+    .getByRole("button", {
+      name: en("interface.VaultLibrary.saveACopy"),
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: en("unlock.title"), exact: true }),
+  ).toBeVisible();
+  await expect(reader).toHaveCount(0);
+  expect(await fakeCalls(page, "vault_export_picked")).toEqual([]);
+  await expectOnlyFakedCommands(page);
+});
+
 test("Save a copy asks first, then saves the document where the patient chose, and a cancelled picker changes nothing", async ({
   page,
 }) => {
