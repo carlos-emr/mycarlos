@@ -474,6 +474,8 @@ pub(crate) struct Context<'a> {
     /// The vault's `vault-home`, beside which the file is; None when it has no folder to be
     /// beside (the state then lives in memory for the session).
     pub vault_home: Option<&'a Path>,
+    /// Optional local bootstrap fallback beside the vault's required data, never backed up.
+    pub vault_root: Option<&'a Path>,
 }
 #[cfg(test)]
 mod tests {

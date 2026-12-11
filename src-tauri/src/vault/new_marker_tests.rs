@@ -304,6 +304,50 @@ fn v1_migration_preserves_pre_fence_unseen_and_opened_decisions() {
 }
 
 #[test]
+fn a_failed_first_marker_save_keeps_fresh_and_legacy_fences_across_relock() {
+    for legacy in [false, true] {
+        let (_temp, store, previous) = vault(5_000, 1_000);
+        let future = filed_delivery(&store, u64::MAX - 1);
+        let root = store.root.clone();
+        let mut saved_legacy = None;
+        if legacy {
+            let guard = store.session();
+            let vault = guard.as_ref().unwrap();
+            let id = vault.manifest.vault_id;
+            let path = new_marker::path_beside(vault_home(&root).unwrap(), id).unwrap();
+            let key = new_marker::derive_key(id, &vault.master_key);
+            let mut state = SeenState::starting_at(1_000);
+            state.mark_opened(&[previous], &[], 10_000);
+            new_marker::save(&path, &key, &state).unwrap();
+            saved_legacy = Some((path.clone(), std::fs::read(path).unwrap()));
+        }
+        let marker = seen_file(&store);
+        remove_owned_file(&marker, Removable::SeenMarker).unwrap();
+        with_slot(&store, |slot| {
+            slot.forget_for_test();
+            slot.fail_initial_save_for_test();
+        });
+        assert!(!store.snapshot().unwrap().new_marker_available);
+        assert!(marker_order::bootstrap_exists(&root));
+        let equal = filed_delivery(&store, 1_000);
+        let backdated = filed_delivery(&store, 1);
+        assert!(!marker.exists());
+        if let Some((path, bytes)) = &saved_legacy {
+            assert_eq!(&std::fs::read(path).unwrap(), bytes);
+        }
+        store.lock();
+        let reopened = VaultStore::new(root.clone());
+        reopened.unlock(PASSWORD).unwrap();
+        assert!(!is_new(&reopened, previous));
+        assert_eq!(is_new(&reopened, future), legacy);
+        assert!(is_new(&reopened, equal));
+        assert!(is_new(&reopened, backdated));
+        assert!(marker.is_file());
+        assert!(!marker_order::bootstrap_exists(&root));
+    }
+}
+
+#[test]
 fn a_missing_post_fence_segment_suppresses_markers_until_a_verified_retry() {
     let (_temp, store, _present) = vault(5_000, 1_000);
     let arrival = filed_delivery(&store, 1);
@@ -368,6 +412,69 @@ fn a_divergent_or_over_budget_history_tip_cannot_replace_the_marker() {
         history.count = count;
     }
     assert!(is_new(&store, id));
+}
+
+#[test]
+fn bounded_retries_finish_healthy_history_without_exposing_partial_results() {
+    let (_temp, store, existing) = vault(5_000, 1_000);
+    let late = filed_delivery(&store, 1);
+    store
+        .mutate_recorded(|_, history| {
+            history.extend((0..6).map(|at| HistoryEntry::new(HistoryEvent::Unlocked, at)));
+            Ok(())
+        })
+        .unwrap();
+    let path = seen_file(&store);
+    let before = std::fs::read(&path).unwrap();
+    let _small_budget = FailAtForTest::boundary(&["short-new-marker-history-scan"]);
+    let partial = store.snapshot().unwrap();
+    assert!(!partial.new_marker_available);
+    assert!(partial
+        .records
+        .iter()
+        .all(|record| !record.is_new && !record.new_marker_eligible));
+    // An append changes the pinned tip and restarts the in-memory proof.
+    let another = filed_delivery(&store, 1_000);
+    let mut completed = false;
+    for attempt in 0..12 {
+        let snapshot = store.snapshot().unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        if snapshot.new_marker_available {
+            assert!(attempt > 1);
+            assert!(snapshot
+                .records
+                .iter()
+                .any(|record| record.id == existing && record.is_new));
+            assert!(snapshot
+                .records
+                .iter()
+                .any(|record| record.id == late && record.is_new));
+            assert!(snapshot
+                .records
+                .iter()
+                .any(|record| record.id == another && record.is_new));
+            completed = true;
+            break;
+        }
+        assert!(snapshot
+            .records
+            .iter()
+            .all(|record| !record.is_new && !record.new_marker_eligible));
+    }
+    assert!(completed);
+    store.lock();
+    store.unlock(PASSWORD).unwrap();
+    assert!(!store.snapshot().unwrap().new_marker_available);
+    let reopened = (0..12)
+        .find_map(|_| {
+            let snapshot = store.snapshot().unwrap();
+            snapshot.new_marker_available.then_some(snapshot)
+        })
+        .unwrap();
+    assert!(reopened
+        .records
+        .iter()
+        .any(|record| record.id == another && record.is_new));
 }
 
 #[test]

@@ -2724,6 +2724,7 @@ impl VaultStore {
             vault_id: unlocked.manifest.vault_id,
             master_key: &unlocked.master_key,
             vault_home: vault_home(&self.root).ok(),
+            vault_root: Some(&self.root),
         }
     }
 
@@ -2761,7 +2762,7 @@ impl VaultStore {
                 tip,
                 &records,
                 ids,
-                |start| self.marker_history_suffix(unlocked, start, tip),
+                |start, cursor| self.marker_history_suffix(unlocked, start, cursor),
             )
             .map_err(|_| VaultError::Storage)
     }
@@ -2775,17 +2776,22 @@ impl VaultStore {
         tip: marker_order::Fence,
     ) -> io::Result<marker_order::HistoryChange> {
         const MAX_SEGMENTS: usize = 256;
-        const MAX_EVENTS: u64 = 32_768;
+        const MAX_EVENTS: usize = 32_768;
+        let max_events = if fail_at_test_boundary("short-new-marker-history-scan").is_err() {
+            2
+        } else {
+            MAX_EVENTS
+        };
         let unavailable = || io::Error::other("the New marker history could not be verified");
         let mut change = marker_order::HistoryChange {
             filed: HashSet::new(),
             segments: 0,
+            cursor: start,
         };
         if start == tip {
             return Ok(change);
         }
-        let events = tip.count.checked_sub(start.count).ok_or_else(unavailable)?;
-        if events == 0 || events > MAX_EVENTS {
+        if tip.count <= start.count {
             return Err(unavailable());
         }
         let manifest = &unlocked.manifest;
@@ -2793,18 +2799,24 @@ impl VaultStore {
             derive_keys(manifest.vault_id, &unlocked.master_key).map_err(|_| unavailable())?;
         let mut count = tip.count;
         let mut expected = history::hex(&tip.head);
-        for segment in manifest
+        let mut events = 0;
+        let mut limited = false;
+        'segments: for segment in manifest
             .history
             .segments
             .iter()
             .rev()
-            .filter(|segment| segment.entry_count > 0)
+            .filter(|segment| segment.entry_count > 0 && segment.first_seq < tip.count)
         {
             if count == start.count {
                 break;
             }
-            if change.segments == MAX_SEGMENTS || self.cancel_io.load(Ordering::Acquire) {
+            if self.cancel_io.load(Ordering::Acquire) {
                 return Err(unavailable());
+            }
+            if change.segments == MAX_SEGMENTS || events == max_events {
+                limited = true;
+                break;
             }
             change.segments += 1;
             run_at_test_boundary("new-marker-history-segment-read");
@@ -2819,8 +2831,13 @@ impl VaultStore {
             for entry in entries
                 .into_iter()
                 .rev()
+                .skip_while(|entry| entry.seq >= tip.count)
                 .take_while(|entry| entry.seq >= start.count)
             {
+                if events == max_events {
+                    limited = true;
+                    break 'segments;
+                }
                 if self.cancel_io.load(Ordering::Acquire)
                     || entry.seq.checked_add(1) != Some(count)
                     || entry.hash() != expected
@@ -2834,12 +2851,18 @@ impl VaultStore {
                 }
                 count = entry.seq;
                 expected = entry.prev;
+                events += 1;
             }
         }
-        if count != start.count || expected != history::hex(&start.head) {
-            return Err(unavailable());
+        if count == start.count && expected == history::hex(&start.head) {
+            return Ok(change);
         }
-        Ok(change)
+        if limited && count < tip.count && count > start.count {
+            change.cursor =
+                marker_order::Fence::from_head(count, &expected).ok_or_else(unavailable)?;
+            return Ok(change);
+        }
+        Err(unavailable())
     }
 
     /// Called only under the session mutex, which orders reservation and
@@ -3072,11 +3095,12 @@ impl VaultStore {
         let folders_in_reach = unlocked.manifest.folders_in_reach();
         let seen = marker_history_fence(&unlocked.manifest).and_then(|tip| {
             let records = new_marker_records(unlocked, &folders_in_reach);
-            unlocked
-                .new_marker
-                .view(&self.new_marker_context(unlocked), tip, &records, |start| {
-                    self.marker_history_suffix(unlocked, start, tip)
-                })
+            unlocked.new_marker.view(
+                &self.new_marker_context(unlocked),
+                tip,
+                &records,
+                |start, cursor| self.marker_history_suffix(unlocked, start, cursor),
+            )
         });
         let marker_available = seen.is_some();
         let shared_id = shared_profile_id(unlocked.manifest.vault_id);
@@ -12509,6 +12533,7 @@ fn discard_restore_marker_directory(root: &Path) {
     if let Ok(Some(path)) = find_restore_marker_directory(root) {
         remove_empty_restore_marker_directory(&path);
     }
+    marker_order::discard_bootstrap(root);
 }
 
 /// Use the authenticated vault ID at session open, under its storage lock. The caller keeps the
@@ -12535,12 +12560,20 @@ fn finish_restored_marker_reset(
     };
     let (boundary, state, known_location) =
         match new_marker::restore_directory_cutoff(name, root, vault_id, master_key) {
-            Ok((RestorePhase::Applied, Some(_))) => {
+            Ok((RestorePhase::Applied, Some(boundary))) => {
                 // A previous rename may have landed before its directory sync failed.
                 if sync_dir(root).is_err() {
                     return Storage::ReadOnly;
                 }
                 remove_empty_restore_marker_directory(&pending);
+                if matches!(boundary, RestoreBoundary::History(_)) {
+                    if let Some(legacy) = vault_home(root)
+                        .ok()
+                        .and_then(|home| new_marker::path_beside(home, vault_id))
+                    {
+                        let _ = remove_owned_file(legacy, Removable::SeenMarker);
+                    }
+                }
                 return Storage::Persistent;
             }
             Ok((RestorePhase::Pending, Some(boundary @ RestoreBoundary::History(fence)))) => {

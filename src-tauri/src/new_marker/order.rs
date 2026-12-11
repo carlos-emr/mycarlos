@@ -12,13 +12,16 @@ use zeroize::Zeroizing;
 
 const MAGIC: &[u8; 8] = b"MCSEENS2";
 const LABEL: &[u8] = b"mycarlos-new-seen-v2";
+const BOOTSTRAP_MAGIC: &[u8; 8] = b"MCBSTPV2";
+const BOOTSTRAP_LABEL: &[u8] = b"mycarlos-new-seen-bootstrap-v2";
+const BOOTSTRAP_FILE: &str = ".new-marker-bootstrap-v2";
 const FENCE_BYTES: usize = 40;
+const BOOTSTRAP_BYTES: usize = FENCE_BYTES + super::LOCATION_BYTES + 1 + 32;
 const PLAIN: usize = FENCE_BYTES + super::PLAIN + 2 + 16 * MAX_OPENED;
 #[cfg(test)]
 pub(crate) const FILE_BYTES: usize = MAGIC.len() + super::NONCE + PLAIN + super::TAG;
 const CHECKPOINT_EVENTS: u64 = 512;
 const CHECKPOINT_SEGMENTS: usize = 32;
-const MAX_CACHED_DELIVERIES: usize = 32_768;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Fence {
@@ -54,6 +57,7 @@ impl Fence {
 pub(crate) struct HistoryChange {
     pub filed: HashSet<Uuid>,
     pub segments: usize,
+    pub cursor: Fence,
 }
 
 pub(crate) struct Record {
@@ -172,6 +176,74 @@ pub(crate) fn save(path: &Path, key: &[u8; 32], state: &State) -> io::Result<()>
     super::write_sealed(path, key, MAGIC, LABEL, &state.to_plain())
 }
 
+pub(crate) fn discard_bootstrap(root: &Path) {
+    let _ = remove_owned_file(root.join(BOOTSTRAP_FILE), Removable::SeenMarker);
+}
+
+#[cfg(test)]
+pub(crate) fn bootstrap_exists(root: &Path) -> bool {
+    root.join(BOOTSTRAP_FILE).is_file()
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Bootstrap {
+    fence: Fence,
+    legacy_hash: Option<[u8; 32]>,
+}
+
+impl Bootstrap {
+    fn save(self, root: &Path, key: &[u8; 32]) -> io::Result<()> {
+        let mut plain = [0; BOOTSTRAP_BYTES];
+        self.fence.write(&mut plain);
+        let flag = FENCE_BYTES + super::LOCATION_BYTES;
+        plain[FENCE_BYTES..flag].copy_from_slice(&super::location_digest(root)?);
+        if let Some(hash) = self.legacy_hash {
+            plain[flag] = 1;
+            plain[flag + 1..].copy_from_slice(&hash);
+        }
+        super::write_sealed(
+            &root.join(BOOTSTRAP_FILE),
+            key,
+            BOOTSTRAP_MAGIC,
+            BOOTSTRAP_LABEL,
+            &plain,
+        )
+    }
+
+    fn read(
+        root: &Path,
+        key: &[u8; 32],
+        read: &dyn Fn(&Path) -> io::Result<Vec<u8>>,
+    ) -> io::Result<Option<Self>> {
+        let invalid = || io::Error::other("the local New marker bootstrap could not be read");
+        let plain = match super::read_sealed(
+            &root.join(BOOTSTRAP_FILE),
+            key,
+            BOOTSTRAP_MAGIC,
+            BOOTSTRAP_LABEL,
+            BOOTSTRAP_BYTES,
+            read,
+        ) {
+            Ok(plain) => plain,
+            Err(LoadError::Missing) => return Ok(None),
+            Err(_) => return Err(invalid()),
+        };
+        let flag = FENCE_BYTES + super::LOCATION_BYTES;
+        if plain[FENCE_BYTES..flag] != super::location_digest(root)? {
+            return Ok(None);
+        }
+        let legacy_hash = match plain[flag] {
+            0 if plain[flag + 1..].iter().all(|&byte| byte == 0) => None,
+            1 => Some(plain[flag + 1..].try_into().map_err(|_| invalid())?),
+            _ => return Err(invalid()),
+        };
+        Ok(Some(Self {
+            fence: Fence::from_bytes(&plain).ok_or_else(invalid)?,
+            legacy_hash,
+        }))
+    }
+}
+
 #[cfg(test)]
 pub(crate) fn load_for_test(path: &Path, key: &[u8; 32]) -> State {
     State::from_plain(
@@ -229,13 +301,22 @@ struct CachedHistory {
     segments: usize,
 }
 
+struct PendingHistory {
+    base: Fence,
+    tip: Fence,
+    change: HistoryChange,
+}
+
 struct Loaded {
     path: Option<PathBuf>,
     key: Zeroizing<[u8; 32]>,
     state: State,
     pending_save: bool,
     legacy_path: Option<PathBuf>,
+    bootstrap: Option<Bootstrap>,
+    bootstrap_recorded: bool,
     history: Option<CachedHistory>,
+    pending_history: Option<PendingHistory>,
 }
 
 impl Loaded {
@@ -249,28 +330,56 @@ impl Loaded {
     fn history(
         &mut self,
         tip: Fence,
-        mut suffix: impl FnMut(Fence) -> io::Result<HistoryChange>,
+        records: &[Record],
+        mut suffix: impl FnMut(Fence, Fence) -> io::Result<HistoryChange>,
     ) -> io::Result<&CachedHistory> {
         if self.history.as_ref().is_some_and(|cache| cache.tip == tip) {
+            self.pending_history = None;
             return Ok(self.history.as_ref().unwrap());
         }
-        let cached = self
+        let start = self
             .history
+            .as_ref()
+            .filter(|cache| cache.tip.count < tip.count)
+            .map_or(self.state.fence, |cache| cache.tip);
+        let prior = self
+            .pending_history
             .take()
-            .filter(|cache| cache.tip.count < tip.count);
-        let start = cached.as_ref().map_or(self.state.fence, |cache| cache.tip);
-        // On failure drop the cache. The next snapshot can verify again from the saved fence,
-        // without reading two bounded suffixes in a single snapshot.
-        let change = suffix(start)?;
+            .filter(|scan| scan.base == start && scan.tip == tip);
+        let cursor = prior.as_ref().map_or(tip, |scan| scan.change.cursor);
+        let mut change = match suffix(start, cursor) {
+            Ok(change) => change,
+            Err(error) => {
+                // Restart at the durable fence when an incremental tip cannot be verified.
+                self.history = None;
+                return Err(error);
+            }
+        };
+        if let Some(scan) = prior {
+            change.filed.extend(scan.change.filed);
+            change.segments = change.segments.saturating_add(scan.change.segments);
+        }
+        // Only current authenticated records need memory. Retain hidden and Shared deliveries.
+        let retained: HashSet<_> = records.iter().map(|record| record.id).collect();
+        change.filed.retain(|id| retained.contains(id));
+        if change.cursor != start {
+            self.pending_history = Some(PendingHistory {
+                base: start,
+                tip,
+                change,
+            });
+            return Err(io::Error::other(
+                "verification of the New marker history is pending",
+            ));
+        }
+        let cached = self.history.take().filter(|cache| cache.tip == start);
         let (mut filed, segments) = cached.map_or_else(
             || (Arc::default(), 0_usize),
             |cache| (cache.filed, cache.segments),
         );
         let filed_ids = Arc::make_mut(&mut filed);
         filed_ids.extend(change.filed);
-        if filed_ids.len() > MAX_CACHED_DELIVERIES {
-            return Err(io::Error::other("the New marker history cache is full"));
-        }
+        filed_ids.retain(|id| retained.contains(id));
         Ok(self.history.insert(CachedHistory {
             tip,
             filed,
@@ -285,6 +394,8 @@ pub(crate) struct Slot {
     storage: Storage,
     #[cfg(test)]
     unreadable: std::sync::atomic::AtomicBool,
+    #[cfg(test)]
+    fail_initial_save: std::sync::atomic::AtomicBool,
 }
 
 impl Slot {
@@ -309,6 +420,12 @@ impl Slot {
         *self.lock() = None;
     }
 
+    #[cfg(test)]
+    pub(crate) fn fail_initial_save_for_test(&self) {
+        self.fail_initial_save
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
         #[cfg(test)]
         if self.unreadable.load(std::sync::atomic::Ordering::SeqCst) {
@@ -326,7 +443,10 @@ impl Slot {
                 state: state.clone(),
                 pending_save: false,
                 legacy_path: None,
+                bootstrap: None,
+                bootstrap_recorded: false,
                 history: None,
+                pending_history: None,
             });
         }
         let unavailable = || io::Error::other("New marker storage is unavailable");
@@ -336,27 +456,62 @@ impl Slot {
         let home = context.vault_home.ok_or_else(unavailable)?;
         let path = path_beside(home, context.vault_id).ok_or_else(unavailable)?;
         let read = |path: &Path| self.read(path);
-        let (state, legacy_path) = match super::read_sealed(&path, &key, MAGIC, LABEL, PLAIN, &read)
-        {
-            Ok(plain) => (State::from_plain(&plain).ok_or_else(unavailable)?, None),
-            Err(LoadError::Missing) if matches!(self.storage, Storage::Persistent) => {
-                let legacy = super::path_beside(home, context.vault_id).ok_or_else(unavailable)?;
-                let state = match super::load_with(&legacy, &key, &read) {
-                    Ok(state) => State::migrate(tip, state),
-                    Err(LoadError::Missing | LoadError::Damaged) => State::starting_at(tip),
-                    Err(LoadError::Unreadable) => return Err(unavailable()),
-                };
-                (state, Some(legacy))
-            }
-            Err(_) => return Err(unavailable()),
-        };
+        let (state, legacy_path, bootstrap, bootstrap_recorded) =
+            match super::read_sealed(&path, &key, MAGIC, LABEL, PLAIN, &read) {
+                Ok(plain) => (
+                    State::from_plain(&plain).ok_or_else(unavailable)?,
+                    None,
+                    None,
+                    false,
+                ),
+                Err(LoadError::Missing) if matches!(self.storage, Storage::Persistent) => {
+                    use sha2::Digest as _;
+
+                    let legacy_path =
+                        super::path_beside(home, context.vault_id).ok_or_else(unavailable)?;
+                    let legacy = match super::load_with(&legacy_path, &key, &read) {
+                        Ok(state) => Some(state),
+                        Err(LoadError::Missing | LoadError::Damaged) => None,
+                        Err(LoadError::Unreadable) => return Err(unavailable()),
+                    };
+                    let legacy_hash = legacy
+                        .as_ref()
+                        .map(|legacy| sha2::Sha256::digest(&*legacy.to_plain()).into());
+                    let recorded = context
+                        .vault_root
+                        .map(|root| Bootstrap::read(root, &key, &read))
+                        .transpose()?
+                        .flatten();
+                    if recorded.is_some_and(|bootstrap| bootstrap.legacy_hash != legacy_hash) {
+                        return Err(unavailable());
+                    }
+                    let bootstrap = recorded.unwrap_or(Bootstrap {
+                        fence: tip,
+                        legacy_hash,
+                    });
+                    let state = match legacy {
+                        Some(legacy) => State::migrate(bootstrap.fence, legacy),
+                        None => State::starting_at(bootstrap.fence),
+                    };
+                    (
+                        state,
+                        Some(legacy_path),
+                        Some(bootstrap),
+                        recorded.is_some(),
+                    )
+                }
+                Err(_) => return Err(unavailable()),
+            };
         Ok(Loaded {
             path: matches!(self.storage, Storage::Persistent).then_some(path),
             key,
             state,
             pending_save: legacy_path.is_some(),
             legacy_path,
+            bootstrap,
+            bootstrap_recorded,
             history: None,
+            pending_history: None,
         })
     }
 
@@ -370,16 +525,49 @@ impl Slot {
             *guard = Some(self.load(context, tip)?);
         }
         let loaded = guard.as_mut().unwrap();
-        if loaded.pending_save {
-            // Until the first fence has been published, never claim that the marker is
-            // ordered. Keep the original fence for an in-session retry.
-            loaded.save_state(&loaded.state)?;
-            loaded.pending_save = false;
-            if let Some(legacy) = loaded.legacy_path.take() {
-                let _ = remove_owned_file(legacy, Removable::SeenMarker);
-            }
-        }
+        self.save_initial(loaded, context.vault_root)?;
         Ok(loaded)
+    }
+
+    fn save_initial(&self, loaded: &mut Loaded, root: Option<&Path>) -> io::Result<()> {
+        if !loaded.pending_save {
+            return Ok(());
+        }
+        let result = self.try_save_initial(loaded);
+        if let Err(error) = result {
+            if !loaded.bootstrap_recorded {
+                if let (Some(root), Some(bootstrap)) = (root, loaded.bootstrap) {
+                    loaded.bootstrap_recorded = bootstrap.save(root, &loaded.key).is_ok();
+                }
+            }
+            return Err(error);
+        }
+        loaded.pending_save = false;
+        loaded.bootstrap = None;
+        if let Some(legacy) = loaded.legacy_path.take() {
+            let _ = remove_owned_file(legacy, Removable::SeenMarker);
+        }
+        if let Some(root) = root {
+            discard_bootstrap(root);
+        }
+        Ok(())
+    }
+
+    fn try_save_initial(&self, loaded: &Loaded) -> io::Result<()> {
+        #[cfg(test)]
+        if self
+            .fail_initial_save
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(io::Error::other("FAKE initial New marker write failure"));
+        }
+        loaded.save_state(&loaded.state)
+    }
+
+    pub(crate) fn retry_pending_save(&self, context: &Context<'_>) {
+        if let Some(loaded) = self.lock().as_mut() {
+            let _ = self.save_initial(loaded, context.vault_root);
+        }
     }
 
     pub(crate) fn view(
@@ -387,11 +575,11 @@ impl Slot {
         context: &Context<'_>,
         tip: Fence,
         records: &[Record],
-        suffix: impl FnMut(Fence) -> io::Result<HistoryChange>,
+        suffix: impl FnMut(Fence, Fence) -> io::Result<HistoryChange>,
     ) -> Option<View> {
         let mut guard = self.lock();
         let loaded = self.ensure(&mut guard, context, tip).ok()?;
-        let cache = loaded.history(tip, suffix).ok()?;
+        let cache = loaded.history(tip, records, suffix).ok()?;
         let (filed, segments) = (Arc::clone(&cache.filed), cache.segments);
         if loaded.path.is_some()
             && (segments >= CHECKPOINT_SEGMENTS
@@ -401,6 +589,7 @@ impl Slot {
                 if loaded.save_state(&checkpoint).is_ok() {
                     loaded.state = checkpoint;
                     loaded.history = None;
+                    loaded.pending_history = None;
                     return Some(View::new(&loaded.state, Arc::default()));
                 }
             }
@@ -414,11 +603,11 @@ impl Slot {
         tip: Fence,
         records: &[Record],
         ids: Option<&[Uuid]>,
-        suffix: impl FnMut(Fence) -> io::Result<HistoryChange>,
+        suffix: impl FnMut(Fence, Fence) -> io::Result<HistoryChange>,
     ) -> io::Result<()> {
         let mut guard = self.lock();
         let loaded = self.ensure(&mut guard, context, tip)?;
-        let filed = Arc::clone(&loaded.history(tip, suffix)?.filed);
+        let filed = Arc::clone(&loaded.history(tip, records, suffix)?.filed);
         let mut next = loaded.state.clone();
         if let Some(ids) = ids {
             let retained: HashSet<_> = records.iter().map(|record| record.id).collect();
@@ -456,6 +645,7 @@ impl Slot {
             loaded.save_state(&next)?;
             if loaded.state.fence != next.fence {
                 loaded.history = None;
+                loaded.pending_history = None;
             }
             loaded.state = next;
         }
@@ -491,6 +681,7 @@ mod tests {
             vault_id: Uuid::new_v4(),
             master_key: &[7; 32],
             vault_home: Some(&home),
+            vault_root: None,
         };
         let key = super::super::derive_key(context.vault_id, context.master_key);
         let legacy = super::super::path_beside(&home, context.vault_id).unwrap();
@@ -501,7 +692,7 @@ mod tests {
         *slot.lock() = Some(slot.load(&context, fence(1)).unwrap());
         fs::create_dir(&path).unwrap();
         assert!(slot
-            .view(&context, fence(1), &[], |_| unreachable!())
+            .view(&context, fence(1), &[], |_, _| unreachable!())
             .is_none());
         assert_eq!(fs::read(&legacy).unwrap(), original);
         fs::remove_dir(&path).unwrap();
@@ -511,11 +702,12 @@ mod tests {
                 &context,
                 fence(2),
                 std::slice::from_ref(&arrival),
-                |start| {
+                |start, _| {
                     assert_eq!(start, fence(1));
                     Ok(HistoryChange {
                         filed: HashSet::from([arrival.id]),
                         segments: 1,
+                        cursor: start,
                     })
                 },
             )
