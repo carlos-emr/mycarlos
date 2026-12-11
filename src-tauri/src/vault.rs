@@ -6746,6 +6746,7 @@ impl VaultStore {
             }
             remove_objects(&stage, &prepared.superseded, Removable::SupersededSegment);
             let key = crate::new_marker::derive_key(header.vault_id, &master_key);
+            fail_at_test_boundary("restore.before-seen-boundary")?;
             crate::new_marker::save(
                 &stage.join(RESTORE_SEEN_RESET),
                 &key,

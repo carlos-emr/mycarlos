@@ -313,6 +313,18 @@ fn a_restored_vault_opens_and_retries_blocked_marker_cleanup_on_the_next_unlock(
 
 #[test]
 fn a_restore_sync_failure_keeps_later_markers_in_memory_until_a_durable_open() {
+    fn after_tick(previous: u64) -> u64 {
+        let deadline = Instant::now() + Duration::from_secs(1);
+        loop {
+            let now = new_marker::now_ms();
+            if now > previous {
+                return now;
+            }
+            assert!(Instant::now() < deadline, "the test clock did not advance");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     let (_temp, store, id) = vault(5_000, 1_000);
     let mut backup = Vec::new();
     store.backup(&mut backup, 6_000).unwrap();
@@ -346,8 +358,7 @@ fn a_restore_sync_failure_keeps_later_markers_in_memory_until_a_durable_open() {
         assert!(!is_new(&store, id));
     }
     // An ordinary delivery after restore and before the next unlock must stay new.
-    let filed = new_marker::now_ms();
-    assert!(filed > baseline);
+    let filed = after_tick(baseline);
     set_filed(&store, id, filed);
     assert!(is_new(&store, id));
     assert!(matches!(store.mark_seen(&[id]), Err(VaultError::Storage)));
@@ -356,8 +367,8 @@ fn a_restore_sync_failure_keeps_later_markers_in_memory_until_a_durable_open() {
     store.lock();
     // Model the pending name returning after a rename that did not reach durable storage.
     std::fs::rename(&applied, &pending).unwrap();
+    after_tick(filed);
     store.unlock(PASSWORD).unwrap();
-    assert!(new_marker::now_ms() > filed);
     assert!(is_new(&store, id));
     assert!(!pending.exists());
     assert!(!applied.exists());
@@ -365,6 +376,36 @@ fn a_restore_sync_failure_keeps_later_markers_in_memory_until_a_durable_open() {
     store.lock();
     store.unlock(PASSWORD).unwrap();
     assert!(!is_new(&store, id));
+}
+
+#[test]
+fn a_failed_restore_boundary_write_preserves_the_original_vault_and_marker() {
+    let (_temp, store, id) = vault(5_000, 1_000);
+    let mut backup = Vec::new();
+    store.backup(&mut backup, 6_000).unwrap();
+    // The live vault is ahead of its backup, even though they share a vault ID.
+    set_filed(&store, id, 7_000);
+    let before = store.snapshot().unwrap();
+    let marker = seen_file(&store);
+    let previous = std::fs::read(&marker).unwrap();
+    store.lock();
+    {
+        let _failure = FailAtForTest::boundary(&["restore.before-seen-boundary"]);
+        assert!(matches!(
+            store.restore(
+                std::io::Cursor::new(backup),
+                RestoreCredential::Passphrase(PASSWORD),
+                true,
+            ),
+            Err(VaultError::NoSpace)
+        ));
+    }
+    assert!(!restore_ready_path(&store.root).unwrap().exists());
+    assert!(!store.root.join(RESTORE_SEEN_RESET).exists());
+    store.unlock(PASSWORD).unwrap();
+    assert_eq!(store.snapshot().unwrap().records, before.records);
+    assert!(is_new(&store, id));
+    assert_eq!(std::fs::read(&marker).unwrap(), previous);
 }
 
 #[test]
