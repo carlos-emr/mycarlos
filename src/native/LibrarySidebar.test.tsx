@@ -49,7 +49,7 @@ function props(): ComponentProps<typeof LibrarySidebar> {
       dropClass: (base) => base,
     },
     addItems: [
-      { id: "import", label: "Import a file", icon: "plus", onChoose: vi.fn() },
+      { id: "import", label: "Import file", icon: "plus", onChoose: vi.fn() },
     ],
     addDisabled: false,
     onOpenPerson: vi.fn(),

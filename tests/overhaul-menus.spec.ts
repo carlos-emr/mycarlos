@@ -58,7 +58,7 @@ test("Add document: Down reaches every item and End the last, Escape closes it a
   const names = await items.allInnerTexts();
   // The import first, New folder last (Take a photo only where there is a camera), and no separate
   // Add a video (#489).
-  expect(names[0]).toContain(en("interface.AddMenu.importFileOrVideo"));
+  expect(names[0]).toContain(en("interface.AddMenu.importFile"));
   expect(names.join("\n")).not.toContain(en("interface.AddVideo.add"));
   expect(names.at(-1)).toContain(en("interface.VaultLibrary.newFolder"));
   await expect(items.first()).toBeFocused();

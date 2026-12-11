@@ -2187,8 +2187,6 @@ interface-AddMenu-addDocument = 新增文件
 
 interface-AddMenu-importFile = 匯入檔案
 
-interface-AddMenu-importFileOrVideo = 匯入 PDF、圖片或影片
-
 interface-AnonymizePreview-title = 已移除身分資訊的文字
 
 interface-AnonymizePreview-reading = 正在讀取文件…

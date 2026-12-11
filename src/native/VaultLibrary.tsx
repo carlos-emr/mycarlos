@@ -2570,19 +2570,11 @@ export function VaultLibrary({
     if (section !== "records") openPerson(profileId, null);
     action();
   };
-  // One way in for files (Ben, #489): where a video can be added, the import's one picker takes
-  // PDFs, pictures and videos (see `importFiles`), and says so; on an iPhone, or a bridge without
-  // the video import, it takes documents and pictures. The label does not change while a video is
-  // being added, though the picker then offers documents and pictures only.
-  const importTakesVideo = importCanTakeVideo(cameraPlatform, addVideo, bridge);
+  // The import item uses the same label with either picker (see `importFiles`).
   const addItems: AddMenuItem[] = [
     {
       id: "import",
-      label: translateNow(
-        importTakesVideo
-          ? "interface.AddMenu.importFileOrVideo"
-          : "interface.AddMenu.importFile",
-      ),
+      label: translateNow("interface.AddMenu.importFile"),
       icon: "plus",
       disabled: busy || readOnly || !profileId,
       onChoose: () => {

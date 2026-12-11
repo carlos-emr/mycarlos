@@ -186,7 +186,7 @@ test("the demo runbook, steps 3 to 12, matches the app", async ({ page }) => {
   ).toBeChecked();
   await named(row, `Remove ${MODEL}`, "step 3");
 
-  // Step 5: Add document ▸ Import PDFs, pictures or videos (the menu that imports files; it was the "New"
+  // Step 5: Add document ▸ Import file (the menu that imports files; it was the "New"
   // button before the overhaul) → the three, Unverified, Manual import.
   await page
     .getByRole("button", { name: /My records/ })
@@ -194,7 +194,7 @@ test("the demo runbook, steps 3 to 12, matches the app", async ({ page }) => {
     .first()
     .click();
   await fakePickFiles(page, DOCUMENTS);
-  await chooseAdd(page, "Import PDFs, pictures or videos");
+  await chooseAdd(page, "Import file");
   for (const name of DOCUMENTS)
     await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
 

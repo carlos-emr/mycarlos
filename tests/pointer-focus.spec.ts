@@ -207,7 +207,7 @@ test("after typing in Search, pointer actions leave focus on the page (#90)", as
   await press(importer);
   await press(
     page.getByRole("menuitem", {
-      name: "Import PDFs, pictures or videos",
+      name: "Import file",
       exact: true,
     }),
   );

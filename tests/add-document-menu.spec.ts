@@ -41,7 +41,7 @@ test("Add document opens from the keyboard, names what can be added, and Escape 
   await expect(menu).toBeVisible();
   await expect(
     menu.getByRole("menuitem", {
-      name: en("interface.AddMenu.importFileOrVideo"),
+      name: en("interface.AddMenu.importFile"),
     }),
   ).toBeFocused();
   await expect(
@@ -66,7 +66,7 @@ test("the import adds the chosen files into the open place, and a cancelled pick
   });
   const importFile = () =>
     page.getByRole("menuitem", {
-      name: en("interface.AddMenu.importFileOrVideo"),
+      name: en("interface.AddMenu.importFile"),
     });
   // Cancelled: said, and nothing imported.
   await add.click();

@@ -141,7 +141,7 @@ test("minimized under a picker it opened, the vault stays open; once the picker 
   // Android) when myCarlos is minimized: no lock, the chosen files would be
   // lost with the session.
   await scriptFake(page, "vault_import_any_pick", { pending: true });
-  await chooseAdd(page, en("interface.AddMenu.importFileOrVideo"));
+  await chooseAdd(page, en("interface.AddMenu.importFile"));
   await expect
     .poll(async () => (await fakeCalls(page, "vault_import_any_pick")).length)
     .toBe(1);

@@ -18,7 +18,7 @@ const AXE = {
 
 function items(): AddMenuItem[] {
   return [
-    { id: "import", label: "Import a file", icon: "plus", onChoose: vi.fn() },
+    { id: "import", label: "Import file", icon: "plus", onChoose: vi.fn() },
     { id: "photo", label: "Take a photo", icon: "camera", onChoose: vi.fn() },
     {
       id: "video",
@@ -58,13 +58,8 @@ describe("AddDocumentMenu", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual([
-      "Import a file",
-      "Take a photo",
-      "Record a video",
-      "New folder",
-    ]);
-    expect(menuItem("Import a file")).toHaveFocus();
+    ).toEqual(["Import file", "Take a photo", "Record a video", "New folder"]);
+    expect(menuItem("Import file")).toHaveFocus();
     expect(await axe.run(document.body, AXE)).toHaveProperty("violations", []);
   });
 
@@ -73,7 +68,7 @@ describe("AddDocumentMenu", () => {
     trigger().focus();
     fireEvent.keyDown(trigger(), { key: "ArrowDown" });
     expect(screen.getByRole("menu")).toBeVisible();
-    expect(menuItem("Import a file")).toHaveFocus();
+    expect(menuItem("Import file")).toHaveFocus();
   });
 
   it("moves with the arrows, Home and End, wraps, and skips an item that cannot be used", () => {
@@ -86,11 +81,11 @@ describe("AddDocumentMenu", () => {
     fireEvent.keyDown(menu, { key: "ArrowDown" });
     expect(menuItem("New folder")).toHaveFocus();
     fireEvent.keyDown(menu, { key: "ArrowDown" });
-    expect(menuItem("Import a file")).toHaveFocus();
+    expect(menuItem("Import file")).toHaveFocus();
     fireEvent.keyDown(menu, { key: "ArrowUp" });
     expect(menuItem("New folder")).toHaveFocus();
     fireEvent.keyDown(menu, { key: "Home" });
-    expect(menuItem("Import a file")).toHaveFocus();
+    expect(menuItem("Import file")).toHaveFocus();
     fireEvent.keyDown(menu, { key: "End" });
     expect(menuItem("New folder")).toHaveFocus();
   });

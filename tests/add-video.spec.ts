@@ -23,16 +23,16 @@ const en = (
   params?: Parameters<typeof translate>[2],
 ) => translate("en", key, params);
 
-/** Presses the import ("Import PDFs, pictures or videos") in the Add document menu. */
+/** Presses the import ("Import file") in the Add document menu. */
 const addVideo = (page: Page) =>
-  chooseAdd(page, en("interface.AddMenu.importFileOrVideo"));
+  chooseAdd(page, en("interface.AddMenu.importFile"));
 
 /** The import item, with the menu opened if it is closed: it is only on the page while open. */
 async function importItem(page: Page) {
   const add = addButton(page);
   if ((await add.getAttribute("aria-expanded")) !== "true") await add.click();
   return page.getByRole("menuitem", {
-    name: en("interface.AddMenu.importFileOrVideo"),
+    name: en("interface.AddMenu.importFile"),
     exact: true,
   });
 }

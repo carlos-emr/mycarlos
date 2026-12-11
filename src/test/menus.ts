@@ -20,7 +20,7 @@ function openAndFind(trigger: HTMLElement, name: ItemName) {
   );
 }
 
-/** An item of the Add document menu (Import a file, Take a photo, Record a video, New folder),
+/** An item of the Add document menu (Import file, Take a photo, Record a video, New folder),
  * found at once: it opens the menu first. For a test under fake timers, or one that is
  * already sure the library is shown. */
 export const addMenuItemNow = (name: ItemName) =>
@@ -32,11 +32,7 @@ export async function addMenuItem(name: ItemName) {
   return addMenuItemNow(name);
 }
 
-/** The import item: what the "New" button used to be. "Import a file", or "Import PDFs, pictures or
- * videos" where its picker takes a video too (#489); the label itself is tested on its own. */
-const IMPORT_ITEM = humanText(
-  /^(Import a file|Import PDFs, pictures or videos)$/,
-);
+const IMPORT_ITEM = "Import file";
 export const importMenuItem = () => addMenuItem(IMPORT_ITEM);
 export const importMenuItemNow = () => addMenuItemNow(IMPORT_ITEM);
 

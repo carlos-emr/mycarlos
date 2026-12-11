@@ -2373,9 +2373,7 @@ interface-RecordDetails-anonymizeText = Prepare text for an AI…
 
 interface-AddMenu-addDocument = Add document
 
-interface-AddMenu-importFile = Import a file
-
-interface-AddMenu-importFileOrVideo = Import PDFs, pictures or videos
+interface-AddMenu-importFile = Import file
 
 interface-AnonymizePreview-title = Text with identifying details removed
 
