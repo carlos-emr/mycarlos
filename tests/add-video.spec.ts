@@ -51,21 +51,17 @@ async function videoImportEnded(page: Page) {
     .toBe("idle");
 }
 
-test("the Add document menu has one way in for files: no Add a video, and the import says it takes videos", async ({
+test("the Add document menu has a single Import file entry for files and videos", async ({
   page,
 }) => {
   await fakeVaultWith(page, { start: "unlocked" });
   await page.goto("/");
   await expect(myRecords(page)).toBeVisible();
-  await expect(await importItem(page)).toBeEnabled();
+  const item = await importItem(page);
+  await expect(item).toHaveCount(1);
+  await expect(item).toBeEnabled();
   await expect(
     page.getByRole("menuitem", { name: en("interface.AddVideo.add") }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("menuitem", {
-      name: en("interface.AddMenu.importFile"),
-      exact: true,
-    }),
   ).toHaveCount(0);
   await expectNoAxeViolations(page, "the Add document menu open");
 });

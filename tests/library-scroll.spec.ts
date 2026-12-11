@@ -232,7 +232,9 @@ test("the Shared with me instructions scroll with the shared documents", async (
   });
   await page.goto("/");
   await sidebar(page)
-    .getByRole("button", { name: /^Shared with me/ })
+    .getByRole("button", {
+      name: new RegExp(en("interface.LibrarySidebar.sharedWithMe")),
+    })
     .click();
   const note = page.locator(".library-list-scroll .native-shared-intro");
   await expect(note).toBeInViewport();
