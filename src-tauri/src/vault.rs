@@ -18764,8 +18764,10 @@ mod tests {
 
         let temp = tempfile::tempdir().unwrap();
         let mut home = temp.path().join("vault-home");
-        while home.as_os_str().encode_wide().count() < 170 {
-            home.push("fake-home-with-a-long-path");
+        // The sealed marker name itself takes the restore path past MAX_PATH. Keep the
+        // fixture's ordinary create and restore staging paths short.
+        while home.as_os_str().encode_wide().count() < 72 {
+            home.push("long-path");
         }
         let root = home.join("vault-v1");
         assert!(root.as_os_str().encode_wide().count() < 260);
