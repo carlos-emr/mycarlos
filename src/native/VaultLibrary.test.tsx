@@ -2692,7 +2692,7 @@ describe("the AI helper's notice before the reader's first Summary", () => {
       screen.getByRole("button", { name: humanText("AI helper") }),
     );
     const aboutAi = await screen.findByRole("button", {
-      name: humanText("About the AI helper"),
+      name: humanText("AI can be wrong. About the AI helper"),
     });
     // The AI helper section has read the status by now: the next read fails.
     await waitFor(() => expect(native.aiModelStatus).toHaveBeenCalled());
