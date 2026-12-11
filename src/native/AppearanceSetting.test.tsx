@@ -283,8 +283,7 @@ describe("Preferences choices keep their focus ring and their words whole", () =
         </AppearanceProvider>
       </div>,
     );
-    // Preferences shows the language list once Change is pressed: open it, so its buttons are
-    // checked too (the 12 radios are Appearance's 4 and Language's 8).
+    // Open the compact list on a narrow window to include all eight language choices.
     for (const change of document.querySelectorAll<HTMLButtonElement>(
       '.language-current button[aria-expanded="false"]',
     ))

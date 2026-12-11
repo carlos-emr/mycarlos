@@ -345,10 +345,8 @@ describe("Language drawn as a grid of buttons", () => {
   });
 });
 
-// Preferences (#489, Ben's review): the language in use and Change, which opens the same radio
-// buttons in place as a compact list with a tick. Elsewhere (set-up, the language dialog) the
-// list is always shown.
-describe("Preferences: the language in use, and Change", () => {
+// Preferences shows every language on a wide window. Change opens the same radios on a narrow window.
+describe("Preferences language choices", () => {
   beforeEach(async () => page.viewport(320, 760));
   afterEach(async () => {
     cleanup();

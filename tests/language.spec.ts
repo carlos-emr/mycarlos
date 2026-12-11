@@ -41,6 +41,9 @@ test("language choices persist, preserve High contrast and work from the keyboar
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("radio", { name: "Français" })).toBeFocused();
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  await page.keyboard.press("ArrowUp");
+  await expect(english).toBeFocused();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
   for (const [locale, autonym] of [
     ["en", "English"],
     ["fr", "Français"],
@@ -67,7 +70,7 @@ test("language choices persist, preserve High contrast and work from the keyboar
     "zh-TW",
   );
   await preferences(page);
-  // Closed again after the reload: the language in use is named, in its own script.
+  // The current language still appears in its own script after reload.
   await expect(page.locator(".language-current strong")).toHaveText("繁體中文");
   const changeAgain = page.getByRole("button", {
     name: translate("zh-TW", "language.change"),
@@ -366,7 +369,7 @@ for (const [width, zoom] of [
   [1100, "200%"],
   [320, "200%"],
 ] as const) {
-  test(`Preferences opens the language list from Change and lays it out by its room at ${width}px${zoom ? " with text at " + zoom : ""}`, async ({
+  test(`Preferences lays out the language choices at ${width}px${zoom ? " with text at " + zoom : ""}`, async ({
     page,
   }, info) => {
     test.skip(

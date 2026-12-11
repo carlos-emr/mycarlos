@@ -47,8 +47,8 @@ export function LanguageSetting({
   const { t, locale } = useI18n();
   const id = useId();
   const [opened, setOpened] = useState(false);
-  const wide = useMediaMatch("(min-width: 40.001em)");
-  const canCollapse = collapsible && !wide;
+  const narrow = useMediaMatch("(max-width: 40em)");
+  const canCollapse = collapsible && narrow;
   const listShown = !canCollapse || opened || Boolean(state.error);
   return (
     <section
