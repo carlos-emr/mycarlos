@@ -8,8 +8,8 @@ export const AI_NOTICE_STORAGE_KEY = "mycarlos.skipLocalAiNotice.v1";
  * the first export and before the first Summary or Explain with a model in a
  * session, and at any time from the AI helper settings or the reader's
  * Summary section (#355). The full disclosure follows the short introduction
- * in the app's language. Remembering that it was read, per vault, is a
- * later format step; for now it is shown once per unlocked session. */
+ * in the app's language. The optional device preference skips the automatic
+ * local AI introduction on subsequent unlocks. */
 export function AiHelperNotice({
   action,
   onThisDevice = false,

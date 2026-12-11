@@ -9697,6 +9697,7 @@ describe("durable vault UI", () => {
    * kept when a vault is erased, as the same person keeps the same device. */
   const DEVICE_SETTINGS: Record<string, string> = {
     "mycarlos.aiLabelShort.v1": "{}",
+    "mycarlos.skipLocalAiNotice.v1": "1",
     "mycarlos.appearance.v1": "dark",
     "mycarlos.autoLockMinutes.v1": "10",
     "mycarlos.cameraExplained.v1": "1",
@@ -9740,6 +9741,7 @@ describe("durable vault UI", () => {
       "/src/aiLabelPreference.ts",
       "/src/appearance.ts", // keeps `window.localStorage` in a local `storage` alias
       "/src/i18n/core.ts",
+      "/src/native/VaultLibrary.tsx", // local AI introduction preference
       "/src/native/autoLock.ts",
       "/src/native/mediaDevices.ts",
       "/src/native/oldBackups.ts",
