@@ -839,8 +839,6 @@ notice-locked = 保險庫已鎖定。
 
 notice-setAsideNamed = 保險庫「{ $name }」已擱置，其使用者名稱已可再次使用。它仍以加密形式保留在此裝置上，但 myCarlos 目前還無法將其復原。
 
-notice-signedOut = 已登出。
-
 notice-lockedHidden = myCarlos 縮到最小或移至背景，因此保險庫已鎖定。
 
 notice-lockedIdle = 閒置 { $count } 分鐘後已鎖定。
@@ -1138,8 +1136,6 @@ security-encryption-state = 已啟用 — 一律加密
 security-encryption-title = 加密
 
 security-lockNow = 立即鎖定
-
-security-signOut = 登出
 
 security-oldBackups-deleteOlder = 請刪除較舊的備份：名稱開頭為「myCarlos backup」的檔案，以及您重新命名過的備份，但請保留新備份及其副本。這些檔案可能存放在您選擇的位置，例如資料夾、USB 隨身碟，或手機上的檔案 App 或雲端硬碟。
 

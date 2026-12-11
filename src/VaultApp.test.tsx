@@ -8409,7 +8409,7 @@ describe("durable vault UI", () => {
     // vault (which stays possible, see BRIDGE_CLASS). Nothing else is skipped, and the set that
     // was skipped is asserted at the end, so a real write cannot hide in a substring.
     const NAVIGATION =
-      /^(lock now|sign out|cancel|close|back|not now|done|skip|dismiss|my records|records|security|preferences|ai helper|shared with me|hidden|jamie\d.*|fake robin\d.*|shared with me\d.*|erase.*)$/i;
+      /^(lock now|cancel|close|back|not now|done|skip|dismiss|my records|records|security|preferences|ai helper|shared with me|hidden|jamie\d.*|fake robin\d.*|shared with me\d.*|erase.*)$/i;
     const skipped = new Set<string>();
     const isNavigation = (name: string) => {
       const navigation = NAVIGATION.test(name);
@@ -8539,7 +8539,6 @@ describe("durable vault UI", () => {
       "Preferences",
       "Security",
       "Shared with me",
-      "Sign out",
     ]);
   });
 

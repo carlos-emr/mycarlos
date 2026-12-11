@@ -839,8 +839,6 @@ notice-locked = 保险库已锁定。
 
 notice-setAsideNamed = 保险库“{ $name }”已搁置，其用户名已可再次使用。它仍以加密形式保留在此设备上，但 myCarlos 目前还无法将其恢复。
 
-notice-signedOut = 已退出登录。
-
 notice-lockedHidden = myCarlos 缩到最小或移至背景，因此保险库已锁定。
 
 notice-lockedIdle = 闲置 { $count } 分钟后已锁定。
@@ -1138,8 +1136,6 @@ security-encryption-state = 已激活 — 一律加密
 security-encryption-title = 加密
 
 security-lockNow = 立即锁定
-
-security-signOut = 退出登录
 
 security-oldBackups-deleteOlder = 请删除较旧的备份：名称开头为「myCarlos backup」的文件，以及您重命名过的备份，但请保留新备份及其副本。这些文件可能存放在您选择的位置，例如文件夹、USB 闪存盘，或手机上的文件应用或云端硬盘。
 

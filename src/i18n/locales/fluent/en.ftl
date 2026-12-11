@@ -942,8 +942,6 @@ notice-locked = Vault locked.
 # After a vault other than the device's default was set aside by its username (#489).
 notice-setAsideNamed = The vault “{ $name }” was set aside, and its username is free again. It stays on this device, encrypted, but myCarlos can't bring it back yet.
 
-notice-signedOut = Signed out.
-
 notice-lockedHidden = Locked because myCarlos was minimized or sent to the background.
 
 notice-lockedIdle =
@@ -1267,8 +1265,6 @@ security-encryption-state = On — always
 security-encryption-title = Encryption
 
 security-lockNow = Lock now
-
-security-signOut = Sign out
 
 security-oldBackups-deleteOlder = Delete the older backups: files whose names start with “myCarlos backup”, and any you renamed, other than the new one and its copies. They are wherever you saved them: a folder, a USB stick, or on a phone the Files app or a cloud drive.
 

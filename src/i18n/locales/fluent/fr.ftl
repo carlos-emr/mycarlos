@@ -959,8 +959,6 @@ notice-locked = Coffre-fort verrouillé.
 
 notice-setAsideNamed = Le coffre-fort « { $name } » a été mis de côté, et son nom d’utilisateur est de nouveau libre. Il reste sur cet appareil, chiffré, mais myCarlos ne peut pas encore le récupérer.
 
-notice-signedOut = Vous êtes déconnecté.
-
 notice-lockedHidden = Verrouillé parce que myCarlos a été réduit ou envoyé en arrière-plan.
 
 notice-lockedIdle =
@@ -1288,8 +1286,6 @@ security-encryption-state = Activé — toujours
 security-encryption-title = Chiffrement
 
 security-lockNow = Verrouiller maintenant
-
-security-signOut = Se déconnecter
 
 security-oldBackups-deleteOlder = Supprimez les anciennes sauvegardes : les fichiers dont le nom commence par « myCarlos backup », et celles que vous avez renommées, sauf la nouvelle et ses copies. Elles se trouvent là où vous les avez enregistrées : un dossier, une clé USB ou, sur un téléphone, l’application Fichiers ou un espace de stockage en nuage.
 

@@ -983,8 +983,6 @@ notice-locked = Sejf zablokowany.
 
 notice-setAsideNamed = Sejf „{ $name }” został odstawiony na bok, a jego nazwa użytkownika jest znowu wolna. Pozostaje na tym urządzeniu, zaszyfrowany, ale myCarlos nie może go jeszcze przywrócić.
 
-notice-signedOut = Wylogowano.
-
 notice-lockedHidden = Zablokowano, ponieważ myCarlos został zminimalizowany lub przeniesiony do tła.
 
 notice-lockedIdle =
@@ -1318,8 +1316,6 @@ security-encryption-state = Włączone — zawsze
 security-encryption-title = Szyfrowanie
 
 security-lockNow = Zablokuj teraz
-
-security-signOut = Wyloguj się
 
 security-oldBackups-deleteOlder = Proszę usunąć starsze kopie zapasowe: pliki, których nazwy zaczynają się od „myCarlos backup”, oraz te, których nazwy zostały zmienione, z wyjątkiem nowej kopii i jej kopii. Znajdują się tam, gdzie zostały zapisane: w folderze, na pendrivie, a na telefonie w aplikacji Pliki lub na dysku w chmurze.
 

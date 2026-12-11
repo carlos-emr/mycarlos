@@ -959,8 +959,6 @@ notice-locked = Cofre bloqueado.
 
 notice-setAsideNamed = O cofre “{ $name }” foi deixado de lado, e o nome de usuário dele está livre de novo. Ele continua neste dispositivo, criptografado, mas o myCarlos ainda não consegue recuperá-lo.
 
-notice-signedOut = Você saiu do cofre.
-
 notice-lockedHidden = Bloqueado porque o myCarlos foi minimizado ou enviado para segundo plano.
 
 notice-lockedIdle =
@@ -1288,8 +1286,6 @@ security-encryption-state = Ativada — sempre
 security-encryption-title = Criptografia
 
 security-lockNow = Bloquear agora
-
-security-signOut = Sair
 
 security-oldBackups-deleteOlder = Exclua as cópias de segurança anteriores: os arquivos cujo nome começa com “myCarlos backup” e as que você renomeou, exceto a nova e as cópias dela. Elas estão onde você as salvou: uma pasta, um pen drive ou, no celular, o app Arquivos ou um armazenamento na nuvem.
 

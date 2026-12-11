@@ -959,8 +959,6 @@ notice-locked = Bóveda bloqueada.
 
 notice-setAsideNamed = La bóveda «{ $name }» se apartó y su nombre de usuario vuelve a estar libre. Sigue en este dispositivo, cifrada, pero myCarlos todavía no puede recuperarla.
 
-notice-signedOut = Has cerrado la sesión.
-
 notice-lockedHidden = Bloqueada porque myCarlos se minimizó o pasó a segundo plano.
 
 notice-lockedIdle =
@@ -1288,8 +1286,6 @@ security-encryption-state = Activado — siempre
 security-encryption-title = Cifrado
 
 security-lockNow = Bloquear ahora
-
-security-signOut = Cerrar sesión
 
 security-oldBackups-deleteOlder = Elimine las copias de seguridad anteriores: los archivos cuyo nombre empieza por “myCarlos backup” y las que haya cambiado de nombre, salvo la nueva y sus copias. Están donde las guardó: una carpeta, una memoria USB o, en un teléfono, la aplicación Archivos o un almacenamiento en la nube.
 
