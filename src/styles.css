@@ -3665,6 +3665,16 @@ p {
   min-height: 0;
   margin-bottom: 0;
 }
+.native-notifications-marker-error {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.native-notifications-marker-error > span {
+  flex: 1 1 16rem;
+}
+.native-notifications-marker-error > button {
+  margin-left: auto;
+}
 .native-notifications-group-head {
   display: flex;
   flex-wrap: wrap;

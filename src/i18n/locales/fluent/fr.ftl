@@ -1774,6 +1774,10 @@ notificationsPage-back = Retour à vos documents
 
 notificationsPage-newFromClinic = Nouveau de votre clinique
 
+notificationsPage-markerUnavailable = myCarlos n’a pas pu vérifier quels documents de la clinique sont nouveaux. Réessayez pour vérifier.
+
+notificationsPage-markerCapacity = myCarlos n’a pas pu mettre à jour en toute sécurité les documents de la clinique qui ont été vus. Leur statut « Nouveau » ou « Consulté » n’a pas changé.
+
 notificationsPage-filed = Classé le { $date }
 
 notificationsPage-open = Ouvrir

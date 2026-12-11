@@ -1750,6 +1750,10 @@ notificationsPage-back = Back to your documents
 
 notificationsPage-newFromClinic = New from your clinic
 
+notificationsPage-markerUnavailable = myCarlos couldn't verify which clinic documents are new. Try again to check.
+
+notificationsPage-markerCapacity = myCarlos couldn't safely update which clinic documents have been seen. Their New and Cleared status is unchanged.
+
 notificationsPage-filed = Filed { $date }
 
 notificationsPage-open = Open

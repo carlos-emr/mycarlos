@@ -45,6 +45,9 @@ export function NotificationsPage({
   cleared,
   putOff = [],
   notice = "",
+  newMarkerUnavailable = false,
+  onRetryNewMarker,
+  retryingNewMarker = false,
   headingRef,
   focusOnOpen = true,
   onBack,
@@ -68,6 +71,11 @@ export function NotificationsPage({
   putOff?: string[];
   /** What the last action said ("Backup reminder postponed"); read out politely. */
   notice?: string;
+  /** The marker cannot safely distinguish new from already-seen clinic documents. */
+  newMarkerUnavailable?: boolean;
+  /** Asks the library for a fresh snapshot, which also retries marker verification. */
+  onRetryNewMarker?: () => void;
+  retryingNewMarker?: boolean;
   /** The heading's ref, for a caller that puts the focus back after an action. */
   headingRef?: RefObject<HTMLHeadingElement | null>;
   /** Whether the heading takes the focus when the page opens. */
@@ -84,7 +92,8 @@ export function NotificationsPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusOnOpen]);
   const fresh = newDocuments.documents;
-  const empty = needsYou.length === 0 && fresh.length === 0;
+  const empty =
+    !newMarkerUnavailable && needsYou.length === 0 && fresh.length === 0;
   const seen = [...cleared.documents].sort((a, b) => b.filedAtMs - a.filedAtMs);
   const [freshPageAsked, setFreshPage] = useState(1);
   const [seenPageAsked, setSeenPage] = useState(1);
@@ -211,6 +220,25 @@ export function NotificationsPage({
           </h1>
         </div>
       </div>
+      {newMarkerUnavailable && (
+        <div
+          className="purpose-note warning native-notifications-marker-error"
+          role="alert"
+        >
+          <Icon name="info" />
+          <span>{t("notificationsPage.markerUnavailable")}</span>
+          {onRetryNewMarker && (
+            <button
+              className="button quiet"
+              type="button"
+              disabled={retryingNewMarker}
+              onClick={onRetryNewMarker}
+            >
+              {t("portal.tryAgain")}
+            </button>
+          )}
+        </div>
+      )}
       <p className="status-line" role="status" aria-live="polite">
         {notice}
       </p>

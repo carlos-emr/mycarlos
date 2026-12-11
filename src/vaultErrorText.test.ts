@@ -32,6 +32,12 @@ describe("an error the screen made itself", () => {
     language = "second";
     expect(vaultErrorMessage(error)).toBe("FAKE second");
   });
+
+  it("explains a new-marker capacity refusal without promising a retry will clear it", () => {
+    expect(vaultErrorMessage({ code: "new_marker_capacity" })).toBe(
+      "myCarlos couldn't safely update which clinic documents have been seen. Their New and Cleared status is unchanged.",
+    );
+  });
 });
 
 describe("the note a failure carries", () => {

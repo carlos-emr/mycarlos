@@ -1590,6 +1590,10 @@ notificationsPage-back = 返回文件
 
 notificationsPage-newFromClinic = 來自您診所的新文件
 
+notificationsPage-markerUnavailable = myCarlos 無法確認哪些診所文件是新的。請再試一次查看。
+
+notificationsPage-markerCapacity = myCarlos 無法安全地更新哪些診所文件已檢視。文件的新舊狀態沒有改變。
+
 notificationsPage-filed = 歸檔於 { $date }
 
 notificationsPage-open = 開啟

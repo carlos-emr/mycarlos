@@ -1812,6 +1812,10 @@ notificationsPage-back = Wróć do dokumentów
 
 notificationsPage-newFromClinic = Nowe z Twojej przychodni
 
+notificationsPage-markerUnavailable = myCarlos nie mógł sprawdzić, które dokumenty z przychodni są nowe. Spróbuj ponownie, aby sprawdzić.
+
+notificationsPage-markerCapacity = myCarlos nie mógł bezpiecznie zaktualizować informacji o obejrzanych dokumentach z przychodni. Ich status „Nowy” ani „Obejrzany” się nie zmienił.
+
 notificationsPage-filed = Dodano { $date }
 
 notificationsPage-open = Otwórz

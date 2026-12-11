@@ -289,6 +289,10 @@ export function VaultLibrary({
     () => peopleOf(snapshot)[0]?.id ?? "",
   );
   const [section, setSection] = useState<NativeSection>("records");
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
+  const markerRetryPendingRef = useRef(false);
+  const [retryingNewMarker, setRetryingNewMarker] = useState(false);
   // Whether the app's build has the passphrase speed test (#579): its answer when it can be asked
   // (the Security row stays hidden until it says yes, and for a release build always), the build
   // flags of a browser run when there is no app to ask.
@@ -688,21 +692,30 @@ export function VaultLibrary({
       : hiddenScope
         ? personFolderName(hiddenScope, people)
         : translateNow("sidebar.myRecords");
+  const newMarkerUnavailable = snapshot.newMarkerAvailable === false;
   const records = useMemo(
     () =>
-      snapshot.records.filter(
-        (record) => record.profileId === locationProfileId && !record.hidden,
-      ),
-    [snapshot.records, locationProfileId],
+      snapshot.records
+        .filter(
+          (record) => record.profileId === locationProfileId && !record.hidden,
+        )
+        .map((record) =>
+          newMarkerUnavailable && record.isNew === true
+            ? { ...record, isNew: false }
+            : record,
+        ),
+    [snapshot.records, locationProfileId, newMarkerUnavailable],
   );
   // Clinic documents the patient has not looked at yet on this device (the New marker). Counted
   // across every person they can see, never named.
   const newRecords = useMemo(
     () =>
-      snapshot.records.filter(
-        (record) => record.isNew === true && !record.hidden,
-      ),
-    [snapshot.records],
+      newMarkerUnavailable
+        ? []
+        : snapshot.records.filter(
+            (record) => record.isNew === true && !record.hidden,
+          ),
+    [snapshot.records, newMarkerUnavailable],
   );
   const newCount = newRecords.length;
   const newClinics = useMemo(
@@ -1237,6 +1250,20 @@ export function VaultLibrary({
   // There is one page heading at a time. The recovery-key dialog and page
   // actions must have a focus target on Notifications as well as Records.
   const notificationsHeadingRef = pageHeadingRef;
+  useEffect(() => {
+    if (!markerRetryPendingRef.current || newMarkerUnavailable) return;
+    markerRetryPendingRef.current = false;
+    if (section === "notifications") {
+      setNotice("");
+      window.requestAnimationFrame(() => {
+        if (mountedRef.current && sectionRef.current === "notifications")
+          notificationsHeadingRef.current?.focus();
+      });
+    }
+  }, [newMarkerUnavailable, section, setNotice]);
+  useEffect(() => {
+    if (section !== "notifications") markerRetryPendingRef.current = false;
+  }, [section]);
   const locationSummaryId = useId();
   const locationCountId = useId();
   // Rename keeps the whole page behind it from a screen reader: the parts
@@ -1466,6 +1493,7 @@ export function VaultLibrary({
       (candidate) => candidate.id === recordId,
     );
     if (
+      newMarkerUnavailable ||
       !record ||
       record.isNew !== true ||
       markedSeenInThisViewRef.current.has(recordId)
@@ -1499,6 +1527,22 @@ export function VaultLibrary({
     setClinicFilter({ place: clinicPlace, id: "" });
     if (target !== profileId || section !== "records") openPerson(target);
     setShowNewOnly(true);
+  };
+  const retryNewMarker = async () => {
+    if (busy || retryingNewMarker) return;
+    markerRetryPendingRef.current = true;
+    setRetryingNewMarker(true);
+    try {
+      // The owner can discard a stale capture even though `refresh` returns it.
+      // Wait for the applied snapshot prop to report that the marker is available.
+      await refresh();
+    } catch (error) {
+      markerRetryPendingRef.current = false;
+      if (mountedRef.current && sectionRef.current === "notifications")
+        setNotice(deferredText(() => vaultErrorMessage(error)));
+    } finally {
+      if (mountedRef.current) setRetryingNewMarker(false);
+    }
   };
   const markAllSeen = () =>
     run(async () => {
@@ -3460,6 +3504,9 @@ export function VaultLibrary({
               <NotificationsPage
                 headingRef={notificationsHeadingRef}
                 notice={notice}
+                newMarkerUnavailable={newMarkerUnavailable}
+                onRetryNewMarker={() => void retryNewMarker()}
+                retryingNewMarker={retryingNewMarker || busy}
                 onBack={() => {
                   openedPlace(placeKey("records", profileId, currentFolderId));
                   setSection("records");
@@ -3582,6 +3629,7 @@ export function VaultLibrary({
                   documents: snapshot.records
                     .filter(
                       (record) =>
+                        !newMarkerUnavailable &&
                         record.newMarkerEligible === true &&
                         record.isNew !== true &&
                         !record.hidden,

@@ -1545,6 +1545,8 @@
   "notificationsPage.empty",
   "notificationsPage.back",
   "notificationsPage.newFromClinic",
+  "notificationsPage.markerUnavailable",
+  "notificationsPage.markerCapacity",
   "notificationsPage.filed",
   "notificationsPage.open",
   "notificationsPage.clear",

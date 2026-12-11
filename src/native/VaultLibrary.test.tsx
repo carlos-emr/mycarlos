@@ -172,6 +172,7 @@ function renderLibrary(
     setSharedNew: (count: number) => view.rerender(library(shown, count)),
     setNotice,
     rerenderSnapshot: (next: VaultSnapshot) => view.rerender(library(next)),
+    unmount: view.unmount,
   };
 }
 
@@ -2798,6 +2799,305 @@ describe("the New marker", () => {
 
   afterEach(() => {
     setLocaleOverride(null);
+  });
+
+  it("does not present uncertain documents as New or Cleared and can retry marker verification", async () => {
+    const user = userEvent.setup();
+    const unavailable = {
+      ...withRecords([
+        clinicRecord("new", "FAKE New.pdf", { isNew: true }),
+        clinicRecord("seen", "FAKE Seen.pdf"),
+      ]),
+      newMarkerAvailable: false,
+      recoveryKeySetAtMs: 1,
+      backupReminder: { savedDay: dayOf(Date.now()) },
+    };
+    const available = { ...unavailable, newMarkerAvailable: true };
+    const refresh = vi.fn().mockResolvedValue(available);
+    const { rerenderSnapshot } = renderLibrary(
+      unavailable,
+      0,
+      {},
+      true,
+      {},
+      { refresh },
+    );
+
+    expect(document.querySelectorAll(".new-tag")).toHaveLength(0);
+    expect(listedNames()).toEqual(["FAKE New.pdf", "FAKE Seen.pdf"]);
+    openNotifications();
+    expect(screen.getByRole("alert")).toHaveHumanTextContent(
+      "myCarlos couldn't verify which clinic documents are new. Try again to check.",
+    );
+    expect(
+      screen.queryByRole("region", { name: humanText("New from your clinic") }),
+    ).toBeNull();
+    expect(screen.queryByText("Nothing is waiting.")).toBeNull();
+    const retry = screen.getByRole("button", { name: "Try again" });
+    expect(retry).toBeEnabled();
+
+    await user.click(retry);
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    rerenderSnapshot(available);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(
+      screen.getByRole("region", { name: humanText("New from your clinic") }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { level: 1 })).toHaveFocus(),
+    );
+  });
+
+  it("keeps the warning when a retry returns a stale available snapshot", async () => {
+    const user = userEvent.setup();
+    let finishRefresh: (value: VaultSnapshot) => void = () => undefined;
+    const unavailable = {
+      ...withRecords([clinicRecord("new", "FAKE New.pdf", { isNew: true })]),
+      newMarkerAvailable: false,
+      recoveryKeySetAtMs: 1,
+      backupReminder: { savedDay: dayOf(Date.now()) },
+    };
+    const refresh = vi.fn(
+      () =>
+        new Promise<VaultSnapshot>((resolve) => {
+          finishRefresh = resolve;
+        }),
+    );
+    const { rerenderSnapshot } = renderLibrary(
+      unavailable,
+      0,
+      {},
+      true,
+      {},
+      { refresh },
+    );
+    openNotifications();
+    const heading = screen.getByRole("heading", {
+      level: 1,
+      name: humanText("Notifications"),
+    });
+    const focus = vi.spyOn(heading, "focus");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+
+    const newerUnavailable = {
+      ...unavailable,
+      capture: {
+        ...unavailable.capture,
+        sequence: unavailable.capture.sequence + 2,
+      },
+    };
+    const staleAvailable = {
+      ...unavailable,
+      newMarkerAvailable: true,
+      capture: {
+        ...unavailable.capture,
+        sequence: unavailable.capture.sequence + 1,
+      },
+    };
+    rerenderSnapshot(newerUnavailable);
+    focus.mockClear();
+    await act(async () => {
+      finishRefresh(staleAvailable);
+      await Promise.resolve();
+    });
+    await act(
+      () =>
+        new Promise<void>((resolve) =>
+          window.requestAnimationFrame(() => resolve()),
+        ),
+    );
+
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+    expect(focus).not.toHaveBeenCalled();
+    focus.mockRestore();
+  });
+
+  it("keeps a failed retry visible and available to try again", async () => {
+    const user = userEvent.setup();
+    const unavailable = {
+      ...withRecords([clinicRecord("new", "FAKE New.pdf", { isNew: true })]),
+      newMarkerAvailable: false,
+      recoveryKeySetAtMs: 1,
+      backupReminder: { savedDay: dayOf(Date.now()) },
+    };
+    const refresh = vi
+      .fn()
+      .mockRejectedValue(new Error("FAKE: history could not be checked"));
+    const { setNotice } = renderLibrary(
+      unavailable,
+      0,
+      {},
+      true,
+      {},
+      { refresh },
+    );
+    openNotifications();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    await waitFor(() => expect(setNotice).toHaveBeenCalled());
+    expect(screen.getByRole("alert")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
+  });
+
+  it("does not move focus back to Notifications when a retry finishes after leaving it", async () => {
+    const user = userEvent.setup();
+    let finishRefresh: (value: VaultSnapshot) => void = () => undefined;
+    const unavailable = {
+      ...withRecords([clinicRecord("new", "FAKE New.pdf", { isNew: true })]),
+      newMarkerAvailable: false,
+      recoveryKeySetAtMs: 1,
+      backupReminder: { savedDay: dayOf(Date.now()) },
+    };
+    const available = { ...unavailable, newMarkerAvailable: true };
+    const refresh = vi.fn(
+      () =>
+        new Promise<VaultSnapshot>((resolve) => {
+          finishRefresh = resolve;
+        }),
+    );
+    const { rerenderSnapshot } = renderLibrary(
+      unavailable,
+      0,
+      {},
+      true,
+      {},
+      { refresh },
+    );
+    openNotifications();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await user.click(
+      screen.getByRole("button", { name: humanText("Back to your documents") }),
+    );
+    const recordsHeading = screen.getByRole("heading", { level: 1 });
+    const focus = vi.spyOn(recordsHeading, "focus");
+    // Leave focus somewhere that remains on the page so the normal page focus fallback cannot
+    // account for a heading focus after the async retry completes.
+    bellButton().focus();
+    focus.mockClear();
+
+    await act(async () => {
+      finishRefresh(available);
+      await Promise.resolve();
+    });
+    rerenderSnapshot(available);
+    await act(
+      () =>
+        new Promise<void>((resolve) =>
+          window.requestAnimationFrame(() => resolve()),
+        ),
+    );
+
+    expect(focus).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: "Notifications" })).toBeNull();
+    focus.mockRestore();
+  });
+
+  it("does not focus the Records heading if navigation happens before the retry focus frame", async () => {
+    const user = userEvent.setup();
+    let finishRefresh: (value: VaultSnapshot) => void = () => undefined;
+    const focusFrames: FrameRequestCallback[] = [];
+    const unavailable = {
+      ...withRecords([clinicRecord("new", "FAKE New.pdf", { isNew: true })]),
+      newMarkerAvailable: false,
+      recoveryKeySetAtMs: 1,
+      backupReminder: { savedDay: dayOf(Date.now()) },
+    };
+    const available = { ...unavailable, newMarkerAvailable: true };
+    const refresh = vi.fn(
+      () =>
+        new Promise<VaultSnapshot>((resolve) => {
+          finishRefresh = resolve;
+        }),
+    );
+    const { rerenderSnapshot } = renderLibrary(
+      unavailable,
+      0,
+      {},
+      true,
+      {},
+      { refresh },
+    );
+    openNotifications();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    const requestFrame = vi
+      .spyOn(window, "requestAnimationFrame")
+      .mockImplementation((callback) => {
+        focusFrames.push(callback);
+        return 1;
+      });
+
+    await act(async () => {
+      finishRefresh(available);
+      await Promise.resolve();
+    });
+    const previousFrames = focusFrames.length;
+    rerenderSnapshot(available);
+    await waitFor(() =>
+      expect(focusFrames.length).toBeGreaterThan(previousFrames),
+    );
+    const retryFocusFrame = focusFrames.at(-1)!;
+    await user.click(
+      screen.getByRole("button", { name: humanText("Back to your documents") }),
+    );
+    const recordsHeading = screen.getByRole("heading", { level: 1 });
+    const focus = vi.spyOn(recordsHeading, "focus");
+
+    await act(() => retryFocusFrame(0));
+
+    const recordsHeadingFocusCount = focus.mock.calls.length;
+    focus.mockRestore();
+    requestFrame.mockRestore();
+    expect(recordsHeadingFocusCount).toBe(0);
+  });
+
+  it("does not update focus after the library unmounts during a retry", async () => {
+    const user = userEvent.setup();
+    let finishRefresh: (value: VaultSnapshot) => void = () => undefined;
+    const unavailable = {
+      ...withRecords([clinicRecord("new", "FAKE New.pdf", { isNew: true })]),
+      newMarkerAvailable: false,
+      recoveryKeySetAtMs: 1,
+      backupReminder: { savedDay: dayOf(Date.now()) },
+    };
+    const refresh = vi.fn(
+      () =>
+        new Promise<VaultSnapshot>((resolve) => {
+          finishRefresh = resolve;
+        }),
+    );
+    const { unmount } = renderLibrary(
+      unavailable,
+      0,
+      {},
+      true,
+      {},
+      { refresh },
+    );
+    openNotifications();
+    const heading = screen.getByRole("heading", {
+      level: 1,
+      name: humanText("Notifications"),
+    });
+    const focus = vi.spyOn(heading, "focus");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    unmount();
+
+    await act(async () => {
+      finishRefresh({ ...unavailable, newMarkerAvailable: true });
+      await Promise.resolve();
+    });
+    await act(
+      () =>
+        new Promise<void>((resolve) =>
+          window.requestAnimationFrame(() => resolve()),
+        ),
+    );
+
+    expect(focus).not.toHaveBeenCalled();
+    focus.mockRestore();
   });
 
   it("counts the new clinic documents, tags only those rows, and ends their names with New", () => {

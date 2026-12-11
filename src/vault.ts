@@ -259,6 +259,8 @@ export interface ArrivedWhileHidden {
 
 export interface VaultSnapshot {
   capture: SnapshotCapture;
+  /** False when the New marker cannot safely verify which clinic documents are new. */
+  newMarkerAvailable?: boolean;
   /** The people the library shows: a hidden person is not among them. */
   profiles: PatientProfile[];
   /** The people who are hidden (#360); absent in a fake that has none. */
@@ -1346,6 +1348,7 @@ export function boxesWithControlCharacters(
 const ownWording: Readonly<Record<string, MessageKey>> = {
   vault_newer_format: "error.newerFormat.vault",
   backup_newer_format: "error.newerFormat.backup",
+  new_marker_capacity: "notificationsPage.markerCapacity",
 };
 
 /** The message for a failed vault operation. `boxes` names, in plain words,
