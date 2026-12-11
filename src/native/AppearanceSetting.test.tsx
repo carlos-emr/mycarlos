@@ -173,10 +173,11 @@ describe("Appearance drawn as a row of buttons", () => {
     expect(group.tagName).toBe("FIELDSET");
     const radios = within(group).getAllByRole("radio");
     expect(radios).toHaveLength(4);
-    for (const radio of radios) {
-      expect(radio).toHaveAttribute("type", "radio");
-      expect(radio).toHaveAttribute("name", radios[0].getAttribute("name"));
-    }
+    for (const radio of radios) expect(radio).toHaveAttribute("type", "radio");
+    // Separate native names give each choice its own Tab stop within the radiogroup.
+    expect(
+      new Set(radios.map((radio) => radio.getAttribute("name"))).size,
+    ).toBe(4);
     expect(
       radios.filter((radio) => (radio as HTMLInputElement).checked),
     ).toHaveLength(1);
