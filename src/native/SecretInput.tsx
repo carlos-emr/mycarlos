@@ -74,7 +74,12 @@ export function RevealableSecretField({
     <div className="revealable-secret">
       <label htmlFor={id}>{label}</label>
       <div className="secret-control">
-        <SecretInput {...input} id={id} type={shown ? "text" : "password"} />
+        <SecretInput
+          {...input}
+          id={id}
+          aria-label={label}
+          type={shown ? "text" : "password"}
+        />
         <button type="button" aria-controls={id} onClick={onToggle}>
           <span aria-hidden="true">
             {t(shown ? "secret.hide" : "secret.show")}

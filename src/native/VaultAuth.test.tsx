@@ -880,10 +880,10 @@ describe("UnlockVault", () => {
     const show = screen.getByRole("button", {
       name: humanText("Show recovery key"),
     });
-    expect(show).toHaveAccessibleName("Show passphrase");
+    expect(show).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(show);
     expect(field).toHaveAttribute("type", "text");
-    expect(show).toHaveAccessibleName("Hide passphrase");
+    expect(show).toHaveAttribute("aria-pressed", "true");
 
     const visibility = vi
       .spyOn(document, "visibilityState", "get")
