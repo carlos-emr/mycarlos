@@ -4804,11 +4804,8 @@ p {
 .video-frame {
   padding: 12px 20px;
 }
-/* The player bar and the slim row under it. Both are icon-only buttons of 44 px (the touch target
-   the rest of the app uses) with the same small gap, so that each stays ONE row down to a 320 px
-   phone: the bar is play or pause, the time so far, the scrubber (it takes whatever is left), the
-   length, mute and, where the web view can, full screen; the slim row is skip, jump and volume. The
-   labels are the buttons' names and tooltips, not drawn. */
+/* Keep playback and seeking together even on a 320px phone. The transport
+   buttons, volume controls and speaker disclosure below wrap as groups. */
 .video-bar {
   display: flex;
   align-items: center;

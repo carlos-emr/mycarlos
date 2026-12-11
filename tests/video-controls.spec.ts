@@ -315,11 +315,10 @@ test("playback, transport and volume each stay on one row within the screen", as
       expect(kid.right, row.selector).toBeLessThanOrEqual(width + 1);
     }
   }
-  // Every button is 44 px tall, and 44 px wide on any device wider than 360 px (the slim row narrows
-  // to 40 px only on the narrowest phones), and the scrubber keeps room to be used.
+  // Playback, transport and volume controls all keep their touch targets.
   for (const box of layout.buttons) {
     expect(box.bottom - box.top).toBeGreaterThanOrEqual(43.5);
-    expect(box.width).toBeGreaterThanOrEqual(width <= 360 ? 39.5 : 43.5);
+    expect(box.width).toBeGreaterThanOrEqual(43.5);
   }
   expect(layout.scrub.width).toBeGreaterThanOrEqual(60);
 });
@@ -610,4 +609,22 @@ test("volume and speaker choices remain usable with touch, long device names and
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
   await expect(trigger).toBeFocused();
   await expectOnlyFakedCommands(page);
+});
+
+test("volume remains usable when the webview cannot route audio", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLMediaElement.prototype, "setSinkId", {
+      configurable: true,
+      value: undefined,
+    });
+  });
+  await openViewer(page);
+  await expect(
+    viewer(page).getByRole("button", { name: /^Speaker / }),
+  ).toHaveCount(0);
+  const volume = viewer(page).getByRole("slider", { name: "Volume" });
+  await volume.fill("0.3");
+  await expect(viewer(page).locator("video")).toHaveJSProperty("volume", 0.3);
 });

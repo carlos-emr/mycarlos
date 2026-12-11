@@ -348,9 +348,8 @@ export function VideoViewer({
     /** Set only on a toggle that keeps one name: a screen reader says whether it is on. */
     pressed?: boolean;
   };
-  // The buttons are icons only, in two rows that each stay one row on a phone: the player bar
-  // (play or pause, where the video is, mute, full screen) and a slim row under it (skip, jump,
-  // volume). The icon is drawing only (aria-hidden); the label, which names the key, is the button's
+  // Transport and volume controls stay together when the tools wrap on a phone.
+  // Each shortcut button's icon is decorative. Its label provides its
   // accessible name and its tooltip (`title`). Play/Pause is a toggle with one name and `aria-pressed`
   // (pressed = playing), its icon the action (Play while paused, Pause while playing). Mute names its
   // action (Mute, then Unmute) and its icon shows the state, as players do: a speaker with sound
