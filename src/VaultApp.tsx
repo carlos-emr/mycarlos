@@ -836,8 +836,8 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
     };
   }, [bridge]);
   // The vault locked natively without this screen asking: the window was
-  // closed to the tray, Quit was chosen, or the native idle lock fell due
-  // (#206). The vault is already locked, so the screen lets go of everything
+  // closed to the tray, Quit was chosen, Windows minimized it, or the native
+  // idle lock fell due (#206). The vault is already locked, so the screen lets go of everything
   // it shows at once, as its own lock does, whatever is in flight. It does not
   // wait for a `visibilitychange` that a hidden window may never get.
   const busyRef = useRef(false);
@@ -845,7 +845,9 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
   // A native lock that arrives while an unlock is in flight (the window was closed to the tray
   // meanwhile): the vault is about to open, so the lock is remembered and applied the moment it
   // does. The native side refuses such an unlock too; this covers the screen's own part.
-  const pendingNativeLockRef = useRef<"closed" | "idle" | null>(null);
+  const pendingNativeLockRef = useRef<"closed" | "minimized" | "idle" | null>(
+    null,
+  );
   useEffect(
     () =>
       bridge.onVaultLocked?.(({ by }) => {

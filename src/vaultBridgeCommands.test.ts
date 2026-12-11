@@ -1118,6 +1118,7 @@ describe("native events the screen listens for", () => {
   it.each([
     ["onAiAnswerStarted", "ai-answer-started", { answerId: "a-1", limitMs: 5 }],
     ["onVaultLocked", "vault-locked", { by: "idle" }],
+    ["onVaultLocked", "vault-locked", { by: "minimized" }],
   ] as const)(
     "%s passes on the event's payload and stops listening on request",
     async (method, name, payload) => {

@@ -3744,10 +3744,10 @@ async fn vault_unlock(
 }
 
 /// The screen's word that the vault locked natively, without the screen asking: the window was
-/// closed to the tray, Quit was chosen in the tray, or the native idle lock fell due. The vault is
-/// already locked when it is sent; the screen then lets go of everything it shows (the library,
-/// an open letter, any summary or text read from it) exactly as its own lock does, and does not
-/// wait for a `visibilitychange` that a hidden window may never get (#206).
+/// closed to the tray, Quit was chosen in the tray, Windows minimized it, or the native idle lock
+/// fell due. The vault is already locked when it is sent; the screen then lets go of everything it
+/// shows (the library, an open letter, any summary or text read from it) exactly as its own lock
+/// does, and does not wait for a `visibilitychange` that a hidden window may never get (#206).
 const VAULT_LOCKED: &str = "vault-locked";
 
 /// What locked the vault, as the screen is told it: it says why on the unlock screen.
@@ -3756,9 +3756,15 @@ const VAULT_LOCKED: &str = "vault-locked";
 enum LockedBy {
     /// Closing the window to the tray, or Quit from the tray.
     Closed,
+    /// Minimizing the Windows main window.
+    Minimized,
     /// The native idle lock.
     Idle,
 }
+
+#[cfg(windows)]
+#[derive(Default)]
+struct WindowsMinimizeState(AtomicBool);
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -3777,9 +3783,13 @@ fn tell_screen_vault_locked<R: tauri::Runtime>(app: &tauri::AppHandle<R>, by: Lo
 /// locked, the screen is told once more, so a page that did not run while hidden lets go before it
 /// is drawn. Never waits for the vault: while an unlock holds it, nothing is said (#206).
 pub(crate) fn tell_screen_if_locked<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    tell_screen_if_locked_by(app, LockedBy::Closed);
+}
+
+fn tell_screen_if_locked_by<R: tauri::Runtime>(app: &tauri::AppHandle<R>, by: LockedBy) {
     if let Some(store) = app.try_state::<StoreHandle>() {
         if store.arc().is_unlocked_now() == Some(false) {
-            tell_screen_vault_locked(app, LockedBy::Closed);
+            tell_screen_vault_locked(app, by);
         }
     }
 }
@@ -3826,6 +3836,15 @@ fn lock_vault_for_close<R: tauri::Runtime>(
     vaults: &StoreHandle,
     picks: &PendingPicks,
 ) {
+    lock_vault_for_background(app, vaults, picks, LockedBy::Closed);
+}
+
+fn lock_vault_for_background<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    vaults: &StoreHandle,
+    picks: &PendingPicks,
+    by: LockedBy,
+) {
     let vaults = vaults.pin();
     lock_vault_now(vaults.arc(), picks);
     // A locked screen starts on the default vault, as after `vault_lock` and the idle lock (#357,
@@ -3837,7 +3856,42 @@ fn lock_vault_for_close<R: tauri::Runtime>(
         Some(received) => stop_work_for_switch(picks, received),
         None => stop_work_for_lock(picks),
     });
-    tell_screen_vault_locked(app, LockedBy::Closed);
+    tell_screen_vault_locked(app, by);
+}
+
+/// Windows' WebView2 can remain `visible` when its top-level window is minimized. Tao forwards the
+/// Win32 `WM_SIZE` event as a zero-sized `Resized`; lock natively so this does not depend on a
+/// renderer `visibilitychange` event that the hidden WebView may never send.
+#[cfg(windows)]
+fn windows_minimize_event<R: tauri::Runtime>(
+    window: &tauri::Window<R>,
+    event: &tauri::WindowEvent,
+) {
+    use tauri::Manager;
+    let tauri::WindowEvent::Resized(size) = event else {
+        return;
+    };
+    if window.label() != "main" {
+        return;
+    }
+    let app = window.app_handle().clone();
+    let Some(state) = app.try_state::<Arc<WindowsMinimizeState>>() else {
+        return;
+    };
+    if size.width == 0 && size.height == 0 {
+        if state.0.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let vaults = app.state::<StoreHandle>().inner().clone();
+        let picks = Arc::clone(app.state::<Arc<PendingPicks>>().inner());
+        desktop_background::run_off_thread("minimize-lock", move || {
+            lock_vault_for_background(&app, &vaults, &picks, LockedBy::Minimized);
+        });
+    } else if state.0.swap(false, Ordering::AcqRel) {
+        // The renderer may not have received the lock event while minimized. Reannounce the
+        // already-locked state before the restored window is drawn.
+        tell_screen_if_locked_by(&app, LockedBy::Minimized);
+    }
 }
 
 /// Everything that holds the vault's contents lets go: what `vault_lock` does, for the places that
@@ -10461,6 +10515,8 @@ pub fn run() {
             app.manage(models);
             app.manage(Arc::new(ModelAddActive::default()));
             app.manage(Arc::new(PendingPicks::default()));
+            #[cfg(windows)]
+            app.manage(Arc::new(WindowsMinimizeState::default()));
             #[cfg(feature = "cloud-ai")]
             {
                 let session = Arc::new(cloud_ai::commands::CloudSession::default());
@@ -10509,6 +10565,8 @@ pub fn run() {
         .on_window_event(|window, event| {
             #[cfg(desktop)]
             desktop_background::desktop::on_window_event(window, event);
+            #[cfg(windows)]
+            windows_minimize_event(window, event);
             #[cfg(not(desktop))]
             let _ = (window, event);
         })
@@ -13149,6 +13207,22 @@ mod tests {
             serde_json::json!({ "by": "closed" })
         );
         assert!(hears.recv_timeout(Duration::from_millis(200)).is_err());
+    }
+
+    #[test]
+    fn a_minimized_window_reannounces_the_locked_vault_as_minimized() {
+        let temp = tempfile::tempdir().unwrap();
+        let (app, store) = app_with_unlocked_vault(temp.path());
+        let hears = screen_hears(&app);
+        store.lock();
+
+        tell_screen_if_locked_by(app.handle(), LockedBy::Minimized);
+
+        let said = hears.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&said).unwrap(),
+            serde_json::json!({ "by": "minimized" })
+        );
     }
 
     #[test]

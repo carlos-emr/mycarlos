@@ -1192,12 +1192,12 @@ export interface VaultBridge {
   ): () => void;
   /** Calls `handler` when the vault locked natively without the screen
    * asking: the window was closed to the tray or Quit was chosen
-   * (`"closed"`), or the native idle lock fell due (`"idle"`). The vault is
-   * already locked; the screen lets go of everything it shows at once, as
-   * its own lock does (#206). Computers only. Returns the way to stop
-   * listening. */
+   * (`"closed"`), Windows minimized it (`"minimized"`), or the native idle
+   * lock fell due (`"idle"`). The vault is already locked; the screen lets
+   * go of everything it shows at once, as its own lock does (#206). Computers
+   * only. Returns the way to stop listening. */
   onVaultLocked?(
-    handler: (locked: { by: "closed" | "idle" }) => void,
+    handler: (locked: { by: "closed" | "minimized" | "idle" }) => void,
   ): () => void;
   /** Whether the tray check found a document waiting while the vault was locked (#230): the
    * unlock screen shows one fixed sentence when it did. Computers only. */
@@ -1959,9 +1959,9 @@ export function createVaultBridge(): VaultBridge {
       return () => void stop.then((unlisten) => unlisten());
     },
     onVaultLocked: (handler) => {
-      const stop = listen<{ by: "closed" | "idle" }>("vault-locked", (event) =>
-        handler(event.payload),
-      );
+      const stop = listen<{
+        by: "closed" | "minimized" | "idle";
+      }>("vault-locked", (event) => handler(event.payload));
       return () => void stop.then((unlisten) => unlisten());
     },
     trayWaiting: () => invoke<boolean>("tray_waiting_status"),
