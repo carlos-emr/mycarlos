@@ -362,7 +362,11 @@ export function CameraDialog({
 
   const working = saving || preparing;
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={close}>
+    <div
+      className="dialog-backdrop capture-backdrop"
+      role="presentation"
+      onMouseDown={close}
+    >
       <section
         ref={dialogRef}
         className="record-dialog camera-dialog"
