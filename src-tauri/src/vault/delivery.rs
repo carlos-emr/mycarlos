@@ -1674,6 +1674,11 @@ impl VaultStore {
             }
             return Ok((record.id, false));
         }
+        // The marker must not hold up delivery. If a previous snapshot could not save the
+        // initial local fence, retry it before changing the authenticated history.
+        unlocked
+            .new_marker
+            .retry_pending_save(&self.new_marker_context(unlocked));
         let shared = shared_profile_id(unlocked.manifest.vault_id);
         let person = &opened.manifest.patient;
         let matches = unlocked

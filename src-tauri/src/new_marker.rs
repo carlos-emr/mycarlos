@@ -1,36 +1,19 @@
-//! What the patient has seen of the documents their clinics deliver, for the "New" marker (the
-//! "{N} new from your clinic" strip and a New tag on a row). Nothing about it is in the vault: a
-//! vault's format has no field for it and an older build would refuse one. It is a small local
-//! file, one for each vault, **beside `vault-home`** like the notice keys, so a backup of the vault
-//! does not hold it and a vault moved or restored from a backup starts with nothing new:
+//! Device-local state for the New marker on documents received from clinics. The sidecar sits
+//! beside `vault-home`; the vault manifest and portable backup format are unchanged.
 //!
-//! - **What it holds.** A "seen up to" time and a short list of the ids of documents the patient
-//!   opened since (at most [`MAX_OPENED`]). No name, no clinic, no content.
-//! - **What it is not.** It is sealed with a key derived from the vault's master key (XChaCha20-
-//!   Poly1305, a label of its own) and padded to one fixed size, so a copy of the file says
-//!   neither which documents were opened nor how many, and it can only be read while the vault is
-//!   unlocked, which is the only time it is used.
-//! - **A missing file means nothing is new.** The first time a vault is opened with no file the
-//!   state starts at "seen up to now" and is written at once, so a document that arrives later is
-//!   new and one that was already there is not. A file that cannot be read or does not
-//!   authenticate is treated the same way (it is never read as "everything is new").
-//!   If the initial save fails, later snapshots and no-op updates retry the original boundary.
-//!   A file that cannot be read at all is left alone for that session.
-//! - **The rule** ([`SeenState::is_new`]): a document is new when it was filed after "seen up to"
-//!   and its id is not in the opened list. Whether it is a clinic document, not carried, not
-//!   hidden and not in Shared with me is the caller's part (`vault.rs`).
-//! - **Clearing.** Opening a document puts its id in the list; "Mark all as seen" moves "seen up
-//!   to" past everything and empties the list. Nothing else clears it: not time, not scrolling,
-//!   not unlocking. When the list is full, the state does what "Mark all as seen" does rather than
-//!   forget which documents were opened (a document must not come back as new).
-//! - **Restore.** The required empty staging directory carries a sealed initial boundary in its
-//!   name and moves into place with the verified replacement.
-//!   The first authenticated open replaces the old sidecar at that boundary. If cleanup is
-//!   still pending, the restored vault uses the same boundary in memory. The name and the local
-//!   sidecar are excluded from portable backups.
+//! Fresh state pins the current authenticated history head and treats all present records as seen.
+//! A readable v1 time cutoff and its opened IDs keep their existing decisions on migration.
+//! A later DeliveryFiled entry determines order independently of its wall-clock timestamp.
 //!
-//! The state is per device: each device has its own vault copy and its own deliveries, so a
-//! document is new on a phone until it has been seen on the phone.
+//! Clear one record by opening it. Clear the visible list by advancing the history boundary and
+//! retaining any still-unseen hidden or Shared records. Passive checkpoints preserve all unseen
+//! IDs and wait when the bounded lists cannot represent them. Unverifiable history makes the
+//! marker unavailable and leaves the last authenticated sidecar untouched.
+//!
+//! The sidecar is sealed with a key derived from the vault's master key and padded to a fixed
+//! size. Restore carries the verified backup's history boundary in the sealed name of its
+//! required empty staging directory. The restored vault uses that same boundary while the
+//! sidecar is unavailable. Neither the device-local sidecar nor the directory is backed up.
 
 use atomicwrites::{AllowOverwrite, AtomicFile};
 use chacha20poly1305::{
@@ -43,9 +26,10 @@ use sha2::{Digest as _, Sha256};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use uuid::Uuid;
 use zeroize::Zeroizing;
+
+pub(crate) mod order;
 
 /// The most opened documents the file remembers.
 pub(crate) const MAX_OPENED: usize = 1000;
@@ -57,22 +41,14 @@ const TAG: usize = 16;
 const RESTORE_LABEL: &[u8] = b"mycarlos/new-seen-restore/v1";
 pub(crate) const RESTORE_DIR_PREFIX: &str = ".restore-new-v1-";
 pub(crate) const APPLIED_DIR_PREFIX: &str = ".applied-new-v1-";
+pub(crate) const RESTORE_ORDER_DIR_PREFIX: &str = ".restore-new-v2-";
+pub(crate) const APPLIED_ORDER_DIR_PREFIX: &str = ".applied-new-v2-";
 const LOCATION_BYTES: usize = 16;
-const RESTORE_BYTES: usize = NONCE + 8 + LOCATION_BYTES + TAG;
 /// The plaintext's fixed size: the time (8), the count (2), the ids (16 each).
 const PLAIN: usize = 8 + 2 + 16 * MAX_OPENED;
 /// The file's fixed size, whatever it holds.
+#[cfg(test)]
 pub(crate) const FILE_BYTES: usize = MAGIC.len() + NONCE + PLAIN + TAG;
-
-/// The time now, in milliseconds since the epoch.
-pub(crate) fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis()
-        .try_into()
-        .unwrap_or(u64::MAX)
-}
 
 /// The file's name for one vault, beside `vault-home`.
 pub(crate) fn file_name(vault_id: Uuid) -> String {
@@ -110,12 +86,20 @@ pub(crate) enum RestorePhase {
 }
 
 impl RestorePhase {
-    fn prefix(self) -> &'static str {
-        match self {
-            Self::Pending => RESTORE_DIR_PREFIX,
-            Self::Applied => APPLIED_DIR_PREFIX,
+    fn prefix(self, ordered: bool) -> &'static str {
+        match (self, ordered) {
+            (Self::Pending, false) => RESTORE_DIR_PREFIX,
+            (Self::Applied, false) => APPLIED_DIR_PREFIX,
+            (Self::Pending, true) => RESTORE_ORDER_DIR_PREFIX,
+            (Self::Applied, true) => APPLIED_ORDER_DIR_PREFIX,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RestoreBoundary {
+    Legacy(u64),
+    History(order::Fence),
 }
 
 pub(crate) fn restore_directory_name(
@@ -123,15 +107,21 @@ pub(crate) fn restore_directory_name(
     root: &Path,
     vault_id: Uuid,
     master_key: &[u8; 32],
-    cutoff: u64,
+    boundary: RestoreBoundary,
 ) -> io::Result<String> {
-    let mut plain = [0; 8 + LOCATION_BYTES];
-    plain[..8].copy_from_slice(&cutoff.to_le_bytes());
-    plain[8..].copy_from_slice(&location_digest(root)?);
+    let mut plain = match boundary {
+        RestoreBoundary::Legacy(cutoff) => cutoff.to_le_bytes().to_vec(),
+        RestoreBoundary::History(fence) => {
+            let mut bytes = vec![0; 40];
+            fence.write(&mut bytes);
+            bytes
+        }
+    };
+    plain.extend_from_slice(&location_digest(root)?);
     let key = derive_labeled_key(vault_id, master_key, RESTORE_LABEL);
     let mut nonce = [0; NONCE];
     OsRng.fill_bytes(&mut nonce);
-    let prefix = phase.prefix();
+    let prefix = phase.prefix(matches!(boundary, RestoreBoundary::History(_)));
     let sealed = XChaCha20Poly1305::new((&*key).into())
         .encrypt(
             XNonce::from_slice(&nonce),
@@ -141,33 +131,43 @@ pub(crate) fn restore_directory_name(
             },
         )
         .map_err(|_| io::Error::other("the restore marker cutoff could not be sealed"))?;
-    let mut bytes = Vec::with_capacity(RESTORE_BYTES);
+    let mut bytes = Vec::with_capacity(NONCE + sealed.len());
     bytes.extend_from_slice(&nonce);
     bytes.extend_from_slice(&sealed);
     Ok(format!("{prefix}{}", crate::history::hex(&bytes)))
 }
 
 pub(crate) fn is_restore_directory_prefix(name: &[u8]) -> bool {
-    [RESTORE_DIR_PREFIX, APPLIED_DIR_PREFIX]
-        .iter()
-        .any(|prefix| {
-            name.get(..prefix.len())
-                .is_some_and(|part| part.eq_ignore_ascii_case(prefix.as_bytes()))
-        })
+    [
+        RESTORE_DIR_PREFIX,
+        APPLIED_DIR_PREFIX,
+        RESTORE_ORDER_DIR_PREFIX,
+        APPLIED_ORDER_DIR_PREFIX,
+    ]
+    .iter()
+    .any(|prefix| {
+        name.get(..prefix.len())
+            .is_some_and(|part| part.eq_ignore_ascii_case(prefix.as_bytes()))
+    })
 }
 
-fn parse_restore_directory_name(name: &str) -> Option<(RestorePhase, &str)> {
-    let (phase, hex) = [RestorePhase::Pending, RestorePhase::Applied]
+fn parse_restore_directory_name(name: &str) -> Option<(RestorePhase, bool, &str)> {
+    let (phase, ordered, hex) = [RestorePhase::Pending, RestorePhase::Applied]
         .into_iter()
-        .find_map(|phase| name.strip_prefix(phase.prefix()).map(|hex| (phase, hex)))?;
-    if hex.len() != 2 * RESTORE_BYTES
+        .flat_map(|phase| [false, true].map(|ordered| (phase, ordered)))
+        .find_map(|(phase, ordered)| {
+            name.strip_prefix(phase.prefix(ordered))
+                .map(|hex| (phase, ordered, hex))
+        })?;
+    let boundary_len = if ordered { 40 } else { 8 };
+    if hex.len() != 2 * (NONCE + boundary_len + LOCATION_BYTES + TAG)
         || !hex
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
     {
         return None;
     }
-    Some((phase, hex))
+    Some((phase, ordered, hex))
 }
 
 pub(crate) fn is_restore_directory_name(name: &str) -> bool {
@@ -180,10 +180,10 @@ pub(crate) fn restore_directory_cutoff(
     root: &Path,
     vault_id: Uuid,
     master_key: &[u8; 32],
-) -> io::Result<(RestorePhase, Option<u64>)> {
+) -> io::Result<(RestorePhase, Option<RestoreBoundary>)> {
     let damaged = || io::Error::new(io::ErrorKind::InvalidData, "invalid restore marker cutoff");
-    let (phase, hex) = parse_restore_directory_name(name).ok_or_else(damaged)?;
-    let mut bytes = [0; RESTORE_BYTES];
+    let (phase, ordered, hex) = parse_restore_directory_name(name).ok_or_else(damaged)?;
+    let mut bytes = vec![0; hex.len() / 2];
     for (i, byte) in bytes.iter_mut().enumerate() {
         *byte = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).map_err(|_| damaged())?;
     }
@@ -193,15 +193,22 @@ pub(crate) fn restore_directory_cutoff(
             XNonce::from_slice(&bytes[..NONCE]),
             Payload {
                 msg: &bytes[NONCE..],
-                aad: phase.prefix().as_bytes(),
+                aad: phase.prefix(ordered).as_bytes(),
             },
         )
         .map_err(|_| damaged())?;
-    if plain[8..] != location_digest(root)? {
+    let (boundary, location) = plain.split_at(plain.len() - LOCATION_BYTES);
+    if location != location_digest(root)? {
         return Ok((phase, None));
     }
-    let time = plain[..8].try_into().map_err(|_| damaged())?;
-    Ok((phase, Some(u64::from_le_bytes(time))))
+    let boundary = if ordered {
+        RestoreBoundary::History(order::Fence::from_bytes(boundary).ok_or_else(damaged)?)
+    } else {
+        RestoreBoundary::Legacy(u64::from_le_bytes(
+            boundary.try_into().map_err(|_| damaged())?,
+        ))
+    };
+    Ok((phase, Some(boundary)))
 }
 
 /// What the patient has seen.
@@ -232,6 +239,7 @@ impl SeenState {
     /// new (an id and the time it was filed), for the one case in which the list is full: then it
     /// does what "Mark all as seen" does (`mark_all`, with the same limit on the clock) rather
     /// than forget which documents were opened. Returns whether anything changed.
+    #[cfg(test)]
     pub(crate) fn mark_opened(&mut self, ids: &[Uuid], filed: &[(Uuid, u64)], now_ms: u64) -> bool {
         let before = self.clone();
         for id in ids {
@@ -251,6 +259,7 @@ impl SeenState {
     /// while the clock was ahead) is put in the opened list instead, so the one the patient just
     /// marked does not come back. When that list would be full, everything up to the newest is
     /// taken as seen.
+    #[cfg(test)]
     pub(crate) fn mark_all(&mut self, filed: &[(Uuid, u64)], now_ms: u64) -> bool {
         let before = self.clone();
         let newest = filed.iter().map(|(_, at)| *at).max().unwrap_or(0);
@@ -273,6 +282,7 @@ impl SeenState {
     /// not new whatever the list says, and a document that is gone needs no entry.
     /// `imported_at_ms` gives the time a document was filed, or None when there is no such
     /// document.
+    #[cfg(test)]
     pub(crate) fn prune(&mut self, imported_at_ms: impl Fn(Uuid) -> Option<u64>) -> bool {
         let before = self.opened.len();
         let seen = self.seen_up_to_ms;
@@ -287,6 +297,7 @@ impl SeenState {
         self.seen_up_to_ms
     }
 
+    #[cfg(test)]
     pub(crate) fn opened(&self) -> &[Uuid] {
         &self.opened
     }
@@ -358,55 +369,76 @@ pub(crate) fn load_with(
     key: &[u8; 32],
     read: &dyn Fn(&Path) -> io::Result<Vec<u8>>,
 ) -> Result<SeenState, LoadError> {
+    SeenState::from_plain(&read_sealed(path, key, MAGIC, AAD, PLAIN, read)?)
+        .ok_or(LoadError::Damaged)
+}
+
+fn read_sealed(
+    path: &Path,
+    key: &[u8; 32],
+    magic: &[u8; 8],
+    label: &[u8],
+    plain_len: usize,
+    read: &dyn Fn(&Path) -> io::Result<Vec<u8>>,
+) -> Result<Zeroizing<Vec<u8>>, LoadError> {
+    let file_bytes = magic.len() + NONCE + plain_len + TAG;
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Err(LoadError::Missing),
         Err(_) => return Err(LoadError::Unreadable),
     };
     // A link or anything but a plain file of exactly the size this version writes is not ours.
-    if !metadata.is_file() || metadata.len() != FILE_BYTES as u64 {
+    if !metadata.is_file() || metadata.len() != file_bytes as u64 {
         return Err(LoadError::Damaged);
     }
     let bytes = read(path).map_err(|_| LoadError::Unreadable)?;
-    if bytes.len() != FILE_BYTES || &bytes[..MAGIC.len()] != MAGIC {
+    if bytes.len() != file_bytes || &bytes[..magic.len()] != magic {
         return Err(LoadError::Damaged);
     }
-    let nonce = &bytes[MAGIC.len()..MAGIC.len() + NONCE];
-    let sealed = &bytes[MAGIC.len() + NONCE..];
-    let plain = Zeroizing::new(
+    let nonce = &bytes[magic.len()..magic.len() + NONCE];
+    let sealed = &bytes[magic.len() + NONCE..];
+    Ok(Zeroizing::new(
         XChaCha20Poly1305::new(key.into())
             .decrypt(
                 XNonce::from_slice(nonce),
                 Payload {
                     msg: sealed,
-                    aad: AAD,
+                    aad: label,
                 },
             )
             .map_err(|_| LoadError::Damaged)?,
-    );
-    SeenState::from_plain(&plain).ok_or(LoadError::Damaged)
+    ))
 }
 
 /// Writes the state to `path`: a new nonce each time, an atomic replace, readable by this user
 /// only.
+#[cfg(test)]
 pub(crate) fn save(path: &Path, key: &[u8; 32], state: &SeenState) -> io::Result<()> {
-    let plain = state.to_plain();
+    write_sealed(path, key, MAGIC, AAD, &state.to_plain())
+}
+
+fn write_sealed(
+    path: &Path,
+    key: &[u8; 32],
+    magic: &[u8; 8],
+    label: &[u8],
+    plain: &[u8],
+) -> io::Result<()> {
     let mut nonce = [0_u8; NONCE];
     OsRng.fill_bytes(&mut nonce);
     let sealed = XChaCha20Poly1305::new(key.into())
         .encrypt(
             XNonce::from_slice(&nonce),
             Payload {
-                msg: &plain,
-                aad: AAD,
+                msg: plain,
+                aad: label,
             },
         )
         .map_err(|_| io::Error::other("the seen file could not be sealed"))?;
-    let mut bytes = Vec::with_capacity(FILE_BYTES);
-    bytes.extend_from_slice(MAGIC);
+    let mut bytes = Vec::with_capacity(magic.len() + NONCE + sealed.len());
+    bytes.extend_from_slice(magic);
     bytes.extend_from_slice(&nonce);
     bytes.extend_from_slice(&sealed);
-    debug_assert_eq!(bytes.len(), FILE_BYTES);
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
@@ -442,165 +474,9 @@ pub(crate) struct Context<'a> {
     /// The vault's `vault-home`, beside which the file is; None when it has no folder to be
     /// beside (the state then lives in memory for the session).
     pub vault_home: Option<&'a Path>,
+    /// Optional local bootstrap fallback beside the vault's required data, never backed up.
+    pub vault_root: Option<&'a Path>,
 }
-
-struct Loaded {
-    /// None when the vault's place has no folder beside it (then the state lives in memory only).
-    path: Option<PathBuf>,
-    key: Zeroizing<[u8; 32]>,
-    state: SeenState,
-    /// A missing or damaged file still needs the first session's boundary saved.
-    pending_save: bool,
-}
-
-impl Loaded {
-    fn retry_initial_save(&mut self) {
-        if self.pending_save {
-            self.pending_save = self
-                .path
-                .as_ref()
-                .is_some_and(|path| save(path, &self.key, &self.state).is_err());
-        }
-    }
-}
-
-/// The session's copy of the state: read once, when it is first asked for, and gone with the
-/// session. Held inside the unlocked vault.
-#[derive(Default)]
-pub(crate) struct Slot {
-    loaded: Mutex<Option<Loaded>>,
-    storage: Storage,
-    /// Tests: the read of the file answers as an input or output error would.
-    #[cfg(test)]
-    unreadable: std::sync::atomic::AtomicBool,
-}
-
-#[derive(Default)]
-pub(crate) enum Storage {
-    #[default]
-    Persistent,
-    ReadOnly,
-    RestoredInMemory(u64),
-    Unavailable,
-}
-
-impl Slot {
-    pub(crate) fn set_storage(&mut self, storage: Storage) {
-        self.storage = storage;
-    }
-
-    pub(crate) fn available(&self) -> bool {
-        !matches!(self.storage, Storage::Unavailable)
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Loaded>> {
-        self.loaded
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
-    /// Tests: from now on the file cannot be read (until `true` is given again as `false`).
-    #[cfg(test)]
-    pub(crate) fn make_unreadable_for_test(&self, unreadable: bool) {
-        self.unreadable
-            .store(unreadable, std::sync::atomic::Ordering::SeqCst);
-    }
-
-    /// Tests: forgets the state, as a lock does, so that the next use reads the file again.
-    #[cfg(test)]
-    pub(crate) fn forget_for_test(&self) {
-        *self.lock() = None;
-    }
-
-    fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
-        #[cfg(test)]
-        if self.unreadable.load(std::sync::atomic::Ordering::SeqCst) {
-            return Err(io::Error::other("FAKE: the file cannot be read for now"));
-        }
-        fs::read(path)
-    }
-
-    /// Reads the file or starts at `now_ms` and prepares to save that boundary. A file that
-    /// cannot be read at all is left alone: this session works in memory only, and the next
-    /// unlock can try reading the file again.
-    fn ensure<'a>(
-        &self,
-        guard: &'a mut Option<Loaded>,
-        context: &Context<'_>,
-        now_ms: u64,
-    ) -> &'a mut Loaded {
-        guard.get_or_insert_with(|| {
-            let key = derive_key(context.vault_id, context.master_key);
-            let boundary = match self.storage {
-                Storage::RestoredInMemory(boundary) => Some(boundary),
-                Storage::Unavailable => Some(u64::MAX),
-                _ => None,
-            };
-            if let Some(boundary) = boundary {
-                return Loaded {
-                    path: None,
-                    key,
-                    state: SeenState::starting_at(boundary),
-                    pending_save: false,
-                };
-            }
-            let path = context
-                .vault_home
-                .and_then(|home| path_beside(home, context.vault_id));
-            let read = |path: &Path| self.read(path);
-            let (state, path, pending_save) = match path
-                .as_deref()
-                .map(|path| load_with(path, &key, &read))
-            {
-                Some(Ok(state)) => (state, path, false),
-                Some(Err(LoadError::Unreadable)) => (SeenState::starting_at(now_ms), None, false),
-                _ => (SeenState::starting_at(now_ms), path, true),
-            };
-            let persistent = matches!(self.storage, Storage::Persistent);
-            Loaded {
-                path: path.filter(|_| persistent),
-                key,
-                state,
-                pending_save: pending_save && persistent,
-            }
-        })
-    }
-
-    /// A copy of the state, for working out which documents are new.
-    pub(crate) fn state(&self, context: &Context<'_>, now_ms: u64) -> SeenState {
-        let mut guard = self.lock();
-        let loaded = self.ensure(&mut guard, context, now_ms);
-        loaded.retry_initial_save();
-        loaded.state.clone()
-    }
-
-    /// Changes the state and writes it when `change` says it changed. On a failed write the
-    /// state in memory is left as it was: what the patient was told is still true.
-    pub(crate) fn update(
-        &self,
-        context: &Context<'_>,
-        now_ms: u64,
-        change: impl FnOnce(&mut SeenState) -> bool,
-    ) -> io::Result<()> {
-        let mut guard = self.lock();
-        let loaded = self.ensure(&mut guard, context, now_ms);
-        let mut next = loaded.state.clone();
-        if !change(&mut next) {
-            loaded.retry_initial_save();
-            return Ok(());
-        }
-        if !matches!(self.storage, Storage::Persistent) {
-            return Err(io::Error::other("restore marker cleanup is pending"));
-        }
-        if let Some(path) = &loaded.path {
-            save(path, &loaded.key, &next)?;
-        }
-        loaded.state = next;
-        loaded.pending_save = false;
-        Ok(())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -809,38 +685,6 @@ mod tests {
         assert_eq!(SeenState::from_plain(&count), None);
         assert_eq!(SeenState::from_plain(&[0; 3]), None);
     }
-
-    #[test]
-    fn an_initial_save_retries_the_same_boundary_on_a_read_or_no_op_update() {
-        for update in [false, true] {
-            let temp = tempfile::tempdir().unwrap();
-            let home = temp.path().join("vault-home");
-            let context = Context {
-                vault_id: id(9),
-                master_key: &KEY,
-                vault_home: Some(&home),
-            };
-            let path = path_beside(&home, context.vault_id).unwrap();
-            // A directory in the file's place refuses the initial write even when run as root.
-            fs::create_dir(&path).unwrap();
-            let slot = Slot::default();
-            assert_eq!(slot.state(&context, 100).seen_up_to_ms(), 100);
-            assert!(slot.state(&context, 300).is_new(id(1), 200));
-            fs::remove_dir(&path).unwrap();
-
-            if update {
-                slot.update(&context, 500, |_| false).unwrap();
-            } else {
-                assert_eq!(slot.state(&context, 500).seen_up_to_ms(), 100);
-            }
-            assert!(path.is_file());
-            // A later unlock must still count the delivery that arrived during the first session.
-            let reopened = Slot::default().state(&context, 900);
-            assert_eq!(reopened.seen_up_to_ms(), 100);
-            assert!(reopened.is_new(id(1), 200));
-        }
-    }
-
     #[test]
     fn the_key_and_the_file_name_are_per_vault_and_say_nothing_else() {
         let (a, b) = (Uuid::from_u128(1), Uuid::from_u128(2));
