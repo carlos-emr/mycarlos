@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from "react";
+import { VideoSpeakerControl } from "./VideoSpeakerControl";
 import { Icon, type IconName } from "../Icon";
 import { useModalFocus } from "../useModalFocus";
 import { useI18n } from "../i18n";
@@ -112,9 +113,10 @@ export function VideoViewer({
   onPlaying?: (playing: boolean) => void;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [failed, setFailed] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
   // Whether the video is playing as the play button sees it: from the element's own play and
   // pause events, so the button's icon is never from counting its own presses.
   const [playing, setPlaying] = useState(false);
@@ -253,9 +255,11 @@ export function VideoViewer({
         break;
       case "volumeUp":
         video.volume = Math.min(1, video.volume + VOLUME_STEP);
+        setVolume(video.volume);
         break;
       case "volumeDown":
         video.volume = Math.max(0, video.volume - VOLUME_STEP);
+        setVolume(video.volume);
         break;
       case "mute":
         video.muted = !video.muted;
@@ -344,9 +348,8 @@ export function VideoViewer({
     /** Set only on a toggle that keeps one name: a screen reader says whether it is on. */
     pressed?: boolean;
   };
-  // The buttons are icons only, in two rows that each stay one row on a phone: the player bar
-  // (play or pause, where the video is, mute, full screen) and a slim row under it (skip, jump,
-  // volume). The icon is drawing only (aria-hidden); the label, which names the key, is the button's
+  // Transport and volume controls stay together when the tools wrap on a phone.
+  // Each shortcut button's icon is decorative. Its label provides its
   // accessible name and its tooltip (`title`). Play/Pause is a toggle with one name and `aria-pressed`
   // (pressed = playing), its icon the action (Play while paused, Pause while playing). Mute names its
   // action (Mute, then Unmute) and its icon shows the state, as players do: a speaker with sound
@@ -373,7 +376,7 @@ export function VideoViewer({
     shortcut: "f",
     pressed: full,
   };
-  const slim: Control[] = [
+  const transport: Control[] = [
     {
       action: "backBig",
       icon: "rewind",
@@ -400,19 +403,22 @@ export function VideoViewer({
       label: t("interface.VideoViewer.end"),
       shortcut: "End",
     },
-    {
-      action: "volumeDown",
-      icon: "volume-down",
-      label: t("interface.VideoViewer.volumeDown"),
-      shortcut: "ArrowDown",
-    },
-    {
-      action: "volumeUp",
-      icon: "volume-up",
-      label: t("interface.VideoViewer.volumeUp"),
-      shortcut: "ArrowUp",
-    },
   ];
+  const down: Control = {
+    action: "volumeDown",
+    icon: "volume-down",
+    label: t("interface.VideoViewer.volumeDown"),
+    shortcut: "ArrowDown",
+  };
+  const up: Control = {
+    action: "volumeUp",
+    icon: "volume-up",
+    label: t("interface.VideoViewer.volumeUp"),
+    shortcut: "ArrowUp",
+  };
+  const percent = new Intl.NumberFormat(locale, { style: "percent" }).format(
+    volume,
+  );
   const iconButton = ({ action, icon, label, shortcut, pressed }: Control) => (
     <button
       key={action}
@@ -434,6 +440,31 @@ export function VideoViewer({
     </button>
   );
   const known = Number.isFinite(length);
+  const scrubTo = (position: number) => {
+    const video = videoRef.current;
+    if (!video || !known) return;
+    video.currentTime = Math.min(Math.max(0, position), length);
+    setTime(video.currentTime);
+  };
+  const scrubByKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    let seconds: number;
+    switch (event.key) {
+      case "ArrowLeft":
+      case "ArrowDown":
+        seconds = -1;
+        break;
+      case "ArrowRight":
+      case "ArrowUp":
+        seconds = 1;
+        break;
+      default:
+        return;
+    }
+    // Keep the one-second arrow increment on a scrubber that accepts exact media times.
+    event.preventDefault();
+    scrubTo(event.currentTarget.valueAsNumber + seconds);
+  };
 
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
@@ -485,6 +516,7 @@ export function VideoViewer({
               act("playPause");
             }}
             onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
+            onSeeking={(event) => setTime(event.currentTarget.currentTime)}
             onSeeked={(event) => setTime(event.currentTarget.currentTime)}
             onLoadedMetadata={(event) => {
               const element = event.currentTarget;
@@ -497,8 +529,12 @@ export function VideoViewer({
             onDurationChange={(event) =>
               setLength(event.currentTarget.duration)
             }
-            onVolumeChange={(event) => setMuted(event.currentTarget.muted)}
-            onPlay={() => {
+            onVolumeChange={(event) => {
+              setMuted(event.currentTarget.muted);
+              setVolume(event.currentTarget.volume);
+            }}
+            onPlay={(event) => {
+              setTime(event.currentTarget.currentTime);
               setPlaying(true);
               keepFocusInPlayer();
             }}
@@ -507,7 +543,12 @@ export function VideoViewer({
               setPlaying(false);
               say(false);
             }}
-            onEnded={() => {
+            onEnded={(event) => {
+              const duration = event.currentTarget.duration;
+              if (Number.isFinite(duration)) {
+                setLength(duration);
+                setTime(duration);
+              }
               setPlaying(false);
               say(false);
             }}
@@ -537,7 +578,7 @@ export function VideoViewer({
                 type="range"
                 min={0}
                 max={known ? length : 0}
-                step={1}
+                step="any"
                 value={known ? Math.min(time, length) : 0}
                 disabled={!known}
                 aria-label={t("interface.VideoViewer.position")}
@@ -545,12 +586,8 @@ export function VideoViewer({
                   now: clock(time),
                   total: clock(length),
                 })}
-                onChange={(event) => {
-                  const video = videoRef.current;
-                  if (!video) return;
-                  video.currentTime = Number(event.currentTarget.value);
-                  setTime(video.currentTime);
-                }}
+                onKeyDown={scrubByKey}
+                onChange={(event) => scrubTo(event.currentTarget.valueAsNumber)}
               />
               <span className="video-time video-time-total" aria-hidden="true">
                 {clock(length)}
@@ -572,7 +609,32 @@ export function VideoViewer({
               role="group"
               aria-label={t("interface.VideoViewer.moreControls")}
             >
-              {slim.map(iconButton)}
+              <div className="video-transport">{transport.map(iconButton)}</div>
+              <div className="video-audio">
+                {iconButton(down)}
+                <label className="video-volume">
+                  <span className="video-volume-caption" aria-hidden="true">
+                    {t("interface.VideoViewer.volume")} <b>{percent}</b>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={volume}
+                    aria-label={t("interface.VideoViewer.volume")}
+                    aria-valuetext={percent}
+                    onChange={(event) => {
+                      const video = videoRef.current;
+                      if (!video) return;
+                      video.volume = event.currentTarget.valueAsNumber;
+                      setVolume(video.volume);
+                    }}
+                  />
+                </label>
+                {iconButton(up)}
+              </div>
+              <VideoSpeakerControl videoRef={videoRef} />
             </div>
             {/* The arrow keys skip too, but have no button: this says so. */}
             <p className="video-key-hint">

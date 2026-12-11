@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectOnlyFakedCommands } from "./support/a11y";
 import { translate } from "./support/fluent";
-import { chooseAdd } from "./support/menus";
+import { newFolderButton } from "./support/menus";
 import {
   FAKE_IDS,
   fakeCalls,
@@ -61,7 +61,7 @@ const restoreButton = (page: Page, name: string, location: string) =>
   });
 
 async function addFolder(page: Page, name: string) {
-  await chooseAdd(page, en("interface.VaultLibrary.newFolder"));
+  await newFolderButton(page).click();
   await page.getByLabel(en("rename.label.folder"), { exact: true }).fill(name);
   await page
     .getByRole("button", {

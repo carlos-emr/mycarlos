@@ -302,6 +302,8 @@ const REVIEWED_WEBVIEW_STORAGE = {
   "mycarlos.autoLockMinutes.v1": "the idle lock minutes",
   "mycarlos.appearance.v1": "theme and text size choice",
   "mycarlos.aiLabelShort.v1": "a preference for the AI label wording",
+  "mycarlos.skipLocalAiNotice.v1":
+    "a flag to skip the automatic local AI introduction on this device",
   "mycarlos.zoom.v1": "a zoom level",
   "mycarlos.videoQuality.v1": "the video quality choice",
   "mycarlos.cameraExplained.v1": "whether the camera notice was shown",

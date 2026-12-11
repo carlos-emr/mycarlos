@@ -80,7 +80,7 @@ export type VideoRefusal =
   | "damaged";
 
 /**
- * What the Add menu's "Import a file" picked: documents and pictures, one video (each kept natively under its `pickId`), or
+ * What the Add menu's "Import file" picked: documents and pictures, one video (each kept natively under its `pickId`), or
  * a choice no import takes (a video chosen with other files). A refusal is an answer, not an error.
  */
 export type ImportPick =
@@ -1001,7 +1001,7 @@ export interface VaultBridge {
     profileId: string,
     folderIds: string[],
   ): Promise<ImportOutcome>;
-  /** Opens the one picker the Add menu's "Import a file" uses (PDF documents, pictures and videos). Resolves to what was
+  /** Opens the one picker the Add menu's "Import file" uses (PDF documents, pictures and videos). Resolves to what was
    * picked, or null when it was cancelled. A "documents" pick is added with `importPickedFiles`, a
    * "video" pick with `importPickedVideo`. */
   pickImportAny?(
@@ -1190,15 +1190,18 @@ export interface VaultBridge {
   onAiAnswerStarted?(
     handler: (answer: { answerId: string; limitMs: number }) => void,
   ): () => void;
-  /** Calls `handler` when the vault locked natively without the screen
-   * asking: the window was closed to the tray or Quit was chosen
-   * (`"closed"`), or the native idle lock fell due (`"idle"`). The vault is
-   * already locked; the screen lets go of everything it shows at once, as
-   * its own lock does (#206). Computers only. Returns the way to stop
+  /** Calls `handler` when a native lock completed (`"closed"` or `"idle"`),
+   * or when Windows begins minimizing the window (`"minimized"` with its
+   * generation). The screen conceals immediately and acknowledges a minimize
+   * only after its DOM is committed. Computers only. Returns the way to stop
    * listening. */
-  onVaultLocked?(
-    handler: (locked: { by: "closed" | "idle" }) => void,
-  ): () => void;
+  onVaultLocked?(handler: (locked: VaultLockNotice) => void): () => void;
+  /** Current pending Windows minimize generation, if the main WebView is shielded. */
+  minimizeLockState?(): Promise<number | null>;
+  /** Acknowledges after the concealed screen has committed its DOM, for the matching Windows
+   * minimize generation. The native side shows a shielded WebView only after this and its lock
+   * worker are both complete. */
+  minimizeLockAck?(generation: number): Promise<void>;
   /** Whether the tray check found a document waiting while the vault was locked (#230): the
    * unlock screen shows one fixed sentence when it did. Computers only. */
   trayWaiting?(): Promise<boolean>;
@@ -1266,6 +1269,10 @@ export interface VaultBridge {
    * vault username typed on the unlock screen (#489); without one, the vault the screen is on. */
   reset(confirmation: string, vaultName?: string): Promise<boolean>;
 }
+
+export type VaultLockNotice =
+  | { by: "closed" | "idle" }
+  | { by: "minimized"; generation: number };
 
 /** What the vault knows about a document's patient (#72 part B). */
 export interface KnownIdentifiers {
@@ -1959,11 +1966,63 @@ export function createVaultBridge(): VaultBridge {
       return () => void stop.then((unlisten) => unlisten());
     },
     onVaultLocked: (handler) => {
-      const stop = listen<{ by: "closed" | "idle" }>("vault-locked", (event) =>
-        handler(event.payload),
+      let live = true;
+      let newestGeneration = -1;
+      const deliver = (notice: VaultLockNotice) => {
+        if (!live) return;
+        if (notice.by === "minimized") {
+          if (notice.generation < newestGeneration) return;
+          newestGeneration = notice.generation;
+        }
+        handler(notice);
+      };
+      const stop = listen<VaultLockNotice>("vault-locked", (event) =>
+        deliver(event.payload),
       );
-      return () => void stop.then((unlisten) => unlisten());
+      let unlisten: (() => void) | undefined;
+      const unlistenOnce = () => {
+        const stopListening = unlisten;
+        unlisten = undefined;
+        stopListening?.();
+      };
+      // Register first, then query, so a minimize event racing page setup is either delivered by
+      // the listener or recovered here. The generation check rejects an older delayed reply.
+      const registered = stop
+        .then((stopListening) => {
+          unlisten = stopListening;
+          if (!live) {
+            unlistenOnce();
+            return;
+          }
+          void (async () => {
+            try {
+              const { platform } = await invoke<{ platform: string }>(
+                "runtime_info",
+              );
+              if (!live || platform !== "windows") return;
+              const generation = await invoke<number | null>(
+                "vault_minimize_lock_state",
+              );
+              if (
+                live &&
+                typeof generation === "number" &&
+                generation > newestGeneration
+              )
+                deliver({ by: "minimized", generation });
+            } catch {
+              // Non-Windows builds have no minimize generation.
+            }
+          })();
+        })
+        .catch(() => undefined);
+      return () => {
+        live = false;
+        void registered.then(unlistenOnce);
+      };
     },
+    minimizeLockState: () => invoke<number | null>("vault_minimize_lock_state"),
+    minimizeLockAck: (generation) =>
+      invoke<void>("vault_minimize_lock_ack", { generation }),
     trayWaiting: () => invoke<boolean>("tray_waiting_status"),
     onTrayWaiting: (handler) => {
       const stop = listen<boolean>("tray-waiting", (event) =>

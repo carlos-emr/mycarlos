@@ -5,7 +5,7 @@ import { readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { translate } from "../support/fluent";
-import { chooseAdd } from "../support/menus";
+import { openAddFile } from "../support/menus";
 
 type Request = { id: number; action: string; title: string; value: string };
 type State = {
@@ -405,17 +405,18 @@ export async function testNativeDialogs(
         ).toBe(
           "41e61a36137b8f4c79a284a73adb36d634708625831c88c60e05e961756d51a9",
         );
-        // The overhaul's one Add document menu replaced the "New" button: open it and press
-        // its import item (the same helper the browser specs use).
+        const chooser = await openAddFile(page);
+        const importFile = chooser.getByRole("button", {
+          name: translate("en", "interface.AddMenu.importFile"),
+          exact: true,
+        });
         const imported = await Promise.allSettled([
-          chooseAdd(
-            page,
-            translate("en", "interface.AddMenu.importFileOrVideo"),
-          ),
+          importFile.click(),
           native("FILE_OPEN", "file", pdfPath),
         ]);
         for (const result of imported)
           if (result.status === "rejected") throw result.reason;
+        await expect(chooser).toBeHidden();
         await expect(
           page.getByText(
             translate("en", "interface.notice.imported", { count: 1 }),
@@ -723,15 +724,14 @@ export async function testNativeDialogs(
         ).toBe(
           "ddee7f163612ef7b893fafa12baeaf9970650850dcc5fcc65789b8b6f230cc72",
         );
+        await openAddFile(page);
         const importedSpaced = await Promise.allSettled([
-          chooseAdd(
-            page,
-            translate("en", "interface.AddMenu.importFileOrVideo"),
-          ),
+          importFile.click(),
           native("FILE_OPEN", "file", spacedPath),
         ]);
         for (const result of importedSpaced)
           if (result.status === "rejected") throw result.reason;
+        await expect(chooser).toBeHidden();
         await expect(
           page.getByText(
             translate("en", "interface.notice.imported", { count: 1 }),

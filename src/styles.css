@@ -303,12 +303,41 @@
 .comfort-actions .button {
   min-height: 44px;
 }
-/* #69: Show passphrase under each box, and the rules as a checklist that
-   ticks itself. */
-.vault-card .show-secret {
-  justify-self: start;
+/* The action has its own space inside the field, even with large text or a longer translation. */
+.revealable-secret {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.secret-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  background: var(--paper);
+}
+.secret-control input {
+  border: 0;
+  background: transparent;
+}
+.secret-control input::-ms-reveal {
+  display: none;
+}
+.secret-control button {
+  min-width: 44px;
   min-height: 44px;
-  margin-top: -4px;
+  padding: 0 0.65em;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--blue);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.secret-control button:hover {
+  text-decoration: underline;
 }
 .passphrase-checklist {
   display: grid;
@@ -604,13 +633,10 @@ p {
   color: var(--ink-faint);
   font-size: 0.875rem;
 }
-/* The Add document menu at the top of the sidebar, the people with their initials, and Settings
+/* The library's menus, the people with their initials, and Settings
    at the foot of it ("Today, decluttered"). */
 .menu-button {
   position: relative;
-}
-.menu-button-primary {
-  margin: 0 0 12px;
 }
 .menu-button-trigger {
   display: inline-flex;
@@ -633,24 +659,8 @@ p {
   width: 44px;
   padding: 0;
 }
-.menu-button-primary .menu-button-trigger {
-  width: 100%;
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--teal);
-  color: var(--on-accent);
-  font-weight: 700;
-  text-align: left;
-}
-.menu-button-primary .menu-button-trigger:hover:not(:disabled) {
-  background: var(--teal-dark);
-}
 .menu-button-trigger:disabled {
   opacity: 0.6;
-}
-.menu-button-label {
-  flex: 1;
 }
 .menu-button-list {
   position: absolute;
@@ -670,10 +680,6 @@ p {
 }
 .menu-button-list-end {
   right: 0;
-}
-.menu-button-primary .menu-button-list {
-  right: 0;
-  left: 0;
 }
 .menu-button-list button {
   display: flex;
@@ -1077,7 +1083,8 @@ p {
   --reader-sheet: #fff;
   --reader-sheet-waiting: rgb(255 255 255 / 88%);
   --reader-sheet-ink: #12211f;
-  --reader-sheet-shadow: 0 1px 3px rgb(0 0 0 / 35%), 0 4px 12px rgb(0 0 0 / 20%);
+  --reader-sheet-shadow:
+    0 1px 3px rgb(0 0 0 / 35%), 0 4px 12px rgb(0 0 0 / 20%);
   --reader-focus: #93bfff;
   --reader-tool: 36px;
 }
@@ -1522,26 +1529,8 @@ p {
   outline-offset: 1px;
   border-radius: 2px;
 }
-/* While the page picture shows the quote (its boxes are drawn), the text's mark is not drawn a
-   second time: it keeps the focus, its place in the reading order and its words for assistive
-   technology (it is neither hidden from them nor moved), but a sighted reader sees the picture's
-   highlight only. A keyboard user still sees where the focus is. Forced colours would otherwise
-   paint a mark in Highlight, so they are not adjusted for it here (its colours are the plain
-   text's). Where the words could not be placed on the picture, the class is absent and the mark
-   above is the highlight. */
-.native-reader-text-mark-quiet mark {
-  background: transparent;
-  color: inherit;
-  outline: none;
-  border-radius: 0;
-  forced-color-adjust: none;
-}
-.native-reader-text-mark-quiet mark:focus-visible {
-  outline: 2px solid var(--amber);
-  outline-offset: 1px;
-}
 @media (forced-colors: active) {
-  .native-reader-text-mark-quiet mark:focus-visible {
+  .native-reader-text mark {
     outline-color: Highlight;
   }
 }
@@ -2312,6 +2301,21 @@ p {
   border-color: var(--warning-line);
   background: var(--amber-soft);
   color: var(--warning-ink);
+}
+.native-ai-about-entry {
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.native-ai-about-advice {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.native-ai-about-entry .button {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
 }
 .trash-list .file-head,
 .trash-list .file-row {
@@ -4506,9 +4510,15 @@ p {
 }
 
 /* Taking a photo, and viewing one. */
-.camera-dialog,
 .photo-viewer {
   width: min(760px, 100%);
+}
+.capture-backdrop {
+  padding: 8px;
+}
+.capture-backdrop .camera-dialog {
+  width: min(1200px, 100%);
+  max-height: calc(100dvh - 16px);
 }
 .camera-dialog .button,
 .photo-viewer .button {
@@ -4531,7 +4541,7 @@ p {
 .camera-view {
   display: block;
   width: 100%;
-  max-height: 60vh;
+  max-height: max(80px, min(55dvh, 100dvh - 300px));
   border-radius: var(--radius-sm);
   background: var(--camera-view);
   object-fit: contain;
@@ -4640,8 +4650,8 @@ p {
    picture on a wide window and below it on a narrow one (a phone, 200% zoom); in the markup they
    come after the picture and its controls, so the reading and Tab order is the same either way.
    The picture and Start are centred in their own column. */
-.record-video-dialog {
-  width: min(980px, 100%);
+.capture-backdrop .record-video-dialog {
+  width: min(1400px, 100%);
 }
 .record-video-dialog .record-head {
   align-items: center;
@@ -4794,11 +4804,8 @@ p {
 .video-frame {
   padding: 12px 20px;
 }
-/* The player bar and the slim row under it. Both are icon-only buttons of 44 px (the touch target
-   the rest of the app uses) with the same small gap, so that each stays ONE row down to a 320 px
-   phone: the bar is play or pause, the time so far, the scrubber (it takes whatever is left), the
-   length, mute and, where the web view can, full screen; the slim row is skip, jump and volume. The
-   labels are the buttons' names and tooltips, not drawn. */
+/* Keep playback and seeking together even on a 320px phone. The transport
+   buttons, volume controls and speaker disclosure below wrap as groups. */
 .video-bar {
   display: flex;
   align-items: center;
@@ -4855,11 +4862,153 @@ p {
 .video-slim {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 0 12px 4px;
+  gap: 8px 16px;
+  padding: 0 12px 8px;
 }
-/* A phone's narrow dialog: the bar's own margins are the dialog's, and the times take less room. */
+.video-transport,
+.video-audio {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.video-audio {
+  flex: 0 1 20rem;
+  max-width: 100%;
+  padding: 2px 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--canvas);
+}
+.video-audio .video-icon {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.video-audio .video-icon:hover {
+  background: var(--canvas-2);
+}
+.video-volume {
+  display: grid;
+  flex: 1;
+  grid-template-rows: auto 1fr;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  cursor: pointer;
+}
+.video-volume-caption {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  line-height: 1.2;
+}
+.video-volume-caption b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.video-volume input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  min-height: 44px;
+  accent-color: var(--teal);
+}
+.video-speaker-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  max-width: min(13rem, 100%);
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--ink-soft);
+  background: transparent;
+  text-align: start;
+  font: inherit;
+}
+.video-speaker-trigger:hover,
+.video-speaker-trigger[aria-expanded="true"] {
+  background: var(--canvas);
+  border-color: var(--line);
+}
+.video-speaker-text {
+  display: grid;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+.video-speaker-text strong {
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.video-speaker-chevron {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.video-speaker-trigger[aria-expanded="true"] .video-speaker-chevron {
+  transform: rotate(225deg);
+}
+.video-speaker-panel:not([hidden]) {
+  flex: 0 0 100%;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  max-width: 38rem;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--canvas);
+}
+.video-speaker-panel fieldset {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.video-speaker-panel legend {
+  padding: 0;
+  font-weight: 700;
+}
+.video-speaker-panel label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.video-speaker-panel input {
+  flex: none;
+  accent-color: var(--teal);
+}
+.video-speaker-panel p {
+  margin: 0;
+  color: var(--red);
+}
+@media (max-width: 40em) {
+  .video-slim {
+    gap: 4px 8px;
+  }
+  .video-audio {
+    flex-basis: min(20rem, 100%);
+  }
+}
 @media (max-width: 26.25em) {
   .video-time {
     min-width: 2.6ch;
@@ -4876,21 +5025,6 @@ p {
 @media (max-width: 22.5em) {
   .video-time-total {
     display: none;
-  }
-}
-/* A touch phone that narrow has no key hints (above), so its six slim buttons may narrow from 44 to
-   40 px wide (they stay 44 px tall) to stay one row. A window that narrow with a mouse shows the
-   hints, which the row cannot hold in one line, so there the slim row simply wraps to two. */
-@media (max-width: 22.5em) and (pointer: coarse) and (hover: none) {
-  .video-slim {
-    gap: 0;
-    padding: 0 0 4px;
-  }
-  .video-slim .video-icon {
-    flex: 0 1 44px;
-    min-width: 40px;
-    width: auto;
-    padding: 0;
   }
 }
 /* Full screen: the frame (picture and bar) fills the screen. */
@@ -4940,7 +5074,7 @@ p {
     width: min(1200px, 94vw);
   }
   .video-frame {
-    --video-chrome: 21.75rem;
+    --video-chrome: 23.75rem;
     --video-picture-height: max(8rem, calc(100vh - var(--video-chrome)));
     box-sizing: border-box;
     width: max(
@@ -5610,16 +5744,10 @@ button:disabled,
   /* Text here sits on a Canvas backplate, so a main button is drawn as any
      button rather than LinkText behind it. A toggle's thumb is no text: on
      LinkText it is Canvas, a pair every contrast theme keeps apart. */
-  .button.primary:not(:disabled):not([aria-disabled="true"]),
-  .menu-button-primary .menu-button-trigger:not(:disabled) {
+  .button.primary:not(:disabled):not([aria-disabled="true"]) {
     border: 1px solid ButtonBorder;
     background: ButtonFace;
     color: ButtonText;
-  }
-  .menu-button-primary .menu-button-trigger:disabled {
-    border: 1px solid GrayText;
-    background: Canvas;
-    color: GrayText;
   }
   .toggle:not(.off)::after {
     background: Canvas;
@@ -6027,12 +6155,51 @@ button:disabled,
   }
 }
 .record-dialog.native-ai-notice {
-  width: min(680px, 100%);
+  display: grid;
+  grid-template-rows: auto minmax(min(5rem, 30vh), 1fr) auto;
+  width: min(54rem, 100%);
+  max-height: min(38rem, calc(100vh - 40px));
+  max-height: min(38rem, calc(100dvh - 40px));
+}
+.native-ai-notice .dialog-head h2 {
+  margin: 0;
+  white-space: normal;
 }
 .native-ai-notice-body {
   display: grid;
+  align-content: start;
   gap: 10px;
   padding: 12px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.native-ai-notice-body:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -3px;
+}
+.native-ai-notice-preference label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.native-ai-notice-preference p {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+.native-ai-notice-details {
+  border-top: 1px solid var(--line);
+}
+.native-ai-notice-details summary {
+  padding-block: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.native-ai-notice-disclosure {
+  display: grid;
+  gap: 10px;
+  padding-block: 8px 4px;
 }
 .native-ai-notice-body p,
 .native-ai-notice-body h3 {
@@ -6428,16 +6595,35 @@ button:disabled,
   min-width: 0;
   max-width: 100%;
 }
-.phone-add .menu-button-primary {
-  margin: 0;
+.library-add-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
-.phone-add .menu-button-trigger {
-  width: auto;
+.sidebar > .library-add-actions {
+  flex-direction: column;
+  margin-block-end: 12px;
+}
+.library-add-actions .button {
+  min-height: 44px;
   max-width: 100%;
-  height: auto;
-  padding-block: 6px;
   white-space: normal;
-  text-align: start;
+}
+.sidebar > .library-add-actions .button {
+  justify-content: flex-start;
+}
+.add-file-dialog {
+  width: min(100%, 26rem);
+}
+.add-file-choices {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+}
+.add-file-choices .button {
+  min-height: 48px;
+  justify-content: flex-start;
+  white-space: normal;
 }
 .library-search-row {
   align-items: center;
@@ -6485,7 +6671,7 @@ button:disabled,
   min-height: 40px;
 }
 
-/* Add document in the head: only where the sidebar (which holds the main one) is hidden. */
+/* Add actions in the head: only where the sidebar (which holds the main one) is hidden. */
 .phone-add {
   display: none;
 }
@@ -6570,6 +6756,36 @@ button:disabled,
   border: 0;
   box-shadow: none;
   background: transparent;
+}
+/* On a split screen, opening recovery scrolls the form within the space below
+   the language picker. The banner may wrap, so let it take its actual height. */
+@media screen and (min-width: 56.3125em) {
+  .native-auth-split {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+  }
+  .native-auth-split .native-auth-wrap {
+    width: 100%;
+    min-height: 0;
+  }
+  .native-auth-split .native-auth-window,
+  .native-auth-split .vault-auth {
+    height: 100%;
+    min-height: 0;
+  }
+  .native-auth-split .vault-auth {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .unlock-pane {
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+  .unlock-pane .vault-card {
+    flex: none;
+  }
 }
 @media (max-width: 56.25em) {
   .native-auth-split .vault-auth {
@@ -6690,8 +6906,8 @@ button:disabled,
   mix-blend-mode: multiply;
 }
 
-/* Preferences > Language (#489, Ben's review): the language in use and a Change button; Change
-   opens the choices in place as a compact list with a tick: rows with a line under each, no
+/* Preferences > Language: choices are visible on wide windows; Change opens them on narrow ones.
+   The compact list has a tick and rows with a line under each, no
    boxes, two columns (four with room, one with very large text). They are the same real radio
    buttons, with the same names; only the look differs from the language dialog's grid. */
 .language-collapsible .language-current {
@@ -6842,14 +7058,22 @@ button:disabled,
        grow past the window, with nothing to scroll it). */
     align-self: stretch;
   }
+  /* Give the folder list its own scrolling space. A sticky settings footer
+     can otherwise cover part of the last folder's pointer target. On a short
+     window the outer sidebar can still scroll to every section. */
+  .native-library-page .sidebar .side-nav {
+    min-height: 4rem;
+    overflow-y: auto;
+  }
+  .native-library-page .sidebar > .library-add-actions,
   .native-library-page .side-settings {
-    position: sticky;
-    bottom: 0;
-    background: var(--canvas);
+    flex: none;
   }
   .native-library-page .library-main {
     display: flex;
     flex-direction: column;
+  }
+  .native-library-page .library-main:not(.security-screen, .preferences-screen) {
     padding-bottom: 0;
   }
   .native-library-page .library-main > * {

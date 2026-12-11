@@ -498,8 +498,6 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = Este documento est
 
 interface-UnlockPdfDialog-unlocking = Desbloqueando…
 
-interface-VaultLibrary-picturesNote = Se quitan el lugar, la hora y los datos de la cámara de las imágenes que añada.
-
 interface-VaultApp-finishingTheTransfer = Finalizando la transferencia
 
 interface-VaultApp-lockNowAndCancelTheTransfer = Bloquear ahora y cancelar la transferencia
@@ -961,8 +959,6 @@ notice-locked = Bóveda bloqueada.
 
 notice-setAsideNamed = La bóveda «{ $name }» se apartó y su nombre de usuario vuelve a estar libre. Sigue en este dispositivo, cifrada, pero myCarlos todavía no puede recuperarla.
 
-notice-signedOut = Has cerrado la sesión.
-
 notice-lockedHidden = Bloqueada porque myCarlos se minimizó o pasó a segundo plano.
 
 notice-lockedIdle =
@@ -997,6 +993,14 @@ passphrase-mismatch = Las frases de contraseña no coinciden.
 passphrase-new-label = Nueva frase de contraseña
 
 passphrase-rules = Use al menos { $min } caracteres. Se permiten espacios; las contraseñas comunes, los nombres y los patrones predecibles se rechazan en este dispositivo.
+
+secret-show = Mostrar
+
+secret-hide = Ocultar
+
+passphrase-hide = Ocultar la frase de contraseña
+
+recover-key-hide = Ocultar la clave de recuperación
 
 passphrase-show = Mostrar la frase de contraseña
 
@@ -1282,8 +1286,6 @@ security-encryption-state = Activado — siempre
 security-encryption-title = Cifrado
 
 security-lockNow = Bloquear ahora
-
-security-signOut = Cerrar sesión
 
 security-oldBackups-deleteOlder = Elimine las copias de seguridad anteriores: los archivos cuyo nombre empieza por “myCarlos backup” y las que haya cambiado de nombre, salvo la nueva y sus copias. Están donde las guardó: una carpeta, una memoria USB o, en un teléfono, la aplicación Archivos o un almacenamiento en la nube.
 
@@ -2134,7 +2136,7 @@ aiHelper-resultLabelInfo = Qué significa «Borrador de IA»
 
 ai-label-settingsTitle = Aviso en las respuestas de la IA
 
-ai-label-settingsBody = Las respuestas de la IA pueden contener errores, y cada una lo indica. Si en una respuesta elige «No volver a mostrar», las respuestas siguientes muestran una etiqueta corta «Borrador de IA» en lugar de la frase completa.
+ai-label-settingsBody = Las respuestas de la IA pueden ser incorrectas. Cada una lo indica. Si antes eligió un aviso más corto, aquí puede volver a mostrar el aviso completo.
 
 ai-label-settingsShowFull = Mostrar de nuevo el aviso completo
 
@@ -2343,6 +2345,18 @@ aiHelper-notice-intro = El asistente de IA explica un documento con palabras sen
 
 aiHelper-notice-testBuild = Esta versión de desarrollo es solo para archivos ficticios. No la use con información de salud real.
 
+aiHelper-notice-deviceSummary = El asistente de IA resume los documentos en este dispositivo. Sus documentos permanecen aquí durante este paso.
+
+aiHelper-notice-exportSummary = Revise toda la vista previa antes de guardar. myCarlos puede pasar por alto datos identificativos. El archivo no está cifrado. Usted decide si lo comparte con otro servicio de IA.
+
+aiHelper-notice-cloudSummary = La IA en la nube es opcional. Si la activa, myCarlos le pide que confirme cada envío a su proveedor de IA.
+
+aiHelper-notice-adviceSummary = La IA puede equivocarse.
+
+aiHelper-notice-preferenceHelp = Omita los avisos automáticos antes de usar la IA en este dispositivo. Puede cambiar esta opción en Acerca del asistente de IA.
+
+aiHelper-notice-details = Todos los detalles sobre el uso local y la exportación manual
+
 aiHelper-notice-shareHeading = Guardar el texto para otro servicio de IA
 
 aiHelper-notice-shareBody = myCarlos puede guardar el texto de un documento quitando los datos que permiten identificar a una persona, para que usted pueda dárselo al servicio de IA que elija. Busca los nombres de las personas de sus perfiles y de «Datos de las personas», y los nombres que siguen a un título o una etiqueta como «Dr.». También busca los números de tarjeta de salud y de historia clínica, las fechas de nacimiento, las edades de 90 años o más, las direcciones, los códigos postales, los números de teléfono y de fax, las direcciones de correo electrónico y web, los nombres de clínicas y médicos, y otros números de identificación, como los números de solicitud de análisis, y quita lo que encuentra. Las fechas que reconoce no se envían. Cada una se sustituye por una marca numerada, como «FECHA 2, 14 días después de FECHA 1», para que el tiempo entre las fechas siga claro sin las fechas reales. Una edad de 90 años o más se sustituye por una marca numerada que dice «90+».
@@ -2379,11 +2393,11 @@ interface-history-status = Estado
 
 interface-RecordDetails-anonymizeText = Preparar el texto para una IA…
 
-interface-AddMenu-addDocument = Añadir documento
+interface-AddMenu-addFile = Añadir archivo
+interface-AddMenu-takePhoto = Tomar una foto
+interface-AddMenu-recordVideo = Grabar un video
 
 interface-AddMenu-importFile = Importar un archivo
-
-interface-AddMenu-importFileOrVideo = Importar PDF, imágenes o videos
 
 interface-AnonymizePreview-title = Texto sin los datos identificativos
 
@@ -2826,6 +2840,9 @@ interface-VideoViewer-backBig = Retroceder { $seconds } s (j)
 interface-VideoViewer-forwardBig = Avanzar { $seconds } s (l)
 interface-VideoViewer-volumeUp = Subir volumen (↑)
 interface-VideoViewer-volumeDown = Bajar volumen (↓)
+interface-VideoViewer-volume = Volumen
+interface-VideoViewer-chooseSpeaker = Elegir altavoz
+interface-VideoViewer-speakerUnavailable = No se pudo cambiar el altavoz. La salida actual no cambió.
 interface-VideoViewer-mute = Silenciar (m)
 interface-VideoViewer-unmute = Activar sonido (m)
 interface-VideoViewer-start = Al inicio (Inicio)

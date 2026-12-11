@@ -59,7 +59,6 @@ interface SecuritySettingsProps {
   autoLockMinutes: number;
   onAutoLockMinutes: (value: unknown) => void;
   onLock: () => Promise<void>;
-  onSignOut?: () => void;
   onChangePassphrase: (current: string, replacement: string) => Promise<void>;
   onCreateProfile: (name: string, details?: PersonDetails) => Promise<boolean>;
   people?: PatientProfile[];
@@ -211,7 +210,6 @@ export function SecuritySettings({
   autoLockMinutes,
   onAutoLockMinutes,
   onLock,
-  onSignOut,
   onChangePassphrase,
   onCreateProfile,
   hiddenCount,
@@ -421,7 +419,7 @@ export function SecuritySettings({
     });
   };
   return (
-    <main className="library-main purpose-screen">
+    <main className="library-main purpose-screen security-screen">
       <div className="main-head">
         <div>
           <h1>{translateNow("security.title")}</h1>
@@ -713,11 +711,6 @@ export function SecuritySettings({
               >
                 {translateNow("security.lockNow")}
               </button>
-              {onSignOut && (
-                <button className="button" type="button" onClick={onSignOut}>
-                  {translateNow("security.signOut")}
-                </button>
-              )}
             </div>
             <p>{translateNow("security.autoLock.body")}</p>
           </div>
@@ -728,8 +721,6 @@ export function SecuritySettings({
             />
           </div>
         </section>
-      </div>
-      <div className="setting-list setting-cards">
         <section className="setting-row native-setting-form native-profile-settings">
           <div>
             <h2>{translateNow("security.profiles.title")}</h2>

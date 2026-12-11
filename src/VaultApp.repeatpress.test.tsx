@@ -567,7 +567,7 @@ describe("a write pressed twice is written once", () => {
         window.localStorage.removeItem("mycarlos.cameraExplained.v1");
       });
       render(<VaultApp bridge={bridge} />);
-      await chooseAdd(user, "Take a photo");
+      await chooseAdd(user, "Take photo");
       const shutter = screen.getByRole("button", { name: "Take photo" });
       await waitFor(() => expect(shutter).toBeEnabled());
       await user.click(shutter);

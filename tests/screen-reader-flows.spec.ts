@@ -64,9 +64,9 @@ test("the library: the sidebar says what it counts, controls lead with their vis
     nav.getByRole("button", { name: /^My records/ }),
   ).toHaveAttribute("aria-current", "page");
 
-  // "Add document" is a menu button: named by what it shows, and it says it opens a menu.
-  const addMenu = addButton(page);
-  await expect(addMenu).toHaveAttribute("aria-haspopup", "menu");
+  const addFile = addButton(page);
+  await expect(addFile).toHaveAccessibleName("Add file");
+  await expect(addFile).toHaveAttribute("aria-haspopup", "dialog");
 
   // A folder is named first by its name, then says it opens; the count is
   // its description. The same in the list and in the grid.

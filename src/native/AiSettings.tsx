@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import {
   aiLabelSnapshot,
   anyShortAiLabel,
@@ -35,6 +41,7 @@ export function AiSettings({
   const { t } = useI18n();
   // Whether "Don't show this again" was chosen on any AI answer (#351).
   useSyncExternalStore(subscribeAiLabel, aiLabelSnapshot);
+  const adviceId = useId();
   const shortLabel = anyShortAiLabel();
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   // The full warning was just brought back from this screen: said once, for a screen reader.
@@ -50,10 +57,22 @@ export function AiSettings({
           <p>{t("ai.settings.subtitle")}</p>
         </div>
       </div>
-      {/* The warning that goes with every AI answer, in words that are always on this page. */}
-      <div className="purpose-note warning">
-        <Icon name="info" />
-        <span>{t("aiHelper.notice.adviceBody")}</span>
+      <div className="purpose-note warning native-ai-about-entry">
+        <span className="native-ai-about-advice" id={adviceId}>
+          <Icon name="info" />
+          {t("aiHelper.notice.adviceSummary")}
+        </span>
+        {onOpenAiHelperNotice && (
+          <button
+            className="button"
+            type="button"
+            aria-describedby={adviceId}
+            aria-haspopup="dialog"
+            onClick={onOpenAiHelperNotice}
+          >
+            {t("aiHelper.notice.title")}
+          </button>
+        )}
       </div>
       <div className="setting-list setting-cards">
         <section className="setting-row">
@@ -112,23 +131,6 @@ export function AiSettings({
             )}
           </div>
         </section>
-        {onOpenAiHelperNotice && (
-          <section className="setting-row">
-            <div>
-              <h2>{t("aiHelper.notice.title")}</h2>
-              <p>{t("aiHelper.notice.introShare")}</p>
-            </div>
-            <div>
-              <button
-                className="button"
-                type="button"
-                onClick={onOpenAiHelperNotice}
-              >
-                {t("aiHelper.notice.title")}
-              </button>
-            </div>
-          </section>
-        )}
         {aiStatus && <AiSpeedCheck status={aiStatus} />}
         <CloudAiSetting bridge={cloudAi} />
       </div>

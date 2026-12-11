@@ -16,6 +16,143 @@ async function preferences(page: Page) {
     .click();
 }
 
+for (const width of [1280, 540]) {
+  test(`Preferences leaves space below its last card at ${width}px`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "resized desktop window");
+    await fakeVault(page, "unlocked");
+    await page.setViewportSize({ width, height: 650 });
+    await page.goto("/");
+    await preferences(page);
+    const main = page.getByRole("main");
+    const last = main.locator(".setting-row").last();
+    await expect(last).toBeVisible();
+    const gap = await last.evaluate((card) => {
+      const pane = card.closest("main")!;
+      const scroller =
+        pane.scrollHeight > pane.clientHeight
+          ? pane
+          : document.scrollingElement!;
+      scroller.scrollTop = scroller.scrollHeight;
+      const bottom = Math.min(innerHeight, pane.getBoundingClientRect().bottom);
+      return bottom - card.getBoundingClientRect().bottom;
+    });
+    expect(gap).toBeGreaterThanOrEqual(20);
+    await expect(last).toBeInViewport();
+    await page.screenshot({
+      path: testInfo.outputPath("preferences-bottom.png"),
+    });
+  });
+}
+
+test("Preferences Tab visits every language and appearance choice without changing it", async ({
+  page,
+}) => {
+  await fakeVault(page, "unlocked");
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.goto("/");
+  await preferences(page);
+  const languages = page
+    .getByRole("radiogroup", { name: /^(Language|Langue)$/ })
+    .getByRole("radio");
+  await expect(languages).toHaveCount(8);
+  await languages.first().focus();
+  await page.keyboard.press("Shift+Tab");
+  expect(
+    await languages.evaluateAll((inputs) =>
+      inputs.includes(document.activeElement!),
+    ),
+  ).toBe(false);
+  await page.keyboard.press("Tab");
+  await expect(languages.first()).toBeFocused();
+  for (let index = 1; index < 8; index++) {
+    await page.keyboard.press("Tab");
+    await expect(languages.nth(index)).toBeFocused();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(languages.nth(0)).toBeChecked();
+  }
+  for (let index = 6; index >= 0; index--) {
+    await page.keyboard.press("Shift+Tab");
+    await expect(languages.nth(index)).toBeFocused();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  }
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  await expect(languages.nth(2)).toBeFocused();
+  await expect(languages.nth(2)).toBeChecked();
+  const appearance = page
+    .getByRole("radiogroup", { name: translate("fr", "appearance.title") })
+    .getByRole("radio");
+  await expect(appearance).toHaveCount(4);
+  const before = await page.locator("html").getAttribute("data-theme");
+  for (let index = 3; index < 8; index++) {
+    await page.keyboard.press("Tab");
+    await expect(languages.nth(index)).toBeFocused();
+  }
+  await page.keyboard.press("Tab");
+  await expect(appearance.first()).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(languages.last()).toBeFocused();
+  await expect(languages.nth(2)).toBeChecked();
+  await page.keyboard.press("Tab");
+  await expect(appearance.first()).toBeFocused();
+  for (let index = 1; index < 4; index++) {
+    await page.keyboard.press("Tab");
+    await expect(appearance.nth(index)).toBeFocused();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", before!);
+    await expect(appearance.nth(0)).toBeChecked();
+  }
+  for (let index = 2; index >= 0; index--) {
+    await page.keyboard.press("Shift+Tab");
+    await expect(appearance.nth(index)).toBeFocused();
+    await expect(appearance.nth(0)).toBeChecked();
+  }
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Space");
+  await expect(appearance.nth(2)).toBeChecked();
+  await expect(appearance.nth(2)).toBeFocused();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expectNoAxeViolations(page, "Preferences language and appearance");
+});
+
+test("narrow Preferences tabs through language choices only after Change opens them", async ({
+  page,
+}) => {
+  await fakeVault(page, "unlocked");
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/");
+  await preferences(page);
+  await expect(page.getByRole("radiogroup", { name: "Language" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  const choices = page
+    .getByRole("radiogroup", { name: "Language" })
+    .getByRole("radio");
+  await expect(choices).toHaveCount(8);
+  await page.keyboard.press("Tab");
+  await expect(choices.first()).toBeFocused();
+  for (let index = 1; index < 8; index++) {
+    await page.keyboard.press("Tab");
+    await expect(choices.nth(index)).toBeFocused();
+    await expect(choices.nth(0)).toBeChecked();
+  }
+  for (let index = 6; index >= 0; index--) {
+    await page.keyboard.press("Shift+Tab");
+    await expect(choices.nth(index)).toBeFocused();
+    await expect(choices.nth(0)).toBeChecked();
+  }
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByRole("radiogroup", { name: "Language" })).toHaveCount(
+    0,
+  );
+});
+
 test("language choices persist, preserve High contrast and work from the keyboard", async ({
   page,
 }, info) => {
@@ -29,9 +166,10 @@ test("language choices persist, preserve High contrast and work from the keyboar
   await page.goto("/");
   await preferences(page);
   await page.locator('.appearance-choice input[value="high-contrast"]').check();
-  await page
-    .getByRole("button", { name: translate("en", "language.change") })
-    .click();
+  const change = page.getByRole("button", {
+    name: translate("en", "language.change"),
+  });
+  if (await change.isVisible()) await change.click();
   const english = page.getByRole("radio", { name: "English", exact: true });
   await english.check();
   await expect(english).toBeChecked();
@@ -39,7 +177,14 @@ test("language choices persist, preserve High contrast and work from the keyboar
   await english.focus();
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("radio", { name: "Français" })).toBeFocused();
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.keyboard.press("Space");
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  await page.keyboard.press("ArrowUp");
+  await expect(english).toBeFocused();
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
   for (const [locale, autonym] of [
     ["en", "English"],
     ["fr", "Français"],
@@ -66,11 +211,12 @@ test("language choices persist, preserve High contrast and work from the keyboar
     "zh-TW",
   );
   await preferences(page);
-  // Closed again after the reload: the language in use is named, in its own script.
+  // The current language still appears in its own script after reload.
   await expect(page.locator(".language-current strong")).toHaveText("繁體中文");
-  await page
-    .getByRole("button", { name: translate("zh-TW", "language.change") })
-    .click();
+  const changeAgain = page.getByRole("button", {
+    name: translate("zh-TW", "language.change"),
+  });
+  if (await changeAgain.isVisible()) await changeAgain.click();
   await expect(page.getByRole("radio", { name: "繁體中文" })).toBeChecked();
   await expect(
     page.locator('.appearance-choice input[value="high-contrast"]'),
@@ -115,12 +261,13 @@ test("the language is chosen on the first screen only, and the set-up form follo
   await fakeVault(page, "absent", { recoveryKey: false });
   await page.goto("/");
   await expect(
-    page.getByRole("group", { name: "Language" }).getByRole("radio"),
+    page.getByRole("radiogroup", { name: "Language" }).getByRole("radio"),
   ).toHaveCount(8);
   await expect(page.getByRole("combobox", { name: "Language" })).toHaveCount(0);
   await page.getByRole("radio", { name: "English", exact: true }).focus();
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("radio", { name: "Français" })).toBeFocused();
+  await page.keyboard.press("Space");
   await expect(
     page.getByRole("heading", {
       name: translate("fr", "comfort.title"),
@@ -162,9 +309,11 @@ test("the language is chosen on the first screen only, and the set-up form follo
     .click();
   // The set-up form is in the language chosen on the first screen, and offers
   // no language choice of its own (nor does the unlock screen).
-  await expect(page.getByRole("group", { name: "Language" })).toHaveCount(0);
+  await expect(page.getByRole("radiogroup", { name: "Language" })).toHaveCount(
+    0,
+  );
   await expect(
-    page.getByRole("group", { name: translate("fr", "language.title") }),
+    page.getByRole("radiogroup", { name: translate("fr", "language.title") }),
   ).toHaveCount(0);
   const profile = page.getByRole("textbox", {
     name: translate("fr", "create.profile.label"),
@@ -258,7 +407,9 @@ for (const width of [320, 412, 1100]) {
       1,
     );
     await expect(dialog.locator(".language-title")).toHaveCount(0);
-    await expect(dialog.getByRole("group", { name: "Language" })).toBeVisible();
+    await expect(
+      dialog.getByRole("radiogroup", { name: "Language" }),
+    ).toBeVisible();
     // The options line up with the title: inset from the dialog's edge by the same padding,
     // not flush against it.
     const box = (await dialog.boundingBox())!;
@@ -355,9 +506,8 @@ test("the language dialog's Close stays at the top right of its title with 200% 
   expect(problems).toEqual([]);
 });
 
-// Preferences names the language in use beside a Change button; Change opens the real radio
-// buttons in place as a compact list with a tick: two columns, four with room, one with very
-// large text, and nothing runs past the window. A finger still gets 44px. Done closes it.
+// Preferences shows the choices directly on wide windows; on narrow ones Change opens the same
+// radios. The list fits its room, and a finger still gets 44px.
 for (const [width, zoom] of [
   [320, ""],
   [412, ""],
@@ -365,7 +515,7 @@ for (const [width, zoom] of [
   [1100, "200%"],
   [320, "200%"],
 ] as const) {
-  test(`Preferences opens the language list from Change and lays it out by its room at ${width}px${zoom ? " with text at " + zoom : ""}`, async ({
+  test(`Preferences lays out the language choices at ${width}px${zoom ? " with text at " + zoom : ""}`, async ({
     page,
   }, info) => {
     test.skip(
@@ -380,22 +530,29 @@ for (const [width, zoom] of [
       await page.locator("html").evaluate((element, size) => {
         element.style.fontSize = size;
       }, zoom);
-    // Closed: the language in use and Change, no list.
+    // Wide windows show the list directly; narrow windows retain Change and Done.
     const change = page.getByRole("button", { name: "Change", exact: true });
-    await expect(change).toHaveAttribute("aria-expanded", "false");
-    await expect(change).toHaveAccessibleDescription(
-      "Now: System default (English)",
+    const narrow = await page.evaluate(
+      () => matchMedia("(max-width: 40em)").matches,
     );
-    await expect(page.getByRole("radio", { name: "English" })).toHaveCount(0);
-    const closedBox = (await change.boundingBox())!;
-    expect(closedBox.height).toBeGreaterThanOrEqual(
-      info.project.name === "phone" ? 44 : 32,
-    );
-    await change.click();
     const done = page.getByRole("button", { name: "Done", exact: true });
-    await expect(done).toHaveAttribute("aria-expanded", "true");
-    await expect(done).toBeFocused();
-    const group = page.getByRole("group", { name: "Language" });
+    if (narrow) {
+      await expect(change).toHaveAttribute("aria-expanded", "false");
+      await expect(change).toHaveAccessibleDescription(
+        "Now: System default (English)",
+      );
+      await expect(page.getByRole("radio", { name: "English" })).toHaveCount(0);
+      const closedBox = (await change.boundingBox())!;
+      expect(closedBox.height).toBeGreaterThanOrEqual(
+        info.project.name === "phone" ? 44 : 32,
+      );
+      await change.click();
+      await expect(done).toHaveAttribute("aria-expanded", "true");
+      await expect(done).toBeFocused();
+    } else {
+      await expect(change).toHaveCount(0);
+    }
+    const group = page.getByRole("radiogroup", { name: "Language" });
     await expect(group.getByRole("radio")).toHaveCount(8);
     const layout = await group.evaluate((fieldset) => {
       const labels = [...fieldset.querySelectorAll("label")];
@@ -452,8 +609,12 @@ for (const [width, zoom] of [
     await expect(group.locator('[lang="zh-CN"]')).toHaveText("简体中文");
     await expectNoAxeViolations(page, "Preferences, language list open");
     await page.screenshot({ path: info.outputPath("language-open.png") });
-    await done.click();
-    await expect(page.getByRole("radio", { name: "English" })).toHaveCount(0);
-    await expect(change).toBeFocused();
+    if (narrow) {
+      await done.click();
+      await expect(page.getByRole("radio", { name: "English" })).toHaveCount(0);
+      await expect(change).toBeFocused();
+    } else {
+      await expect(page.getByRole("radio", { name: "English" })).toBeVisible();
+    }
   });
 }

@@ -200,7 +200,9 @@ async function focusAt(page: Page, place: Place) {
   if (place === "just after opening") return;
   if (place === "on the picture") return void (await video.focus());
   if (place === "on the scrubber") {
-    const scrub = viewer(page).getByRole("slider");
+    const scrub = viewer(page).getByRole("slider", {
+      name: en("interface.VideoViewer.position"),
+    });
     if ((await scrub.count()) === 0) return "no scrubber";
     return void (await scrub.focus());
   }
@@ -421,7 +423,9 @@ test.describe("a key that a focused control owns is that control's own press, on
     page,
   }) => {
     await openWithClip(page);
-    const scrub = viewer(page).getByRole("slider");
+    const scrub = viewer(page).getByRole("slider", {
+      name: en("interface.VideoViewer.position"),
+    });
     test.skip((await scrub.count()) === 0, "this player has no scrubber");
     for (const [key, change] of [
       ["ArrowRight", 1],

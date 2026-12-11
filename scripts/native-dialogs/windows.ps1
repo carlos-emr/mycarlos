@@ -51,6 +51,7 @@ public static class NativeDialogInput {
   [DllImport("user32.dll", SetLastError=true)] static extern bool EnumWindows(EnumWindowProc callback, IntPtr parameter);
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumWindowProc callback, IntPtr parameter);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
   [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr window);
   [DllImport("user32.dll")] static extern bool IsWindow(IntPtr window);
   [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr window);
@@ -93,6 +94,12 @@ public static class NativeDialogInput {
     };
     if (!EnumWindows(callback, IntPtr.Zero)) throw new Exception("EnumWindows failed: " + Marshal.GetLastWin32Error());
     return result.ToArray();
+  }
+  public static bool AppWindowIsMinimized(IntPtr window, uint appPid) {
+    uint actualPid;
+    if (GetWindowThreadProcessId(window, out actualPid) == 0 || actualPid != appPid)
+      throw new Exception("The window no longer belongs to the launched app");
+    return IsIconic(window);
   }
   // Why the control is not a shown, enabled child of this dialog in the app's
   // process; null when it is.
@@ -250,6 +257,7 @@ if ($Action -eq 'inspect') {
   exit
 }
 $deadline = Get-Deadline 20
+$mainWindowAction = $Action -in @('minimize', 'restore')
 $nativeWindow = $null
 $windows = @()
 while ([DateTime]::UtcNow -lt $deadline) {
@@ -259,7 +267,10 @@ while ([DateTime]::UtcNow -lt $deadline) {
   if ($matchingWindows.Count -gt 1) { throw "Ambiguous native dialog: $caption" }
   if ($matchingWindows.Count -eq 1) {
     $nativeWindow = $matchingWindows[0]
-    if (!$Title.StartsWith('FILE_') -and ($nativeWindow.owner -eq 0 -or $nativeWindow.ownerPid -ne $AppPid)) {
+    if ($mainWindowAction -and $nativeWindow.owner -ne 0) {
+      throw 'Minimize and restore require the unowned app window'
+    }
+    if (!$mainWindowAction -and !$Title.StartsWith('FILE_') -and ($nativeWindow.owner -eq 0 -or $nativeWindow.ownerPid -ne $AppPid)) {
       throw 'Confirmation is not owned by the app window'
     }
     break
@@ -267,10 +278,32 @@ while ([DateTime]::UtcNow -lt $deadline) {
   Start-Sleep -Milliseconds 100
 }
 if ($null -eq $nativeWindow) {
+  if ($mainWindowAction) { throw 'Main app window not found' }
   $diagnostic = $windows | ConvertTo-Json -Compress -Depth 3
   throw "Native dialog not found: $Title; visible app windows: $diagnostic"
 }
 $hwnd = [IntPtr]$nativeWindow.hwnd
+if ($mainWindowAction) {
+  # WM_SYSCOMMAND carries the same commands as the window's Minimize and Restore controls.
+  $minimize = $Action -eq 'minimize'
+  $wasMinimized = [NativeDialogInput]::AppWindowIsMinimized($hwnd, $AppPid)
+  if ($wasMinimized -ne $minimize) {
+    $systemCommand = if ($minimize) { 0xF020 } else { 0xF120 }
+    if (![NativeDialogInput]::PostMessage($hwnd, 0x0112, [IntPtr]$systemCommand, [IntPtr]::Zero)) {
+      throw "WM_SYSCOMMAND $Action failed"
+    }
+  }
+  $stateDeadline = Get-Deadline 5
+  do {
+    $minimized = [NativeDialogInput]::AppWindowIsMinimized($hwnd, $AppPid)
+    if ($minimized -eq $minimize) {
+      @{hwnd=$nativeWindow.hwnd; wasMinimized=$wasMinimized; minimized=$minimized} | ConvertTo-Json -Compress
+      exit
+    }
+    Start-Sleep -Milliseconds 50
+  } while ([DateTime]::UtcNow -lt $stateDeadline)
+  throw "The main app window did not $Action"
+}
 # Activate only the window, preserving the dialog's own initial button focus.
 [void][NativeDialogInput]::SetForegroundWindow($hwnd)
 # Wait for valid focus after the native window becomes visible, without

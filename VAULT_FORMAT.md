@@ -879,6 +879,7 @@ state, described in the recovery-key sections above.
 | Camera and microphone chosen for a recording | `mycarlos.videoDevices.v1` | The webview's opaque device identifiers (validated and length-capped on read), no device name, person or recording; which hardware this device's user prefers |
 | Speaker chosen for the microphone test | `mycarlos.testSpeaker.v1` | One opaque output identifier (validated and length-capped on read), no output name, person or recording; which speaker this device's user prefers |
 | "Don't show this again" on the AI warning (#351) | `mycarlos.aiLabelShort.v1` | That this device's user chose the short "AI draft" tag for a tool and model (`tool:revision:model-sha256`); no vault, patient or document. A different model or tool revision, or Settings → AI helper, clears it. The tag itself is never removed |
+| Automatic About notice before local AI use | `mycarlos.skipLocalAiNotice.v1` | `1` when the user chooses to skip the automatic local AI notice on this device. About the AI helper remains available to view the notice and restore it. The preference stores no vault, patient, document or send consent |
 
 **Waiting keys for tray notices (#230, built with the tray; Portal contract in carlos-portal#88).** To let a
 locked myCarlos in the tray ask a linked portal "is anything waiting?", each link gets a waiting

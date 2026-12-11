@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { Icon, type IconName } from "../Icon";
-import { t as translateNow, useI18n } from "../i18n";
+import { useI18n } from "../i18n";
 
-export interface AddMenuItem {
+export interface MenuItem {
   id: string;
   label: string;
   icon?: IconName;
@@ -14,7 +14,7 @@ export interface AddMenuItem {
 }
 
 /**
- * A menu button, the one menu of the app's decluttered screens (Add document, a person's "…", Sort,
+ * A menu button, the one menu of the app's decluttered screens (a person's "…", Sort,
  * View, a document's "More"): a button that opens a short menu. Enter, Space or the Down arrow opens
  * it with the first item focused, the arrows, Home and End move through it (skipping what cannot
  * be used), Escape closes it and gives the focus back to the button, Tab leaves it, and a press
@@ -36,9 +36,9 @@ export function MenuButton({
   buttonName?: string;
   /** What the button shows (it is named by `label` unless it shows the same words). */
   children?: ReactNode;
-  items: AddMenuItem[];
+  items: MenuItem[];
   disabled?: boolean;
-  variant?: "primary" | "toolbar" | "icon";
+  variant?: "toolbar" | "icon";
   align?: "start" | "end";
 }) {
   useI18n();
@@ -67,7 +67,7 @@ export function MenuButton({
     return () => document.removeEventListener("mousedown", away);
   }, [open]);
 
-  const choose = (item: AddMenuItem) => {
+  const choose = (item: MenuItem) => {
     setOpen(false);
     buttonRef.current?.focus();
     item.onChoose();
@@ -152,37 +152,5 @@ export function MenuButton({
         </div>
       )}
     </div>
-  );
-}
-
-/** The sidebar's primary "Add document" menu. */
-export function AddDocumentMenu({
-  items,
-  disabled = false,
-  working = false,
-}: {
-  items: AddMenuItem[];
-  disabled?: boolean;
-  /** Something is being saved or read: the button says so, as the old New button did, and waits. */
-  working?: boolean;
-}) {
-  useI18n();
-  const label = translateNow("interface.AddMenu.addDocument");
-  const shown = working
-    ? translateNow("interface.VaultLibrary.working")
-    : label;
-  return (
-    <MenuButton
-      label={label}
-      items={items}
-      disabled={disabled || working}
-      variant="primary"
-    >
-      <Icon name="plus" />
-      <span className="menu-button-label">{shown}</span>
-      <span className="menu-button-chevron" aria-hidden="true">
-        ▾
-      </span>
-    </MenuButton>
   );
 }

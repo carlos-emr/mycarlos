@@ -1,11 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import axe from "axe-core";
 import { describe, expect, it, vi } from "vitest";
-import {
-  AddDocumentMenu,
-  MenuButton,
-  type AddMenuItem,
-} from "./AddDocumentMenu";
+import { MenuButton, type MenuItem } from "./MenuButton";
 import { setLocaleOverride } from "../i18n";
 import { humanText } from "../test/humanText";
 
@@ -16,9 +12,9 @@ const AXE = {
   },
 };
 
-function items(): AddMenuItem[] {
+function items(): MenuItem[] {
   return [
-    { id: "import", label: "Import a file", icon: "plus", onChoose: vi.fn() },
+    { id: "import", label: "Import file", icon: "plus", onChoose: vi.fn() },
     { id: "photo", label: "Take a photo", icon: "camera", onChoose: vi.fn() },
     {
       id: "video",
@@ -36,13 +32,13 @@ function items(): AddMenuItem[] {
   ];
 }
 const trigger = () =>
-  screen.getByRole("button", { name: humanText("Add document") });
+  screen.getByRole("button", { name: humanText("Actions") });
 const menuItem = (name: string) =>
   screen.getByRole("menuitem", { name: humanText(name) });
 
-describe("AddDocumentMenu", () => {
+describe("MenuButton", () => {
   it("is a closed menu button until it is asked", () => {
-    render(<AddDocumentMenu items={items()} />);
+    render(<MenuButton label="Actions" items={items()} />);
     expect(trigger()).toHaveAttribute("aria-haspopup", "menu");
     expect(trigger()).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("menu")).toBeNull();
@@ -50,34 +46,29 @@ describe("AddDocumentMenu", () => {
 
   it("opens with the first item focused, names its items, and has no accessibility violations", async () => {
     setLocaleOverride("en");
-    render(<AddDocumentMenu items={items()} />);
+    render(<MenuButton label="Actions" items={items()} />);
     fireEvent.click(trigger());
     expect(trigger()).toHaveAttribute("aria-expanded", "true");
-    const menu = screen.getByRole("menu", { name: humanText("Add document") });
+    const menu = screen.getByRole("menu", { name: humanText("Actions") });
     expect(
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual([
-      "Import a file",
-      "Take a photo",
-      "Record a video",
-      "New folder",
-    ]);
-    expect(menuItem("Import a file")).toHaveFocus();
+    ).toEqual(["Import file", "Take a photo", "Record a video", "New folder"]);
+    expect(menuItem("Import file")).toHaveFocus();
     expect(await axe.run(document.body, AXE)).toHaveProperty("violations", []);
   });
 
   it("opens from the Down arrow on the button too", () => {
-    render(<AddDocumentMenu items={items()} />);
+    render(<MenuButton label="Actions" items={items()} />);
     trigger().focus();
     fireEvent.keyDown(trigger(), { key: "ArrowDown" });
     expect(screen.getByRole("menu")).toBeVisible();
-    expect(menuItem("Import a file")).toHaveFocus();
+    expect(menuItem("Import file")).toHaveFocus();
   });
 
   it("moves with the arrows, Home and End, wraps, and skips an item that cannot be used", () => {
-    render(<AddDocumentMenu items={items()} />);
+    render(<MenuButton label="Actions" items={items()} />);
     fireEvent.click(trigger());
     const menu = screen.getByRole("menu");
     fireEvent.keyDown(menu, { key: "ArrowDown" });
@@ -86,11 +77,11 @@ describe("AddDocumentMenu", () => {
     fireEvent.keyDown(menu, { key: "ArrowDown" });
     expect(menuItem("New folder")).toHaveFocus();
     fireEvent.keyDown(menu, { key: "ArrowDown" });
-    expect(menuItem("Import a file")).toHaveFocus();
+    expect(menuItem("Import file")).toHaveFocus();
     fireEvent.keyDown(menu, { key: "ArrowUp" });
     expect(menuItem("New folder")).toHaveFocus();
     fireEvent.keyDown(menu, { key: "Home" });
-    expect(menuItem("Import a file")).toHaveFocus();
+    expect(menuItem("Import file")).toHaveFocus();
     fireEvent.keyDown(menu, { key: "End" });
     expect(menuItem("New folder")).toHaveFocus();
   });
@@ -99,7 +90,7 @@ describe("AddDocumentMenu", () => {
     const outer = vi.fn();
     render(
       <div onKeyDown={outer}>
-        <AddDocumentMenu items={items()} />
+        <MenuButton label="Actions" items={items()} />
       </div>,
     );
     fireEvent.click(trigger());
@@ -113,7 +104,7 @@ describe("AddDocumentMenu", () => {
   it("closes when the focus leaves by Tab, and on a press outside", () => {
     render(
       <div>
-        <AddDocumentMenu items={items()} />
+        <MenuButton label="Actions" items={items()} />
         <button>Elsewhere</button>
       </div>,
     );
@@ -135,7 +126,7 @@ describe("AddDocumentMenu", () => {
     list[1].onChoose = vi.fn(() => {
       focusedWhenChosen = document.activeElement;
     });
-    render(<AddDocumentMenu items={list} />);
+    render(<MenuButton label="Actions" items={list} />);
     fireEvent.click(trigger());
     fireEvent.click(menuItem("Take a photo"));
     expect(list[1].onChoose).toHaveBeenCalledTimes(1);
@@ -146,34 +137,24 @@ describe("AddDocumentMenu", () => {
   });
 
   it("offers nothing while it is disabled, and a disabled item does nothing", () => {
-    const { rerender } = render(<AddDocumentMenu items={items()} disabled />);
+    const { rerender } = render(
+      <MenuButton label="Actions" items={items()} disabled />,
+    );
     expect(trigger()).toBeDisabled();
     fireEvent.click(trigger());
     expect(screen.queryByRole("menu")).toBeNull();
     const list = items();
-    rerender(<AddDocumentMenu items={list} />);
+    rerender(<MenuButton label="Actions" items={list} />);
     fireEvent.click(trigger());
     fireEvent.click(menuItem("Record a video"));
     expect(list[2].onChoose).not.toHaveBeenCalled();
-  });
-
-  it("says Working… and cannot be opened while something is running", () => {
-    render(<AddDocumentMenu items={items()} working />);
-    const busy = screen.getByRole("button", { name: humanText("Working…") });
-    expect(busy).toBeDisabled();
-    fireEvent.click(busy);
-    expect(screen.queryByRole("menu")).toBeNull();
-    // Not "Add document" any more: the words it shows are the words it is named by.
-    expect(
-      screen.queryByRole("button", { name: humanText("Add document") }),
-    ).toBeNull();
   });
 });
 
 // The one menu button of the decluttered screens, in the shapes the screens use it in. Edge cases
 // of the keyboard and of what the button is named by; FAKE labels only.
 describe("MenuButton", () => {
-  const choices = (): AddMenuItem[] => [
+  const choices = (): MenuItem[] => [
     { id: "newest", label: "Newest first", checked: true, onChoose: vi.fn() },
     { id: "name", label: "Name A–Z", checked: false, onChoose: vi.fn() },
   ];

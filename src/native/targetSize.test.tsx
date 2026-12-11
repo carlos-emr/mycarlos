@@ -1,5 +1,5 @@
 import { humanText } from "../test/humanText";
-import { addMenuItemNow, toolbarMenuItemNow } from "../test/menus";
+import { addChoiceNow, toolbarMenuItemNow } from "../test/menus";
 import {
   within,
   cleanup,
@@ -322,7 +322,7 @@ describe("targets and text sizes in the app (#67)", () => {
         press("Select FAKE Results.pdf");
         expectComfortable("selected, with the bulk bar");
         press("Clear");
-        fireEvent.click(addMenuItemNow("New folder"));
+        fireEvent.click(addChoiceNow("New folder"));
         expectComfortable("new folder form");
         press("Cancel");
         press("Rename folder FAKE Letters");

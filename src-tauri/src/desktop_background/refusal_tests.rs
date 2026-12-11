@@ -1,5 +1,5 @@
 //! The parts of the background mode the controller's own tests do not reach (coverage batch 2):
-//! work run on a thread of its own, the close-to-tray counters an unlock checks, what a phone
+//! work run on a thread of its own, the close-to-tray lifecycle an unlock checks, what a phone
 //! reports, and a program path that is not text. FAKE paths only.
 
 use super::*;
@@ -25,37 +25,31 @@ fn work_runs_on_a_thread_of_its_own_with_the_name_it_was_given() {
 
 #[test]
 fn a_close_to_the_tray_is_counted_and_refuses_an_unlock_that_started_before_it() {
-    // These counters are shared by the whole test process; this is the only test that moves them.
-    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-    let _guard = ONE_AT_A_TIME
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    shown_again();
-    let started = close_locks();
+    let mut lifecycle = LockLifecycle::default();
+    let started = lifecycle.opening_epoch();
     assert!(
-        !unlock_refused(started),
+        !lifecycle.unlock_refused(started),
         "nothing closed, the window is shown"
     );
 
-    closed_to_tray();
-    assert_eq!(close_locks(), started + 1);
+    lifecycle.closed_to_tray();
     assert!(
-        unlock_refused(started),
+        lifecycle.unlock_refused(started),
         "a close came while it was in flight"
     );
 
     // Brought back: an unlock that began before the close is still refused (the count differs),
     // but one that begins now stands.
-    shown_again();
-    assert!(unlock_refused(started));
-    let later = close_locks();
-    assert!(!unlock_refused(later));
+    lifecycle.shown_again();
+    assert!(lifecycle.unlock_refused(started));
+    let later = lifecycle.opening_epoch();
+    assert!(!lifecycle.unlock_refused(later));
 
     // Hidden in the tray, an unlock that began after the close is refused too.
-    closed_to_tray();
-    assert!(unlock_refused(close_locks()));
-    shown_again();
-    assert!(!unlock_refused(close_locks()));
+    lifecycle.closed_to_tray();
+    assert!(lifecycle.unlock_refused(lifecycle.opening_epoch()));
+    lifecycle.shown_again();
+    assert!(!lifecycle.unlock_refused(lifecycle.opening_epoch()));
 }
 
 #[test]

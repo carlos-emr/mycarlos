@@ -1453,6 +1453,10 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             return null;
           case "vault_status":
             return state.status;
+          case "vault_minimize_lock_state":
+            return null;
+          case "vault_minimize_lock_ack":
+            return;
           // The background mode (tray icon, start at login): the native side is faked, so what is
           // asserted is what the screen asks and shows.
           case "background_status":

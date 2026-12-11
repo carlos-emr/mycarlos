@@ -498,8 +498,6 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = Ce document est ve
 
 interface-UnlockPdfDialog-unlocking = Déverrouillage…
 
-interface-VaultLibrary-picturesNote = Le lieu, l’heure et les détails de l’appareil sont retirés des images que vous ajoutez.
-
 interface-VaultApp-finishingTheTransfer = Fin du transfert
 
 interface-VaultApp-lockNowAndCancelTheTransfer = Verrouiller maintenant et annuler le transfert
@@ -961,8 +959,6 @@ notice-locked = Coffre-fort verrouillé.
 
 notice-setAsideNamed = Le coffre-fort « { $name } » a été mis de côté, et son nom d’utilisateur est de nouveau libre. Il reste sur cet appareil, chiffré, mais myCarlos ne peut pas encore le récupérer.
 
-notice-signedOut = Vous êtes déconnecté.
-
 notice-lockedHidden = Verrouillé parce que myCarlos a été réduit ou envoyé en arrière-plan.
 
 notice-lockedIdle =
@@ -997,6 +993,14 @@ passphrase-mismatch = Les phrases secrètes ne correspondent pas.
 passphrase-new-label = Nouvelle phrase secrète
 
 passphrase-rules = Utilisez au moins { $min } caractères. Les espaces sont permis; les mots de passe courants, les noms et les suites prévisibles sont refusés sur cet appareil.
+
+secret-show = Afficher
+
+secret-hide = Masquer
+
+passphrase-hide = Masquer la phrase secrète
+
+recover-key-hide = Masquer la clé de récupération
 
 passphrase-show = Afficher la phrase secrète
 
@@ -1282,8 +1286,6 @@ security-encryption-state = Activé — toujours
 security-encryption-title = Chiffrement
 
 security-lockNow = Verrouiller maintenant
-
-security-signOut = Se déconnecter
 
 security-oldBackups-deleteOlder = Supprimez les anciennes sauvegardes : les fichiers dont le nom commence par « myCarlos backup », et celles que vous avez renommées, sauf la nouvelle et ses copies. Elles se trouvent là où vous les avez enregistrées : un dossier, une clé USB ou, sur un téléphone, l’application Fichiers ou un espace de stockage en nuage.
 
@@ -2134,7 +2136,7 @@ aiHelper-resultLabelInfo = Ce que signifie « Brouillon IA »
 
 ai-label-settingsTitle = Avertissement sur les réponses de l’IA
 
-ai-label-settingsBody = Les réponses de l’IA peuvent contenir des erreurs, et chacune l’indique. Si vous choisissez « Ne plus afficher » sur une réponse, les réponses suivantes affichent une courte étiquette « Brouillon IA » au lieu de la phrase complète.
+ai-label-settingsBody = Les réponses de l’IA peuvent être fausses. Chacune le rappelle. Si vous aviez choisi un avertissement plus court, vous pouvez rétablir l’avertissement complet ici.
 
 ai-label-settingsShowFull = Afficher de nouveau l’avertissement complet
 
@@ -2343,6 +2345,18 @@ aiHelper-notice-intro = L’assistant IA explique un document en termes simples,
 
 aiHelper-notice-testBuild = Cette version de développement est réservée aux fichiers fictifs. Ne l’utilisez pas avec de vraies informations de santé.
 
+aiHelper-notice-deviceSummary = L’assistant IA résume les documents sur cet appareil. Vos documents restent sur cet appareil pendant cette étape.
+
+aiHelper-notice-exportSummary = Relisez tout l’aperçu avant d’enregistrer. Certains renseignements permettant d’identifier une personne peuvent échapper à myCarlos. Le fichier n’est pas chiffré. Vous choisissez de le transmettre ou non à un autre service d’IA.
+
+aiHelper-notice-cloudSummary = L’IA en nuage est facultative. Si vous l’activez, myCarlos vous demande de confirmer chaque envoi à votre fournisseur d’IA.
+
+aiHelper-notice-adviceSummary = L’IA peut se tromper.
+
+aiHelper-notice-preferenceHelp = Passez cet avis automatique avant d’utiliser l’IA sur cet appareil. Vous pouvez modifier ce choix dans « À propos de l’assistant IA ».
+
+aiHelper-notice-details = Tous les détails sur l’utilisation locale et l’exportation manuelle
+
 aiHelper-notice-shareHeading = Enregistrer le texte pour un autre service d’IA
 
 aiHelper-notice-shareBody = myCarlos peut enregistrer le texte d’un document après en avoir retiré les renseignements qui permettent d’identifier une personne, pour que vous puissiez le donner au service d’IA de votre choix. Il recherche les noms des personnes inscrites dans vos profils et dans « Renseignements des personnes », ainsi que les noms qui suivent un titre ou une étiquette comme « Dr ». Il recherche aussi les numéros de carte santé et de dossier médical, les dates de naissance, les âges de 90 ans et plus, les adresses, les codes postaux, les numéros de téléphone et de télécopieur, les adresses courriel et Web, les noms des cliniques et des médecins, ainsi que d’autres numéros d’identification comme les numéros de demande d’analyse, et retire ce qu’il trouve. Les dates qu’il reconnaît ne sont pas envoyées. Chacune est remplacée par une marque numérotée, comme « DATE 2, 14 jours après DATE 1 », pour que l’écart entre les dates reste clair sans les vraies dates. Un âge de 90 ans ou plus est remplacé par une marque numérotée qui indique « 90+ ».
@@ -2379,11 +2393,11 @@ interface-history-status = État
 
 interface-RecordDetails-anonymizeText = Préparer le texte pour une IA…
 
-interface-AddMenu-addDocument = Ajouter un document
+interface-AddMenu-addFile = Ajouter un fichier
+interface-AddMenu-takePhoto = Prendre une photo
+interface-AddMenu-recordVideo = Enregistrer une vidéo
 
 interface-AddMenu-importFile = Importer un fichier
-
-interface-AddMenu-importFileOrVideo = Importer des PDF, des images ou des vidéos
 
 interface-AnonymizePreview-title = Texte sans les détails identifiants
 
@@ -2826,6 +2840,9 @@ interface-VideoViewer-backBig = Reculer de { $seconds } s (j)
 interface-VideoViewer-forwardBig = Avancer de { $seconds } s (l)
 interface-VideoViewer-volumeUp = Augmenter le volume (↑)
 interface-VideoViewer-volumeDown = Baisser le volume (↓)
+interface-VideoViewer-volume = Volume
+interface-VideoViewer-chooseSpeaker = Choisir un haut-parleur
+interface-VideoViewer-speakerUnavailable = Impossible de changer de haut-parleur. La sortie actuelle est inchangée.
 interface-VideoViewer-mute = Couper le son (m)
 interface-VideoViewer-unmute = Rétablir le son (m)
 interface-VideoViewer-start = Au début (Origine)

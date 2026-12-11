@@ -25,7 +25,9 @@ describe("Appearance in Preferences", () => {
       </AppearanceProvider>,
     );
     // Four radio buttons, all in view, instead of a dropdown (#67).
-    const group = screen.getByRole("group", { name: humanText("Appearance") });
+    const group = screen.getByRole("radiogroup", {
+      name: humanText("Appearance"),
+    });
     expect(
       screen.queryByRole("combobox", { name: humanText("Appearance") }),
     ).toBeNull();
@@ -89,7 +91,9 @@ describe("Appearance in Preferences", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("blocked");
     });
-    const group = screen.getByRole("group", { name: humanText("Appearance") });
+    const group = screen.getByRole("radiogroup", {
+      name: humanText("Appearance"),
+    });
     const light = within(group).getByRole("radio", {
       name: humanText("Light"),
     });
@@ -155,7 +159,9 @@ describe("Appearance drawn as a row of buttons", () => {
         </AppearanceProvider>
       </div>,
     );
-    const group = screen.getByRole("group", { name: humanText("Appearance") });
+    const group = screen.getByRole("radiogroup", {
+      name: humanText("Appearance"),
+    });
     const labels = within(group)
       .getAllByRole("radio")
       .map((radio) => radio.closest("label") as HTMLElement);
@@ -167,10 +173,11 @@ describe("Appearance drawn as a row of buttons", () => {
     expect(group.tagName).toBe("FIELDSET");
     const radios = within(group).getAllByRole("radio");
     expect(radios).toHaveLength(4);
-    for (const radio of radios) {
-      expect(radio).toHaveAttribute("type", "radio");
-      expect(radio).toHaveAttribute("name", radios[0].getAttribute("name"));
-    }
+    for (const radio of radios) expect(radio).toHaveAttribute("type", "radio");
+    // Separate native names give each choice its own Tab stop within the radiogroup.
+    expect(
+      new Set(radios.map((radio) => radio.getAttribute("name"))).size,
+    ).toBe(4);
     expect(
       radios.filter((radio) => (radio as HTMLInputElement).checked),
     ).toHaveLength(1);
@@ -207,7 +214,7 @@ describe("Appearance drawn as a row of buttons", () => {
     ).toBe(before);
   });
 
-  it("is moved through with the arrow keys, choosing as it goes", async () => {
+  it("moves focus with arrow keys and chooses only on activation", async () => {
     const user = userEvent.setup();
     const { group } = renderIn(900);
     const system = within(group).getByRole("radio", {
@@ -219,8 +226,11 @@ describe("Appearance drawn as a row of buttons", () => {
       name: humanText("Light"),
     });
     expect(light).toHaveFocus();
+    expect(system).toBeChecked();
+    await user.keyboard(" ");
     expect(light).toBeChecked();
     await user.keyboard("{ArrowDown}");
+    await user.keyboard("{Enter}");
     expect(
       within(group).getByRole("radio", { name: humanText("Dark") }),
     ).toBeChecked();
@@ -283,8 +293,7 @@ describe("Preferences choices keep their focus ring and their words whole", () =
         </AppearanceProvider>
       </div>,
     );
-    // Preferences shows the language list once Change is pressed: open it, so its buttons are
-    // checked too (the 12 radios are Appearance's 4 and Language's 8).
+    // Open the compact list on a narrow window to include all eight language choices.
     for (const change of document.querySelectorAll<HTMLButtonElement>(
       '.language-current button[aria-expanded="false"]',
     ))

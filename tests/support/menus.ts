@@ -1,17 +1,31 @@
 import type { Page } from "@playwright/test";
 
-/** The Add document menu button in the sidebar (on a phone's width, the one beside the heading). */
+/** The Add file button beside the heading on a phone, or in the sidebar on desktop. */
 export const addButton = (page: Page) =>
   page
-    .getByRole("button", { name: /^Add document$|^Working…$/ })
+    .getByRole("button", { name: /^(Add file|Working…)$/ })
     .locator("visible=true")
     .first();
 
-/** Opens the Add document menu (if it is closed) and presses its item `name`. */
+export const addFileDialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Add file", exact: true });
+
+export const newFolderButton = (page: Page) =>
+  page
+    .getByRole("button", { name: "New folder", exact: true })
+    .locator("visible=true");
+
+/** Opens the chooser if it is closed. */
+export async function openAddFile(page: Page) {
+  const dialog = addFileDialog(page);
+  if (!(await dialog.isVisible())) await addButton(page).click();
+  return dialog;
+}
+
+/** Presses the named action in the Add file dialog. */
 export async function chooseAdd(page: Page, name: string) {
-  const add = addButton(page);
-  if ((await add.getAttribute("aria-expanded")) !== "true") await add.click();
-  await page.getByRole("menuitem", { name, exact: true }).click();
+  const dialog = await openAddFile(page);
+  await dialog.getByRole("button", { name, exact: true }).click();
 }
 
 /** The Sort or View menu button, named "Sort by: …" or "View: …". */

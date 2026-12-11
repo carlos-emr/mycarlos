@@ -1,8 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectOnlyFakedCommands } from "./support/a11y";
 import { translate } from "./support/fluent";
 import {
   FAKE_CLINIC_DOCUMENT,
+  FAKE_CLINIC,
   fakeVaultWith,
   myRecords,
   sidebar,
@@ -57,12 +58,10 @@ async function checkedDocument(page: Page, clinicServiceDate: string) {
   return row;
 }
 
-async function openReader(page: Page) {
-  await page
-    .getByRole("button", { name: FAKE_CLINIC_DOCUMENT, exact: true })
-    .click();
+async function openReader(page: Page, name = FAKE_CLINIC_DOCUMENT) {
+  await page.getByRole("button", { name, exact: true }).click();
   const details = page.getByRole("dialog", {
-    name: FAKE_CLINIC_DOCUMENT,
+    name,
     exact: true,
   });
   await details
@@ -71,7 +70,13 @@ async function openReader(page: Page) {
       exact: true,
     })
     .click();
-  return page.getByRole("dialog", { name: FAKE_CLINIC_DOCUMENT, exact: true });
+  return page.getByRole("dialog", { name, exact: true });
+}
+
+async function openReaderDetails(reader: Locator) {
+  const name = en("reader.details");
+  await reader.getByRole("button", { name, exact: true }).click();
+  return reader.getByRole("complementary", { name, exact: true });
 }
 
 test.beforeEach(({}, testInfo) => {
@@ -88,6 +93,21 @@ test("a clinic document shows the service date the clinic sent, in the library a
   await expect(row).toContainText(serviceDate("2026-10-13"));
   const reader = await openReader(page);
   await expect(reader).toContainText(serviceDate("2026-10-13"));
+  const details = await openReaderDetails(reader);
+  await expect(
+    details.getByText(en("portal.serviceDateLabel"), { exact: true }),
+  ).toBeVisible();
+  await expect(details.getByText("2026-10-13", { exact: true })).toBeVisible();
+  await expect(
+    details.getByText(en("library.status.verified"), { exact: true }),
+  ).toBeVisible();
+  await expect(
+    details.getByText(en("library.source.clinic", { clinic: FAKE_CLINIC })),
+  ).toBeVisible();
+  await expect(
+    details.getByText(en("interface.LibrarySidebar.sharedWithMe")),
+  ).toBeVisible();
+  await expect(details.getByRole("button")).toHaveCount(1);
   await expectOnlyFakedCommands(page);
 });
 
@@ -97,7 +117,12 @@ test("a clinic document whose service date was not recorded says so", async ({
   const row = await checkedDocument(page, "");
   const unknown = serviceDate(en("portal.dateNotRecorded"));
   await expect(row).toContainText(unknown);
-  await expect(await openReader(page)).toContainText(unknown);
+  const reader = await openReader(page);
+  await expect(reader).toContainText(unknown);
+  const details = await openReaderDetails(reader);
+  await expect(
+    details.getByText(en("portal.dateNotRecorded"), { exact: true }),
+  ).toBeVisible();
 });
 
 test("a document the patient added has no service date line", async ({
@@ -109,4 +134,13 @@ test("a document the patient added has no service date line", async ({
   await expect(page.getByText(/^Service date:/, { exact: false })).toHaveCount(
     0,
   );
+  const reader = await openReader(page, "FAKE Letter.pdf");
+  const details = await openReaderDetails(reader);
+  await expect(
+    details.getByText(en("library.source.manualImport"), { exact: true }),
+  ).toBeVisible();
+  await expect(
+    details.getByText(en("portal.serviceDateLabel"), { exact: true }),
+  ).toHaveCount(0);
+  await expectOnlyFakedCommands(page);
 });

@@ -54,7 +54,7 @@ for (const [computerLocale, expectedName] of [
       );
       await fakeVaultWith(page, { start: "unlocked" });
       await page.goto("/");
-      await chooseAdd(page, "Take a photo");
+      await chooseAdd(page, "Take photo");
       const camera = page.getByRole("dialog", { name: "Take a photo" });
       await expect(
         camera.getByText(
@@ -166,7 +166,7 @@ test("says how to allow the camera when it is refused", async ({
   // No camera permission is granted, so Chromium refuses the request.
   await fakeVaultWith(page, { start: "unlocked" });
   await page.goto("/");
-  await chooseAdd(page, "Take a photo");
+  await chooseAdd(page, "Take photo");
   const camera = page.getByRole("dialog", { name: "Take a photo" });
   await camera.getByRole("button", { name: "Use the camera" }).click();
   await expect(camera.getByRole("alert")).toHaveText(
@@ -183,7 +183,7 @@ test("says how to allow the camera when it is refused", async ({
   ).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath("camera-refused.png") });
   await camera.getByRole("button", { name: "Close" }).click();
-  // The photo is an item of the Add document menu, which gives the focus back to its button.
+  // The camera closes and returns focus to Add file.
   await expect(addButton(page)).toBeFocused();
   expect(await fakeCalls(page, "vault_save_photo")).toEqual([]);
   await expectOnlyFakedCommands(page);
@@ -253,7 +253,7 @@ test("chooses the camera for a photo, remembers it, and takes the photo with it"
   await page.addInitScript(TWO_CAMERAS);
   await fakeVaultWith(page, { start: "unlocked" });
   await page.goto("/");
-  await chooseAdd(page, "Take a photo");
+  await chooseAdd(page, "Take photo");
   const camera = page.getByRole("dialog", { name: "Take a photo" });
   await camera.getByRole("button", { name: "Use the camera" }).click();
   const shutter = camera.getByRole("button", { name: "Take photo" });
@@ -307,7 +307,7 @@ test("chooses the camera for a photo, remembers it, and takes the photo with it"
   await expect(details).toBeHidden();
 
   // The choice is remembered: the next photo opens the second camera at once.
-  await chooseAdd(page, "Take a photo");
+  await chooseAdd(page, "Take photo");
   const again = page.getByRole("dialog", { name: "Take a photo" });
   await expect(again.getByRole("button", { name: "Take photo" })).toBeEnabled();
   await expect(again.getByRole("combobox", { name: "Camera" })).toHaveValue(
@@ -333,7 +333,7 @@ test("a remembered camera that is gone is replaced by the system's default, and 
   });
   await fakeVaultWith(page, { start: "unlocked" });
   await page.goto("/");
-  await chooseAdd(page, "Take a photo");
+  await chooseAdd(page, "Take photo");
   const camera = page.getByRole("dialog", { name: "Take a photo" });
   await expect(
     camera.getByRole("button", { name: "Take photo" }),
@@ -355,7 +355,7 @@ test("on a phone, says the phone asks once, takes a photo and says where to allo
   await context.grantPermissions(["camera"]);
   await fakeVaultWith(page, { start: "unlocked", platform: "android" });
   await page.goto("/");
-  await chooseAdd(page, "Take a photo");
+  await chooseAdd(page, "Take photo");
   const camera = page.getByRole("dialog", { name: "Take a photo" });
   await expect(
     camera.getByText(
@@ -384,7 +384,7 @@ test("on a phone, says the phone asks once, takes a photo and says where to allo
   // Refused: where to allow it on the phone.
   await context.clearPermissions();
   await page.keyboard.press("Escape");
-  await chooseAdd(page, "Take a photo");
+  await chooseAdd(page, "Take photo");
   await expect(camera.getByRole("alert")).toHaveText(
     translate("en", "interface.camera.denied", {
       help: translate(
@@ -413,7 +413,7 @@ test.describe("computer locale en-US, twice", () => {
     await fakeVaultWith(page, { start: "unlocked" });
     await page.goto("/");
     const take = async (again: boolean) => {
-      await chooseAdd(page, "Take a photo");
+      await chooseAdd(page, "Take photo");
       const camera = page.getByRole("dialog", { name: "Take a photo" });
       const use = camera.getByRole("button", { name: "Use the camera" });
       // Once the camera is allowed, the next time it goes live at once.

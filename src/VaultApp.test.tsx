@@ -1,11 +1,11 @@
 import { humanText, humanValue, visibleText } from "./test/humanText";
 import {
-  addMenuItemNow,
+  addChoiceNow,
   chooseAdd,
   chooseToolbar,
   headMenuItemNow,
-  importMenuItem,
-  importMenuItemNow,
+  importChoice,
+  importChoiceNow,
 } from "./test/menus";
 import { birthDateGroup, enterBirthDate } from "./test/birthDate";
 import {
@@ -84,6 +84,7 @@ import type {
   SavedBackup,
   SavedProfileExport,
   VaultBridge,
+  VaultLockNotice,
   VaultSnapshot,
   ViewedPage,
 } from "./vault";
@@ -149,6 +150,8 @@ function nativeBridge(overrides: Partial<VaultBridge> = {}): VaultBridge {
       .fn()
       .mockImplementation(async () => captureSnapshot(emptySnapshot)),
     lock: vi.fn().mockResolvedValue(undefined),
+    minimizeLockState: vi.fn().mockResolvedValue(null),
+    minimizeLockAck: vi.fn().mockResolvedValue(undefined),
     touch: vi.fn().mockResolvedValue(undefined),
     setAutoLock: vi.fn().mockResolvedValue(undefined),
     platform: vi.fn().mockResolvedValue("windows"),
@@ -398,7 +401,7 @@ async function expectNothingKeptAfterUnlock() {
 // finishes the import, which lets the held lock proceed.
 async function holdLockForImport(bridge: VaultBridge, finish: () => void) {
   const user = userEvent.setup();
-  await user.click(await importMenuItem());
+  await user.click(await importChoice());
   await waitFor(() => expect(bridge.importPickedFiles).toHaveBeenCalled());
   const visibility = vi
     .spyOn(document, "visibilityState", "get")
@@ -1112,7 +1115,7 @@ describe("durable vault UI", () => {
       "river-azimuth-cobalt-sparrow-934",
     );
     await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
-    await user.click(await importMenuItem());
+    await user.click(await importChoice());
 
     expect(await screen.findByText(humanText("report.pdf"))).toBeVisible();
     expect(
@@ -1158,7 +1161,7 @@ describe("durable vault UI", () => {
       await user.click(
         screen.getByRole("button", { name: humanText("Unlock") }),
       );
-      await user.click(await importMenuItem());
+      await user.click(await importChoice());
       return bridge;
     }
 
@@ -1228,7 +1231,7 @@ describe("durable vault UI", () => {
       );
       await waitFor(() => expect(bridge.importPickedVideo).toHaveBeenCalled());
 
-      await user.click(await importMenuItem());
+      await user.click(await importChoice());
 
       await waitFor(() =>
         expect(bridge.pickImportFiles).toHaveBeenCalledWith("profile-1", []),
@@ -1644,7 +1647,7 @@ describe("durable vault UI", () => {
       name: humanText("Shared with me, 2 new"),
     });
     // With one person it sits beside My records, at the top level and in no
-    // one's records (Ben, 21 Oct); above the people, under Add document.
+    // one's records (Ben, 21 Oct); above the people, under Add file.
     const mine = within(
       screen.getByRole("navigation", { name: humanText("Record library") }),
     ).getByRole("button", { name: humanText(/^My records/) });
@@ -1668,12 +1671,14 @@ describe("durable vault UI", () => {
         screen.getByRole("button", { name: humanText("Shared with me") }),
       ).toBeVisible(),
     );
-    // Nothing is made in it: the Add document menu is closed, and choosing from it leaves Shared
-    // for the person's own folders first (see the sidebar tests).
+    // Adding from Shared with me uses the person's own folders.
     expect(
-      screen.getByRole("button", { name: humanText("Add document") }),
-    ).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText(humanText("New folder"))).toBeNull();
+      screen.getByRole("button", { name: humanText("Add file") }),
+    ).toHaveAttribute("aria-haspopup", "dialog");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: humanText("New folder") }),
+    ).toBeVisible();
 
     await user.click(
       screen.getByRole("button", {
@@ -6423,7 +6428,7 @@ describe("durable vault UI", () => {
       expect(
         await screen.findByText(humanText("FAKE_Results.pdf")),
       ).toBeVisible();
-      const choose = await importMenuItem();
+      const choose = await importChoice();
       await user.click(choose);
       await waitFor(() => expect(snapshot).toHaveBeenCalledTimes(2));
       await waitFor(() => expect(choose).toBeEnabled());
@@ -6478,7 +6483,7 @@ describe("durable vault UI", () => {
     expect(
       await screen.findByText(humanText("FAKE_NewRuntime.pdf")),
     ).toBeVisible();
-    const choose = await importMenuItem();
+    const choose = await importChoice();
     await user.click(choose);
     expect(
       await screen.findByText(humanText("FAKE_LaterRuntime.pdf")),
@@ -7192,7 +7197,7 @@ describe("durable vault UI", () => {
     await act(async () => {
       render(<VaultApp bridge={bridge} />);
     });
-    const importItem = importMenuItemNow();
+    const importItem = importChoiceNow();
     await act(async () => {
       fireEvent.click(importItem);
     });
@@ -7329,7 +7334,7 @@ describe("durable vault UI", () => {
       );
       await unlockWithoutWaiting();
       // A picker opened at once, before the result was written.
-      const importItem = importMenuItemNow();
+      const importItem = importChoiceNow();
       await act(async () => {
         fireEvent.click(importItem);
       });
@@ -7359,7 +7364,7 @@ describe("durable vault UI", () => {
       await lockWithHeldOutcome(bridge);
       await unlockWithoutWaiting();
       // An operation started at once reports first.
-      const importItem = importMenuItemNow();
+      const importItem = importChoiceNow();
       await act(async () => {
         fireEvent.click(importItem);
       });
@@ -7613,7 +7618,7 @@ describe("durable vault UI", () => {
       expect(
         await screen.findByText(
           humanText(
-            /To import PDFs, unlock your vault and use “Add document › Import a file”/,
+            /To import PDFs, unlock your vault and use “Add file › Import file”/,
           ),
         ),
       ).toBeVisible();
@@ -7656,7 +7661,7 @@ describe("durable vault UI", () => {
     try {
       render(<VaultApp bridge={bridge} />);
 
-      await user.click(await importMenuItem());
+      await user.click(await importChoice());
       await waitFor(() => expect(importPickedFiles).toHaveBeenCalled());
       await act(async () => {
         visibilityState = "hidden";
@@ -7689,7 +7694,7 @@ describe("durable vault UI", () => {
       await expectOutcomeAfterUnlock("1 document encrypted and added.");
 
       // The held lock is spent: a transfer in the next session does not lock.
-      await user.click(await importMenuItem());
+      await user.click(await importChoice());
       await act(async () =>
         finishImport({ imported: [], skippedDuplicates: [] }),
       );
@@ -7738,11 +7743,11 @@ describe("durable vault UI", () => {
       lock: vi.fn(async () => cancelImport(CANCELLED)),
     });
     render(<VaultApp bridge={bridge} />);
-    await user.click(await importMenuItem());
+    await user.click(await importChoice());
     expect(
       await screen.findByText(humanText("1 document encrypted and added.")),
     ).toBeVisible();
-    await user.click(await importMenuItem());
+    await user.click(await importChoice());
     await waitFor(() =>
       expect(bridge.importPickedFiles).toHaveBeenCalledTimes(2),
     );
@@ -7777,7 +7782,7 @@ describe("durable vault UI", () => {
       .mockReturnValue("visible");
     try {
       render(<VaultApp bridge={bridge} />);
-      await user.click(await importMenuItem());
+      await user.click(await importChoice());
       await waitFor(() => expect(bridge.importPickedFiles).toHaveBeenCalled());
       visibility.mockReturnValue("hidden");
       await act(async () => {
@@ -8179,6 +8184,8 @@ describe("durable vault UI", () => {
     aiModelSpeed: "allowed",
     onAiAnswerStarted: "allowed",
     onVaultLocked: "allowed",
+    minimizeLockState: "allowed",
+    minimizeLockAck: "allowed",
     trayWaiting: "allowed",
     onTrayWaiting: "allowed",
     documentText: "allowed",
@@ -8240,8 +8247,8 @@ describe("durable vault UI", () => {
     expect(openers.map(labelOf).sort()).toEqual([
       // The sidebar's and the header's Add control (the overhaul renders it twice; one of them is
       // not on screen in this window's layout).
-      "Add document▾",
-      "Add document▾",
+      "Add file",
+      "Add file",
       "More for Jamie",
       "Sort by: Newest first",
       "View: List",
@@ -8257,7 +8264,7 @@ describe("durable vault UI", () => {
     // and left out, and the ones that remain are exactly these four.
     const onScreen = openers.filter((opener) => opener.checkVisibility());
     expect(onScreen.map(labelOf).sort()).toEqual([
-      "Add document▾",
+      "Add file",
       "More for Jamie",
       "Sort by: Newest first",
       "View: List",
@@ -8268,9 +8275,13 @@ describe("durable vault UI", () => {
       expect(opener, `${label} can be pressed`).toBeEnabled();
       await user.click(opener);
       // A popup really opened (an opener that does nothing would pass every check below).
-      expect(opener.getAttribute("aria-expanded"), `${label} opened`).toBe(
-        "true",
-      );
+      if (opener.getAttribute("aria-haspopup") === "dialog") {
+        expect(
+          screen.getByRole("dialog", { name: humanText(label) }),
+        ).toBeVisible();
+      } else {
+        expect(opener).toHaveAttribute("aria-expanded", "true");
+      }
       await waitFor(() =>
         expect(shown().length, `${label} brought a popup`).toBeGreaterThan(0),
       );
@@ -8409,7 +8420,7 @@ describe("durable vault UI", () => {
     // vault (which stays possible, see BRIDGE_CLASS). Nothing else is skipped, and the set that
     // was skipped is asserted at the end, so a real write cannot hide in a substring.
     const NAVIGATION =
-      /^(lock now|sign out|cancel|close|back|not now|done|skip|dismiss|my records|records|security|preferences|ai helper|shared with me|hidden|jamie\d.*|fake robin\d.*|shared with me\d.*|erase.*)$/i;
+      /^(lock now|cancel|close|back|not now|done|skip|dismiss|my records|records|security|preferences|ai helper|shared with me|hidden|jamie\d.*|fake robin\d.*|shared with me\d.*|erase.*)$/i;
     const skipped = new Set<string>();
     const isNavigation = (name: string) => {
       const navigation = NAVIGATION.test(name);
@@ -8539,7 +8550,6 @@ describe("durable vault UI", () => {
       "Preferences",
       "Security",
       "Shared with me",
-      "Sign out",
     ]);
   });
 
@@ -8644,14 +8654,14 @@ describe("durable vault UI", () => {
     expect(bridge.createProfile).toHaveBeenCalledTimes(1);
   });
 
-  it("chooses files to import once for a double click on Import a file", async () => {
+  it("chooses files to import once for a double click on Import file", async () => {
     const slow = pendingCall<string | null>();
     const bridge = nativeBridge({
       status: vi.fn().mockResolvedValue("unlocked"),
       pickImportFiles: vi.fn().mockReturnValue(slow.promise),
     });
     render(<VaultApp bridge={bridge} />);
-    const add = await importMenuItem();
+    const add = await importChoice();
     fireEvent.click(add);
     fireEvent.click(add);
     await waitFor(() => expect(bridge.pickImportFiles).toHaveBeenCalled());
@@ -8788,7 +8798,7 @@ describe("durable vault UI", () => {
     "native/ProfileHandover.tsx handover.import.previousNames": "unmounted",
     "native/ProfileHandover.tsx handover.import.says": "unmounted",
     "native/ProfileHandover.tsx hiddenPeople.confirm.body": "unmounted",
-    "native/RecordDetails.tsx fileUnder.words": "unmounted",
+    "native/RecordMetadata.tsx fileUnder.words": "unmounted",
     "native/RecordDialog.tsx interface.RecordDialog.recordAVideoFor":
       "unmounted",
     "native/RecordSource.tsx library.source.clinic": "unmounted",
@@ -8979,7 +8989,7 @@ describe("durable vault UI", () => {
           }),
         }),
         run: async (user) => {
-          await user.click(await importMenuItem());
+          await user.click(await importChoice());
         },
       },
       {
@@ -9697,6 +9707,7 @@ describe("durable vault UI", () => {
    * kept when a vault is erased, as the same person keeps the same device. */
   const DEVICE_SETTINGS: Record<string, string> = {
     "mycarlos.aiLabelShort.v1": "{}",
+    "mycarlos.skipLocalAiNotice.v1": "1",
     "mycarlos.appearance.v1": "dark",
     "mycarlos.autoLockMinutes.v1": "10",
     "mycarlos.cameraExplained.v1": "1",
@@ -9740,6 +9751,7 @@ describe("durable vault UI", () => {
       "/src/aiLabelPreference.ts",
       "/src/appearance.ts", // keeps `window.localStorage` in a local `storage` alias
       "/src/i18n/core.ts",
+      "/src/native/VaultLibrary.tsx", // local AI introduction preference
       "/src/native/autoLock.ts",
       "/src/native/mediaDevices.ts",
       "/src/native/oldBackups.ts",
@@ -10089,7 +10101,7 @@ describe("durable vault UI", () => {
       .mockImplementation(() => visibilityState);
     try {
       render(<VaultApp bridge={bridge} />);
-      await user.click(await importMenuItem());
+      await user.click(await importChoice());
       await waitFor(() => expect(pickImportFiles).toHaveBeenCalled());
 
       await act(async () => {
@@ -10144,7 +10156,7 @@ describe("durable vault UI", () => {
         pickImportFiles,
       });
       render(<VaultApp bridge={bridge} />);
-      await user.click(await importMenuItem());
+      await user.click(await importChoice());
       await waitFor(() => expect(pickImportFiles).toHaveBeenCalled());
       return { bridge, finish: (pick: string | null) => finishPick(pick) };
     };
@@ -10378,7 +10390,7 @@ describe("durable vault UI", () => {
       try {
         window.localStorage.removeItem("mycarlos.cameraExplained.v1");
         render(<VaultApp bridge={bridge} />);
-        await chooseAdd(user, "Take a photo");
+        await chooseAdd(user, "Take photo");
         await user.click(
           screen.getByRole("button", { name: humanText("Use the camera") }),
         );
@@ -10439,7 +10451,7 @@ describe("durable vault UI", () => {
       .mockImplementation(() => visibilityState);
     try {
       render(<VaultApp bridge={bridge} />);
-      await user.click(await importMenuItem());
+      await user.click(await importChoice());
       await waitFor(() => expect(pickImportFiles).toHaveBeenCalled());
       await act(async () => {
         visibilityState = "hidden";
@@ -10477,7 +10489,7 @@ describe("durable vault UI", () => {
       await act(async () => {
         render(<VaultApp bridge={bridge} />);
       });
-      const importItem = importMenuItemNow();
+      const importItem = importChoiceNow();
       await act(async () => {
         fireEvent.click(importItem);
       });
@@ -10499,7 +10511,7 @@ describe("durable vault UI", () => {
       await act(async () => {
         render(<VaultApp bridge={bridge} />);
       });
-      const importItem = importMenuItemNow();
+      const importItem = importChoiceNow();
       await act(async () => {
         fireEvent.click(importItem);
       });
@@ -10529,7 +10541,7 @@ describe("durable vault UI", () => {
       await act(async () => {
         render(<VaultApp bridge={bridge} />);
       });
-      const importItem = importMenuItemNow();
+      const importItem = importChoiceNow();
       await act(async () => {
         fireEvent.click(importItem);
       });
@@ -10559,7 +10571,7 @@ describe("durable vault UI", () => {
       await act(async () => {
         render(<VaultApp bridge={bridge} />);
       });
-      const importItem = importMenuItemNow();
+      const importItem = importChoiceNow();
       await act(async () => {
         fireEvent.click(importItem);
       });
@@ -11038,7 +11050,7 @@ describe("durable vault UI", () => {
         }),
     });
     render(<VaultApp bridge={bridge} />);
-    await user.click(await importMenuItem());
+    await user.click(await importChoice());
     await waitFor(() => expect(bridge.importPickedFiles).toHaveBeenCalled());
     await user.click(
       screen.getByRole("button", { name: humanText(/Lock now/) }),
@@ -11086,7 +11098,7 @@ describe("durable vault UI", () => {
       .mockReturnValue("visible");
     try {
       render(<VaultApp bridge={bridge} />);
-      await user.click(await importMenuItem());
+      await user.click(await importChoice());
       await waitFor(() => expect(bridge.importPickedFiles).toHaveBeenCalled());
       visibility.mockReturnValue("hidden");
       await act(async () => {
@@ -11149,7 +11161,7 @@ describe("durable vault UI", () => {
       );
       await user.click(screen.getByRole("button", { name: "Unlock" }));
       await screen.findByRole("heading", { name: "My records" });
-      await user.click(await importMenuItem());
+      await user.click(await importChoice());
       await waitFor(() => expect(bridge.importPickedFiles).toHaveBeenCalled());
       visibility.mockReturnValue("hidden");
       await act(async () => {
@@ -11206,7 +11218,7 @@ describe("durable vault UI", () => {
         await act(async () => {
           render(<VaultApp bridge={bridge} />);
         });
-        const importItem = importMenuItemNow();
+        const importItem = importChoiceNow();
         await act(async () => {
           fireEvent.click(importItem);
         });
@@ -11269,7 +11281,7 @@ describe("durable vault UI", () => {
         await act(async () => {
           render(<VaultApp bridge={bridge} />);
         });
-        const importItem = importMenuItemNow();
+        const importItem = importChoiceNow();
         await act(async () => {
           fireEvent.click(importItem);
         });
@@ -11309,7 +11321,7 @@ describe("durable vault UI", () => {
       await act(async () => {
         render(<VaultApp bridge={bridge} />);
       });
-      const importItem = importMenuItemNow();
+      const importItem = importChoiceNow();
       await act(async () => {
         fireEvent.click(importItem);
       });
@@ -11332,7 +11344,7 @@ describe("durable vault UI", () => {
       await act(async () => {
         render(<VaultApp bridge={bridge} />);
       });
-      const importItem = importMenuItemNow();
+      const importItem = importChoiceNow();
       await act(async () => {
         fireEvent.click(importItem);
       });
@@ -11370,7 +11382,7 @@ describe("durable vault UI", () => {
       await act(async () => {
         render(<VaultApp bridge={bridge} />);
       });
-      const importItem = importMenuItemNow();
+      const importItem = importChoiceNow();
       await act(async () => {
         fireEvent.click(importItem);
       });
@@ -11412,7 +11424,7 @@ describe("durable vault UI", () => {
           humanText("Vault unlocked. 1 document encrypted and added."),
         ),
       ).toBeVisible();
-      const secondImportItem = importMenuItemNow();
+      const secondImportItem = importChoiceNow();
       await act(async () => {
         fireEvent.click(secondImportItem);
       });
@@ -11458,7 +11470,7 @@ describe("durable vault UI", () => {
       .mockReturnValue("visible");
     try {
       render(<VaultApp bridge={bridge} />);
-      await user.click(await importMenuItem());
+      await user.click(await importChoice());
       await waitFor(() => expect(bridge.importPickedFiles).toHaveBeenCalled());
       visibility.mockReturnValue("hidden");
       await act(async () => {
@@ -11561,7 +11573,7 @@ describe("durable vault UI", () => {
       await act(async () => {
         render(<VaultApp bridge={bridge} />);
       });
-      const importItem = importMenuItemNow();
+      const importItem = importChoiceNow();
       await act(async () => {
         fireEvent.click(importItem);
       });
@@ -11600,7 +11612,7 @@ describe("durable vault UI", () => {
       await act(async () => {
         render(<VaultApp bridge={bridge} />);
       });
-      const importItem = importMenuItemNow();
+      const importItem = importChoiceNow();
       await act(async () => {
         fireEvent.click(importItem);
       });
@@ -11668,7 +11680,7 @@ describe("durable vault UI", () => {
       .mockReturnValue("visible");
     try {
       render(<VaultApp bridge={bridge} />);
-      await user.click(await importMenuItem());
+      await user.click(await importChoice());
       await waitFor(() => expect(bridge.importPickedFiles).toHaveBeenCalled());
       visibility.mockReturnValue("hidden");
       await act(async () => {
@@ -11692,7 +11704,7 @@ describe("durable vault UI", () => {
       .mockReturnValue("visible");
     try {
       render(<VaultApp bridge={bridge} />);
-      await user.click(await importMenuItem());
+      await user.click(await importChoice());
       await waitFor(() => expect(bridge.importPickedFiles).toHaveBeenCalled());
       visibility.mockReturnValue("hidden");
       await act(async () => {
@@ -11889,7 +11901,7 @@ describe("durable vault UI", () => {
         .mockReturnValue("visible");
       try {
         render(<VaultApp bridge={bridge} />);
-        await user.click(await importMenuItem());
+        await user.click(await importChoice());
         await waitFor(() =>
           expect(bridge.importPickedFiles).toHaveBeenCalled(),
         );
@@ -11945,7 +11957,7 @@ describe("durable vault UI", () => {
         .mockReturnValue("visible");
       try {
         render(<VaultApp bridge={bridge} />);
-        await user.click(await importMenuItem());
+        await user.click(await importChoice());
         await waitFor(() =>
           expect(bridge.importPickedFiles).toHaveBeenCalled(),
         );
@@ -12002,7 +12014,7 @@ describe("durable vault UI", () => {
         .mockReturnValue("visible");
       try {
         render(<VaultApp bridge={bridge} />);
-        await user.click(await importMenuItem());
+        await user.click(await importChoice());
         await waitFor(() =>
           expect(bridge.importPickedFiles).toHaveBeenCalled(),
         );
@@ -12063,7 +12075,7 @@ describe("durable vault UI", () => {
         .mockReturnValue("visible");
       try {
         render(<VaultApp bridge={bridge} />);
-        await user.click(await importMenuItem());
+        await user.click(await importChoice());
         await waitFor(() =>
           expect(bridge.importPickedFiles).toHaveBeenCalled(),
         );
@@ -12223,7 +12235,7 @@ describe("durable vault UI", () => {
         .mockReturnValue("visible");
       try {
         render(<VaultApp bridge={bridge} />);
-        await user.click(await importMenuItem());
+        await user.click(await importChoice());
         await waitFor(() =>
           expect(bridge.importPickedFiles).toHaveBeenCalled(),
         );
@@ -12322,7 +12334,7 @@ describe("durable vault UI", () => {
         .mockReturnValue("visible");
       try {
         render(<VaultApp bridge={bridge} />);
-        await user.click(await importMenuItem());
+        await user.click(await importChoice());
         await waitFor(() =>
           expect(bridge.importPickedFiles).toHaveBeenCalled(),
         );
@@ -12421,7 +12433,7 @@ describe("durable vault UI", () => {
         .mockReturnValue("visible");
       try {
         render(<VaultApp bridge={bridge} />);
-        await user.click(await importMenuItem());
+        await user.click(await importChoice());
         await waitFor(() =>
           expect(bridge.importPickedFiles).toHaveBeenCalled(),
         );
@@ -12520,7 +12532,7 @@ describe("durable vault UI", () => {
         .mockReturnValue("visible");
       try {
         render(<VaultApp bridge={bridge} />);
-        await user.click(await importMenuItem());
+        await user.click(await importChoice());
         await waitFor(() =>
           expect(bridge.importPickedFiles).toHaveBeenCalled(),
         );
@@ -12619,7 +12631,7 @@ describe("durable vault UI", () => {
         .mockReturnValue("visible");
       try {
         render(<VaultApp bridge={bridge} />);
-        await user.click(await importMenuItem());
+        await user.click(await importChoice());
         await waitFor(() =>
           expect(bridge.importPickedFiles).toHaveBeenCalled(),
         );
@@ -12688,7 +12700,7 @@ describe("durable vault UI", () => {
         importPickedFiles: vi.fn(() => new Promise<never>(() => undefined)),
       });
       render(<VaultApp bridge={bridge} />);
-      await user.click(await importMenuItem());
+      await user.click(await importChoice());
       await waitFor(() => expect(bridge.importPickedFiles).toHaveBeenCalled());
       if (shown) expect(screen.getByText(humanText(IOS_PAUSE))).toBeVisible();
       else
@@ -12706,7 +12718,7 @@ describe("durable vault UI", () => {
     });
     render(<VaultApp bridge={bridge} />);
 
-    await user.click(await importMenuItem());
+    await user.click(await importChoice());
     await waitFor(() => expect(bridge.importPickedFiles).toHaveBeenCalled());
     // Locking is what cancels streaming I/O, so it must stay reachable.
     expect(
@@ -12909,7 +12921,7 @@ describe("durable vault UI", () => {
     });
     render(<VaultApp bridge={bridge} />);
 
-    await user.click(await importMenuItem());
+    await user.click(await importChoice());
     await waitFor(() =>
       expect(screen.getByRole("status")).not.toBeEmptyDOMElement(),
     );
@@ -14164,7 +14176,7 @@ describe("durable vault UI", () => {
         "1 damaged document hidden. It is listed under Hidden. The vault accepts changes again.",
       ),
     );
-    expect(addMenuItemNow("New folder")).toBeEnabled();
+    expect(addChoiceNow("New folder")).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Security" }));
     await user.click(
       screen.getByRole("button", { name: humanText(/^Hidden/) }),
@@ -14295,7 +14307,7 @@ describe("durable vault UI", () => {
     expect(
       screen.queryByText(humanText("FAKE_Lost.pdf")),
     ).not.toBeInTheDocument();
-    expect(addMenuItemNow("New folder")).toBeEnabled();
+    expect(addChoiceNow("New folder")).toBeEnabled();
   });
 
   it("does not claim the vault accepts changes when removal left it read-only", async () => {
@@ -14590,7 +14602,7 @@ describe("durable vault UI", () => {
       "Changes are paused.",
     );
     expect(
-      await screen.findByRole("button", { name: humanText("Add document") }),
+      await screen.findByRole("button", { name: humanText("Add file") }),
     ).toBeDisabled();
   });
 
@@ -15000,7 +15012,7 @@ describe("the app's notices in the language in use (#46)", () => {
         humanText(
           // findByText collapses the no-break spaces inside « » to spaces.
           translate("fr", "notice.dropRefused", {
-            button: `${translate("fr", "interface.AddMenu.addDocument")} › ${translate("fr", "interface.AddMenu.importFile")}`,
+            button: `${translate("fr", "interface.AddMenu.addFile")} › ${translate("fr", "interface.AddMenu.importFile")}`,
           }).replace(/\s+/g, " "),
         ),
       ),
@@ -15517,7 +15529,7 @@ describe("clinic connection operations", () => {
       await user.click(
         screen.getAllByRole("button", { name: /^My records/ })[0],
       );
-      await user.click(await importMenuItem());
+      await user.click(await importChoice());
       await waitFor(() =>
         expect(
           stage === "picker"
@@ -15671,7 +15683,7 @@ describe("clinic connection operations", () => {
       await user.click(
         screen.getAllByRole("button", { name: /^My records/ })[0],
       );
-      await chooseAdd(user, "Take a photo");
+      await chooseAdd(user, "Take photo");
       const shutter = screen.getByRole("button", { name: "Take photo" });
       await waitFor(() => expect(shutter).toBeEnabled());
       fireEvent.click(shutter);
@@ -15841,7 +15853,7 @@ describe("clinic connection operations", () => {
     await waitFor(() => expect(bridge.connectPortal).toHaveBeenCalledOnce());
     const user = userEvent.setup();
     await user.click(screen.getAllByRole("button", { name: /^My records/ })[0]);
-    await user.click(await importMenuItem());
+    await user.click(await importChoice());
     await waitFor(() => expect(bridge.pickImportFiles).toHaveBeenCalled());
     current = { ...clinicSnapshot, portalLinks: [connectedLink] };
     await act(async () =>
@@ -15965,7 +15977,7 @@ describe("clinic connection operations", () => {
     // The third request must have entered before the picker is opened.
     await waitFor(() => expect(bridge.connectPortal).toHaveBeenCalledTimes(3));
     await user.click(screen.getAllByRole("button", { name: /^My records/ })[0]);
-    await user.click(await importMenuItem());
+    await user.click(await importChoice());
     await waitFor(() => expect(bridge.pickImportFiles).toHaveBeenCalled());
     expect(bridge.connectPortal).toHaveBeenCalledTimes(3);
     await act(async () => refuseLater({ code: "portal_busy" }));
@@ -16858,7 +16870,7 @@ describe("automatic clinic approval checks in the app (#131)", () => {
       await pass(0);
       expect(bridge.snapshot).toHaveBeenCalledTimes(reads + 1);
       expect(
-        screen.getByRole("button", { name: humanText("Add document") }),
+        screen.getByRole("button", { name: humanText("Add file") }),
       ).toBeDisabled();
       expect(bridge.lock).not.toHaveBeenCalled();
     },
@@ -18284,7 +18296,7 @@ describe("Automatic arrival snapshot ownership", () => {
     await screen.findByRole("heading", { name: humanText("My records") });
     act(() => window.dispatchEvent(new Event("focus")));
     await waitFor(() => expect(snapshot).toHaveBeenCalledTimes(2));
-    await user.click(await importMenuItem());
+    await user.click(await importChoice());
     await screen.findByText(humanText("FAKE newer manual.pdf"));
     await act(async () => finishAutomatic());
     expect(screen.getByText(humanText("FAKE newer manual.pdf"))).toBeVisible();
@@ -18318,7 +18330,7 @@ describe("Automatic arrival snapshot ownership", () => {
     });
     render(<VaultApp bridge={bridge} />);
     await screen.findByRole("heading", { name: humanText("My records") });
-    await user.click(await importMenuItem());
+    await user.click(await importChoice());
     await waitFor(() => expect(snapshot).toHaveBeenCalledTimes(2));
     await act(async () => window.dispatchEvent(new Event("focus")));
     await screen.findByText(humanText("FAKE newer automatic.pdf"));
@@ -18613,16 +18625,23 @@ describe("a document waiting, as the tray check found it while the vault was loc
   });
 });
 
-describe("the vault locked natively: closed to the tray, Quit or the native idle lock (#206)", () => {
+describe("the vault locked natively (#206, #719)", () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.localStorage.setItem("mycarlos.autoLockMinutes.v1", "1");
   });
 
+  type LockListener = Parameters<NonNullable<VaultBridge["onVaultLocked"]>>[0];
+
+  const backgroundLocks = [
+    { by: "closed" },
+    { by: "minimized", generation: 1 },
+  ] as const;
+
   // An unlocked library with FAKE_Results.pdf, and the way to say what the
   // native side would emit.
   async function openLibrary(overrides: Partial<VaultBridge> = {}) {
-    let say: (locked: { by: "closed" | "idle" }) => void = () => {
+    let say: LockListener = () => {
       throw new Error("the screen did not listen for the native lock");
     };
     const stop = vi.fn();
@@ -18640,12 +18659,10 @@ describe("the vault locked natively: closed to the tray, Quit or the native idle
         text: "FAKE results text",
       }),
       documentText: vi.fn(async () => fakeDocumentText(["FAKE results text"])),
-      onVaultLocked: vi.fn(
-        (handler: (locked: { by: "closed" | "idle" }) => void) => {
-          say = handler;
-          return stop;
-        },
-      ),
+      onVaultLocked: vi.fn((handler: LockListener) => {
+        say = handler;
+        return stop;
+      }),
       ...overrides,
     });
     let view!: ReturnType<typeof render>;
@@ -18659,42 +18676,50 @@ describe("the vault locked natively: closed to the tray, Quit or the native idle
       bridge,
       view,
       stop,
-      say: (by: "closed" | "idle") => act(async () => say({ by })),
+      say: (notice: VaultLockNotice | "closed" | "idle") =>
+        act(async () =>
+          say(typeof notice === "string" ? { by: notice } : notice),
+        ),
     };
   }
 
-  it("lets go of the library and the open letter at once when the window is closed to the tray, and says why", async () => {
-    const { bridge, say } = await openLibrary();
-    await act(async () => {
-      fireEvent.click(screen.getByText(humanText("FAKE_Results.pdf")));
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: humanText("Read") }));
-    });
-    expect(
-      screen.getByRole("dialog", { name: humanText("FAKE_Results.pdf") }),
-    ).toBeVisible();
+  it.each(backgroundLocks)(
+    "conceals the library and open letter when the native window is $by, and says why",
+    async (notice) => {
+      const { bridge, say } = await openLibrary();
+      await act(async () => {
+        fireEvent.click(screen.getByText(humanText("FAKE_Results.pdf")));
+      });
+      await act(async () => {
+        fireEvent.click(
+          screen.getByRole("button", { name: humanText("Read") }),
+        );
+      });
+      expect(
+        screen.getByRole("dialog", { name: humanText("FAKE_Results.pdf") }),
+      ).toBeVisible();
 
-    // No visibilitychange: a hidden window may never get one.
-    await say("closed");
+      // No visibilitychange: a hidden window may never get one.
+      await say(notice);
 
-    expect(
-      await screen.findByRole("heading", {
-        name: humanText("Unlock your vault"),
-      }),
-    ).toBeVisible();
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.body).not.toHaveTextContent("FAKE_Results.pdf");
-    expect(document.body).not.toHaveTextContent("FAKE results text");
-    expect(
-      screen.getByText(
-        humanText(
-          "Locked because myCarlos was minimized or sent to the background.",
+      expect(
+        await screen.findByRole("heading", {
+          name: humanText("Unlock your vault"),
+        }),
+      ).toBeVisible();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.body).not.toHaveTextContent("FAKE_Results.pdf");
+      expect(document.body).not.toHaveTextContent("FAKE results text");
+      expect(
+        screen.getByText(
+          humanText(
+            "Locked because myCarlos was minimized or sent to the background.",
+          ),
         ),
-      ),
-    ).toBeVisible();
-    expect(bridge.lock).toHaveBeenCalledOnce();
-  });
+      ).toBeVisible();
+      expect(bridge.lock).toHaveBeenCalledOnce();
+    },
+  );
 
   it("says the idle reason when the native idle lock fell due", async () => {
     const { say } = await openLibrary();
@@ -18703,6 +18728,41 @@ describe("the vault locked natively: closed to the tray, Quit or the native idle
       await screen.findByText(humanText("Locked after 1 minute without use.")),
     ).toBeVisible();
     expect(document.body).not.toHaveTextContent("FAKE_Results.pdf");
+  });
+
+  it("acknowledges a minimized vault only after the concealed view commits", async () => {
+    const ack = vi.fn().mockResolvedValue(undefined);
+    const { bridge, say } = await openLibrary({ minimizeLockAck: ack });
+
+    await say({ by: "minimized", generation: 12 });
+
+    expect(
+      await screen.findByRole("heading", {
+        name: humanText("Unlock your vault"),
+      }),
+    ).toBeVisible();
+    await waitFor(() => expect(ack).toHaveBeenCalledWith(12));
+    expect(bridge.lock).toHaveBeenCalledOnce();
+    expect(document.body).not.toHaveTextContent("FAKE_Results.pdf");
+  });
+
+  it("acknowledges a settled absent vault without issuing another lock", async () => {
+    let say: (notice: VaultLockNotice) => void = () => undefined;
+    const ack = vi.fn().mockResolvedValue(undefined);
+    const bridge = nativeBridge({
+      status: vi.fn().mockResolvedValue("absent"),
+      minimizeLockAck: ack,
+      onVaultLocked: vi.fn((handler: (notice: VaultLockNotice) => void) => {
+        say = handler;
+        return () => undefined;
+      }),
+    });
+    render(<VaultApp bridge={bridge} />);
+
+    await act(async () => say({ by: "minimized", generation: 13 }));
+
+    await waitFor(() => expect(ack).toHaveBeenCalledWith(13));
+    expect(bridge.lock).not.toHaveBeenCalled();
   });
 
   it("does nothing on a screen that is already locked, and stops listening when it goes", async () => {
@@ -18766,49 +18826,51 @@ describe("the vault locked natively: closed to the tray, Quit or the native idle
     expect(document.body).not.toHaveTextContent("FAKE: a short summary.");
   });
 
-  it("locks the moment an unlock completes, when the window was closed to the tray while it was in flight", async () => {
-    let say: (locked: { by: "closed" | "idle" }) => void = () => undefined;
-    let finish: (snapshot: VaultSnapshot) => void = () => undefined;
-    const bridge = nativeBridge({
-      status: vi.fn().mockResolvedValue("locked"),
-      unlock: vi.fn(
-        () =>
-          new Promise<VaultSnapshot>((resolve) => {
-            finish = resolve;
-          }),
-      ),
-      onVaultLocked: vi.fn(
-        (handler: (locked: { by: "closed" | "idle" }) => void) => {
+  it.each(backgroundLocks)(
+    "conceals a late unlock result when the native window was $by while it was in flight",
+    async (notice) => {
+      let say: LockListener = () => undefined;
+      let finish: (snapshot: VaultSnapshot) => void = () => undefined;
+      const bridge = nativeBridge({
+        status: vi.fn().mockResolvedValue("locked"),
+        unlock: vi.fn(
+          () =>
+            new Promise<VaultSnapshot>((resolve) => {
+              finish = resolve;
+            }),
+        ),
+        onVaultLocked: vi.fn((handler: LockListener) => {
           say = handler;
           return () => undefined;
-        },
-      ),
-    });
-    await act(async () => {
-      render(<VaultApp bridge={bridge} />);
-    });
-    const user = userEvent.setup();
-    await user.type(
-      await screen.findByLabelText(humanText("Passphrase")),
-      "FAKE-passphrase-for-this-test",
-    );
-    await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
-    await waitFor(() => expect(bridge.unlock).toHaveBeenCalled());
-    // The window is closed to the tray while the unlock is still in flight: the native lock finds
-    // an unlocked screen that is not unlocked yet, and says so.
-    await act(async () => say({ by: "closed" }));
-    await act(async () => finish(captureSnapshot(snapshotWithRecord)));
-    // The library never stays: the screen locks as the unlock completes.
-    expect(
-      await screen.findByRole("heading", {
-        name: humanText("Unlock your vault"),
-      }),
-    ).toBeVisible();
-    expect(document.body).not.toHaveTextContent("FAKE_Results.pdf");
-  });
+        }),
+      });
+      await act(async () => {
+        render(<VaultApp bridge={bridge} />);
+      });
+      const user = userEvent.setup();
+      await user.type(
+        await screen.findByLabelText(humanText("Passphrase")),
+        "FAKE-passphrase-for-this-test",
+      );
+      await user.click(
+        screen.getByRole("button", { name: humanText("Unlock") }),
+      );
+      await waitFor(() => expect(bridge.unlock).toHaveBeenCalled());
+      // The native lock arrives before the outstanding unlock returns its library.
+      await act(async () => say(notice));
+      await act(async () => finish(captureSnapshot(snapshotWithRecord)));
+      // The library never stays: the screen locks as the unlock completes.
+      expect(
+        await screen.findByRole("heading", {
+          name: humanText("Unlock your vault"),
+        }),
+      ).toBeVisible();
+      expect(document.body).not.toHaveTextContent("FAKE_Results.pdf");
+    },
+  );
 
   it("does not hold the screen open for a transfer: the vault is already locked natively", async () => {
-    let say: (locked: { by: "closed" | "idle" }) => void = () => undefined;
+    let say: LockListener = () => undefined;
     const bridge = nativeBridge({
       status: vi.fn().mockResolvedValue("unlocked"),
       snapshot: vi
@@ -18818,18 +18880,16 @@ describe("the vault locked natively: closed to the tray, Quit or the native idle
       importPickedFiles: vi.fn(
         () => new Promise<ImportOutcome>(() => undefined),
       ),
-      onVaultLocked: vi.fn(
-        (handler: (locked: { by: "closed" | "idle" }) => void) => {
-          say = handler;
-          return () => undefined;
-        },
-      ),
+      onVaultLocked: vi.fn((handler: LockListener) => {
+        say = handler;
+        return () => undefined;
+      }),
     });
     await act(async () => {
       render(<VaultApp bridge={bridge} />);
     });
     const user = userEvent.setup();
-    await chooseAdd(user, "Import a file");
+    await chooseAdd(user, "Import file");
     await waitFor(() => expect(bridge.importPickedFiles).toHaveBeenCalled());
 
     await act(async () => say({ by: "closed" }));
@@ -19199,10 +19259,10 @@ describe("a file picker that is cancelled, fails, or is left behind never keeps 
       status: vi.fn().mockResolvedValue("unlocked"),
       pickImportFiles,
     });
-  // In the overhaul the import is an item of the Add document menu: the menu's button is what is
-  // enabled again when a picker has ended, and choosing "Import a file" is what starts one.
+  // In the overhaul the import starts in the Add file dialog: its opener is what is
+  // enabled again when a picker has ended, and choosing "Import file" is what starts one.
   const newButton = () =>
-    screen.getByRole("button", { name: humanText("Add document") });
+    screen.getByRole("button", { name: humanText("Add file") });
   const picker = () => {
     let settle!: (pickId: string | null) => void;
     let fail!: (error: unknown) => void;
@@ -19218,9 +19278,9 @@ describe("a file picker that is cancelled, fails, or is left behind never keeps 
     const pick = picker();
     const bridge = unlockedWith(vi.fn(() => pick.promise));
     render(<VaultApp bridge={bridge} />);
-    await chooseAdd(user, "Import a file");
+    await chooseAdd(user, "Import file");
     await waitFor(() => expect(bridge.pickImportFiles).toHaveBeenCalled());
-    // In the overhaul the Add document button says "Working…" too, beside the status line: more
+    // In the overhaul the Add file button says "Working…" too, beside the status line: more
     // than one place says it, so the check is that the state is shown, not that it is shown once.
     expect(screen.getAllByText(humanText("Working…")).length).toBeGreaterThan(
       0,
@@ -19233,7 +19293,7 @@ describe("a file picker that is cancelled, fails, or is left behind never keeps 
     expect(screen.queryByText(humanText("Working…"))).toBeNull();
     // And Add works again.
     vi.mocked(bridge.pickImportFiles).mockResolvedValueOnce("pick-2");
-    await chooseAdd(user, "Import a file");
+    await chooseAdd(user, "Import file");
     await waitFor(() =>
       expect(bridge.pickImportFiles).toHaveBeenCalledTimes(2),
     );
@@ -19244,7 +19304,7 @@ describe("a file picker that is cancelled, fails, or is left behind never keeps 
     const pick = picker();
     const bridge = unlockedWith(vi.fn(() => pick.promise));
     render(<VaultApp bridge={bridge} />);
-    await chooseAdd(user, "Import a file");
+    await chooseAdd(user, "Import file");
     await waitFor(() => expect(bridge.pickImportFiles).toHaveBeenCalled());
     // The picker may not block the window: sections and settings pages are visited meanwhile.
     for (const section of ["Security", "Preferences", "Shared with me"]) {
@@ -19261,7 +19321,7 @@ describe("a file picker that is cancelled, fails, or is left behind never keeps 
     const pick = picker();
     const bridge = unlockedWith(vi.fn(() => pick.promise));
     render(<VaultApp bridge={bridge} />);
-    await chooseAdd(user, "Import a file");
+    await chooseAdd(user, "Import file");
     await waitFor(() => expect(bridge.pickImportFiles).toHaveBeenCalled());
     await act(async () =>
       pick.fail({ code: "storage", message: "FAKE picker failure" }),
@@ -19275,7 +19335,7 @@ describe("a file picker that is cancelled, fails, or is left behind never keeps 
     const pick = picker();
     const bridge = unlockedWith(vi.fn(() => pick.promise));
     render(<VaultApp bridge={bridge} />);
-    await chooseAdd(user, "Import a file");
+    await chooseAdd(user, "Import file");
     await waitFor(() => expect(bridge.pickImportFiles).toHaveBeenCalled());
     await user.click(screen.getByRole("button", { name: "Security" }));
     // The picker is never answered; the patient locks the vault.
@@ -19312,7 +19372,7 @@ describe("a file picker that is cancelled, fails, or is left behind never keeps 
       .mockImplementationOnce(() => second.promise);
     const bridge = unlockedWith(pickImportFiles);
     render(<VaultApp bridge={bridge} />);
-    await chooseAdd(user, "Import a file");
+    await chooseAdd(user, "Import file");
     await waitFor(() => expect(pickImportFiles).toHaveBeenCalledTimes(1));
     await user.click(windowLock());
     await screen.findByRole("heading", {
@@ -19323,11 +19383,11 @@ describe("a file picker that is cancelled, fails, or is left behind never keeps 
       "river-azimuth-cobalt-sparrow-934",
     );
     await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
-    await chooseAdd(user, "Import a file");
+    await chooseAdd(user, "Import file");
     await waitFor(() => expect(pickImportFiles).toHaveBeenCalledTimes(2));
     // The first session's picker ends while the new one is still open: the new one is still working.
     await act(async () => first.settle(null));
-    // In the overhaul the Add document button says "Working…" too, beside the status line: more
+    // In the overhaul the Add file button says "Working…" too, beside the status line: more
     // than one place says it, so the check is that the state is shown, not that it is shown once.
     expect(screen.getAllByText(humanText("Working…")).length).toBeGreaterThan(
       0,
@@ -19378,7 +19438,7 @@ describe("a file picker that is cancelled, fails, or is left behind never keeps 
         .mockResolvedValue({ added: 1, refused: 0, receiptsPending: 0 }),
     });
     render(<VaultApp bridge={bridge} />);
-    await chooseAdd(user, "Import a file");
+    await chooseAdd(user, "Import file");
     await waitFor(() => expect(bridge.pickImportFiles).toHaveBeenCalled());
     await user.click(windowLock());
     await screen.findByRole("heading", {
@@ -19565,6 +19625,41 @@ describe("several vaults on one device", () => {
     expect(
       screen.getByRole("button", { name: humanText("Set up a new vault…") }),
     ).toBeVisible();
+  });
+
+  it("closes the add-vault passphrase form before acknowledging a minimize", async () => {
+    let say: (notice: VaultLockNotice) => void = () => undefined;
+    const ack = vi.fn().mockResolvedValue(undefined);
+    const bridge = severalVaultBridge({
+      minimizeLockAck: ack,
+      onVaultLocked: vi.fn((handler: (notice: VaultLockNotice) => void) => {
+        say = handler;
+        return () => undefined;
+      }),
+    });
+    render(<VaultApp bridge={bridge} />);
+    await userEvent.setup().click(
+      await screen.findByRole("button", {
+        name: humanText("Set up a new vault…"),
+      }),
+    );
+    expect(
+      await screen.findByLabelText(
+        humanText("Whose records will you keep here?"),
+      ),
+    ).toBeVisible();
+
+    await act(async () => say({ by: "minimized", generation: 24 }));
+
+    expect(
+      await screen.findByRole("heading", {
+        name: humanText("Unlock your vault"),
+      }),
+    ).toBeVisible();
+    expect(
+      screen.queryByLabelText(humanText("Whose records will you keep here?")),
+    ).toBeNull();
+    await waitFor(() => expect(ack).toHaveBeenCalledWith(24));
   });
 
   it("does not offer it where the native side cannot add a vault", async () => {

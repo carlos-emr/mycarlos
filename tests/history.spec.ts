@@ -54,7 +54,7 @@ test("after adding, renaming, moving, hiding and backing up, the history lists e
 
   // The actions.
   await fakePickFiles(page, ["FAKE Scan.pdf"]);
-  await chooseAdd(page, en("interface.AddMenu.importFileOrVideo"));
+  await chooseAdd(page, en("interface.AddMenu.importFile"));
   await expect(
     page.getByText(en("interface.notice.imported", { count: 1 }), {
       exact: true,

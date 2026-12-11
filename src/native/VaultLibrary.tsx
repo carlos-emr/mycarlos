@@ -27,11 +27,12 @@ import { bellCountText } from "./notificationPages";
 import { notificationCount } from "./notificationCount";
 import { PersonSuggestion } from "./PersonSuggestion";
 import { usePersonSuggestions } from "./usePersonSuggestions";
+import { MenuButton, type MenuItem } from "./MenuButton";
 import {
-  AddDocumentMenu,
-  MenuButton,
-  type AddMenuItem,
-} from "./AddDocumentMenu";
+  LibraryAddActions,
+  AddFileDialog,
+  type AddFileChoice,
+} from "./AddFileDialog";
 import { LibrarySidebar, personFolderName } from "./LibrarySidebar";
 import { sharedAddedText } from "./receivedNotice";
 import {
@@ -85,7 +86,7 @@ import { IphoneDocumentReader } from "./IphoneDocumentReader";
 import { modelRunsHere, nativeLocalModel } from "../ai/localModel";
 import type { ModelStatus } from "../ai/types";
 import { AnonymizePreview } from "./AnonymizePreview";
-import { AiHelperNotice } from "./AiHelperNotice";
+import { AI_NOTICE_STORAGE_KEY, AiHelperNotice } from "./AiHelperNotice";
 import { MoveTargetSelect, parseMoveTarget } from "./MoveTargetSelect";
 import { CameraDialog } from "./CameraDialog";
 import { PhotoViewer } from "./PhotoViewer";
@@ -183,7 +184,6 @@ export function VaultLibrary({
   refresh,
   onLock,
   onRequestLock,
-  onSignOut,
   autoLockMinutes,
   onAutoLockMinutes,
   openingRecoverySetup = null,
@@ -230,7 +230,6 @@ export function VaultLibrary({
   refresh: (known?: VaultSnapshot) => Promise<VaultSnapshot>;
   onLock: () => Promise<void>;
   onRequestLock?: () => void;
-  onSignOut?: () => void;
   autoLockMinutes: number;
   onAutoLockMinutes: (value: unknown) => void;
   /** What the library opens on, when it opens on the recovery key setup: a
@@ -365,6 +364,10 @@ export function VaultLibrary({
   activeRecordIdRef.current = activeRecordId;
   // The document open in the reader, if any.
   const [readerRecordId, setReaderRecordId] = useState<string | null>(null);
+  const [readerCopyRecordId, setReaderCopyRecordId] = useState<string | null>(
+    null,
+  );
+  useEffect(() => setReaderCopyRecordId(null), [readerRecordId]);
   // Whether the reader opens on the clinic's reading aid (under its notice) rather than the original.
   const [readerShowsAid, setReaderShowsAid] = useState(false);
   // The AI helper (#72): on a computer only, as the reader's text is.
@@ -406,18 +409,45 @@ export function VaultLibrary({
     before: string | null;
     then?: () => void;
     onThisDevice: boolean;
+    wasSkippingLocalNotice?: boolean;
   } | null>(null);
   // Which notice was seen this session: "device" when it said what the AI
   // on this computer does, "share" when it gave only the export's text.
   const [aiNoticeSeen, setAiNoticeSeen] = useState<"share" | "device" | null>(
     null,
   );
+  const [skipLocalAiNotice, setSkipLocalAiNotice] = useState(() => {
+    try {
+      return window.localStorage.getItem(AI_NOTICE_STORAGE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const changeLocalAiNotice = (skip: boolean) => {
+    setSkipLocalAiNotice(skip);
+    try {
+      if (skip) window.localStorage.setItem(AI_NOTICE_STORAGE_KEY, "1");
+      else window.localStorage.removeItem(AI_NOTICE_STORAGE_KEY);
+    } catch {
+      // Storage can be unavailable. Apply the choice for this session.
+    }
+  };
   const openAiNotice = (next: { before: string | null; then?: () => void }) =>
     void localModel.status().then(
       (status) =>
         mountedRef.current &&
-        setAiNotice({ ...next, onThisDevice: modelRunsHere(status) }),
-      () => mountedRef.current && setAiNotice({ ...next, onThisDevice: false }),
+        setAiNotice({
+          ...next,
+          onThisDevice: modelRunsHere(status),
+          wasSkippingLocalNotice: skipLocalAiNotice,
+        }),
+      () =>
+        mountedRef.current &&
+        setAiNotice({
+          ...next,
+          onThisDevice: false,
+          wasSkippingLocalNotice: skipLocalAiNotice,
+        }),
     );
   // Before the reader's Summary or Explain: the notice comes first, once a
   // session, when there is a model to use. With none, nothing can reach one:
@@ -425,7 +455,7 @@ export function VaultLibrary({
   const beforeFirstAiUse = (open: () => void) => {
     // The export's text alone (a status that could not be read then) does
     // not count: the device's text still comes first.
-    if (aiNoticeSeen === "device") {
+    if (skipLocalAiNotice || aiNoticeSeen === "device") {
       open();
       return;
     }
@@ -440,6 +470,7 @@ export function VaultLibrary({
     );
   };
   const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
+  const [addFileOpen, setAddFileOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   // Video (#359): the recording dialog, the "Why?" help, the player, and the
   // recordings a crash or a lock left to ask about.
@@ -883,6 +914,17 @@ export function VaultLibrary({
     records.find((record) => record.id === activeRecordId) ?? null;
   const readerRecord =
     records.find((record) => record.id === readerRecordId) ?? null;
+  useEffect(() => {
+    if (readerRecordId && !readerRecord) setReaderRecordId(null);
+  }, [readerRecordId, readerRecord]);
+  const confirmationRecord = confirmation
+    ? records.find(
+        (record) => record.id === confirmation.recordId && record.available,
+      )
+    : undefined;
+  useEffect(() => {
+    if (confirmation && !confirmationRecord) setConfirmation(null);
+  }, [confirmation, confirmationRecord]);
   const anonymizeRecord =
     records.find((record) => record.id === anonymizeRecordId) ?? null;
   const pendingAction =
@@ -954,6 +996,7 @@ export function VaultLibrary({
       readerRecordId ||
       shownPhoto ||
       renameTarget ||
+      addFileOpen ||
       cameraOpen ||
       videoUiOpen ||
       folderToHide ||
@@ -1283,6 +1326,7 @@ export function VaultLibrary({
         readerRecordId ||
         shownPhoto ||
         renameTarget ||
+        addFileOpen ||
         cameraOpen ||
         videoUiOpen ||
         confirmation ||
@@ -1321,6 +1365,7 @@ export function VaultLibrary({
     if (
       !dialogResult ||
       renameTarget ||
+      addFileOpen ||
       cameraOpen ||
       videoUiOpen ||
       shownPhoto ||
@@ -1368,6 +1413,7 @@ export function VaultLibrary({
     clinicDialogOpen,
     recoverySetup,
     renameTarget,
+    addFileOpen,
     cameraOpen,
     videoUiOpen,
     shownPhoto,
@@ -2503,7 +2549,7 @@ export function VaultLibrary({
       ? personFolderName(profile, people)
       : translateNow("sidebar.myRecords");
   // An import of a video ends: its Cancel button, which held the focus, leaves the page, and the
-  // focus would drop to the page (WCAG 2.4.3). Give it to the visible Add document button (the
+  // focus would drop to the page (WCAG 2.4.3). Give it to the visible Add file button (the
   // sidebar's, or the one beside the heading on a phone), unless the person has already moved on.
   const addingVideo = Boolean(addVideo?.working);
   const wasAddingVideo = useRef(false);
@@ -2518,33 +2564,23 @@ export function VaultLibrary({
       Boolean(active.closest(".add-video-status"));
     if (!lost) return;
     Array.from(
-      document.querySelectorAll<HTMLButtonElement>(
-        ".menu-button-primary > .menu-button-trigger",
-      ),
+      document.querySelectorAll<HTMLButtonElement>(".add-file-trigger"),
     )
       .find((button) => !button.disabled && button.getClientRects().length > 0)
       ?.focus();
   }, [addingVideo]);
-  // The Add document menu (sidebar): what can be put in here. It is always on the screen, so from
+  // The Add file chooser: what can be put in here. It is always on the screen, so from
   // any other section a choice first shows the open person's top level, where the result lands.
   const addHere = (action: () => void) => () => {
     if (section !== "records") openPerson(profileId, null);
     action();
   };
-  // One way in for files (Ben, #489): where a video can be added, the import's one picker takes
-  // PDFs, pictures and videos (see `importFiles`), and says so; on an iPhone, or a bridge without
-  // the video import, it takes documents and pictures. The label does not change while a video is
-  // being added, though the picker then offers documents and pictures only.
-  const importTakesVideo = importCanTakeVideo(cameraPlatform, addVideo, bridge);
-  const addItems: AddMenuItem[] = [
+  // The import item uses the same label with either picker (see `importFiles`).
+  const addChoices: AddFileChoice[] = [
     {
       id: "import",
-      label: translateNow(
-        importTakesVideo
-          ? "interface.AddMenu.importFileOrVideo"
-          : "interface.AddMenu.importFile",
-      ),
-      icon: "plus",
+      label: translateNow("interface.AddMenu.importFile"),
+      icon: "folder",
       disabled: busy || readOnly || !profileId,
       onChoose: () => {
         if (section !== "records") openPerson(profileId, null);
@@ -2555,7 +2591,7 @@ export function VaultLibrary({
       ? [
           {
             id: "photo",
-            label: translateNow("interface.CameraDialog.takeAPhoto"),
+            label: translateNow("interface.AddMenu.takePhoto"),
             icon: "camera" as const,
             disabled: busy || readOnly || !profileId,
             onChoose: addHere(() => {
@@ -2573,7 +2609,7 @@ export function VaultLibrary({
       ? [
           {
             id: "video",
-            label: translateNow("interface.RecordDialog.recordAVideo"),
+            label: translateNow("interface.AddMenu.recordVideo"),
             icon: "video" as const,
             disabled: busy || readOnly || !profileId,
             onChoose: addHere(() => {
@@ -2583,22 +2619,21 @@ export function VaultLibrary({
           },
         ]
       : []),
-    // No separate "Add a video" (main's #490): the import above takes a video, and its progress
-    // and answer still show under the head (AddVideoStatus), whichever section it was started from.
-    {
-      id: "folder",
-      label: translateNow("interface.VaultLibrary.newFolder"),
-      icon: "folder-plus",
-      disabled: readOnly,
-      onChoose: addHere(() => setShowFolderForm(true)),
-    },
   ];
+  const addActions = (
+    <LibraryAddActions
+      disabled={readOnly}
+      working={busy}
+      onOpen={() => setAddFileOpen(true)}
+      onNewFolder={addHere(() => setShowFolderForm(true))}
+    />
+  );
   const locationTitle = inShared
     ? rootLocationTitle
     : (currentFolder?.name ?? rootLocationTitle);
 
   // The head's "…" menu (next to the heading): what can be done to this person or folder.
-  const headItems: AddMenuItem[] = [];
+  const headItems: MenuItem[] = [];
   if (!inShared && currentFolder)
     headItems.push({
       id: "rename",
@@ -2768,7 +2803,10 @@ export function VaultLibrary({
   // these is open: one list for the three, so that a new dialog is added once.
   const behindDialog = Boolean(
     activeRecord ||
+      readerRecordId ||
+      confirmation ||
       renameTarget ||
+      addFileOpen ||
       cameraOpen ||
       videoUiOpen ||
       profileDialogOpen ||
@@ -2883,11 +2921,6 @@ export function VaultLibrary({
                 {translateNow("security.lockNow")}
               </button>
             </span>
-            {onSignOut && (
-              <button className="button" type="button" onClick={onSignOut}>
-                {translateNow("security.signOut")}
-              </button>
-            )}
           </header>
 
           {/* On narrow windows, where the sidebar is hidden: a row of
@@ -2961,9 +2994,7 @@ export function VaultLibrary({
                   .length,
                 folders: snapshot.folders.length,
               }}
-              addItems={addItems}
-              addDisabled={readOnly}
-              addWorking={busy}
+              addActions={addActions}
               onOpenShared={openShared}
               onOpenSecurity={openSecurity}
               onOpenPreferences={() => setSection("preferences")}
@@ -3082,16 +3113,7 @@ export function VaultLibrary({
                         {locationTitle}
                       </h1>
                       {headMenu}
-                      {/* The sidebar, and the Add document menu in it, is hidden on a phone's
-                          width: this copy is shown there instead (and hidden by the style
-                          wherever the sidebar is shown, so only one is ever reachable). */}
-                      <div className="phone-add">
-                        <AddDocumentMenu
-                          items={addItems}
-                          disabled={readOnly}
-                          working={busy}
-                        />
-                      </div>
+                      <div className="phone-add">{addActions}</div>
                     </div>
                     {/* Only the heading's description: the line under it
                         shows the same counts. */}
@@ -3137,22 +3159,13 @@ export function VaultLibrary({
                   </div>
                 </div>
                 {/* On a wide window everything below the head scrolls in this region: the notices
-                    (the add-video status and the pictures note among them), the search (it sticks
+                    (including the add-video status), the search (it sticks
                     to the top of the region) and the list, while the title bar, the sidebar, the
                     path and the head with its actions stay in view (styles.css, "fits the
                     window"). A phone's page scrolls as a whole. */}
                 <div className="library-list-scroll" ref={listRegionRef}>
                   {cameraPlatform !== "ios" && addVideo?.canAdd && (
                     <AddVideoStatus add={addVideo} />
-                  )}
-
-                  {!readOnly && profileId && (
-                    <p className="purpose-note native-pictures-note">
-                      <Icon name="info" />
-                      <span>
-                        {translateNow("interface.VaultLibrary.picturesNote")}
-                      </span>
-                    </p>
                   )}
 
                   {inShared && (
@@ -3773,7 +3786,6 @@ export function VaultLibrary({
                 autoLockMinutes={autoLockMinutes}
                 onAutoLockMinutes={onAutoLockMinutes}
                 onLock={lockAndConceal}
-                onSignOut={onSignOut}
                 onChangePassphrase={changePassphrase}
                 onCreateProfile={createProfile}
                 dialogHost={profileDialogHost}
@@ -4024,6 +4036,12 @@ export function VaultLibrary({
                 })
               }
               onClose={() => setRenameTarget(null)}
+            />
+          )}
+          {addFileOpen && (
+            <AddFileDialog
+              choices={addChoices}
+              onClose={() => setAddFileOpen(false)}
             />
           )}
           {cameraOpen && cameraPlatform && (
@@ -4293,17 +4311,17 @@ export function VaultLibrary({
                     : translateNow("interface.LibrarySidebar.sharedWithMe"))
                 }
                 onSaveCopy={() => {
-                  // The save-a-copy question is asked over the library, so the reader steps aside.
-                  setReaderRecordId(null);
+                  if (busy) return;
+                  setNotice("");
+                  setReaderCopyRecordId(readerRecord.id);
                   setConfirmation({
                     action: "export",
                     recordId: readerRecord.id,
                   });
                 }}
-                onMore={() => {
-                  setReaderRecordId(null);
-                  setActiveRecordId(readerRecord.id);
-                }}
+                saveCopyBusy={busy}
+                covered={confirmation?.recordId === readerRecord.id}
+                notice={readerCopyRecordId === readerRecord.id ? notice : ""}
                 onOpenOriginal={
                   androidPdfReader || iphonePdfReader
                     ? () => setReaderShowsAid(false)
@@ -4372,6 +4390,13 @@ export function VaultLibrary({
             <AiHelperNotice
               action={aiNotice.before || aiNotice.then ? "continue" : "close"}
               onThisDevice={aiNotice.onThisDevice}
+              cloudSendAvailable={cloudAiBuild()}
+              automaticNotice={
+                aiNotice.before === null &&
+                (aiNotice.onThisDevice || aiNotice.wasSkippingLocalNotice)
+                  ? { skip: skipLocalAiNotice, onChange: changeLocalAiNotice }
+                  : undefined
+              }
               // Answers are kept with the document, in the vault (#212).
               answersKept
               onClose={() => {
@@ -4471,11 +4496,11 @@ export function VaultLibrary({
               </p>
             </ConfirmDialog>
           )}
-          {activeRecord && pendingAction === "export" && (
+          {confirmationRecord && confirmation?.action === "export" && (
             <ConfirmDialog
               title={translateNow("interface.VaultLibrary.saveAReadableCopy")}
               confirmLabel={translateNow("interface.VaultLibrary.saveACopy")}
-              onConfirm={() => exportRecord(activeRecord)}
+              onConfirm={() => exportRecord(confirmationRecord)}
               onCancel={() => setConfirmation(null)}
             >
               <p>

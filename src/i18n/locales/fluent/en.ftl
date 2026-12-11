@@ -479,8 +479,6 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = This document is l
 
 interface-UnlockPdfDialog-unlocking = Unlocking…
 
-interface-VaultLibrary-picturesNote = Place, time and camera details are removed from pictures you add.
-
 interface-VaultApp-finishingTheTransfer = Finishing the transfer
 
 interface-VaultApp-lockNowAndCancelTheTransfer = Lock now and cancel the transfer
@@ -944,8 +942,6 @@ notice-locked = Vault locked.
 # After a vault other than the device's default was set aside by its username (#489).
 notice-setAsideNamed = The vault “{ $name }” was set aside, and its username is free again. It stays on this device, encrypted, but myCarlos can't bring it back yet.
 
-notice-signedOut = Signed out.
-
 notice-lockedHidden = Locked because myCarlos was minimized or sent to the background.
 
 notice-lockedIdle =
@@ -979,6 +975,14 @@ passphrase-mismatch = Passphrases do not match.
 passphrase-new-label = New passphrase
 
 passphrase-rules = Use at least { $min } characters. Spaces are allowed; common passwords, names, and predictable patterns are rejected locally.
+
+secret-show = Show
+
+secret-hide = Hide
+
+passphrase-hide = Hide passphrase
+
+recover-key-hide = Hide recovery key
 
 passphrase-show = Show passphrase
 
@@ -1261,8 +1265,6 @@ security-encryption-state = On — always
 security-encryption-title = Encryption
 
 security-lockNow = Lock now
-
-security-signOut = Sign out
 
 security-oldBackups-deleteOlder = Delete the older backups: files whose names start with “myCarlos backup”, and any you renamed, other than the new one and its copies. They are wherever you saved them: a folder, a USB stick, or on a phone the Files app or a cloud drive.
 
@@ -2107,7 +2109,7 @@ aiHelper-resultLabelInfo = What “AI draft” means
 
 ai-label-settingsTitle = Warning on AI answers
 
-ai-label-settingsBody = AI answers can be wrong. Each one says so. If you choose “Don't show this again” on an answer, later answers show a short “AI draft” label instead of the full sentence.
+ai-label-settingsBody = AI answers can be wrong. Each one says so. If you previously chose a shorter warning, you can restore the full warning here.
 
 ai-label-settingsShowFull = Show the full warning again
 
@@ -2317,6 +2319,18 @@ aiHelper-notice-intro = The AI helper explains a document in plain words, here o
 
 aiHelper-notice-testBuild = This development build is for synthetic (made-up) files only. Do not use it with real health information.
 
+aiHelper-notice-deviceSummary = The AI helper summarizes documents on this device. Your documents stay here during this step.
+
+aiHelper-notice-exportSummary = Review the whole preview before saving. myCarlos can miss identifying details. The file is unencrypted. You choose whether to share it with another AI service.
+
+aiHelper-notice-cloudSummary = Cloud AI is optional. If you turn it on, myCarlos asks you to confirm each send to your AI provider.
+
+aiHelper-notice-adviceSummary = AI can be wrong.
+
+aiHelper-notice-preferenceHelp = Skip automatic notices before using AI on this device. You can change this choice in About the AI helper.
+
+aiHelper-notice-details = Full details on local use and manual export
+
 aiHelper-notice-shareHeading = Saving text for another AI service
 
 aiHelper-notice-shareBody = myCarlos can save a document's text with identifying details removed, so that you can give it to an AI service you choose. It looks for the names of the people in your profiles and in People's details, and for names that follow a title or a label such as “Dr.”. It also looks for health card and medical record numbers, dates of birth, ages of 90 and over, addresses, postal codes, phone and fax numbers, email and web addresses, the names of clinics and doctors, and other identifying numbers such as lab order numbers, and removes what it finds. The dates it recognizes are not sent. Each one is replaced by a numbered mark such as “DATE 2, 14 days after DATE 1”, so the time between dates stays clear without the real dates. An age of 90 or over is replaced by a numbered mark that says “90+”.
@@ -2353,11 +2367,11 @@ interface-history-status = Status
 
 interface-RecordDetails-anonymizeText = Prepare text for an AI…
 
-interface-AddMenu-addDocument = Add document
+interface-AddMenu-addFile = Add file
+interface-AddMenu-takePhoto = Take photo
+interface-AddMenu-recordVideo = Record video
 
-interface-AddMenu-importFile = Import a file
-
-interface-AddMenu-importFileOrVideo = Import PDFs, pictures or videos
+interface-AddMenu-importFile = Import file
 
 interface-AnonymizePreview-title = Text with identifying details removed
 
@@ -2800,6 +2814,9 @@ interface-VideoViewer-backBig = Back { $seconds } s (j)
 interface-VideoViewer-forwardBig = Forward { $seconds } s (l)
 interface-VideoViewer-volumeUp = Volume up (↑)
 interface-VideoViewer-volumeDown = Volume down (↓)
+interface-VideoViewer-volume = Volume
+interface-VideoViewer-chooseSpeaker = Choose speaker
+interface-VideoViewer-speakerUnavailable = Could not change the speaker. The current output is unchanged.
 interface-VideoViewer-mute = Mute (m)
 interface-VideoViewer-unmute = Unmute (m)
 interface-VideoViewer-start = To the start (Home)

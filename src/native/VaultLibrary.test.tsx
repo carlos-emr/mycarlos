@@ -1,9 +1,9 @@
 import { computeAccessibleName } from "dom-accessibility-api";
 import { humanText, humanValue, visibleText } from "../test/humanText";
 import {
-  addMenuItemNow,
+  addChoiceNow,
   headMenuItemNow,
-  queryAddMenuItem,
+  queryAddChoice,
   toolbarMenuItemNow,
 } from "../test/menus";
 import { LOCALES, resolveText, setLocaleOverride, translate } from "../i18n";
@@ -194,6 +194,47 @@ function dragFolder(from: Element, to: Element) {
     );
 }
 
+it("closes the reader copy question if its document disappears from the snapshot", async () => {
+  const document: VaultRecord = {
+    id: "fake-copy-record",
+    profileId: "profile-1",
+    folderIds: [],
+    displayName: "FAKE Copy.pdf",
+    sourceLabel: "Manual import — unverified",
+    mediaType: "application/pdf",
+    plaintextSize: 1,
+    importedAtMs: 1,
+    available: true,
+  };
+  const { bridge, rerenderSnapshot } = renderLibrary(
+    { ...snapshot, records: [document] },
+    0,
+    {
+      viewPage: vi.fn().mockResolvedValue({
+        pageCount: 1,
+        width: 1,
+        height: 1,
+        image: "data:image/png;base64,AA==",
+        text: "FAKE",
+      }),
+      cancelView: vi.fn().mockResolvedValue(undefined),
+      pickExportDestination: vi.fn(),
+    },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "FAKE Copy.pdf" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Read" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Save a copy" }));
+  expect(
+    screen.getByRole("alertdialog", { name: "Save a readable copy?" }),
+  ).toBeVisible();
+
+  rerenderSnapshot({ ...snapshot, records: [] });
+
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(screen.getByRole("heading", { name: "My records" })).toBeVisible();
+  expect(bridge.pickExportDestination).not.toHaveBeenCalled();
+});
+
 describe("VaultLibrary folders", () => {
   it("sends a person's top-level name correction to that same profile, not the folder mutator", async () => {
     const { bridge } = renderLibrary();
@@ -328,13 +369,13 @@ describe("VaultLibrary folders", () => {
     expect(row).not.toHaveHumanTextContent(/\bFolder\b/);
   });
 
-  it("says that pictures lose their place, time and camera details when they are added", () => {
+  it("omits the picture metadata notice from the library list", () => {
     renderLibrary();
     expect(
-      screen.getByText(
+      screen.queryByText(
         humanText(/place, time and camera details are removed/i),
       ),
-    ).toBeInTheDocument();
+    ).not.toBeInTheDocument();
   });
 });
 
@@ -3809,7 +3850,7 @@ describe("VaultLibrary folder tools that are not a drag", () => {
   });
 });
 
-describe("VaultLibrary Add a video, an item of the Add document menu (#490)", () => {
+describe("VaultLibrary Add a video, in the Add file dialog (#490)", () => {
   const addApi = (over: Partial<AddVideoApi> = {}): AddVideoApi => ({
     canAdd: true,
     start: vi.fn().mockResolvedValue(undefined),
@@ -3826,7 +3867,7 @@ describe("VaultLibrary Add a video, an item of the Add document menu (#490)", ()
   const library = (extra: Partial<ComponentProps<typeof VaultLibrary>>) =>
     renderLibrary(snapshot, 0, {}, true, {}, extra);
 
-  // One way in (Ben, #489): no "Add a video" item; the import takes a video, and says so.
+  // A video can use the same Import file action on platforms with the combined picker.
   const withPickers = (
     extra: Partial<ComponentProps<typeof VaultLibrary>>,
     pickers: Record<string, unknown> = {},
@@ -3844,18 +3885,10 @@ describe("VaultLibrary Add a video, an item of the Add document menu (#490)", ()
       extra,
     );
 
-  it("offers no separate Add a video, and the import says it takes videos only where it does", () => {
-    withPickers({ addVideo: addApi(), cameraPlatform: "windows" });
-    expect(queryAddMenuItem("Add a video")).toBeNull();
-    expect(queryAddMenuItem("Import PDFs, pictures or videos")).not.toBeNull();
-    cleanup();
-    // A computer without a camera platform takes a video the same way.
-    withPickers({ addVideo: addApi(), cameraPlatform: null });
-    expect(queryAddMenuItem("Import PDFs, pictures or videos")).not.toBeNull();
-    cleanup();
-    // An iPhone cannot add a video, nor can a bridge without the video import or the one picker:
-    // the import says what it takes there.
+  it("uses Import file for both pickers without a separate Add a video action", () => {
     for (const [extra, pickers] of [
+      [{ addVideo: addApi(), cameraPlatform: "windows" }, {}],
+      [{ addVideo: addApi(), cameraPlatform: null }, {}],
       [{ addVideo: addApi(), cameraPlatform: "ios" }, {}],
       [{ addVideo: addApi({ canAdd: false }), cameraPlatform: "windows" }, {}],
       [
@@ -3864,8 +3897,8 @@ describe("VaultLibrary Add a video, an item of the Add document menu (#490)", ()
       ],
     ] as const) {
       withPickers(extra, pickers);
-      expect(queryAddMenuItem("Add a video")).toBeNull();
-      expect(queryAddMenuItem("Import a file")).not.toBeNull();
+      expect(queryAddChoice("Add a video")).toBeNull();
+      expect(queryAddChoice("Import file")).not.toBeNull();
       cleanup();
     }
   });
@@ -3876,7 +3909,7 @@ describe("VaultLibrary Add a video, an item of the Add document menu (#490)", ()
       .fn()
       .mockResolvedValue({ kind: "video", pickId: "pick-video" });
     withPickers({ addVideo, cameraPlatform: "windows" }, { pickImportAny });
-    fireEvent.click(addMenuItemNow("Import PDFs, pictures or videos"));
+    fireEvent.click(addChoiceNow("Import file"));
     await vi.waitFor(() =>
       expect(addVideo.addPicked).toHaveBeenLastCalledWith(
         "pick-video",
@@ -3885,7 +3918,7 @@ describe("VaultLibrary Add a video, an item of the Add document menu (#490)", ()
       ),
     );
     openFolder(/^FAKE Letters/);
-    fireEvent.click(addMenuItemNow("Import PDFs, pictures or videos"));
+    fireEvent.click(addChoiceNow("Import file"));
     await vi.waitFor(() =>
       expect(addVideo.addPicked).toHaveBeenLastCalledWith(
         "pick-video",
@@ -3903,14 +3936,14 @@ describe("VaultLibrary Add a video, an item of the Add document menu (#490)", ()
       { addVideo: addApi({ working: true }), cameraPlatform: "windows" },
       { pickImportAny, pickImportFiles },
     );
-    const item = addMenuItemNow("Import PDFs, pictures or videos");
+    const item = addChoiceNow("Import file");
     expect(item).toBeEnabled();
     fireEvent.click(item);
     await vi.waitFor(() => expect(pickImportFiles).toHaveBeenCalledOnce());
     expect(pickImportAny).not.toHaveBeenCalled();
   });
 
-  it("gives the focus to the Add document button when the import ends, and takes none from a person who moved on", () => {
+  it("gives the focus to the Add file button when the import ends, and takes none from a person who moved on", () => {
     const extra: Partial<ComponentProps<typeof VaultLibrary>> = {
       addVideo: addApi({ working: true }),
       cameraPlatform: "windows",
@@ -3925,7 +3958,7 @@ describe("VaultLibrary Add a video, an item of the Add document menu (#490)", ()
     rerenderSnapshot(snapshot);
     // Cancel left the page with the import: the focus did not drop to the page.
     const adds = screen.getAllByRole("button", {
-      name: humanText("Add document"),
+      name: humanText("Add file"),
     });
     expect(adds).toContain(document.activeElement);
 

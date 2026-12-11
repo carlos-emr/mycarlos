@@ -75,7 +75,7 @@ describe("the language button on the unlock and set-up screens", () => {
       within(dialog).getAllByRole("heading", { name: "Language" }),
     ).toHaveLength(1);
     expect(
-      within(dialog).getByRole("group", { name: "Language" }),
+      within(dialog).getByRole("radiogroup", { name: "Language" }),
     ).toBeInTheDocument();
   });
 

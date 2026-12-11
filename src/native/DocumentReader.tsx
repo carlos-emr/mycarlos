@@ -5,8 +5,8 @@ import {
   t as translateNow,
 } from "../i18n";
 import { ClinicServiceDate } from "./ClinicServiceDate";
+import { RecordMetadata } from "./RecordMetadata";
 import { RecordSource } from "./RecordSource";
-import { formatBytes } from "./recordPresentation";
 import { useMediaMatch } from "./smallWindow";
 
 import {
@@ -286,8 +286,10 @@ type DocumentReaderProps = {
   placeLabel?: string;
   /** Save a copy of the document to this computer (the toolbar's Save a copy). */
   onSaveCopy?: () => void;
-  /** Opens the document's own dialog: move, rename, hide and the rest (More… in Details). */
-  onMore?: () => void;
+  saveCopyBusy?: boolean;
+  covered?: boolean;
+  /** Result of saving a copy, scoped to this reader. */
+  notice?: string;
 };
 
 /** Reads a stored document inside myCarlos: its pages one under another, scrolled as one. Each
@@ -310,7 +312,9 @@ function ReadingDocument({
   onOpenOriginal,
   placeLabel,
   onSaveCopy,
-  onMore,
+  saveCopyBusy = false,
+  covered = false,
+  notice,
 }: DocumentReaderProps) {
   useI18n();
   const narrow = useMediaMatch(READER_NARROW);
@@ -394,12 +398,11 @@ function ReadingDocument({
   // text (a term to explain), and a summary sentence's place being shown.
   const [aiTool, setAiTool] = useState<AiTool | null>(null);
   const [textOpen, setTextOpen] = useState(false);
-  // Each page's picture that has loaded (its `data:` URL), for `markQuiet`.
-  const [loadedImages, setLoadedImages] = useState<Record<number, string>>({});
   const [highlight, setHighlight] = useState<SourceSpan | null>(null);
   const textRef = useRef<HTMLDivElement | null>(null);
   const summaryButtonRef = useRef<HTMLButtonElement | null>(null);
   const summaryTabRef = useRef<HTMLButtonElement | null>(null);
+  const focusSource = useRef(false);
   const markRef = useRef<HTMLElement | null>(null);
   const sheets = useRef<(HTMLDivElement | null)[]>([]);
   // The quote's boxes on the picture (#292), for the highlight they were
@@ -996,19 +999,20 @@ function ReadingDocument({
           end: Math.max(0, Math.min(shownText.length, highlight.end - lead)),
         }
       : null;
-  // Each "Show me in the document" brings the words into view and focus, even
-  // the same words again: the highlight is a new object each time. Only the
-  // text box scrolls to them: the focus stays on the marked words, the
-  // version a screen reader reads, and the pages keep their own scroll.
+  // Keep a deliberately opened text pane scrolled to the quote. Opening it later
+  // leaves focus on the disclosure; only the source action moves keyboard focus.
   const hasCurrent = Boolean(current);
   useEffect(() => {
+    if (!highlight) return;
     const mark = markRef.current;
-    // The text's own scrolling box (the focusable region inside the details),
-    // not the details around it, which never scrolls.
-    const box = mark?.closest<HTMLElement>(".native-reader-text > div");
-    if (mark && box) centreIn(box, mark);
-    mark?.focus({ preventScroll: true });
-  }, [highlight, hasCurrent]);
+    const visibleMark =
+      textOpen && mark?.closest("details[open]") ? mark : null;
+    if (visibleMark && textRef.current) centreIn(textRef.current, visibleMark);
+    if (focusSource.current && (!textOpen || hasCurrent)) {
+      (visibleMark ?? pageRef.current)?.focus({ preventScroll: true });
+      focusSource.current = false;
+    }
+  }, [highlight, hasCurrent, textOpen]);
   // The same words on the page picture (#292), asked of the PDF helper once
   // for each quote shown.
   const placeKey =
@@ -1041,26 +1045,6 @@ function ReadingDocument({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placeKey, quoted, password]);
   const boxes = placed && placed.key === placeKey ? placed.boxes : null;
-  // While the picture shows the quote (its boxes are drawn), the marked words in the text stay for
-  // assistive technology and the keys (the focus, the reading, Tab) but are not drawn a second
-  // time: a sighted reader sees the picture's highlight only. Where the words could not be placed
-  // on the picture, the text mark is the highlight and is drawn.
-  // Only once the picture has actually loaded: a broken or unfinished image must never leave the
-  // quote unmarked everywhere. While a new quote's boxes are on their way the previous quiet state
-  // is kept (no flash of the text highlight beside the picture); if nothing could be placed the
-  // text mark is drawn.
-  const pictureLoaded = Boolean(
-    current && loadedImages[onPage] === current.image,
-  );
-  const wasQuiet = useRef(false);
-  const boxesPending = Boolean(
-    marked && placeKey && pageBoxes && boxes === null,
-  );
-  const markQuiet =
-    pictureLoaded &&
-    Boolean(marked) &&
-    (boxes ? boxes.length > 0 : boxesPending && wasQuiet.current);
-  wasQuiet.current = markQuiet;
   // The column scrolls itself to the first box, on each press as well. The place kept for later
   // layout changes is taken at once: left to the next frame's scroll handler, a page that finished
   // drawing in between put the view back on the page's top, with the box below the fold.
@@ -1091,8 +1075,8 @@ function ReadingDocument({
     setView("original");
     setDetailsOpen(false);
     setPhonePages(true);
+    focusSource.current = true;
     setHighlight({ ...span });
-    setTextOpen(true);
     showPage(span.page);
   };
   // Opening a tool may wait for the AI helper's notice; closing never does.
@@ -1208,7 +1192,15 @@ function ReadingDocument({
             setPhonePages(false);
           },
         },
-        ...(onSaveCopy ? [{ label: saveLabel, action: onSaveCopy }] : []),
+        ...(onSaveCopy
+          ? [
+              {
+                label: saveLabel,
+                action: onSaveCopy,
+                unavailable: saveCopyBusy,
+              },
+            ]
+          : []),
         ...(offersExplain && !showingAid
           ? [
               {
@@ -1247,7 +1239,11 @@ function ReadingDocument({
       : [...Array(pageCount).keys()];
 
   return (
-    <div className="dialog-backdrop native-reader-backdrop" role="presentation">
+    <div
+      className="dialog-backdrop native-reader-backdrop"
+      role="presentation"
+      inert={covered}
+    >
       <section
         ref={dialogRef}
         className={`record-dialog native-reader native-reader-full${
@@ -1384,14 +1380,14 @@ function ReadingDocument({
               </button>
             )}
             {!narrow && onSaveCopy && (
-              <button
-                className="reader-tool native-reader-labelled"
-                type="button"
-                onClick={onSaveCopy}
+              <ReaderButton
+                className="native-reader-labelled"
+                unavailable={saveCopyBusy}
+                onPress={onSaveCopy}
               >
                 <Icon name="save" />
                 <span>{saveLabel}</span>
-              </button>
+              </ReaderButton>
             )}
             {narrow && menuItems.length > 0 && (
               <span className="native-reader-more">
@@ -1446,6 +1442,11 @@ function ReadingDocument({
             </button>
           </div>
         </header>
+        {notice && (
+          <p className="native-dialog-status" role="status">
+            {notice}
+          </p>
+        )}
         {narrow && ai && !showingAid && !(detailsOpen && !phonePages) && (
           <div
             className="native-reader-tabs"
@@ -1637,19 +1638,6 @@ function ReadingDocument({
                                         })
                                   }
                                   style={{ width: `${width}px` }}
-                                  onLoad={() =>
-                                    setLoadedImages((was) => ({
-                                      ...was,
-                                      [page]: picture.image,
-                                    }))
-                                  }
-                                  onError={() =>
-                                    setLoadedImages((was) => {
-                                      const next = { ...was };
-                                      delete next[page];
-                                      return next;
-                                    })
-                                  }
                                 />
                                 {/* The quoted words on the picture: for seeing only. The marked
                                     text below is what a screen reader reads (#292). */}
@@ -1719,9 +1707,7 @@ function ReadingDocument({
                     inside the text keeps the focus there, and the box stays open. */}
                 {pageCount !== null && !asking && !error && (
                   <details
-                    className={`native-reader-text${
-                      markQuiet ? " native-reader-text-mark-quiet" : ""
-                    }`}
+                    className="native-reader-text"
                     open={textOpen}
                     onToggle={(event) => setTextOpen(event.currentTarget.open)}
                   >
@@ -1784,32 +1770,11 @@ function ReadingDocument({
                 <h3 id="reader-details-title" tabIndex={-1}>
                   {detailsLabel}
                 </h3>
-                <dl className="record-metadata native-reader-facts">
-                  <div>
-                    <dt>{translateNow("library.column.added")}</dt>
-                    <dd>{new Date(record.importedAtMs).toLocaleString()}</dd>
-                  </div>
-                  <div>
-                    <dt>{translateNow("interface.RecordDetails.file")}</dt>
-                    <dd>{formatBytes(record.plaintextSize)}</dd>
-                  </div>
-                  {placeLabel && (
-                    <div>
-                      <dt>{translateNow("interface.RecordDetails.folder")}</dt>
-                      <dd>{placeLabel}</dd>
-                    </div>
-                  )}
-                </dl>
-                {onMore && (
-                  <button
-                    className="button"
-                    type="button"
-                    aria-haspopup="dialog"
-                    onClick={onMore}
-                  >
-                    {translateNow("reader.panel.more")}
-                  </button>
-                )}
+                <RecordMetadata
+                  className="native-reader-facts"
+                  record={record}
+                  placeLabel={placeLabel}
+                />
               </aside>
             )}
             {ai && aiTool && (

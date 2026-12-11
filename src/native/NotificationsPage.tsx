@@ -247,6 +247,40 @@ export function NotificationsPage({
         role="region"
         aria-labelledby="notifications-title"
         tabIndex={0}
+        onKeyDown={(event) => {
+          const region = event.currentTarget;
+          if (
+            event.target !== region ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey ||
+            region.scrollHeight <= region.clientHeight
+          )
+            return;
+          // A native page-scroll animation can keep moving after Home or End.
+          // Handle the page keys here too, keeping one eighth of a page in view.
+          const pageStep = region.clientHeight * 0.875;
+          let top: number;
+          switch (event.key) {
+            case "Home":
+              top = 0;
+              break;
+            case "End":
+              top = region.scrollHeight;
+              break;
+            case "PageDown":
+              top = region.scrollTop + pageStep;
+              break;
+            case "PageUp":
+              top = region.scrollTop - pageStep;
+              break;
+            default:
+              return;
+          }
+          event.preventDefault();
+          region.scrollTo({ top, behavior: "instant" });
+        }}
       >
         {empty && (
           <div className="native-notifications-empty">

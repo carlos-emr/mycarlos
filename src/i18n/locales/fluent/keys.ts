@@ -120,7 +120,6 @@ export const MESSAGE_KEYS = [
   "interface.SecuritySettings.whatMyCarlosKeeps",
   "interface.UnlockPdfDialog.thisDocumentIsLockedWithAPassword",
   "interface.UnlockPdfDialog.unlocking",
-  "interface.VaultLibrary.picturesNote",
   "interface.VaultApp.finishingTheTransfer",
   "interface.VaultApp.lockNowAndCancelTheTransfer",
   "interface.VaultApp.myCarlosCouldNotLockTheVaultIts",
@@ -420,7 +419,6 @@ export const MESSAGE_KEYS = [
   "notice.recoveredReadOnly",
   "notice.restored",
   "notice.setAsideNamed",
-  "notice.signedOut",
   "notice.transferUnfinished",
   "notice.unlocked",
   "notice.unlockedRecovery",
@@ -431,6 +429,10 @@ export const MESSAGE_KEYS = [
   "passphrase.mismatch",
   "passphrase.new.label",
   "passphrase.rules",
+  "secret.show",
+  "secret.hide",
+  "passphrase.hide",
+  "recover.key.hide",
   "passphrase.show",
   "passphrase.show.inConfirm",
   "passphrase.tooLong",
@@ -595,7 +597,6 @@ export const MESSAGE_KEYS = [
   "security.recoveryKey.setUp",
   "security.recoveryKey.setUpOn",
   "security.recoveryKey.title",
-  "security.signOut",
   "security.speed.body",
   "security.speed.measuring",
   "security.speed.run",
@@ -977,6 +978,12 @@ export const MESSAGE_KEYS = [
   "aiHelper.notice.introShare",
   "aiHelper.notice.intro",
   "aiHelper.notice.testBuild",
+  "aiHelper.notice.deviceSummary",
+  "aiHelper.notice.exportSummary",
+  "aiHelper.notice.cloudSummary",
+  "aiHelper.notice.adviceSummary",
+  "aiHelper.notice.preferenceHelp",
+  "aiHelper.notice.details",
   "aiHelper.notice.shareHeading",
   "aiHelper.notice.shareBody",
   "aiHelper.notice.previewBody",
@@ -1293,6 +1300,9 @@ export const MESSAGE_KEYS = [
   "interface.VideoViewer.forwardBig",
   "interface.VideoViewer.volumeUp",
   "interface.VideoViewer.volumeDown",
+  "interface.VideoViewer.volume",
+  "interface.VideoViewer.chooseSpeaker",
+  "interface.VideoViewer.speakerUnavailable",
   "interface.VideoViewer.mute",
   "interface.VideoViewer.unmute",
   "interface.VideoViewer.start",
@@ -1564,9 +1574,10 @@ export const MESSAGE_KEYS = [
   "notificationsPage.pageOf",
   "preferences.moreAutomatic",
   "preferences.moreBackground",
-  "interface.AddMenu.addDocument",
+  "interface.AddMenu.addFile",
+  "interface.AddMenu.takePhoto",
+  "interface.AddMenu.recordVideo",
   "interface.AddMenu.importFile",
-  "interface.AddMenu.importFileOrVideo",
   "sidebar.folders",
   "sidebar.foldersOf",
   "sidebar.people",
@@ -1859,7 +1870,6 @@ const FLUENT_IDS_BY_KEY = {
   "interface.UnlockPdfDialog.thisDocumentIsLockedWithAPassword":
     "interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword",
   "interface.UnlockPdfDialog.unlocking": "interface-UnlockPdfDialog-unlocking",
-  "interface.VaultLibrary.picturesNote": "interface-VaultLibrary-picturesNote",
   "interface.VaultApp.finishingTheTransfer":
     "interface-VaultApp-finishingTheTransfer",
   "interface.VaultApp.lockNowAndCancelTheTransfer":
@@ -2228,7 +2238,6 @@ const FLUENT_IDS_BY_KEY = {
   "notice.recoveredReadOnly": "notice-recoveredReadOnly",
   "notice.restored": "notice-restored",
   "notice.setAsideNamed": "notice-setAsideNamed",
-  "notice.signedOut": "notice-signedOut",
   "notice.transferUnfinished": "notice-transferUnfinished",
   "notice.unlocked": "notice-unlocked",
   "notice.unlockedRecovery": "notice-unlockedRecovery",
@@ -2239,6 +2248,10 @@ const FLUENT_IDS_BY_KEY = {
   "passphrase.mismatch": "passphrase-mismatch",
   "passphrase.new.label": "passphrase-new-label",
   "passphrase.rules": "passphrase-rules",
+  "secret.show": "secret-show",
+  "secret.hide": "secret-hide",
+  "passphrase.hide": "passphrase-hide",
+  "recover.key.hide": "recover-key-hide",
   "passphrase.show": "passphrase-show",
   "passphrase.show.inConfirm": "passphrase-show-inConfirm",
   "passphrase.tooLong": "passphrase-tooLong",
@@ -2405,7 +2418,6 @@ const FLUENT_IDS_BY_KEY = {
   "security.recoveryKey.setUp": "security-recoveryKey-setUp",
   "security.recoveryKey.setUpOn": "security-recoveryKey-setUpOn",
   "security.recoveryKey.title": "security-recoveryKey-title",
-  "security.signOut": "security-signOut",
   "security.speed.body": "security-speed-body",
   "security.speed.measuring": "security-speed-measuring",
   "security.speed.run": "security-speed-run",
@@ -2820,6 +2832,12 @@ const FLUENT_IDS_BY_KEY = {
   "aiHelper.notice.introShare": "aiHelper-notice-introShare",
   "aiHelper.notice.intro": "aiHelper-notice-intro",
   "aiHelper.notice.testBuild": "aiHelper-notice-testBuild",
+  "aiHelper.notice.deviceSummary": "aiHelper-notice-deviceSummary",
+  "aiHelper.notice.exportSummary": "aiHelper-notice-exportSummary",
+  "aiHelper.notice.cloudSummary": "aiHelper-notice-cloudSummary",
+  "aiHelper.notice.adviceSummary": "aiHelper-notice-adviceSummary",
+  "aiHelper.notice.preferenceHelp": "aiHelper-notice-preferenceHelp",
+  "aiHelper.notice.details": "aiHelper-notice-details",
   "aiHelper.notice.shareHeading": "aiHelper-notice-shareHeading",
   "aiHelper.notice.shareBody": "aiHelper-notice-shareBody",
   "aiHelper.notice.previewBody": "aiHelper-notice-previewBody",
@@ -3271,6 +3289,10 @@ const FLUENT_IDS_BY_KEY = {
   "interface.VideoViewer.forwardBig": "interface-VideoViewer-forwardBig",
   "interface.VideoViewer.volumeUp": "interface-VideoViewer-volumeUp",
   "interface.VideoViewer.volumeDown": "interface-VideoViewer-volumeDown",
+  "interface.VideoViewer.volume": "interface-VideoViewer-volume",
+  "interface.VideoViewer.chooseSpeaker": "interface-VideoViewer-chooseSpeaker",
+  "interface.VideoViewer.speakerUnavailable":
+    "interface-VideoViewer-speakerUnavailable",
   "interface.VideoViewer.mute": "interface-VideoViewer-mute",
   "interface.VideoViewer.unmute": "interface-VideoViewer-unmute",
   "interface.VideoViewer.start": "interface-VideoViewer-start",
@@ -3561,9 +3583,10 @@ const FLUENT_IDS_BY_KEY = {
   "notificationsPage.pageOf": "notificationsPage-pageOf",
   "preferences.moreAutomatic": "preferences-moreAutomatic",
   "preferences.moreBackground": "preferences-moreBackground",
-  "interface.AddMenu.addDocument": "interface-AddMenu-addDocument",
+  "interface.AddMenu.addFile": "interface-AddMenu-addFile",
+  "interface.AddMenu.takePhoto": "interface-AddMenu-takePhoto",
+  "interface.AddMenu.recordVideo": "interface-AddMenu-recordVideo",
   "interface.AddMenu.importFile": "interface-AddMenu-importFile",
-  "interface.AddMenu.importFileOrVideo": "interface-AddMenu-importFileOrVideo",
   "sidebar.folders": "sidebar-folders",
   "sidebar.foldersOf": "sidebar-foldersOf",
   "sidebar.people": "sidebar-people",
@@ -3837,7 +3860,6 @@ export interface MessageArgsByKey {
   "interface.SecuritySettings.whatMyCarlosKeeps": undefined;
   "interface.UnlockPdfDialog.thisDocumentIsLockedWithAPassword": undefined;
   "interface.UnlockPdfDialog.unlocking": undefined;
-  "interface.VaultLibrary.picturesNote": undefined;
   "interface.VaultApp.finishingTheTransfer": undefined;
   "interface.VaultApp.lockNowAndCancelTheTransfer": undefined;
   "interface.VaultApp.myCarlosCouldNotLockTheVaultIts": undefined;
@@ -4203,7 +4225,6 @@ export interface MessageArgsByKey {
   "notice.recoveredReadOnly": undefined;
   "notice.restored": undefined;
   "notice.setAsideNamed": { name: FluentArgument };
-  "notice.signedOut": undefined;
   "notice.transferUnfinished": undefined;
   "notice.unlocked": undefined;
   "notice.unlockedRecovery": undefined;
@@ -4214,6 +4235,10 @@ export interface MessageArgsByKey {
   "passphrase.mismatch": undefined;
   "passphrase.new.label": undefined;
   "passphrase.rules": { min: FluentArgument };
+  "secret.show": undefined;
+  "secret.hide": undefined;
+  "passphrase.hide": undefined;
+  "recover.key.hide": undefined;
   "passphrase.show": undefined;
   "passphrase.show.inConfirm": undefined;
   "passphrase.tooLong": undefined;
@@ -4391,7 +4416,6 @@ export interface MessageArgsByKey {
   "security.recoveryKey.setUp": undefined;
   "security.recoveryKey.setUpOn": { date: FluentArgument };
   "security.recoveryKey.title": undefined;
-  "security.signOut": undefined;
   "security.speed.body": undefined;
   "security.speed.measuring": undefined;
   "security.speed.run": undefined;
@@ -4791,6 +4815,12 @@ export interface MessageArgsByKey {
   "aiHelper.notice.introShare": undefined;
   "aiHelper.notice.intro": undefined;
   "aiHelper.notice.testBuild": undefined;
+  "aiHelper.notice.deviceSummary": undefined;
+  "aiHelper.notice.exportSummary": undefined;
+  "aiHelper.notice.cloudSummary": undefined;
+  "aiHelper.notice.adviceSummary": undefined;
+  "aiHelper.notice.preferenceHelp": undefined;
+  "aiHelper.notice.details": undefined;
   "aiHelper.notice.shareHeading": undefined;
   "aiHelper.notice.shareBody": undefined;
   "aiHelper.notice.previewBody": undefined;
@@ -5137,6 +5167,9 @@ export interface MessageArgsByKey {
   "interface.VideoViewer.forwardBig": { seconds: FluentArgument };
   "interface.VideoViewer.volumeUp": undefined;
   "interface.VideoViewer.volumeDown": undefined;
+  "interface.VideoViewer.volume": undefined;
+  "interface.VideoViewer.chooseSpeaker": undefined;
+  "interface.VideoViewer.speakerUnavailable": undefined;
   "interface.VideoViewer.mute": undefined;
   "interface.VideoViewer.unmute": undefined;
   "interface.VideoViewer.start": undefined;
@@ -5420,9 +5453,10 @@ export interface MessageArgsByKey {
   "notificationsPage.pageOf": { page: FluentArgument; pages: FluentArgument };
   "preferences.moreAutomatic": undefined;
   "preferences.moreBackground": undefined;
-  "interface.AddMenu.addDocument": undefined;
+  "interface.AddMenu.addFile": undefined;
+  "interface.AddMenu.takePhoto": undefined;
+  "interface.AddMenu.recordVideo": undefined;
   "interface.AddMenu.importFile": undefined;
-  "interface.AddMenu.importFileOrVideo": undefined;
   "sidebar.folders": undefined;
   "sidebar.foldersOf": { name: FluentArgument };
   "sidebar.people": undefined;

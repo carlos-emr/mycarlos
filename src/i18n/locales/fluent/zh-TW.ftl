@@ -236,8 +236,6 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = 此文件使用密
 
 interface-UnlockPdfDialog-unlocking = 正在解鎖…
 
-interface-VaultLibrary-picturesNote = 您新增的圖片會移除拍攝地點、時間和相機資訊。
-
 interface-VaultApp-finishingTheTransfer = 正在完成傳輸
 
 interface-VaultApp-lockNowAndCancelTheTransfer = 立即鎖定並取消傳輸
@@ -841,8 +839,6 @@ notice-locked = 保險庫已鎖定。
 
 notice-setAsideNamed = 保險庫「{ $name }」已擱置，其使用者名稱已可再次使用。它仍以加密形式保留在此裝置上，但 myCarlos 目前還無法將其復原。
 
-notice-signedOut = 已登出。
-
 notice-lockedHidden = myCarlos 縮到最小或移至背景，因此保險庫已鎖定。
 
 notice-lockedIdle = 閒置 { $count } 分鐘後已鎖定。
@@ -872,6 +868,14 @@ passphrase-mismatch = 密語不相符。
 passphrase-new-label = 新密語
 
 passphrase-rules = 至少使用 { $min } 個字元。可以使用空格；常見密碼、姓名和容易猜測的模式會在此裝置上遭到拒絕。
+
+secret-show = 顯示
+
+secret-hide = 隱藏
+
+passphrase-hide = 隱藏密語
+
+recover-key-hide = 隱藏復原金鑰
 
 passphrase-show = 顯示密語
 
@@ -1132,8 +1136,6 @@ security-encryption-state = 已啟用 — 一律加密
 security-encryption-title = 加密
 
 security-lockNow = 立即鎖定
-
-security-signOut = 登出
 
 security-oldBackups-deleteOlder = 請刪除較舊的備份：名稱開頭為「myCarlos backup」的檔案，以及您重新命名過的備份，但請保留新備份及其副本。這些檔案可能存放在您選擇的位置，例如資料夾、USB 隨身碟，或手機上的檔案 App 或雲端硬碟。
 
@@ -1931,7 +1933,7 @@ aiHelper-resultLabelInfo = 「AI 草稿」是什麼意思
 
 ai-label-settingsTitle = AI 回答上的提示
 
-ai-label-settingsBody = AI 回答可能有誤，每則回答都會這樣說明。如果您在某則回答上選擇「不再顯示」，之後的回答會顯示簡短的「AI 草稿」標籤，而不是完整的句子。
+ai-label-settingsBody = AI 的回答可能有誤。每則回答都會提示這一點。如果您先前選擇了較短的提醒，可以在此恢復完整提醒。
 
 ai-label-settingsShowFull = 再次顯示完整提示
 
@@ -2129,6 +2131,18 @@ aiHelper-notice-intro = AI 助理會在這台裝置上用淺白的文字說明�
 
 aiHelper-notice-testBuild = 此開發版本僅供合成（虛構）檔案使用。請勿用於真實的健康資訊。
 
+aiHelper-notice-deviceSummary = AI 助手會在此裝置上產生文件摘要。在此過程中，您的文件會留在這台裝置上。
+
+aiHelper-notice-exportSummary = 儲存前請檢查完整的預覽。myCarlos 可能會漏掉能識別個人身分的資訊。檔案未加密。您可以自行決定是否將檔案分享給其他 AI 服務。
+
+aiHelper-notice-cloudSummary = 雲端 AI 是選用功能。如果您啟用此功能，myCarlos 每次向您的 AI 服務供應商傳送文字前都會請您確認。
+
+aiHelper-notice-adviceSummary = AI 可能出錯。
+
+aiHelper-notice-preferenceHelp = 略過在此裝置上使用 AI 前自動顯示的提示。您可以在「關於 AI 助手」中變更此選擇。
+
+aiHelper-notice-details = 裝置端使用和手動匯出的完整說明
+
 aiHelper-notice-shareHeading = 為其他 AI 服務儲存文字
 
 aiHelper-notice-shareBody = myCarlos 可以在移除身分資訊後儲存文件的文字，讓您提供給您選擇的 AI 服務。它會尋找您的病患檔案與「個人資料」中各人的姓名，以及稱謂或標籤（例如「Dr.」）後面的姓名；也會尋找健康卡號與病歷號碼、出生日期、90 歲及以上的年齡、地址、郵遞區號、電話與傳真號碼、電子郵件地址與網址、診所名稱與醫師姓名，以及檢驗單號等其他識別號碼，並移除找到的內容。它辨識出的日期不會被傳送。每個日期都會換成附編號的標記，例如「日期 2, 日期 1 之後 14 天」，這樣不用真實日期也能看清日期之間的間隔。90 歲及以上的年齡會換成附編號的標記，並註明「90+」。
@@ -2165,11 +2179,11 @@ interface-history-status = 狀態
 
 interface-RecordDetails-anonymizeText = 為 AI 準備文字…
 
-interface-AddMenu-addDocument = 新增文件
+interface-AddMenu-addFile = 新增檔案
+interface-AddMenu-takePhoto = 拍攝相片
+interface-AddMenu-recordVideo = 錄製影片
 
 interface-AddMenu-importFile = 匯入檔案
-
-interface-AddMenu-importFileOrVideo = 匯入 PDF、圖片或影片
 
 interface-AnonymizePreview-title = 已移除身分資訊的文字
 
@@ -2558,6 +2572,9 @@ interface-VideoViewer-backBig = 倒退 { $seconds } 秒 (j)
 interface-VideoViewer-forwardBig = 快轉 { $seconds } 秒 (l)
 interface-VideoViewer-volumeUp = 調高音量 (↑)
 interface-VideoViewer-volumeDown = 調低音量 (↓)
+interface-VideoViewer-volume = 音量
+interface-VideoViewer-chooseSpeaker = 選擇喇叭
+interface-VideoViewer-speakerUnavailable = 無法切換喇叭。目前的輸出維持不變。
 interface-VideoViewer-mute = 靜音 (m)
 interface-VideoViewer-unmute = 取消靜音 (m)
 interface-VideoViewer-start = 回到開頭 (Home)
