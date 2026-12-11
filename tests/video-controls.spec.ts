@@ -241,6 +241,28 @@ test("play and pause, the 10 s buttons, the keys and mute do what they say, with
   await expectOnlyFakedCommands(page);
 });
 
+test("the volume slider and volume buttons update the same video level", async ({
+  page,
+}) => {
+  await openViewer(page);
+  for (const width of [1024, 390]) {
+    await page.setViewportSize({ width, height: 768 });
+    const volume = viewer(page).getByRole("slider", {
+      name: en("interface.VideoViewer.volume"),
+    });
+    await expect(volume).toBeInViewport();
+    await volume.fill("0.45");
+    await expect(page.locator("video")).toHaveJSProperty("volume", 0.45);
+    await button(page, en("interface.VideoViewer.volumeUp")).click();
+    await expect(volume).toHaveAttribute("aria-valuetext", "55%");
+    await button(page, en("interface.VideoViewer.volumeDown")).click();
+    await expect(volume).toHaveAttribute("aria-valuetext", "45%");
+    await volume.press("ArrowLeft");
+    await expect(volume).toHaveAttribute("aria-valuetext", "44%");
+    expect(await clockOf(page)).toBe(30);
+  }
+});
+
 test("the bar and the slim row are one row each and stay inside the screen, on this device's width", async ({
   page,
 }) => {
