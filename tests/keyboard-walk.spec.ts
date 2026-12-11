@@ -500,12 +500,13 @@ test("Settings work from the keyboard alone", async ({ page }) => {
     page.getByRole("heading", { name: "Preferences" }),
   ).toBeVisible();
   await walk(page, "Preferences");
-  // The appearance radios: one Tab stop, the arrow keys choose.
+  // The appearance radios: arrow keys move focus and Space chooses.
   await page
-    .getByRole("group", { name: "Appearance", exact: true })
+    .getByRole("radiogroup", { name: "Appearance", exact: true })
     .getByRole("radio", { name: "System", exact: true })
     .focus();
   await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Space");
   await expect(page.getByRole("radio", { name: "Light" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Light" })).toBeFocused();
   await expectOnlyFakedCommands(page);

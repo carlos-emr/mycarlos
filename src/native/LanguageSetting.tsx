@@ -8,6 +8,7 @@ import {
 } from "../i18n";
 import { ChoiceCheck } from "./ChoiceCheck";
 import { useMediaMatch } from "./smallWindow";
+import { choiceKeyboard } from "./choiceKeyboard";
 
 // Autonyms remain recognizable after an accidental language change. Most
 // Mandarin speakers write Simplified Chinese: the English word lets someone
@@ -101,15 +102,20 @@ export function LanguageSetting({
       )}
       <fieldset
         id={`${id}-list`}
+        role="radiogroup"
+        aria-labelledby={`${id}-legend`}
+        onKeyDown={choiceKeyboard}
         hidden={!listShown}
         className={`appearance-choice choice-grid language-choice${compact ? " language-choices-compact" : ""}${collapsible ? " language-choices-list" : ""}`}
         aria-describedby={`${id}-help${state.error ? ` ${id}-error` : ""}`}
       >
-        <legend className="sr-only">{t("language.title")}</legend>
+        <legend id={`${id}-legend`} className="sr-only">
+          {t("language.title")}
+        </legend>
         <label className="appearance-option">
           <input
             type="radio"
-            name={id}
+            name={`${id}-system`}
             value=""
             checked={state.choice === null}
             onChange={() => rememberLocale(null)}
@@ -123,7 +129,7 @@ export function LanguageSetting({
           <label className="appearance-option" key={locale}>
             <input
               type="radio"
-              name={id}
+              name={`${id}-${locale}`}
               value={locale}
               checked={state.choice === locale}
               onChange={() => rememberLocale(locale)}

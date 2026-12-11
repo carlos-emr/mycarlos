@@ -173,7 +173,9 @@ describe("saved app language", () => {
     rerender(<LanguageSetting compact showTitle={false} />);
     expect(container.querySelector(".language-title")).toBeNull();
     // Either way the options are one group named for a screen reader.
-    expect(screen.getByRole("group", { name: "Language" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("radiogroup", { name: "Language" }),
+    ).toBeInTheDocument();
   });
 
   it("shows an unreadable saved preference while keeping System usable", () => {
@@ -232,7 +234,7 @@ describe("Language drawn as a grid of buttons", () => {
         <LanguageSetting compact={compact} />
       </div>,
     );
-    const group = screen.getByRole("group", { name: "Language" });
+    const group = screen.getByRole("radiogroup", { name: "Language" });
     const labels = within(group)
       .getAllByRole("radio")
       .map((radio) => radio.closest("label") as HTMLElement);
@@ -326,6 +328,7 @@ describe("Language drawn as a grid of buttons", () => {
     expect(visible()).toEqual(["visible", ...Array(7).fill("hidden")]);
     within(group).getByRole("radio", { name: "English" }).focus();
     await user.keyboard("{ArrowDown}");
+    await user.keyboard(" ");
     expect(
       within(group).getByRole("radio", { name: "Français" }),
     ).toBeChecked();
@@ -393,7 +396,7 @@ describe("Preferences language choices", () => {
     expect(change).toHaveFocus();
     expect(list).toBeVisible();
     expect(
-      within(screen.getByRole("group", { name: "Language" })).getAllByRole(
+      within(screen.getByRole("radiogroup", { name: "Language" })).getAllByRole(
         "radio",
       ),
     ).toHaveLength(8);
