@@ -1,5 +1,6 @@
 use crate::history::{self, HistoryEntry, HistoryEvent};
 use crate::idle::{AnswerHold, AnswerOrigin, IdleDeadline};
+use crate::new_marker::order as marker_order;
 use crate::portal_link::{self, LinkSummary, StoredLink};
 use crate::ui_text_ids::MessageId;
 use argon2::{Algorithm, Argon2, Params, Version};
@@ -75,6 +76,8 @@ mod original_pdf;
 mod hidden_folders_tests;
 #[cfg(test)]
 mod hidden_profiles_tests;
+#[cfg(test)]
+mod new_marker_tests;
 #[cfg_attr(not(test), allow(dead_code))]
 mod profile_export;
 #[cfg_attr(not(test), allow(dead_code))]
@@ -539,6 +542,8 @@ pub enum VaultError {
     NoSpace,
     #[error("the storage operation could not be completed")]
     Storage,
+    #[error("the New marker cannot keep all unseen out-of-reach records when clearing")]
+    NewMarkerCapacity,
     #[error("the operation was cancelled because the vault is locking")]
     Cancelled,
     #[error("the vault is in read-only recovery mode")]
@@ -1231,6 +1236,12 @@ pub struct VaultRecord {
     pub media_type: String,
     pub plaintext_size: u64,
     pub imported_at_ms: u64,
+    /// A clinic document the patient has not looked at yet, on this device: filed after they last
+    /// marked everything as seen and not opened since (`new_marker.rs`). False for any other
+    /// document, a handover's, a hidden one and one waiting in Shared with me.
+    pub is_new: bool,
+    /// Whether this reachable record is one the New marker can track, even if already seen.
+    pub new_marker_eligible: bool,
     /// False when the encrypted object was missing at unlock and cannot be exported.
     pub available: bool,
     /// Set while the document is hidden (#71).
@@ -1312,6 +1323,8 @@ pub struct VaultSnapshot {
     pub hidden_folders_damaged: usize,
     pub folders: Vec<VaultFolder>,
     pub records: Vec<VaultRecord>,
+    /// Whether New and Cleared can be classified from the local marker and authenticated history.
+    pub new_marker_available: bool,
     pub portal_linking_enabled: bool,
     pub automatic_document_checks_supported: bool,
     pub portal_links: Vec<LinkSummary>,
@@ -1619,6 +1632,9 @@ struct PendingRecoveryKey {
 
 struct UnlockedVault {
     master_key: Zeroizing<[u8; 32]>,
+    // What the patient has seen of delivered documents (the "New" marker): read when first asked
+    // for, gone with the session. Never part of the vault itself (`new_marker.rs`).
+    new_marker: marker_order::Slot,
     // When the header's recovery key was set up, if it has one.
     recovery_key_set_at_ms: Option<u64>,
     // Its envelope's id, from which its label comes.
@@ -2300,6 +2316,7 @@ impl VaultStore {
                 &mut guard,
                 UnlockedVault {
                     inbox_checked: false,
+                    new_marker: Default::default(),
                     storage_lock,
                     master_key,
                     recovery_key_set_at_ms: None,
@@ -2547,6 +2564,7 @@ impl VaultStore {
                 guard,
                 UnlockedVault {
                     inbox_checked: false,
+                    new_marker: Default::default(),
                     storage_lock,
                     master_key,
                     recovery_key_set_at_ms,
@@ -2619,6 +2637,7 @@ impl VaultStore {
             guard,
             UnlockedVault {
                 inbox_checked: false,
+                new_marker: Default::default(),
                 storage_lock,
                 master_key,
                 recovery_key_set_at_ms,
@@ -2635,9 +2654,15 @@ impl VaultStore {
 
     /// Every unlocked session has an idle deadline, started with it under the
     /// session lock.
-    fn open_session(&self, guard: &mut Option<UnlockedVault>, vault: UnlockedVault) {
+    fn open_session(&self, guard: &mut Option<UnlockedVault>, mut vault: UnlockedVault) {
         self.invalidate_collection_cache();
         self.portal_session.fetch_add(1, Ordering::AcqRel);
+        vault.new_marker.set_storage(finish_restored_marker_reset(
+            &self.root,
+            vault.manifest.vault_id,
+            &vault.master_key,
+            marker_history_fence(&vault.manifest),
+        ));
         // The reminder's file is read again for this session.
         *self
             .backup_reminder
@@ -2725,6 +2750,158 @@ impl VaultStore {
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
         let capture = self.reserve_snapshot_capture()?;
         Ok(self.snapshot_of(unlocked, capture))
+    }
+
+    fn new_marker_context<'a>(
+        &'a self,
+        unlocked: &'a UnlockedVault,
+    ) -> crate::new_marker::Context<'a> {
+        crate::new_marker::Context {
+            vault_id: unlocked.manifest.vault_id,
+            master_key: &unlocked.master_key,
+            vault_home: vault_home(&self.root).ok(),
+            vault_root: Some(&self.root),
+        }
+    }
+
+    /// The patient opened these documents: they stop being new on this device. Ids that are not
+    /// a new clinic document of a visible person are ignored, so the list holds nothing else.
+    /// Not a change to the vault: it writes the local seen file only (`new_marker.rs`).
+    pub fn mark_seen(&self, ids: &[Uuid]) -> Result<(), VaultError> {
+        if ids.len() > crate::new_marker::MAX_OPENED {
+            return Err(VaultError::Invalid);
+        }
+        let guard = self.session();
+        let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
+        self.update_new_marker(unlocked, Some(ids))
+    }
+
+    /// "Mark all as seen": every clinic document the patient can see now stops being new. A
+    /// document that arrives afterwards is new.
+    pub fn mark_all_seen(&self) -> Result<(), VaultError> {
+        let guard = self.session();
+        let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
+        self.update_new_marker(unlocked, None)
+    }
+
+    fn update_new_marker(
+        &self,
+        unlocked: &UnlockedVault,
+        ids: Option<&[Uuid]>,
+    ) -> Result<(), VaultError> {
+        let tip = marker_history_fence(&unlocked.manifest).ok_or(VaultError::Storage)?;
+        let records = new_marker_records(unlocked, &unlocked.manifest.folders_in_reach());
+        unlocked
+            .new_marker
+            .mark(
+                &self.new_marker_context(unlocked),
+                tip,
+                &records,
+                ids,
+                |start, cursor| self.marker_history_suffix(unlocked, start, cursor),
+            )
+            .map_err(|error| match error {
+                marker_order::MarkError::Unavailable => VaultError::Storage,
+                marker_order::MarkError::Capacity => VaultError::NewMarkerCapacity,
+            })
+    }
+
+    /// Authenticate only the history between the saved count/head and this manifest's tip.
+    /// Older history and padding are irrelevant to this classification.
+    fn marker_history_suffix(
+        &self,
+        unlocked: &UnlockedVault,
+        start: marker_order::Fence,
+        tip: marker_order::Fence,
+    ) -> io::Result<marker_order::HistoryChange> {
+        const MAX_SEGMENTS: usize = 256;
+        const MAX_EVENTS: usize = 32_768;
+        let max_events = if fail_at_test_boundary("short-new-marker-history-scan").is_err() {
+            2
+        } else {
+            MAX_EVENTS
+        };
+        let unavailable = || io::Error::other("the New marker history could not be verified");
+        let mut change = marker_order::HistoryChange {
+            filed: HashSet::new(),
+            segments: 0,
+            cursor: start,
+        };
+        if start == tip {
+            return Ok(change);
+        }
+        if tip.count <= start.count {
+            return Err(unavailable());
+        }
+        let manifest = &unlocked.manifest;
+        let keys =
+            derive_keys(manifest.vault_id, &unlocked.master_key).map_err(|_| unavailable())?;
+        let mut count = tip.count;
+        let mut expected = history::hex(&tip.head);
+        let mut events = 0;
+        let mut limited = false;
+        'segments: for segment in manifest
+            .history
+            .segments
+            .iter()
+            .rev()
+            .filter(|segment| segment.entry_count > 0 && segment.first_seq < tip.count)
+        {
+            if count == start.count {
+                break;
+            }
+            if self.cancel_io.load(Ordering::Acquire) {
+                return Err(unavailable());
+            }
+            if change.segments == MAX_SEGMENTS || events == max_events {
+                limited = true;
+                break;
+            }
+            change.segments += 1;
+            run_at_test_boundary("new-marker-history-segment-read");
+            let entries = read_history_segment_cancellable(
+                &self.root,
+                &keys,
+                manifest.vault_id,
+                segment,
+                Arc::clone(&self.cancel_io),
+            )
+            .map_err(|_| unavailable())?;
+            for entry in entries
+                .into_iter()
+                .rev()
+                .skip_while(|entry| entry.seq >= tip.count)
+                .take_while(|entry| entry.seq >= start.count)
+            {
+                if events == max_events {
+                    limited = true;
+                    break 'segments;
+                }
+                if self.cancel_io.load(Ordering::Acquire)
+                    || entry.seq.checked_add(1) != Some(count)
+                    || entry.hash() != expected
+                {
+                    return Err(unavailable());
+                }
+                if entry.event == HistoryEvent::DeliveryFiled {
+                    change
+                        .filed
+                        .insert(entry.record_id.ok_or_else(unavailable)?);
+                }
+                count = entry.seq;
+                expected = entry.prev;
+                events += 1;
+            }
+        }
+        if count == start.count && expected == history::hex(&start.head) {
+            return Ok(change);
+        }
+        if limited && count < tip.count && count > start.count {
+            change.cursor =
+                marker_order::Fence::from_head(count, &expected).ok_or_else(unavailable)?;
+            return Ok(change);
+        }
+        Err(unavailable())
     }
 
     /// Called only under the session mutex, which orders reservation and
@@ -2955,8 +3132,20 @@ impl VaultStore {
         // The folders in reach, found once for the whole snapshot (the folder list, each
         // document's reach and the hidden-folder list all read it).
         let folders_in_reach = unlocked.manifest.folders_in_reach();
+        let seen = marker_history_fence(&unlocked.manifest).and_then(|tip| {
+            let records = new_marker_records(unlocked, &folders_in_reach);
+            unlocked.new_marker.view(
+                &self.new_marker_context(unlocked),
+                tip,
+                &records,
+                |start, cursor| self.marker_history_suffix(unlocked, start, cursor),
+            )
+        });
+        let marker_available = seen.is_some();
+        let shared_id = shared_profile_id(unlocked.manifest.vault_id);
         VaultSnapshot {
             capture,
+            new_marker_available: marker_available,
             portal_linking_enabled: crate::portal_client::available(),
             automatic_document_checks_supported: cfg!(windows),
             portal_links: unlocked
@@ -3056,6 +3245,8 @@ impl VaultStore {
                         delivery::verified_clinic(record, &unlocked.manifest.portal_links);
                     let carried_verified = record.carried.is_some() && verified.is_some();
                     let clinic = delivery::clinic_view(record, &unlocked.manifest.portal_links);
+                    let new_marker_eligible =
+                        marker_available && is_new_candidate(record, shared_id);
                     VaultRecord {
                         id: record.id,
                         profile_id: record.profile_id,
@@ -3072,6 +3263,11 @@ impl VaultStore {
                         media_type: record.media_type.clone(),
                         plaintext_size: record.plaintext_size,
                         imported_at_ms: record.imported_at_ms,
+                        is_new: new_marker_eligible
+                            && seen
+                                .as_ref()
+                                .is_some_and(|seen| seen.is_new(record.id, record.imported_at_ms)),
+                        new_marker_eligible,
                         // A document hidden as damaged is not looked for at unlock:
                         // its file may have come back since.
                         available: if object_required(record) {
@@ -5923,6 +6119,7 @@ impl VaultStore {
                 guard,
                 UnlockedVault {
                     inbox_checked: false,
+                    new_marker: Default::default(),
                     storage_lock,
                     master_key,
                     recovery_key_set_at_ms: header
@@ -5967,6 +6164,7 @@ impl VaultStore {
                     guard,
                     UnlockedVault {
                         inbox_checked: false,
+                        new_marker: Default::default(),
                         storage_lock,
                         master_key,
                         recovery_key_set_at_ms: header
@@ -6080,6 +6278,19 @@ impl VaultStore {
                 manifest.cloud_ai_consent = false;
             });
         }
+        // The id of the vault being set aside, for the small file kept beside it (the New
+        // marker): known from the session when it is open, and from the header (which is not
+        // secret) when it is not.
+        // Every header that could be this vault's names a file: a locked vault may have more than
+        // one candidate, and each one's file goes.
+        let vault_ids: Vec<Uuid> = match guard.as_ref() {
+            Some(unlocked) => vec![unlocked.manifest.vault_id],
+            None => read_header_files(&self.root)
+                .candidates
+                .iter()
+                .map(|header| header.vault_id)
+                .collect(),
+        };
         // A recording in progress is parked in the vault being set aside, and its
         // keys dropped, before the session goes: it must not write into a vault
         // that is no longer where it was.
@@ -6103,6 +6314,22 @@ impl VaultStore {
         fail_at_test_boundary("reset.before-set-aside")?;
         set_aside_to(&self.root, &target)?;
         terminate_at_test_boundary("reset.after-set-aside");
+        discard_restore_marker_directory(&target);
+        // What the patient had looked at in a vault that is set aside goes with it: best effort, and
+        // only the files named for that vault's ids.
+        for vault_id in vault_ids {
+            if let Ok(home) = vault_home(&self.root) {
+                for path in [
+                    crate::new_marker::path_beside(home, vault_id),
+                    marker_order::path_beside(home, vault_id),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    let _ = remove_owned_file(path, Removable::SeenMarker);
+                }
+            }
+        }
         *self
             .last_set_aside
             .lock()
@@ -6597,7 +6824,19 @@ impl VaultStore {
         create_private_dir(&stage)?;
         let staged = (|| {
             create_private_dir(&stage.join("objects"))?;
-            create_private_dir(&stage.join("staging"))?;
+            // Replace the required empty staging mkdir with one carrying the authenticated
+            // baseline. Imports and deliveries recreate the literal staging directory on use.
+            let marker_directory = crate::new_marker::restore_directory_name(
+                crate::new_marker::RestorePhase::Pending,
+                &self.root,
+                header.vault_id,
+                &master_key,
+                crate::new_marker::RestoreBoundary::History(
+                    marker_history_fence(&manifest).ok_or(VaultError::Corrupt)?,
+                ),
+            )?;
+            fail_at_test_boundary("restore.before-seen-boundary")?;
+            create_private_dir(&stage.join(marker_directory))?;
             let segments = &manifest.history.segments;
             let mut wanted: HashMap<&str, u64> = manifest
                 .records
@@ -10464,6 +10703,54 @@ fn read_chunk(reader: &mut dyn Read, buffer: &mut [u8]) -> Result<usize, VaultEr
     Ok(used)
 }
 
+/// Whether a document can be new at all: a clinic's delivery (filed by the portal, not carried by
+/// a handover), not hidden, and not one waiting in Shared with me (that has its own count).
+fn is_new_candidate(record: &StoredRecord, shared_profile: Uuid) -> bool {
+    new_marker_rule(
+        record.delivery.is_some(),
+        record.carried.is_some(),
+        record.hidden.is_some(),
+        record.profile_id == shared_profile,
+    )
+}
+
+/// The rule itself, on what it depends on: a delivered document that was not carried in by a
+/// handover, is not hidden and is not in Shared with me.
+fn new_marker_rule(delivered: bool, carried: bool, hidden: bool, in_shared: bool) -> bool {
+    delivered && !carried && !hidden && !in_shared
+}
+
+/// The documents that can be new and that the patient can see (their person is in reach, and so
+/// is a folder holding the document: one the patient hid is not counted or marked, #574), with
+/// the time each was filed.
+fn marker_history_fence(manifest: &Manifest) -> Option<marker_order::Fence> {
+    if manifest.history.is_empty() {
+        return marker_order::Fence::from_head(0, &history::genesis(manifest.vault_id));
+    }
+    marker_order::Fence::from_head(manifest.history.count, &manifest.history.head)
+}
+
+fn new_marker_records(
+    unlocked: &UnlockedVault,
+    folders_in_reach: &HashSet<Uuid>,
+) -> Vec<marker_order::Record> {
+    let shared = shared_profile_id(unlocked.manifest.vault_id);
+    unlocked
+        .manifest
+        .records
+        .iter()
+        .filter(|record| record.delivery.is_some() && record.carried.is_none())
+        .map(|record| marker_order::Record {
+            id: record.id,
+            filed_at: record.imported_at_ms,
+            visible: is_new_candidate(record, shared)
+                && unlocked
+                    .manifest
+                    .record_in_reach_given(folders_in_reach, record),
+        })
+        .collect()
+}
+
 /// The backup reminder asks again after this many days (the "Not now" snooze).
 const BACKUP_SNOOZE_DAYS: u32 = 14;
 const BACKUP_REMINDER_FILE: &str = "backup-reminder.json";
@@ -11205,6 +11492,9 @@ pub(crate) enum Removable {
     /// locked, not yet added to it. Removed when expired, declined, left half-sealed by a crash, or
     /// after the manifest commit that added its document.
     InboxItem,
+    /// The local opened-document marker when its vault is set aside or replaced, or the
+    /// restore's pending instruction after that marker has been removed.
+    SeenMarker,
 }
 
 /// The one place a file is removed (#71); `kind` says what it is.
@@ -12317,6 +12607,153 @@ fn largest_object_len(plaintext_size: u64) -> u64 {
 
 fn restore_ready_path(root: &Path) -> Result<PathBuf, VaultError> {
     sibling_path(root, ".restore-ready")
+}
+
+fn find_restore_marker_directory(root: &Path) -> io::Result<Option<PathBuf>> {
+    use crate::new_marker::{is_restore_directory_name, is_restore_directory_prefix};
+
+    // The vault's objects and import work are in their own directories. An unexpected
+    // root or multiple instructions must not make us trust a possibly stale sidecar.
+    const MAX_ROOT_ENTRIES: usize = 256;
+    let mut found = None;
+    for (index, entry) in fs::read_dir(root)?.enumerate() {
+        if index >= MAX_ROOT_ENTRIES {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let entry = entry?;
+        let name = entry.file_name();
+        if !is_restore_directory_prefix(name.as_encoded_bytes()) {
+            continue;
+        }
+        let path = entry.path();
+        if found.is_some()
+            || !name.to_str().is_some_and(is_restore_directory_name)
+            || !is_real_dir(&path)
+        {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        found = Some(path);
+    }
+    Ok(found)
+}
+
+#[allow(clippy::disallowed_methods)]
+fn remove_empty_restore_marker_directory(path: &Path) {
+    // This name was reserved for an empty staging directory. Never recurse into it.
+    let _ = fs::remove_dir(path);
+}
+
+fn discard_restore_marker_directory(root: &Path) {
+    if let Ok(Some(path)) = find_restore_marker_directory(root) {
+        remove_empty_restore_marker_directory(&path);
+    }
+    marker_order::discard_bootstrap(root);
+}
+
+/// Use the authenticated vault ID at session open, under its storage lock. The caller keeps the
+/// marker in memory if it cannot establish that cleanup has finished durably.
+fn finish_restored_marker_reset(
+    root: &Path,
+    vault_id: Uuid,
+    master_key: &[u8; 32],
+    tip: Option<marker_order::Fence>,
+) -> marker_order::Storage {
+    use crate::new_marker::{self, RestoreBoundary, RestorePhase, SeenState};
+    use marker_order::{State, Storage};
+
+    let pending = match find_restore_marker_directory(root) {
+        Ok(Some(path)) => path,
+        Ok(None) => return Storage::Persistent,
+        Err(_) => return Storage::Unavailable,
+    };
+    let Some(name) = pending.file_name().and_then(|name| name.to_str()) else {
+        return Storage::Unavailable;
+    };
+    let Some(tip) = tip else {
+        return Storage::Unavailable;
+    };
+    let (boundary, state, known_location) =
+        match new_marker::restore_directory_cutoff(name, root, vault_id, master_key) {
+            Ok((RestorePhase::Applied, Some(boundary))) => {
+                // A previous rename may have landed before its directory sync failed.
+                if sync_dir(root).is_err() {
+                    return Storage::ReadOnly;
+                }
+                remove_empty_restore_marker_directory(&pending);
+                if matches!(boundary, RestoreBoundary::History(_)) {
+                    if let Some(legacy) = vault_home(root)
+                        .ok()
+                        .and_then(|home| new_marker::path_beside(home, vault_id))
+                    {
+                        let _ = remove_owned_file(legacy, Removable::SeenMarker);
+                    }
+                }
+                return Storage::Persistent;
+            }
+            Ok((RestorePhase::Pending, Some(boundary @ RestoreBoundary::History(fence)))) => {
+                (boundary, State::starting_at(fence), true)
+            }
+            Ok((RestorePhase::Pending, Some(boundary @ RestoreBoundary::Legacy(cutoff)))) => (
+                boundary,
+                State::migrate(tip, SeenState::starting_at(cutoff)),
+                true,
+            ),
+            // An authenticated instruction moved from a different slot starts fresh here.
+            Ok((_, None)) => (
+                RestoreBoundary::History(tip),
+                State::starting_at(tip),
+                false,
+            ),
+            Err(_) => return Storage::Unavailable,
+        };
+    let in_memory = || {
+        if known_location {
+            Storage::RestoredInMemory(state.clone())
+        } else {
+            Storage::Unavailable
+        }
+    };
+    let Ok(home) = vault_home(root) else {
+        return in_memory();
+    };
+    let Some(marker) = marker_order::path_beside(home, vault_id) else {
+        return in_memory();
+    };
+
+    // Publish the same boundary before disarming the instruction. After the rename is
+    // durable, even a replay of the best-effort removal cannot resurface the pending name.
+    let Ok(applied) = new_marker::restore_directory_name(
+        RestorePhase::Applied,
+        root,
+        vault_id,
+        master_key,
+        boundary,
+    ) else {
+        return in_memory();
+    };
+    let applied = root.join(applied);
+    let key = new_marker::derive_key(vault_id, master_key);
+    if fail_at_test_boundary("restore.before-sidecar-seed").is_err()
+        || marker_order::save(&marker, &key, &state).is_err()
+    {
+        return in_memory();
+    }
+    #[cfg(windows)]
+    let moved = publish_object(&pending, &applied);
+    #[cfg(not(windows))]
+    let moved = fs::rename(&pending, &applied);
+    if moved.is_err()
+        || fail_at_test_boundary("restore.before-seen-reset-sync")
+            .and_then(|()| sync_dir(root))
+            .is_err()
+    {
+        return in_memory();
+    }
+    remove_empty_restore_marker_directory(&applied);
+    if let Some(legacy) = new_marker::path_beside(home, vault_id) {
+        let _ = remove_owned_file(legacy, Removable::SeenMarker);
+    }
+    Storage::Persistent
 }
 
 /// Puts a verified restore in place of the live vault. Each step is one
@@ -18440,6 +18877,140 @@ mod tests {
             assert!(!reset_path(&root).unwrap().exists(), "{boundary}");
             assert!(restore_leftovers(&root).is_empty(), "{boundary}");
         }
+    }
+
+    #[test]
+    fn a_same_vault_restore_and_each_resume_discard_its_previous_seen_marker() {
+        for boundary in [
+            None,
+            Some("restore.after-ready"),
+            Some("restore.after-retire"),
+            Some("restore.after-activate"),
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let root = temp.path().join("home").join("vault");
+            let (store, backup, _) = backed_up_vault(&root);
+            store.unlock(PASSWORD).unwrap();
+            let marker = {
+                let guard = store.session();
+                let unlocked = guard.as_ref().unwrap();
+                let vault_id = unlocked.manifest.vault_id;
+                let path =
+                    crate::new_marker::path_beside(vault_home(&root).unwrap(), vault_id).unwrap();
+                let key = crate::new_marker::derive_key(vault_id, &unlocked.master_key);
+                crate::new_marker::save(&path, &key, &crate::new_marker::SeenState::starting_at(1))
+                    .unwrap();
+                path
+            };
+            let unrelated = marker.with_file_name(crate::new_marker::file_name(Uuid::new_v4()));
+            fs::write(&unrelated, b"FAKE other vault marker").unwrap();
+            store.lock();
+            if let Some(boundary) = boundary {
+                let file = temp.path().join("backup.mycarlosbackup");
+                fs::write(&file, &backup).unwrap();
+                run_restore_termination_child(&root, &file, boundary);
+            } else {
+                store
+                    .restore(
+                        Cursor::new(backup),
+                        RestoreCredential::Passphrase(PASSWORD),
+                        true,
+                    )
+                    .unwrap();
+            }
+            let restarted = VaultStore::new(root.clone());
+            assert_eq!(restarted.status().unwrap(), VaultStatus::Locked);
+            assert!(marker.exists(), "{boundary:?}");
+            assert!(
+                find_restore_marker_directory(&root).unwrap().is_some(),
+                "{boundary:?}"
+            );
+            restarted.unlock(PASSWORD).unwrap();
+            assert!(
+                find_restore_marker_directory(&root).unwrap().is_none(),
+                "{boundary:?}"
+            );
+            assert_eq!(fs::read(&unrelated).unwrap(), b"FAKE other vault marker");
+            let guard = restarted.session();
+            let unlocked = guard.as_ref().unwrap();
+            let id = unlocked.manifest.vault_id;
+            let key = crate::new_marker::derive_key(id, &unlocked.master_key);
+            let ordered_path = marker_order::path_beside(vault_home(&root).unwrap(), id).unwrap();
+            let fresh = marker_order::load_for_test(&ordered_path, &key);
+            assert!(!marker.exists(), "{boundary:?}");
+            assert!(
+                fresh.fence().count < unlocked.manifest.history.count,
+                "{boundary:?}"
+            );
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_restore_marker_works_when_windows_staging_exceeds_max_path() {
+        use std::os::windows::ffi::OsStrExt as _;
+
+        let temp = tempfile::tempdir().unwrap();
+        let mut home = temp.path().join("vault-home");
+        // The sealed marker name itself takes the restore path past MAX_PATH. Keep the
+        // fixture's ordinary create and restore staging paths short.
+        while home.as_os_str().encode_wide().count() < 72 {
+            home.push("long-path");
+        }
+        let root = home.join("vault-v1");
+        assert!(root.as_os_str().encode_wide().count() < 260);
+        let (store, backup, _) = backed_up_vault(&root);
+        store
+            .restore(
+                Cursor::new(backup),
+                RestoreCredential::Passphrase(PASSWORD),
+                true,
+            )
+            .unwrap();
+        let pending = find_restore_marker_directory(&root).unwrap().unwrap();
+        assert!(pending.as_os_str().encode_wide().count() >= 260);
+        store.unlock(PASSWORD).unwrap();
+        assert!(find_restore_marker_directory(&root).unwrap().is_none());
+        assert_eq!(store.snapshot().unwrap().records.len(), 2);
+        assert!(!root.join("staging").exists());
+        let profile = store.snapshot().unwrap().profiles[0].id;
+        store
+            .import(
+                profile,
+                vec![],
+                vec![source("later.pdf", b"FAKE later record")],
+                5,
+            )
+            .unwrap();
+        assert!(root.join("staging").is_dir());
+        assert_eq!(store.snapshot().unwrap().records.len(), 3);
+    }
+
+    #[test]
+    fn a_restored_vault_recreates_staging_for_document_import() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("vault-home").join("vault-v1");
+        let (store, backup, _) = backed_up_vault(&root);
+        store
+            .restore(
+                Cursor::new(backup),
+                RestoreCredential::Passphrase(PASSWORD),
+                true,
+            )
+            .unwrap();
+        store.unlock(PASSWORD).unwrap();
+        assert!(!root.join("staging").exists());
+        let profile = store.snapshot().unwrap().profiles[0].id;
+        store
+            .import(
+                profile,
+                vec![],
+                vec![source("later.pdf", b"FAKE later record")],
+                5,
+            )
+            .unwrap();
+        assert!(root.join("staging").is_dir());
+        assert_eq!(store.snapshot().unwrap().records.len(), 3);
     }
 
     #[test]

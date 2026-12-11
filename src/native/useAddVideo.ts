@@ -27,7 +27,7 @@ export interface AddVideoApi {
   canAdd: boolean;
   /** Picks a video and adds it to the person's records, in these folders. */
   start(profileId: string, folderIds: string[]): Promise<void>;
-  /** Adds a video "+ New" already picked (it was the whole pick), with the same progress, Cancel
+  /** Adds a video the Add menu's "Import a file" already picked (it was the whole pick), with the same progress, Cancel
    * and answer as `start`. */
   addPicked(
     pickId: string,
@@ -54,6 +54,23 @@ export function canAddVideo(bridge: Partial<AddVideoBridge>): boolean {
   return (
     typeof bridge.pickImportVideo === "function" &&
     typeof bridge.importPickedVideo === "function"
+  );
+}
+
+/**
+ * Whether the library's import takes a video too (one picker for PDFs, pictures and videos): where
+ * a video can be added at all (never on an iPhone) and the bridge has that picker. The Add menu's
+ * label and the dropped-file notice say what it takes from this.
+ */
+export function importCanTakeVideo(
+  platform: string | null | undefined,
+  addVideo: { canAdd: boolean } | undefined,
+  bridge: { pickImportAny?: unknown },
+): boolean {
+  return (
+    platform !== "ios" &&
+    Boolean(addVideo?.canAdd) &&
+    typeof bridge.pickImportAny === "function"
   );
 }
 
@@ -101,7 +118,7 @@ export function useAddVideo({
     timer.current = null;
   };
 
-  // `chosen` is a pick "+ New" already made (a video in its combined picker); without it the video
+  // `chosen` is a pick the Add menu's "Import a file" already made (a video in its combined picker); without it the video
   // picker opens.
   const begin = useCallback(
     async (profileId: string, folderIds: string[], chosen?: string) => {

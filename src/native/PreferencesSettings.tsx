@@ -26,13 +26,9 @@ export function PreferencesSettings({
           <p>{t("preferences.subtitle")}</p>
         </div>
       </div>
-      <div className="setting-list">
-        <LanguageSetting />
+      <div className="setting-list setting-cards">
+        <LanguageSetting collapsible />
         <AppearanceSetting />
-        <NotificationSetting />
-        <IphonePushSetting />
-        <AndroidNoticesSetting />
-        <BackgroundSetting />
         {native ? (
           <TextSizeSetting zoom={native.zoom} mac={native.mac} />
         ) : (
@@ -43,6 +39,10 @@ export function PreferencesSettings({
             </div>
           </section>
         )}
+        <NotificationSetting />
+        <IphonePushSetting />
+        <AndroidNoticesSetting />
+        <BackgroundSetting />
         {onOpenNotices && (
           <section className="setting-row">
             <div>

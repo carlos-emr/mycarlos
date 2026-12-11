@@ -80,7 +80,7 @@ export type VideoRefusal =
   | "damaged";
 
 /**
- * What "+ New" picked: documents and pictures, one video (each kept natively under its `pickId`), or
+ * What the Add menu's "Import a file" picked: documents and pictures, one video (each kept natively under its `pickId`), or
  * a choice no import takes (a video chosen with other files). A refusal is an answer, not an error.
  */
 export type ImportPick =
@@ -160,6 +160,12 @@ export interface VaultRecord {
   mediaType: string;
   plaintextSize: number;
   importedAtMs: number;
+  /** A clinic document the patient has not looked at yet on this device (the New marker); absent
+   * or false for any other document. */
+  isNew?: boolean;
+  /** Whether this document can participate in the New marker on this device. False for carried,
+   * hidden, out-of-reach and Shared with me deliveries, including documents already seen. */
+  newMarkerEligible?: boolean;
   /** False when the encrypted file was missing at unlock and cannot be saved. */
   available: boolean;
   /** Set while the document is hidden (#71): out of every view but Hidden,
@@ -253,6 +259,8 @@ export interface ArrivedWhileHidden {
 
 export interface VaultSnapshot {
   capture: SnapshotCapture;
+  /** False when the New marker cannot safely verify which clinic documents are new. */
+  newMarkerAvailable?: boolean;
   /** The people the library shows: a hidden person is not among them. */
   profiles: PatientProfile[];
   /** The people who are hidden (#360); absent in a fake that has none. */
@@ -995,7 +1003,7 @@ export interface VaultBridge {
     profileId: string,
     folderIds: string[],
   ): Promise<ImportOutcome>;
-  /** Opens the one picker "+ New" uses (PDF documents, pictures and videos). Resolves to what was
+  /** Opens the one picker the Add menu's "Import a file" uses (PDF documents, pictures and videos). Resolves to what was
    * picked, or null when it was cancelled. A "documents" pick is added with `importPickedFiles`, a
    * "video" pick with `importPickedVideo`. */
   pickImportAny?(
@@ -1075,6 +1083,11 @@ export interface VaultBridge {
   /** Brings a hidden person back; says which documents arrived for them while they were
    * hidden and wait in Shared with me. */
   restoreProfile?(profileId: string): Promise<ArrivedWhileHidden[]>;
+  /** The patient opened these documents: they stop being new on this device. Optional so that
+   * a bridge without the marker leaves things as they were. */
+  markSeen?(recordIds: string[]): Promise<void>;
+  /** "Mark all as seen": every new clinic document the patient can see stops being new. */
+  markAllSeen?(): Promise<void>;
   hideFolder?(folderId: string): Promise<void>;
   restoreFolder?(folderId: string): Promise<void>;
   hideRecord(recordId: string): Promise<void>;
@@ -1337,6 +1350,7 @@ export function boxesWithControlCharacters(
 const ownWording: Readonly<Record<string, MessageKey>> = {
   vault_newer_format: "error.newerFormat.vault",
   backup_newer_format: "error.newerFormat.backup",
+  new_marker_capacity: "notificationsPage.markerCapacity",
   profile_aliases_too_many: "handover.import.error.previousNamesTooMany",
 };
 
@@ -2024,6 +2038,9 @@ export function createVaultBridge(): VaultBridge {
       invoke<ArrivedWhileHidden[]>("vault_restore_profile", {
         request: { profileId },
       }),
+    markSeen: (recordIds) =>
+      invoke<void>("vault_mark_seen", { request: { recordIds } }),
+    markAllSeen: () => invoke<void>("vault_mark_all_seen"),
     hideFolder: (folderId) =>
       invoke<void>("vault_hide_folder", { request: { folderId } }),
     restoreFolder: (folderId) =>

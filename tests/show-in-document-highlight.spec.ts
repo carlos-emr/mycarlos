@@ -103,7 +103,9 @@ async function openReader(page: Page, setup: Partial<FakeVaultSetup> = {}) {
 
 const picture = (reader: Locator, number: number) =>
   reader.getByRole("img", {
-    name: en("interface.reader.textFollows", {
+    // Every page is a picture in one column; its text is under "Text on this page" for the
+    // page in view.
+    name: en("interface.reader.where", {
       page: number,
       total: FAKE_PAGE_COUNT,
     }),
@@ -141,8 +143,10 @@ async function showQuote(
   reader: Locator,
   { keyboard = false }: { keyboard?: boolean } = {},
 ) {
+  // A button in the bar, or on a narrow window the Summary tab.
   await reader
     .getByRole("button", { name: en("ai.summary.button"), exact: true })
+    .or(reader.getByRole("tab", { name: en("reader.tab.summary") }))
     .click();
   const notice = page.getByRole("dialog", {
     name: en("aiHelper.notice.title"),
@@ -184,9 +188,11 @@ async function showQuote(
  * `settled`: the picture on screen is the page drawn at (at least) its width. */
 async function placed(reader: Locator) {
   return reader.evaluate((root) => {
-    const image = root.querySelector<HTMLImageElement>(
-      ".native-reader-picture img",
-    )!;
+    // The picture the boxes are drawn on: every page has one, one under another.
+    const image = root
+      .querySelector(".native-reader-boxes")!
+      .closest(".native-reader-picture")!
+      .querySelector<HTMLImageElement>("img")!;
     const frame = image.getBoundingClientRect();
     const found = [...root.querySelectorAll(".native-reader-boxes > span")].map(
       (box) => {
@@ -298,13 +304,15 @@ test("marks the quote on the page picture and in the text, and keeps the helper'
   // Larger, twice: the boxes keep their place on the picture. The fake gives
   // the fractions; the native tests check where the helper puts them.
   const larger = reader.getByRole("button", {
-    name: en("interface.DocumentReader.larger"),
+    name: en("reader.zoomIn"),
     exact: true,
   });
   await larger.click();
   await larger.click();
+  // The size, on the Fit width button that is named after it.
   await expect(
-    reader.getByText(en("interface.reader.zoom", { percent: 156 }), {
+    reader.getByRole("button", {
+      name: en("reader.fit", { percent: 156 }),
       exact: true,
     }),
   ).toBeVisible();
@@ -337,9 +345,15 @@ for (const width of [560, 412]) {
     await showQuote(page, reader);
     await expect(boxes(reader)).toHaveCount(2);
     await expect(mark(reader)).toBeFocused();
-    // The narrow-window default: the focus stays on the marked words, the
-    // picture scrolls itself to the box, and the text box and AI panel are
-    // smaller while the quote is shown, so the picture keeps room.
+    // A narrow window shows the quote on the Document tab: the pages in the summary's place,
+    // the picture scrolled to the box, and the marked words in view in the text.
+    const documentTab = reader.getByRole("tab", {
+      name: en("reader.tab.document"),
+    });
+    const summaryTab = reader.getByRole("tab", {
+      name: en("reader.tab.summary"),
+    });
+    await expect(documentTab).toHaveAttribute("aria-selected", "true");
     await expect(reader).toHaveClass(/native-reader-highlighting/);
     await expect
       .poll(() =>
@@ -349,38 +363,33 @@ for (const width of [560, 412]) {
     await expect
       .poll(() => inView(mark(reader), reader.locator(".native-reader-text")))
       .toBe(true);
-    // The summary is folded to one line, its button says so.
-    await expect(unfold(reader)).toBeVisible();
-    await expect(unfold(reader)).toHaveAttribute("aria-expanded", "false");
-    await expect(unfold(reader)).toHaveAccessibleDescription(
-      en("ai.summary.folded"),
-    );
-    await shot(page, `show-in-document-${width}`);
-    // Unfolded on request, with the focus on the sentence shown.
-    await unfold(reader).click();
-    const shown = reader
-      .getByRole("button", {
-        name: en("ai.summary.showInDocument"),
-        exact: true,
-      })
-      .nth(1);
-    await expect(shown).toBeFocused();
+    // Never folded: the summary is kept whole for its tab.
     await expect(unfold(reader)).toHaveCount(0);
-    await shot(page, `show-in-document-${width}-unfolded`);
+    await shot(page, `show-in-document-${width}`);
+    // Back on the Summary tab: the same summary, not asked for again.
+    await summaryTab.click();
+    await expect(
+      reader
+        .getByRole("button", {
+          name: en("ai.summary.showInDocument"),
+          exact: true,
+        })
+        .nth(1),
+    ).toBeVisible();
+    await shot(page, `show-in-document-${width}-summary-tab`);
     await expectOnlyFakedCommands(page);
   });
 }
 
-test("folds the summary on a short window, as a large screen at 200% zoom, and keeps the words in view", async ({
+test("keeps the whole summary beside the pages on a short window, as a large screen at 200% zoom, and the words in view", async ({
   page,
 }) => {
-  // 1280 x 800 at 200% zoom is 640 x 400 to the page; a short window of
-  // full width is folded as well.
+  // 1280 x 800 at 200% zoom is 640 x 400 to the page: still wide enough for the column.
   await page.setViewportSize({ width: 1280, height: 400 });
   const reader = await openReader(page);
   await showQuote(page, reader);
   await expect(boxes(reader)).toHaveCount(2);
-  await expect(unfold(reader)).toBeVisible();
+  await expect(unfold(reader)).toHaveCount(0);
   await expect(mark(reader)).toBeFocused();
   await expect
     .poll(() =>
@@ -425,19 +434,16 @@ for (const [width, height] of [
     const reader = await openReader(page);
     await showQuote(page, reader);
     await expect(boxes(reader)).toHaveCount(2);
-    const panel = reader.locator("#reader-ai-panel");
-    const folded = (await unfold(reader).count()) > 0;
-    // Its own height, not squeezed to its padding: a folded line with its
-    // 44px button, or the sentences with a share of the window of their own.
-    const box = (await panel.boundingBox())!;
-    expect(box.height).toBeGreaterThanOrEqual(folded ? 56 : 120);
-    if (folded) {
-      // Pressed for real: Playwright refuses a click that would land on
-      // another element.
-      expect(await reachable(unfold(reader))).toBe(true);
-      await unfold(reader).click();
-      await expect(unfold(reader)).toHaveCount(0);
-    }
+    // A narrow window showed the quote on the Document tab: back to the summary's tab.
+    const summaryTab = reader.getByRole("tab", {
+      name: en("reader.tab.summary"),
+    });
+    const narrow = (await summaryTab.count()) > 0;
+    if (narrow) await summaryTab.click();
+    // Never folded, and never squeezed to its padding: the sentences have room of their own.
+    await expect(unfold(reader)).toHaveCount(0);
+    const box = (await reader.locator("#reader-ai-panel").boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(120);
     const show = reader.getByRole("button", {
       name: en("ai.summary.showInDocument"),
       exact: true,
@@ -445,29 +451,15 @@ for (const [width, height] of [
     for (const index of [0, 1, 2]) {
       expect(await reachable(show.nth(index))).toBe(true);
     }
-    // The page bar and Close stay reachable at the same size.
-    await reader.evaluate((element) => {
-      element.scrollTop = 0;
-    });
-    expect(
-      await reachable(
-        reader.getByRole("button", {
-          name: en("photo.close"),
-          exact: true,
-        }),
-      ),
-    ).toBe(true);
-    await reader.evaluate((element) => {
-      element.scrollTop = element.scrollHeight;
-    });
-    expect(
-      await reachable(
-        reader.getByRole("button", {
-          name: en("interface.DocumentReader.nextPage"),
-          exact: true,
-        }),
-      ),
-    ).toBe(true);
+    // Close, and the page box or the Document tab, stay reachable: the bar never scrolls away.
+    const goTo = narrow
+      ? reader.getByRole("tab", { name: en("reader.tab.document") })
+      : reader.getByRole("textbox", { name: en("reader.pageBox") });
+    for (const target of [
+      reader.getByRole("button", { name: en("reader.close"), exact: true }),
+      goTo,
+    ])
+      expect(await reachable(target)).toBe(true);
     await shot(page, `show-in-document-summary-${width}x${height}`);
     await expectOnlyFakedCommands(page);
   });
@@ -481,10 +473,15 @@ test("keeps the summary usable and its button pressable at 200% text in a 1280 x
   await page.addStyleTag({ content: "html { font-size: 200%; }" });
   await showQuote(page, reader);
   await expect(boxes(reader)).toHaveCount(2);
-  const folded = (await unfold(reader).count()) > 0;
+  // 200% text makes the window narrow (1280px is 40em): the quote is on the Document tab, and
+  // the Summary tab brings the whole summary back.
+  const summaryTab = reader.getByRole("tab", {
+    name: en("reader.tab.summary"),
+  });
+  if ((await summaryTab.count()) > 0) await summaryTab.click();
+  await expect(unfold(reader)).toHaveCount(0);
   const box = (await reader.locator("#reader-ai-panel").boundingBox())!;
-  expect(box.height).toBeGreaterThanOrEqual(folded ? 56 : 120);
-  if (folded) expect(await reachable(unfold(reader))).toBe(true);
+  expect(box.height).toBeGreaterThanOrEqual(120);
   await shot(page, "show-in-document-summary-200-percent");
 });
 

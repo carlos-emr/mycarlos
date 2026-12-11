@@ -1,3 +1,4 @@
+import carlosLogo from "../brand/carlos-logo.jpg";
 import { LanguageButton } from "./LanguageButton";
 import {
   PersonDetailsOrLater,
@@ -6,6 +7,7 @@ import {
 } from "./PersonDetails";
 import { useI18n, MessageKey } from "../i18n";
 import { SecretInput } from "./SecretInput";
+import { useHideWhenAway } from "./useHideWhenAway";
 import {
   useEffect,
   useRef,
@@ -65,26 +67,36 @@ const FRAME_STATES = {
 export function VaultAuthFrame({
   state,
   language = false,
+  split = false,
   children,
 }: {
   state: keyof typeof FRAME_STATES;
   /** The language button, for the screens that have no list of their own. */
   language?: boolean;
+  /** The unlock screen: the window is split in two, the brand on the left and the form on the
+   * right, and fills the whole window instead of sitting in a card (the language button is then
+   * the screen's own, at its top right). */
+  split?: boolean;
   children: ReactNode;
 }) {
   const { t } = useI18n();
+  // The unlock and set-up screens have no title bar (Ben, #489): the form starts at the top. Its
+  // words stay for screen readers, as the window's name and state.
+  const bare = split || state === "Setting up";
   return (
-    <div className="evaluation-page native-vault-page">
+    <div
+      className={`evaluation-page native-vault-page${split ? " native-auth-split" : ""}`}
+    >
       <div className="evaluation-banner" role="note">
         <strong>{t("frame.banner.title")}</strong>
         <span>{t("frame.banner.body")}</span>
       </div>
       <div className="page-wrap native-auth-wrap">
         <section
-          className="app-window native-auth-window"
+          className={`app-window native-auth-window${bare ? " native-auth-bare" : ""}`}
           aria-label={t("frame.window.label")}
         >
-          <header className="titlebar">
+          <header className={bare ? "sr-only" : "titlebar"}>
             <span className="window-title">myCarlos</span>
             <span className="native-auth-state">
               <Icon name="shield" /> {t(FRAME_STATES[state])}
@@ -234,16 +246,10 @@ export function CreateVault({
   const [shown, setShown] = useState(false);
   const [confirmationShown, setConfirmationShown] = useState(false);
   // Shown text must not wait on screen, or in an app switcher's picture.
-  useEffect(() => {
-    const hideWhenHidden = () => {
-      if (document.visibilityState !== "hidden") return;
-      setShown(false);
-      setConfirmationShown(false);
-    };
-    document.addEventListener("visibilitychange", hideWhenHidden);
-    return () =>
-      document.removeEventListener("visibilitychange", hideWhenHidden);
-  }, []);
+  useHideWhenAway(() => {
+    setShown(false);
+    setConfirmationShown(false);
+  });
   const { rules, forget } = useNewPassphraseRules(
     checkRules,
     passphrase,
@@ -523,6 +529,11 @@ export function UnlockVault({
   // or the recovery key and erase controls under "Forgot your passphrase?".
   const [source, setSource] = useState<"unlock" | "forgot">("unlock");
   const passphraseRef = useRef<HTMLInputElement | null>(null);
+  // Show the passphrase as text while typing it (#69, as on the set-up screens); never kept after
+  // it is sent.
+  const [showPassphrase, setShowPassphrase] = useState(false);
+  // Shown text must not wait on screen, or in an app switcher's picture.
+  useHideWhenAway(() => setShowPassphrase(false));
   const unlockNotice = source === "unlock" ? notice : "";
   // The vault an action under the form is for (#489): the one whose username is typed above,
   // required as for Unlock. `undefined` where the screen asks for no username; `null` when it is
@@ -550,153 +561,174 @@ export function UnlockVault({
     }
     const secret = passphrase;
     setPassphrase("");
+    setShowPassphrase(false);
     setSource("unlock");
     if (typedVaultName !== undefined) void onUnlock(secret, typedVaultName);
     else void onUnlock(secret);
   };
   return (
-    <VaultAuthFrame state="Locked" language>
-      <section className="vault-card" aria-labelledby="unlock-title">
-        <p className="vault-kicker">{t("auth.kicker")}</p>
-        <h1 id="unlock-title">{t("unlock.title")}</h1>
-        <p>{t("unlock.autoLock", { count: autoLockMinutes })}</p>
-        {/* A document waiting at a clinic (#230): one fixed sentence, nothing about it. */}
-        {trayWaiting && (
-          <p className="native-received-waiting" role="status">
-            {t("native.tray.waiting")}
-          </p>
-        )}
-        {/* Shared files waiting: a count, never a name, since whoever is
+    <VaultAuthFrame state="Locked" split>
+      <div className="unlock-brand">
+        {/* The logo is decoration: the name under it says what it is. */}
+        <span className="unlock-logo">
+          <img src={carlosLogo} alt="" width="128" height="128" />
+        </span>
+        <p className="unlock-brand-name">myCarlos</p>
+        <p className="unlock-brand-tagline">{t("unlock.brand.tagline")}</p>
+      </div>
+      <LanguageButton />
+      <div className="unlock-pane">
+        <section className="vault-card" aria-labelledby="unlock-title">
+          <p className="vault-kicker">{t("auth.kicker")}</p>
+          <h1 id="unlock-title">{t("unlock.title")}</h1>
+          <p>{t("unlock.autoLock", { count: autoLockMinutes })}</p>
+          {/* A document waiting at a clinic (#230): one fixed sentence, nothing about it. */}
+          {trayWaiting && (
+            <p className="native-received-waiting" role="status">
+              {t("native.tray.waiting")}
+            </p>
+          )}
+          {/* Shared files waiting: a count, never a name, since whoever is
             looking on has not unlocked. */}
-        {waiting > 0 && (
-          <p className="native-received-waiting">
-            {waiting === 1
-              ? t("unlock.waiting.one", {
-                  folder: t("interface.LibrarySidebar.sharedWithMe"),
-                })
-              : t("unlock.waiting", {
-                  count: waiting,
-                  folder: t("interface.LibrarySidebar.sharedWithMe"),
-                })}
-          </p>
-        )}
-        <form onSubmit={submit}>
-          {/* Several vaults: a name and a passphrase, like a username and a password. Never a
-              list of the names a device holds, and no link to "another" vault. */}
-          {severalVaults && (
-            <>
-              <label>
-                {t("unlock.vaultName")}
-                <input
-                  ref={vaultNameRef}
-                  // The first box of the form now that it starts empty.
-                  autoFocus
-                  autoComplete="username"
-                  spellCheck={false}
-                  aria-required="true"
-                  aria-invalid={nameMissing || undefined}
-                  // The screen's message (why it locked, a refusal) is said by the field that
-                  // has focus as the screen opens, and this one is first now (#489).
-                  aria-describedby={[
-                    nameMissing && "vault-name-missing",
-                    unlockNotice && AUTH_NOTICE_ID,
-                    "vault-name-hint",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  value={vaultName}
-                  onChange={(event) => {
-                    setVaultName(event.target.value);
-                    if (event.target.value.trim()) setNameMissing(false);
-                  }}
-                />
-              </label>
-              {nameMissing && (
-                <p id="vault-name-missing" role="alert">
-                  {t("unlock.vaultName.missing")}
-                </p>
-              )}
-              <p id="vault-name-hint">{t("unlock.vaultName.hint")}</p>
-            </>
+          {waiting > 0 && (
+            <p className="native-received-waiting">
+              {waiting === 1
+                ? t("unlock.waiting.one", {
+                    folder: t("interface.LibrarySidebar.sharedWithMe"),
+                  })
+                : t("unlock.waiting", {
+                    count: waiting,
+                    folder: t("interface.LibrarySidebar.sharedWithMe"),
+                  })}
+            </p>
           )}
-          <label>
-            {t("passphrase.label")}
-            <SecretInput
-              aria-label={t("passphrase.label")}
-              ref={passphraseRef}
-              autoFocus={!severalVaults}
-              required
-              type="password"
-              autoComplete="current-password"
-              aria-describedby={unlockNotice ? AUTH_NOTICE_ID : undefined}
-              value={passphrase}
-              onChange={(e) => setPassphrase(e.target.value)}
-            />
-          </label>
-          {tooLong && <p role="alert">{t("passphrase.longerThanAny")}</p>}
-          <AuthNotice notice={unlockNotice} />
-          <button className="button primary" disabled={busy || tooLong}>
-            {t("unlock.submit")}
-          </button>
-          {severalVaults?.onSetUp && (
+          <form onSubmit={submit}>
+            {/* Several vaults: a name and a passphrase, like a username and a password. Never a
+                list of the names a device holds, and no link to "another" vault. */}
+            {severalVaults && (
+              <>
+                <label>
+                  {t("unlock.vaultName")}
+                  <input
+                    ref={vaultNameRef}
+                    // The first box of the form now that it starts empty.
+                    autoFocus
+                    autoComplete="username"
+                    spellCheck={false}
+                    aria-required="true"
+                    aria-invalid={nameMissing || undefined}
+                    // The screen's message (why it locked, a refusal) is said by the field that
+                    // has focus as the screen opens, and this one is first now (#489).
+                    aria-describedby={
+                      [
+                        nameMissing && "vault-name-missing",
+                        unlockNotice && AUTH_NOTICE_ID,
+                      ]
+                        .filter(Boolean)
+                        .join(" ") || undefined
+                    }
+                    value={vaultName}
+                    onChange={(event) => {
+                      setVaultName(event.target.value);
+                      if (hasVaultName(event.target.value))
+                        setNameMissing(false);
+                    }}
+                  />
+                </label>
+                {nameMissing && (
+                  <p id="vault-name-missing" role="alert">
+                    {t("unlock.vaultName.missing")}
+                  </p>
+                )}
+              </>
+            )}
+            <label>
+              {t("passphrase.label")}
+              <SecretInput
+                aria-label={t("passphrase.label")}
+                ref={passphraseRef}
+                autoFocus={!severalVaults}
+                required
+                type={showPassphrase ? "text" : "password"}
+                autoComplete={showPassphrase ? "off" : "current-password"}
+                aria-describedby={unlockNotice ? AUTH_NOTICE_ID : undefined}
+                value={passphrase}
+                onChange={(e) => setPassphrase(e.target.value)}
+              />
+            </label>
             <button
-              className="button"
+              className="button show-secret"
               type="button"
-              disabled={busy}
-              onClick={severalVaults.onSetUp}
+              aria-pressed={showPassphrase}
+              onClick={() => setShowPassphrase((current) => !current)}
             >
-              {t("security.newVault.button")}
+              {t("passphrase.show")}
             </button>
-          )}
-        </form>
-        {/* Recovering, erasing and restoring a backup act on the vault whose username is typed
-            above (#489), so they are always shown: there is no vault they are "for" until then. */}
-        <details className="vault-reset">
-          <summary>{t("unlock.forgot.summary")}</summary>
-          <RecoverWithKey
-            busy={busy}
-            notice={source === "forgot" ? notice : ""}
-            onRecover={(recoveryKey, newPassphrase) => {
-              setSource("forgot");
-              if (typedVaultName === null) {
-                reportMissingVaultName();
-                return Promise.resolve();
-              }
-              return onRecover(recoveryKey, newPassphrase, typedVaultName);
-            }}
-          />
-          <h2 className="vault-reset-heading">{t("unlock.noKey.heading")}</h2>
-          <p>{t("unlock.noKey.body")}</p>
-          <ResetConfirmation
-            busy={busy}
-            actionLabel={t("reset.submit")}
-            onReset={(confirmation) => {
-              setSource("forgot");
-              if (typedVaultName === null) {
-                reportMissingVaultName();
-                return Promise.resolve();
-              }
-              return onReset(confirmation, typedVaultName);
-            }}
-          />
-        </details>
-        <details className="vault-reset">
-          <summary>{t("restore.summary")}</summary>
-          <RestoreBackup
-            bridge={restoreBridge}
-            vaultName={typedVaultName}
-            onInvalidVaultName={reportMissingVaultName}
-            namedRefusal="unlock.restoreFailed"
-            onRestored={() => {
-              // Its message belongs by the Passphrase field, which is next,
-              // and the button that had focus is gone.
-              setSource("unlock");
-              onRestored();
-              passphraseRef.current?.focus();
-            }}
-          />
-        </details>
-      </section>
+            {tooLong && <p role="alert">{t("passphrase.longerThanAny")}</p>}
+            <AuthNotice notice={unlockNotice} />
+            <button className="button primary" disabled={busy || tooLong}>
+              {t("unlock.submit")}
+            </button>
+            {severalVaults?.onSetUp && (
+              <button
+                className="button"
+                type="button"
+                disabled={busy}
+                onClick={severalVaults.onSetUp}
+              >
+                {t("security.newVault.button")}
+              </button>
+            )}
+          </form>
+          {/* Recovering, erasing and restoring a backup act on the vault whose username is typed
+              above (#489), so they are always shown: there is no vault they are "for" until then. */}
+          <details className="vault-reset">
+            <summary>{t("unlock.forgot.summary")}</summary>
+            <RecoverWithKey
+              busy={busy}
+              notice={source === "forgot" ? notice : ""}
+              onRecover={(recoveryKey, newPassphrase) => {
+                setSource("forgot");
+                if (typedVaultName === null) {
+                  reportMissingVaultName();
+                  return Promise.resolve();
+                }
+                return onRecover(recoveryKey, newPassphrase, typedVaultName);
+              }}
+            />
+            <h2 className="vault-reset-heading">{t("unlock.noKey.heading")}</h2>
+            <p>{t("unlock.noKey.body")}</p>
+            <ResetConfirmation
+              busy={busy}
+              actionLabel={t("reset.submit")}
+              onReset={(confirmation) => {
+                setSource("forgot");
+                if (typedVaultName === null) {
+                  reportMissingVaultName();
+                  return Promise.resolve();
+                }
+                return onReset(confirmation, typedVaultName);
+              }}
+            />
+          </details>
+          <details className="vault-reset">
+            <summary>{t("restore.summary")}</summary>
+            <RestoreBackup
+              bridge={restoreBridge}
+              vaultName={typedVaultName}
+              onInvalidVaultName={reportMissingVaultName}
+              namedRefusal="unlock.restoreFailed"
+              onRestored={() => {
+                // Its message belongs by the Passphrase field, which is next,
+                // and the button that had focus is gone.
+                setSource("unlock");
+                onRestored();
+                passphraseRef.current?.focus();
+              }}
+            />
+          </details>
+        </section>
+      </div>
     </VaultAuthFrame>
   );
 }
@@ -720,6 +752,9 @@ function RecoverWithKey({
   const [shown, setShown] = useState(false);
   const [passphrase, setPassphrase] = useState("");
   const [confirmation, setConfirmation] = useState("");
+  // The key shown as text goes back to dots as soon as the app may leave the screen (before an
+  // app switcher's picture is taken, which is before the page is reported hidden).
+  useHideWhenAway(() => setShown(false));
   // Nothing locks this screen, so what was typed here is cleared when the app
   // is hidden: it must not wait on screen, or in an app switcher's picture.
   useEffect(() => {

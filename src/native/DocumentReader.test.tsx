@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { humanText, visibleText } from "../test/humanText";
-import { setLocaleOverride, translate } from "../i18n";
+import { setLocaleOverride } from "../i18n";
 import {
   act,
   fireEvent,
@@ -12,7 +12,7 @@ import {
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { page as browserPage, userEvent as realKeys } from "vitest/browser";
-import { cacheDrawnPage, DocumentReader } from "./DocumentReader";
+import { cacheDrawnPage, DocumentReader, drawOrder } from "./DocumentReader";
 import type { VaultRecord, ViewedPage } from "../vault";
 
 // A real 1 x 1 PNG, so the picture loads.
@@ -29,8 +29,9 @@ const record: VaultRecord = {
   importedAtMs: 1,
   available: true,
 };
-const page = (index: number): ViewedPage => ({
-  pageCount: 2,
+/** Page `index` of a FAKE letter-shaped document of `pageCount` pages (one, unless said). */
+const page = (index: number, pageCount = 1): ViewedPage => ({
+  pageCount,
   width: 800,
   height: 1035,
   image: PNG,
@@ -52,6 +53,11 @@ function renderReader(
   ),
   shownRecord: VaultRecord = record,
   startWithAid = false,
+  extra: {
+    onSaveCopy?: () => void;
+    onMore?: () => void;
+    placeLabel?: string;
+  } = {},
 ) {
   const onClose = vi.fn();
   const cancelView = vi.fn();
@@ -62,9 +68,52 @@ function renderReader(
       cancelView={cancelView}
       startWithAid={startWithAid}
       onClose={onClose}
+      {...extra}
     />,
   );
   return { viewPage, onClose, cancelView, unmount: view.unmount };
+}
+
+/** A FAKE document of `count` pages, every page drawn at once. */
+const pagesOf = (count: number) =>
+  vi.fn(async (index: number, _width: number, _password?: string) =>
+    page(index, count),
+  );
+const button = (name: string | RegExp) =>
+  screen.getByRole("button", { name: humanText(name) });
+const zoomIn = () => button("Zoom in");
+const zoomOut = () => button("Zoom out");
+// Its name starts with the size it shows (label in name): "125%, fit width".
+const fit = () => button(/^\d+%, fit width$/);
+const pages = () =>
+  screen.getByRole("region", { name: humanText("Document pages") });
+const sheets = () =>
+  Array.from(document.querySelectorAll<HTMLElement>(".native-reader-sheet"));
+/** "Text on this page": the text of the page in view. */
+const textToggle = () => screen.getByText(humanText("Text on this page"));
+const pill = () => document.querySelector<HTMLElement>(".native-reader-pill");
+/** The page whose top is at the column's top (the page box's target). */
+const topPage = () => {
+  const area = pages();
+  const top = area.getBoundingClientRect().top;
+  return sheets().findIndex(
+    (sheet) => Math.abs(sheet.getBoundingClientRect().top - top - 16) <= 2,
+  );
+};
+
+/** Run `body` at a window size, and put the size back however it ends. */
+async function atSize(
+  width: number,
+  height: number,
+  body: () => Promise<void>,
+) {
+  const original = { width: window.innerWidth, height: window.innerHeight };
+  try {
+    await browserPage.viewport(width, height);
+    await body();
+  } finally {
+    await browserPage.viewport(original.width, original.height);
+  }
 }
 
 describe("the document reader", () => {
@@ -88,7 +137,7 @@ describe("the document reader", () => {
     ).toBe(true);
     // All of the source is shown: it wraps.
     expect(source.scrollWidth).toBeLessThanOrEqual(source.clientWidth);
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
+    await screen.findByRole("img", { name: humanText("Page 1 of 1") });
   });
 
   it.each([undefined, "", "2024-02-29"])(
@@ -106,9 +155,10 @@ describe("the document reader", () => {
           ),
         ).toBeVisible();
       }
-      await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
+      await screen.findByRole("img", { name: humanText("Page 1 of 1") });
     },
   );
+
   it("shows reader-only line boundaries without changing legacy text", async () => {
     const raw =
       "FAKE Imaging ReportPatient: FAKE Morgan PatientFinding: HbA1c 1.5 mg 120/80";
@@ -116,10 +166,8 @@ describe("the document reader", () => {
       "FAKE Imaging Report\nPatient: FAKE Morgan Patient\nFinding: HbA1c 1.5 mg 120/80";
     const supplied = { ...page(0), text: raw, readableText: readable };
     renderReader(vi.fn(async () => supplied));
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
-    await userEvent
-      .setup()
-      .click(screen.getByText(humanText("Text on this page")));
+    await screen.findByRole("img", { name: humanText("Page 1 of 1") });
+    await userEvent.setup().click(textToggle());
     const text = document.querySelector(".native-reader-text div")!;
     expect(text.textContent).toBe(readable);
     expect(getComputedStyle(text).whiteSpace).toBe("pre-wrap");
@@ -137,7 +185,7 @@ describe("the document reader", () => {
     expect(cache.has("large-text")).toBe(false);
   });
 
-  it("shows the first page, its text and where the document came from", async () => {
+  it("shows the first page fitted to a reading width, its text and where the document came from", async () => {
     const { viewPage } = renderReader();
     const reader = screen.getByRole("dialog", {
       name: humanText("FAKE_Bloodwork.pdf"),
@@ -145,32 +193,27 @@ describe("the document reader", () => {
     // #135: the status first, then the source the vault stored, by its name.
     expect(reader).toHaveHumanAccessibleDescription("Unverified Manual import");
     const picture = await screen.findByRole("img", {
-      name: humanText("Page 1 of 2. The page's text follows."),
+      name: humanText("Page 1 of 1"),
     });
     expect(picture).toHaveAttribute("src", PNG);
-    // Fitted to the reader, the page does not scroll sideways. The page's own
-    // scroll area: the picture may sit in a wrapper of its own size (#292).
-    const area = picture.closest<HTMLElement>(".native-reader-page")!;
+    // Fitted to the column, never wider than a reading width (45rem), and the pages do not
+    // scroll sideways.
+    const area = pages();
     expect(area.scrollWidth).toBeLessThanOrEqual(area.clientWidth);
     const style = getComputedStyle(area);
     const available = Math.floor(
-      area.clientWidth -
-        parseFloat(style.paddingLeft) -
-        parseFloat(style.paddingRight),
+      Math.min(
+        area.clientWidth -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight),
+        45 * parseFloat(getComputedStyle(document.documentElement).fontSize),
+      ),
     );
     expect(available).toBeGreaterThan(200);
     expect(
       Math.abs(picture.getBoundingClientRect().width - available),
     ).toBeLessThanOrEqual(1);
-    // One visible count beside the buttons; the completion is still announced.
-    const counts = screen.getAllByText(humanText("Page 1 of 2"));
-    expect(
-      counts.filter((count) => {
-        const bounds = count.getBoundingClientRect();
-        return bounds.width > 1 && bounds.height > 1;
-      }),
-    ).toHaveLength(1);
-    expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 of 2");
+    expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 of 1");
     expect(viewPage).toHaveBeenCalledTimes(1);
     const [index, width, password] = viewPage.mock.calls[0];
     expect(index).toBe(0);
@@ -178,56 +221,32 @@ describe("the document reader", () => {
       Math.min(4096, Math.round(available * window.devicePixelRatio)),
     );
     expect(password).toBeUndefined();
-    await userEvent
-      .setup()
-      .click(screen.getByText(humanText("Text on this page")));
+    // A one-page document has no page box and no pill: nothing to go to.
+    expect(
+      screen.queryByRole("textbox", { name: humanText("Page") }),
+    ).toBeNull();
+    expect(pill()).toBeNull();
+    await userEvent.setup().click(textToggle());
     expect(screen.getByText(humanText("FAKE text on page 1"))).toBeVisible();
   });
 
-  it("goes from page to page, keeping pages it has drawn", async () => {
+  it("draws a larger page when zoomed in, and fits it again from what was drawn", async () => {
     const user = userEvent.setup();
     const { viewPage } = renderReader();
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
-    expect(
-      screen.getByRole("button", { name: humanText("Previous page") }),
-    ).toHaveAttribute("aria-disabled", "true");
-    await user.click(
-      screen.getByRole("button", { name: humanText("Next page") }),
-    );
-    await screen.findByRole("img", { name: humanText(/^Page 2 of 2/) });
-    expect(
-      screen.getByRole("button", { name: humanText("Next page") }),
-    ).toHaveAttribute("aria-disabled", "true");
-    // A button that cannot be used does nothing.
-    await user.click(
-      screen.getByRole("button", { name: humanText("Next page") }),
-    );
-    expect(viewPage).toHaveBeenCalledTimes(2);
-    await user.click(
-      screen.getByRole("button", { name: humanText("Previous page") }),
-    );
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
-    expect(viewPage).toHaveBeenCalledTimes(2);
-  });
-
-  it("draws a larger page when zoomed in, and fits it again", async () => {
-    const user = userEvent.setup();
-    const { viewPage } = renderReader();
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
+    await screen.findByRole("img", { name: humanText("Page 1 of 1") });
     const fitted = viewPage.mock.calls[0][1];
-    expect(
-      screen.getByRole("button", { name: humanText("Fit width") }),
-    ).toHaveAttribute("aria-disabled", "true");
-    await user.click(screen.getByRole("button", { name: humanText("Larger") }));
-    expect(screen.getByText(humanText("125%"))).toBeVisible();
+    expect(fit()).toHaveAttribute("aria-disabled", "true");
+    expect(fit()).toHaveHumanTextContent("100%");
+    await user.click(zoomIn());
+    expect(fit()).toHaveHumanTextContent("125%");
+    expect(button("125%, fit width")).toBe(fit());
     await vi.waitFor(() => expect(viewPage).toHaveBeenCalledTimes(2));
     expect(viewPage.mock.calls[1][1]).toBeGreaterThan(fitted);
-    const fit = screen.getByRole("button", { name: humanText("Fit width") });
     await vi.waitFor(() =>
-      expect(fit).toHaveAttribute("aria-disabled", "false"),
+      expect(fit()).toHaveAttribute("aria-disabled", "false"),
     );
-    await user.click(fit);
-    expect(screen.getByText(humanText("100%"))).toBeVisible();
+    await user.click(fit());
+    expect(fit()).toHaveHumanTextContent("100%");
     // Back to the width already drawn.
     expect(viewPage).toHaveBeenCalledTimes(2);
   });
@@ -245,23 +264,21 @@ describe("the document reader", () => {
       );
     const { unmount } = renderReader(viewPage);
     const picture = await screen.findByRole("img", {
-      name: humanText(/^Page 1 of 2/),
+      name: humanText("Page 1 of 1"),
     });
     const fittedWidth = parseFloat(picture.style.width);
     vi.useFakeTimers();
     try {
-      const larger = screen.getByRole("button", { name: humanText("Larger") });
+      const larger = zoomIn();
       larger.focus();
       for (let i = 0; i < 3; i++) await click(larger);
       expect(larger).toHaveAttribute("aria-disabled", "false");
       expect(larger).toHaveFocus();
-      expect(screen.getByText(humanText("195%"))).toBeVisible();
+      expect(fit()).toHaveHumanTextContent("195%");
+      // The drawn page is scaled at once; it is drawn again only once the zooms settle.
       expect(parseFloat(picture.style.width)).toBe(
         Math.round(fittedWidth * 1.25 ** 3),
       );
-      expect(
-        screen.getByRole("region", { name: humanText("Page 1") }),
-      ).toHaveAttribute("aria-busy", "true");
       expect(viewPage).toHaveBeenCalledTimes(1);
       await act(async () => {
         vi.advanceTimersByTime(119);
@@ -281,14 +298,10 @@ describe("the document reader", () => {
         ),
         undefined,
       );
-      expect(larger).toHaveAttribute("aria-disabled", "false");
       await act(async () => {
         finish({ ...page(0), text: "FAKE latest sharp page" });
       });
-      expect(
-        screen.getByRole("region", { name: humanText("Page 1") }),
-      ).toHaveAttribute("aria-busy", "false");
-      await click(screen.getByText(humanText("Text on this page")));
+      await click(textToggle());
       expect(
         screen.getByText(humanText("FAKE latest sharp page")),
       ).toBeVisible();
@@ -298,7 +311,7 @@ describe("the document reader", () => {
     }
   });
 
-  it("changes zoom announcements with the language without restarting native work", async () => {
+  it("changes its words with the language without restarting native work", async () => {
     setLocaleOverride("en");
     let finish!: (value: ViewedPage) => void;
     const viewPage = vi
@@ -312,11 +325,11 @@ describe("the document reader", () => {
       );
     const { cancelView, unmount } = renderReader(viewPage);
     const picture = await screen.findByRole("img", {
-      name: humanText(/^Page 1 of 2/),
+      name: humanText("Page 1 of 1"),
     });
     vi.useFakeTimers();
     try {
-      const larger = screen.getByRole("button", { name: humanText("Larger") });
+      const larger = zoomIn();
       larger.focus();
       await click(larger);
       await act(async () => {
@@ -327,10 +340,11 @@ describe("the document reader", () => {
       await act(async () => {
         setLocaleOverride("fr");
       });
-      expect(screen.getByRole("status")).toHaveHumanTextContent(
-        "Ouverture de la page 1…",
-      );
+      expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 sur 1");
       expect(larger).toHaveAccessibleName("Agrandir");
+      expect(
+        screen.getByRole("button", { name: humanText("Fermer") }),
+      ).toBeVisible();
       expect(larger).toHaveFocus();
       expect(picture).toBeVisible();
       expect(picture.style.width).toBe(zoomWidth);
@@ -340,19 +354,15 @@ describe("the document reader", () => {
       await act(async () => {
         finish({ ...page(0), text: rawText });
       });
-      expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 sur 2");
-      expect(
-        screen.getByRole("region", { name: humanText("Page 1") }),
-      ).toHaveAttribute("aria-busy", "false");
-      await click(screen.getByText("Texte de cette page"));
+      await click(screen.getByText(humanText("Texte de cette page")));
       expect(
         document.querySelector(".native-reader-text div")!.textContent,
       ).toBe(rawText);
       await act(async () => {
         setLocaleOverride("en");
       });
-      expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 of 2");
-      expect(larger).toHaveAccessibleName("Larger");
+      expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 of 1");
+      expect(larger).toHaveAccessibleName("Zoom in");
       expect(viewPage).toHaveBeenCalledTimes(2);
       expect(cancelView).not.toHaveBeenCalled();
     } finally {
@@ -361,8 +371,7 @@ describe("the document reader", () => {
     }
   });
 
-  it("retranslates a zoom failure and recovers the cached page without native work", async () => {
-    setLocaleOverride("en");
+  it("keeps the page it has, scaled, when a sharper draw fails, and does not ask again at that size", async () => {
     let rejectZoom!: (failure: unknown) => void;
     const viewPage = vi
       .fn()
@@ -374,37 +383,28 @@ describe("the document reader", () => {
           }),
       );
     const { cancelView, unmount } = renderReader(viewPage);
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
+    const picture = await screen.findByRole("img", {
+      name: humanText("Page 1 of 1"),
+    });
     vi.useFakeTimers();
     try {
-      await click(screen.getByRole("button", { name: humanText("Larger") }));
+      await click(zoomIn());
       await act(async () => {
         vi.advanceTimersByTime(120);
       });
-      // The key matches the structured PdfViewFailed response from native.
       await act(async () => {
-        rejectZoom({
-          code: "pdf_view_failed",
-          messageKey: "native.error.31",
-          message: "FAKE legacy render failure",
-        });
+        rejectZoom(refusal("pdf_view_failed"));
       });
-      const alert = screen.getByRole("alert");
-      expect(alert).toHaveHumanTextContent(translate("en", "native.error.31"));
-      await act(async () => {
-        setLocaleOverride("fr");
-      });
-      expect(screen.getByRole("alert")).toBe(alert);
-      expect(alert).toHaveHumanTextContent(translate("fr", "native.error.31"));
-      expect(alert).not.toHaveTextContent("FAKE legacy render failure");
-      expect(viewPage).toHaveBeenCalledTimes(2);
-      expect(cancelView).not.toHaveBeenCalled();
-      await click(screen.getByRole("button", { name: "Ajuster à la largeur" }));
+      // The page that was drawn stays, at the new size: a sharper picture is a nicety.
       expect(screen.queryByRole("alert")).toBeNull();
-      expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 sur 2");
-      expect(
-        screen.getByRole("img", { name: humanText(/^Page 1 sur 2/) }),
-      ).toBeVisible();
+      expect(picture).toBeVisible();
+      expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 of 1");
+      await click(fit());
+      expect(fit()).toHaveHumanTextContent("100%");
+      await click(zoomIn());
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
       expect(viewPage).toHaveBeenCalledTimes(2);
       expect(cancelView).not.toHaveBeenCalled();
     } finally {
@@ -413,7 +413,7 @@ describe("the document reader", () => {
     }
   });
 
-  it("cancels superseded zooms, ignores their results and does not cache them", async () => {
+  it("stops a superseded sharper draw at once, ignores its result and does not cache it", async () => {
     let old!: (value: ViewedPage) => void;
     let latest!: (value: ViewedPage) => void;
     const viewPage = vi
@@ -433,15 +433,16 @@ describe("the document reader", () => {
       )
       .mockImplementation(async () => page(0));
     const { cancelView, unmount } = renderReader(viewPage);
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
+    await screen.findByRole("img", { name: humanText("Page 1 of 1") });
     vi.useFakeTimers();
     try {
-      const larger = screen.getByRole("button", { name: humanText("Larger") });
+      const larger = zoomIn();
       await click(larger);
       await act(async () => {
         vi.advanceTimersByTime(120);
       });
       await click(larger);
+      // Stopped on the press, not once the zoom settles.
       expect(cancelView).toHaveBeenCalledTimes(1);
       await act(async () => {
         vi.advanceTimersByTime(120);
@@ -450,18 +451,16 @@ describe("the document reader", () => {
       await act(async () => {
         old({ ...page(0), text: "FAKE stale zoom", pageCount: 99 });
       });
-      expect(screen.getByRole("status")).toHaveHumanTextContent(
-        "Opening page 1…",
-      );
-      expect(screen.queryByText(humanText("FAKE stale zoom"))).toBeNull();
+      expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 of 1");
+      expect(sheets()).toHaveLength(1);
       await act(async () => {
         latest({ ...page(0), text: "FAKE latest zoom" });
       });
-      expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 of 2");
-      await click(screen.getByText(humanText("Text on this page")));
+      await click(textToggle());
       expect(screen.getByText(humanText("FAKE latest zoom"))).toBeVisible();
-      await click(screen.getByRole("button", { name: humanText("Fit width") }));
-      expect(screen.getByText(humanText("100%"))).toBeVisible();
+      expect(screen.queryByText(humanText("FAKE stale zoom"))).toBeNull();
+      await click(fit());
+      expect(fit()).toHaveHumanTextContent("100%");
       expect(viewPage).toHaveBeenCalledTimes(3);
       // The stale 125% result was discarded, so returning to it must draw again.
       await click(larger);
@@ -475,79 +474,7 @@ describe("the document reader", () => {
     }
   });
 
-  it("still cancels newer sharpening after stale success and failure callbacks", async () => {
-    let oldest!: (value: ViewedPage) => void;
-    let rejectMiddle!: (failure: unknown) => void;
-    let latest!: (value: ViewedPage) => void;
-    const viewPage = vi
-      .fn()
-      .mockResolvedValueOnce(page(0))
-      .mockImplementationOnce(
-        () =>
-          new Promise<ViewedPage>((resolve) => {
-            oldest = resolve;
-          }),
-      )
-      .mockImplementationOnce(
-        () =>
-          new Promise<ViewedPage>((_resolve, reject) => {
-            rejectMiddle = reject;
-          }),
-      )
-      .mockImplementationOnce(
-        () =>
-          new Promise<ViewedPage>((resolve) => {
-            latest = resolve;
-          }),
-      );
-    const { cancelView, unmount } = renderReader(viewPage);
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
-    vi.useFakeTimers();
-    try {
-      const larger = screen.getByRole("button", { name: humanText("Larger") });
-      await click(larger);
-      await act(async () => {
-        vi.advanceTimersByTime(120);
-      });
-      await click(larger);
-      await act(async () => {
-        vi.advanceTimersByTime(120);
-      });
-      expect(cancelView).toHaveBeenCalledTimes(1);
-      await act(async () => {
-        oldest({ ...page(0), text: "FAKE stale first draw" });
-      });
-      // The stale success must leave the newer draw available for cancellation.
-      await click(larger);
-      expect(cancelView).toHaveBeenCalledTimes(2);
-      await act(async () => {
-        vi.advanceTimersByTime(120);
-      });
-      expect(viewPage).toHaveBeenCalledTimes(4);
-      await act(async () => {
-        rejectMiddle(refusal("pdf_wrong_password"));
-      });
-      expect(
-        screen.queryByLabelText(humanText("Document password")),
-      ).toBeNull();
-      // A stale failure must also preserve the latest pending draw's cancellation.
-      await click(screen.getByRole("button", { name: humanText("Fit width") }));
-      expect(cancelView).toHaveBeenCalledTimes(3);
-      expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 of 2");
-      await act(async () => {
-        latest({ ...page(0), text: "FAKE stale last draw" });
-      });
-      await click(screen.getByText(humanText("Text on this page")));
-      expect(screen.getByText(humanText("FAKE text on page 1"))).toBeVisible();
-      expect(screen.queryByText(humanText("FAKE stale last draw"))).toBeNull();
-      expect(viewPage).toHaveBeenCalledTimes(4);
-    } finally {
-      unmount();
-      vi.useRealTimers();
-    }
-  });
-
-  it("returns to a cached size immediately and stops a sharper draw still in flight", async () => {
+  it("returns to a size already drawn at once and stops a sharper draw still in flight", async () => {
     let finish!: (value: ViewedPage) => void;
     const viewPage = vi
       .fn()
@@ -559,20 +486,25 @@ describe("the document reader", () => {
           }),
       );
     const { cancelView, unmount } = renderReader(viewPage);
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
+    await screen.findByRole("img", { name: humanText("Page 1 of 1") });
     vi.useFakeTimers();
     try {
-      await click(screen.getByRole("button", { name: humanText("Larger") }));
+      await click(zoomIn());
       await act(async () => {
         vi.advanceTimersByTime(120);
       });
-      await click(screen.getByRole("button", { name: humanText("Fit width") }));
+      expect(viewPage).toHaveBeenCalledTimes(2);
+      await click(fit());
       expect(cancelView).toHaveBeenCalledTimes(1);
-      expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 of 2");
       await act(async () => {
         finish({ ...page(0), text: "FAKE cancelled sharp page" });
       });
-      await click(screen.getByText(humanText("Text on this page")));
+      await act(async () => {
+        vi.advanceTimersByTime(1000);
+      });
+      // Nothing more was asked: the fitted page was drawn already.
+      expect(viewPage).toHaveBeenCalledTimes(2);
+      await click(textToggle());
       expect(screen.getByText(humanText("FAKE text on page 1"))).toBeVisible();
       expect(
         screen.queryByText(humanText("FAKE cancelled sharp page")),
@@ -583,53 +515,12 @@ describe("the document reader", () => {
     }
   });
 
-  it("recovers a failed zoom by returning to the fitted page already cached", async () => {
-    let rejectZoom!: (failure: unknown) => void;
-    const viewPage = vi
-      .fn()
-      .mockResolvedValueOnce(page(0))
-      .mockImplementationOnce(
-        () =>
-          new Promise<ViewedPage>((_resolve, reject) => {
-            rejectZoom = reject;
-          }),
-      );
-    const { unmount } = renderReader(viewPage);
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
-    vi.useFakeTimers();
-    try {
-      await click(screen.getByRole("button", { name: humanText("Larger") }));
-      await act(async () => {
-        vi.advanceTimersByTime(120);
-      });
-      await act(async () => {
-        rejectZoom(refusal("pdf_view_failed"));
-      });
-      expect(screen.getByRole("alert")).toHaveHumanTextContent(
-        "FAKE pdf_view_failed",
-      );
-      const fit = screen.getByRole("button", { name: humanText("Fit width") });
-      expect(fit).toHaveAttribute("aria-disabled", "false");
-      await click(fit);
-      expect(screen.queryByRole("alert")).toBeNull();
-      expect(
-        screen.getByRole("img", { name: humanText(/^Page 1 of 2/) }),
-      ).toBeVisible();
-      expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 of 2");
-      expect(screen.getByText(humanText("100%"))).toBeVisible();
-      expect(viewPage).toHaveBeenCalledTimes(2);
-    } finally {
-      unmount();
-      vi.useRealTimers();
-    }
-  });
-
   it("discards queued sharpening when the reader closes", async () => {
     const { viewPage, cancelView, unmount } = renderReader();
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
+    await screen.findByRole("img", { name: humanText("Page 1 of 1") });
     vi.useFakeTimers();
     try {
-      await click(screen.getByRole("button", { name: humanText("Larger") }));
+      await click(zoomIn());
       unmount();
       await act(async () => {
         vi.advanceTimersByTime(1000);
@@ -656,12 +547,10 @@ describe("the document reader", () => {
         )
         .mockResolvedValue({ ...page(0), text: "FAKE latest successful zoom" });
       const { cancelView, unmount } = renderReader(viewPage);
-      await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
+      await screen.findByRole("img", { name: humanText("Page 1 of 1") });
       vi.useFakeTimers();
       try {
-        const larger = screen.getByRole("button", {
-          name: humanText("Larger"),
-        });
+        const larger = zoomIn();
         await click(larger);
         await act(async () => {
           vi.advanceTimersByTime(120);
@@ -676,14 +565,14 @@ describe("the document reader", () => {
           rejectOld(refusal(code));
         });
         expect(screen.getByRole("status")).toHaveHumanTextContent(
-          "Page 1 of 2",
+          "Page 1 of 1",
         );
         expect(screen.queryByRole("alert")).toBeNull();
         expect(
           screen.queryByLabelText(humanText("Document password")),
         ).toBeNull();
         expect(larger).toHaveAttribute("aria-disabled", "false");
-        await click(screen.getByText(humanText("Text on this page")));
+        await click(textToggle());
         expect(
           screen.getByText(humanText("FAKE latest successful zoom")),
         ).toBeVisible();
@@ -706,10 +595,10 @@ describe("the document reader", () => {
           }),
       );
     const { cancelView, unmount } = renderReader(viewPage);
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
+    await screen.findByRole("img", { name: humanText("Page 1 of 1") });
     vi.useFakeTimers();
     try {
-      await click(screen.getByRole("button", { name: humanText("Larger") }));
+      await click(zoomIn());
       await act(async () => {
         vi.advanceTimersByTime(120);
       });
@@ -747,12 +636,10 @@ describe("the document reader", () => {
         />
       </StrictMode>,
     );
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
+    await screen.findByRole("img", { name: humanText("Page 1 of 1") });
     expect(viewPage).toHaveBeenCalledTimes(1);
     expect(cancelView).toHaveBeenCalledTimes(1);
-    expect(
-      screen.getByRole("button", { name: humanText("Close") }),
-    ).toHaveFocus();
+    expect(button("Close")).toHaveFocus();
     unmount();
     expect(cancelView).toHaveBeenCalledTimes(2);
     await act(async () => {
@@ -764,17 +651,15 @@ describe("the document reader", () => {
   it("clamps a burst at each zoom bound and sharpens only the final width", async () => {
     const { viewPage, unmount } = renderReader();
     const picture = await screen.findByRole("img", {
-      name: humanText(/^Page 1 of 2/),
+      name: humanText("Page 1 of 1"),
     });
     const fittedWidth = parseFloat(picture.style.width);
     vi.useFakeTimers();
     try {
-      const larger = screen.getByRole("button", { name: humanText("Larger") });
-      const smaller = screen.getByRole("button", {
-        name: humanText("Smaller"),
-      });
+      const larger = zoomIn();
+      const smaller = zoomOut();
       for (let i = 0; i < 20; i++) await click(larger);
-      expect(screen.getByText(humanText("400%"))).toBeVisible();
+      expect(fit()).toHaveHumanTextContent("400%");
       expect(larger).toHaveAttribute("aria-disabled", "true");
       expect(smaller).toHaveAttribute("aria-disabled", "false");
       expect(parseFloat(picture.style.width)).toBe(Math.round(fittedWidth * 4));
@@ -792,17 +677,15 @@ describe("the document reader", () => {
         undefined,
       );
       for (let i = 0; i < 20; i++) await click(smaller);
-      expect(screen.getByText(humanText("50%"))).toBeVisible();
+      expect(fit()).toHaveHumanTextContent("50%");
       expect(smaller).toHaveAttribute("aria-disabled", "true");
       expect(larger).toHaveAttribute("aria-disabled", "false");
       expect(parseFloat(picture.style.width)).toBe(
         Math.round(fittedWidth * 0.5),
       );
-      expect(viewPage).toHaveBeenCalledTimes(2);
       await act(async () => {
         vi.advanceTimersByTime(120);
       });
-      expect(viewPage).toHaveBeenCalledTimes(3);
       expect(viewPage).toHaveBeenLastCalledWith(
         0,
         Math.min(
@@ -837,11 +720,11 @@ describe("the document reader", () => {
     const view = render(<DocumentReader {...props} />);
     const field = await screen.findByLabelText(humanText("Document password"));
     await userEvent.setup().type(field, "FAKE-session-secret");
-    await click(screen.getByRole("button", { name: humanText("Open") }));
+    await click(button("Open"));
     await act(async () => {
       unlockFirst(page(0));
     });
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
+    await screen.findByRole("img", { name: humanText("Page 1 of 1") });
     await act(async () => {
       view.rerender(
         <DocumentReader
@@ -853,28 +736,24 @@ describe("the document reader", () => {
     });
     await vi.waitFor(() => expect(second).toHaveBeenCalledTimes(1));
     expect(second).toHaveBeenLastCalledWith(0, expect.any(Number), undefined);
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
+    await screen.findByRole("img", { name: humanText("Page 1 of 1") });
     expect(cancelView).toHaveBeenCalledTimes(1);
-    await userEvent
-      .setup()
-      .click(screen.getByText(humanText("Text on this page")));
+    await userEvent.setup().click(textToggle());
     expect(screen.getByText(humanText("FAKE second document"))).toBeVisible();
   });
 
-  it("refits the open page after a viewport resize and reuses its original width when restored", async () => {
-    const original = { width: window.innerWidth, height: window.innerHeight };
+  it("refits the pages after a window resize and reuses the first width when it comes back", async () => {
     const { viewPage } = renderReader();
-    const name = humanText("Page 1 of 2. The page's text follows.");
+    const name = humanText("Page 1 of 1");
     const picture = await screen.findByRole("img", { name });
     const fittedWidth = picture.getBoundingClientRect().width;
     const originalRequest = viewPage.mock.calls[0];
     expect(viewPage).toHaveBeenCalledOnce();
-    try {
-      await browserPage.viewport(600, original.height);
+    await atSize(600, 760, async () => {
       await waitFor(() => expect(viewPage).toHaveBeenCalledTimes(2));
       const current = await screen.findByRole("img", { name });
       expect(current.getBoundingClientRect().width).toBeLessThan(fittedWidth);
-      const area = current.closest<HTMLElement>(".native-reader-page")!;
+      const area = pages();
       const style = getComputedStyle(area);
       const available = Math.floor(
         area.clientWidth -
@@ -891,23 +770,19 @@ describe("the document reader", () => {
         undefined,
       ]);
       expect(viewPage.mock.calls[1][1]).toBeLessThan(originalRequest[1]);
-      await browserPage.viewport(original.width, original.height);
-      await waitFor(() =>
-        expect(
-          screen.getByRole("img", { name }).getBoundingClientRect().width,
-        ).toBe(fittedWidth),
-      );
-      expect(viewPage).toHaveBeenCalledTimes(2);
-      expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 of 2");
-      expect(screen.getByText(humanText("100%"))).toBeVisible();
-    } finally {
-      await browserPage.viewport(original.width, original.height);
-    }
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("img", { name }).getBoundingClientRect().width,
+      ).toBe(fittedWidth),
+    );
+    expect(viewPage).toHaveBeenCalledTimes(2);
+    expect(fit()).toHaveHumanTextContent("100%");
   });
 
-  it("asks for a locked document's own password, and again when it is wrong", async () => {
+  it("asks for a locked document's own password, again when it is wrong, and uses it for every page", async () => {
     const user = userEvent.setup();
-    const rawPassword = "  FAKE cafe\u0301 password  ";
+    const rawPassword = "  FAKE café password  ";
     let rejectWrong!: (reason: unknown) => void;
     let unlock!: (value: ViewedPage) => void;
     const viewPage = vi
@@ -925,7 +800,7 @@ describe("the document reader", () => {
             unlock = resolve;
           }),
       )
-      .mockImplementation(async (index: number) => page(index));
+      .mockImplementation(async (index: number) => page(index, 2));
     renderReader(viewPage);
     const field = await screen.findByLabelText(humanText("Document password"));
     expect(screen.queryByRole("img")).toBeNull();
@@ -945,21 +820,15 @@ describe("the document reader", () => {
     expect(retry).toHaveFocus();
     await user.type(retry, rawPassword);
     expect(retry).toHaveValue(rawPassword);
-    await click(screen.getByRole("button", { name: humanText("Open") }));
+    await click(button("Open"));
     await act(async () => {
-      unlock(page(0));
+      unlock(page(0, 2));
     });
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
-    expect(viewPage).toHaveBeenLastCalledWith(
-      0,
-      expect.any(Number),
-      rawPassword,
-    );
-    // Later pages use the same password, without asking.
-    await user.click(
-      screen.getByRole("button", { name: humanText("Next page") }),
-    );
-    await screen.findByRole("img", { name: humanText(/^Page 2 of 2/) });
+    await screen.findByRole("img", { name: humanText("Page 1 of 2") });
+    // The column took the focus from the form that went away, so the keys go on working.
+    expect(pages()).toHaveFocus();
+    // Page 2 is drawn next, with the same password, without asking.
+    await screen.findByRole("img", { name: humanText("Page 2 of 2") });
     expect(viewPage).toHaveBeenLastCalledWith(
       1,
       expect.any(Number),
@@ -967,7 +836,7 @@ describe("the document reader", () => {
     );
   });
 
-  it("says why a page could not be shown, and closes", async () => {
+  it("says why a document could not be shown, and closes", async () => {
     const user = userEvent.setup();
     const { onClose } = renderReader(
       vi.fn().mockRejectedValue(refusal("pdf_view_failed")),
@@ -975,16 +844,28 @@ describe("the document reader", () => {
     const failure = await screen.findByRole("alert");
     expect(failure).toHaveHumanTextContent("FAKE pdf_view_failed");
     expect(failure).toBeVisible();
-    await user.click(
-      within(screen.getByRole("dialog")).getByRole("button", {
-        name: humanText("Close"),
-      }),
-    );
+    await user.click(button("Close"));
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it("draws one page at a time, and stops it when the reader closes", async () => {
+  it("says a page that could not be drawn in its place, and shows the others", async () => {
+    renderReader(
+      vi.fn(async (index: number) => {
+        if (index === 1) throw refusal("pdf_render_failed");
+        return page(index, 2);
+      }),
+    );
+    await screen.findByText(humanText("Page 2 of 2 cannot be shown."));
+    expect(
+      screen.getByRole("img", { name: humanText("Page 1 of 2") }),
+    ).toBeVisible();
+    expect(within(sheets()[1]).queryByRole("img")).toBeNull();
+    // Not an alert: the document is open, and the reader reads on.
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("draws one page at a time while opening, and stops it when the reader closes", async () => {
     const user = userEvent.setup();
     let finish: (value: ViewedPage) => void = () => undefined;
     const viewPage = vi.fn(
@@ -1001,56 +882,22 @@ describe("the document reader", () => {
     expect(
       screen.getByRole("status").getBoundingClientRect().height,
     ).toBeGreaterThan(1);
-    // Initial opening has no picture to scale; the page buttons wait for the
-    // page count.
-    for (const name of ["Larger", "Smaller"])
-      expect(screen.getByRole("button", { name })).toHaveAttribute(
-        "aria-disabled",
-        "true",
-      );
-    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: humanText("Larger") }));
+    // Nothing to scale or go to before the first page is known.
+    expect(
+      screen.queryByRole("button", { name: humanText("Zoom in") }),
+    ).toBeNull();
+    await user.click(button("Close"));
     expect(viewPage).toHaveBeenCalledTimes(1);
     await act(async () => {
       finish(page(0));
     });
     // Once shown, the page is said, for screen readers.
     await vi.waitFor(() =>
-      expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 of 2"),
+      expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 of 1"),
     );
     expect(cancelView).not.toHaveBeenCalled();
     unmount();
     expect(cancelView).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps only the last few pages drawn", async () => {
-    const user = userEvent.setup();
-    const viewPage = vi.fn(
-      async (index: number, _width: number, _password?: string) => ({
-        ...page(index),
-        pageCount: 10,
-      }),
-    );
-    renderReader(viewPage);
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 10/) });
-    for (let next = 2; next <= 8; next++) {
-      await user.click(
-        screen.getByRole("button", { name: humanText("Next page") }),
-      );
-      await screen.findByRole("img", {
-        name: humanText(new RegExp(`^Page ${next} of`)),
-      });
-    }
-    for (let back = 7; back >= 1; back--) {
-      await user.click(
-        screen.getByRole("button", { name: humanText("Previous page") }),
-      );
-      await screen.findByRole("img", {
-        name: humanText(new RegExp(`^Page ${back} of`)),
-      });
-    }
-    // Pages 3 to 8 were kept; 1 and 2 had to be drawn again.
-    expect(viewPage).toHaveBeenCalledTimes(10);
   });
 
   it("does not retain an oversized page in the page cache", () => {
@@ -1068,31 +915,35 @@ describe("the document reader", () => {
     expect(cache.has("oversized")).toBe(false);
   });
 
-  it("lets the keyboard reach a zoomed page, to move it with the arrow keys", async () => {
+  it("keeps the page in view's pictures longest, so a zoom or resize and back is not drawn again", () => {
+    // Page 2 (index 1) in view and its neighbours, drawn at 720, then 900 (zoomed), then 669
+    // (a narrow window): nine pictures for a cache of six, as the e2e resize journey does.
+    const fill = (inView?: number) => {
+      const cache = new Map<string, ViewedPage>();
+      for (const width of [720, 900, 669])
+        for (const index of [1, 0, 2])
+          cacheDrawnPage(cache, `${index}:${width}`, page(index, 3), inView);
+      return cache;
+    };
+    const kept = fill(1);
+    expect(kept.size).toBe(6);
+    // Back at 720: page 2's first picture is still there.
+    expect([...kept.keys()].filter((key) => key.startsWith("1:"))).toEqual([
+      "1:720",
+      "1:900",
+      "1:669",
+    ]);
+    // Control: oldest-first alone (no page in view given) lost it.
+    expect(fill().has("1:720")).toBe(false);
+  });
+
+  it("lets the keyboard reach the pages, to scroll them with the keys", async () => {
     renderReader();
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
-    const area = screen.getByRole("region", { name: humanText("Page 1") });
+    await screen.findByRole("img", { name: humanText("Page 1 of 1") });
+    const area = pages();
     expect(area).toHaveAttribute("tabindex", "0");
     area.focus();
     expect(area).toHaveFocus();
-  });
-
-  it("does not leave the last page's picture under a page that failed", async () => {
-    const user = userEvent.setup();
-    const viewPage = vi
-      .fn()
-      .mockImplementationOnce(async () => page(0))
-      .mockRejectedValueOnce(refusal("pdf_view_failed"));
-    renderReader(viewPage);
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
-    await user.click(
-      screen.getByRole("button", { name: humanText("Next page") }),
-    );
-    const failure = await screen.findByRole("alert");
-    expect(failure).toHaveHumanTextContent("FAKE pdf_view_failed");
-    expect(failure).toBeVisible();
-    expect(screen.queryByRole("img")).toBeNull();
-    expect(screen.queryByText(humanText("Text on this page"))).toBeNull();
   });
 
   describe("with a clinic reading aid", () => {
@@ -1111,10 +962,7 @@ describe("the document reader", () => {
         points: [{ text: "FAKE point one.", evidence: ["FAKE quote."] }],
       },
     };
-    const originalButton = () =>
-      screen.getByRole("button", {
-        name: humanText("Open the original document"),
-      });
+    const originalButton = () => button("Open the original document");
 
     it("opens on the notice, draws nothing of the original, and keeps the original one tap away", async () => {
       const { viewPage } = renderReader(undefined, withAid, true);
@@ -1128,6 +976,11 @@ describe("the document reader", () => {
         ) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
       expect(viewPage).not.toHaveBeenCalled();
+      // The aid has no pages: no page box, no size, no pill.
+      expect(
+        screen.queryByRole("button", { name: humanText("Zoom in") }),
+      ).toBeNull();
+      expect(pill()).toBeNull();
       await click(originalButton());
       await waitFor(() => expect(viewPage).toHaveBeenCalled());
       expect(screen.queryByRole("note")).toBeNull();
@@ -1138,9 +991,7 @@ describe("the document reader", () => {
       renderReader(undefined, withAid, true);
       await click(originalButton());
       await waitFor(() => expect(screen.getByRole("img")).toBeVisible());
-      await click(
-        screen.getByRole("button", { name: humanText("Read the reading aid") }),
-      );
+      await click(button("Read the reading aid"));
       const notice = screen.getByRole("note");
       expect(within(notice).getByText("FAKE notice heading")).toBeVisible();
       expect(
@@ -1154,10 +1005,16 @@ describe("the document reader", () => {
       const { viewPage } = renderReader(undefined, withAid, false);
       await waitFor(() => expect(viewPage).toHaveBeenCalled());
       expect(screen.queryByRole("note")).toBeNull();
-      await click(
-        screen.getByRole("button", { name: humanText("Read the reading aid") }),
-      );
+      await click(button("Read the reading aid"));
       expect(screen.getByRole("note")).toBeVisible();
+    });
+
+    it("leaves the page keys to the aid, which scrolls", async () => {
+      renderReader(pagesOf(5), withAid, true);
+      expect(screen.getByRole("note")).toBeVisible();
+      expect(
+        fireEvent.keyDown(screen.getByRole("dialog"), { key: "End" }),
+      ).toBe(true);
     });
 
     it("offers no aid for a document without one", async () => {
@@ -1173,377 +1030,177 @@ describe("the document reader", () => {
   });
 });
 
-// #311: Close is the header's last control and ends at the header's end edge
-// (the right, or the left in a right-to-left language) at every width, with the
-// reading-aid button just before it; a long document name wraps instead of
-// pushing Close away or being cut short.
-// #312: on a phone Close (with the reading-aid button) stays on the title's
-// line whenever the whole title fits beside it, and has a row of its own under
-// the title only when it does not.
-describe("the reader's Close button (#311, #312)", () => {
-  const SHORT_NAME = "FAKE_Rx.pdf";
+// #489, style B (Ben, 9 Dec): a thin dark toolbar, the document on the left, the page box and the
+// size in the middle, Summary, Details and Save a copy on the right, and an X (Close) at the far
+// right in place of Back. One button height, one gap.
+describe("the reader's toolbar (#489)", () => {
   const LONG_NAME =
     "FAKE Discharge summary from the FAKE Regional Health Centre, cardiology follow-up visit, with FAKE laboratory results and a FAKE imaging report attached.pdf";
-  const readingAid: VaultRecord["readingAid"] = {
-    deliveryId: "FAKE-close-aid",
-    language: "en",
-    reviewedAtMs: 1,
-    notice: {
-      version: "FAKE-v1",
-      heading: "FAKE notice",
-      body: "FAKE notice body",
-    },
-    overview: "FAKE reading aid",
-    points: [],
-  };
 
-  /** The title's width on one line, which is what decides whether the actions fit beside it. */
-  const oneLineWidth = (title: HTMLElement) => {
-    const probe = title.cloneNode(true) as HTMLElement;
-    probe.removeAttribute("id");
-    probe.style.cssText =
-      "position: absolute; visibility: hidden; white-space: nowrap; width: max-content";
-    title.parentElement!.append(probe);
-    const width = probe.getBoundingClientRect().width;
-    probe.remove();
-    return width;
-  };
-
-  for (const width of [1100, 412, 360] as const)
-    for (const direction of ["ltr", "rtl"] as const)
-      it(`is the header's last control, at its end edge, at ${width}px (${direction})`, async () => {
-        const original = {
-          width: window.innerWidth,
-          height: window.innerHeight,
-        };
-        const root = document.documentElement;
-        const originalDir = root.getAttribute("dir");
-        try {
-          await browserPage.viewport(width, 900);
-          root.dir = direction;
-          for (const displayName of [SHORT_NAME, record.displayName, LONG_NAME])
-            for (const aid of [undefined, readingAid]) {
-              const shown: VaultRecord = {
-                ...record,
-                displayName,
-                ...(aid ? { readingAid: aid } : {}),
-              };
-              const { viewPage, unmount } = renderReader(undefined, shown);
-              await waitFor(() => expect(viewPage).toHaveBeenCalled());
-              const head = document.querySelector<HTMLElement>(
-                ".native-reader-head",
-              )!;
-              const close = within(head).getByRole("button", {
-                name: humanText("Close"),
-              });
-              expect(within(head).getAllByRole("button").at(-1)).toBe(close);
-
-              const style = getComputedStyle(head);
-              const box = head.getBoundingClientRect();
-              const shut = close.getBoundingClientRect();
-              const fromEnd =
-                direction === "rtl"
-                  ? shut.left - (box.left + parseFloat(style.paddingLeft))
-                  : box.right - parseFloat(style.paddingRight) - shut.right;
-              expect(Math.abs(fromEnd)).toBeLessThanOrEqual(1);
-              expect(shut.left).toBeGreaterThanOrEqual(0);
-              expect(shut.right).toBeLessThanOrEqual(window.innerWidth);
-
-              if (aid) {
-                const opened = within(head)
-                  .getByRole("button", {
-                    name: humanText("Read the reading aid"),
-                  })
-                  .getBoundingClientRect();
-                expect(Math.abs(opened.top - shut.top)).toBeLessThanOrEqual(1);
-                if (direction === "rtl")
-                  expect(opened.left).toBeGreaterThanOrEqual(shut.right);
-                else expect(opened.right).toBeLessThanOrEqual(shut.left);
-              }
-
-              const title = head.querySelector("h2")!;
-              expect(title.scrollWidth).toBeLessThanOrEqual(
-                title.clientWidth + 1,
-              );
-              if (displayName === LONG_NAME)
-                expect(title.getBoundingClientRect().height).toBeGreaterThan(
-                  parseFloat(getComputedStyle(title).lineHeight) * 1.5,
-                );
-
-              // #312: beside the title's first line when the whole title fits
-              // beside the actions (always on a wide window, where it wraps
-              // beside them), and otherwise on a row of its own under it.
-              const heading = title.getBoundingClientRect();
-              // The buttons themselves, wherever their row's box ends.
-              const buttons = within(head)
-                .getAllByRole("button")
-                .map((button) => button.getBoundingClientRect());
-              const start = Math.min(...buttons.map((button) => button.left));
-              const end = Math.max(...buttons.map((button) => button.right));
-              const inner =
-                head.clientWidth -
-                parseFloat(style.paddingLeft) -
-                parseFloat(style.paddingRight);
-              const fits =
-                width > 640 ||
-                oneLineWidth(title) +
-                  (parseFloat(style.columnGap) || 0) +
-                  (end - start) <=
-                  inner + 0.5;
-              if (width === 360 && !aid && displayName !== LONG_NAME)
-                expect(fits).toBe(true);
-              if (width < 640 && displayName === LONG_NAME)
-                expect(fits).toBe(false);
-              if (fits) {
-                expect(Math.abs(shut.top - heading.top)).toBeLessThanOrEqual(1);
-                if (direction === "rtl")
-                  expect(end).toBeLessThanOrEqual(heading.left + 1);
-                else expect(start).toBeGreaterThanOrEqual(heading.right - 1);
-              } else
-                expect(shut.top).toBeGreaterThanOrEqual(heading.bottom - 1);
-              unmount();
+  for (const direction of ["ltr", "rtl"] as const)
+    it(`puts the document first and Close last, at the end edge, every control one height (${direction})`, async () => {
+      const root = document.documentElement;
+      const originalDir = root.getAttribute("dir");
+      try {
+        root.dir = direction;
+        await atSize(1280, 800, async () => {
+          for (const displayName of [record.displayName, LONG_NAME]) {
+            const { unmount } = renderReader(
+              pagesOf(3),
+              { ...record, displayName },
+              false,
+              { onSaveCopy: vi.fn(), onMore: vi.fn() },
+            );
+            await screen.findByRole("img", { name: humanText("Page 1 of 3") });
+            const bar =
+              document.querySelector<HTMLElement>(".native-reader-bar")!;
+            const controls = within(bar).getAllByRole("button");
+            // In reading order: the size, Details, Save a copy, then Close.
+            expect(
+              controls.map((control) =>
+                visibleText(
+                  control.getAttribute("aria-label") ??
+                    control.textContent ??
+                    "",
+                ),
+              ),
+            ).toEqual([
+              "Zoom out",
+              "100%, fit width",
+              "Zoom in",
+              "Details",
+              "Save a copy",
+              "Close",
+            ]);
+            const close = controls.at(-1)!.getBoundingClientRect();
+            const box = bar.getBoundingClientRect();
+            const style = getComputedStyle(bar);
+            const fromEnd =
+              direction === "rtl"
+                ? close.left - (box.left + parseFloat(style.paddingLeft))
+                : box.right - parseFloat(style.paddingRight) - close.right;
+            expect(Math.abs(fromEnd)).toBeLessThanOrEqual(1);
+            // One height for every button: 36px with a mouse.
+            for (const control of controls)
+              expect(control.getBoundingClientRect().height).toBe(36);
+            // The page box sits with the size, in the middle group.
+            const box1 = screen.getByRole("textbox", {
+              name: humanText("Page"),
+            });
+            expect(box1).toHaveValue("1");
+            expect(box1).toHaveHumanAccessibleDescription("of 3");
+            // The whole title is shown: it wraps, it is never cut, and never runs under a button.
+            const title = bar.querySelector("h2")!;
+            expect(title.scrollWidth).toBeLessThanOrEqual(
+              title.clientWidth + 1,
+            );
+            const heading = title.getBoundingClientRect();
+            for (const control of controls) {
+              const shape = control.getBoundingClientRect();
+              const overlaps =
+                heading.left < shape.right - 1 &&
+                heading.right > shape.left + 1 &&
+                heading.top < shape.bottom - 1 &&
+                heading.bottom > shape.top + 1;
+              expect(overlaps).toBe(false);
             }
-        } finally {
-          if (originalDir === null) root.removeAttribute("dir");
-          else root.setAttribute("dir", originalDir);
-          await browserPage.viewport(original.width, original.height);
-        }
-      });
-});
-
-/** A FAKE document of `count` pages. */
-const pagesOf = (count: number) =>
-  vi.fn(async (index: number, _width: number, _password?: string) => ({
-    ...page(index),
-    pageCount: count,
-  }));
-const pageButton = (name: string) =>
-  screen.getByRole("button", { name: humanText(name) });
-const bar = () => document.querySelector<HTMLElement>(".native-reader-pages")!;
-/** Each element's row on screen, as the height of its middle. */
-const rowsOf = (elements: Element[]) =>
-  elements.map((element) => {
-    const { top, bottom } = element.getBoundingClientRect();
-    return Math.round((top + bottom) / 2);
-  });
-
-// D144 (Ben, 28 Oct): the page buttons in a bar at the reader's foot, in
-// words, with First and Last; the zoom alone at the top left.
-describe("the reader's page bar", () => {
-  it("is not shown over the clinic's reading aid, and the page keys leave the aid alone", async () => {
-    const viewPage = pagesOf(5);
-    renderReader(viewPage, {
-      ...record,
-      readingAid: {
-        deliveryId: "aid-1",
-        language: "en",
-        reviewedAtMs: 1_792_450_680_000,
-        notice: {
-          version: "carlos-5537-en-1",
-          heading: "FAKE notice heading",
-          body: "FAKE notice body: this was produced by software.",
-        },
-        overview: "FAKE overview of the report.",
-        points: [{ text: "FAKE point one.", evidence: ["FAKE quote."] }],
-      },
+            // Nothing runs off the window.
+            expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+            unmount();
+          }
+        });
+      } finally {
+        if (originalDir === null) root.removeAttribute("dir");
+        else root.setAttribute("dir", originalDir);
+      }
     });
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    expect(bar()).toBeVisible();
-    await click(
-      screen.getByRole("button", { name: humanText("Read the reading aid") }),
-    );
-    expect(screen.getByRole("note")).toBeVisible();
-    expect(document.querySelector(".native-reader-pages")).toBeNull();
-    // End in the aid is the aid's own (it scrolls): no page turns behind it.
-    expect(fireEvent.keyDown(screen.getByRole("dialog"), { key: "End" })).toBe(
-      true,
-    );
-    await click(
-      screen.getByRole("button", {
-        name: humanText("Open the original document"),
-      }),
-    );
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    expect(bar()).toHaveHumanTextContent("Page 1 of 5");
+
+  it("is dark in the light theme too, with its words readable on it", async () => {
+    renderReader(pagesOf(2));
+    await screen.findByRole("img", { name: humanText("Page 1 of 2") });
+    const bar = document.querySelector<HTMLElement>(".native-reader-bar")!;
+    const [r, g, b] = getComputedStyle(bar)
+      .backgroundColor.match(/\d+/g)!
+      .map(Number);
+    // #22302d: dark, whatever the theme.
+    expect(r + g + b).toBeLessThan(160);
+    const title = bar.querySelector("h2")!;
+    expect(getComputedStyle(title).color).toBe("rgb(238, 245, 243)");
   });
 
-  it("is at the foot, in words and in reading order, with the zoom alone at the top left", async () => {
-    renderReader(pagesOf(5));
-    const picture = await screen.findByRole("img", {
-      name: humanText(/^Page 1 of 5/),
-    });
-    const reader = screen.getByRole("dialog");
-    expect(reader.lastElementChild).toBe(bar());
-    expect(
-      Array.from(bar().children, (child) =>
-        visibleText(child.textContent ?? ""),
-      ),
-    ).toEqual([
-      "First page",
-      "Previous page",
-      "Page 1 of 5",
-      "Next page",
-      "Last page",
-    ]);
-    // Below the page, in one row on a wide reader. The picture sits in a span
-    // (for the highlight) inside the scrolling page, so the page is measured,
-    // not the picture's parent.
-    expect(bar().getBoundingClientRect().top).toBeGreaterThanOrEqual(
-      picture.closest(".native-reader-page")!.getBoundingClientRect().bottom -
-        1,
-    );
-    expect(new Set(rowsOf(Array.from(bar().children))).size).toBe(1);
-    // The top row holds the zoom only, from the reader's left.
-    const controls = document.querySelector(".native-reader-controls")!;
-    expect(within(controls as HTMLElement).queryAllByRole("button")).toEqual(
-      within(controls as HTMLElement).getAllByRole("button", {
-        name: /Smaller|Larger|Fit width/,
-      }),
-    );
-    const zoom = controls.querySelector(".native-reader-zoom")!;
-    expect(
-      zoom.getBoundingClientRect().left - reader.getBoundingClientRect().left,
-    ).toBeLessThanOrEqual(24);
-    // Each button names its key, for screen readers.
-    expect(
-      ["First page", "Previous page", "Next page", "Last page"].map((name) =>
-        pageButton(name).getAttribute("aria-keyshortcuts"),
-      ),
-    ).toEqual(["Home", "PageUp", "PageDown", "End"]);
-  });
-
-  it("goes to the first and the last page", async () => {
+  it("closes with the X, which has the focus when the reader opens, and with Escape", async () => {
     const user = userEvent.setup();
-    const viewPage = pagesOf(5);
-    renderReader(viewPage);
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    expect(pageButton("First page")).toHaveAttribute("aria-disabled", "true");
-    await user.click(pageButton("Last page"));
-    await screen.findByRole("img", { name: humanText(/^Page 5 of 5/) });
-    expect(viewPage).toHaveBeenLastCalledWith(4, expect.any(Number), undefined);
-    for (const name of ["Next page", "Last page"])
-      expect(pageButton(name)).toHaveAttribute("aria-disabled", "true");
-    expect(pageButton("Previous page")).toHaveAttribute(
-      "aria-disabled",
-      "false",
-    );
-    await user.click(pageButton("First page"));
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    // Page 1 was kept from before.
-    expect(viewPage).toHaveBeenCalledTimes(2);
+    const { onClose } = renderReader(pagesOf(2));
+    await screen.findByRole("img", { name: humanText("Page 1 of 2") });
+    const close = button("Close");
+    expect(close).toHaveFocus();
+    expect(close.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(
+      screen.queryByRole("button", { name: humanText("Back") }),
+    ).toBeNull();
+    await user.click(close);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    pages().focus();
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps the focus on a page button once it cannot be used", async () => {
+  it("goes to the page typed in the page box, and puts it back on Escape", async () => {
+    const user = userEvent.setup();
+    const { onClose } = renderReader(pagesOf(5));
+    await screen.findByRole("img", { name: humanText("Page 1 of 5") });
+    const box = screen.getByRole("textbox", { name: humanText("Page") });
+    await user.click(box);
+    await user.keyboard("4{Enter}");
+    await vi.waitFor(() => expect(topPage()).toBe(3));
+    expect(box).toHaveValue("4");
+    // The box keeps the focus with its number selected: the next number typed replaces it.
+    expect(box).toHaveFocus();
+    await vi.waitFor(() =>
+      expect((box as HTMLInputElement).selectionStart).toBe(0),
+    );
+    expect((box as HTMLInputElement).selectionEnd).toBe(1);
+    // Escape puts the page in view back, and leaves the reader open.
+    await user.keyboard("9");
+    expect(box).toHaveValue("9");
+    await user.keyboard("{Escape}");
+    expect(box).toHaveValue("4");
+    expect(onClose).not.toHaveBeenCalled();
+    // A number past the end goes to the last page; letters are not taken.
+    await user.click(box);
+    await user.keyboard("x99{Enter}");
+    await vi.waitFor(() => expect(topPage()).toBe(4));
+    expect(box).toHaveValue("5");
+    await screen.findByRole("img", { name: humanText("Page 5 of 5") });
+  });
+
+  it("goes to a page with Home, End, Page Up and Page Down from the toolbar, and leaves them to the pages", async () => {
     const user = userEvent.setup();
     renderReader(pagesOf(5));
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    pageButton("Last page").focus();
-    await user.keyboard("{Enter}");
-    await screen.findByRole("img", { name: humanText(/^Page 5 of 5/) });
-    expect(pageButton("Last page")).toHaveFocus();
-    expect(pageButton("Last page")).toHaveAttribute("aria-disabled", "true");
-  });
-
-  it("does not turn a page while one is being drawn", async () => {
-    const user = userEvent.setup();
-    let finish: (value: ViewedPage) => void = () => undefined;
-    const viewPage = vi.fn(
-      (index: number, _width: number, _password?: string) =>
-        index === 0
-          ? Promise.resolve({ ...page(0), pageCount: 5 })
-          : new Promise<ViewedPage>((resolve) => {
-              finish = resolve;
-            }),
-    );
-    renderReader(viewPage);
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    await user.click(pageButton("Next page"));
-    await screen.findByText(humanText("Opening page 2…"));
-    for (const name of [
-      "First page",
-      "Previous page",
-      "Next page",
-      "Last page",
-    ])
-      expect(pageButton(name)).toHaveAttribute("aria-disabled", "true");
-    await user.click(pageButton("Last page"));
-    await user.keyboard("{End}");
-    finish({ ...page(1), pageCount: 5 });
-    await screen.findByRole("img", { name: humanText(/^Page 2 of 5/) });
-    expect(viewPage).toHaveBeenCalledTimes(2);
-  });
-
-  it("turns pages with Home, End, Page Up and Page Down", async () => {
-    const user = userEvent.setup();
-    renderReader(pagesOf(5));
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    // A click on the reader's text keeps the focus in the reader, for the keys.
-    await user.click(
-      screen.getByRole("heading", { name: "FAKE_Bloodwork.pdf" }),
-    );
-    expect(screen.getByRole("dialog")).toHaveFocus();
-    await user.keyboard("{End}");
-    await screen.findByRole("img", { name: humanText(/^Page 5 of 5/) });
-    await user.keyboard("{PageUp}");
-    await screen.findByRole("img", { name: humanText(/^Page 4 of 5/) });
-    await user.keyboard("{Home}");
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    // From a button too, and the key does not also scroll.
-    const close = within(screen.getByRole("dialog")).getByRole("button", {
-      name: humanText("Close"),
-    });
+    await screen.findByRole("img", { name: humanText("Page 1 of 5") });
+    const close = button("Close");
     close.focus();
     expect(fireEvent.keyDown(close, { key: "PageDown" })).toBe(false);
-    await screen.findByRole("img", { name: humanText(/^Page 2 of 5/) });
+    await vi.waitFor(() => expect(topPage()).toBe(1));
+    await user.keyboard("{End}");
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole("textbox", { name: humanText("Page") }),
+      ).toHaveValue("5"),
+    );
+    await user.keyboard("{Home}");
+    await vi.waitFor(() => expect(topPage()).toBe(0));
     // With Ctrl, Alt, Shift or Cmd the key is the system's.
     for (const modifier of ["ctrlKey", "altKey", "shiftKey", "metaKey"])
       expect(fireEvent.keyDown(close, { key: "End", [modifier]: true })).toBe(
         true,
       );
-    expect(
-      screen.getByRole("img", { name: humanText(/^Page 2 of 5/) }),
-    ).toBeInTheDocument();
+    // In the pages the keys scroll them, as anywhere else.
+    for (const key of ["Home", "End", "PageUp", "PageDown"])
+      expect(fireEvent.keyDown(pages(), { key })).toBe(true);
   });
 
-  it("scrolls a page taller than its area with the keys, and turns it at the edge", async () => {
-    renderReader(pagesOf(5));
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    const area = screen.getByRole("region", { name: humanText("Page 1") });
-    // Fitted to the reader's width, the page is taller than its area here.
-    expect(area.scrollHeight).toBeGreaterThan(area.clientHeight + 1);
-    area.focus();
-    // At its top, Page Down and End are left to the browser, to scroll it.
-    for (const key of ["PageDown", "End"])
-      expect(fireEvent.keyDown(area, { key })).toBe(true);
-    expect(
-      screen.getByRole("img", { name: humanText(/^Page 1 of 5/) }),
-    ).toBeInTheDocument();
-    // At its bottom, Page Down turns the page.
-    area.scrollTop = area.scrollHeight;
-    expect(fireEvent.keyDown(area, { key: "PageDown" })).toBe(false);
-    await screen.findByRole("img", { name: humanText(/^Page 2 of 5/) });
-    // At its top, Page Up turns back, to the page before's bottom, so that
-    // reading back goes on where it left off.
-    expect(fireEvent.keyDown(area, { key: "PageUp" })).toBe(false);
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    await vi.waitFor(() =>
-      expect(area.scrollTop + area.clientHeight).toBeGreaterThanOrEqual(
-        area.scrollHeight - 1,
-      ),
-    );
-    // Scrolled down, Home scrolls up first.
-    area.scrollTop = 50;
-    expect(fireEvent.keyDown(area, { key: "Home" })).toBe(true);
-    expect(
-      screen.getByRole("img", { name: humanText(/^Page 1 of 5/) }),
-    ).toBeInTheDocument();
-    // A page drawn before shows its top too.
-    fireEvent.click(pageButton("Next page"));
-    await screen.findByRole("img", { name: humanText(/^Page 2 of 5/) });
-    expect(area.scrollTop).toBe(0);
-  });
-
-  it("lets the keys scroll the page's text before turning the page", async () => {
+  it("lets the keys scroll the page's text before going to the next page", async () => {
     const user = userEvent.setup();
     const lines = (index: number) =>
       Array.from(
@@ -1551,304 +1208,292 @@ describe("the reader's page bar", () => {
         (_, line) => `FAKE line ${line + 1} on page ${index + 1}`,
       ).join("\n");
     renderReader(
-      vi.fn(async (index: number, _width: number, _password?: string) => ({
-        ...page(index),
-        pageCount: 5,
+      vi.fn(async (index: number) => ({
+        ...page(index, 5),
         text: lines(index),
       })),
     );
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    await user.click(screen.getByText(humanText("Text on this page")));
-    // The text scrolls in its own box, which a click or Tab can focus.
+    await screen.findByRole("img", { name: humanText("Page 2 of 5") });
+    await user.click(textToggle());
     const text = screen.getByRole("region", {
       name: humanText("Text on this page"),
     });
     expect(text.scrollHeight).toBeGreaterThan(text.clientHeight + 1);
     await user.click(text);
-    expect(text).toHaveFocus();
     for (const key of ["ArrowDown", "PageDown", "End"])
       expect(fireEvent.keyDown(text, { key })).toBe(true);
     text.scrollTop = text.scrollHeight;
     expect(fireEvent.keyDown(text, { key: "PageDown" })).toBe(false);
-    await screen.findByRole("img", { name: humanText(/^Page 2 of 5/) });
-    // The box stayed while page 2 was drawn: the focus is still in it, it
-    // shows page 2's text from the top, and the keys go on.
-    expect(text).toHaveFocus();
-    expect(text).toHaveTextContent("FAKE line 1 on page 2");
-    expect(text.scrollTop).toBe(0);
-    text.scrollTop = text.scrollHeight;
-    expect(fireEvent.keyDown(text, { key: "PageDown" })).toBe(false);
-    await screen.findByRole("img", { name: humanText(/^Page 3 of 5/) });
-    expect(text).toHaveFocus();
-    // A page drawn before shows its text from the top too.
-    text.scrollTop = 100;
-    fireEvent.click(pageButton("Previous page"));
-    await screen.findByRole("img", { name: humanText(/^Page 2 of 5/) });
-    expect(text.scrollTop).toBe(0);
-  });
-
-  it("leaves the focus where it is when a page fails and the focused control is still there", async () => {
-    const user = userEvent.setup();
-    renderReader(
-      vi.fn(async (index: number, _width: number, _password?: string) => {
-        if (index === 1) throw refusal("pdf_render_failed");
-        return { ...page(index), pageCount: 5 };
-      }),
-    );
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    await user.click(pageButton("Next page"));
-    await screen.findByRole("alert");
-    expect(pageButton("Next page")).toHaveFocus();
-  });
-
-  it("gives the focus to the password field when a page turned from its text asks for it", async () => {
-    const user = userEvent.setup();
-    const lines = Array.from(
-      { length: 80 },
-      (_, line) => `FAKE line ${line + 1}`,
-    ).join("\n");
-    renderReader(
-      vi
-        .fn()
-        .mockImplementationOnce(async () => ({
-          ...page(0),
-          pageCount: 5,
-          text: lines,
-        }))
-        .mockRejectedValueOnce(refusal("pdf_locked"))
-        .mockImplementation(async (index: number) => ({
-          ...page(index),
-          pageCount: 5,
-          text: lines,
-        })),
-    );
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    await user.click(screen.getByText(humanText("Text on this page")));
-    const text = screen.getByRole("region", {
-      name: humanText("Text on this page"),
-    });
-    await user.click(text);
-    text.scrollTop = text.scrollHeight;
-    expect(fireEvent.keyDown(text, { key: "PageDown" })).toBe(false);
-    const field = await screen.findByLabelText(humanText("Document password"));
-    expect(field).toHaveFocus();
-  });
-
-  it("shows no text of the last page while the next one is drawn", async () => {
-    const user = userEvent.setup();
-    let finish: (value: ViewedPage) => void = () => undefined;
-    const lines = (index: number) =>
-      Array.from(
-        { length: 80 },
-        (_, line) => `FAKE line ${line + 1} on page ${index + 1}`,
-      ).join("\n");
-    renderReader(
-      vi.fn((index: number, _width: number, _password?: string) =>
-        index === 0
-          ? Promise.resolve({ ...page(0), pageCount: 5, text: lines(0) })
-          : new Promise<ViewedPage>((resolve) => {
-              finish = resolve;
-            }),
-      ),
-    );
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    await user.click(screen.getByText(humanText("Text on this page")));
-    const text = screen.getByRole("region", {
-      name: humanText("Text on this page"),
-    });
-    await user.click(pageButton("Next page"));
-    await screen.findByText(humanText("Opening page 2…"));
-    // The box stays, busy and empty: no page 1 text under page 2's number.
-    expect(text).toHaveAttribute("aria-busy", "true");
-    expect(text).not.toHaveTextContent("on page 1");
-    finish({ ...page(1), pageCount: 5, text: lines(1) });
-    await screen.findByRole("img", { name: humanText(/^Page 2 of 5/) });
-    expect(text).toHaveAttribute("aria-busy", "false");
-    expect(text).toHaveTextContent("FAKE line 1 on page 2");
-  });
-
-  it("gives the focus to the page when a page turned from its text fails", async () => {
-    const user = userEvent.setup();
-    renderReader(
-      vi.fn(async (index: number, _width: number, _password?: string) => {
-        if (index === 1) throw refusal("pdf_render_failed");
-        return {
-          ...page(index),
-          pageCount: 5,
-          text: Array.from(
-            { length: 80 },
-            (_, line) => `FAKE line ${line}`,
-          ).join("\n"),
-        };
-      }),
-    );
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    await user.click(screen.getByText(humanText("Text on this page")));
-    const text = screen.getByRole("region", {
-      name: humanText("Text on this page"),
-    });
-    await user.click(text);
-    text.scrollTop = text.scrollHeight;
-    expect(fireEvent.keyDown(text, { key: "PageDown" })).toBe(false);
-    await screen.findByRole("alert");
-    expect(
-      screen.getByRole("region", { name: humanText("Page 2") }),
-    ).toHaveFocus();
-  });
-
-  it("shows a reader button that cannot be used as unavailable", async () => {
-    renderReader(pagesOf(5));
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    for (const button of [
-      screen.getByRole("button", { name: humanText("Fit width") }),
-      pageButton("Previous page"),
-    ]) {
-      expect(button).toHaveAttribute("aria-disabled", "true");
-      expect(getComputedStyle(button).cursor).toBe("not-allowed");
-    }
-    expect(getComputedStyle(pageButton("Next page")).cursor).not.toBe(
-      "not-allowed",
-    );
-  });
-
-  it("turns pages with the keys from a page button, and says which page is shown", async () => {
-    const user = userEvent.setup();
-    renderReader(pagesOf(5));
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    pageButton("Next page").focus();
-    // A key with no page to turn to is the browser's.
-    expect(fireEvent.keyDown(pageButton("Next page"), { key: "Home" })).toBe(
-      true,
-    );
-    await user.keyboard("{End}");
-    await screen.findByRole("img", { name: humanText(/^Page 5 of 5/) });
-    expect(screen.getByRole("status")).toHaveHumanTextContent("Page 5 of 5");
-    expect(pageButton("Next page")).toHaveFocus();
-    await user.keyboard("{PageUp}");
-    await screen.findByRole("img", { name: humanText(/^Page 4 of 5/) });
-    expect(screen.getByRole("status")).toHaveHumanTextContent("Page 4 of 5");
-  });
-
-  it("keeps the page keys working after a zoom button is used", async () => {
-    const user = userEvent.setup();
-    const viewPage = pagesOf(5);
-    renderReader(viewPage);
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    const larger = screen.getByRole("button", { name: humanText("Larger") });
-    await user.click(larger);
-    await vi.waitFor(() => expect(viewPage).toHaveBeenCalledTimes(2));
+    // The text box stays open with the focus in it, and now holds page 2's text.
     await vi.waitFor(() =>
-      expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 of 5"),
+      expect(text).toHaveTextContent("FAKE line 1 on page 2"),
     );
-    // The button kept the focus while the larger page was drawn.
-    expect(larger).toHaveFocus();
-    await user.keyboard("{PageDown}");
-    await screen.findByRole("img", { name: humanText(/^Page 2 of 5/) });
-  });
-
-  it("gives the focus to the page once the document's password is given", async () => {
-    const user = userEvent.setup();
-    const viewPage = vi
-      .fn()
-      .mockRejectedValueOnce(refusal("pdf_locked"))
-      .mockImplementation(async (index: number) => ({
-        ...page(index),
-        pageCount: 3,
-      }));
-    renderReader(viewPage);
-    const field = await screen.findByLabelText(humanText("Document password"));
-    await user.type(field, "FAKE-pw{Enter}");
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 3/) });
+    expect(text).toHaveFocus();
     expect(
-      screen.getByRole("region", { name: humanText("Page 1") }),
-    ).toHaveFocus();
-  });
-
-  it("leaves Home, End, Page Up and Page Down to the password box", async () => {
-    const user = userEvent.setup();
-    const viewPage = vi
-      .fn()
-      .mockImplementationOnce(async () => ({ ...page(0), pageCount: 3 }))
-      .mockRejectedValueOnce(refusal("pdf_locked"))
-      .mockImplementation(async (index: number) => ({
-        ...page(index),
-        pageCount: 3,
-      }));
-    renderReader(viewPage);
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 3/) });
-    await user.click(pageButton("Next page"));
-    const field = await screen.findByLabelText(humanText("Document password"));
-    await user.type(field, "FAKE-pw");
-    for (const key of ["Home", "End", "PageUp", "PageDown"])
-      expect(fireEvent.keyDown(field, { key })).toBe(true);
-    await user.keyboard("{Home}X");
-    expect(field).toHaveValue("XFAKE-pw");
-    expect(viewPage).toHaveBeenCalledTimes(2);
-    expect(
-      screen.getByRole("region", { name: humanText("Page 2") }),
-    ).toBeInTheDocument();
-  });
-
-  it("shows a one-page document's count only", async () => {
-    const viewPage = pagesOf(1);
-    renderReader(viewPage);
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 1/) });
-    expect(visibleText(bar().textContent ?? "")).toBe("Page 1 of 1");
-    expect(within(bar()).queryAllByRole("button")).toEqual([]);
-    // Its keys scroll the page, as they would anywhere.
-    const area = screen.getByRole("region", { name: humanText("Page 1") });
-    for (const key of ["Home", "End", "PageUp", "PageDown"])
-      expect(fireEvent.keyDown(area, { key })).toBe(true);
-    expect(viewPage).toHaveBeenCalledTimes(1);
-  });
-
-  it("puts the count on top on a narrow reader, then Previous and Next, then First and Last, in centred rows", async () => {
-    renderReader(pagesOf(5));
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 5/) });
-    // A phone's width: the reader is measured, not the window.
-    screen.getByRole("dialog").style.width = "360px";
-    const [first, previous, where, next, last] = Array.from(bar().children);
-    await vi.waitFor(() =>
-      expect(getComputedStyle(bar()).display).toBe("grid"),
-    );
-    const [firstRow, previousRow, whereRow, nextRow, lastRow] = rowsOf([
-      first,
-      previous,
-      where,
-      next,
-      last,
-    ]);
-    // On screen: the count, then Previous | Next, then First | Last.
-    expect(nextRow).toBe(previousRow);
-    expect(lastRow).toBe(firstRow);
-    expect(previousRow).toBeGreaterThan(whereRow);
-    expect(firstRow).toBeGreaterThan(previousRow);
-    const box = (element: Element) => element.getBoundingClientRect();
-    expect(box(previous).left).toBe(box(first).left);
-    expect(box(next).left).toBe(box(last).left);
-    expect(box(next).left).toBeGreaterThan(box(previous).left);
-    // Centred: as much room on each side of the buttons.
-    const outer = box(bar());
-    expect(
-      Math.abs(
-        box(previous).left - outer.left - (outer.right - box(next).right),
-      ),
-    ).toBeLessThanOrEqual(1);
-    // At least 44px tall, to be pressed with a finger.
-    for (const button of [first, previous, next, last])
-      expect(box(button).height).toBeGreaterThanOrEqual(44);
-    // Read out and tabbed through in this order still.
-    expect(
-      Array.from(bar().querySelectorAll("button"), (button) =>
-        visibleText(button.textContent ?? ""),
-      ),
-    ).toEqual(["First page", "Previous page", "Next page", "Last page"]);
-    // Nothing runs off the reader's edge.
-    expect(bar().scrollWidth).toBeLessThanOrEqual(bar().clientWidth);
+      screen.getByRole("textbox", { name: humanText("Page") }),
+    ).toHaveValue("2");
   });
 });
 
-// Touch gestures on the page (#48): two fingers zoom, two quick taps zoom in and back. The
+describe("the reader's pages (#489)", () => {
+  it("lays out every page before it is drawn, draws the nearest first, one at a time", async () => {
+    const waiting: Array<{
+      index: number;
+      finish: (value: ViewedPage) => void;
+    }> = [];
+    const viewPage = vi.fn(
+      (index: number) =>
+        new Promise<ViewedPage>((finish) => waiting.push({ index, finish })),
+    );
+    renderReader(viewPage);
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    await act(async () => waiting[0].finish(page(0, 8)));
+    // All eight pages have their place, in page 1's shape, before they are drawn.
+    expect(sheets()).toHaveLength(8);
+    const [first, ...rest] = sheets().map((sheet) =>
+      sheet.getBoundingClientRect(),
+    );
+    for (const later of rest) {
+      expect(later.width).toBe(first.width);
+      expect(Math.abs(later.height - first.height)).toBeLessThanOrEqual(1);
+    }
+    // Then the next page, near the view; never two at once, and not the pages far below.
+    await vi.waitFor(() => expect(waiting).toHaveLength(2));
+    expect(waiting[1].index).toBe(1);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(waiting).toHaveLength(2);
+    await act(async () => waiting[1].finish(page(1, 8)));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(viewPage.mock.calls.map(([index]) => index)).toEqual([0, 1]);
+  });
+
+  it("orders the draws from the page in view outward, within the pages near it", () => {
+    expect(drawOrder(3, 0, 9)).toEqual([3, 4, 2, 5, 1]);
+    expect(drawOrder(0, 0, 9)).toEqual([0, 1, 2, 3, 4]);
+    expect(drawOrder(9, 6, 9)).toEqual([9, 8, 7, 6]);
+    expect(drawOrder(0, 0, 0)).toEqual([0]);
+  });
+
+  it("puts the pages one under another with a gap, on a dark ground, as white paper", async () => {
+    renderReader(pagesOf(3));
+    await screen.findByRole("img", { name: humanText("Page 2 of 3") });
+    const [one, two] = sheets().map((sheet) => sheet.getBoundingClientRect());
+    expect(two.top - one.bottom).toBe(16);
+    expect(Math.abs(one.left - two.left)).toBeLessThanOrEqual(0.5);
+    expect(getComputedStyle(sheets()[0]).backgroundColor).toBe(
+      "rgb(255, 255, 255)",
+    );
+    expect(getComputedStyle(pages()).backgroundColor).toBe("rgb(75, 88, 86)");
+    // No Previous and Next: the pages scroll.
+    expect(
+      screen.queryByRole("button", {
+        name: humanText(/Next page|Previous page/),
+      }),
+    ).toBeNull();
+  });
+
+  it("shows where the reader is in a pill over the pages, and says it once scrolling stops", async () => {
+    renderReader(pagesOf(4));
+    await screen.findByRole("img", { name: humanText("Page 2 of 4") });
+    expect(pill()).toHaveHumanTextContent("Page 1 of 4");
+    expect(pill()).toHaveAttribute("aria-hidden", "true");
+    const area = pages();
+    await act(async () => {
+      area.scrollTop = sheets()[2].offsetTop;
+      area.dispatchEvent(new Event("scroll"));
+    });
+    await vi.waitFor(() =>
+      expect(pill()).toHaveHumanTextContent("Page 3 of 4"),
+    );
+    expect(
+      screen.getByRole("textbox", { name: humanText("Page") }),
+    ).toHaveValue("3");
+    // The status line says it once the scroll has settled, not at each page passed.
+    expect(screen.getByRole("status")).toHaveHumanTextContent("Page 1 of 4");
+    await vi.waitFor(() =>
+      expect(screen.getByRole("status")).toHaveHumanTextContent("Page 3 of 4"),
+    );
+    // "Text on this page" follows: it holds page 3's text now.
+    await userEvent.setup().click(textToggle());
+    await vi.waitFor(() =>
+      expect(screen.getByText(humanText("FAKE text on page 3"))).toBeVisible(),
+    );
+  });
+
+  it("keeps the page in view when zoomed", async () => {
+    const user = userEvent.setup();
+    renderReader(pagesOf(6));
+    await screen.findByRole("img", { name: humanText("Page 2 of 6") });
+    const box = screen.getByRole("textbox", { name: humanText("Page") });
+    await user.click(box);
+    await user.keyboard("4{Enter}");
+    await vi.waitFor(() => expect(topPage()).toBe(3));
+    await user.click(zoomIn());
+    await user.click(zoomIn());
+    // Still page 4, its top still at the column's top, at the larger size.
+    expect(box).toHaveValue("4");
+    const area = pages();
+    const sheet = sheets()[3].getBoundingClientRect();
+    expect(
+      Math.abs(sheet.top - area.getBoundingClientRect().top - 16),
+    ).toBeLessThanOrEqual(2);
+    await user.click(zoomOut());
+    await user.click(zoomOut());
+    await user.click(zoomOut());
+    expect(box).toHaveValue("4");
+  });
+
+  it("keeps the place when a page above is drawn in a shape of its own", async () => {
+    const user = userEvent.setup();
+    const waiting = new Map<number, (value: ViewedPage) => void>();
+    const viewPage = vi.fn((index: number) =>
+      index === 0
+        ? Promise.resolve(page(0, 6))
+        : new Promise<ViewedPage>((finish) => waiting.set(index, finish)),
+    );
+    renderReader(viewPage);
+    await screen.findByRole("img", { name: humanText("Page 1 of 6") });
+    await user.click(screen.getByRole("textbox", { name: humanText("Page") }));
+    await user.keyboard("5{Enter}");
+    await vi.waitFor(() => expect(topPage()).toBe(4));
+    await vi.waitFor(() => expect(waiting.size).toBeGreaterThan(0));
+    // Page 2 turns out to be a landscape page, much shorter than the others.
+    for (let guard = 0; guard < 6 && !waiting.has(1); guard++) {
+      const [index, finish] = waiting.entries().next().value!;
+      waiting.delete(index);
+      await act(async () => finish(page(index, 6)));
+    }
+    const finish = waiting.get(1)!;
+    waiting.delete(1);
+    await act(async () => finish({ ...page(1, 6), width: 1035, height: 800 }));
+    expect(topPage()).toBe(4);
+  });
+});
+
+describe("the reader's Details (#489)", () => {
+  it("opens the document's facts beside the pages, with More… and its own Close", async () => {
+    const user = userEvent.setup();
+    const onMore = vi.fn();
+    renderReader(pagesOf(2), record, false, {
+      onMore,
+      placeLabel: "FAKE folder",
+    });
+    await screen.findByRole("img", { name: humanText("Page 1 of 2") });
+    const details = button("Details");
+    expect(details).toHaveAttribute("aria-expanded", "false");
+    await user.click(details);
+    expect(details).toHaveAttribute("aria-expanded", "true");
+    const column = screen.getByRole("complementary", {
+      name: humanText("Details"),
+    });
+    expect(within(column).getByText(humanText("FAKE folder"))).toBeVisible();
+    expect(within(column).getByText(humanText(/^2\sKB$/))).toBeVisible();
+    // Beside the pages, not over them.
+    expect(column.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+      pages().getBoundingClientRect().right - 1,
+    );
+    await user.click(
+      within(column).getByRole("button", { name: humanText("More…") }),
+    );
+    expect(onMore).toHaveBeenCalledTimes(1);
+    await user.click(
+      within(column).getByRole("button", {
+        name: humanText("Close the details"),
+      }),
+    );
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(details).toHaveFocus();
+  });
+});
+
+// The phone (Ben, 9 Dec): Details, Save a copy and the size go in a More menu, the summary is a
+// tab, and every target is 44px.
+describe("the reader on a phone (#489)", () => {
+  it("keeps the title, More and Close in the bar, 44px each, and the rest in the More menu", async () => {
+    const user = userEvent.setup();
+    const onSaveCopy = vi.fn();
+    await atSize(390, 844, async () => {
+      const { onClose } = renderReader(pagesOf(3), record, false, {
+        onSaveCopy,
+        onMore: vi.fn(),
+      });
+      await screen.findByRole("img", { name: humanText("Page 1 of 3") });
+      const bar = document.querySelector<HTMLElement>(".native-reader-bar")!;
+      const controls = within(bar).getAllByRole("button");
+      expect(
+        controls.map((control) => control.getAttribute("aria-label")),
+      ).toEqual(["More", "Close"]);
+      for (const control of controls) {
+        const shape = control.getBoundingClientRect();
+        expect(shape.height).toBeGreaterThanOrEqual(44);
+        expect(shape.width).toBeGreaterThanOrEqual(44);
+      }
+      expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+      // The pages fill the width, 8px from its edges, with the pill over them.
+      expect(sheets()[0].getBoundingClientRect().left).toBeLessThanOrEqual(9);
+      expect(pill()).toBeVisible();
+      // The menu: its first item takes the focus, the arrows move in it, Escape closes it only.
+      const more = button("More");
+      await user.click(more);
+      const menu = screen.getByRole("menu", { name: humanText("More") });
+      const items = within(menu).getAllByRole("menuitem");
+      expect(items.map((item) => visibleText(item.textContent ?? ""))).toEqual([
+        "Details",
+        "Save a copy",
+        "Zoom in",
+        "Zoom out",
+        "100%, fit width",
+      ]);
+      expect(items[0]).toHaveFocus();
+      for (const item of items)
+        expect(item.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+      await user.keyboard("{ArrowDown}");
+      expect(items[1]).toHaveFocus();
+      await user.keyboard("{ArrowUp}{ArrowUp}");
+      expect(items.at(-1)).toHaveFocus();
+      // Zoom out and Fit width are listed as unavailable at their bound, and still reachable.
+      expect(items[4]).toHaveAttribute("aria-disabled", "true");
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("menu")).toBeNull();
+      expect(more).toHaveFocus();
+      expect(onClose).not.toHaveBeenCalled();
+      await user.click(more);
+      await user.click(
+        screen.getByRole("menuitem", { name: humanText("Save a copy") }),
+      );
+      expect(onSaveCopy).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("menu")).toBeNull();
+      // Details takes the pages' place, with its own Close back to More.
+      await user.click(more);
+      await user.click(
+        screen.getByRole("menuitem", { name: humanText("Details") }),
+      );
+      expect(
+        screen.getByRole("heading", { name: humanText("Details") }),
+      ).toHaveFocus();
+      expect(
+        screen.queryByRole("region", { name: humanText("Document pages") }),
+      ).toBeNull();
+      await user.click(button("Close the details"));
+      expect(pages()).toBeVisible();
+      expect(more).toHaveFocus();
+    });
+  });
+
+  it("closes the menu on a tap outside it", async () => {
+    const user = userEvent.setup();
+    await atSize(390, 844, async () => {
+      renderReader(pagesOf(2), record, false, { onSaveCopy: vi.fn() });
+      await screen.findByRole("img", { name: humanText("Page 1 of 2") });
+      await user.click(button("More"));
+      expect(screen.getByRole("menu")).toBeVisible();
+      await user.click(pages());
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+  });
+});
+
+// Touch gestures on the pages (#48): two fingers zoom, two quick taps zoom in and back. The
 // Playwright journey (tests/reader-pinch.spec.ts) drives a real page; these run the handlers on
 // real TouchEvents so that each branch is counted and a refactor of them is caught in unit time.
 describe("the reader's touch gestures (#48)", () => {
@@ -1876,12 +1521,12 @@ describe("the reader's touch gestures (#48)", () => {
 
   async function openReader() {
     const reader = renderReader();
-    await screen.findByRole("img", { name: humanText(/^Page 1 of 2/) });
-    const area = screen.getByRole("region", { name: humanText(/^Page 1/) });
-    return { ...reader, area };
+    await screen.findByRole("img", { name: humanText("Page 1 of 1") });
+    return { ...reader, area: pages() };
   }
 
-  const percent = (value: string) => screen.getByText(humanText(value));
+  const percent = (value: string) =>
+    expect(fit()).toHaveHumanTextContent(value);
 
   /** One quick tap (down and up at the same spot). */
   async function tap(area: Element, at: [number, number]) {
@@ -1900,17 +1545,17 @@ describe("the reader's touch gestures (#48)", () => {
       [50, 200],
       [250, 200],
     ]);
-    expect(percent("200%")).toBeVisible();
+    percent("200%");
     // The page does not scroll under a two-finger move.
     expect(moving.defaultPrevented).toBe(true);
     await send(area, "touchmove", [
       [-400, 200],
       [900, 200],
     ]);
-    expect(percent("400%")).toBeVisible();
+    percent("400%");
     await send(area, "touchend", [], [[-400, 200]]);
     await send(area, "touchend", [], [[900, 200]]);
-    expect(percent("400%")).toBeVisible();
+    percent("400%");
   });
 
   it("settles a pinch that ends near the fitted size on the fitted size", async () => {
@@ -1923,9 +1568,9 @@ describe("the reader's touch gestures (#48)", () => {
       [99, 200],
       [202, 200],
     ]);
-    expect(percent("103%")).toBeVisible();
+    percent("103%");
     await send(area, "touchend", [[99, 200]], [[202, 200]]);
-    expect(percent("100%")).toBeVisible();
+    percent("100%");
   });
 
   it("changes nothing when two fingers move together, and leaves a later zoom no stale anchor", async () => {
@@ -1940,9 +1585,9 @@ describe("the reader's touch gestures (#48)", () => {
     ]);
     // Still taken from the browser, so the page and the fingers stay together.
     expect(moving.defaultPrevented).toBe(true);
-    expect(percent("100%")).toBeVisible();
+    percent("100%");
     await send(area, "touchend", [[120, 210]], [[220, 210]]);
-    expect(percent("100%")).toBeVisible();
+    percent("100%");
   });
 
   it("ignores a one-finger move and a move that has no pinch behind it", async () => {
@@ -1953,33 +1598,33 @@ describe("the reader's touch gestures (#48)", () => {
     const sliding = await send(area, "touchmove", [[100, 320]]);
     // One finger scrolls the page the browser's own way.
     expect(sliding.defaultPrevented).toBe(false);
-    expect(percent("100%")).toBeVisible();
+    percent("100%");
   });
 
   it("zooms in on a double tap, and back to the fitted size on the next", async () => {
     const { area } = await openReader();
     await tap(area, [150, 220]);
-    expect(percent("100%")).toBeVisible();
+    percent("100%");
     await tap(area, [152, 222]);
-    expect(percent("200%")).toBeVisible();
+    percent("200%");
     await tap(area, [150, 220]);
     await tap(area, [151, 221]);
-    expect(percent("100%")).toBeVisible();
+    percent("100%");
   });
 
   it("does not zoom on one tap, on two taps far apart, or on a touch that moved", async () => {
     const { area } = await openReader();
     await tap(area, [100, 100]);
-    expect(percent("100%")).toBeVisible();
+    percent("100%");
     // The second tap is nowhere near the first.
     await tap(area, [400, 400]);
-    expect(percent("100%")).toBeVisible();
+    percent("100%");
     // A finger that slid (a scroll) is not a tap, and forgets the tap before it.
     await tap(area, [100, 100]);
     await send(area, "touchstart", [[100, 100]]);
     await send(area, "touchend", [], [[100, 190]]);
     await tap(area, [100, 100]);
-    expect(percent("100%")).toBeVisible();
+    percent("100%");
   });
 
   it("does not take a slow touch for a tap", async () => {
@@ -1988,7 +1633,7 @@ describe("the reader's touch gestures (#48)", () => {
     await new Promise((resolve) => setTimeout(resolve, 350));
     await send(area, "touchend", [], [[100, 100]]);
     await tap(area, [100, 100]);
-    expect(percent("100%")).toBeVisible();
+    percent("100%");
   });
 
   it("does not take the lift of a pinch, or of a cancelled touch, for a tap", async () => {
@@ -2002,7 +1647,7 @@ describe("the reader's touch gestures (#48)", () => {
     await send(area, "touchend", [[100, 100]], [[200, 100]]);
     await send(area, "touchend", [], [[100, 100]]);
     await tap(area, [100, 100]);
-    expect(percent("100%")).toBeVisible();
+    percent("100%");
   });
 
   it("does not take a cancelled touch for the first tap of a double tap", async () => {
@@ -2012,7 +1657,7 @@ describe("the reader's touch gestures (#48)", () => {
     await send(area, "touchstart", [[100, 100]]);
     await send(area, "touchcancel", [], [[100, 100]]);
     await tap(area, [100, 100]);
-    expect(percent("100%")).toBeVisible();
+    percent("100%");
   });
 
   it("forgets a tap when a third finger lands, and a lift with nothing recorded", async () => {
@@ -2025,17 +1670,14 @@ describe("the reader's touch gestures (#48)", () => {
     ]);
     await send(area, "touchend", [], []);
     await tap(area, [100, 100]);
-    expect(percent("100%")).toBeVisible();
+    percent("100%");
   });
 
   it("lets the page follow the fingers when two move together on a zoomed page", async () => {
     const { area } = await openReader();
     await tap(area, [150, 220]);
     await tap(area, [150, 220]);
-    expect(percent("200%")).toBeVisible();
-    area.style.overflow = "auto";
-    area.style.width = "200px";
-    area.style.height = "200px";
+    percent("200%");
     const before = area.scrollLeft;
     await send(area, "touchstart", [
       [150, 100],
@@ -2045,9 +1687,8 @@ describe("the reader's touch gestures (#48)", () => {
       [100, 100],
       [200, 100],
     ]);
-    // The fingers moved 50 px left; the page moves with them (it scrolls right by as much, when
-    // it is wide enough to scroll at all).
-    expect(area.scrollLeft).toBeGreaterThanOrEqual(before);
-    expect(percent("200%")).toBeVisible();
+    // The fingers moved 50 px left; the pages move with them.
+    expect(area.scrollLeft).toBeGreaterThan(before);
+    percent("200%");
   });
 });

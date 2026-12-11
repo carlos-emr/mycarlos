@@ -357,7 +357,7 @@ describe("a PDF locked with a password (#54)", () => {
     });
     expect(
       await within(reader).findByRole("img", {
-        name: humanText("Page 1 of 1. The page's text follows."),
+        name: humanText("Page 1 of 1"),
       }),
     ).toBeVisible();
     expect(bridge.viewPage).toHaveBeenCalledWith(

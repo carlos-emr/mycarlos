@@ -236,8 +236,6 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = 此文件使用密
 
 interface-UnlockPdfDialog-unlocking = 正在解鎖…
 
-interface-VaultApp-chooseFilesToImport = 選擇要匯入的檔案
-
 interface-VaultLibrary-picturesNote = 您新增的圖片會移除拍攝地點、時間和相機資訊。
 
 interface-VaultApp-finishingTheTransfer = 正在完成傳輸
@@ -312,6 +310,8 @@ interface-VaultLibrary-moveAFolderWithTheKeyboard = 使用鍵盤移動資料夾
 
 interface-VaultLibrary-moveFolder = 移動資料夾
 
+interface-VaultLibrary-moveFolderItem = 移動資料夾…
+
 interface-VaultLibrary-moveSelectedTo = 將所選項目移至
 
 interface-VaultLibrary-moveTheSelectedDocuments = 移動所選文件。
@@ -323,8 +323,6 @@ interface-VaultLibrary-myCarlosCouldNotSaveAChangeTo = myCarlos 無法將變更�
 interface-VaultLibrary-myCarlosEncryptedRecordLibrary = myCarlos 加密紀錄庫
 
 interface-VaultLibrary-nameAZ = 名稱 A–Z
-
-interface-VaultLibrary-new = 新增
 
 interface-VaultLibrary-newFolder = 新增資料夾
 
@@ -365,6 +363,12 @@ interface-VaultLibrary-section = 區段
 interface-VaultLibrary-someEncryptedFilesAreMissingFromThis = 此裝置上有些加密檔案遺失。標示為損毀的文件無法開啟或複製；請立即儲存其他文件的副本。若要恢復變更功能，請從備份還原 myCarlos 資料夾，或隱藏損毀的文件。
 
 interface-VaultLibrary-someOfTheVaultsFilesCouldNot = 無法讀取保險庫中的部分檔案；這些檔案可能較新或仍完整，因此目前無法進行任何變更，包括變更密語和復原金鑰。您仍可開啟文件並另存副本，但標示為「檔案無法使用」的項目除外。請確認存放 myCarlos 資料夾的磁碟已連接、沒有其他程式正在使用該資料夾，且雲端同步工具已將檔案保留在此裝置上，然後鎖定並重新解鎖。
+
+interface-VaultLibrary-view = 檢視
+
+interface-VaultLibrary-helpWithThisScreen = 此畫面說明
+
+interface-VaultLibrary-moreFor = { $name } 的更多操作
 
 interface-VaultLibrary-sortBy = 排序方式
 
@@ -570,6 +574,12 @@ language-help = 語言設定會保留在此裝置上。您的文件仍會使用�
 language-system = 系統預設
 
 language-title = 語言
+
+language-current = 目前：
+
+language-change = 變更
+
+language-changeDone = 完成
 
 library-column-added = 新增日期
 
@@ -1211,9 +1221,15 @@ sidebar-folderCount = { $count } 個資料夾
 
 sidebar-folderOfPerson = { $folder }（{ $person }）
 
+sidebar-folders = 資料夾
+
+sidebar-foldersOf = { $name } 的資料夾
+
 sidebar-label = 紀錄庫
 
 sidebar-myRecords = 我的紀錄
+
+sidebar-people = 人員
 
 sidebar-preferences = 偏好設定
 
@@ -1559,6 +1575,52 @@ portal-deviceRemoved = 此裝置已從您的診所入口網站帳戶中移除。
 
 portal-errorRateLimited = 診所入口網站要求 myCarlos 稍候再試。
 hidden-backToSecurity = 返回「安全性」
+
+notificationsPage-title = 通知
+
+notificationsPage-bell = 通知
+
+notificationsPage-bellWaiting = 通知，待處理 { $count } 項
+
+notificationsPage-needsYou = 需要您處理
+
+notificationsPage-empty = 沒有待處理的內容。
+
+notificationsPage-back = 返回文件
+
+notificationsPage-newFromClinic = 來自您診所的新文件
+
+notificationsPage-markerUnavailable = myCarlos 無法確認哪些診所文件是新的。請再試一次查看。
+
+notificationsPage-markerCapacity = myCarlos 無法安全地更新哪些診所文件已檢視。文件的新舊狀態沒有改變。
+
+notificationsPage-seenRefreshFailed = myCarlos 已將此文件標示為已檢視，但無法更新清單。它可能仍顯示為新文件；請重新開啟以更新。
+
+notificationsPage-filed = 歸檔於 { $date }
+
+notificationsPage-open = 開啟
+
+notificationsPage-clear = 清除
+
+notificationsPage-clearAll = 全部清除
+
+notificationsPage-cleared = 已清除
+
+notificationsPage-backupReturns = 備份提醒：將於 { $date } 再次出現
+
+notificationsPage-detailsLater = { $name } 的資料：下次解鎖保險庫時再次出現
+
+notificationsPage-pages = { $list }：分頁
+
+notificationsPage-previous = 上一頁
+
+notificationsPage-previousPage = 上一頁
+
+notificationsPage-next = 下一頁
+
+notificationsPage-nextPage = 下一頁
+
+notificationsPage-pageOf = 第 { $page } 頁，共 { $pages } 頁
 
 interface-history-appVersion = myCarlos 版本
 
@@ -2102,6 +2164,12 @@ interface-history-receipt-pickedUp = 診所已記錄領取
 interface-history-status = 狀態
 
 interface-RecordDetails-anonymizeText = 為 AI 準備文字…
+
+interface-AddMenu-addDocument = 新增文件
+
+interface-AddMenu-importFile = 匯入檔案
+
+interface-AddMenu-importFileOrVideo = 匯入 PDF、圖片或影片
 
 interface-AnonymizePreview-title = 已移除身分資訊的文字
 
@@ -2917,6 +2985,50 @@ notifications-testWait = 請等候幾秒鐘後再試一次。
 notifications-testFailed = 無法顯示測試通知。
 notifications-testOff = myCarlos 中的通知已關閉。請先開啟，然後再試一次。
 
+unlock-brand-tagline = 您的健康文件，私密保存在此裝置上。
+
+reader-back = 返回
+
+reader-panel-label = 關於此文件
+
+reader-panel-more = 更多…
+
+reader-panel-ai = 用 AI 解釋
+
+reader-close = 關閉
+
+reader-details = 詳細資料
+
+reader-saveCopy = 儲存副本
+
+reader-more = 更多
+
+reader-tabs = 文件和摘要
+
+reader-tab-document = 文件
+
+reader-tab-summary = 摘要
+
+reader-pageBox = 頁碼
+
+reader-pageOf = 共 { $total } 頁
+
+reader-zoomOut = 縮小
+
+reader-zoomIn = 放大
+
+reader-fit = { $percent }%，符合寬度
+
+reader-pages = 文件頁面
+
+reader-closeSummary = 關閉摘要
+
+reader-closeDetails = 關閉詳細資料
+
+interface-VaultLibrary-help = 說明
+
+interface-VaultLibrary-helpButtonName = 說明：此畫面
+
 iphonePush-title = myCarlos 關閉時的通知
 
 iphonePush-allow = 在 myCarlos 關閉時顯示通知（iPhone）
@@ -2969,6 +3081,22 @@ interface-receive-inboxKeyChanged = myCarlos 鎖定時用來保存分享檔案�
 interface-received-removeKept = 刪除這 { $count } 個已保存的檔案
 
 native-backupExclusionFailed = 這支手機無法讓保險庫不被裝置備份。請再試一次。
+
+interface-clinicNew-fromClinic = { $count } 份來自您診所的新文件
+
+interface-clinicNew-fromClinics = { $count } 份來自您各診所的新文件
+
+interface-clinicNew-named = { $action }，{ $detail }
+
+interface-clinicNew-showThem = 顯示這些文件
+
+interface-clinicNew-showAll = 顯示所有文件
+
+interface-clinicNew-markAll = 全部標示為已檢視
+
+interface-clinicNew-showing = 僅顯示新文件。
+
+interface-VaultLibrary-newTag = 新
 
 interface-AddVideo-add = 新增影片
 

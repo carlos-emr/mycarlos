@@ -274,7 +274,7 @@ On every platform:
    they give the time it was saved instead). Replace the key once more with "I just want a new
    key": the app says to keep the old kit safe, and says nothing about deleting backups. The vault
    does not lock by itself while that dialog is open.
-4. Press **New** and select all five sample PDFs together (on Windows or macOS, select them all in
+4. Press **Add document**, choose **Import PDFs, pictures or videos** (**Import a file** on an iPhone), and select all five sample PDFs together (on Windows or macOS, select them all in
    the folder; on Android, press and hold the first file, then tap the others; on iOS, tap
    **Select**). The app should say `4 file(s) encrypted and imported. 1 duplicate(s) skipped.`:
    the two Bloodwork files are identical.
@@ -305,9 +305,14 @@ On every platform:
 10. In **Security**, set **Automatic lock delay** to 1 minute, leave the app alone (on a phone,
     keep the screen on), and confirm it locks.
 11. Send the app to the background (minimize it, or go to the home screen on a phone) and confirm
-    it is locked when you come back.
-12. On a computer with a camera (Windows, macOS or Linux), choose **Take a photo** next to
-    **New**. The first time, the window explains why myCarlos uses the camera; choose **Use the
+    it is locked when you come back. On the unlock, set-up and restore screens, press **Show
+    passphrase** (or **Show recovery key**) first: the text must be back to dots when you return,
+    and what you typed must still be there. On a computer the text also goes back to dots whenever
+    the window loses the focus: copying a shown key to or from a password manager, or a native
+    dialog over the app, hides it again. That is by design (a phone takes the app switcher's
+    picture before the page is reported hidden); press **Show** again to see it.
+12. On a computer with a camera (Windows, macOS or Linux), choose **Add document**, then **Take a photo**.
+    The first time, the window explains why myCarlos uses the camera; choose **Use the
     camera**. On a Mac, macOS then asks whether myCarlos may use the camera, with the same reason;
     Windows and Linux ask nothing more. The camera's light comes on. Point it at a FAKE document,
     choose **Take photo**: the light goes off and the photo shows. Try **Retake**, then **Use
@@ -320,7 +325,8 @@ On every platform:
     light goes off when you choose **Cancel**, press Escape, minimize the window while the camera
     is on, or let the vault lock.
     **On a phone** (Android, or a real iPhone: the iOS Simulator has no camera), **Take a photo**
-    is next to **New** too. The first time, the window says the phone asks once; choose **Use the
+    is in the **Add document** menu too (beside the heading, because a phone's width hides the
+    sidebar). The first time, the window says the phone asks once; choose **Use the
     camera**, and the phone asks whether myCarlos may use the camera (an iPhone with the reason
     "myCarlos uses the camera to save photos of your health documents…"). Allow it. The vault
     stays unlocked while the phone asks, the back camera's view shows, and the steps above work
@@ -379,6 +385,19 @@ On every platform:
     (a FAKE `.txt` renamed `.pdf` will do): after unlocking, the app names it and says it was not
     added. Sharing from another app on a phone comes with the phone issues (#50 to #53).
 
+13a. **New marker.** On a vault with a linked clinic, have the clinic deliver two FAKE documents while
+    myCarlos is open. The **Notifications** bell shows the number waiting. Open it: **New from your clinic**
+    lists both documents, and **Needs you** holds the reminders. **Show them** returns to the records list
+    with only the new documents, wherever they are filed; the strip says "2 new from your clinic" (read out
+    politely once), with **Show all documents** and **Mark all as seen**, and a **New** tag on those two rows.
+    Search or choose a clinic before selecting **Show them**: both filters clear so the full new set appears.
+    Lock and unlock, scroll and search: nothing changes. Open one document's details or reader: its tag goes
+    and the line says "1 new". **Mark all as seen**: the line goes and the focus is on the list's heading.
+    Deliver another: it is new again. Delete the small `new-seen-*.v1` file beside `vault-home` (with
+    myCarlos locked) and unlock: nothing is new. A document you added yourself, one in a handover, a hidden
+    one, and one in Shared with me are never tagged or listed under **Cleared** as seen. With two clinics the
+    line says "clinics" even if they share a display name. Check it in each language and at 200% text.
+
 **Windows second-launch forwarding (#53; real Windows execution still required).**
 Use a build containing this change, a synthetic vault, and two FAKE PDFs. In PowerShell,
 replace the executable placeholder with the actual installed executable path:
@@ -417,7 +436,8 @@ unchanged default PDF handling and Windows 11 Share remain separate acceptance w
 
 On Android, also check the items in [issue #4](https://github.com/carlos-emr/mycarlos/issues/4):
 
-- Press **New**, then press Home while the picker is open, and return: the vault should be locked.
+- Press **Add document**, choose **Import PDFs, pictures or videos**, then press Home while the picker is open, and
+  return: the vault should be locked.
 - With the lock delay at 1 minute, browse in the picker for more than a minute, then choose a
   file: it should still import.
 - Import a PDF from Downloads or Google Drive and note the name it is given.
@@ -1116,7 +1136,7 @@ the public fixture tests and does not establish a production authenticated clini
 
 Not run on a real device by the authors; the Rust and component tests use small FAKE files. By hand:
 
-1. On a computer, **Add a video** with a short H.264 + AAC MP4 from a phone that has a place set. The
+1. On a computer, add (**Add document ▸ Import PDFs, pictures or videos**) a short H.264 + AAC MP4 from a phone that has a place set. The
    video is added, plays, and its details show no place or device (`ffprobe` on a *Save a copy* shows no
    `©xyz` or `com.apple.quicktime.*` keys; creation times may remain, as the threat model says).
 2. The same with an HEVC (H.265) video, an M4A voice memo and a HEIC photo renamed `.mp4`: each is refused

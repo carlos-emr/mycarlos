@@ -498,8 +498,6 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = Ce document est ve
 
 interface-UnlockPdfDialog-unlocking = Déverrouillage…
 
-interface-VaultApp-chooseFilesToImport = Choisir les fichiers à importer
-
 interface-VaultLibrary-picturesNote = Le lieu, l’heure et les détails de l’appareil sont retirés des images que vous ajoutez.
 
 interface-VaultApp-finishingTheTransfer = Fin du transfert
@@ -574,6 +572,8 @@ interface-VaultLibrary-moveAFolderWithTheKeyboard = Déplacer un dossier avec le
 
 interface-VaultLibrary-moveFolder = Déplacer le dossier
 
+interface-VaultLibrary-moveFolderItem = Déplacer le dossier…
+
 interface-VaultLibrary-moveSelectedTo = Déplacer la sélection vers
 
 interface-VaultLibrary-moveThemIntoYourFoldersWheneverYou = Déplacez-les dans vos dossiers quand vous le souhaitez.
@@ -585,8 +585,6 @@ interface-VaultLibrary-myCarlosCouldNotSaveAChangeTo = myCarlos n’a pas pu enr
 interface-VaultLibrary-myCarlosEncryptedRecordLibrary = Bibliothèque de documents chiffrés myCarlos
 
 interface-VaultLibrary-nameAZ = Nom de A à Z
-
-interface-VaultLibrary-new = Nouveau
 
 interface-VaultLibrary-newestFirst = Les plus récents d’abord
 
@@ -628,6 +626,12 @@ interface-VaultLibrary-someEncryptedFilesAreMissingFromThis = Certains fichiers 
 
 interface-VaultLibrary-someOfTheVaultsFilesCouldNot = Certains fichiers du coffre-fort n’ont pas pu être lus et pourraient être plus récents ou intacts. Aucune modification n’est donc possible pour le moment, y compris celle de votre phrase secrète ou de votre clé de récupération. Vous pouvez toujours ouvrir vos documents et en enregistrer des copies, sauf ceux indiqués comme « Fichier indisponible ». Vérifiez que le lecteur contenant le dossier de données myCarlos est connecté, qu’aucun autre programme n’utilise ce dossier et qu’un outil de synchronisation infonuagique conserve ses fichiers sur cet appareil, puis verrouillez et déverrouillez de nouveau.
 
+interface-VaultLibrary-view = Affichage
+
+interface-VaultLibrary-helpWithThisScreen = Aide sur cet écran
+
+interface-VaultLibrary-moreFor = Plus d’actions pour { $name }
+
 interface-VaultLibrary-sortBy = Trier par
 
 interface-VaultLibrary-thatFolderIsNoLongerAvailable = Ce dossier n’est plus disponible.
@@ -665,6 +669,12 @@ language-help = Ce choix est mémorisé sur cet appareil. Vos documents restent 
 language-system = Par défaut du système
 
 language-title = Langue
+
+language-current = Actuellement :
+
+language-change = Changer
+
+language-changeDone = Terminé
 
 library-column-added = Date d’ajout
 
@@ -1371,9 +1381,15 @@ sidebar-folderCount =
 
 sidebar-folderOfPerson = { $folder } ({ $person })
 
+sidebar-folders = Dossiers
+
+sidebar-foldersOf = Dossiers de { $name }
+
 sidebar-label = Bibliothèque de documents
 
 sidebar-myRecords = Mes documents
+
+sidebar-people = Personnes
 
 sidebar-preferences = Préférences
 
@@ -1743,6 +1759,52 @@ portal-deviceRemoved = Cet appareil a été retiré de votre compte du portail d
 
 portal-errorRateLimited = Le portail de la clinique a demandé à myCarlos d’attendre avant de réessayer.
 hidden-backToSecurity = Retour à la sécurité
+
+notificationsPage-title = Notifications
+
+notificationsPage-bell = Notifications
+
+notificationsPage-bellWaiting = Notifications, en attente : { $count }
+
+notificationsPage-needsYou = Demande votre attention
+
+notificationsPage-empty = Rien n’est en attente.
+
+notificationsPage-back = Retour à vos documents
+
+notificationsPage-newFromClinic = Nouveau de votre clinique
+
+notificationsPage-markerUnavailable = myCarlos n’a pas pu vérifier quels documents de la clinique sont nouveaux. Réessayez pour vérifier.
+
+notificationsPage-markerCapacity = myCarlos n’a pas pu mettre à jour en toute sécurité les documents de la clinique qui ont été vus. Leur statut « Nouveau » ou « Consulté » n’a pas changé.
+
+notificationsPage-seenRefreshFailed = myCarlos a marqué ce document comme consulté, mais n’a pas pu actualiser la liste. Son étiquette « Nouveau » peut rester; rouvrez-le pour actualiser.
+
+notificationsPage-filed = Classé le { $date }
+
+notificationsPage-open = Ouvrir
+
+notificationsPage-clear = Effacer
+
+notificationsPage-clearAll = Tout effacer
+
+notificationsPage-cleared = Effacés
+
+notificationsPage-backupReturns = Rappel de sauvegarde : revient le { $date }
+
+notificationsPage-detailsLater = Renseignements de { $name } : reviennent au prochain déverrouillage du coffre-fort
+
+notificationsPage-pages = { $list } : pages
+
+notificationsPage-previous = Précédent
+
+notificationsPage-previousPage = Page précédente
+
+notificationsPage-next = Suivant
+
+notificationsPage-nextPage = Page suivante
+
+notificationsPage-pageOf = Page { $page } sur { $pages }
 
 interface-history-appVersion = Version de myCarlos
 
@@ -2316,6 +2378,12 @@ interface-history-receipt-pickedUp = La clinique a enregistré la réception du 
 interface-history-status = État
 
 interface-RecordDetails-anonymizeText = Préparer le texte pour une IA…
+
+interface-AddMenu-addDocument = Ajouter un document
+
+interface-AddMenu-importFile = Importer un fichier
+
+interface-AddMenu-importFileOrVideo = Importer des PDF, des images ou des vidéos
 
 interface-AnonymizePreview-title = Texte sans les détails identifiants
 
@@ -3244,6 +3312,50 @@ notifications-testWait = Patientez quelques secondes, puis réessayez.
 notifications-testFailed = L’avis de test n’a pas pu être affiché.
 notifications-testOff = Les avis sont désactivés dans myCarlos. Activez-les, puis réessayez.
 
+unlock-brand-tagline = Vos documents de santé, gardés privés sur cet appareil.
+
+reader-back = Retour
+
+reader-panel-label = À propos de ce document
+
+reader-panel-more = Plus…
+
+reader-panel-ai = Expliquer avec l’IA
+
+reader-close = Fermer
+
+reader-details = Détails
+
+reader-saveCopy = Enregistrer une copie
+
+reader-more = Plus
+
+reader-tabs = Document et résumé
+
+reader-tab-document = Document
+
+reader-tab-summary = Résumé
+
+reader-pageBox = Page
+
+reader-pageOf = sur { $total }
+
+reader-zoomOut = Réduire
+
+reader-zoomIn = Agrandir
+
+reader-fit = { $percent }%, ajuster à la largeur
+
+reader-pages = Pages du document
+
+reader-closeSummary = Fermer le résumé
+
+reader-closeDetails = Fermer les détails
+
+interface-VaultLibrary-help = Aide
+
+interface-VaultLibrary-helpButtonName = Aide : cet écran
+
 iphonePush-title = Avis lorsque myCarlos est fermé
 
 iphonePush-allow = Afficher des avis lorsque myCarlos est fermé (iPhone)
@@ -3306,6 +3418,32 @@ interface-received-removeKept =
     }
 
 native-backupExclusionFailed = Ce téléphone n’a pas pu garder le coffre-fort hors des sauvegardes de l’appareil. Veuillez réessayer.
+
+interface-clinicNew-fromClinic =
+    { $count ->
+    [one] { $count } nouveau document de votre clinique
+    [many] { $count } nouveaux documents de votre clinique
+    *[other] { $count } nouveaux documents de votre clinique
+    }
+
+interface-clinicNew-fromClinics =
+    { $count ->
+    [one] { $count } nouveau document de vos cliniques
+    [many] { $count } nouveaux documents de vos cliniques
+    *[other] { $count } nouveaux documents de vos cliniques
+    }
+
+interface-clinicNew-named = { $action }, { $detail }
+
+interface-clinicNew-showThem = Les afficher
+
+interface-clinicNew-showAll = Afficher tous les documents
+
+interface-clinicNew-markAll = Tout marquer comme vu
+
+interface-clinicNew-showing = Seuls les nouveaux documents sont affichés.
+
+interface-VaultLibrary-newTag = Nouveau
 
 interface-AddVideo-add = Ajouter une vidéo
 

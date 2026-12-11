@@ -236,8 +236,6 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = 此文档使用密
 
 interface-UnlockPdfDialog-unlocking = 正在解锁…
 
-interface-VaultApp-chooseFilesToImport = 选择要导入的文件
-
 interface-VaultLibrary-picturesNote = 您添加的图片会去掉拍摄地点、时间和相机信息。
 
 interface-VaultApp-finishingTheTransfer = 正在完成传输
@@ -312,6 +310,8 @@ interface-VaultLibrary-moveAFolderWithTheKeyboard = 使用键盘移动文件夹
 
 interface-VaultLibrary-moveFolder = 移动文件夹
 
+interface-VaultLibrary-moveFolderItem = 移动文件夹…
+
 interface-VaultLibrary-moveSelectedTo = 将所选项目移至
 
 interface-VaultLibrary-moveTheSelectedDocuments = 移动所选文档。
@@ -323,8 +323,6 @@ interface-VaultLibrary-myCarlosCouldNotSaveAChangeTo = myCarlos 无法将变更�
 interface-VaultLibrary-myCarlosEncryptedRecordLibrary = myCarlos 加密记录库
 
 interface-VaultLibrary-nameAZ = 名称 A–Z
-
-interface-VaultLibrary-new = 新建
 
 interface-VaultLibrary-newFolder = 新建文件夹
 
@@ -365,6 +363,12 @@ interface-VaultLibrary-section = 区段
 interface-VaultLibrary-someEncryptedFilesAreMissingFromThis = 此设备上有些加密文件遗失。标示为损毁的文档无法打开或拷贝；请立即保存其他文档的副本。若要恢复变更功能，请从备份还原 myCarlos 文件夹，或隐藏损毁的文档。
 
 interface-VaultLibrary-someOfTheVaultsFilesCouldNot = 无法读取保险库中的部分文件；这些文件可能较新或仍完整，因此目前无法进行任何变更，包括变更密码短语和恢复密钥。您仍可打开文档并另存副本，但标示为「文件无法使用」的项目除外。请确认存放 myCarlos 文件夹的磁盘已连接、没有其他程序正在使用该文件夹，且云端同步工具已将文件保留在此设备上，然后锁定并重新解锁。
+
+interface-VaultLibrary-view = 视图
+
+interface-VaultLibrary-helpWithThisScreen = 本页帮助
+
+interface-VaultLibrary-moreFor = { $name } 的更多操作
 
 interface-VaultLibrary-sortBy = 排序方式
 
@@ -570,6 +574,12 @@ language-help = 语言设置会保留在此设备上。您的文档仍会使用�
 language-system = 跟随系统
 
 language-title = 语言
+
+language-current = 当前：
+
+language-change = 更改
+
+language-changeDone = 完成
 
 library-column-added = 添加日期
 
@@ -1211,9 +1221,15 @@ sidebar-folderCount = { $count } 个文件夹
 
 sidebar-folderOfPerson = { $folder }（{ $person }）
 
+sidebar-folders = 文件夹
+
+sidebar-foldersOf = { $name } 的文件夹
+
 sidebar-label = 记录库
 
 sidebar-myRecords = 我的记录
+
+sidebar-people = 人员
 
 sidebar-preferences = 偏好设置
 
@@ -1559,6 +1575,52 @@ portal-deviceRemoved = 此设备已从您的诊所门户网站账户中移除。
 
 portal-errorRateLimited = 诊所门户网站要求 myCarlos 稍候再试。
 hidden-backToSecurity = 返回「安全」
+
+notificationsPage-title = 通知
+
+notificationsPage-bell = 通知
+
+notificationsPage-bellWaiting = 通知，待处理 { $count } 项
+
+notificationsPage-needsYou = 需要您处理
+
+notificationsPage-empty = 没有待处理的内容。
+
+notificationsPage-back = 返回文件
+
+notificationsPage-newFromClinic = 来自您诊所的新文件
+
+notificationsPage-markerUnavailable = myCarlos 无法确认哪些诊所文件是新的。请重试查看。
+
+notificationsPage-markerCapacity = myCarlos 无法安全地更新哪些诊所文件已查看。文件的新旧状态没有改变。
+
+notificationsPage-seenRefreshFailed = myCarlos 已将此文件标记为已查看，但无法刷新列表。它可能仍显示为新文件；请重新打开以刷新。
+
+notificationsPage-filed = 归档于 { $date }
+
+notificationsPage-open = 打开
+
+notificationsPage-clear = 清除
+
+notificationsPage-clearAll = 全部清除
+
+notificationsPage-cleared = 已清除
+
+notificationsPage-backupReturns = 备份提醒：将于 { $date } 再次出现
+
+notificationsPage-detailsLater = { $name } 的资料：下次解锁保险库时再次出现
+
+notificationsPage-pages = { $list }：分页
+
+notificationsPage-previous = 上一页
+
+notificationsPage-previousPage = 上一页
+
+notificationsPage-next = 下一页
+
+notificationsPage-nextPage = 下一页
+
+notificationsPage-pageOf = 第 { $page } 页，共 { $pages } 页
 
 interface-history-appVersion = myCarlos 版本
 
@@ -2102,6 +2164,12 @@ interface-history-receipt-pickedUp = 诊所已记录领取
 interface-history-status = 状态
 
 interface-RecordDetails-anonymizeText = 为 AI 准备文本…
+
+interface-AddMenu-addDocument = 添加文档
+
+interface-AddMenu-importFile = 导入文件
+
+interface-AddMenu-importFileOrVideo = 导入 PDF、图片或视频
 
 interface-AnonymizePreview-title = 已移除身份信息的文本
 
@@ -2917,6 +2985,50 @@ notifications-testWait = 请等待几秒钟后再试。
 notifications-testFailed = 无法显示测试通知。
 notifications-testOff = myCarlos 中的通知已关闭。请先开启，然后重试。
 
+unlock-brand-tagline = 您的健康文档，私密保存在此设备上。
+
+reader-back = 返回
+
+reader-panel-label = 关于此文档
+
+reader-panel-more = 更多…
+
+reader-panel-ai = 用 AI 解释
+
+reader-close = 关闭
+
+reader-details = 详细信息
+
+reader-saveCopy = 保存副本
+
+reader-more = 更多
+
+reader-tabs = 文档和摘要
+
+reader-tab-document = 文档
+
+reader-tab-summary = 摘要
+
+reader-pageBox = 页码
+
+reader-pageOf = 共 { $total } 页
+
+reader-zoomOut = 缩小
+
+reader-zoomIn = 放大
+
+reader-fit = { $percent }%，符合宽度
+
+reader-pages = 文档页面
+
+reader-closeSummary = 关闭摘要
+
+reader-closeDetails = 关闭详细信息
+
+interface-VaultLibrary-help = 帮助
+
+interface-VaultLibrary-helpButtonName = 帮助：本页
+
 iphonePush-title = myCarlos 关闭时的通知
 
 iphonePush-allow = 在 myCarlos 关闭时显示通知（iPhone）
@@ -2969,6 +3081,22 @@ interface-receive-inboxKeyChanged = myCarlos 锁定时用来保存分享文件�
 interface-received-removeKept = 删除这 { $count } 个已保存的文件
 
 native-backupExclusionFailed = 这部手机无法让保险库不被设备备份。请重试。
+
+interface-clinicNew-fromClinic = { $count } 份来自您诊所的新文件
+
+interface-clinicNew-fromClinics = { $count } 份来自您各诊所的新文件
+
+interface-clinicNew-named = { $action }，{ $detail }
+
+interface-clinicNew-showThem = 显示这些文件
+
+interface-clinicNew-showAll = 显示所有文件
+
+interface-clinicNew-markAll = 全部标记为已查看
+
+interface-clinicNew-showing = 仅显示新文件。
+
+interface-VaultLibrary-newTag = 新
 
 interface-AddVideo-add = 添加视频
 

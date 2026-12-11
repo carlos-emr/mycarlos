@@ -2,8 +2,8 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { translate } from "./support/fluent";
 
 // Issue #48: on a phone the reader zooms by pinching the page (two fingers) and moves a zoomed
-// page with one finger; the size buttons are out of the way on a touch screen but stay for the
-// keyboard and a screen reader. The page keeps the point between the fingers under the fingers.
+// page with one finger; the size is also in the reader's More menu, for the keyboard and a
+// screen reader. The page keeps the point between the fingers under the fingers.
 // Phone project only: the touches are real touch input sent through the browser's input pipeline.
 
 /** A vault with one FAKE five-page document; every page is a picture drawn here. */
@@ -21,6 +21,10 @@ async function fakeVault(page: Page) {
       available: true,
     };
     const snapshot = {
+      capture: {
+        epoch: "00000000-0000-4000-8000-000000000001",
+        sequence: 1,
+      },
       profiles: [
         { id: "p1", displayName: "FAKE Avery Example", createdAtMs: 1 },
       ],
@@ -50,8 +54,13 @@ async function fakeVault(page: Page) {
         );
       return { image: canvas.toDataURL("image/png"), height: canvas.height };
     };
+    // The app subscribes to native events on mount. These browser-only reader tests never emit
+    // them, but the Tauri API still needs callback registration and listener cleanup hooks.
+    let nextCallback = 1;
     Reflect.set(window, "__TAURI_INTERNALS__", {
+      transformCallback: () => nextCallback++,
       invoke: async (command: string, args?: Record<string, unknown>) => {
+        if (command === "plugin:event|listen") return 1;
         if (command === "vault_status") return "unlocked";
         if (command === "vault_snapshot") return structuredClone(snapshot);
         if (command === "runtime_info") return { platform: "windows" };
@@ -72,6 +81,9 @@ async function fakeVault(page: Page) {
         return undefined;
       },
     });
+    Reflect.set(window, "__TAURI_EVENT_PLUGIN_INTERNALS__", {
+      unregisterListener: () => undefined,
+    });
   });
 }
 
@@ -87,28 +99,28 @@ async function openReader(page: Page) {
       exact: true,
     })
     .click();
-  await expect(page.locator(".native-reader-page img")).toBeVisible();
+  const first = page.locator(".native-reader-sheet img").first();
+  await expect(first).toBeVisible();
   // The first picture is drawn at the fitted width before a pinch is tried.
   await expect
-    .poll(() =>
-      page
-        .locator(".native-reader-page img")
-        .evaluate((i) => (i as HTMLImageElement).complete),
-    )
+    .poll(() => first.evaluate((i) => (i as HTMLImageElement).complete))
     .toBe(true);
 }
 
+/** The first page's picture: every page has one, one under another. */
 const picture = (page: Page) =>
-  page.locator(".native-reader-page img").evaluate((image) => ({
-    width: image.getBoundingClientRect().width,
-  }));
+  page
+    .locator(".native-reader-sheet img")
+    .first()
+    .evaluate((image) => ({
+      width: image.getBoundingClientRect().width,
+    }));
 
-/** The zoom the reader says, in percent (read out by a screen reader too). */
+/** The zoom the reader says, in percent (read out by a screen reader). */
 const zoomPercent = async (page: Page) =>
   Number(
     (
-      (await page.locator(".native-reader-zoom [aria-live]").textContent()) ??
-      ""
+      (await page.locator(".native-reader-zoom-said").textContent()) ?? ""
     ).replace(/\D+/g, ""),
   );
 
@@ -308,29 +320,30 @@ test("a pinch never takes the zoom outside the reader's range", async ({
   expect(await zoomPercent(page)).toBe(50);
 });
 
-test("the size buttons are out of the way on a touch screen and come back with the keyboard", async ({
+test("the size is in More on a phone, a finger's height, for those who do not pinch", async ({
   page,
 }, info) => {
   await openReader(page);
-  const zoomIn = page.getByRole("button", {
-    name: translate("en", "interface.DocumentReader.larger"),
+  // Not in the bar: a phone's bar has room for the title, More and Close.
+  await expect(
+    page.getByRole("button", {
+      name: translate("en", "reader.zoomIn"),
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await page
+    .getByRole("button", { name: translate("en", "reader.more"), exact: true })
+    .tap();
+  const zoomIn = page.getByRole("menuitem", {
+    name: translate("en", "reader.zoomIn"),
     exact: true,
   });
-  // In the page for a screen reader and the keyboard, but not taking room on the screen.
-  await expect(zoomIn).toHaveCount(1);
-  const group = page.locator(".native-reader-zoom");
-  const hidden = (await group.boundingBox())!;
-  expect(hidden.width).toBeLessThanOrEqual(2);
-  expect(hidden.height).toBeLessThanOrEqual(2);
-  // The keyboard reaches them and they show while one has the focus.
-  await zoomIn.focus();
-  await expect
-    .poll(async () => (await group.boundingBox())!.width)
-    .toBeGreaterThan(100);
-  expect((await zoomIn.boundingBox())!.height).toBeGreaterThanOrEqual(40);
-  await shot(page, info, "4-buttons-with-focus");
+  await expect(zoomIn).toBeVisible();
+  expect((await zoomIn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await shot(page, info, "4-size-in-more");
   const fitted = await picture(page);
-  await zoomIn.press("Enter");
+  await zoomIn.tap();
+  await expect.poll(() => zoomPercent(page)).toBe(125);
   await expect
     .poll(async () => (await picture(page)).width)
     .toBeGreaterThan(fitted.width * 1.2);
@@ -407,12 +420,15 @@ test("a pinch stopped at the end of the range leaves no anchor for a later zoom"
   await pinch(page, topLeft, 2);
   expect(await zoomPercent(page)).toBe(400);
   // A later zoom from a button must not scroll to the top-left point of that clamped pinch.
-  const zoomOut = page.getByRole("button", {
-    name: translate("en", "interface.DocumentReader.smaller"),
+  // On a phone the size is in More.
+  const zoomOut = page.getByRole("menuitem", {
+    name: translate("en", "reader.zoomOut"),
     exact: true,
   });
-  await zoomOut.focus();
-  await zoomOut.press("Enter");
+  await page
+    .getByRole("button", { name: translate("en", "reader.more"), exact: true })
+    .tap();
+  await zoomOut.tap();
   await expect.poll(() => zoomPercent(page)).toBeLessThan(400);
   expect((await scrolled(page)).left).toBeGreaterThan(100);
 });

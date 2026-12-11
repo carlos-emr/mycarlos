@@ -479,8 +479,6 @@ interface-UnlockPdfDialog-thisDocumentIsLockedWithAPassword = This document is l
 
 interface-UnlockPdfDialog-unlocking = Unlocking…
 
-interface-VaultApp-chooseFilesToImport = Choose files to import
-
 interface-VaultLibrary-picturesNote = Place, time and camera details are removed from pictures you add.
 
 interface-VaultApp-finishingTheTransfer = Finishing the transfer
@@ -555,6 +553,8 @@ interface-VaultLibrary-moveAFolderWithTheKeyboard = Move a folder with the keybo
 
 interface-VaultLibrary-moveFolder = Move folder
 
+interface-VaultLibrary-moveFolderItem = Move folder…
+
 interface-VaultLibrary-moveSelectedTo = Move selected to
 
 interface-VaultLibrary-moveThemIntoYourFoldersWheneverYou = Move them into your folders whenever you like.
@@ -566,8 +566,6 @@ interface-VaultLibrary-myCarlosCouldNotSaveAChangeTo = myCarlos could not save a
 interface-VaultLibrary-myCarlosEncryptedRecordLibrary = myCarlos encrypted record library
 
 interface-VaultLibrary-nameAZ = Name A–Z
-
-interface-VaultLibrary-new = New
 
 interface-VaultLibrary-newestFirst = Newest first
 
@@ -609,6 +607,12 @@ interface-VaultLibrary-someEncryptedFilesAreMissingFromThis = Some encrypted fil
 
 interface-VaultLibrary-someOfTheVaultsFilesCouldNot = Some of the vault's files could not be read, and they may be newer or intact, so nothing can be changed for now, including your passphrase and recovery key. Your documents can still be opened and saved as copies, except any marked “File unavailable”. Check that the drive holding the myCarlos data folder is connected, that no other program holds the folder, and that a cloud sync tool keeps its files on this device, then lock and unlock again.
 
+interface-VaultLibrary-view = View
+
+interface-VaultLibrary-helpWithThisScreen = Help with this screen
+
+interface-VaultLibrary-moreFor = More for { $name }
+
 interface-VaultLibrary-sortBy = Sort by
 
 interface-VaultLibrary-thatFolderIsNoLongerAvailable = That folder is no longer available.
@@ -646,6 +650,15 @@ language-help = Remembered on this device. Your documents stay in their original
 language-system = System default
 
 language-title = Language
+
+# Preferences: before the language in use, e.g. "Now: English".
+language-current = Now:
+
+# Preferences: opens the list of languages in place.
+language-change = Change
+
+# Preferences: closes the list of languages again.
+language-changeDone = Done
 
 library-column-added = Date added
 
@@ -1345,9 +1358,15 @@ sidebar-folderCount =
 
 sidebar-folderOfPerson = { $folder } ({ $person })
 
+sidebar-folders = Folders
+
+sidebar-foldersOf = { $name }’s folders
+
 sidebar-label = Record library
 
 sidebar-myRecords = My records
+
+sidebar-people = People
 
 sidebar-preferences = Preferences
 
@@ -1716,6 +1735,52 @@ portal-deviceRemoved = This device was removed from your clinic portal account. 
 
 portal-errorRateLimited = The clinic portal asked myCarlos to wait before trying again.
 hidden-backToSecurity = Back to Security
+
+notificationsPage-title = Notifications
+
+notificationsPage-bell = Notifications
+
+notificationsPage-bellWaiting = Notifications, { $count } waiting
+
+notificationsPage-needsYou = Needs you
+
+notificationsPage-empty = Nothing is waiting.
+
+notificationsPage-back = Back to your documents
+
+notificationsPage-newFromClinic = New from your clinic
+
+notificationsPage-markerUnavailable = myCarlos couldn't verify which clinic documents are new. Try again to check.
+
+notificationsPage-markerCapacity = myCarlos couldn't safely update which clinic documents have been seen. Their New and Cleared status is unchanged.
+
+notificationsPage-seenRefreshFailed = myCarlos marked this document as seen, but couldn't refresh the list. Its New label may remain; open it again to refresh.
+
+notificationsPage-filed = Filed { $date }
+
+notificationsPage-open = Open
+
+notificationsPage-clear = Clear
+
+notificationsPage-clearAll = Clear all
+
+notificationsPage-cleared = Cleared
+
+notificationsPage-backupReturns = Backup reminder: back on { $date }
+
+notificationsPage-detailsLater = Details for { $name }: back the next time the vault is unlocked
+
+notificationsPage-pages = { $list }: pages
+
+notificationsPage-previous = Previous
+
+notificationsPage-previousPage = Previous page
+
+notificationsPage-next = Next
+
+notificationsPage-nextPage = Next page
+
+notificationsPage-pageOf = Page { $page } of { $pages }
 
 interface-history-appVersion = myCarlos version
 
@@ -2287,6 +2352,12 @@ interface-history-receipt-pickedUp = The clinic recorded the pickup
 interface-history-status = Status
 
 interface-RecordDetails-anonymizeText = Prepare text for an AI…
+
+interface-AddMenu-addDocument = Add document
+
+interface-AddMenu-importFile = Import a file
+
+interface-AddMenu-importFileOrVideo = Import PDFs, pictures or videos
 
 interface-AnonymizePreview-title = Text with identifying details removed
 
@@ -3215,6 +3286,58 @@ notifications-testWait = Wait a few seconds, then try again.
 notifications-testFailed = The test notice could not be shown.
 notifications-testOff = Notices are turned off in myCarlos. Turn them on, then try again.
 
+unlock-brand-tagline = Your health documents, kept private on this device.
+
+reader-back = Back
+
+reader-panel-label = About this document
+
+reader-panel-more = More…
+
+reader-panel-ai = Explain with AI
+
+# The reader's toolbar (#489, style B). Close is the X at the top right.
+reader-close = Close
+
+# Opens the document's details: its facts, and move, rename, hide and the rest.
+reader-details = Details
+
+reader-saveCopy = Save a copy
+
+# The More menu (⋯) on a phone: Details, Save a copy and the size.
+reader-more = More
+
+# On a phone: the tabs under the toolbar, the document's pages or its summary.
+reader-tabs = Document and summary
+
+reader-tab-document = Document
+
+reader-tab-summary = Summary
+
+# The page box: the page number is typed in it, then "of 3" follows.
+reader-pageBox = Page
+
+reader-pageOf = of { $total }
+
+reader-zoomOut = Zoom out
+
+reader-zoomIn = Zoom in
+
+# The button that shows the size ("125%") and fits the page to the reading width again. Its name
+# starts with the words it shows (WCAG 2.5.3, label in name), so a voice command "125%" works.
+reader-fit = { $percent }%, fit width
+
+# The scrolled column of the document's pages.
+reader-pages = Document pages
+
+reader-closeSummary = Close the summary
+
+reader-closeDetails = Close the details
+
+interface-VaultLibrary-help = Help
+
+interface-VaultLibrary-helpButtonName = Help: this screen
+
 iphonePush-title = Notices when myCarlos is closed
 
 iphonePush-allow = Show notices when myCarlos is closed (iPhone)
@@ -3275,6 +3398,22 @@ interface-received-removeKept =
     }
 
 native-backupExclusionFailed = This phone could not keep the vault out of device backups. Try again.
+
+interface-clinicNew-fromClinic = { $count } new from your clinic
+
+interface-clinicNew-fromClinics = { $count } new from your clinics
+
+interface-clinicNew-named = { $action }, { $detail }
+
+interface-clinicNew-showThem = Show them
+
+interface-clinicNew-showAll = Show all documents
+
+interface-clinicNew-markAll = Mark all as seen
+
+interface-clinicNew-showing = Showing only the new documents.
+
+interface-VaultLibrary-newTag = New
 
 interface-AddVideo-add = Add a video
 
