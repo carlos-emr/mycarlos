@@ -39,6 +39,11 @@ for (const size of sizes) {
       page,
       context,
     }, testInfo) => {
+      const phone = size.name.startsWith("phone");
+      test.skip(
+        phone !== (testInfo.project.name === "phone"),
+        "match the viewport to its input device",
+      );
       await page.setViewportSize({ width: size.width, height: size.height });
       await context.grantPermissions(["camera", "microphone"]);
       await page.addInitScript(() => {
@@ -46,7 +51,10 @@ for (const size of sizes) {
         MediaRecorder.isTypeSupported = (type: string) =>
           type.startsWith("video/mp4") ? true : supported(type);
       });
-      await fakeVaultWith(page, { start: "unlocked" });
+      await fakeVaultWith(page, {
+        start: "unlocked",
+        platform: phone ? "android" : "windows",
+      });
       await page.goto("/");
       await chooseAdd(page, kind === "photo" ? "Take photo" : "Record video");
       const dialog = page.getByRole("dialog", {
