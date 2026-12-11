@@ -129,12 +129,15 @@ impl VaultStore {
         &self,
         source: R,
         secret: PackageSecret<'_>,
+        today: &str,
+        now_ms: u64,
     ) -> Result<ImportPreview, VaultError> {
         let mut reader = PackageReader::open(source, secret)?;
         reader.verify_tail()?;
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
         let manifest = reader.manifest();
+        check_profile_birth_date(manifest.profile.birth_date.as_deref(), today, now_ms)?;
         let already_here = already_here(&unlocked.manifest, &reader);
         Ok(preview_of(manifest, reader.package_id(), already_here))
     }
@@ -146,6 +149,7 @@ impl VaultStore {
         source: R,
         secret: PackageSecret<'_>,
         options: &ImportOptions,
+        today: &str,
         now_ms: u64,
     ) -> Result<ImportResult, VaultError> {
         let mut reader = PackageReader::open(source, secret)?;
@@ -161,6 +165,11 @@ impl VaultStore {
         }
         if let Some(found) = already_here(&unlocked.manifest, &reader) {
             if !options.allow_duplicate {
+                check_profile_birth_date(
+                    reader.manifest().profile.birth_date.as_deref(),
+                    today,
+                    now_ms,
+                )?;
                 return Ok(ImportResult::AlreadyHere(found));
             }
         }
@@ -173,7 +182,7 @@ impl VaultStore {
                 ..
             })
         );
-        let plan = plan_import(&package, options, &unlocked.manifest, now_ms)?;
+        let plan = plan_import(&package, options, &unlocked.manifest, today, now_ms)?;
         // Space for the documents, before any is written (best effort: where the platform
         // cannot say, a full disk is still a clean failure below).
         // Each object also takes a block or more of its own on the disk, whatever its size.
@@ -653,6 +662,7 @@ fn plan_import(
     package: &PackageManifest,
     options: &ImportOptions,
     manifest: &Manifest,
+    today: &str,
     now_ms: u64,
 ) -> Result<Plan, VaultError> {
     let name = fit(
@@ -674,7 +684,7 @@ fn plan_import(
             birth_date: package.profile.birth_date.clone(),
             previous_full_names: Some(previous_full_names),
         },
-        &utc_date_text(now_ms),
+        today,
         now_ms,
     )?;
     let profile_id = Uuid::new_v4();
@@ -1305,6 +1315,7 @@ mod tests {
             Cursor::new(bytes.to_vec()),
             PackageSecret::Key(key),
             options,
+            "1970-01-01",
             200,
         )
     }
@@ -1499,7 +1510,12 @@ mod tests {
         let generation_before = generation(&target);
         let files_before = object_files(&target);
         let preview = target
-            .inspect_profile_package(Cursor::new(&bytes), PackageSecret::Key(&key))
+            .inspect_profile_package(
+                Cursor::new(&bytes),
+                PackageSecret::Key(&key),
+                "1970-01-01",
+                200,
+            )
             .unwrap();
         assert_eq!(preview.display_name, "FAKE Child");
         assert_eq!(
@@ -1512,7 +1528,12 @@ mod tests {
         // After taking it, the same file is recognised by its id.
         let done = imported(take(&target, &bytes, &key, &options()));
         let again = target
-            .inspect_profile_package(Cursor::new(&bytes), PackageSecret::Key(&key))
+            .inspect_profile_package(
+                Cursor::new(&bytes),
+                PackageSecret::Key(&key),
+                "1970-01-01",
+                200,
+            )
             .unwrap();
         assert_eq!(
             again.already_here,
@@ -1522,6 +1543,102 @@ mod tests {
                 matching_documents: 0
             })
         );
+    }
+
+    #[test]
+    fn handover_keeps_a_leap_day_birth_date_when_local_today_is_ahead_of_utc() {
+        // 00:30 on 29 February at UTC+13, with UTC still on 28 February.
+        let now_ms = 1_835_350_200_000;
+        let birth_date = "2028-02-29";
+        let full_name = "FAKE Leap Day";
+        assert_eq!(utc_date_text(now_ms), "2028-02-28");
+
+        let source = source_vault();
+        source
+            .store
+            .update_profile_details(
+                source.child,
+                ProfileDetails {
+                    full_name: Some(full_name.into()),
+                    birth_date: Some(birth_date.into()),
+                    previous_full_names: None,
+                },
+                birth_date,
+                now_ms,
+            )
+            .unwrap();
+        let (key, _) = generate_package_key();
+        let bytes = source
+            .store
+            .export_profile(
+                source.child,
+                ExportOptions {
+                    include_history: false,
+                },
+                PackageSecret::Key(&key),
+                Vec::new(),
+                now_ms,
+            )
+            .unwrap()
+            .sink;
+
+        let (_temp, target) = target_vault();
+        let inspect = |today, now_ms| {
+            target.inspect_profile_package(
+                Cursor::new(&bytes),
+                PackageSecret::Key(&key),
+                today,
+                now_ms,
+            )
+        };
+        let confirm = |today, now_ms| {
+            target.import_profile_package(
+                Cursor::new(&bytes),
+                PackageSecret::Key(&key),
+                &options(),
+                today,
+                now_ms,
+            )
+        };
+        let generation_before = generation(&target);
+        let files_before = object_files(&target);
+        // At 00:30 UTC on 29 February a UTC-05 receiver is still on 28 February, so the DOB
+        // is future there. 1 March is outside the bounded local-day range at the export instant.
+        for (today, receiver_now_ms) in [("2028-02-28", 1_835_397_000_000), ("2028-03-01", now_ms)]
+        {
+            assert!(matches!(
+                inspect(today, receiver_now_ms),
+                Err(VaultError::Invalid)
+            ));
+            assert!(matches!(
+                confirm(today, receiver_now_ms),
+                Err(VaultError::Invalid)
+            ));
+        }
+        assert_eq!(
+            inspect(birth_date, now_ms).unwrap().birth_date.as_deref(),
+            Some(birth_date)
+        );
+        assert_eq!(generation(&target), generation_before);
+        assert_eq!(object_files(&target), files_before);
+
+        let done = imported(confirm(birth_date, now_ms));
+        let profile = target
+            .snapshot()
+            .unwrap()
+            .profiles
+            .into_iter()
+            .find(|profile| profile.id == done.profile_id)
+            .unwrap();
+        assert_eq!(profile.birth_date.as_deref(), Some(birth_date));
+        assert!(crate::vault::delivery::matches_patient(
+            &profile, full_name, birth_date
+        ));
+        assert!(!crate::vault::delivery::matches_patient(
+            &profile,
+            full_name,
+            "2028-02-28"
+        ));
     }
 
     #[test]
@@ -1690,6 +1807,7 @@ mod tests {
             },
             PackageSecret::Key(&key),
             &options(),
+            "1970-01-01",
             200,
         );
         assert!(matches!(result, Err(VaultError::Cancelled)), "{result:?}");
@@ -2005,6 +2123,7 @@ mod tests {
             std::io::BufReader::new(file),
             PackageSecret::Key(&key),
             &options(),
+            "1970-01-01",
             200,
         );
         panic!("configured termination boundary was not reached");
@@ -2279,7 +2398,12 @@ mod tests {
             vec!["FAKE Old Name".to_owned(), "FAKE Maiden Name".to_owned()];
         let bytes = crafted(manifest, &[], &key);
         let preview = target
-            .inspect_profile_package(Cursor::new(&bytes), PackageSecret::Key(&key))
+            .inspect_profile_package(
+                Cursor::new(&bytes),
+                PackageSecret::Key(&key),
+                "1970-01-01",
+                200,
+            )
             .unwrap();
         assert_eq!(
             preview.previous_full_names,
@@ -2321,7 +2445,12 @@ mod tests {
             manifest.profile.previous_full_names = names.clone();
             let bytes = crafted(manifest, &[], &key);
             let preview = target
-                .inspect_profile_package(Cursor::new(&bytes), PackageSecret::Key(&key))
+                .inspect_profile_package(
+                    Cursor::new(&bytes),
+                    PackageSecret::Key(&key),
+                    "1970-01-01",
+                    200,
+                )
                 .unwrap();
             assert_eq!(preview.previous_names_too_many, count > 16);
             assert_eq!(preview.previous_full_names, names[..16]);
@@ -2377,7 +2506,12 @@ mod tests {
         let bytes = crafted(manifest, &[], &key);
 
         let preview = target
-            .inspect_profile_package(Cursor::new(&bytes), PackageSecret::Key(&key))
+            .inspect_profile_package(
+                Cursor::new(&bytes),
+                PackageSecret::Key(&key),
+                "1970-01-01",
+                200,
+            )
             .unwrap();
         assert!(!preview.previous_names_too_many);
         assert_eq!(preview.previous_full_names, expected);

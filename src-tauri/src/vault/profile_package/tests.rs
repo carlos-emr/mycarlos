@@ -842,10 +842,12 @@ fn a_manifest_that_breaks_a_rule_is_refused() {
         invalid(|m| m.profile.display_name = String::new()),
         PackageError::Invalid
     );
-    assert_eq!(
-        invalid(|m| m.profile.birth_date = Some("2015-13-40".into())),
-        PackageError::Invalid
-    );
+    for date in ["2015-13-40", "1900-02-29"] {
+        assert_eq!(
+            invalid(|m| m.profile.birth_date = Some(date.into())),
+            PackageError::Invalid
+        );
+    }
     assert_eq!(
         invalid(|m| m.profile.previous_full_names = vec!["n".into(); MAX_PREVIOUS_NAMES + 1]),
         PackageError::Invalid

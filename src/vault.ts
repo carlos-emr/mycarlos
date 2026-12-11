@@ -1674,9 +1674,13 @@ export function createVaultBridge(): VaultBridge {
         request: { pickId },
       }),
     inspectProfileImport: (request) =>
-      invoke<ProfileImportPreview>("vault_profile_import_inspect", { request }),
+      invoke<ProfileImportPreview>("vault_profile_import_inspect", {
+        request: { ...request, today: localDateText(new Date()) },
+      }),
     importProfile: (request) =>
-      invoke<ProfileImportOutcome>("vault_profile_import", { request }),
+      invoke<ProfileImportOutcome>("vault_profile_import", {
+        request: { ...request, today: localDateText(new Date()) },
+      }),
     pickRestoreSource: () =>
       invoke<string | null>("vault_restore_pick", { locale: getLocale() }),
     inspectRestore: (pickId, credential, vaultName) =>

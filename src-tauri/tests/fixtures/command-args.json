@@ -2106,6 +2106,10 @@
         "pickId": {
           "optional": false,
           "struct": null
+        },
+        "today": {
+          "optional": false,
+          "struct": null
         }
       },
       "open": false
@@ -2142,6 +2146,10 @@
           "struct": null
         },
         "pickId": {
+          "optional": false,
+          "struct": null
+        },
+        "today": {
           "optional": false,
           "struct": null
         }

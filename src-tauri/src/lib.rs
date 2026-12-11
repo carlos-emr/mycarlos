@@ -6198,6 +6198,7 @@ impl ProfileImportSecretValue {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ProfileImportInspectRequest {
     pick_id: Uuid,
+    today: String,
     #[serde(default)]
     key: Option<String>,
     #[serde(default)]
@@ -6265,7 +6266,8 @@ async fn vault_profile_import_inspect(
     let secret = ProfileImportSecretValue::parse(request.key, request.passphrase)?;
     run_blocking(store.arc(), move |store| {
         let file = open_profile_import_source(&app, source)?;
-        let preview = store.inspect_profile_package(file, secret.as_secret())?;
+        let preview =
+            store.inspect_profile_package(file, secret.as_secret(), &request.today, now_ms())?;
         Ok(ProfileImportPreview {
             exported_at_ms: preview.exported_at_ms,
             display_name: preview.display_name,
@@ -6290,6 +6292,7 @@ async fn vault_profile_import_inspect(
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ProfileImportRequest {
     pick_id: Uuid,
+    today: String,
     #[serde(default)]
     key: Option<String>,
     #[serde(default)]
@@ -6346,7 +6349,13 @@ async fn vault_profile_import(
     };
     run_blocking(store.arc(), move |store| {
         let file = open_profile_import_source(&app, source)?;
-        let result = store.import_profile_package(file, secret.as_secret(), &options, now_ms())?;
+        let result = store.import_profile_package(
+            file,
+            secret.as_secret(),
+            &options,
+            &request.today,
+            now_ms(),
+        )?;
         Ok(match result {
             vault::ImportResult::Imported(done) => ProfileImportOutcome {
                 status: "imported",

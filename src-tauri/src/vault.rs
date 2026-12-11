@@ -11610,30 +11610,37 @@ pub(crate) fn valid_birth_date(date: &str) -> bool {
 
 type CheckedProfileDetails = (Option<String>, Option<String>, Option<Vec<String>>);
 
-fn checked_profile_details(
-    details: ProfileDetails,
+fn check_profile_birth_date(
+    birth_date: Option<&str>,
     today: &str,
     now_ms: u64,
-) -> Result<CheckedProfileDetails, VaultError> {
+) -> Result<(), VaultError> {
     // Calendar dates come from this device's renderer, as for backup names. Bound its
     // local day to the native clock's adjacent UTC dates, covering all time zones.
     if !valid_birth_date(today)
         || today < utc_date_text(now_ms.saturating_sub(86_400_000)).as_str()
         || today > utc_date_text(now_ms.saturating_add(86_400_000)).as_str()
+        || birth_date.is_some_and(|date| !valid_birth_date(date) || date > today)
     {
         return Err(VaultError::Invalid);
     }
+    Ok(())
+}
+
+fn checked_profile_details(
+    details: ProfileDetails,
+    today: &str,
+    now_ms: u64,
+) -> Result<CheckedProfileDetails, VaultError> {
     let full_name = details
         .full_name
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty());
     let birth_date = details.birth_date.filter(|s| !s.is_empty());
+    check_profile_birth_date(birth_date.as_deref(), today, now_ms)?;
     if full_name
         .as_ref()
         .is_some_and(|name| validate_name(name).is_err())
-        || birth_date
-            .as_ref()
-            .is_some_and(|date| !valid_birth_date(date) || date.as_str() > today)
     {
         return Err(VaultError::Invalid);
     }

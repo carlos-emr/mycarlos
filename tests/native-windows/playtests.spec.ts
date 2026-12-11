@@ -140,10 +140,16 @@ for (const kind of ["generated key", "passphrase"] as const) {
       kind === "generated key"
         ? { key: prepared.generatedKey! }
         : { passphrase: FILE_PASSPHRASE };
+    const today = await session.page.evaluate(() => {
+      const date = new Date();
+      const month = String(date.getMonth() + 1).padStart(2, "0");
+      const day = String(date.getDate()).padStart(2, "0");
+      return `${date.getFullYear()}-${month}-${day}`;
+    });
     const already = await session.call<{ status: string }>(
       "vault_profile_import",
       {
-        request: { pickId, ...credential },
+        request: { pickId, ...credential, today },
       },
     );
     expect(already.status).toBe("alreadyHere");
@@ -158,6 +164,7 @@ for (const kind of ["generated key", "passphrase"] as const) {
         ...credential,
         displayName: `FAKE Copy from ${kind}`,
         allowDuplicate: true,
+        today,
       },
     });
     expect(copy.status).toBe("imported");

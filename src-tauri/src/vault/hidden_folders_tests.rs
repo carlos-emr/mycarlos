@@ -607,6 +607,7 @@ fn an_export_carries_a_hidden_folder_and_its_documents_hidden_and_an_import_rest
                 display_name: None,
                 allow_duplicate: false,
             },
+            "1970-01-01",
             300,
         )
         .unwrap();

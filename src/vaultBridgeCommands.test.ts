@@ -775,7 +775,7 @@ describe("each bridge method invokes its native command with its arguments", () 
       "inspectProfileImport",
       (b) => b.inspectProfileImport({ pickId: "pick-1", key: "FAKE-key" }),
       "vault_profile_import_inspect",
-      { request: { pickId: "pick-1", key: "FAKE-key" } },
+      { request: { pickId: "pick-1", key: "FAKE-key", today: "2026-01-15" } },
     ],
     [
       "importProfile",
@@ -793,6 +793,7 @@ describe("each bridge method invokes its native command with its arguments", () 
           passphrase: "FAKE-passphrase",
           displayName: "FAKE Person",
           allowDuplicate: true,
+          today: "2026-01-15",
         },
       },
     ],

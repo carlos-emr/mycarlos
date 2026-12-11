@@ -208,7 +208,12 @@ fn a_package_can_be_inspected_but_not_imported_while_the_vault_is_read_only() {
 
     // Looking is allowed: the patient can see what a file holds.
     assert!(receiver
-        .inspect_profile_package(Cursor::new(bytes.clone()), PackageSecret::Key(&key))
+        .inspect_profile_package(
+            Cursor::new(bytes.clone()),
+            PackageSecret::Key(&key),
+            "1970-01-01",
+            30
+        )
         .is_ok());
     // Making a person from it is not.
     let options = ImportOptions {
@@ -219,7 +224,8 @@ fn a_package_can_be_inspected_but_not_imported_while_the_vault_is_read_only() {
         Cursor::new(bytes.clone()),
         PackageSecret::Key(&key),
         &options,
-        30
+        "1970-01-01",
+        30,
     )));
     assert_eq!(shape(&receiver), before, "nothing was made");
 
@@ -229,6 +235,7 @@ fn a_package_can_be_inspected_but_not_imported_while_the_vault_is_read_only() {
         Cursor::new(bytes),
         PackageSecret::Key(&other),
         &options,
+        "1970-01-01",
         30,
     );
     assert!(matches!(wrong, Err(ref error) if !matches!(error, VaultError::RecoveryMode)));
@@ -258,7 +265,12 @@ fn a_package_is_refused_by_a_locked_vault_after_it_has_been_read_with_the_right_
     receiver.lock();
 
     assert!(matches!(
-        receiver.inspect_profile_package(Cursor::new(bytes.clone()), PackageSecret::Key(&key)),
+        receiver.inspect_profile_package(
+            Cursor::new(bytes.clone()),
+            PackageSecret::Key(&key),
+            "1970-01-01",
+            30
+        ),
         Err(VaultError::Locked)
     ));
     assert!(matches!(
@@ -269,7 +281,8 @@ fn a_package_is_refused_by_a_locked_vault_after_it_has_been_read_with_the_right_
                 display_name: None,
                 allow_duplicate: false
             },
-            30
+            "1970-01-01",
+            30,
         ),
         Err(VaultError::Locked)
     ));
