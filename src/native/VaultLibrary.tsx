@@ -1487,27 +1487,90 @@ export function VaultLibrary({
   // The patient opened a document: it stops being new on this device. Not done by looking at the
   // list, scrolling or unlocking.
   const markedSeenInThisViewRef = useRef(new Set<string>());
+  const seenRefreshPendingRef = useRef(new Set<string>());
+  const seenRefreshInFlightRef = useRef(new Set<string>());
+  const seenMarkerEpochRef = useRef(snapshot.capture.epoch);
+  if (seenMarkerEpochRef.current !== snapshot.capture.epoch) {
+    seenMarkerEpochRef.current = snapshot.capture.epoch;
+    markedSeenInThisViewRef.current.clear();
+    seenRefreshPendingRef.current.clear();
+    seenRefreshInFlightRef.current.clear();
+  }
+  useEffect(() => {
+    if (newMarkerUnavailable) return;
+    const prefix = `${snapshot.capture.epoch}:`;
+    let refreshed = false;
+    for (const key of seenRefreshPendingRef.current) {
+      if (!key.startsWith(prefix)) continue;
+      const record = snapshot.records.find(
+        (candidate) => candidate.id === key.slice(prefix.length),
+      );
+      if (!record || record.isNew !== true) {
+        seenRefreshPendingRef.current.delete(key);
+        refreshed = true;
+      }
+    }
+    if (
+      refreshed &&
+      seenRefreshPendingRef.current.size === 0 &&
+      notice === translateNow("notificationsPage.seenRefreshFailed")
+    )
+      setNotice("");
+  }, [
+    newMarkerUnavailable,
+    notice,
+    setNotice,
+    snapshot.capture.epoch,
+    snapshot.records,
+  ]);
+  const refreshSeenStatus = (recordId: string, epoch: string) => {
+    const key = `${epoch}:${recordId}`;
+    if (
+      !seenRefreshPendingRef.current.has(key) ||
+      seenRefreshInFlightRef.current.has(key)
+    )
+      return;
+    seenRefreshInFlightRef.current.add(key);
+    void refresh()
+      .catch(() => {
+        if (mountedRef.current && seenMarkerEpochRef.current === epoch)
+          setNotice(
+            deferredText(() =>
+              translateNow("notificationsPage.seenRefreshFailed"),
+            ),
+          );
+      })
+      .finally(() => seenRefreshInFlightRef.current.delete(key));
+  };
   const markOpened = (recordId: string) => {
     if (!bridge.markSeen) return;
+    const epoch = snapshot.capture.epoch;
+    const key = `${epoch}:${recordId}`;
     const record = snapshot.records.find(
       (candidate) => candidate.id === recordId,
     );
-    if (
-      newMarkerUnavailable ||
-      !record ||
-      record.isNew !== true ||
-      markedSeenInThisViewRef.current.has(recordId)
-    )
+    if (newMarkerUnavailable || !record || record.isNew !== true) return;
+    if (markedSeenInThisViewRef.current.has(key)) {
+      refreshSeenStatus(recordId, epoch);
       return;
+    }
     // Details and the reader are both deliberate opens. Do not send the same id twice when the
     // person continues from Details to Read before the refreshed snapshot arrives.
-    markedSeenInThisViewRef.current.add(recordId);
+    markedSeenInThisViewRef.current.add(key);
     void bridge
       .markSeen([recordId])
-      .then(() => refresh().catch(() => undefined))
+      .then(() => {
+        if (seenMarkerEpochRef.current !== epoch) return;
+        seenRefreshPendingRef.current.add(key);
+        refreshSeenStatus(recordId, epoch);
+      })
       .catch((error: unknown) => {
-        markedSeenInThisViewRef.current.delete(recordId);
-        setNotice(deferredText(() => vaultErrorMessage(error)));
+        if (seenMarkerEpochRef.current === epoch) {
+          markedSeenInThisViewRef.current.delete(key);
+          seenRefreshPendingRef.current.delete(key);
+          if (mountedRef.current)
+            setNotice(deferredText(() => vaultErrorMessage(error)));
+        }
       });
   };
   useEffect(() => {

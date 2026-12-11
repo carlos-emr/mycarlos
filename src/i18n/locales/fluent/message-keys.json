@@ -1547,6 +1547,7 @@
   "notificationsPage.newFromClinic",
   "notificationsPage.markerUnavailable",
   "notificationsPage.markerCapacity",
+  "notificationsPage.seenRefreshFailed",
   "notificationsPage.filed",
   "notificationsPage.open",
   "notificationsPage.clear",

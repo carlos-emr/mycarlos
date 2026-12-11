@@ -147,13 +147,17 @@ function renderLibrary(
   const setNotice = vi.fn();
   const onLock = vi.fn().mockResolvedValue(undefined);
   const onAutoLockMinutes = vi.fn();
-  const library = (current: VaultSnapshot, newInShared = sharedNew) => (
+  const library = (
+    current: VaultSnapshot,
+    newInShared = sharedNew,
+    currentNotice = "",
+  ) => (
     <VaultLibrary
       bridge={bridge}
       snapshot={current}
       busy={activity.busy ?? false}
       portalBusy={activity.portalBusy ?? false}
-      notice=""
+      notice={currentNotice}
       setNotice={setNotice}
       run={async (operation) => operation()}
       refresh={async () => shown}
@@ -171,7 +175,8 @@ function renderLibrary(
     /** Files arrive in Shared with me while the library is open. */
     setSharedNew: (count: number) => view.rerender(library(shown, count)),
     setNotice,
-    rerenderSnapshot: (next: VaultSnapshot) => view.rerender(library(next)),
+    rerenderSnapshot: (next: VaultSnapshot, notice?: string) =>
+      view.rerender(library(next, sharedNew, notice)),
     unmount: view.unmount,
   };
 }
@@ -3328,6 +3333,52 @@ describe("the New marker", () => {
     await user.click(documentButton);
     await waitFor(() => expect(markSeen).toHaveBeenCalledTimes(2));
     expect(markSeen).toHaveBeenLastCalledWith(["retry"]);
+  });
+
+  it("reports a failed refresh after marking a document seen and retries on reopening", async () => {
+    const user = userEvent.setup();
+    const markSeen = vi.fn().mockResolvedValue(undefined);
+    const seen = withRecords([clinicRecord("retry-refresh", "FAKE Retry.pdf")]);
+    const refreshFailure =
+      "myCarlos marked this document as seen, but couldn't refresh the list. Its New label may remain; open it again to refresh.";
+    const refresh = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("FAKE snapshot refresh failure"))
+      .mockResolvedValue(seen);
+    const { setNotice, rerenderSnapshot } = renderLibrary(
+      withRecords([
+        clinicRecord("retry-refresh", "FAKE Retry.pdf", { isNew: true }),
+      ]),
+      0,
+      { markSeen },
+      true,
+      {},
+      { refresh },
+    );
+    const documentButton = screen.getByRole("button", {
+      name: /^FAKE Retry\.pdf ?, New$/,
+    });
+
+    await user.click(documentButton);
+    await waitFor(() => expect(markSeen).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(
+        setNotice.mock.calls.map(([notice]) => resolveText(notice)),
+      ).toContain(refreshFailure),
+    );
+    expect(listedNames()).toEqual(["FAKE Retry.pdf, New"]);
+    await user.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: humanText("Close document details"),
+      }),
+    );
+    await user.click(documentButton);
+
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+    expect(markSeen).toHaveBeenCalledOnce();
+    rerenderSnapshot(seen, refreshFailure);
+    await waitFor(() => expect(listedNames()).toEqual(["FAKE Retry.pdf"]));
+    await waitFor(() => expect(setNotice).toHaveBeenLastCalledWith(""));
   });
 
   it("Clear all asks the vault to mark every one seen, and the page's heading takes the focus", async () => {

@@ -1754,6 +1754,8 @@ notificationsPage-markerUnavailable = myCarlos couldn't verify which clinic docu
 
 notificationsPage-markerCapacity = myCarlos couldn't safely update which clinic documents have been seen. Their New and Cleared status is unchanged.
 
+notificationsPage-seenRefreshFailed = myCarlos marked this document as seen, but couldn't refresh the list. Its New label may remain; open it again to refresh.
+
 notificationsPage-filed = Filed { $date }
 
 notificationsPage-open = Open

@@ -1594,6 +1594,8 @@ notificationsPage-markerUnavailable = myCarlos 无法确认哪些诊所文件是
 
 notificationsPage-markerCapacity = myCarlos 无法安全地更新哪些诊所文件已查看。文件的新旧状态没有改变。
 
+notificationsPage-seenRefreshFailed = myCarlos 已将此文件标记为已查看，但无法刷新列表。它可能仍显示为新文件；请重新打开以刷新。
+
 notificationsPage-filed = 归档于 { $date }
 
 notificationsPage-open = 打开

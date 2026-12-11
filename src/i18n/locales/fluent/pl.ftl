@@ -1816,6 +1816,8 @@ notificationsPage-markerUnavailable = myCarlos nie mógł sprawdzić, które dok
 
 notificationsPage-markerCapacity = myCarlos nie mógł bezpiecznie zaktualizować informacji o obejrzanych dokumentach z przychodni. Ich status „Nowy” ani „Obejrzany” się nie zmienił.
 
+notificationsPage-seenRefreshFailed = myCarlos oznaczył ten dokument jako obejrzany, ale nie mógł odświeżyć listy. Może nadal być oznaczony jako nowy; otwórz go ponownie, aby odświeżyć.
+
 notificationsPage-filed = Dodano { $date }
 
 notificationsPage-open = Otwórz

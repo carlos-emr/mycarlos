@@ -1548,6 +1548,7 @@ export const MESSAGE_KEYS = [
   "notificationsPage.newFromClinic",
   "notificationsPage.markerUnavailable",
   "notificationsPage.markerCapacity",
+  "notificationsPage.seenRefreshFailed",
   "notificationsPage.filed",
   "notificationsPage.open",
   "notificationsPage.clear",
@@ -3544,6 +3545,7 @@ const FLUENT_IDS_BY_KEY = {
   "notificationsPage.newFromClinic": "notificationsPage-newFromClinic",
   "notificationsPage.markerUnavailable": "notificationsPage-markerUnavailable",
   "notificationsPage.markerCapacity": "notificationsPage-markerCapacity",
+  "notificationsPage.seenRefreshFailed": "notificationsPage-seenRefreshFailed",
   "notificationsPage.filed": "notificationsPage-filed",
   "notificationsPage.open": "notificationsPage-open",
   "notificationsPage.clear": "notificationsPage-clear",
@@ -5402,6 +5404,7 @@ export interface MessageArgsByKey {
   "notificationsPage.newFromClinic": undefined;
   "notificationsPage.markerUnavailable": undefined;
   "notificationsPage.markerCapacity": undefined;
+  "notificationsPage.seenRefreshFailed": undefined;
   "notificationsPage.filed": { date: FluentArgument };
   "notificationsPage.open": undefined;
   "notificationsPage.clear": undefined;

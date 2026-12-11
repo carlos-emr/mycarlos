@@ -1778,6 +1778,8 @@ notificationsPage-markerUnavailable = myCarlos no pudo comprobar qué documentos
 
 notificationsPage-markerCapacity = myCarlos no pudo actualizar de forma segura qué documentos de la clínica se han visto. Su estado de nuevo o visto no cambió.
 
+notificationsPage-seenRefreshFailed = myCarlos marcó este documento como visto, pero no pudo actualizar la lista. Puede que siga apareciendo como nuevo; ábralo de nuevo para actualizar.
+
 notificationsPage-filed = Archivado el { $date }
 
 notificationsPage-open = Abrir

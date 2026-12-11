@@ -1594,6 +1594,8 @@ notificationsPage-markerUnavailable = myCarlos 無法確認哪些診所文件是
 
 notificationsPage-markerCapacity = myCarlos 無法安全地更新哪些診所文件已檢視。文件的新舊狀態沒有改變。
 
+notificationsPage-seenRefreshFailed = myCarlos 已將此文件標示為已檢視，但無法更新清單。它可能仍顯示為新文件；請重新開啟以更新。
+
 notificationsPage-filed = 歸檔於 { $date }
 
 notificationsPage-open = 開啟
