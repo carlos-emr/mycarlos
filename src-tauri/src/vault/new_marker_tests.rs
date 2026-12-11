@@ -348,6 +348,61 @@ fn a_failed_first_marker_save_keeps_fresh_and_legacy_fences_across_relock() {
 }
 
 #[test]
+fn delivery_remains_accessible_when_neither_initial_marker_write_can_land() {
+    for legacy in [false, true] {
+        let (_temp, store, prior) = vault(5_000, 1_000);
+        let root = store.root.clone();
+        let prior_file = if legacy {
+            let session = store.session();
+            let vault = session.as_ref().unwrap();
+            let id = vault.manifest.vault_id;
+            let path = new_marker::path_beside(vault_home(&root).unwrap(), id).unwrap();
+            let key = new_marker::derive_key(id, &vault.master_key);
+            new_marker::save(&path, &key, &SeenState::starting_at(1_000)).unwrap();
+            Some((path.clone(), std::fs::read(path).unwrap()))
+        } else {
+            None
+        };
+        let marker = seen_file(&store);
+        remove_owned_file(&marker, Removable::SeenMarker).unwrap();
+        with_slot(&store, |slot| {
+            slot.forget_for_test();
+            slot.fail_initial_save_for_test();
+            slot.fail_bootstrap_save_for_test();
+        });
+        assert!(!store.snapshot().unwrap().new_marker_available);
+        let arrival = filed_delivery(&store, 1);
+        let snapshot = store.snapshot().unwrap();
+        assert!(!snapshot.new_marker_available);
+        assert!(snapshot
+            .records
+            .iter()
+            .any(|record| record.id == arrival && record.available));
+        assert!(!marker.exists());
+        assert!(!marker_order::bootstrap_exists(&root));
+        if let Some((path, bytes)) = &prior_file {
+            assert_eq!(&std::fs::read(path).unwrap(), bytes);
+        }
+
+        store.lock();
+        let reopened = VaultStore::new(root);
+        reopened.unlock(PASSWORD).unwrap();
+        let snapshot = reopened.snapshot().unwrap();
+        assert!(snapshot.new_marker_available);
+        assert_eq!(is_new(&reopened, prior), legacy);
+        // With no durable evidence of the attempted initialization, the saved delivery stays
+        // accessible, but it is indistinguishable from a pre-existing record for New.
+        assert!(snapshot
+            .records
+            .iter()
+            .any(|record| record.id == arrival && record.available && !record.is_new));
+        let mut bytes = Vec::new();
+        reopened.export(arrival, &mut bytes).unwrap();
+        assert!(!bytes.is_empty());
+    }
+}
+
+#[test]
 fn a_missing_post_fence_segment_suppresses_markers_until_a_verified_retry() {
     let (_temp, store, _present) = vault(5_000, 1_000);
     let arrival = filed_delivery(&store, 1);

@@ -295,6 +295,11 @@ pub(crate) enum Storage {
     Unavailable,
 }
 
+pub(crate) enum MarkError {
+    Unavailable,
+    Capacity,
+}
+
 struct CachedHistory {
     tip: Fence,
     filed: Arc<HashSet<Uuid>>,
@@ -396,6 +401,8 @@ pub(crate) struct Slot {
     unreadable: std::sync::atomic::AtomicBool,
     #[cfg(test)]
     fail_initial_save: std::sync::atomic::AtomicBool,
+    #[cfg(test)]
+    fail_bootstrap_save: std::sync::atomic::AtomicBool,
 }
 
 impl Slot {
@@ -423,6 +430,12 @@ impl Slot {
     #[cfg(test)]
     pub(crate) fn fail_initial_save_for_test(&self) {
         self.fail_initial_save
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fail_bootstrap_save_for_test(&self) {
+        self.fail_bootstrap_save
             .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
@@ -537,7 +550,9 @@ impl Slot {
         if let Err(error) = result {
             if !loaded.bootstrap_recorded {
                 if let (Some(root), Some(bootstrap)) = (root, loaded.bootstrap) {
-                    loaded.bootstrap_recorded = bootstrap.save(root, &loaded.key).is_ok();
+                    loaded.bootstrap_recorded = self
+                        .try_save_bootstrap(bootstrap, root, &loaded.key)
+                        .is_ok();
                 }
             }
             return Err(error);
@@ -562,6 +577,22 @@ impl Slot {
             return Err(io::Error::other("FAKE initial New marker write failure"));
         }
         loaded.save_state(&loaded.state)
+    }
+
+    fn try_save_bootstrap(
+        &self,
+        bootstrap: Bootstrap,
+        root: &Path,
+        key: &[u8; 32],
+    ) -> io::Result<()> {
+        #[cfg(test)]
+        if self
+            .fail_bootstrap_save
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(io::Error::other("FAKE New marker fallback write failure"));
+        }
+        bootstrap.save(root, key)
     }
 
     pub(crate) fn retry_pending_save(&self, context: &Context<'_>) {
@@ -604,10 +635,17 @@ impl Slot {
         records: &[Record],
         ids: Option<&[Uuid]>,
         suffix: impl FnMut(Fence, Fence) -> io::Result<HistoryChange>,
-    ) -> io::Result<()> {
+    ) -> Result<(), MarkError> {
         let mut guard = self.lock();
-        let loaded = self.ensure(&mut guard, context, tip)?;
-        let filed = Arc::clone(&loaded.history(tip, records, suffix)?.filed);
+        let loaded = self
+            .ensure(&mut guard, context, tip)
+            .map_err(|_| MarkError::Unavailable)?;
+        let filed = Arc::clone(
+            &loaded
+                .history(tip, records, suffix)
+                .map_err(|_| MarkError::Unavailable)?
+                .filed,
+        );
         let mut next = loaded.state.clone();
         if let Some(ids) = ids {
             let retained: HashSet<_> = records.iter().map(|record| record.id).collect();
@@ -637,12 +675,12 @@ impl Slot {
             next = loaded
                 .state
                 .checkpoint(&filed, tip, records, true)
-                .ok_or_else(|| {
-                    io::Error::other("too many out-of-reach New markers to clear safely")
-                })?;
+                .ok_or(MarkError::Capacity)?;
         }
         if loaded.state != next {
-            loaded.save_state(&next)?;
+            loaded
+                .save_state(&next)
+                .map_err(|_| MarkError::Unavailable)?;
             if loaded.state.fence != next.fence {
                 loaded.history = None;
                 loaded.pending_history = None;
@@ -746,5 +784,36 @@ mod tests {
         assert!(existing
             .checkpoint(&filed, fence(4), &inaccessible, true)
             .is_none());
+    }
+
+    #[test]
+    fn an_unrepresentable_clear_returns_capacity_and_leaves_the_file_unchanged() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().join("vault-home");
+        let context = Context {
+            vault_id: Uuid::new_v4(),
+            master_key: &[7; 32],
+            vault_home: Some(&home),
+            vault_root: None,
+        };
+        let key = super::super::derive_key(context.vault_id, context.master_key);
+        let path = path_beside(&home, context.vault_id).unwrap();
+        let tip = fence(1);
+        save(&path, &key, &State::migrate(tip, SeenState::starting_at(0))).unwrap();
+        let original = fs::read(&path).unwrap();
+        let hidden: Vec<_> = (0..=MAX_OPENED).map(|index| record(index, false)).collect();
+        let slot = Slot::default();
+        assert!(matches!(
+            slot.mark(&context, tip, &hidden, None, |start, cursor| {
+                assert_eq!((start, cursor), (tip, tip));
+                Ok(HistoryChange {
+                    filed: HashSet::new(),
+                    segments: 0,
+                    cursor: tip,
+                })
+            }),
+            Err(MarkError::Capacity)
+        ));
+        assert_eq!(fs::read(&path).unwrap(), original);
     }
 }

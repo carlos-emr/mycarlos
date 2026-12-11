@@ -540,6 +540,8 @@ pub enum VaultError {
     NoSpace,
     #[error("the storage operation could not be completed")]
     Storage,
+    #[error("the New marker cannot keep all unseen out-of-reach records when clearing")]
+    NewMarkerCapacity,
     #[error("the operation was cancelled because the vault is locking")]
     Cancelled,
     #[error("the vault is in read-only recovery mode")]
@@ -2764,7 +2766,10 @@ impl VaultStore {
                 ids,
                 |start, cursor| self.marker_history_suffix(unlocked, start, cursor),
             )
-            .map_err(|_| VaultError::Storage)
+            .map_err(|error| match error {
+                marker_order::MarkError::Unavailable => VaultError::Storage,
+                marker_order::MarkError::Capacity => VaultError::NewMarkerCapacity,
+            })
     }
 
     /// Authenticate only the history between the saved count/head and this manifest's tip.

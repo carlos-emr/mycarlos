@@ -692,6 +692,10 @@ impl From<VaultError> for PublicText {
                 code: "storage",
                 message_key: "native.error.35",
             },
+            VaultError::NewMarkerCapacity => Self {
+                code: "new_marker_capacity",
+                message_key: "native.error.35",
+            },
             VaultError::DocumentCheckBusy => Self {
                 code: "document_check_busy",
                 message_key: "notifications.checkBusy",
