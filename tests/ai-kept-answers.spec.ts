@@ -15,6 +15,8 @@ import { AI_EXPLAIN_ENABLED } from "../src/ai/features";
 import {
   FAKE_IDS,
   FAKE_PAGE_COUNT,
+  FAKE_PASSPHRASE,
+  fillVaultUsername,
   fakePageText,
   fakeVaultWith,
   myRecords,
@@ -257,6 +259,16 @@ test("the About notice opt-out survives a revisit and can be cleared from settin
     name: en("aiHelper.resultLabelHide"),
     exact: true,
   });
+  const reloadAndUnlock = async () => {
+    await page.reload();
+    await fillVaultUsername(page);
+    await page
+      .getByLabel(en("passphrase.label"), { exact: true })
+      .fill(FAKE_PASSPHRASE);
+    await page
+      .getByRole("button", { name: en("unlock.submit"), exact: true })
+      .click();
+  };
   let reader = await openReader(page);
   await open(page, reader, en("ai.summary.button"));
   await expect(choice).not.toBeChecked();
@@ -272,7 +284,7 @@ test("the About notice opt-out survives a revisit and can be cleared from settin
     button(summaryPanel(reader), en("aiHelper.resultLabelHide")),
   ).toHaveCount(0);
 
-  await page.reload();
+  await reloadAndUnlock();
   reader = await openReader(page);
   await open(page, reader, en("ai.summary.button"));
   await expect(warning).toBeVisible();
@@ -296,7 +308,7 @@ test("the About notice opt-out survives a revisit and can be cleared from settin
   );
   await button(notice, en("interface.AnonymizePreview.close")).click();
 
-  await page.reload();
+  await reloadAndUnlock();
   reader = await openReader(page);
   await open(page, reader, en("ai.summary.button"));
   await expect(notice).toBeVisible();
