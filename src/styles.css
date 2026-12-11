@@ -4930,7 +4930,7 @@ p {
 }
 .video-speaker-error {
   flex-basis: 100%;
-  color: var(--danger, #a32020);
+  color: var(--red);
   text-align: center;
   font-size: 0.875rem;
 }
