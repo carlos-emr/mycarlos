@@ -4855,72 +4855,154 @@ p {
 .video-slim {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px;
-  padding: 0 12px 4px;
-}
-.video-volume {
-  display: inline-flex;
-  flex: 0 0 52px;
   align-items: center;
   justify-content: center;
-  min-width: 52px;
-  min-height: 44px;
-}
-.video-volume-compact {
-  display: none;
-}
-.video-volume input {
-  flex: 1 1 52px;
-  width: 52px;
-  min-width: 48px;
-  min-height: 44px;
-  margin: 0;
-  accent-color: var(--teal);
-}
-.video-output-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
+  gap: 8px 16px;
   padding: 0 12px 8px;
 }
-.video-speaker-choice {
+.video-transport,
+.video-audio {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.video-audio {
+  flex: 0 1 20rem;
+  max-width: 100%;
+  padding: 2px 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--canvas);
+}
+.video-audio .video-icon {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.video-audio .video-icon:hover {
+  background: var(--canvas-2);
+}
+.video-volume {
+  display: grid;
+  flex: 1;
+  grid-template-rows: auto 1fr;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  cursor: pointer;
+}
+.video-volume-caption {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+  line-height: 1.2;
+}
+.video-volume-caption b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.video-volume input {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  min-height: 44px;
+  accent-color: var(--teal);
+}
+.video-speaker-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 10px;
   min-height: 44px;
-  max-width: 190px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--ink);
-  background: var(--surface);
+  max-width: min(13rem, 100%);
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--ink-soft);
+  background: transparent;
+  text-align: start;
   font: inherit;
 }
-.video-speaker-choice select {
-  max-width: 100%;
-  margin-inline-start: 6px;
-  color: inherit;
-  background: inherit;
-  font: inherit;
+.video-speaker-trigger:hover,
+.video-speaker-trigger[aria-expanded="true"] {
+  background: var(--canvas);
+  border-color: var(--line);
 }
-.video-speaker-error {
-  flex-basis: 100%;
-  color: var(--red);
-  text-align: center;
+.video-speaker-text {
+  display: grid;
+  min-width: 0;
   font-size: 0.875rem;
 }
-/* A phone's narrow dialog: the bar's own margins are the dialog's, and the times take less room. */
+.video-speaker-text strong {
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.video-speaker-chevron {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.video-speaker-trigger[aria-expanded="true"] .video-speaker-chevron {
+  transform: rotate(225deg);
+}
+.video-speaker-panel:not([hidden]) {
+  flex: 0 0 100%;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  max-width: 38rem;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--canvas);
+}
+.video-speaker-panel fieldset {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.video-speaker-panel legend {
+  padding: 0;
+  font-weight: 700;
+}
+.video-speaker-panel label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.video-speaker-panel input {
+  flex: none;
+  accent-color: var(--teal);
+}
+.video-speaker-panel p {
+  margin: 0;
+  color: var(--red);
+}
+@media (max-width: 40em) {
+  .video-slim {
+    gap: 4px 8px;
+  }
+  .video-audio {
+    flex-basis: min(20rem, 100%);
+  }
+}
 @media (max-width: 26.25em) {
-  .video-volume-wide {
-    display: none;
-  }
-  .video-volume-compact {
-    display: flex;
-    justify-content: center;
-    padding: 0 12px 4px;
-  }
   .video-time {
     min-width: 2.6ch;
   }
@@ -4936,21 +5018,6 @@ p {
 @media (max-width: 22.5em) {
   .video-time-total {
     display: none;
-  }
-}
-/* A touch phone that narrow has no key hints (above), so its six slim buttons may narrow from 44 to
-   40 px wide (they stay 44 px tall) to stay one row. A window that narrow with a mouse shows the
-   hints, which the row cannot hold in one line, so there the slim row simply wraps to two. */
-@media (max-width: 22.5em) and (pointer: coarse) and (hover: none) {
-  .video-slim {
-    gap: 0;
-    padding: 0 0 4px;
-  }
-  .video-slim .video-icon {
-    flex: 0 1 44px;
-    min-width: 40px;
-    width: auto;
-    padding: 0;
   }
 }
 /* Full screen: the frame (picture and bar) fills the screen. */

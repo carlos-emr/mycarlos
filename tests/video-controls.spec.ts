@@ -263,7 +263,7 @@ test("the volume slider and volume buttons update the same video level", async (
   }
 });
 
-test("the bar and the slim row are one row each and stay inside the screen, on this device's width", async ({
+test("playback, transport and volume each stay on one row within the screen", async ({
   page,
 }) => {
   await openViewer(page);
@@ -279,17 +279,18 @@ test("the bar and the slim row are one row each and stay inside the screen, on t
         width: box.width,
       };
     };
-    const rows = [".video-bar", ".video-slim"].map((selector) => {
-      const row = document.querySelector<HTMLElement>(selector)!;
-      return {
-        selector,
-        overflow: row.scrollWidth - row.clientWidth,
-        // The narrow layout moves volume to its own row and hides the wide slider.
-        kids: Array.from(row.children)
-          .filter((child) => child.getClientRects().length > 0)
-          .map(boxOf),
-      };
-    });
+    const rows = [".video-bar", ".video-transport", ".video-audio"].map(
+      (selector) => {
+        const row = document.querySelector<HTMLElement>(selector)!;
+        return {
+          selector,
+          overflow: row.scrollWidth - row.clientWidth,
+          kids: Array.from(row.children)
+            .filter((child) => child.getClientRects().length > 0)
+            .map(boxOf),
+        };
+      },
+    );
     return {
       pageOverflow:
         document.documentElement.scrollWidth -
@@ -497,20 +498,116 @@ for (const width of [320, 412, 800]) {
     await expect(
       button(page, en("interface.VideoViewer.mute")),
     ).toHaveAccessibleName(en("interface.VideoViewer.mute"));
-    // At 320 px the six slim buttons stay one row of 40 px (at least) by 44 px targets.
-    const slim = await page.evaluate(() => {
-      const row = document.querySelector<HTMLElement>(".video-slim")!;
-      const boxes = Array.from(row.querySelectorAll("button")).map((b) =>
-        b.getBoundingClientRect(),
-      );
-      return {
-        rowTops: new Set(boxes.map((b) => Math.round(b.top))).size,
-        minWidth: Math.min(...boxes.map((b) => b.width)),
-        minHeight: Math.min(...boxes.map((b) => b.height)),
-      };
-    });
-    expect(slim.rowTops, `slim row at ${width}`).toBe(1);
-    expect(slim.minWidth).toBeGreaterThanOrEqual(39.5);
-    expect(slim.minHeight).toBeGreaterThanOrEqual(43.5);
+    // On touch screens each bank of buttons stays together even when
+    // transport and volume occupy different lines.
+    for (const selector of [".video-transport", ".video-audio"]) {
+      const boxes = await viewer(page)
+        .locator(selector + " button")
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.getBoundingClientRect().toJSON()),
+        );
+      expect(new Set(boxes.map((box) => Math.round(box.top))).size).toBe(1);
+      for (const box of boxes) {
+        expect(box.width).toBeGreaterThanOrEqual(43.5);
+        expect(box.height).toBeGreaterThanOrEqual(43.5);
+      }
+    }
   });
 }
+
+test("volume and speaker choices remain usable with touch, long device names and enlarged text", async ({
+  page,
+}, info) => {
+  const name = "FAKE Studio headphones — Conference room USB audio interface";
+  const phone = info.project.name === "phone";
+  await page.emulateMedia({ colorScheme: phone ? "dark" : "light" });
+  await page.addInitScript((name) => {
+    let sink = "";
+    Object.defineProperties(HTMLMediaElement.prototype, {
+      sinkId: { configurable: true, get: () => sink },
+      setSinkId: {
+        configurable: true,
+        value: async (id: string) => {
+          if (id === "disconnected")
+            throw new DOMException("Disconnected", "NotFoundError");
+          sink = id;
+        },
+      },
+    });
+    Object.defineProperty(navigator.mediaDevices, "selectAudioOutput", {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(navigator.mediaDevices, "enumerateDevices", {
+      configurable: true,
+      value: async () => [
+        { kind: "audiooutput", deviceId: "studio", label: name },
+        {
+          kind: "audiooutput",
+          deviceId: "disconnected",
+          label: "FAKE Disconnected",
+        },
+        { kind: "audioinput", deviceId: "input", label: "FAKE Microphone" },
+      ],
+    });
+  }, name);
+  await openViewer(page);
+  const dialog = viewer(page);
+  const trigger = dialog.getByRole("button", { name: /^Speaker / });
+  const volume = dialog.getByRole("slider", { name: "Volume", exact: true });
+  await expect(trigger).toContainText("System default");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  const box = await volume.boundingBox();
+  expect(box!.width).toBeGreaterThan(110);
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  if (phone)
+    await volume.tap({ position: { x: Math.round(box!.width / 2), y: 22 } });
+  else
+    await volume.click({ position: { x: Math.round(box!.width / 2), y: 22 } });
+  const level = Number(await volume.inputValue());
+  expect(level).toBeGreaterThan(0.4);
+  expect(level).toBeLessThan(0.6);
+  await expect(dialog.locator("video")).toHaveJSProperty("volume", level);
+  const shot = (state: string) =>
+    page.screenshot({
+      path: info.outputPath("audio-" + state + ".png"),
+      animations: "disabled",
+    });
+  await shot("closed");
+
+  await trigger.click();
+  await expect(
+    dialog.getByRole("radio", { name: "System default" }),
+  ).toBeChecked();
+  await expect(
+    dialog.getByRole("radio", { name: "FAKE Microphone" }),
+  ).toHaveCount(0);
+  const choice = dialog.getByRole("radio", { name, exact: true });
+  await choice.check();
+  await expect(dialog.locator("video")).toHaveJSProperty("sinkId", "studio");
+  await expect(trigger).toContainText(name);
+  await shot("open");
+  await expectNoAxeViolations(page, "video speaker choices");
+
+  await page.locator("html").evaluate((html) => {
+    html.style.fontSize = "200%";
+  });
+  await choice.scrollIntoViewIfNeeded();
+  await expect(choice).toBeInViewport();
+  expect(
+    await dialog.evaluate(
+      (element) => element.scrollWidth - element.clientWidth,
+    ),
+  ).toBeLessThanOrEqual(1);
+  await shot("long-name-zoom");
+  await dialog.getByRole("radio", { name: "FAKE Disconnected" }).click();
+  await expect(dialog.getByRole("status")).toContainText(
+    en("interface.VideoViewer.speakerUnavailable"),
+  );
+  await expect(choice).toBeChecked();
+  await expect(dialog.locator("video")).toHaveJSProperty("sinkId", "studio");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(trigger).toBeFocused();
+  await expectOnlyFakedCommands(page);
+});

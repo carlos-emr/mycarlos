@@ -166,7 +166,11 @@ describe("VideoViewer", () => {
     const setSinkId = vi.fn(async (_id: string) => {});
     const getUserMedia = vi.fn();
     const selectAudioOutput = vi.fn(
-      async () => ({ deviceId: "FAKE-speaker" }) as MediaDeviceInfo,
+      async () =>
+        ({
+          deviceId: "FAKE-speaker",
+          label: "FAKE speakers",
+        }) as MediaDeviceInfo,
     );
     Object.defineProperty(prototype, "setSinkId", {
       configurable: true,
@@ -182,7 +186,10 @@ describe("VideoViewer", () => {
     });
     try {
       open();
-      fireEvent.click(screen.getByRole("button", { name: "Choose speaker" }));
+      fireEvent.click(
+        await screen.findByRole("button", { name: /Speaker System default/ }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Choose speaker…" }));
       await waitFor(() =>
         expect(setSinkId).toHaveBeenCalledWith("FAKE-speaker"),
       );
@@ -192,13 +199,9 @@ describe("VideoViewer", () => {
       selectAudioOutput.mockRejectedValueOnce(
         new DOMException("chooser closed", "NotAllowedError"),
       );
-      fireEvent.click(screen.getByRole("button", { name: "Choose speaker" }));
+      fireEvent.click(screen.getByRole("button", { name: "Choose speaker…" }));
       await waitFor(() => expect(selectAudioOutput).toHaveBeenCalledTimes(2));
-      expect(
-        screen.queryByRole("status", {
-          name: "Could not change the speaker. The current output is unchanged.",
-        }),
-      ).toBeNull();
+      expect(screen.queryByRole("status")).toBeNull();
     } finally {
       if (previousSink)
         Object.defineProperty(prototype, "setSinkId", previousSink);
@@ -250,22 +253,25 @@ describe("VideoViewer", () => {
     });
     try {
       open();
-      const chooser = await screen.findByRole("combobox", {
-        name: "Choose speaker",
+      const trigger = await screen.findByRole("button", {
+        name: /Speaker System default/,
       });
-      expect(
-        within(chooser).getByRole("option", { name: "FAKE Speakers" }),
-      ).toBeVisible();
-      expect(
-        within(chooser).queryByRole("option", { name: "FAKE Mic" }),
-      ).toBeNull();
-      fireEvent.change(chooser, { target: { value: "FAKE-speaker" } });
+      fireEvent.click(trigger);
+      const choice = screen.getByRole("radio", { name: "FAKE Speakers" });
+      expect(screen.queryByRole("radio", { name: "FAKE Mic" })).toBeNull();
+      fireEvent.click(choice);
       await screen.findByRole("status");
       expect(setSinkId).toHaveBeenCalledWith("FAKE-speaker");
       expect(screen.getByRole("status")).toHaveTextContent(
         "Could not change the speaker. The current output is unchanged.",
       );
       expect(getUserMedia).not.toHaveBeenCalled();
+      expect(
+        screen.getByRole("radio", { name: "System default" }),
+      ).toBeChecked();
+      fireEvent.click(choice);
+      await waitFor(() => expect(choice).toBeChecked());
+      expect(trigger).toHaveTextContent("FAKE Speakers");
     } finally {
       if (previousSink)
         Object.defineProperty(prototype, "setSinkId", previousSink);
@@ -1135,15 +1141,14 @@ describe("VideoViewer", () => {
       [390, 760],
       [1100, 760],
     ] as const) {
-      it(`keeps the bar to one row (the slim row too, but under 360 px with a mouse), at ${width} px in ${locale}`, async () => {
+      it(`keeps the playback, transport and volume groups on one row each at ${width} px in ${locale}`, async () => {
         await page.viewport(width, height);
         try {
           setLocaleOverride(locale);
           open();
-          const rows = [
-            document.querySelector<HTMLElement>(".video-bar")!,
-            document.querySelector<HTMLElement>(".video-slim")!,
-          ];
+          const rows = [".video-bar", ".video-transport", ".video-audio"].map(
+            (selector) => document.querySelector<HTMLElement>(selector)!,
+          );
           for (const row of rows) {
             // A child that is not drawn (the length, below 360 px) has no box and is not in the row.
             const kids = (Array.from(row.children) as HTMLElement[]).filter(
@@ -1159,18 +1164,13 @@ describe("VideoViewer", () => {
               const box = kid.getBoundingClientRect();
               return (box.top + box.bottom) / 2;
             });
-            // The bar is always one row. The slim row is one row too, except in a window under 360
-            // px with a mouse (this browser): its six buttons carry their key hints, which do not fit
-            // 264 px in one line, so it wraps to two rows there (a touch phone that narrow has no
-            // hints and keeps one row: tests/video-controls.spec.ts).
-            const twoRows = row.className === "video-slim" && width <= 360;
             expect(
               Math.max(...middles) - Math.min(...middles),
               row.className,
-            ).toBeLessThanOrEqual(twoRows ? 70 : 2);
+            ).toBeLessThanOrEqual(2);
             expect(
               Math.max(...bottoms) - Math.min(...tops),
-            ).toBeLessThanOrEqual(twoRows ? 120 : 60);
+            ).toBeLessThanOrEqual(72);
             expect(row.scrollWidth, row.className).toBeLessThanOrEqual(
               row.clientWidth + 1,
             );

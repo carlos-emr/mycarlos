@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from "react";
+import { VideoSpeakerControl } from "./VideoSpeakerControl";
 import { Icon, type IconName } from "../Icon";
 import { useModalFocus } from "../useModalFocus";
 import { useI18n } from "../i18n";
@@ -20,15 +21,6 @@ const VOLUME_STEP = 0.1;
 type WebkitVideo = HTMLVideoElement & {
   webkitEnterFullscreen?: () => void;
   webkitExitFullscreen?: () => void;
-};
-
-type RoutableVideo = HTMLVideoElement & {
-  setSinkId?: (sinkId: string) => Promise<void>;
-  sinkId?: string;
-};
-
-type SelectableOutputs = MediaDevices & {
-  selectAudioOutput?: () => Promise<MediaDeviceInfo>;
 };
 
 type Action =
@@ -121,13 +113,10 @@ export function VideoViewer({
   onPlaying?: (playing: boolean) => void;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [failed, setFailed] = useState(false);
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
-  const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
-  const [speakerId, setSpeakerId] = useState("");
-  const [speakerError, setSpeakerError] = useState(false);
   // Whether the video is playing as the play button sees it: from the element's own play and
   // pause events, so the button's icon is never from counting its own presses.
   const [playing, setPlaying] = useState(false);
@@ -159,47 +148,6 @@ export function VideoViewer({
   // The player takes the first focus (its Space, arrow and J/L keys work at once, and its own
   // controls are one Tab away); Escape and the Close button still close the viewer.
   useModalFocus(true, dialogRef, onClose, videoRef);
-
-  // Enumerating is a read only capability check: it never opens the microphone or prompts. A
-  // browser's chooser is called only from the button press below. Older WebView2 runtimes can still
-  // use outputs that were already authorized and are exposed by enumerateDevices.
-  useEffect(() => {
-    const video = videoRef.current as RoutableVideo | null;
-    const devices = navigator.mediaDevices as SelectableOutputs | undefined;
-    if (!video?.setSinkId || !devices?.enumerateDevices) return;
-    let live = true;
-    const refresh = () => {
-      void devices
-        .enumerateDevices()
-        .then((all) => {
-          if (!live) return;
-          const found = all.filter(
-            (device) =>
-              device.kind === "audiooutput" &&
-              device.deviceId !== "" &&
-              device.deviceId !== "default" &&
-              device.deviceId !== "communications",
-          );
-          setOutputs(found);
-          const current = video.sinkId ?? "";
-          setSpeakerId(
-            current === "" ||
-              found.some((device) => device.deviceId === current)
-              ? current
-              : "",
-          );
-        })
-        .catch(() => {
-          if (live) setOutputs([]);
-        });
-    };
-    refresh();
-    devices.addEventListener?.("devicechange", refresh);
-    return () => {
-      live = false;
-      devices.removeEventListener?.("devicechange", refresh);
-    };
-  }, []);
 
   // The latest callback and address, read through refs: the library hands in a
   // new function on every render, and a teardown that depended on it would run
@@ -354,37 +302,6 @@ export function VideoViewer({
     }
   };
 
-  const chooseSystemSpeaker = async () => {
-    const video = videoRef.current as RoutableVideo | null;
-    const devices = navigator.mediaDevices as SelectableOutputs | undefined;
-    if (!video?.setSinkId || !devices?.selectAudioOutput) return;
-    try {
-      // This call stays directly in the user's click path; the browser owns the chooser and grant.
-      const selected = await devices.selectAudioOutput();
-      await video.setSinkId(selected.deviceId);
-      setSpeakerId(selected.deviceId);
-      setSpeakerError(false);
-    } catch (error) {
-      // Closing or declining the browser chooser is an ordinary cancel. A routing failure leaves
-      // the current output in place and is announced without interrupting playback.
-      const name = error instanceof DOMException ? error.name : "";
-      if (name !== "NotAllowedError" && name !== "AbortError")
-        setSpeakerError(true);
-    }
-  };
-
-  const routeToSpeaker = async (sinkId: string) => {
-    const video = videoRef.current as RoutableVideo | null;
-    if (!video?.setSinkId) return;
-    try {
-      await video.setSinkId(sinkId);
-      setSpeakerId(sinkId);
-      setSpeakerError(false);
-    } catch {
-      setSpeakerError(true);
-    }
-  };
-
   // The shortcuts work wherever the focus is inside the player (the video, the play button or any
   // control), because this runs on the dialog, not on the video; nowhere else, and never while the
   // focus is in a text field (WCAG 2.1.4: they are single keys, scoped to the focused player).
@@ -460,7 +377,7 @@ export function VideoViewer({
     shortcut: "f",
     pressed: full,
   };
-  const slim: Control[] = [
+  const transport: Control[] = [
     {
       action: "backBig",
       icon: "rewind",
@@ -487,19 +404,22 @@ export function VideoViewer({
       label: t("interface.VideoViewer.end"),
       shortcut: "End",
     },
-    {
-      action: "volumeDown",
-      icon: "volume-down",
-      label: t("interface.VideoViewer.volumeDown"),
-      shortcut: "ArrowDown",
-    },
-    {
-      action: "volumeUp",
-      icon: "volume-up",
-      label: t("interface.VideoViewer.volumeUp"),
-      shortcut: "ArrowUp",
-    },
   ];
+  const down: Control = {
+    action: "volumeDown",
+    icon: "volume-down",
+    label: t("interface.VideoViewer.volumeDown"),
+    shortcut: "ArrowDown",
+  };
+  const up: Control = {
+    action: "volumeUp",
+    icon: "volume-up",
+    label: t("interface.VideoViewer.volumeUp"),
+    shortcut: "ArrowUp",
+  };
+  const percent = new Intl.NumberFormat(locale, { style: "percent" }).format(
+    volume,
+  );
   const iconButton = ({ action, icon, label, shortcut, pressed }: Control) => (
     <button
       key={action}
@@ -690,101 +610,33 @@ export function VideoViewer({
               role="group"
               aria-label={t("interface.VideoViewer.moreControls")}
             >
-              <label className="video-volume video-volume-wide">
-                <span className="sr-only">
-                  {t("interface.VideoViewer.volume")}
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  value={volume}
-                  aria-label={t("interface.VideoViewer.volume")}
-                  aria-valuetext={`${Math.round(volume * 100)}%`}
-                  onChange={(event) => {
-                    const video = videoRef.current;
-                    if (!video) return;
-                    video.volume = Number(event.currentTarget.value);
-                    setVolume(video.volume);
-                  }}
-                />
-              </label>
-              {slim.map(iconButton)}
+              <div className="video-transport">{transport.map(iconButton)}</div>
+              <div className="video-audio">
+                {iconButton(down)}
+                <label className="video-volume">
+                  <span className="video-volume-caption" aria-hidden="true">
+                    {t("interface.VideoViewer.volume")} <b>{percent}</b>
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={volume}
+                    aria-label={t("interface.VideoViewer.volume")}
+                    aria-valuetext={percent}
+                    onChange={(event) => {
+                      const video = videoRef.current;
+                      if (!video) return;
+                      video.volume = event.currentTarget.valueAsNumber;
+                      setVolume(video.volume);
+                    }}
+                  />
+                </label>
+                {iconButton(up)}
+              </div>
+              <VideoSpeakerControl videoRef={videoRef} />
             </div>
-            <div className="video-volume-compact">
-              <label className="video-volume">
-                <span className="sr-only">
-                  {t("interface.VideoViewer.volume")}
-                </span>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  value={volume}
-                  aria-label={t("interface.VideoViewer.volume")}
-                  aria-valuetext={`${Math.round(volume * 100)}%`}
-                  onChange={(event) => {
-                    const video = videoRef.current;
-                    if (!video) return;
-                    video.volume = Number(event.currentTarget.value);
-                    setVolume(video.volume);
-                  }}
-                />
-              </label>
-            </div>
-            {typeof (videoRef.current as RoutableVideo | null)?.setSinkId ===
-              "function" &&
-              (typeof (navigator.mediaDevices as SelectableOutputs | undefined)
-                ?.selectAudioOutput === "function" ||
-                outputs.length > 0) && (
-                <div
-                  className="video-output-row"
-                  role="group"
-                  aria-label={t("interface.VideoViewer.chooseSpeaker")}
-                >
-                  {typeof (
-                    navigator.mediaDevices as SelectableOutputs | undefined
-                  )?.selectAudioOutput === "function" ? (
-                    <button
-                      className="video-speaker-choice"
-                      type="button"
-                      onClick={() => void chooseSystemSpeaker()}
-                    >
-                      {t("interface.VideoViewer.chooseSpeaker")}
-                    </button>
-                  ) : (
-                    <label className="video-speaker-choice">
-                      <span>{t("interface.VideoViewer.chooseSpeaker")}</span>
-                      <select
-                        aria-label={t("interface.VideoViewer.chooseSpeaker")}
-                        value={speakerId}
-                        onChange={(event) =>
-                          void routeToSpeaker(event.currentTarget.value)
-                        }
-                      >
-                        <option value="">
-                          {t("interface.RecordDialog.systemDefaultDevice")}
-                        </option>
-                        {outputs.map((device, index) => (
-                          <option key={device.deviceId} value={device.deviceId}>
-                            {device.label ||
-                              t("interface.RecordDialog.unnamedSpeaker", {
-                                number: index + 1,
-                              })}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {speakerError && (
-                    <span role="status" className="video-speaker-error">
-                      {t("interface.VideoViewer.speakerUnavailable")}
-                    </span>
-                  )}
-                </div>
-              )}
             {/* The arrow keys skip too, but have no button: this says so. */}
             <p className="video-key-hint">
               {t("interface.VideoViewer.arrowKeys", {
