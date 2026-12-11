@@ -18650,6 +18650,33 @@ mod tests {
     }
 
     #[test]
+    fn a_restored_vault_recreates_staging_for_document_import() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("vault-home").join("vault-v1");
+        let (store, backup, _) = backed_up_vault(&root);
+        store
+            .restore(
+                Cursor::new(backup),
+                RestoreCredential::Passphrase(PASSWORD),
+                true,
+            )
+            .unwrap();
+        store.unlock(PASSWORD).unwrap();
+        assert!(!root.join("staging").exists());
+        let profile = store.snapshot().unwrap().profiles[0].id;
+        store
+            .import(
+                profile,
+                vec![],
+                vec![source("later.pdf", b"FAKE later record")],
+                5,
+            )
+            .unwrap();
+        assert!(root.join("staging").is_dir());
+        assert_eq!(store.snapshot().unwrap().records.len(), 3);
+    }
+
+    #[test]
     fn a_stage_left_by_a_restore_that_died_is_removed_at_the_next_start() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("home").join("vault");
