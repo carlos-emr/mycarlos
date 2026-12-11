@@ -6,7 +6,6 @@ import {
 import { humanText, visibleText } from "../test/humanText";
 import {
   act,
-  fireEvent,
   render,
   screen,
   waitFor,
