@@ -23,10 +23,11 @@
 //!   to" past everything and empties the list. Nothing else clears it: not time, not scrolling,
 //!   not unlocking. When the list is full, the state does what "Mark all as seen" does rather than
 //!   forget which documents were opened (a document must not come back as new).
-//! - **Restore.** A sealed initial boundary moves into place with the verified replacement.
+//! - **Restore.** The required empty staging directory carries a sealed initial boundary in its
+//!   name and moves into place with the verified replacement.
 //!   The first authenticated open replaces the old sidecar at that boundary. If cleanup is
-//!   still pending, the restored vault uses the same boundary in memory. Neither file is in a
-//!   backup.
+//!   still pending, the restored vault uses the same boundary in memory. The name and the local
+//!   sidecar are excluded from portable backups.
 //!
 //! The state is per device: each device has its own vault copy and its own deliveries, so a
 //! document is new on a phone until it has been seen on the phone.
@@ -38,7 +39,7 @@ use chacha20poly1305::{
 };
 use hkdf::Hkdf;
 use rand::{rngs::OsRng, RngCore};
-use sha2::Sha256;
+use sha2::{Digest as _, Sha256};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -53,6 +54,11 @@ const MAGIC: &[u8; 8] = b"MCSEENS1";
 const AAD: &[u8] = b"mycarlos-new-seen-v1";
 const NONCE: usize = 24;
 const TAG: usize = 16;
+const RESTORE_LABEL: &[u8] = b"mycarlos/new-seen-restore/v1";
+pub(crate) const RESTORE_DIR_PREFIX: &str = ".restore-new-v1-";
+pub(crate) const APPLIED_DIR_PREFIX: &str = ".applied-new-v1-";
+const LOCATION_BYTES: usize = 16;
+const RESTORE_BYTES: usize = NONCE + 8 + LOCATION_BYTES + TAG;
 /// The plaintext's fixed size: the time (8), the count (2), the ids (16 each).
 const PLAIN: usize = 8 + 2 + 16 * MAX_OPENED;
 /// The file's fixed size, whatever it holds.
@@ -76,11 +82,126 @@ pub(crate) fn file_name(vault_id: Uuid) -> String {
 /// The key the file is sealed with: one per vault and per master key, never the master key
 /// itself, and no other part of the vault uses it.
 pub(crate) fn derive_key(vault_id: Uuid, master_key: &[u8; 32]) -> Zeroizing<[u8; 32]> {
+    derive_labeled_key(vault_id, master_key, b"mycarlos/new-seen/v1")
+}
+
+fn derive_labeled_key(vault_id: Uuid, master_key: &[u8; 32], label: &[u8]) -> Zeroizing<[u8; 32]> {
     let hkdf = Hkdf::<Sha256>::new(Some(vault_id.as_bytes()), master_key);
     let mut key = Zeroizing::new([0_u8; 32]);
     // 32 bytes is far below the most HKDF-SHA256 can give.
-    let _ = hkdf.expand(b"mycarlos/new-seen/v1", key.as_mut());
+    let _ = hkdf.expand(label, key.as_mut());
     key
+}
+
+fn location_digest(root: &Path) -> io::Result<[u8; LOCATION_BYTES]> {
+    let home = root.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    let name = root.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    let canonical = fs::canonicalize(home)?.join(name);
+    let digest = Sha256::digest(canonical.as_os_str().as_encoded_bytes());
+    let mut location = [0; LOCATION_BYTES];
+    location.copy_from_slice(&digest[..LOCATION_BYTES]);
+    Ok(location)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RestorePhase {
+    Pending,
+    Applied,
+}
+
+impl RestorePhase {
+    fn prefix(self) -> &'static str {
+        match self {
+            Self::Pending => RESTORE_DIR_PREFIX,
+            Self::Applied => APPLIED_DIR_PREFIX,
+        }
+    }
+}
+
+pub(crate) fn restore_directory_name(
+    phase: RestorePhase,
+    root: &Path,
+    vault_id: Uuid,
+    master_key: &[u8; 32],
+    cutoff: u64,
+) -> io::Result<String> {
+    let mut plain = [0; 8 + LOCATION_BYTES];
+    plain[..8].copy_from_slice(&cutoff.to_le_bytes());
+    plain[8..].copy_from_slice(&location_digest(root)?);
+    let key = derive_labeled_key(vault_id, master_key, RESTORE_LABEL);
+    let mut nonce = [0; NONCE];
+    OsRng.fill_bytes(&mut nonce);
+    let prefix = phase.prefix();
+    let sealed = XChaCha20Poly1305::new((&*key).into())
+        .encrypt(
+            XNonce::from_slice(&nonce),
+            Payload {
+                msg: &plain,
+                aad: prefix.as_bytes(),
+            },
+        )
+        .map_err(|_| io::Error::other("the restore marker cutoff could not be sealed"))?;
+    let mut bytes = Vec::with_capacity(RESTORE_BYTES);
+    bytes.extend_from_slice(&nonce);
+    bytes.extend_from_slice(&sealed);
+    Ok(format!("{prefix}{}", crate::history::hex(&bytes)))
+}
+
+pub(crate) fn is_restore_directory_prefix(name: &[u8]) -> bool {
+    [RESTORE_DIR_PREFIX, APPLIED_DIR_PREFIX]
+        .iter()
+        .any(|prefix| {
+            name.get(..prefix.len())
+                .is_some_and(|part| part.eq_ignore_ascii_case(prefix.as_bytes()))
+        })
+}
+
+fn parse_restore_directory_name(name: &str) -> Option<(RestorePhase, &str)> {
+    let (phase, hex) = [RestorePhase::Pending, RestorePhase::Applied]
+        .into_iter()
+        .find_map(|phase| name.strip_prefix(phase.prefix()).map(|hex| (phase, hex)))?;
+    if hex.len() != 2 * RESTORE_BYTES
+        || !hex
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return None;
+    }
+    Some((phase, hex))
+}
+
+pub(crate) fn is_restore_directory_name(name: &str) -> bool {
+    parse_restore_directory_name(name).is_some()
+}
+
+/// Returns the authenticated cutoff, or `None` if the directory came from another slot.
+pub(crate) fn restore_directory_cutoff(
+    name: &str,
+    root: &Path,
+    vault_id: Uuid,
+    master_key: &[u8; 32],
+) -> io::Result<(RestorePhase, Option<u64>)> {
+    let damaged = || io::Error::new(io::ErrorKind::InvalidData, "invalid restore marker cutoff");
+    let (phase, hex) = parse_restore_directory_name(name).ok_or_else(damaged)?;
+    let mut bytes = [0; RESTORE_BYTES];
+    for (i, byte) in bytes.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).map_err(|_| damaged())?;
+    }
+    let key = derive_labeled_key(vault_id, master_key, RESTORE_LABEL);
+    let plain = XChaCha20Poly1305::new((&*key).into())
+        .decrypt(
+            XNonce::from_slice(&bytes[..NONCE]),
+            Payload {
+                msg: &bytes[NONCE..],
+                aad: phase.prefix().as_bytes(),
+            },
+        )
+        .map_err(|_| damaged())?;
+    if plain[8..] != location_digest(root)? {
+        return Ok((phase, None));
+    }
+    let time = plain[..8].try_into().map_err(|_| damaged())?;
+    Ok((phase, Some(u64::from_le_bytes(time))))
 }
 
 /// What the patient has seen.
@@ -161,6 +282,7 @@ impl SeenState {
     }
 
     /// The "seen up to" time.
+    #[cfg(test)]
     pub(crate) fn seen_up_to_ms(&self) -> u64 {
         self.seen_up_to_ms
     }
@@ -359,11 +481,16 @@ pub(crate) enum Storage {
     Persistent,
     ReadOnly,
     RestoredInMemory(u64),
+    Unavailable,
 }
 
 impl Slot {
     pub(crate) fn set_storage(&mut self, storage: Storage) {
         self.storage = storage;
+    }
+
+    pub(crate) fn available(&self) -> bool {
+        !matches!(self.storage, Storage::Unavailable)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<Loaded>> {
@@ -404,7 +531,12 @@ impl Slot {
     ) -> &'a mut Loaded {
         guard.get_or_insert_with(|| {
             let key = derive_key(context.vault_id, context.master_key);
-            if let Storage::RestoredInMemory(boundary) = self.storage {
+            let boundary = match self.storage {
+                Storage::RestoredInMemory(boundary) => Some(boundary),
+                Storage::Unavailable => Some(u64::MAX),
+                _ => None,
+            };
+            if let Some(boundary) = boundary {
                 return Loaded {
                     path: None,
                     key,

@@ -77,6 +77,31 @@ fn seen_file(store: &VaultStore) -> std::path::PathBuf {
     new_marker::path_beside(vault_home(&store.root).unwrap(), vault_id).unwrap()
 }
 
+fn after_tick(previous: u64) -> u64 {
+    let deadline = Instant::now() + Duration::from_secs(1);
+    loop {
+        let now = new_marker::now_ms();
+        if now > previous {
+            return now;
+        }
+        assert!(Instant::now() < deadline, "the test clock did not advance");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+fn restore_cutoff(store: &VaultStore, path: &Path) -> (new_marker::RestorePhase, u64) {
+    let session = store.session();
+    let vault = session.as_ref().unwrap();
+    let (phase, cutoff) = new_marker::restore_directory_cutoff(
+        path.file_name().unwrap().to_str().unwrap(),
+        &store.root,
+        vault.manifest.vault_id,
+        &vault.master_key,
+    )
+    .unwrap();
+    (phase, cutoff.unwrap())
+}
+
 #[test]
 fn a_clinic_document_filed_after_seen_up_to_is_new_and_one_filed_before_is_not() {
     let (_temp, store, id) = vault(5_000, 1_000);
@@ -282,10 +307,10 @@ fn a_restored_vault_opens_and_retries_blocked_marker_cleanup_on_the_next_unlock(
     let mut backup = Vec::new();
     store.backup(&mut backup, 6_000).unwrap();
     let marker = seen_file(&store);
+    let previous = std::fs::read(&marker).unwrap();
     store.lock();
-    remove_owned_file(&marker, Removable::SeenMarker).unwrap();
-    std::fs::create_dir(&marker).unwrap();
 
+    let failure = FailAtForTest::boundary(&["restore.before-sidecar-seed"]);
     store
         .restore(
             std::io::Cursor::new(backup),
@@ -295,36 +320,111 @@ fn a_restored_vault_opens_and_retries_blocked_marker_cleanup_on_the_next_unlock(
         .unwrap();
     store.unlock(PASSWORD).unwrap();
     assert!(!is_new(&store, id));
-    assert!(marker.is_dir());
-    assert!(store.root.join(RESTORE_SEEN_RESET).is_file());
+    assert_eq!(std::fs::read(&marker).unwrap(), previous);
+    let pending = find_restore_marker_directory(&store.root).unwrap().unwrap();
+    let name = pending.file_name().unwrap().as_encoded_bytes();
     let mut new_backup = Vec::new();
     store.backup(&mut new_backup, 7_000).unwrap();
-    assert!(!new_backup
-        .windows(RESTORE_SEEN_RESET.len())
-        .any(|bytes| bytes == RESTORE_SEEN_RESET.as_bytes()));
+    assert!(!new_backup.windows(name.len()).any(|bytes| bytes == name));
+
+    let (phase, cutoff) = restore_cutoff(&store, &pending);
+    assert_eq!(phase, new_marker::RestorePhase::Pending);
+    let filed = after_tick(cutoff);
+    set_filed(&store, id, filed);
+    for _ in 0..2 {
+        store.lock();
+        after_tick(filed);
+        store.unlock(PASSWORD).unwrap();
+        assert!(is_new(&store, id));
+        assert_eq!(std::fs::read(&marker).unwrap(), previous);
+        assert_eq!(
+            find_restore_marker_directory(&store.root).unwrap(),
+            Some(pending.clone())
+        );
+    }
 
     store.lock();
-    std::fs::remove_dir(&marker).unwrap();
+    drop(failure);
     store.unlock(PASSWORD).unwrap();
-    assert!(!is_new(&store, id));
+    assert!(is_new(&store, id));
     assert!(marker.is_file());
-    assert!(!store.root.join(RESTORE_SEEN_RESET).exists());
+    assert!(find_restore_marker_directory(&store.root)
+        .unwrap()
+        .is_none());
+}
+
+#[test]
+fn moving_a_restored_vault_without_its_sidecar_starts_clean_in_the_new_slot() {
+    let (temp, store, id) = vault(5_000, 1_000);
+    let mut backup = Vec::new();
+    store.backup(&mut backup, 6_000).unwrap();
+    let marker = seen_file(&store);
+    let previous = std::fs::read(&marker).unwrap();
+    store.lock();
+    store
+        .restore(
+            std::io::Cursor::new(backup),
+            RestoreCredential::Passphrase(PASSWORD),
+            true,
+        )
+        .unwrap();
+    {
+        let _failure = FailAtForTest::boundary(&["restore.before-sidecar-seed"]);
+        store.unlock(PASSWORD).unwrap();
+        let pending = find_restore_marker_directory(&store.root).unwrap().unwrap();
+        let (_, cutoff) = restore_cutoff(&store, &pending);
+        let filed = after_tick(cutoff);
+        set_filed(&store, id, filed);
+        assert!(is_new(&store, id));
+        after_tick(filed);
+        store.lock();
+    }
+
+    let new_home = temp.path().join("moved").join("vault-home");
+    std::fs::create_dir_all(&new_home).unwrap();
+    let moved_root = new_home.join("vault-v1");
+    std::fs::rename(&store.root, &moved_root).unwrap();
+    let moved = VaultStore::new(moved_root);
+    moved.unlock(PASSWORD).unwrap();
+    assert!(!is_new(&moved, id));
+    assert_ne!(seen_file(&moved), marker);
+    assert_eq!(std::fs::read(&marker).unwrap(), previous);
+    assert!(find_restore_marker_directory(&moved.root)
+        .unwrap()
+        .is_none());
+}
+
+#[test]
+fn setting_aside_a_restored_vault_removes_its_pending_marker_and_sibling() {
+    let (_temp, store, _id) = vault(5_000, 1_000);
+    let mut backup = Vec::new();
+    store.backup(&mut backup, 6_000).unwrap();
+    let marker = seen_file(&store);
+    let unrelated = marker.with_file_name(new_marker::file_name(Uuid::new_v4()));
+    std::fs::write(&unrelated, b"FAKE other vault marker").unwrap();
+    store.lock();
+    store
+        .restore(
+            std::io::Cursor::new(backup),
+            RestoreCredential::Passphrase(PASSWORD),
+            true,
+        )
+        .unwrap();
+    assert!(find_restore_marker_directory(&store.root)
+        .unwrap()
+        .is_some());
+    store.reset().unwrap();
+    let retired = store.set_aside_folder().unwrap();
+    assert!(find_restore_marker_directory(&retired).unwrap().is_none());
+    assert!(!marker.exists());
+    assert_eq!(
+        std::fs::read(unrelated).unwrap(),
+        b"FAKE other vault marker"
+    );
 }
 
 #[test]
 fn a_restore_sync_failure_keeps_later_markers_in_memory_until_a_durable_open() {
-    fn after_tick(previous: u64) -> u64 {
-        let deadline = Instant::now() + Duration::from_secs(1);
-        loop {
-            let now = new_marker::now_ms();
-            if now > previous {
-                return now;
-            }
-            assert!(Instant::now() < deadline, "the test clock did not advance");
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
-
     let (_temp, store, id) = vault(5_000, 1_000);
     let mut backup = Vec::new();
     store.backup(&mut backup, 6_000).unwrap();
@@ -337,22 +437,18 @@ fn a_restore_sync_failure_keeps_later_markers_in_memory_until_a_durable_open() {
             true,
         )
         .unwrap();
-    let pending = store.root.join(RESTORE_SEEN_RESET);
-    let applied = store.root.join(RESTORE_SEEN_APPLIED);
+    let pending = find_restore_marker_directory(&store.root).unwrap().unwrap();
     {
         let _failure = FailAtForTest::boundary(&["restore.before-seen-reset-sync"]);
         store.unlock(PASSWORD).unwrap();
     }
     assert!(!pending.exists());
-    assert!(applied.is_file());
+    let applied = find_restore_marker_directory(&store.root).unwrap().unwrap();
+    assert!(applied.is_dir());
     assert!(!is_new(&store, id));
     let seeded = std::fs::read(&marker).unwrap();
-    let baseline = {
-        let session = store.session();
-        let vault = session.as_ref().unwrap();
-        let key = new_marker::derive_key(vault.manifest.vault_id, &vault.master_key);
-        new_marker::load(&applied, &key).unwrap().seen_up_to_ms()
-    };
+    let (phase, baseline) = restore_cutoff(&store, &applied);
+    assert_eq!(phase, new_marker::RestorePhase::Applied);
     for filed in [baseline - 1, baseline] {
         set_filed(&store, id, filed);
         assert!(!is_new(&store, id));
@@ -379,7 +475,7 @@ fn a_restore_sync_failure_keeps_later_markers_in_memory_until_a_durable_open() {
 }
 
 #[test]
-fn a_failed_restore_boundary_write_preserves_the_original_vault_and_marker() {
+fn a_failed_restore_staging_mkdir_preserves_the_original_vault_and_marker() {
     let (_temp, store, id) = vault(5_000, 1_000);
     let mut backup = Vec::new();
     store.backup(&mut backup, 6_000).unwrap();
@@ -401,7 +497,9 @@ fn a_failed_restore_boundary_write_preserves_the_original_vault_and_marker() {
         ));
     }
     assert!(!restore_ready_path(&store.root).unwrap().exists());
-    assert!(!store.root.join(RESTORE_SEEN_RESET).exists());
+    assert!(find_restore_marker_directory(&store.root)
+        .unwrap()
+        .is_none());
     store.unlock(PASSWORD).unwrap();
     assert_eq!(store.snapshot().unwrap().records, before.records);
     assert!(is_new(&store, id));
@@ -423,13 +521,25 @@ fn a_damaged_restore_boundary_does_not_reuse_or_overwrite_the_previous_marker() 
             true,
         )
         .unwrap();
-    let pending = store.root.join(RESTORE_SEEN_RESET);
-    atomic_bytes(&pending, b"FAKE damaged boundary").unwrap();
+    let pending = find_restore_marker_directory(&store.root).unwrap().unwrap();
+    // Swapping in an applied prefix cannot authenticate that the previous sidecar was seeded.
+    let name = pending.file_name().unwrap().to_str().unwrap();
+    let hex = name.strip_prefix(new_marker::RESTORE_DIR_PREFIX).unwrap();
+    let damaged = store
+        .root
+        .join(format!("{}{hex}", new_marker::APPLIED_DIR_PREFIX));
+    std::fs::rename(&pending, &damaged).unwrap();
 
     store.unlock(PASSWORD).unwrap();
     assert!(!is_new(&store, id));
+    assert!(store
+        .snapshot()
+        .unwrap()
+        .records
+        .iter()
+        .all(|record| !record.new_marker_eligible));
     assert_eq!(std::fs::read(&marker).unwrap(), previous);
-    assert_eq!(std::fs::read(&pending).unwrap(), b"FAKE damaged boundary");
+    assert!(damaged.is_dir());
 }
 
 #[test]
@@ -462,7 +572,9 @@ fn restore_rollback_preserves_the_original_marker_until_a_replacement_activates(
             assert!(matches!(result, Err(VaultError::RestoreUnfinished)));
         } else {
             assert!(matches!(result, Err(VaultError::NoSpace)));
-            assert!(!store.root.join(RESTORE_SEEN_RESET).exists());
+            assert!(find_restore_marker_directory(&store.root)
+                .unwrap()
+                .is_none());
         }
         // Activation on startup does not let unauthenticated code delete the sidecar.
         assert!(matches!(

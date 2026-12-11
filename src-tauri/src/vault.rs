@@ -3019,6 +3019,7 @@ impl VaultStore {
             &self.new_marker_context(unlocked),
             crate::new_marker::now_ms(),
         );
+        let marker_available = unlocked.new_marker.available();
         let shared_id = shared_profile_id(unlocked.manifest.vault_id);
         VaultSnapshot {
             capture,
@@ -3121,7 +3122,8 @@ impl VaultStore {
                         delivery::verified_clinic(record, &unlocked.manifest.portal_links);
                     let carried_verified = record.carried.is_some() && verified.is_some();
                     let clinic = delivery::clinic_view(record, &unlocked.manifest.portal_links);
-                    let new_marker_eligible = is_new_candidate(record, shared_id);
+                    let new_marker_eligible =
+                        marker_available && is_new_candidate(record, shared_id);
                     VaultRecord {
                         id: record.id,
                         profile_id: record.profile_id,
@@ -6119,6 +6121,7 @@ impl VaultStore {
         fail_at_test_boundary("reset.before-set-aside")?;
         set_aside_to(&self.root, &target)?;
         terminate_at_test_boundary("reset.after-set-aside");
+        discard_restore_marker_directory(&target);
         // What the patient had looked at in a vault that is set aside goes with it: best effort, and
         // only the files named for that vault's ids.
         for vault_id in vault_ids {
@@ -6623,7 +6626,17 @@ impl VaultStore {
         create_private_dir(&stage)?;
         let staged = (|| {
             create_private_dir(&stage.join("objects"))?;
-            create_private_dir(&stage.join("staging"))?;
+            // Replace the required empty staging mkdir with one carrying the authenticated
+            // baseline. Imports and deliveries recreate the literal staging directory on use.
+            let marker_directory = crate::new_marker::restore_directory_name(
+                crate::new_marker::RestorePhase::Pending,
+                &self.root,
+                header.vault_id,
+                &master_key,
+                crate::new_marker::now_ms(),
+            )?;
+            fail_at_test_boundary("restore.before-seen-boundary")?;
+            create_private_dir(&stage.join(marker_directory))?;
             let segments = &manifest.history.segments;
             let mut wanted: HashMap<&str, u64> = manifest
                 .records
@@ -6745,13 +6758,6 @@ impl VaultStore {
                 write_valid_manifest_at(&stage, &master_key, &restored)?;
             }
             remove_objects(&stage, &prepared.superseded, Removable::SupersededSegment);
-            let key = crate::new_marker::derive_key(header.vault_id, &master_key);
-            fail_at_test_boundary("restore.before-seen-boundary")?;
-            crate::new_marker::save(
-                &stage.join(RESTORE_SEEN_RESET),
-                &key,
-                &crate::new_marker::SeenState::starting_at(crate::new_marker::now_ms()),
-            )?;
             sync_dir(&stage)?;
             Ok(())
         })();
@@ -11919,10 +11925,6 @@ const MAX_BACKUP_NAME_BYTES: usize = 64;
 const MAX_BACKUP_TRAILER_BYTES: usize = 64 * 1024 * 1024;
 /// A restore being staged in the vault home, removed if a start finds it.
 const RESTORE_STAGE_PREFIX: &str = ".restore-";
-/// A sealed initial marker boundary that travels with a verified replacement through activation.
-/// Neither name is an entry in a portable backup.
-const RESTORE_SEEN_RESET: &str = ".restore-seen-reset";
-const RESTORE_SEEN_APPLIED: &str = ".restore-seen-applied";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -12389,6 +12391,46 @@ fn restore_ready_path(root: &Path) -> Result<PathBuf, VaultError> {
     sibling_path(root, ".restore-ready")
 }
 
+fn find_restore_marker_directory(root: &Path) -> io::Result<Option<PathBuf>> {
+    use crate::new_marker::{is_restore_directory_name, is_restore_directory_prefix};
+
+    // The vault's objects and import work are in their own directories. An unexpected
+    // root or multiple instructions must not make us trust a possibly stale sidecar.
+    const MAX_ROOT_ENTRIES: usize = 256;
+    let mut found = None;
+    for (index, entry) in fs::read_dir(root)?.enumerate() {
+        if index >= MAX_ROOT_ENTRIES {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let entry = entry?;
+        let name = entry.file_name();
+        if !is_restore_directory_prefix(name.as_encoded_bytes()) {
+            continue;
+        }
+        let path = entry.path();
+        if found.is_some()
+            || !name.to_str().is_some_and(is_restore_directory_name)
+            || !is_real_dir(&path)
+        {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        found = Some(path);
+    }
+    Ok(found)
+}
+
+#[allow(clippy::disallowed_methods)]
+fn remove_empty_restore_marker_directory(path: &Path) {
+    // This name was reserved for an empty staging directory. Never recurse into it.
+    let _ = fs::remove_dir(path);
+}
+
+fn discard_restore_marker_directory(root: &Path) {
+    if let Ok(Some(path)) = find_restore_marker_directory(root) {
+        remove_empty_restore_marker_directory(&path);
+    }
+}
+
 /// Use the authenticated vault ID at session open, under its storage lock. The caller keeps the
 /// marker in memory if it cannot establish that cleanup has finished durably.
 fn finish_restored_marker_reset(
@@ -12396,33 +12438,33 @@ fn finish_restored_marker_reset(
     vault_id: Uuid,
     master_key: &[u8; 32],
 ) -> crate::new_marker::Storage {
-    use crate::new_marker::{self, LoadError, Storage};
+    use crate::new_marker::{self, RestorePhase, SeenState, Storage};
 
-    let pending = root.join(RESTORE_SEEN_RESET);
-    let applied = root.join(RESTORE_SEEN_APPLIED);
-    let key = new_marker::derive_key(vault_id, master_key);
-    let fresh = match new_marker::load_with(&pending, &key, &|path| {
-        read_bounded_regular_file(path, new_marker::FILE_BYTES)
-    }) {
-        Ok(fresh) => fresh,
-        Err(LoadError::Missing) => {
-            if fs::symlink_metadata(&applied)
-                .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
-            {
+    let pending = match find_restore_marker_directory(root) {
+        Ok(Some(path)) => path,
+        Ok(None) => return Storage::Persistent,
+        Err(_) => return Storage::Unavailable,
+    };
+    let Some(name) = pending.file_name().and_then(|name| name.to_str()) else {
+        return Storage::Unavailable;
+    };
+    let (cutoff, in_memory) =
+        match new_marker::restore_directory_cutoff(name, root, vault_id, master_key) {
+            Ok((RestorePhase::Applied, Some(_))) => {
+                // A previous rename may have landed before its directory sync failed.
+                if sync_dir(root).is_err() {
+                    return Storage::ReadOnly;
+                }
+                remove_empty_restore_marker_directory(&pending);
                 return Storage::Persistent;
             }
-            // A previous rename may have landed before its directory sync failed.
-            if sync_dir(root).is_err() {
-                return Storage::ReadOnly;
+            Ok((RestorePhase::Pending, Some(cutoff))) => {
+                (cutoff, Storage::RestoredInMemory(cutoff))
             }
-            let _ = remove_owned_file(&applied, Removable::SeenMarker);
-            return Storage::Persistent;
-        }
-        // Leave damaged or unreadable instructions in place. Never load or overwrite the
-        // previous sidecar when the replacement's initial boundary cannot be confirmed.
-        Err(_) => return Storage::RestoredInMemory(new_marker::now_ms()),
-    };
-    let in_memory = Storage::RestoredInMemory(fresh.seen_up_to_ms());
+            // An authenticated instruction moved from a different slot starts fresh here.
+            Ok((_, None)) => (new_marker::now_ms(), Storage::Unavailable),
+            Err(_) => return Storage::Unavailable,
+        };
     let Some(marker) = vault_home(root)
         .ok()
         .and_then(|home| new_marker::path_beside(home, vault_id))
@@ -12432,7 +12474,20 @@ fn finish_restored_marker_reset(
 
     // Publish the same boundary before disarming the instruction. After the rename is
     // durable, even a replay of the best-effort removal cannot resurface the pending name.
-    if new_marker::save(&marker, &key, &fresh).is_err() {
+    let Ok(applied) = new_marker::restore_directory_name(
+        RestorePhase::Applied,
+        root,
+        vault_id,
+        master_key,
+        cutoff,
+    ) else {
+        return in_memory;
+    };
+    let applied = root.join(applied);
+    let key = new_marker::derive_key(vault_id, master_key);
+    if fail_at_test_boundary("restore.before-sidecar-seed").is_err()
+        || new_marker::save(&marker, &key, &SeenState::starting_at(cutoff)).is_err()
+    {
         return in_memory;
     }
     #[cfg(windows)]
@@ -12446,7 +12501,7 @@ fn finish_restored_marker_reset(
     {
         return in_memory;
     }
-    let _ = remove_owned_file(&applied, Removable::SeenMarker);
+    remove_empty_restore_marker_directory(&applied);
     Storage::Persistent
 }
 
@@ -18536,9 +18591,15 @@ mod tests {
             let restarted = VaultStore::new(root.clone());
             assert_eq!(restarted.status().unwrap(), VaultStatus::Locked);
             assert!(marker.exists(), "{boundary:?}");
-            assert!(root.join(RESTORE_SEEN_RESET).is_file(), "{boundary:?}");
+            assert!(
+                find_restore_marker_directory(&root).unwrap().is_some(),
+                "{boundary:?}"
+            );
             restarted.unlock(PASSWORD).unwrap();
-            assert!(!root.join(RESTORE_SEEN_RESET).exists(), "{boundary:?}");
+            assert!(
+                find_restore_marker_directory(&root).unwrap().is_none(),
+                "{boundary:?}"
+            );
             assert_eq!(fs::read(&unrelated).unwrap(), b"FAKE other vault marker");
             let guard = restarted.session();
             let unlocked = guard.as_ref().unwrap();
