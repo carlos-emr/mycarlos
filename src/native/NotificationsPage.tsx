@@ -255,16 +255,31 @@ export function NotificationsPage({
             event.ctrlKey ||
             event.metaKey ||
             event.shiftKey ||
-            (event.key !== "Home" && event.key !== "End") ||
             region.scrollHeight <= region.clientHeight
           )
             return;
-          // Jump to the edge even while a preceding PageDown is still scrolling.
+          // A native page-scroll animation can keep moving after Home or End.
+          // Handle the page keys here too, keeping one eighth of a page in view.
+          const pageStep = region.clientHeight * 0.875;
+          let top: number;
+          switch (event.key) {
+            case "Home":
+              top = 0;
+              break;
+            case "End":
+              top = region.scrollHeight;
+              break;
+            case "PageDown":
+              top = region.scrollTop + pageStep;
+              break;
+            case "PageUp":
+              top = region.scrollTop - pageStep;
+              break;
+            default:
+              return;
+          }
           event.preventDefault();
-          region.scrollTo({
-            top: event.key === "Home" ? 0 : region.scrollHeight,
-            behavior: "instant",
-          });
+          region.scrollTo({ top, behavior: "instant" });
         }}
       >
         {empty && (

@@ -374,6 +374,15 @@ for (const [label, width, height] of [
     await expectStationaryPage();
     await page.keyboard.press("Home");
     await expect.poll(scrollTop).toBe(0);
+    // Paging leaves an overlap for reading, and the next key takes effect immediately.
+    await page.keyboard.press("PageDown");
+    const afterPageDown = await scrollTop();
+    expect(afterPageDown).toBeGreaterThan(0);
+    expect(afterPageDown).toBeLessThan(
+      await region.evaluate((el) => el.clientHeight),
+    );
+    await page.keyboard.press("PageUp");
+    await expect.poll(scrollTop).toBeLessThanOrEqual(1);
     await page.keyboard.press("End");
     await expect
       .poll(() =>
