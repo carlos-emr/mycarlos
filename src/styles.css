@@ -6991,6 +6991,8 @@ button:disabled,
   .native-library-page .library-main {
     display: flex;
     flex-direction: column;
+  }
+  .native-library-page .library-main:not(.security-screen) {
     padding-bottom: 0;
   }
   .native-library-page .library-main > * {

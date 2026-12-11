@@ -89,6 +89,79 @@ test("Security offers no way to set the vault aside", async ({
   });
 });
 
+for (const { name, width, height, inset, paneScroll } of [
+  { name: "desktop", width: 1280, height: 800, inset: 24, paneScroll: true },
+  {
+    name: "narrow window",
+    width: 540,
+    height: 740,
+    inset: 22,
+    paneScroll: false,
+  },
+]) {
+  test(`Security card spacing and bottom inset on a ${name}`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      testInfo.project.name === "phone",
+      "these are desktop window sizes",
+    );
+    await page.setViewportSize({ width, height });
+    await fakeNative(page, "unlocked");
+    await page.goto("/");
+    await openSecurity(page);
+
+    const main = page.getByRole("main").filter({
+      has: page.getByRole("heading", {
+        name: "Security",
+        level: 1,
+        exact: true,
+      }),
+    });
+    await expect(main).toBeVisible();
+    const cards = main.locator(".setting-cards > .setting-row");
+    const cardBox = (title: RegExp) =>
+      cards
+        .filter({ has: page.getByRole("heading", { name: title, level: 2 }) })
+        .boundingBox();
+    const recovery = (await cardBox(/^Recovery key/))!;
+    const lock = (await cardBox(/^Lock automatically/))!;
+    const profiles = cards.filter({
+      has: page.getByRole("heading", { name: "Patient profiles", exact: true }),
+    });
+    const profileBox = (await profiles.boundingBox())!;
+    const otherGap = lock.y - recovery.y - recovery.height;
+    expect(otherGap).toBeGreaterThan(0);
+    expect(profileBox.y - lock.y - lock.height).toBeCloseTo(otherGap, 0);
+    await profiles.evaluate((card) => card.scrollIntoView({ block: "center" }));
+    await page.screenshot({
+      path: testInfo.outputPath("security-card-gap.png"),
+    });
+
+    const last = cards.last();
+    const atBottom = await last.evaluate((card, paneScroll) => {
+      const main = card.closest("main")!;
+      const scroll = paneScroll ? main : document.scrollingElement!;
+      scroll.scrollTop = scroll.scrollHeight;
+      const cardBottom = card.getBoundingClientRect().bottom;
+      return {
+        position: scroll.scrollTop,
+        remaining: scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop,
+        inset: main.getBoundingClientRect().bottom - cardBottom,
+        visibleBottom:
+          (paneScroll ? main.getBoundingClientRect().bottom : innerHeight) -
+          cardBottom,
+      };
+    }, paneScroll);
+    expect(atBottom.position).toBeGreaterThan(0);
+    expect(Math.abs(atBottom.remaining)).toBeLessThanOrEqual(1);
+    expect(Math.abs(atBottom.inset - inset)).toBeLessThanOrEqual(1);
+    expect(atBottom.visibleBottom).toBeGreaterThanOrEqual(inset - 1);
+    await expect(last).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath("security-bottom.png") });
+  });
+}
+
 test("the unlock screen still lets a patient who forgot the passphrase start again", async ({
   page,
 }, testInfo) => {

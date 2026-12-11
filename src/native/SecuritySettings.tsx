@@ -421,7 +421,7 @@ export function SecuritySettings({
     });
   };
   return (
-    <main className="library-main purpose-screen">
+    <main className="library-main purpose-screen security-screen">
       <div className="main-head">
         <div>
           <h1>{translateNow("security.title")}</h1>
@@ -728,8 +728,6 @@ export function SecuritySettings({
             />
           </div>
         </section>
-      </div>
-      <div className="setting-list setting-cards">
         <section className="setting-row native-setting-form native-profile-settings">
           <div>
             <h2>{translateNow("security.profiles.title")}</h2>
