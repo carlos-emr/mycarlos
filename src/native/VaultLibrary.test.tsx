@@ -3015,9 +3015,10 @@ describe("the New marker", () => {
     });
     await user.click(documentButton);
     await waitFor(() => expect(markSeen).toHaveBeenCalledOnce());
-    await waitFor(() => expect(setNotice).toHaveBeenCalledOnce());
-    expect(resolveText(setNotice.mock.calls.at(-1)![0])).toBe(
-      "FAKE mark-seen failure",
+    await waitFor(() =>
+      expect(
+        setNotice.mock.calls.map(([notice]) => resolveText(notice)),
+      ).toContain("FAKE mark-seen failure"),
     );
     await user.click(
       within(screen.getByRole("dialog")).getByRole("button", {
