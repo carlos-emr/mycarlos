@@ -770,6 +770,28 @@ describe("VaultLibrary search", () => {
     ],
   };
 
+  it("drops a top-level selection when switching to Shared with me (#711)", () => {
+    renderLibrary(separateScopes);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: humanText("Select FAKE Blood pressure log.pdf"),
+      }),
+    );
+    expect(screen.getByText(humanText("1 selected"))).toBeVisible();
+
+    openFolder(/^Shared with me/);
+    expect(screen.getByText(humanText("FAKE Blood shared.pdf"))).toBeVisible();
+    expect(
+      screen.queryByRole("combobox", { name: humanText("Move selected to") }),
+    ).not.toBeInTheDocument();
+    openFolder(/^FAKE Avery/);
+    expect(
+      screen.getByRole("button", {
+        name: humanText("Select FAKE Blood pressure log.pdf"),
+      }),
+    ).toBeVisible();
+  });
+
   it("searches only the current person's root and names that person's paths", () => {
     renderLibrary(separateScopes);
     search("Search everything in FAKE Avery", "blood");
