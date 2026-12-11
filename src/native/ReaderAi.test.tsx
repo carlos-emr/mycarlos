@@ -436,7 +436,7 @@ describe("the reader's AI helper", () => {
     }
   });
 
-  it("shows a sentence's place: its page, the page text open, the words marked", async () => {
+  it("shows a sentence's page and keeps its words marked for when the reader opens the text", async () => {
     const model = fakeLocalModel({
       sentences: () => [
         {
@@ -460,14 +460,16 @@ describe("the reader's AI helper", () => {
     });
     // The page's text starts with spaces the reader trims; the mark moves with it.
     expect(mark).toHaveTextContent(/^Repeat in 2 weeks$/);
+    expect(mark.closest("details")).not.toHaveAttribute("open");
+    expect(document.querySelector("#reader-pages")).toHaveFocus();
+    await user.click(screen.getByText(humanText("Text on this page")));
     expect(mark).toBeVisible();
-    await waitFor(() => expect(mark).toHaveFocus());
     // Going to another page ends the highlight.
     await goToPage(user, 1);
     expect(document.querySelector(".native-reader-text mark")).toBeNull();
   });
 
-  it("closes the page text when the page box goes to another page, and opens it on the page a summary sentence points to", async () => {
+  it("closes the page text when the page box goes to another page, and preserves the open text when a summary sentence points to another page", async () => {
     const model = fakeLocalModel({
       sentences: () => [
         {
@@ -495,7 +497,8 @@ describe("the reader's AI helper", () => {
     expect(await screen.findByText(pageTexts[1].trim())).toBeVisible();
     await goToPage(user, 1);
     await waitFor(() => expect(pageText().open).toBe(false));
-    // "Show me in the document" goes to the sentence's page with the text open.
+    await user.click(screen.getByText(humanText("Text on this page")));
+    // "Show me in the document" preserves this choice on the sentence's page.
     await user.click(screen.getByRole("button", { name: "Summary" }));
     await user.click(
       await screen.findByRole("button", { name: "Show me in the document" }),
@@ -2177,7 +2180,7 @@ describe("Show me in the document also marks the page picture (#292)", () => {
       document.querySelectorAll('[role="status"], [aria-live="polite"]'),
     ).map((node) => visibleText(node.textContent ?? ""));
 
-  it("draws the quote's boxes over the picture, hidden from screen readers, while the marked text keeps the focus", async () => {
+  it("draws the quote's boxes over the picture, hidden from screen readers, and keeps the text closed until opened", async () => {
     const pageBoxes = vi.fn(async () => ({
       rects: [
         [0.1, 0.2, 0.5, 0.25],
@@ -2212,102 +2215,17 @@ describe("Show me in the document also marks the page picture (#292)", () => {
     expect(look.outlineWidth).toBe("3px");
     expect(look.pointerEvents).toBe("none");
     const mark = document.querySelector(".native-reader-text mark");
-    await waitFor(() => expect(mark).toHaveFocus());
-    // The picture shows the quote, so the text's mark is not drawn a second time (no fill, no
-    // outline) but stays in the reading order, focused and not hidden from assistive technology.
-    const quiet = getComputedStyle(mark!);
-    expect(quiet.backgroundColor).toBe("rgba(0, 0, 0, 0)");
-    // Only a keyboard user's focus ring may show (`:focus-visible`), never the highlight outline.
-    if (!mark!.matches(":focus-visible"))
-      expect(quiet.outlineStyle).toBe("none");
-    expect(quiet.visibility).toBe("visible");
-    expect(quiet.display).not.toBe("none");
-    expect(mark!.closest("[aria-hidden='true'], [hidden], [inert]")).toBeNull();
-    expect(document.querySelector(".native-reader-text")).toHaveClass(
-      "native-reader-text-mark-quiet",
-    );
+    expect(mark!.closest("details")).not.toHaveAttribute("open");
+    expect(document.querySelector("#reader-pages")).toHaveFocus();
+    await userEvent
+      .setup()
+      .click(screen.getByText(humanText("Text on this page")));
+    expect(getComputedStyle(mark!).outlineStyle).toBe("solid");
+    expect(mark).toBeVisible();
     await waitFor(() =>
       expect(status()).toContain(
         "Page 2: the quoted words are marked on the page picture and in Text on this page.",
       ),
-    );
-  });
-
-  it("draws the text's mark again when the page picture fails to load, so the quote is never unmarked", async () => {
-    const pageBoxes = vi.fn(async () => ({
-      rects: [[0.1, 0.2, 0.5, 0.25]] as [number, number, number, number][],
-    }));
-    await show({ pageBoxes });
-    await waitFor(() => expect(overlay()).not.toBeNull());
-    const text = document.querySelector(".native-reader-text")!;
-    await waitFor(() =>
-      expect(text).toHaveClass("native-reader-text-mark-quiet"),
-    );
-    // The image breaks (a damaged data URL, or a webview that dropped it).
-    fireEvent.error(
-      screen.getByRole("img", { name: humanText(/^Page 2 of 2/) }),
-    );
-    await waitFor(() =>
-      expect(text).not.toHaveClass("native-reader-text-mark-quiet"),
-    );
-    const mark = document.querySelector(".native-reader-text mark")!;
-    expect(getComputedStyle(mark).outlineStyle).toBe("solid");
-  });
-
-  it("keeps the quiet state while another quote's boxes are on their way, and draws the mark when none can be placed", async () => {
-    type Answer = {
-      rects: [number, number, number, number][];
-      absent?: string;
-    };
-    let answer: (value: Answer) => void = () => undefined;
-    let call = 0;
-    const pageBoxes = vi.fn(
-      () =>
-        new Promise<Answer>((resolve) => {
-          call += 1;
-          if (call === 1) resolve({ rects: [[0.1, 0.2, 0.5, 0.25]] });
-          else answer = resolve;
-        }),
-    );
-    renderReader(
-      fakeLocalModel({
-        sentences: () => [
-          {
-            text: "FAKE: repeat the test in two weeks.",
-            quote: "Repeat in 2 weeks.",
-          },
-          { text: "FAKE: this is page two.", quote: "FAKE text on page 2." },
-        ],
-      }),
-      { pageBoxes },
-    );
-    await firstPage();
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Summary" }));
-    const shows = await screen.findAllByRole("button", {
-      name: "Show me in the document",
-    });
-    await user.click(shows[0]);
-    await screen.findByRole("img", { name: humanText(/^Page 2 of 2/) });
-    await waitFor(() => expect(overlay()).not.toBeNull());
-    const text = document.querySelector(".native-reader-text")!;
-    await waitFor(() =>
-      expect(text).toHaveClass("native-reader-text-mark-quiet"),
-    );
-    // Another quote: its boxes are still on their way, and the text mark does not flash.
-    await user.click(
-      (
-        await screen.findAllByRole("button", {
-          name: "Show me in the document",
-        })
-      )[1],
-    );
-    await waitFor(() => expect(pageBoxes).toHaveBeenCalledTimes(2));
-    expect(text).toHaveClass("native-reader-text-mark-quiet");
-    // Nothing could be placed: the text's mark is the highlight again.
-    answer({ rects: [], absent: "unaligned" });
-    await waitFor(() =>
-      expect(text).not.toHaveClass("native-reader-text-mark-quiet"),
     );
   });
 
@@ -2353,14 +2271,12 @@ describe("Show me in the document also marks the page picture (#292)", () => {
     expect(overlay()).toBeNull();
     const mark = document.querySelector(".native-reader-text mark");
     expect(mark).toHaveTextContent(/^Repeat in 2 weeks$/);
-    await waitFor(() => expect(mark).toHaveFocus());
-    // Nothing is drawn on the picture, so the text's mark is the highlight and is drawn.
-    const drawn = getComputedStyle(mark!);
-    expect(drawn.outlineStyle).toBe("solid");
-    expect(drawn.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
-    expect(document.querySelector(".native-reader-text")).not.toHaveClass(
-      "native-reader-text-mark-quiet",
-    );
+    expect(mark!.closest("details")).not.toHaveAttribute("open");
+    await userEvent
+      .setup()
+      .click(screen.getByText(humanText("Text on this page")));
+    expect(mark).toBeVisible();
+    expect(getComputedStyle(mark!).outlineStyle).toBe("solid");
   });
 
   it("draws nothing when an answer is not a box on the picture, or the request fails", async () => {
@@ -2460,9 +2376,7 @@ describe("Show me in the document also marks the page picture (#292)", () => {
         ).toBeVisible();
         expect(document.getElementById("reader-ai-whole")).toBeVisible();
         await waitFor(() =>
-          expect(
-            document.querySelector(".native-reader-text mark"),
-          ).toHaveFocus(),
+          expect(document.getElementById("reader-pages")).toHaveFocus(),
         );
       } finally {
         await browser.viewport(1100, 760);
@@ -2491,9 +2405,7 @@ describe("Show me in the document also marks the page picture (#292)", () => {
       expect(document.getElementById("reader-pages")).toBeVisible();
       await waitFor(() => expect(overlay()).not.toBeNull());
       await waitFor(() =>
-        expect(
-          document.querySelector(".native-reader-text mark"),
-        ).toHaveFocus(),
+        expect(document.getElementById("reader-pages")).toHaveFocus(),
       );
       // The summary is kept, out of sight, not folded and not closed.
       expect(
@@ -2588,7 +2500,8 @@ describe("Show me in the document also marks the page picture (#292)", () => {
       expect(found).not.toBeNull();
       return found as HTMLElement;
     });
-    await waitFor(() => expect(mark).toHaveFocus());
+    expect(mark.closest("details")).not.toHaveAttribute("open");
+    expect(document.querySelector("#reader-pages")).toHaveFocus();
     expect(overlay()).toBeNull();
     expect(status().join(" ")).not.toContain("page picture");
   });

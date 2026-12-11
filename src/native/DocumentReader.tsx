@@ -394,12 +394,11 @@ function ReadingDocument({
   // text (a term to explain), and a summary sentence's place being shown.
   const [aiTool, setAiTool] = useState<AiTool | null>(null);
   const [textOpen, setTextOpen] = useState(false);
-  // Each page's picture that has loaded (its `data:` URL), for `markQuiet`.
-  const [loadedImages, setLoadedImages] = useState<Record<number, string>>({});
   const [highlight, setHighlight] = useState<SourceSpan | null>(null);
   const textRef = useRef<HTMLDivElement | null>(null);
   const summaryButtonRef = useRef<HTMLButtonElement | null>(null);
   const summaryTabRef = useRef<HTMLButtonElement | null>(null);
+  const focusSource = useRef(false);
   const markRef = useRef<HTMLElement | null>(null);
   const sheets = useRef<(HTMLDivElement | null)[]>([]);
   // The quote's boxes on the picture (#292), for the highlight they were
@@ -996,19 +995,20 @@ function ReadingDocument({
           end: Math.max(0, Math.min(shownText.length, highlight.end - lead)),
         }
       : null;
-  // Each "Show me in the document" brings the words into view and focus, even
-  // the same words again: the highlight is a new object each time. Only the
-  // text box scrolls to them: the focus stays on the marked words, the
-  // version a screen reader reads, and the pages keep their own scroll.
+  // Keep a deliberately opened text pane scrolled to the quote. Opening it later
+  // leaves focus on the disclosure; only the source action moves keyboard focus.
   const hasCurrent = Boolean(current);
   useEffect(() => {
+    if (!highlight) return;
     const mark = markRef.current;
-    // The text's own scrolling box (the focusable region inside the details),
-    // not the details around it, which never scrolls.
-    const box = mark?.closest<HTMLElement>(".native-reader-text > div");
-    if (mark && box) centreIn(box, mark);
-    mark?.focus({ preventScroll: true });
-  }, [highlight, hasCurrent]);
+    const visibleMark =
+      textOpen && mark?.closest("details[open]") ? mark : null;
+    if (visibleMark && textRef.current) centreIn(textRef.current, visibleMark);
+    if (focusSource.current && (!textOpen || hasCurrent)) {
+      (visibleMark ?? pageRef.current)?.focus({ preventScroll: true });
+      focusSource.current = false;
+    }
+  }, [highlight, hasCurrent, textOpen]);
   // The same words on the page picture (#292), asked of the PDF helper once
   // for each quote shown.
   const placeKey =
@@ -1041,26 +1041,6 @@ function ReadingDocument({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [placeKey, quoted, password]);
   const boxes = placed && placed.key === placeKey ? placed.boxes : null;
-  // While the picture shows the quote (its boxes are drawn), the marked words in the text stay for
-  // assistive technology and the keys (the focus, the reading, Tab) but are not drawn a second
-  // time: a sighted reader sees the picture's highlight only. Where the words could not be placed
-  // on the picture, the text mark is the highlight and is drawn.
-  // Only once the picture has actually loaded: a broken or unfinished image must never leave the
-  // quote unmarked everywhere. While a new quote's boxes are on their way the previous quiet state
-  // is kept (no flash of the text highlight beside the picture); if nothing could be placed the
-  // text mark is drawn.
-  const pictureLoaded = Boolean(
-    current && loadedImages[onPage] === current.image,
-  );
-  const wasQuiet = useRef(false);
-  const boxesPending = Boolean(
-    marked && placeKey && pageBoxes && boxes === null,
-  );
-  const markQuiet =
-    pictureLoaded &&
-    Boolean(marked) &&
-    (boxes ? boxes.length > 0 : boxesPending && wasQuiet.current);
-  wasQuiet.current = markQuiet;
   // The column scrolls itself to the first box, on each press as well. The place kept for later
   // layout changes is taken at once: left to the next frame's scroll handler, a page that finished
   // drawing in between put the view back on the page's top, with the box below the fold.
@@ -1091,8 +1071,8 @@ function ReadingDocument({
     setView("original");
     setDetailsOpen(false);
     setPhonePages(true);
+    focusSource.current = true;
     setHighlight({ ...span });
-    setTextOpen(true);
     showPage(span.page);
   };
   // Opening a tool may wait for the AI helper's notice; closing never does.
@@ -1637,19 +1617,6 @@ function ReadingDocument({
                                         })
                                   }
                                   style={{ width: `${width}px` }}
-                                  onLoad={() =>
-                                    setLoadedImages((was) => ({
-                                      ...was,
-                                      [page]: picture.image,
-                                    }))
-                                  }
-                                  onError={() =>
-                                    setLoadedImages((was) => {
-                                      const next = { ...was };
-                                      delete next[page];
-                                      return next;
-                                    })
-                                  }
                                 />
                                 {/* The quoted words on the picture: for seeing only. The marked
                                     text below is what a screen reader reads (#292). */}
@@ -1719,9 +1686,7 @@ function ReadingDocument({
                     inside the text keeps the focus there, and the box stays open. */}
                 {pageCount !== null && !asking && !error && (
                   <details
-                    className={`native-reader-text${
-                      markQuiet ? " native-reader-text-mark-quiet" : ""
-                    }`}
+                    className="native-reader-text"
                     open={textOpen}
                     onToggle={(event) => setTextOpen(event.currentTarget.open)}
                   >

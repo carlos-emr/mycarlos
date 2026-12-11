@@ -326,6 +326,7 @@ test.describe("with a model on this device", () => {
     page,
   }) => {
     const reader = await openReader(page, { model: INSTALLED });
+    await reader.locator(".native-reader-text > summary").click();
     await firstUse(page, reader, en("ai.summary.button"));
     const summaryPanel = panel(reader, en("ai.summary.title"));
     const show = summaryPanel.getByRole("button", {
