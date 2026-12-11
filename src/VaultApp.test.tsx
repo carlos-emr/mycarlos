@@ -18614,16 +18614,18 @@ describe("a document waiting, as the tray check found it while the vault was loc
   });
 });
 
-describe("the vault locked natively: closed to the tray, Quit or the native idle lock (#206)", () => {
+describe("the vault locked natively (#206, #719)", () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.localStorage.setItem("mycarlos.autoLockMinutes.v1", "1");
   });
 
+  type LockListener = Parameters<NonNullable<VaultBridge["onVaultLocked"]>>[0];
+
   // An unlocked library with FAKE_Results.pdf, and the way to say what the
   // native side would emit.
   async function openLibrary(overrides: Partial<VaultBridge> = {}) {
-    let say: (locked: { by: "closed" | "idle" }) => void = () => {
+    let say: LockListener = () => {
       throw new Error("the screen did not listen for the native lock");
     };
     const stop = vi.fn();
@@ -18641,12 +18643,10 @@ describe("the vault locked natively: closed to the tray, Quit or the native idle
         text: "FAKE results text",
       }),
       documentText: vi.fn(async () => fakeDocumentText(["FAKE results text"])),
-      onVaultLocked: vi.fn(
-        (handler: (locked: { by: "closed" | "idle" }) => void) => {
-          say = handler;
-          return stop;
-        },
-      ),
+      onVaultLocked: vi.fn((handler: LockListener) => {
+        say = handler;
+        return stop;
+      }),
       ...overrides,
     });
     let view!: ReturnType<typeof render>;
@@ -18660,42 +18660,48 @@ describe("the vault locked natively: closed to the tray, Quit or the native idle
       bridge,
       view,
       stop,
-      say: (by: "closed" | "idle") => act(async () => say({ by })),
+      say: (by: Parameters<LockListener>[0]["by"]) =>
+        act(async () => say({ by })),
     };
   }
 
-  it("lets go of the library and the open letter at once when the window is closed to the tray, and says why", async () => {
-    const { bridge, say } = await openLibrary();
-    await act(async () => {
-      fireEvent.click(screen.getByText(humanText("FAKE_Results.pdf")));
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: humanText("Read") }));
-    });
-    expect(
-      screen.getByRole("dialog", { name: humanText("FAKE_Results.pdf") }),
-    ).toBeVisible();
+  it.each(["closed", "minimized"] as const)(
+    "conceals the library and open letter when the native window is %s, and says why",
+    async (by) => {
+      const { bridge, say } = await openLibrary();
+      await act(async () => {
+        fireEvent.click(screen.getByText(humanText("FAKE_Results.pdf")));
+      });
+      await act(async () => {
+        fireEvent.click(
+          screen.getByRole("button", { name: humanText("Read") }),
+        );
+      });
+      expect(
+        screen.getByRole("dialog", { name: humanText("FAKE_Results.pdf") }),
+      ).toBeVisible();
 
-    // No visibilitychange: a hidden window may never get one.
-    await say("closed");
+      // No visibilitychange: a hidden window may never get one.
+      await say(by);
 
-    expect(
-      await screen.findByRole("heading", {
-        name: humanText("Unlock your vault"),
-      }),
-    ).toBeVisible();
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.body).not.toHaveTextContent("FAKE_Results.pdf");
-    expect(document.body).not.toHaveTextContent("FAKE results text");
-    expect(
-      screen.getByText(
-        humanText(
-          "Locked because myCarlos was minimized or sent to the background.",
+      expect(
+        await screen.findByRole("heading", {
+          name: humanText("Unlock your vault"),
+        }),
+      ).toBeVisible();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.body).not.toHaveTextContent("FAKE_Results.pdf");
+      expect(document.body).not.toHaveTextContent("FAKE results text");
+      expect(
+        screen.getByText(
+          humanText(
+            "Locked because myCarlos was minimized or sent to the background.",
+          ),
         ),
-      ),
-    ).toBeVisible();
-    expect(bridge.lock).toHaveBeenCalledOnce();
-  });
+      ).toBeVisible();
+      expect(bridge.lock).toHaveBeenCalledOnce();
+    },
+  );
 
   it("says the idle reason when the native idle lock fell due", async () => {
     const { say } = await openLibrary();
@@ -18767,49 +18773,51 @@ describe("the vault locked natively: closed to the tray, Quit or the native idle
     expect(document.body).not.toHaveTextContent("FAKE: a short summary.");
   });
 
-  it("locks the moment an unlock completes, when the window was closed to the tray while it was in flight", async () => {
-    let say: (locked: { by: "closed" | "idle" }) => void = () => undefined;
-    let finish: (snapshot: VaultSnapshot) => void = () => undefined;
-    const bridge = nativeBridge({
-      status: vi.fn().mockResolvedValue("locked"),
-      unlock: vi.fn(
-        () =>
-          new Promise<VaultSnapshot>((resolve) => {
-            finish = resolve;
-          }),
-      ),
-      onVaultLocked: vi.fn(
-        (handler: (locked: { by: "closed" | "idle" }) => void) => {
+  it.each(["closed", "minimized"] as const)(
+    "conceals a late unlock result when the native window was %s while it was in flight",
+    async (by) => {
+      let say: LockListener = () => undefined;
+      let finish: (snapshot: VaultSnapshot) => void = () => undefined;
+      const bridge = nativeBridge({
+        status: vi.fn().mockResolvedValue("locked"),
+        unlock: vi.fn(
+          () =>
+            new Promise<VaultSnapshot>((resolve) => {
+              finish = resolve;
+            }),
+        ),
+        onVaultLocked: vi.fn((handler: LockListener) => {
           say = handler;
           return () => undefined;
-        },
-      ),
-    });
-    await act(async () => {
-      render(<VaultApp bridge={bridge} />);
-    });
-    const user = userEvent.setup();
-    await user.type(
-      await screen.findByLabelText(humanText("Passphrase")),
-      "FAKE-passphrase-for-this-test",
-    );
-    await user.click(screen.getByRole("button", { name: humanText("Unlock") }));
-    await waitFor(() => expect(bridge.unlock).toHaveBeenCalled());
-    // The window is closed to the tray while the unlock is still in flight: the native lock finds
-    // an unlocked screen that is not unlocked yet, and says so.
-    await act(async () => say({ by: "closed" }));
-    await act(async () => finish(captureSnapshot(snapshotWithRecord)));
-    // The library never stays: the screen locks as the unlock completes.
-    expect(
-      await screen.findByRole("heading", {
-        name: humanText("Unlock your vault"),
-      }),
-    ).toBeVisible();
-    expect(document.body).not.toHaveTextContent("FAKE_Results.pdf");
-  });
+        }),
+      });
+      await act(async () => {
+        render(<VaultApp bridge={bridge} />);
+      });
+      const user = userEvent.setup();
+      await user.type(
+        await screen.findByLabelText(humanText("Passphrase")),
+        "FAKE-passphrase-for-this-test",
+      );
+      await user.click(
+        screen.getByRole("button", { name: humanText("Unlock") }),
+      );
+      await waitFor(() => expect(bridge.unlock).toHaveBeenCalled());
+      // The native lock arrives before the outstanding unlock returns its library.
+      await act(async () => say({ by }));
+      await act(async () => finish(captureSnapshot(snapshotWithRecord)));
+      // The library never stays: the screen locks as the unlock completes.
+      expect(
+        await screen.findByRole("heading", {
+          name: humanText("Unlock your vault"),
+        }),
+      ).toBeVisible();
+      expect(document.body).not.toHaveTextContent("FAKE_Results.pdf");
+    },
+  );
 
   it("does not hold the screen open for a transfer: the vault is already locked natively", async () => {
-    let say: (locked: { by: "closed" | "idle" }) => void = () => undefined;
+    let say: LockListener = () => undefined;
     const bridge = nativeBridge({
       status: vi.fn().mockResolvedValue("unlocked"),
       snapshot: vi
@@ -18819,12 +18827,10 @@ describe("the vault locked natively: closed to the tray, Quit or the native idle
       importPickedFiles: vi.fn(
         () => new Promise<ImportOutcome>(() => undefined),
       ),
-      onVaultLocked: vi.fn(
-        (handler: (locked: { by: "closed" | "idle" }) => void) => {
-          say = handler;
-          return () => undefined;
-        },
-      ),
+      onVaultLocked: vi.fn((handler: LockListener) => {
+        say = handler;
+        return () => undefined;
+      }),
     });
     await act(async () => {
       render(<VaultApp bridge={bridge} />);
