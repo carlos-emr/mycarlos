@@ -3856,7 +3856,7 @@ fn close_lock<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Arc<dyn Fn() + Se
     let picks = Arc::clone(app.state::<Arc<PendingPicks>>().inner());
     let app = app.clone();
     // The vault the screen is on when the window closes, not the one at start-up (#357).
-    Arc::new(move || lock_vault_for_close(&app, &vaults, &picks))
+    Arc::new(move || lock_vault_for_background(&app, &vaults, &picks, LockedBy::Closed, false))
 }
 
 /// One turn of the idle-lock thread, as `run` spawns it: lock every vault that is due (each has its
@@ -3873,15 +3873,6 @@ fn idle_step<R: tauri::Runtime>(
         tell_screen_vault_locked(app, LockedBy::Idle);
     }
     locked
-}
-
-/// Closing the window to the tray, and Quit: everything lets go natively, then the screen is told.
-fn lock_vault_for_close<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    vaults: &StoreHandle,
-    picks: &PendingPicks,
-) {
-    lock_vault_for_background(app, vaults, picks, LockedBy::Closed, false);
 }
 
 fn lock_vault_for_background<R: tauri::Runtime>(
@@ -12924,6 +12915,7 @@ mod tests {
                 "cloud-ai.json",
                 "default.json",
                 "events.json",
+                "windows-minimize.json",
                 "zoom.json"
             ]
         );
@@ -15474,8 +15466,11 @@ mod tests {
         );
         let windows_minimize: serde_json::Value =
             serde_json::from_str(include_str!("../capabilities/windows-minimize.json")).unwrap();
-        assert_eq!(windows_minimize["platforms"][0], "windows");
-        assert_eq!(windows_minimize["windows"][0], "main");
+        assert_eq!(
+            windows_minimize["platforms"],
+            serde_json::json!(["windows"])
+        );
+        assert_eq!(windows_minimize["windows"], serde_json::json!(["main"]));
         assert_eq!(
             windows_minimize["permissions"],
             serde_json::json!([
