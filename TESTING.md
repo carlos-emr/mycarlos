@@ -324,10 +324,9 @@ On every platform:
     says where to turn it back on, and the rest of the app keeps working. Also check that the
     light goes off when you choose **Cancel**, press Escape, minimize the window while the camera
     is on, or let the vault lock.
-    **On a phone** (Android, or a real iPhone: the iOS Simulator has no camera), **Take photo**
-    is in the **Add file** dialog too (beside the heading, because a phone's width hides the
-    sidebar). The first time, the window says the phone asks once; choose **Use the
-    camera**, and the phone asks whether myCarlos may use the camera (an iPhone with the reason
+    **On Android or a physical iPhone**, **Add file** appears beside the heading. Open it and
+    choose **Take photo**. The iOS Simulator has no camera. On first use, choose **Use the
+    camera** when prompted. The phone asks whether myCarlos may use the camera (an iPhone with the reason
     "myCarlos uses the camera to save photos of your health documents…"). Allow it. The vault
     stays unlocked while the phone asks, the back camera's view shows, and the steps above work
     the same. Then check:
@@ -346,9 +345,9 @@ On every platform:
     - **TalkBack or VoiceOver:** the shutter is read as "Take photo", and after a photo the focus
       is on **Use photo**. At the largest text size, every button can be reached.
 12a. **Pictures from files.** Take a FAKE JPEG that carries a place and time (a phone photo with Location on,
-    or one made with `exiftool -GPSLatitude=1 -GPSLongitude=1 -DateTimeOriginal=...`) and choose **New** and that
-    file. Open the added picture:
-    it is shown upright (try a portrait photo a phone stored sideways). Run `exiftool` on the original: unchanged.
+    or one made with `exiftool -GPSLatitude=1 -GPSLongitude=1 -DateTimeOriginal=...`) and choose **Add file**, then
+    **Import file**. Select the picture, open it in the library and check that it appears upright
+    (try a portrait photo a phone stored sideways). Run `exiftool` on the original: unchanged.
     **Export** it (or use a readable export) and run `exiftool` on that copy: no GPS, time, make or model, no
     thumbnail. Then choose a **HEIC** and a text file renamed `.pdf`: each is refused with a plain
     message that names the file, and the others in the same choice are still added.

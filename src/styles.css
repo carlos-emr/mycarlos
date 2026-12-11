@@ -5670,7 +5670,11 @@ button:disabled,
   /* Text here sits on a Canvas backplate, so a main button is drawn as any
      button rather than LinkText behind it. A toggle's thumb is no text: on
      LinkText it is Canvas, a pair every contrast theme keeps apart. */
-  .button.primary:not(:disabled):not([aria-disabled="true"]),
+  .button.primary:not(:disabled):not([aria-disabled="true"]) {
+    border: 1px solid ButtonBorder;
+    background: ButtonFace;
+    color: ButtonText;
+  }
   .toggle:not(.off)::after {
     background: Canvas;
   }
