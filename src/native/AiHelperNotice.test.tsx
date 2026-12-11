@@ -2,6 +2,7 @@ import { humanText } from "../test/humanText";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { userEvent as realKeys } from "vitest/browser";
 import { AiHelperNotice } from "./AiHelperNotice";
 
 describe("the AI helper notice", () => {
@@ -25,7 +26,7 @@ describe("the AI helper notice", () => {
     );
     await user.tab({ shift: true });
     expect(summary).toHaveFocus();
-    await user.keyboard("{Enter}");
+    await realKeys.keyboard("{Enter}");
     expect(example).toBeVisible();
     for (const part of [
       "never sends your documents, or anything about you, over the internet",
