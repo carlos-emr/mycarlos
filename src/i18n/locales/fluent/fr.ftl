@@ -2142,7 +2142,7 @@ aiHelper-resultLabelInfo = Ce que signifie « Brouillon IA »
 
 ai-label-settingsTitle = Avertissement sur les réponses de l’IA
 
-ai-label-settingsBody = Les réponses de l’IA peuvent contenir des erreurs, et chacune l’indique. Si vous choisissez « Ne plus afficher » sur une réponse, les réponses suivantes affichent une courte étiquette « Brouillon IA » au lieu de la phrase complète.
+ai-label-settingsBody = Les réponses de l’IA peuvent être fausses. Chacune le rappelle. Si vous aviez choisi un avertissement plus court, vous pouvez rétablir l’avertissement complet ici.
 
 ai-label-settingsShowFull = Afficher de nouveau l’avertissement complet
 
@@ -2350,6 +2350,18 @@ aiHelper-notice-introShare = myCarlos peut préparer le texte d’un document po
 aiHelper-notice-intro = L’assistant IA explique un document en termes simples, ici sur cet appareil, et peut préparer le texte d’un document pour le service d’IA de votre choix. Il n’envoie jamais par Internet vos documents ni rien à votre sujet. La seule chose qu’il récupère est son fichier de modèle, et seulement si vous choisissez de le télécharger. Son téléchargement montre l’adresse Internet de cet appareil au site de téléchargement.
 
 aiHelper-notice-testBuild = Cette version de développement est réservée aux fichiers fictifs. Ne l’utilisez pas avec de vraies informations de santé.
+
+aiHelper-notice-deviceSummary = L’assistant IA résume les documents sur cet appareil. Vos documents restent sur cet appareil pendant cette étape.
+
+aiHelper-notice-exportSummary = Relisez tout l’aperçu avant d’enregistrer. Certains renseignements permettant d’identifier une personne peuvent échapper à myCarlos. Le fichier n’est pas chiffré. Vous choisissez de le transmettre ou non à un autre service d’IA.
+
+aiHelper-notice-cloudSummary = L’IA en nuage est facultative. Si vous l’activez, myCarlos vous demande de confirmer chaque envoi à votre fournisseur d’IA.
+
+aiHelper-notice-adviceSummary = L’IA peut se tromper.
+
+aiHelper-notice-preferenceHelp = Passez cet avis automatique avant d’utiliser l’IA sur cet appareil. Vous pouvez modifier ce choix dans « À propos de l’assistant IA ».
+
+aiHelper-notice-details = Tous les détails sur l’utilisation locale et l’exportation manuelle
 
 aiHelper-notice-shareHeading = Enregistrer le texte pour un autre service d’IA
 

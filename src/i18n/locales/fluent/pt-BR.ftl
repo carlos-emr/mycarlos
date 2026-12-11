@@ -2142,7 +2142,7 @@ aiHelper-resultLabelInfo = O que significa “Rascunho de IA”
 
 ai-label-settingsTitle = Aviso nas respostas da IA
 
-ai-label-settingsBody = As respostas da IA podem conter erros, e cada uma informa isso. Se você escolher “Não mostrar novamente” em uma resposta, as respostas seguintes mostram uma etiqueta curta “Rascunho de IA” no lugar da frase completa.
+ai-label-settingsBody = As respostas da IA podem estar erradas. Cada uma traz esse aviso. Se você escolheu um aviso mais curto antes, pode restaurar o aviso completo aqui.
 
 ai-label-settingsShowFull = Mostrar o aviso completo novamente
 
@@ -2350,6 +2350,18 @@ aiHelper-notice-introShare = O myCarlos pode preparar o texto de um documento pa
 aiHelper-notice-intro = O assistente de IA explica um documento em palavras simples, aqui neste dispositivo, e pode preparar o texto de um documento para o serviço de IA que você escolher. Ele nunca envia pela internet os seus documentos nem nada sobre você. A única coisa que ele busca é o seu arquivo de modelo, e somente se você escolher baixá-lo. Ao baixá-lo, o site de download vê o endereço de internet deste dispositivo.
 
 aiHelper-notice-testBuild = Esta versão de desenvolvimento é só para arquivos fictícios. Não a use com informações de saúde reais.
+
+aiHelper-notice-deviceSummary = O assistente de IA resume documentos neste dispositivo. Seus documentos ficam aqui durante essa etapa.
+
+aiHelper-notice-exportSummary = Revise toda a prévia antes de salvar. O myCarlos pode deixar passar dados de identificação. O arquivo não é criptografado. Você decide se quer compartilhá-lo com outro serviço de IA.
+
+aiHelper-notice-cloudSummary = A IA na nuvem é opcional. Se você ativá-la, o myCarlos pede sua confirmação a cada envio ao seu provedor de IA.
+
+aiHelper-notice-adviceSummary = A IA pode errar.
+
+aiHelper-notice-preferenceHelp = Pule os avisos automáticos antes de usar a IA neste dispositivo. Você pode mudar essa escolha em Sobre o assistente de IA.
+
+aiHelper-notice-details = Todos os detalhes sobre o uso local e a exportação manual
 
 aiHelper-notice-shareHeading = Salvar o texto para outro serviço de IA
 

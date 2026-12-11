@@ -2115,7 +2115,7 @@ aiHelper-resultLabelInfo = What “AI draft” means
 
 ai-label-settingsTitle = Warning on AI answers
 
-ai-label-settingsBody = AI answers can be wrong. Each one says so. If you choose “Don't show this again” on an answer, later answers show a short “AI draft” label instead of the full sentence.
+ai-label-settingsBody = AI answers can be wrong. Each one says so. If you previously chose a shorter warning, you can restore the full warning here.
 
 ai-label-settingsShowFull = Show the full warning again
 
@@ -2324,6 +2324,18 @@ aiHelper-notice-introShare = myCarlos can prepare a document's text for an AI se
 aiHelper-notice-intro = The AI helper explains a document in plain words, here on this device, and can prepare a document's text for an AI service you choose. It never sends your documents, or anything about you, over the internet. The only thing it fetches is its model file, and only if you choose to download it. Fetching it shows this device’s internet address to the download site.
 
 aiHelper-notice-testBuild = This development build is for synthetic (made-up) files only. Do not use it with real health information.
+
+aiHelper-notice-deviceSummary = The AI helper summarizes documents on this device. Your documents stay here during this step.
+
+aiHelper-notice-exportSummary = Review the whole preview before saving. myCarlos can miss identifying details. The file is unencrypted. You choose whether to share it with another AI service.
+
+aiHelper-notice-cloudSummary = Cloud AI is optional. If you turn it on, myCarlos asks you to confirm each send to your AI provider.
+
+aiHelper-notice-adviceSummary = AI can be wrong.
+
+aiHelper-notice-preferenceHelp = Skip automatic notices before using AI on this device. You can change this choice in About the AI helper.
+
+aiHelper-notice-details = Full details on local use and manual export
 
 aiHelper-notice-shareHeading = Saving text for another AI service
 

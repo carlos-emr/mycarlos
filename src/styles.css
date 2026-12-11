@@ -6039,12 +6039,51 @@ button:disabled,
   }
 }
 .record-dialog.native-ai-notice {
-  width: min(680px, 100%);
+  display: grid;
+  grid-template-rows: auto minmax(min(5rem, 30vh), 1fr) auto;
+  width: min(54rem, 100%);
+  max-height: min(38rem, calc(100vh - 40px));
+  max-height: min(38rem, calc(100dvh - 40px));
+}
+.native-ai-notice .dialog-head h2 {
+  margin: 0;
+  white-space: normal;
 }
 .native-ai-notice-body {
   display: grid;
+  align-content: start;
   gap: 10px;
   padding: 12px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.native-ai-notice-body:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: -3px;
+}
+.native-ai-notice-preference label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.native-ai-notice-preference p {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+.native-ai-notice-details {
+  border-top: 1px solid var(--line);
+}
+.native-ai-notice-details summary {
+  padding-block: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.native-ai-notice-disclosure {
+  display: grid;
+  gap: 10px;
+  padding-block: 8px 4px;
 }
 .native-ai-notice-body p,
 .native-ai-notice-body h3 {

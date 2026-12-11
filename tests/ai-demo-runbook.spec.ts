@@ -259,9 +259,10 @@ test("the demo runbook, steps 3 to 12, matches the app", async ({ page }) => {
         .toBeVisible();
       await says(
         notice,
-        "The AI helper explains a document in plain words, here on this device",
+        "The AI helper summarizes documents on this device",
         "step 7",
       );
+      await notice.locator("summary").click();
       await expect
         .soft(
           notice.getByRole("heading", {

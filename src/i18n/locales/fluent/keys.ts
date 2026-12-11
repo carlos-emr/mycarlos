@@ -981,6 +981,12 @@ export const MESSAGE_KEYS = [
   "aiHelper.notice.introShare",
   "aiHelper.notice.intro",
   "aiHelper.notice.testBuild",
+  "aiHelper.notice.deviceSummary",
+  "aiHelper.notice.exportSummary",
+  "aiHelper.notice.cloudSummary",
+  "aiHelper.notice.adviceSummary",
+  "aiHelper.notice.preferenceHelp",
+  "aiHelper.notice.details",
   "aiHelper.notice.shareHeading",
   "aiHelper.notice.shareBody",
   "aiHelper.notice.previewBody",
@@ -2828,6 +2834,12 @@ const FLUENT_IDS_BY_KEY = {
   "aiHelper.notice.introShare": "aiHelper-notice-introShare",
   "aiHelper.notice.intro": "aiHelper-notice-intro",
   "aiHelper.notice.testBuild": "aiHelper-notice-testBuild",
+  "aiHelper.notice.deviceSummary": "aiHelper-notice-deviceSummary",
+  "aiHelper.notice.exportSummary": "aiHelper-notice-exportSummary",
+  "aiHelper.notice.cloudSummary": "aiHelper-notice-cloudSummary",
+  "aiHelper.notice.adviceSummary": "aiHelper-notice-adviceSummary",
+  "aiHelper.notice.preferenceHelp": "aiHelper-notice-preferenceHelp",
+  "aiHelper.notice.details": "aiHelper-notice-details",
   "aiHelper.notice.shareHeading": "aiHelper-notice-shareHeading",
   "aiHelper.notice.shareBody": "aiHelper-notice-shareBody",
   "aiHelper.notice.previewBody": "aiHelper-notice-previewBody",
@@ -4803,6 +4815,12 @@ export interface MessageArgsByKey {
   "aiHelper.notice.introShare": undefined;
   "aiHelper.notice.intro": undefined;
   "aiHelper.notice.testBuild": undefined;
+  "aiHelper.notice.deviceSummary": undefined;
+  "aiHelper.notice.exportSummary": undefined;
+  "aiHelper.notice.cloudSummary": undefined;
+  "aiHelper.notice.adviceSummary": undefined;
+  "aiHelper.notice.preferenceHelp": undefined;
+  "aiHelper.notice.details": undefined;
   "aiHelper.notice.shareHeading": undefined;
   "aiHelper.notice.shareBody": undefined;
   "aiHelper.notice.previewBody": undefined;

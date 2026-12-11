@@ -85,7 +85,7 @@ import { IphoneDocumentReader } from "./IphoneDocumentReader";
 import { modelRunsHere, nativeLocalModel } from "../ai/localModel";
 import type { ModelStatus } from "../ai/types";
 import { AnonymizePreview } from "./AnonymizePreview";
-import { AiHelperNotice } from "./AiHelperNotice";
+import { AI_NOTICE_STORAGE_KEY, AiHelperNotice } from "./AiHelperNotice";
 import { MoveTargetSelect, parseMoveTarget } from "./MoveTargetSelect";
 import { CameraDialog } from "./CameraDialog";
 import { PhotoViewer } from "./PhotoViewer";
@@ -406,18 +406,45 @@ export function VaultLibrary({
     before: string | null;
     then?: () => void;
     onThisDevice: boolean;
+    wasSkippingLocalNotice?: boolean;
   } | null>(null);
   // Which notice was seen this session: "device" when it said what the AI
   // on this computer does, "share" when it gave only the export's text.
   const [aiNoticeSeen, setAiNoticeSeen] = useState<"share" | "device" | null>(
     null,
   );
+  const [skipLocalAiNotice, setSkipLocalAiNotice] = useState(() => {
+    try {
+      return window.localStorage.getItem(AI_NOTICE_STORAGE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const changeLocalAiNotice = (skip: boolean) => {
+    setSkipLocalAiNotice(skip);
+    try {
+      if (skip) window.localStorage.setItem(AI_NOTICE_STORAGE_KEY, "1");
+      else window.localStorage.removeItem(AI_NOTICE_STORAGE_KEY);
+    } catch {
+      // Storage can be unavailable. Apply the choice for this session.
+    }
+  };
   const openAiNotice = (next: { before: string | null; then?: () => void }) =>
     void localModel.status().then(
       (status) =>
         mountedRef.current &&
-        setAiNotice({ ...next, onThisDevice: modelRunsHere(status) }),
-      () => mountedRef.current && setAiNotice({ ...next, onThisDevice: false }),
+        setAiNotice({
+          ...next,
+          onThisDevice: modelRunsHere(status),
+          wasSkippingLocalNotice: skipLocalAiNotice,
+        }),
+      () =>
+        mountedRef.current &&
+        setAiNotice({
+          ...next,
+          onThisDevice: false,
+          wasSkippingLocalNotice: skipLocalAiNotice,
+        }),
     );
   // Before the reader's Summary or Explain: the notice comes first, once a
   // session, when there is a model to use. With none, nothing can reach one:
@@ -425,7 +452,7 @@ export function VaultLibrary({
   const beforeFirstAiUse = (open: () => void) => {
     // The export's text alone (a status that could not be read then) does
     // not count: the device's text still comes first.
-    if (aiNoticeSeen === "device") {
+    if (skipLocalAiNotice || aiNoticeSeen === "device") {
       open();
       return;
     }
@@ -4372,6 +4399,13 @@ export function VaultLibrary({
             <AiHelperNotice
               action={aiNotice.before || aiNotice.then ? "continue" : "close"}
               onThisDevice={aiNotice.onThisDevice}
+              cloudSendAvailable={cloudAiBuild()}
+              automaticNotice={
+                aiNotice.before === null &&
+                (aiNotice.onThisDevice || aiNotice.wasSkippingLocalNotice)
+                  ? { skip: skipLocalAiNotice, onChange: changeLocalAiNotice }
+                  : undefined
+              }
               // Answers are kept with the document, in the vault (#212).
               answersKept
               onClose={() => {

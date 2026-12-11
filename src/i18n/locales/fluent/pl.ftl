@@ -2185,7 +2185,7 @@ aiHelper-resultLabelInfo = Co oznacza „Szkic AI”
 
 ai-label-settingsTitle = Ostrzeżenie przy odpowiedziach AI
 
-ai-label-settingsBody = Odpowiedzi AI mogą zawierać błędy, a każda o tym informuje. Jeśli przy jednej odpowiedzi wybierzesz „Nie pokazuj ponownie”, kolejne odpowiedzi pokażą krótką etykietę „Szkic AI” zamiast pełnego zdania.
+ai-label-settingsBody = Odpowiedzi AI mogą być błędne. Każda odpowiedź o tym informuje. Jeśli wcześniej wybrano krótsze ostrzeżenie, tutaj można przywrócić pełną treść.
 
 ai-label-settingsShowFull = Pokaż ponownie pełne ostrzeżenie
 
@@ -2397,6 +2397,18 @@ aiHelper-notice-introShare = myCarlos może przygotować tekst dokumentu dla wyb
 aiHelper-notice-intro = Asystent AI wyjaśnia dokument prostymi słowami, tutaj, na tym urządzeniu, i może przygotować tekst dokumentu dla wybranej usługi AI. Nigdy nie wysyła przez internet dokumentów użytkownika ani niczego o użytkowniku. Pobiera tylko plik modelu, i to wyłącznie wtedy, gdy użytkownik zdecyduje się go pobrać. Pobranie go ujawnia adres internetowy tego urządzenia stronie, z której następuje pobieranie.
 
 aiHelper-notice-testBuild = Ta wersja rozwojowa jest przeznaczona do użytku wyłącznie z fikcyjnymi plikami. Nie używaj jej z prawdziwymi informacjami o zdrowiu.
+
+aiHelper-notice-deviceSummary = Asystent AI streszcza dokumenty na tym urządzeniu. Na tym etapie dokumenty pozostają na urządzeniu.
+
+aiHelper-notice-exportSummary = Przed zapisaniem proszę przeczytać cały podgląd. myCarlos może przeoczyć niektóre dane pozwalające ustalić tożsamość. Plik nie jest szyfrowany. Można samodzielnie zdecydować, czy udostępnić go innej usłudze AI.
+
+aiHelper-notice-cloudSummary = AI w chmurze jest opcjonalna. Po jej włączeniu myCarlos prosi o potwierdzenie każdej wysyłki do dostawcy AI.
+
+aiHelper-notice-adviceSummary = AI może się mylić.
+
+aiHelper-notice-preferenceHelp = Pomija automatyczne informacje przed użyciem AI na tym urządzeniu. Ten wybór można zmienić w sekcji O asystencie AI.
+
+aiHelper-notice-details = Pełne informacje o użyciu na urządzeniu i ręcznym eksporcie
 
 aiHelper-notice-shareHeading = Zapisywanie tekstu dla innej usługi AI
 

@@ -334,8 +334,9 @@ describe("the reader's AI helper", () => {
     ).toBeNull();
   });
 
-  it("shortens the warning to an AI draft tag after Don't show this again, never removes the tag, and brings the sentence back from the info button", async () => {
+  it("honors a saved short label for this model and keeps an accuracy warning visible in Summary", async () => {
     window.localStorage.removeItem(AI_LABEL_STORAGE_KEY);
+    rememberShortAiLabel("summary", FAKE_MODEL.sha256);
     try {
       const model = fakeLocalModel({
         sentences: () => [
@@ -354,12 +355,8 @@ describe("the reader's AI helper", () => {
       });
       const sentence =
         "Written by AI and may be wrong. Check with your doctor.";
-      expect(await within(panel).findByText(sentence)).toBeVisible();
-      await user.click(
-        within(panel).getByRole("button", { name: "Don't show this again" }),
-      );
-      // The full sentence is hidden; the short tag stays, and says what it means on demand.
-      expect(within(panel).getByText("AI draft")).toBeVisible();
+      expect(await within(panel).findByText("AI draft")).toBeVisible();
+      expect(within(panel).getByText("AI can be wrong.")).toBeVisible();
       expect(within(panel).getByText(sentence)).not.toBeVisible();
       const info = within(panel).getByRole("button", {
         name: "What “AI draft” means",
@@ -368,9 +365,7 @@ describe("the reader's AI helper", () => {
       await user.click(info);
       expect(info).toHaveAttribute("aria-expanded", "true");
       expect(within(panel).getByText(sentence)).toBeVisible();
-      // The focus went to the button that took Hide's place, not to the page.
       expect(info).toHaveFocus();
-      // The choice is kept: the same tool and model show the tag again, with no Hide button.
       expect(window.localStorage.getItem(AI_LABEL_STORAGE_KEY)).toContain(
         "summary:",
       );
@@ -382,7 +377,7 @@ describe("the reader's AI helper", () => {
     }
   });
 
-  it("shows the full sentence again for a model the choice was not made for, and describes Hide by the warning", async () => {
+  it("shows the full Summary warning for another model without a dismissal button", async () => {
     window.localStorage.removeItem(AI_LABEL_STORAGE_KEY);
     // A choice for some other model.
     rememberShortAiLabel("summary", "f".repeat(64));
@@ -406,11 +401,9 @@ describe("the reader's AI helper", () => {
         "Written by AI and may be wrong. Check with your doctor.";
       expect(await within(panel).findByText(sentence)).toBeVisible();
       expect(within(panel).queryByText("AI draft")).toBeNull();
-      // Hide is described by the warning it hides.
-      const hide = within(panel).getByRole("button", {
-        name: "Don't show this again",
-      });
-      expect(hide).toHaveAccessibleDescription(sentence);
+      expect(
+        within(panel).queryByRole("button", { name: "Don't show this again" }),
+      ).toBeNull();
     } finally {
       showFullAiLabelAgain();
       window.localStorage.removeItem(AI_LABEL_STORAGE_KEY);

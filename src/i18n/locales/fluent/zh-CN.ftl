@@ -1939,7 +1939,7 @@ aiHelper-resultLabelInfo = “AI 草稿”是什么意思
 
 ai-label-settingsTitle = AI 回答上的提示
 
-ai-label-settingsBody = AI 回答可能有误，每条回答都会这样说明。如果您在某条回答上选择“不再显示”，之后的回答会显示简短的“AI 草稿”标签，而不是完整的句子。
+ai-label-settingsBody = AI 的回答可能有误。每条回答都会提示这一点。如果您之前选择了较短的提醒，可以在此恢复完整提醒。
 
 ai-label-settingsShowFull = 再次显示完整提示
 
@@ -2136,6 +2136,18 @@ aiHelper-notice-introShare = myCarlos 可以为您选择的 AI 服务准备文�
 aiHelper-notice-intro = AI 助手会在这台设备上用通俗易懂的文字解释文档，也可以为您选择的 AI 服务准备文档的文本。它绝不会通过互联网发送您的文档或任何关于您的信息。它唯一会获取的是其模型文件，而且只有在您选择下载时才会获取。下载时，下载网站会看到这台设备的互联网地址。
 
 aiHelper-notice-testBuild = 此开发版本仅供合成（虚构）文件使用。请勿用于真实的健康信息。
+
+aiHelper-notice-deviceSummary = AI 助手会在此设备上生成文档摘要。在此过程中，您的文档保留在这台设备上。
+
+aiHelper-notice-exportSummary = 保存前请检查完整的预览。myCarlos 可能会漏掉能识别个人身份的信息。文件未加密。您可以自行决定是否将文件分享给其他 AI 服务。
+
+aiHelper-notice-cloudSummary = 云端 AI 是可选功能。如果您开启此功能，myCarlos 每次向您的 AI 服务提供商发送文本前都会请您确认。
+
+aiHelper-notice-adviceSummary = AI 可能出错。
+
+aiHelper-notice-preferenceHelp = 跳过在此设备上使用 AI 前自动显示的提示。您可以在“关于 AI 助手”中更改此选择。
+
+aiHelper-notice-details = 设备端使用和手动导出的完整说明
 
 aiHelper-notice-shareHeading = 为其他 AI 服务保存文本
 
