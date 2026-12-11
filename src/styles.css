@@ -5077,7 +5077,7 @@ p {
     width: min(1200px, 94vw);
   }
   .video-frame {
-    --video-chrome: 21.75rem;
+    --video-chrome: 23.75rem;
     --video-picture-height: max(8rem, calc(100vh - var(--video-chrome)));
     box-sizing: border-box;
     width: max(
