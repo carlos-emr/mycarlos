@@ -4871,8 +4871,68 @@ p {
   gap: 4px;
   padding: 0 12px 4px;
 }
+.video-volume {
+  display: inline-flex;
+  flex: 0 0 52px;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  min-height: 44px;
+}
+.video-volume-compact {
+  display: none;
+}
+.video-volume input {
+  flex: 1 1 52px;
+  width: 52px;
+  min-width: 48px;
+  min-height: 44px;
+  margin: 0;
+  accent-color: var(--teal);
+}
+.video-output-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 12px 8px;
+}
+.video-speaker-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  max-width: 190px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+}
+.video-speaker-choice select {
+  max-width: 100%;
+  margin-inline-start: 6px;
+  color: inherit;
+  background: inherit;
+  font: inherit;
+}
+.video-speaker-error {
+  flex-basis: 100%;
+  color: var(--danger, #a32020);
+  text-align: center;
+  font-size: 0.875rem;
+}
 /* A phone's narrow dialog: the bar's own margins are the dialog's, and the times take less room. */
 @media (max-width: 26.25em) {
+  .video-volume-wide {
+    display: none;
+  }
+  .video-volume-compact {
+    display: flex;
+    justify-content: center;
+    padding: 0 12px 4px;
+  }
   .video-time {
     min-width: 2.6ch;
   }

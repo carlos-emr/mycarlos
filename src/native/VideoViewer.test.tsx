@@ -4,6 +4,7 @@ import {
   render,
   screen,
   within,
+  waitFor,
 } from "@testing-library/react";
 import { StrictMode } from "react";
 import axe from "axe-core";
@@ -130,6 +131,149 @@ describe("VideoViewer", () => {
     expect(video.muted).toBe(true);
     key("M");
     expect(video.muted).toBe(false);
+  });
+
+  it("keeps the visible volume slider in sync with shortcuts and media volume changes", () => {
+    const { video } = open();
+    const slider = screen.getByRole("slider", { name: "Volume" });
+    expect(slider).toHaveValue("1");
+    fireEvent.change(slider, { target: { value: "0.25" } });
+    expect(video.volume).toBe(0.25);
+
+    fireEvent.keyDown(video, { key: "ArrowUp" });
+    expect(video.volume).toBeCloseTo(0.35);
+    expect(slider).toHaveValue("0.35");
+
+    video.volume = 0.6;
+    video.muted = true;
+    fireEvent(video, new Event("volumechange"));
+    expect(slider).toHaveValue("0.6");
+    expect(screen.getByRole("button", { name: "Unmute (m)" })).toBeVisible();
+  });
+
+  it("uses the user-triggered system speaker chooser without asking for microphone access", async () => {
+    const prototype = HTMLMediaElement.prototype as HTMLMediaElement & {
+      setSinkId?: (sinkId: string) => Promise<void>;
+    };
+    const previousSink = Object.getOwnPropertyDescriptor(
+      prototype,
+      "setSinkId",
+    );
+    const previousMedia = Object.getOwnPropertyDescriptor(
+      navigator,
+      "mediaDevices",
+    );
+    const setSinkId = vi.fn(async (_id: string) => {});
+    const getUserMedia = vi.fn();
+    const selectAudioOutput = vi.fn(
+      async () => ({ deviceId: "FAKE-speaker" }) as MediaDeviceInfo,
+    );
+    Object.defineProperty(prototype, "setSinkId", {
+      configurable: true,
+      value: setSinkId,
+    });
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        enumerateDevices: vi.fn(async () => []),
+        getUserMedia,
+        selectAudioOutput,
+      },
+    });
+    try {
+      open();
+      fireEvent.click(screen.getByRole("button", { name: "Choose speaker" }));
+      await waitFor(() =>
+        expect(setSinkId).toHaveBeenCalledWith("FAKE-speaker"),
+      );
+      expect(selectAudioOutput).toHaveBeenCalledTimes(1);
+      expect(getUserMedia).not.toHaveBeenCalled();
+
+      selectAudioOutput.mockRejectedValueOnce(
+        new DOMException("chooser closed", "NotAllowedError"),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Choose speaker" }));
+      await waitFor(() => expect(selectAudioOutput).toHaveBeenCalledTimes(2));
+      expect(
+        screen.queryByRole("status", {
+          name: "Could not change the speaker. The current output is unchanged.",
+        }),
+      ).toBeNull();
+    } finally {
+      if (previousSink)
+        Object.defineProperty(prototype, "setSinkId", previousSink);
+      else delete (prototype as { setSinkId?: unknown }).setSinkId;
+      if (previousMedia)
+        Object.defineProperty(navigator, "mediaDevices", previousMedia);
+      else delete (navigator as { mediaDevices?: unknown }).mediaDevices;
+    }
+  });
+
+  it("offers only already-enumerated outputs when the system picker is unavailable", async () => {
+    const prototype = HTMLMediaElement.prototype as HTMLMediaElement & {
+      setSinkId?: (sinkId: string) => Promise<void>;
+    };
+    const previousSink = Object.getOwnPropertyDescriptor(
+      prototype,
+      "setSinkId",
+    );
+    const previousMedia = Object.getOwnPropertyDescriptor(
+      navigator,
+      "mediaDevices",
+    );
+    const setSinkId = vi
+      .fn(async (_id: string) => {})
+      .mockRejectedValueOnce(new DOMException("denied", "NotAllowedError"));
+    const getUserMedia = vi.fn();
+    Object.defineProperty(prototype, "setSinkId", {
+      configurable: true,
+      value: setSinkId,
+    });
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        enumerateDevices: vi.fn(async () => [
+          { deviceId: "default", kind: "audiooutput", label: "Default" },
+          {
+            deviceId: "FAKE-speaker",
+            kind: "audiooutput",
+            label: "FAKE Speakers",
+          },
+          {
+            deviceId: "FAKE-microphone",
+            kind: "audioinput",
+            label: "FAKE Mic",
+          },
+        ]),
+        getUserMedia,
+      },
+    });
+    try {
+      open();
+      const chooser = await screen.findByRole("combobox", {
+        name: "Choose speaker",
+      });
+      expect(
+        within(chooser).getByRole("option", { name: "FAKE Speakers" }),
+      ).toBeVisible();
+      expect(
+        within(chooser).queryByRole("option", { name: "FAKE Mic" }),
+      ).toBeNull();
+      fireEvent.change(chooser, { target: { value: "FAKE-speaker" } });
+      await screen.findByRole("status");
+      expect(setSinkId).toHaveBeenCalledWith("FAKE-speaker");
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Could not change the speaker. The current output is unchanged.",
+      );
+      expect(getUserMedia).not.toHaveBeenCalled();
+    } finally {
+      if (previousSink)
+        Object.defineProperty(prototype, "setSinkId", previousSink);
+      else delete (prototype as { setSinkId?: unknown }).setSinkId;
+      if (previousMedia)
+        Object.defineProperty(navigator, "mediaDevices", previousMedia);
+      else delete (navigator as { mediaDevices?: unknown }).mediaDevices;
+    }
   });
 
   it("leaves a button its own keys and ignores shortcuts that carry a modifier", () => {
@@ -552,7 +696,7 @@ describe("VideoViewer", () => {
 
   it("keeps Space and the player's letters while the scrubber has the focus, and its arrows, Home and End", () => {
     const { video } = open();
-    const scrubber = screen.getByRole("slider");
+    const scrubber = screen.getByRole("slider", { name: "Position" });
     scrubber.focus();
     play.mockClear();
     // Space and K play or pause, from the scrubber too.

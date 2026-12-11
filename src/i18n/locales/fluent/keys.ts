@@ -1303,6 +1303,9 @@ export const MESSAGE_KEYS = [
   "interface.VideoViewer.forwardBig",
   "interface.VideoViewer.volumeUp",
   "interface.VideoViewer.volumeDown",
+  "interface.VideoViewer.volume",
+  "interface.VideoViewer.chooseSpeaker",
+  "interface.VideoViewer.speakerUnavailable",
   "interface.VideoViewer.mute",
   "interface.VideoViewer.unmute",
   "interface.VideoViewer.start",
@@ -3291,6 +3294,10 @@ const FLUENT_IDS_BY_KEY = {
   "interface.VideoViewer.forwardBig": "interface-VideoViewer-forwardBig",
   "interface.VideoViewer.volumeUp": "interface-VideoViewer-volumeUp",
   "interface.VideoViewer.volumeDown": "interface-VideoViewer-volumeDown",
+  "interface.VideoViewer.volume": "interface-VideoViewer-volume",
+  "interface.VideoViewer.chooseSpeaker": "interface-VideoViewer-chooseSpeaker",
+  "interface.VideoViewer.speakerUnavailable":
+    "interface-VideoViewer-speakerUnavailable",
   "interface.VideoViewer.mute": "interface-VideoViewer-mute",
   "interface.VideoViewer.unmute": "interface-VideoViewer-unmute",
   "interface.VideoViewer.start": "interface-VideoViewer-start",
@@ -5167,6 +5174,9 @@ export interface MessageArgsByKey {
   "interface.VideoViewer.forwardBig": { seconds: FluentArgument };
   "interface.VideoViewer.volumeUp": undefined;
   "interface.VideoViewer.volumeDown": undefined;
+  "interface.VideoViewer.volume": undefined;
+  "interface.VideoViewer.chooseSpeaker": undefined;
+  "interface.VideoViewer.speakerUnavailable": undefined;
   "interface.VideoViewer.mute": undefined;
   "interface.VideoViewer.unmute": undefined;
   "interface.VideoViewer.start": undefined;

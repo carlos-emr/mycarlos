@@ -776,6 +776,7 @@ pub enum MessageId {
     InterfaceVideoHelpTitle,
     InterfaceVideoViewerArrowKeys,
     InterfaceVideoViewerBackBig,
+    InterfaceVideoViewerChooseSpeaker,
     InterfaceVideoViewerControls,
     InterfaceVideoViewerEnd,
     InterfaceVideoViewerForwardBig,
@@ -787,10 +788,12 @@ pub enum MessageId {
     InterfaceVideoViewerPlayer,
     InterfaceVideoViewerPosition,
     InterfaceVideoViewerPositionText,
+    InterfaceVideoViewerSpeakerUnavailable,
     InterfaceVideoViewerStart,
     InterfaceVideoViewerThisVideoCouldNotBePlayed,
     InterfaceVideoViewerUnmute,
     InterfaceVideoViewerVideo,
+    InterfaceVideoViewerVolume,
     InterfaceVideoViewerVolumeDown,
     InterfaceVideoViewerVolumeUp,
     InterfaceCameraDenied,
@@ -2488,6 +2491,7 @@ impl MessageId {
         Self::InterfaceVideoHelpTitle,
         Self::InterfaceVideoViewerArrowKeys,
         Self::InterfaceVideoViewerBackBig,
+        Self::InterfaceVideoViewerChooseSpeaker,
         Self::InterfaceVideoViewerControls,
         Self::InterfaceVideoViewerEnd,
         Self::InterfaceVideoViewerForwardBig,
@@ -2499,10 +2503,12 @@ impl MessageId {
         Self::InterfaceVideoViewerPlayer,
         Self::InterfaceVideoViewerPosition,
         Self::InterfaceVideoViewerPositionText,
+        Self::InterfaceVideoViewerSpeakerUnavailable,
         Self::InterfaceVideoViewerStart,
         Self::InterfaceVideoViewerThisVideoCouldNotBePlayed,
         Self::InterfaceVideoViewerUnmute,
         Self::InterfaceVideoViewerVideo,
+        Self::InterfaceVideoViewerVolume,
         Self::InterfaceVideoViewerVolumeDown,
         Self::InterfaceVideoViewerVolumeUp,
         Self::InterfaceCameraDenied,
@@ -4538,6 +4544,7 @@ impl MessageId {
             Self::InterfaceVideoHelpTitle => "interface-VideoHelp-title",
             Self::InterfaceVideoViewerArrowKeys => "interface-VideoViewer-arrowKeys",
             Self::InterfaceVideoViewerBackBig => "interface-VideoViewer-backBig",
+            Self::InterfaceVideoViewerChooseSpeaker => "interface-VideoViewer-chooseSpeaker",
             Self::InterfaceVideoViewerControls => "interface-VideoViewer-controls",
             Self::InterfaceVideoViewerEnd => "interface-VideoViewer-end",
             Self::InterfaceVideoViewerForwardBig => "interface-VideoViewer-forwardBig",
@@ -4549,12 +4556,16 @@ impl MessageId {
             Self::InterfaceVideoViewerPlayer => "interface-VideoViewer-player",
             Self::InterfaceVideoViewerPosition => "interface-VideoViewer-position",
             Self::InterfaceVideoViewerPositionText => "interface-VideoViewer-positionText",
+            Self::InterfaceVideoViewerSpeakerUnavailable => {
+                "interface-VideoViewer-speakerUnavailable"
+            }
             Self::InterfaceVideoViewerStart => "interface-VideoViewer-start",
             Self::InterfaceVideoViewerThisVideoCouldNotBePlayed => {
                 "interface-VideoViewer-thisVideoCouldNotBePlayed"
             }
             Self::InterfaceVideoViewerUnmute => "interface-VideoViewer-unmute",
             Self::InterfaceVideoViewerVideo => "interface-VideoViewer-video",
+            Self::InterfaceVideoViewerVolume => "interface-VideoViewer-volume",
             Self::InterfaceVideoViewerVolumeDown => "interface-VideoViewer-volumeDown",
             Self::InterfaceVideoViewerVolumeUp => "interface-VideoViewer-volumeUp",
             Self::InterfaceCameraDenied => "interface-camera-denied",
@@ -7389,6 +7400,11 @@ impl MessageId {
             "interface.VideoViewer.forwardBig" => Some(Self::InterfaceVideoViewerForwardBig),
             "interface.VideoViewer.volumeUp" => Some(Self::InterfaceVideoViewerVolumeUp),
             "interface.VideoViewer.volumeDown" => Some(Self::InterfaceVideoViewerVolumeDown),
+            "interface.VideoViewer.volume" => Some(Self::InterfaceVideoViewerVolume),
+            "interface.VideoViewer.chooseSpeaker" => Some(Self::InterfaceVideoViewerChooseSpeaker),
+            "interface.VideoViewer.speakerUnavailable" => {
+                Some(Self::InterfaceVideoViewerSpeakerUnavailable)
+            }
             "interface.VideoViewer.mute" => Some(Self::InterfaceVideoViewerMute),
             "interface.VideoViewer.unmute" => Some(Self::InterfaceVideoViewerUnmute),
             "interface.VideoViewer.start" => Some(Self::InterfaceVideoViewerStart),
