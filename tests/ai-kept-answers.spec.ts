@@ -297,9 +297,17 @@ test("the About notice opt-out survives a revisit and can be cleared from settin
   await sidebar(page)
     .getByRole("button", { name: en("ai.preferences.title"), exact: true })
     .click();
-  await page
-    .getByRole("button", { name: en("aiHelper.notice.title"), exact: true })
-    .click();
+  const settingsAbout = page.getByRole("button", {
+    name: en("aiHelper.notice.title"),
+    exact: true,
+  });
+  await expect(settingsAbout).toHaveCount(1);
+  await expect(settingsAbout).toContainText(
+    en("aiHelper.notice.adviceSummary"),
+  );
+  await settingsAbout.focus();
+  await page.keyboard.press("Enter");
+  await expect(notice).toBeVisible();
   await expect(choice).toBeChecked();
   await choice.uncheck();
   await expectNoAxeViolations(
@@ -307,6 +315,7 @@ test("the About notice opt-out survives a revisit and can be cleared from settin
     "the AI helper's About notice from settings",
   );
   await button(notice, en("interface.AnonymizePreview.close")).click();
+  await expect(settingsAbout).toBeFocused();
 
   await reloadAndUnlock();
   reader = await openReader(page);

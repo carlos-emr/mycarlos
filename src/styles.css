@@ -2325,6 +2325,17 @@ p {
   background: var(--amber-soft);
   color: var(--warning-ink);
 }
+.native-ai-about-entry {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.native-ai-about-entry strong {
+  text-decoration: underline;
+}
+.native-ai-about-entry:hover strong {
+  text-decoration-thickness: 2px;
+}
 .trash-list .file-head,
 .trash-list .file-row {
   grid-template-columns:

@@ -50,11 +50,31 @@ export function AiSettings({
           <p>{t("ai.settings.subtitle")}</p>
         </div>
       </div>
-      {/* The warning that goes with every AI answer, in words that are always on this page. */}
-      <div className="purpose-note warning">
-        <Icon name="info" />
-        <span>{t("aiHelper.notice.adviceBody")}</span>
-      </div>
+      {onOpenAiHelperNotice ? (
+        <button
+          className="purpose-note warning native-ai-about-entry"
+          type="button"
+          aria-haspopup="dialog"
+          aria-labelledby="ai-settings-about-title"
+          aria-describedby="ai-settings-about-warning"
+          onClick={onOpenAiHelperNotice}
+        >
+          <Icon name="info" />
+          <span>
+            <span id="ai-settings-about-warning">
+              {t("aiHelper.notice.adviceSummary")}
+            </span>{" "}
+            <strong id="ai-settings-about-title">
+              {t("aiHelper.notice.title")}
+            </strong>
+          </span>
+        </button>
+      ) : (
+        <div className="purpose-note warning">
+          <Icon name="info" />
+          <span>{t("aiHelper.notice.adviceSummary")}</span>
+        </div>
+      )}
       <div className="setting-list setting-cards">
         <section className="setting-row">
           <div>
@@ -112,23 +132,6 @@ export function AiSettings({
             )}
           </div>
         </section>
-        {onOpenAiHelperNotice && (
-          <section className="setting-row">
-            <div>
-              <h2>{t("aiHelper.notice.title")}</h2>
-              <p>{t("aiHelper.notice.introShare")}</p>
-            </div>
-            <div>
-              <button
-                className="button"
-                type="button"
-                onClick={onOpenAiHelperNotice}
-              >
-                {t("aiHelper.notice.title")}
-              </button>
-            </div>
-          </section>
-        )}
         {aiStatus && <AiSpeedCheck status={aiStatus} />}
         <CloudAiSetting bridge={cloudAi} />
       </div>

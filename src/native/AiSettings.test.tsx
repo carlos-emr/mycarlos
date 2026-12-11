@@ -27,10 +27,33 @@ describe("Settings → AI helper: the warning at the top", () => {
         <AiSettings aiStatus={null} onAiStatus={vi.fn()} />,
       );
       expect(
-        screen.getByText(translate(locale, "aiHelper.notice.adviceBody")),
+        screen.getByText(translate(locale, "aiHelper.notice.adviceSummary")),
       ).toBeVisible();
       unmount();
     }
+  });
+
+  it("offers one keyboard-accessible entry for the notice", async () => {
+    setLocaleOverride("en");
+    const open = vi.fn();
+    render(
+      <AiSettings
+        aiStatus={null}
+        onAiStatus={vi.fn()}
+        onOpenAiHelperNotice={open}
+      />,
+    );
+    const entries = screen.getAllByRole("button", {
+      name: "About the AI helper",
+    });
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toHaveAccessibleDescription("AI can be wrong.");
+    expect(entries[0]).toHaveAttribute("aria-haspopup", "dialog");
+    const user = userEvent.setup();
+    await user.tab();
+    expect(entries[0]).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(open).toHaveBeenCalledOnce();
   });
 });
 
