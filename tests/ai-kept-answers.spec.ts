@@ -298,7 +298,10 @@ test("the About notice opt-out survives a revisit and can be cleared from settin
     .getByRole("button", { name: en("ai.preferences.title"), exact: true })
     .click();
   const settingsAbout = page.getByRole("button", {
-    name: en("aiHelper.notice.title"),
+    name: [
+      en("aiHelper.notice.adviceSummary"),
+      en("aiHelper.notice.title"),
+    ].join(" "),
     exact: true,
   });
   await expect(settingsAbout).toHaveCount(1);

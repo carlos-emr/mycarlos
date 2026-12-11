@@ -55,18 +55,12 @@ export function AiSettings({
           className="purpose-note warning native-ai-about-entry"
           type="button"
           aria-haspopup="dialog"
-          aria-labelledby="ai-settings-about-title"
-          aria-describedby="ai-settings-about-warning"
           onClick={onOpenAiHelperNotice}
         >
           <Icon name="info" />
           <span>
-            <span id="ai-settings-about-warning">
-              {t("aiHelper.notice.adviceSummary")}
-            </span>{" "}
-            <strong id="ai-settings-about-title">
-              {t("aiHelper.notice.title")}
-            </strong>
+            {t("aiHelper.notice.adviceSummary")}{" "}
+            <strong>{t("aiHelper.notice.title")}</strong>
           </span>
         </button>
       ) : (

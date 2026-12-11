@@ -44,10 +44,9 @@ describe("Settings → AI helper: the warning at the top", () => {
       />,
     );
     const entries = screen.getAllByRole("button", {
-      name: "About the AI helper",
+      name: "AI can be wrong. About the AI helper",
     });
     expect(entries).toHaveLength(1);
-    expect(entries[0]).toHaveAccessibleDescription("AI can be wrong.");
     expect(entries[0]).toHaveAttribute("aria-haspopup", "dialog");
     const user = userEvent.setup();
     await user.tab();

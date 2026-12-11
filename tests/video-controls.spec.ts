@@ -284,7 +284,10 @@ test("the bar and the slim row are one row each and stay inside the screen, on t
       return {
         selector,
         overflow: row.scrollWidth - row.clientWidth,
-        kids: Array.from(row.children).map(boxOf),
+        // The narrow layout moves volume to its own row and hides the wide slider.
+        kids: Array.from(row.children)
+          .filter((child) => child.getClientRects().length > 0)
+          .map(boxOf),
       };
     });
     return {
