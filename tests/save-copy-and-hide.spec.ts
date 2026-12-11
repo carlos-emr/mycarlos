@@ -64,6 +64,10 @@ test("reader Save a copy keeps the same document and page through the question a
 
   await save.click();
   await expect(confirm).toBeVisible();
+  await expect(page.locator(".native-reader-backdrop")).toHaveAttribute(
+    "inert",
+    "",
+  );
   await confirm
     .getByRole("button", { name: en("common.cancel"), exact: true })
     .click();

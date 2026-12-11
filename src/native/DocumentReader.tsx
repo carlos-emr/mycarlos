@@ -287,6 +287,7 @@ type DocumentReaderProps = {
   /** Save a copy of the document to this computer (the toolbar's Save a copy). */
   onSaveCopy?: () => void;
   saveCopyBusy?: boolean;
+  covered?: boolean;
   /** Result of saving a copy, scoped to this reader. */
   notice?: string;
 };
@@ -312,6 +313,7 @@ function ReadingDocument({
   placeLabel,
   onSaveCopy,
   saveCopyBusy = false,
+  covered = false,
   notice,
 }: DocumentReaderProps) {
   useI18n();
@@ -1237,7 +1239,11 @@ function ReadingDocument({
       : [...Array(pageCount).keys()];
 
   return (
-    <div className="dialog-backdrop native-reader-backdrop" role="presentation">
+    <div
+      className="dialog-backdrop native-reader-backdrop"
+      role="presentation"
+      inert={covered}
+    >
       <section
         ref={dialogRef}
         className={`record-dialog native-reader native-reader-full${

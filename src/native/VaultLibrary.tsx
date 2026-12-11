@@ -2807,6 +2807,8 @@ export function VaultLibrary({
   // these is open: one list for the three, so that a new dialog is added once.
   const behindDialog = Boolean(
     activeRecord ||
+      readerRecordId ||
+      confirmation ||
       renameTarget ||
       cameraOpen ||
       videoUiOpen ||
@@ -4332,6 +4334,7 @@ export function VaultLibrary({
                   });
                 }}
                 saveCopyBusy={busy}
+                covered={confirmation?.recordId === readerRecord.id}
                 notice={readerCopyRecordId === readerRecord.id ? notice : ""}
                 onOpenOriginal={
                   androidPdfReader || iphonePdfReader
