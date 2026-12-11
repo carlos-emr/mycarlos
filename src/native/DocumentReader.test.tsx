@@ -55,7 +55,6 @@ function renderReader(
   startWithAid = false,
   extra: {
     onSaveCopy?: () => void;
-    onMore?: () => void;
     placeLabel?: string;
   } = {},
 ) {
@@ -143,7 +142,18 @@ describe("the document reader", () => {
   it.each([undefined, "", "2024-02-29"])(
     "keeps the clinic service date %s distinct from the date added",
     async (serviceDate) => {
-      renderReader(undefined, { ...record, clinicServiceDate: serviceDate });
+      renderReader(undefined, {
+        ...record,
+        clinicServiceDate: serviceDate,
+        ...(serviceDate === undefined
+          ? {}
+          : {
+              clinicPatient: {
+                name: "FAKE Clinic Patient",
+                birthDate: "1980-01-01",
+              },
+            }),
+      });
       if (serviceDate === undefined) {
         expect(screen.queryByText(/^Service date:/)).not.toBeInTheDocument();
       } else {
@@ -156,6 +166,19 @@ describe("the document reader", () => {
         ).toBeVisible();
       }
       await screen.findByRole("img", { name: humanText("Page 1 of 1") });
+      await userEvent.setup().click(button("Details"));
+      const facts = within(
+        screen.getByRole("complementary", { name: "Details" }),
+      );
+      if (serviceDate === undefined) {
+        expect(facts.queryByText("Service date")).toBeNull();
+      } else {
+        expect(facts.getByText("Service date")).toBeVisible();
+        expect(
+          facts.getByText(serviceDate || "Date not recorded"),
+        ).toBeVisible();
+      }
+      expect(facts.queryByText(/FAKE Clinic Patient/)).toBeNull();
     },
   );
 
@@ -1049,7 +1072,7 @@ describe("the reader's toolbar (#489)", () => {
               pagesOf(3),
               { ...record, displayName },
               false,
-              { onSaveCopy: vi.fn(), onMore: vi.fn() },
+              { onSaveCopy: vi.fn() },
             );
             await screen.findByRole("img", { name: humanText("Page 1 of 3") });
             const bar =
@@ -1371,14 +1394,18 @@ describe("the reader's pages (#489)", () => {
 });
 
 describe("the reader's Details (#489)", () => {
-  it("opens the document's facts beside the pages, with More… and its own Close", async () => {
+  it("shows the imported document’s facts and keeps its page and zoom when the panel closes", async () => {
     const user = userEvent.setup();
-    const onMore = vi.fn();
-    renderReader(pagesOf(2), record, false, {
-      onMore,
+    const { onClose } = renderReader(pagesOf(2), record, false, {
       placeLabel: "FAKE folder",
     });
     await screen.findByRole("img", { name: humanText("Page 1 of 2") });
+    const pageBox = screen.getByRole("textbox", { name: humanText("Page") });
+    await user.clear(pageBox);
+    await user.type(pageBox, "2{Enter}");
+    await vi.waitFor(() => expect(topPage()).toBe(1));
+    await user.click(zoomIn());
+    await waitFor(() => expect(pageBox).toHaveValue("2"));
     const details = button("Details");
     expect(details).toHaveAttribute("aria-expanded", "false");
     await user.click(details);
@@ -1388,14 +1415,15 @@ describe("the reader's Details (#489)", () => {
     });
     expect(within(column).getByText(humanText("FAKE folder"))).toBeVisible();
     expect(within(column).getByText(humanText(/^2\sKB$/))).toBeVisible();
+    expect(within(column).getByText("Test result")).toBeVisible();
+    expect(within(column).getByText("Unverified")).toBeVisible();
+    expect(within(column).getByText("Manual import")).toBeVisible();
+    expect(within(column).getByText("Date added")).toBeVisible();
+    expect(within(column).getAllByRole("button")).toHaveLength(1);
     // Beside the pages, not over them.
     expect(column.getBoundingClientRect().left).toBeGreaterThanOrEqual(
       pages().getBoundingClientRect().right - 1,
     );
-    await user.click(
-      within(column).getByRole("button", { name: humanText("More…") }),
-    );
-    expect(onMore).toHaveBeenCalledTimes(1);
     await user.click(
       within(column).getByRole("button", {
         name: humanText("Close the details"),
@@ -1403,6 +1431,10 @@ describe("the reader's Details (#489)", () => {
     );
     expect(screen.queryByRole("complementary")).toBeNull();
     expect(details).toHaveFocus();
+    await waitFor(() => expect(pageBox).toHaveValue("2"));
+    expect(button("125%, fit width")).toBe(fit());
+    expect(pages().scrollTop).toBeGreaterThan(0);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 
@@ -1415,7 +1447,6 @@ describe("the reader on a phone (#489)", () => {
     await atSize(390, 844, async () => {
       const { onClose } = renderReader(pagesOf(3), record, false, {
         onSaveCopy,
-        onMore: vi.fn(),
       });
       await screen.findByRole("img", { name: humanText("Page 1 of 3") });
       const bar = document.querySelector<HTMLElement>(".native-reader-bar")!;

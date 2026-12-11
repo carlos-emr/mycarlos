@@ -5,8 +5,8 @@ import {
   t as translateNow,
 } from "../i18n";
 import { ClinicServiceDate } from "./ClinicServiceDate";
+import { RecordMetadata } from "./RecordMetadata";
 import { RecordSource } from "./RecordSource";
-import { formatBytes } from "./recordPresentation";
 import { useMediaMatch } from "./smallWindow";
 
 import {
@@ -289,8 +289,6 @@ type DocumentReaderProps = {
   saveCopyBusy?: boolean;
   /** Result of saving a copy, scoped to this reader. */
   notice?: string;
-  /** Opens the document's own dialog: move, rename, hide and the rest (More… in Details). */
-  onMore?: () => void;
 };
 
 /** Reads a stored document inside myCarlos: its pages one under another, scrolled as one. Each
@@ -315,7 +313,6 @@ function ReadingDocument({
   onSaveCopy,
   saveCopyBusy = false,
   notice,
-  onMore,
 }: DocumentReaderProps) {
   useI18n();
   const narrow = useMediaMatch(READER_NARROW);
@@ -1768,32 +1765,11 @@ function ReadingDocument({
                 <h3 id="reader-details-title" tabIndex={-1}>
                   {detailsLabel}
                 </h3>
-                <dl className="record-metadata native-reader-facts">
-                  <div>
-                    <dt>{translateNow("library.column.added")}</dt>
-                    <dd>{new Date(record.importedAtMs).toLocaleString()}</dd>
-                  </div>
-                  <div>
-                    <dt>{translateNow("interface.RecordDetails.file")}</dt>
-                    <dd>{formatBytes(record.plaintextSize)}</dd>
-                  </div>
-                  {placeLabel && (
-                    <div>
-                      <dt>{translateNow("interface.RecordDetails.folder")}</dt>
-                      <dd>{placeLabel}</dd>
-                    </div>
-                  )}
-                </dl>
-                {onMore && (
-                  <button
-                    className="button"
-                    type="button"
-                    aria-haspopup="dialog"
-                    onClick={onMore}
-                  >
-                    {translateNow("reader.panel.more")}
-                  </button>
-                )}
+                <RecordMetadata
+                  className="native-reader-facts"
+                  record={record}
+                  placeLabel={placeLabel}
+                />
               </aside>
             )}
             {ai && aiTool && (

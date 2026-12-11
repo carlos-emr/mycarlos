@@ -4342,10 +4342,6 @@ export function VaultLibrary({
                 }}
                 saveCopyBusy={busy}
                 notice={readerCopyRecordId === readerRecord.id ? notice : ""}
-                onMore={() => {
-                  setReaderRecordId(null);
-                  setActiveRecordId(readerRecord.id);
-                }}
                 onOpenOriginal={
                   androidPdfReader || iphonePdfReader
                     ? () => setReaderShowsAid(false)
