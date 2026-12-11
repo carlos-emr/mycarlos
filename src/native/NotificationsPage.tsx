@@ -247,6 +247,25 @@ export function NotificationsPage({
         role="region"
         aria-labelledby="notifications-title"
         tabIndex={0}
+        onKeyDown={(event) => {
+          const region = event.currentTarget;
+          if (
+            event.target !== region ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey ||
+            (event.key !== "Home" && event.key !== "End") ||
+            region.scrollHeight <= region.clientHeight
+          )
+            return;
+          // Jump to the edge even while a preceding PageDown is still scrolling.
+          event.preventDefault();
+          region.scrollTo({
+            top: event.key === "Home" ? 0 : region.scrollHeight,
+            behavior: "instant",
+          });
+        }}
       >
         {empty && (
           <div className="native-notifications-empty">

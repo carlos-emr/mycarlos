@@ -374,6 +374,18 @@ for (const [label, width, height] of [
     await expectStationaryPage();
     await page.keyboard.press("Home");
     await expect.poll(scrollTop).toBe(0);
+    await page.keyboard.press("End");
+    await expect
+      .poll(() =>
+        region.evaluate(
+          (el) => el.scrollHeight - el.clientHeight - el.scrollTop,
+        ),
+      )
+      .toBeLessThanOrEqual(1);
+    await page.keyboard.press("Home");
+    await expect.poll(scrollTop).toBe(0);
+    await expect(region).toBeFocused();
+    await expectStationaryPage();
     await region.hover();
     await page.mouse.wheel(0, 480);
     await expect.poll(scrollTop).toBeGreaterThan(0);

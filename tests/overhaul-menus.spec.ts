@@ -136,6 +136,9 @@ test("a folder's … menu: Rename by keyboard, Escape cancels without a change",
   await page.goto("/");
   await expect(myRecords(page)).toBeVisible();
   await openPlace(page, /^FAKE Results/);
+  await expect(
+    page.getByRole("heading", { name: "FAKE Results", level: 1 }),
+  ).toBeFocused();
   const more = headMore(page);
   // Escape on the open menu changes nothing and returns the focus.
   await openMenu(page, more);
