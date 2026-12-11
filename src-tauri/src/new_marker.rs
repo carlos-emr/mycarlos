@@ -14,6 +14,8 @@
 //!   state starts at "seen up to now" and is written at once, so a document that arrives later is
 //!   new and one that was already there is not. A file that cannot be read or does not
 //!   authenticate is treated the same way (it is never read as "everything is new").
+//!   If the initial save fails, later snapshots and no-op updates retry the original boundary.
+//!   A file that cannot be read at all is left alone for that session.
 //! - **The rule** ([`SeenState::is_new`]): a document is new when it was filed after "seen up to"
 //!   and its id is not in the opened list. Whether it is a clinic document, not carried, not
 //!   hidden and not in Shared with me is the caller's part (`vault.rs`).
@@ -21,6 +23,11 @@
 //!   to" past everything and empties the list. Nothing else clears it: not time, not scrolling,
 //!   not unlocking. When the list is full, the state does what "Mark all as seen" does rather than
 //!   forget which documents were opened (a document must not come back as new).
+//! - **Restore.** The required empty staging directory carries a sealed initial boundary in its
+//!   name and moves into place with the verified replacement.
+//!   The first authenticated open replaces the old sidecar at that boundary. If cleanup is
+//!   still pending, the restored vault uses the same boundary in memory. The name and the local
+//!   sidecar are excluded from portable backups.
 //!
 //! The state is per device: each device has its own vault copy and its own deliveries, so a
 //! document is new on a phone until it has been seen on the phone.
@@ -32,7 +39,7 @@ use chacha20poly1305::{
 };
 use hkdf::Hkdf;
 use rand::{rngs::OsRng, RngCore};
-use sha2::Sha256;
+use sha2::{Digest as _, Sha256};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -47,6 +54,11 @@ const MAGIC: &[u8; 8] = b"MCSEENS1";
 const AAD: &[u8] = b"mycarlos-new-seen-v1";
 const NONCE: usize = 24;
 const TAG: usize = 16;
+const RESTORE_LABEL: &[u8] = b"mycarlos/new-seen-restore/v1";
+pub(crate) const RESTORE_DIR_PREFIX: &str = ".restore-new-v1-";
+pub(crate) const APPLIED_DIR_PREFIX: &str = ".applied-new-v1-";
+const LOCATION_BYTES: usize = 16;
+const RESTORE_BYTES: usize = NONCE + 8 + LOCATION_BYTES + TAG;
 /// The plaintext's fixed size: the time (8), the count (2), the ids (16 each).
 const PLAIN: usize = 8 + 2 + 16 * MAX_OPENED;
 /// The file's fixed size, whatever it holds.
@@ -70,11 +82,126 @@ pub(crate) fn file_name(vault_id: Uuid) -> String {
 /// The key the file is sealed with: one per vault and per master key, never the master key
 /// itself, and no other part of the vault uses it.
 pub(crate) fn derive_key(vault_id: Uuid, master_key: &[u8; 32]) -> Zeroizing<[u8; 32]> {
+    derive_labeled_key(vault_id, master_key, b"mycarlos/new-seen/v1")
+}
+
+fn derive_labeled_key(vault_id: Uuid, master_key: &[u8; 32], label: &[u8]) -> Zeroizing<[u8; 32]> {
     let hkdf = Hkdf::<Sha256>::new(Some(vault_id.as_bytes()), master_key);
     let mut key = Zeroizing::new([0_u8; 32]);
     // 32 bytes is far below the most HKDF-SHA256 can give.
-    let _ = hkdf.expand(b"mycarlos/new-seen/v1", key.as_mut());
+    let _ = hkdf.expand(label, key.as_mut());
     key
+}
+
+fn location_digest(root: &Path) -> io::Result<[u8; LOCATION_BYTES]> {
+    let home = root.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    let name = root.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    let canonical = fs::canonicalize(home)?.join(name);
+    let digest = Sha256::digest(canonical.as_os_str().as_encoded_bytes());
+    let mut location = [0; LOCATION_BYTES];
+    location.copy_from_slice(&digest[..LOCATION_BYTES]);
+    Ok(location)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RestorePhase {
+    Pending,
+    Applied,
+}
+
+impl RestorePhase {
+    fn prefix(self) -> &'static str {
+        match self {
+            Self::Pending => RESTORE_DIR_PREFIX,
+            Self::Applied => APPLIED_DIR_PREFIX,
+        }
+    }
+}
+
+pub(crate) fn restore_directory_name(
+    phase: RestorePhase,
+    root: &Path,
+    vault_id: Uuid,
+    master_key: &[u8; 32],
+    cutoff: u64,
+) -> io::Result<String> {
+    let mut plain = [0; 8 + LOCATION_BYTES];
+    plain[..8].copy_from_slice(&cutoff.to_le_bytes());
+    plain[8..].copy_from_slice(&location_digest(root)?);
+    let key = derive_labeled_key(vault_id, master_key, RESTORE_LABEL);
+    let mut nonce = [0; NONCE];
+    OsRng.fill_bytes(&mut nonce);
+    let prefix = phase.prefix();
+    let sealed = XChaCha20Poly1305::new((&*key).into())
+        .encrypt(
+            XNonce::from_slice(&nonce),
+            Payload {
+                msg: &plain,
+                aad: prefix.as_bytes(),
+            },
+        )
+        .map_err(|_| io::Error::other("the restore marker cutoff could not be sealed"))?;
+    let mut bytes = Vec::with_capacity(RESTORE_BYTES);
+    bytes.extend_from_slice(&nonce);
+    bytes.extend_from_slice(&sealed);
+    Ok(format!("{prefix}{}", crate::history::hex(&bytes)))
+}
+
+pub(crate) fn is_restore_directory_prefix(name: &[u8]) -> bool {
+    [RESTORE_DIR_PREFIX, APPLIED_DIR_PREFIX]
+        .iter()
+        .any(|prefix| {
+            name.get(..prefix.len())
+                .is_some_and(|part| part.eq_ignore_ascii_case(prefix.as_bytes()))
+        })
+}
+
+fn parse_restore_directory_name(name: &str) -> Option<(RestorePhase, &str)> {
+    let (phase, hex) = [RestorePhase::Pending, RestorePhase::Applied]
+        .into_iter()
+        .find_map(|phase| name.strip_prefix(phase.prefix()).map(|hex| (phase, hex)))?;
+    if hex.len() != 2 * RESTORE_BYTES
+        || !hex
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return None;
+    }
+    Some((phase, hex))
+}
+
+pub(crate) fn is_restore_directory_name(name: &str) -> bool {
+    parse_restore_directory_name(name).is_some()
+}
+
+/// Returns the authenticated cutoff, or `None` if the directory came from another slot.
+pub(crate) fn restore_directory_cutoff(
+    name: &str,
+    root: &Path,
+    vault_id: Uuid,
+    master_key: &[u8; 32],
+) -> io::Result<(RestorePhase, Option<u64>)> {
+    let damaged = || io::Error::new(io::ErrorKind::InvalidData, "invalid restore marker cutoff");
+    let (phase, hex) = parse_restore_directory_name(name).ok_or_else(damaged)?;
+    let mut bytes = [0; RESTORE_BYTES];
+    for (i, byte) in bytes.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).map_err(|_| damaged())?;
+    }
+    let key = derive_labeled_key(vault_id, master_key, RESTORE_LABEL);
+    let plain = XChaCha20Poly1305::new((&*key).into())
+        .decrypt(
+            XNonce::from_slice(&bytes[..NONCE]),
+            Payload {
+                msg: &bytes[NONCE..],
+                aad: phase.prefix().as_bytes(),
+            },
+        )
+        .map_err(|_| damaged())?;
+    if plain[8..] != location_digest(root)? {
+        return Ok((phase, None));
+    }
+    let time = plain[..8].try_into().map_err(|_| damaged())?;
+    Ok((phase, Some(u64::from_le_bytes(time))))
 }
 
 /// What the patient has seen.
@@ -160,7 +287,6 @@ impl SeenState {
         self.seen_up_to_ms
     }
 
-    #[cfg(test)]
     pub(crate) fn opened(&self) -> &[Uuid] {
         &self.opened
     }
@@ -323,6 +449,19 @@ struct Loaded {
     path: Option<PathBuf>,
     key: Zeroizing<[u8; 32]>,
     state: SeenState,
+    /// A missing or damaged file still needs the first session's boundary saved.
+    pending_save: bool,
+}
+
+impl Loaded {
+    fn retry_initial_save(&mut self) {
+        if self.pending_save {
+            self.pending_save = self
+                .path
+                .as_ref()
+                .is_some_and(|path| save(path, &self.key, &self.state).is_err());
+        }
+    }
 }
 
 /// The session's copy of the state: read once, when it is first asked for, and gone with the
@@ -330,12 +469,30 @@ struct Loaded {
 #[derive(Default)]
 pub(crate) struct Slot {
     loaded: Mutex<Option<Loaded>>,
+    storage: Storage,
     /// Tests: the read of the file answers as an input or output error would.
     #[cfg(test)]
     unreadable: std::sync::atomic::AtomicBool,
 }
 
+#[derive(Default)]
+pub(crate) enum Storage {
+    #[default]
+    Persistent,
+    ReadOnly,
+    RestoredInMemory(u64),
+    Unavailable,
+}
+
 impl Slot {
+    pub(crate) fn set_storage(&mut self, storage: Storage) {
+        self.storage = storage;
+    }
+
+    pub(crate) fn available(&self) -> bool {
+        !matches!(self.storage, Storage::Unavailable)
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<Loaded>> {
         self.loaded
             .lock()
@@ -363,10 +520,9 @@ impl Slot {
         fs::read(path)
     }
 
-    /// Reads the file (or starts the state at `now_ms` when there is none, or it is not ours, and
-    /// writes that at once so that "now" stays where it was put). A file that cannot be read at
-    /// all is another matter: this session works in memory only (no path is kept), so nothing
-    /// is ever written over it, now or at a later mark, and the next unlock can read it again.
+    /// Reads the file or starts at `now_ms` and prepares to save that boundary. A file that
+    /// cannot be read at all is left alone: this session works in memory only, and the next
+    /// unlock can try reading the file again.
     fn ensure<'a>(
         &self,
         guard: &'a mut Option<Loaded>,
@@ -375,30 +531,47 @@ impl Slot {
     ) -> &'a mut Loaded {
         guard.get_or_insert_with(|| {
             let key = derive_key(context.vault_id, context.master_key);
+            let boundary = match self.storage {
+                Storage::RestoredInMemory(boundary) => Some(boundary),
+                Storage::Unavailable => Some(u64::MAX),
+                _ => None,
+            };
+            if let Some(boundary) = boundary {
+                return Loaded {
+                    path: None,
+                    key,
+                    state: SeenState::starting_at(boundary),
+                    pending_save: false,
+                };
+            }
             let path = context
                 .vault_home
                 .and_then(|home| path_beside(home, context.vault_id));
             let read = |path: &Path| self.read(path);
-            let (state, path) = match path.as_deref().map(|path| load_with(path, &key, &read)) {
-                Some(Ok(state)) => (state, path),
-                Some(Err(LoadError::Unreadable)) => (SeenState::starting_at(now_ms), None),
-                _ => {
-                    let fresh = SeenState::starting_at(now_ms);
-                    if let Some(path) = &path {
-                        // A failed write leaves the state in memory for this session.
-                        let _ = save(path, &key, &fresh);
-                    }
-                    (fresh, path)
-                }
+            let (state, path, pending_save) = match path
+                .as_deref()
+                .map(|path| load_with(path, &key, &read))
+            {
+                Some(Ok(state)) => (state, path, false),
+                Some(Err(LoadError::Unreadable)) => (SeenState::starting_at(now_ms), None, false),
+                _ => (SeenState::starting_at(now_ms), path, true),
             };
-            Loaded { path, key, state }
+            let persistent = matches!(self.storage, Storage::Persistent);
+            Loaded {
+                path: path.filter(|_| persistent),
+                key,
+                state,
+                pending_save: pending_save && persistent,
+            }
         })
     }
 
     /// A copy of the state, for working out which documents are new.
     pub(crate) fn state(&self, context: &Context<'_>, now_ms: u64) -> SeenState {
         let mut guard = self.lock();
-        self.ensure(&mut guard, context, now_ms).state.clone()
+        let loaded = self.ensure(&mut guard, context, now_ms);
+        loaded.retry_initial_save();
+        loaded.state.clone()
     }
 
     /// Changes the state and writes it when `change` says it changed. On a failed write the
@@ -413,12 +586,17 @@ impl Slot {
         let loaded = self.ensure(&mut guard, context, now_ms);
         let mut next = loaded.state.clone();
         if !change(&mut next) {
+            loaded.retry_initial_save();
             return Ok(());
+        }
+        if !matches!(self.storage, Storage::Persistent) {
+            return Err(io::Error::other("restore marker cleanup is pending"));
         }
         if let Some(path) = &loaded.path {
             save(path, &loaded.key, &next)?;
         }
         loaded.state = next;
+        loaded.pending_save = false;
         Ok(())
     }
 }
@@ -630,6 +808,37 @@ mod tests {
         count[8..10].copy_from_slice(&((MAX_OPENED + 1) as u16).to_be_bytes());
         assert_eq!(SeenState::from_plain(&count), None);
         assert_eq!(SeenState::from_plain(&[0; 3]), None);
+    }
+
+    #[test]
+    fn an_initial_save_retries_the_same_boundary_on_a_read_or_no_op_update() {
+        for update in [false, true] {
+            let temp = tempfile::tempdir().unwrap();
+            let home = temp.path().join("vault-home");
+            let context = Context {
+                vault_id: id(9),
+                master_key: &KEY,
+                vault_home: Some(&home),
+            };
+            let path = path_beside(&home, context.vault_id).unwrap();
+            // A directory in the file's place refuses the initial write even when run as root.
+            fs::create_dir(&path).unwrap();
+            let slot = Slot::default();
+            assert_eq!(slot.state(&context, 100).seen_up_to_ms(), 100);
+            assert!(slot.state(&context, 300).is_new(id(1), 200));
+            fs::remove_dir(&path).unwrap();
+
+            if update {
+                slot.update(&context, 500, |_| false).unwrap();
+            } else {
+                assert_eq!(slot.state(&context, 500).seen_up_to_ms(), 100);
+            }
+            assert!(path.is_file());
+            // A later unlock must still count the delivery that arrived during the first session.
+            let reopened = Slot::default().state(&context, 900);
+            assert_eq!(reopened.seen_up_to_ms(), 100);
+            assert!(reopened.is_new(id(1), 200));
+        }
     }
 
     #[test]

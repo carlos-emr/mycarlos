@@ -1361,6 +1361,29 @@ mod tests {
     }
 
     #[test]
+    fn a_restored_vault_recreates_staging_for_a_handover() {
+        let source = source_vault();
+        let (key, _) = generate_package_key();
+        let (bytes, _) = export_bytes(&source, &key);
+        let (_temp, target) = target_vault();
+        let mut backup = Vec::new();
+        target.backup(&mut backup, 6_000).unwrap();
+        target.lock();
+        target
+            .restore(
+                std::io::Cursor::new(backup),
+                crate::vault::RestoreCredential::Passphrase(TARGET_PASSWORD),
+                true,
+            )
+            .unwrap();
+        target.unlock(TARGET_PASSWORD).unwrap();
+        assert!(!target.root.join("staging").exists());
+        let done = imported(take(&target, &bytes, &key, &options()));
+        assert_eq!(done.documents, 3);
+        assert!(target.root.join("staging").is_dir());
+    }
+
+    #[test]
     fn a_person_arrives_whole_under_this_vaults_own_keys_and_ids() {
         let source = source_vault();
         let (key, _) = generate_package_key();
