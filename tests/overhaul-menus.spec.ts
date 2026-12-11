@@ -8,14 +8,10 @@ import {
   sidebar,
 } from "./support/vaultFake";
 import { expectAnnounced, recordAnnouncements } from "./support/a11y";
-import { addButton, toolbarButton } from "./support/menus";
+import { addFileDialog, newFolderButton, toolbarButton } from "./support/menus";
 
-// The overhaul's menus, by keyboard alone (Tab, Enter, arrows, Escape): the Add document menu's
-// reach, the open folder's "…" menu (Rename, Move folder…), the person's "…" menu (Hide, with its
-// confirmation), and the Sort and View menus. Pointer and unit coverage is in
-// add-document-menu.spec.ts, people.spec.ts, hidden-people.spec.ts and VaultLibrary.test.tsx; the
-// camera item is in camera-photo.spec.ts, and the video item needs the Record screen (#477),
-// which this branch does not have. FAKE data only.
+// The library's folder control, folder and person menus, and Sort and View menus by keyboard.
+// The Add file dialog is covered in add-document-menu.spec.ts. FAKE data only.
 
 const en = (
   key: Parameters<typeof translate>[1],
@@ -46,42 +42,19 @@ async function openMenu(page: Page, button: ReturnType<Page["getByRole"]>) {
   await expect(page.getByRole("menu")).toBeVisible();
 }
 
-test("Add document: Down reaches every item and End the last, Escape closes it and puts the focus back", async ({
+test("New folder opens directly from its own button with Enter", async ({
   page,
 }) => {
   await fakeVaultWith(page, { start: "unlocked" });
   await page.goto("/");
   await expect(myRecords(page)).toBeVisible();
-  const add = addButton(page);
-  await openMenu(page, add);
-  const items = page.getByRole("menu").getByRole("menuitem");
-  const names = await items.allInnerTexts();
-  // The import first, New folder last (Take a photo only where there is a camera), and no separate
-  // Add a video (#489).
-  expect(names[0]).toContain(en("interface.AddMenu.importFile"));
-  expect(names.join("\n")).not.toContain(en("interface.AddVideo.add"));
-  expect(names.at(-1)).toContain(en("interface.VaultLibrary.newFolder"));
-  await expect(items.first()).toBeFocused();
-  for (let index = 1; index < names.length; index += 1)
-    await page.keyboard.press("ArrowDown");
-  await expect(items.last()).toBeFocused();
-  await page.keyboard.press("Home");
-  await expect(items.first()).toBeFocused();
-  await page.keyboard.press("End");
-  await expect(items.last()).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("menu")).toBeHidden();
-  await expect(add).toBeFocused();
-  // Enter on the last item (New folder) opens the folder form: its Create button (this form's
-  // own control, not the rename dialog's label) is not there before, and is after.
   const create = page.getByRole("button", {
     name: en("interface.VaultLibrary.create"),
     exact: true,
   });
   await expect(create).toBeHidden();
-  await openMenu(page, add);
-  await page.keyboard.press("End");
-  await page.keyboard.press("Enter");
+  await newFolderButton(page).press("Enter");
+  await expect(addFileDialog(page)).toBeHidden();
   await expect(create).toBeVisible();
   await expect(
     page.getByRole("textbox", { name: en("rename.label.folder") }),

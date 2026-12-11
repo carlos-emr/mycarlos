@@ -1,6 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoAxeViolations } from "./support/a11y";
-import { addButton, chooseAdd } from "./support/menus";
+import {
+  addButton,
+  addFileDialog,
+  chooseAdd,
+  openAddFile,
+} from "./support/menus";
 import { translate } from "./support/fluent";
 import {
   FAKE_PASSPHRASE,
@@ -12,26 +17,22 @@ import {
   fillVaultUsername,
 } from "./support/vaultFake";
 
-// Adding a video: the Add document menu's import (one way in for files, #489) picks one video, the
+// Adding a video: Import file in the Add file dialog picks one video, the
 // vault checks it, and the page shows the progress with Cancel, the answer in words, and the new
-// record. The native side is faked (support/vaultFake.ts); the real checks are Rust tests. The menu
-// is the sidebar's on a computer and the one beside the heading on a phone: `chooseAdd` presses the
-// visible one.
+// record. The native side is faked (support/vaultFake.ts). Rust tests cover the native implementation.
 
 const en = (
   key: Parameters<typeof translate>[1],
   params?: Parameters<typeof translate>[2],
 ) => translate("en", key, params);
 
-/** Presses the import ("Import file") in the Add document menu. */
 const addVideo = (page: Page) =>
   chooseAdd(page, en("interface.AddMenu.importFile"));
 
-/** The import item, with the menu opened if it is closed: it is only on the page while open. */
+/** Opens the chooser and returns its import button. */
 async function importItem(page: Page) {
-  const add = addButton(page);
-  if ((await add.getAttribute("aria-expanded")) !== "true") await add.click();
-  return page.getByRole("menuitem", {
+  const dialog = await openAddFile(page);
+  return dialog.getByRole("button", {
     name: en("interface.AddMenu.importFile"),
     exact: true,
   });
@@ -51,7 +52,7 @@ async function videoImportEnded(page: Page) {
     .toBe("idle");
 }
 
-test("the Add document menu has a single Import file entry for files and videos", async ({
+test("the Add file dialog has a single Import file action for files and videos", async ({
   page,
 }) => {
   await fakeVaultWith(page, { start: "unlocked" });
@@ -61,12 +62,14 @@ test("the Add document menu has a single Import file entry for files and videos"
   await expect(item).toHaveCount(1);
   await expect(item).toBeEnabled();
   await expect(
-    page.getByRole("menuitem", { name: en("interface.AddVideo.add") }),
+    addFileDialog(page).getByRole("button", {
+      name: en("interface.AddVideo.add"),
+      exact: true,
+    }),
   ).toHaveCount(0);
-  await expectNoAxeViolations(page, "the Add document menu open");
 });
 
-test("a picked video is added, said so, shown in the records, and the focus is back on the Add document button", async ({
+test("a picked video is added, said so, shown in the records, and focus returns to Add file", async ({
   page,
 }) => {
   await fakeVaultWith(page, { start: "unlocked" });

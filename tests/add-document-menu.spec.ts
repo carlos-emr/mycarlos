@@ -2,6 +2,12 @@ import { expect, test } from "@playwright/test";
 import { expectNoAxeViolations } from "./support/a11y";
 import { translate } from "./support/fluent";
 import {
+  addButton,
+  addFileDialog,
+  chooseAdd,
+  newFolderButton,
+} from "./support/menus";
+import {
   fakeCalls,
   fakePickFiles,
   fakeVaultWith,
@@ -9,50 +15,70 @@ import {
   sidebar,
 } from "./support/vaultFake";
 
-// The Add document menu at the top of the sidebar ("Today, decluttered"): the one way to put
-// something in, by keyboard and by pointer. FAKE data only.
-
 const en = (
   key: Parameters<typeof translate>[1],
   params?: Parameters<typeof translate>[2],
 ) => translate("en", key, params);
 
-test.beforeEach(({}, testInfo) => {
-  test.skip(
-    testInfo.project.name === "phone",
-    "the sidebar is the desktop layout; a phone has its own tabs",
-  );
-});
-
-test("Add document opens from the keyboard, names what can be added, and Escape puts the focus back", async ({
+test("Add file opens a named modal, keeps keyboard focus inside, and restores focus on close", async ({
   page,
-}) => {
-  await fakeVaultWith(page, { start: "unlocked" });
+}, testInfo) => {
+  const phone = testInfo.project.name === "phone";
+  await fakeVaultWith(page, {
+    start: "unlocked",
+    platform: phone ? "android" : "windows",
+  });
+  await page.addInitScript(() => {
+    // Emulate MP4 support so the action list matches a device that can record.
+    const supported = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+    MediaRecorder.isTypeSupported = (type: string) =>
+      type.startsWith("video/mp4") || supported(type);
+  });
   await page.goto("/");
   await expect(myRecords(page)).toBeVisible();
-  const add = page.getByRole("button", {
-    name: en("interface.AddMenu.addDocument"),
-  });
-  await add.focus();
-  await page.keyboard.press("ArrowDown");
-  const menu = page.getByRole("menu", {
-    name: en("interface.AddMenu.addDocument"),
-  });
-  await expect(menu).toBeVisible();
   await expect(
-    menu.getByRole("menuitem", {
-      name: en("interface.AddMenu.importFile"),
-    }),
-  ).toBeFocused();
-  await expect(
-    menu.getByRole("menuitem", {
-      name: en("interface.VaultLibrary.newFolder"),
-    }),
-  ).toBeVisible();
-  await expectNoAxeViolations(page, "the Add document menu, open");
+    page.getByRole("button", { name: "Add file", exact: true }),
+  ).toHaveCount(1);
+  await expect(newFolderButton(page)).toHaveCount(1);
+  const add = addButton(page);
+  await expect(add).toHaveAttribute("aria-haspopup", "dialog");
+  await add.press("Enter");
+  const dialog = addFileDialog(page);
+  await expect(dialog).toBeVisible();
+  const action = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const importFile = action(en("interface.AddMenu.importFile"));
+  const takePhoto = action("Take photo");
+  const recordVideo = action("Record video");
+  const cancel = action(en("common.cancel"));
+  await expect(importFile).toBeFocused();
+  await expect(takePhoto).toBeVisible();
+  await expect(recordVideo).toBeVisible();
+  await expect(cancel).toBeVisible();
+  await expect(action(en("interface.VaultLibrary.newFolder"))).toHaveCount(0);
+  await expectNoAxeViolations(page, "the Add file dialog");
+  await page.screenshot({
+    path: testInfo.outputPath("add-file-chooser.png"),
+    animations: "disabled",
+  });
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(importFile).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(takePhoto).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(recordVideo).toBeFocused();
   await page.keyboard.press("Escape");
-  await expect(menu).toBeHidden();
+  await expect(dialog).toBeHidden();
   await expect(add).toBeFocused();
+
+  await add.click();
+  await cancel.click();
+  await expect(dialog).toBeHidden();
+  await expect(add).toBeFocused();
+  expect(await fakeCalls(page, "vault_import_any_pick")).toEqual([]);
 });
 
 test("the import adds the chosen files into the open place, and a cancelled picker changes nothing", async ({
@@ -61,62 +87,45 @@ test("the import adds the chosen files into the open place, and a cancelled pick
   await fakeVaultWith(page, { start: "unlocked" });
   await page.goto("/");
   await expect(myRecords(page)).toBeVisible();
-  const add = page.getByRole("button", {
-    name: en("interface.AddMenu.addDocument"),
-  });
-  const importFile = () =>
-    page.getByRole("menuitem", {
-      name: en("interface.AddMenu.importFile"),
-    });
-  // Cancelled: said, and nothing imported.
-  await add.click();
-  await importFile().click();
+  await chooseAdd(page, en("interface.AddMenu.importFile"));
   await expect(
     page.getByText(en("interface.VaultLibrary.noFilesSelectedNothingChanged"), {
       exact: true,
     }),
   ).toBeVisible();
   expect(await fakeCalls(page, "vault_import_picked")).toEqual([]);
-  // Two files chosen.
-  await fakePickFiles(page, ["FAKE Menu one.pdf", "FAKE Menu two.pdf"]);
-  await add.click();
-  await importFile().click();
+
+  await fakePickFiles(page, ["FAKE Chooser one.pdf", "FAKE Chooser two.pdf"]);
+  await chooseAdd(page, en("interface.AddMenu.importFile"));
   await expect(
     page.getByText(en("interface.notice.imported", { count: 2 }), {
       exact: true,
     }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "FAKE Menu one.pdf", exact: true }),
+    page.getByRole("button", { name: "FAKE Chooser one.pdf", exact: true }),
   ).toBeVisible();
 });
 
-test("New folder from the menu opens the folder form, also from another section", async ({
+test("New folder opens its form from the library and from desktop Preferences", async ({
   page,
-}) => {
+}, testInfo) => {
   await fakeVaultWith(page, { start: "unlocked" });
   await page.goto("/");
   await expect(myRecords(page)).toBeVisible();
-  const add = page.getByRole("button", {
-    name: en("interface.AddMenu.addDocument"),
+  const folderName = page.getByRole("textbox", {
+    name: en("rename.label.folder"),
+    exact: true,
   });
-  await add.click();
-  await page
-    .getByRole("menuitem", { name: en("interface.VaultLibrary.newFolder") })
-    .click();
-  await expect(
-    page.getByRole("textbox", { name: /folder/i }).first(),
-  ).toBeVisible();
-  // From Preferences: the library's records come back, with the form.
+  await newFolderButton(page).click();
+  await expect(folderName).toBeVisible();
+  await expect(addFileDialog(page)).toBeHidden();
+  if (testInfo.project.name === "phone") return;
+
   await sidebar(page)
     .getByRole("button", { name: en("sidebar.preferences") })
     .click();
-  await add.click();
-  await page
-    .getByRole("menuitem", { name: en("interface.VaultLibrary.newFolder") })
-    .click();
+  await newFolderButton(page).click();
   await expect(myRecords(page)).toBeVisible();
-  await expect(
-    page.getByRole("textbox", { name: /folder/i }).first(),
-  ).toBeVisible();
+  await expect(folderName).toBeVisible();
 });

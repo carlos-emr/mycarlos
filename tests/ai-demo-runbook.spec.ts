@@ -186,8 +186,7 @@ test("the demo runbook, steps 3 to 12, matches the app", async ({ page }) => {
   ).toBeChecked();
   await named(row, `Remove ${MODEL}`, "step 3");
 
-  // Step 5: Add document ▸ Import file (the menu that imports files; it was the "New"
-  // button before the overhaul) → the three, Unverified, Manual import.
+  // Step 5: Add file ▸ Import file. The three documents show Unverified and Manual import.
   await page
     .getByRole("button", { name: /My records/ })
     .locator("visible=true")
