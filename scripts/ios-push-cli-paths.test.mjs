@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
 
 const source = path.resolve(import.meta.dirname, "..");
@@ -14,15 +14,32 @@ const fluentPackage = path.dirname(
 );
 
 function checkout(run) {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "ios notice café paths "));
-  try {
-    const scripts = path.join(temp, "scripts");
-    fs.mkdirSync(scripts);
-    fs.mkdirSync(path.join(temp, "src-tauri/ios-push"), { recursive: true });
-    fs.cpSync(manifestFile, path.join(temp, "src-tauri/ios-push/strings.json"));
-    run({ temp, scripts });
-  } finally {
-    fs.rmSync(temp, { recursive: true, force: true });
+  for (const linked of [false, true]) {
+    const scratch = fs.mkdtempSync(
+      path.join(os.tmpdir(), "ios notice café paths "),
+    );
+    try {
+      const root = path.join(fs.realpathSync.native(scratch), "checkout");
+      fs.mkdirSync(root);
+      const temp = linked
+        ? path.join(path.dirname(root), "linked checkout")
+        : root;
+      if (linked) fs.symlinkSync(root, temp, "junction");
+      const scripts = path.join(temp, "scripts");
+      fs.mkdirSync(scripts);
+      fs.copyFileSync(
+        path.join(source, "scripts/cli-entry-point.mjs"),
+        path.join(scripts, "cli-entry-point.mjs"),
+      );
+      fs.mkdirSync(path.join(temp, "src-tauri/ios-push"), { recursive: true });
+      fs.cpSync(
+        manifestFile,
+        path.join(temp, "src-tauri/ios-push/strings.json"),
+      );
+      run({ temp, scripts });
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
   }
 }
 
@@ -32,7 +49,24 @@ function run(script, ...args) {
   });
 }
 
-test("generator CLI runs and rejects stale strings from a spaced, accented checkout", () =>
+function assertImport(script, exportName) {
+  const imported = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `
+      const module = await import(${JSON.stringify(pathToFileURL(script).href)});
+      console.log(typeof module[${JSON.stringify(exportName)}]);
+    `,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(imported.status, 0, imported.stderr);
+  assert.equal(imported.stdout.trim(), "function");
+}
+
+test("generator imports, runs and rejects stale strings through canonical and linked checkout paths", () =>
   checkout(({ temp, scripts }) => {
     fs.copyFileSync(
       path.join(source, "scripts/generate-ios-push-strings.mjs"),
@@ -68,18 +102,20 @@ test("generator CLI runs and rejects stale strings from a spaced, accented check
       ),
       '"MYCARLOS_DOCUMENT_WAITING" = "stale";\n',
     );
+    assertImport(script, "readManifest");
     const stale = run(script, "--check");
     assert.equal(stale.status, 1, stale.stdout);
     assert.match(stale.stderr, /en\.lproj\/Localizable\.strings is stale/);
   }));
 
-test("wiring CLI reports changes and refuses a project without sources", () =>
+test("wiring imports and checks projects through canonical and linked checkout paths", () =>
   checkout(({ temp, scripts }) => {
     const script = path.join(scripts, "wire-ios-push-strings.mjs");
     fs.copyFileSync(
       path.join(source, "scripts/wire-ios-push-strings.mjs"),
       script,
     );
+    assertImport(script, "wire");
     const project = path.join(temp, "project.yml");
     fs.writeFileSync(
       project,
@@ -102,13 +138,14 @@ test("wiring CLI reports changes and refuses a project without sources", () =>
     assert.match(rejected.stderr, /has no `sources:` list/);
   }));
 
-test("bundle checker reports a complete bundle and rejects a missing strings file", () =>
+test("bundle checker imports and checks bundles through canonical and linked checkout paths", () =>
   checkout(({ temp, scripts }) => {
     const script = path.join(scripts, "check-ios-push-bundle.mjs");
     fs.copyFileSync(
       path.join(source, "scripts/check-ios-push-bundle.mjs"),
       script,
     );
+    assertImport(script, "problems");
     const app = path.join(temp, "Fake.app");
     for (const lproj of new Set(Object.values(manifest.locales))) {
       const directory = path.join(app, `${lproj}.lproj`);

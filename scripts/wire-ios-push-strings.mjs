@@ -14,7 +14,7 @@
 // scripts/check-ios-push-bundle.mjs on the built app.
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { isCliEntryPoint } from "./cli-entry-point.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 export const defaultProject = path.join(
@@ -51,10 +51,7 @@ export function wire(text) {
   );
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
-) {
+if (isCliEntryPoint(import.meta.url)) {
   const file = process.argv[2] ?? defaultProject;
   const before = fs.readFileSync(file, "utf8");
   const after = wire(before);
