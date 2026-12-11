@@ -347,12 +347,17 @@ impl Loaded {
 #[derive(Default)]
 pub(crate) struct Slot {
     loaded: Mutex<Option<Loaded>>,
+    memory_only: bool,
     /// Tests: the read of the file answers as an input or output error would.
     #[cfg(test)]
     unreadable: std::sync::atomic::AtomicBool,
 }
 
 impl Slot {
+    pub(crate) fn keep_in_memory(&mut self) {
+        self.memory_only = true;
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<Loaded>> {
         self.loaded
             .lock()
@@ -393,6 +398,7 @@ impl Slot {
             let key = derive_key(context.vault_id, context.master_key);
             let path = context
                 .vault_home
+                .filter(|_| !self.memory_only)
                 .and_then(|home| path_beside(home, context.vault_id));
             let read = |path: &Path| self.read(path);
             let (state, path, pending_save) = match path

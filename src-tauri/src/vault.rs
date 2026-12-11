@@ -2627,10 +2627,12 @@ impl VaultStore {
 
     /// Every unlocked session has an idle deadline, started with it under the
     /// session lock.
-    fn open_session(&self, guard: &mut Option<UnlockedVault>, vault: UnlockedVault) {
+    fn open_session(&self, guard: &mut Option<UnlockedVault>, mut vault: UnlockedVault) {
         self.invalidate_collection_cache();
         self.portal_session.fetch_add(1, Ordering::AcqRel);
-        finish_restored_marker_reset(&self.root, vault.manifest.vault_id);
+        if !finish_restored_marker_reset(&self.root, vault.manifest.vault_id) {
+            vault.new_marker.keep_in_memory();
+        }
         // The reminder's file is read again for this session.
         *self
             .backup_reminder
@@ -2715,9 +2717,7 @@ impl VaultStore {
         crate::new_marker::Context {
             vault_id: unlocked.manifest.vault_id,
             master_key: &unlocked.master_key,
-            vault_home: vault_home(&self.root)
-                .ok()
-                .filter(|_| !restored_marker_reset_pending(&self.root)),
+            vault_home: vault_home(&self.root).ok(),
         }
     }
 
@@ -12384,33 +12384,39 @@ fn restored_marker_reset_pending(root: &Path) -> bool {
         .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
 }
 
-/// Use the authenticated vault ID at session open, under its storage lock. Leave the instruction
-/// on failure so a later open can retry; while pending the vault uses an in-memory marker.
-fn finish_restored_marker_reset(root: &Path, vault_id: Uuid) {
-    if !restored_marker_reset_pending(root) {
-        return;
-    }
+/// Use the authenticated vault ID at session open, under its storage lock. The caller keeps the
+/// marker in memory if it cannot establish that cleanup has finished durably.
+fn finish_restored_marker_reset(root: &Path, vault_id: Uuid) -> bool {
     let Some(marker) = vault_home(root)
         .ok()
         .and_then(|home| crate::new_marker::path_beside(home, vault_id))
     else {
-        return;
+        return false;
     };
+    if !restored_marker_reset_pending(root) {
+        // The previous session may have removed the instruction but failed to sync its parent.
+        // Before creating a missing marker, require a sync so an old instruction cannot come
+        // back after a crash and delete the new marker.
+        return !fs::symlink_metadata(&marker)
+            .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+            || sync_dir(root).is_ok();
+    }
     if remove_owned_file(&marker, Removable::SeenMarker)
         .is_err_and(|error| error.kind() != io::ErrorKind::NotFound)
     {
-        return;
+        return false;
     }
     let Some(parent) = marker.parent() else {
-        return;
+        return false;
     };
     if sync_dir(parent).is_err() {
-        return;
+        return false;
     }
     // Make the sidecar's removal durable before forgetting the cleanup instruction.
-    if remove_owned_file(root.join(RESTORE_SEEN_RESET), Removable::SeenMarker).is_ok() {
-        sync_parent(root);
-    }
+    remove_owned_file(root.join(RESTORE_SEEN_RESET), Removable::SeenMarker).is_ok()
+        && fail_at_test_boundary("restore.before-seen-reset-sync")
+            .and_then(|()| sync_dir(root))
+            .is_ok()
 }
 
 /// Puts a verified restore in place of the live vault. Each step is one

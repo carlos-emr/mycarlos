@@ -297,6 +297,11 @@ fn a_restored_vault_opens_and_retries_blocked_marker_cleanup_on_the_next_unlock(
     assert!(!is_new(&store, id));
     assert!(marker.is_dir());
     assert!(store.root.join(RESTORE_SEEN_RESET).is_file());
+    let mut new_backup = Vec::new();
+    store.backup(&mut new_backup, 7_000).unwrap();
+    assert!(!new_backup
+        .windows(RESTORE_SEEN_RESET.len())
+        .any(|bytes| bytes == RESTORE_SEEN_RESET.as_bytes()));
 
     store.lock();
     std::fs::remove_dir(&marker).unwrap();
@@ -304,6 +309,87 @@ fn a_restored_vault_opens_and_retries_blocked_marker_cleanup_on_the_next_unlock(
     assert!(!is_new(&store, id));
     assert!(marker.is_file());
     assert!(!store.root.join(RESTORE_SEEN_RESET).exists());
+}
+
+#[test]
+fn a_restore_sync_failure_keeps_later_markers_in_memory_until_a_durable_open() {
+    let (_temp, store, id) = vault(5_000, 1_000);
+    let mut backup = Vec::new();
+    store.backup(&mut backup, 6_000).unwrap();
+    let marker = seen_file(&store);
+    store.lock();
+    store
+        .restore(
+            std::io::Cursor::new(backup),
+            RestoreCredential::Passphrase(PASSWORD),
+            true,
+        )
+        .unwrap();
+    {
+        let _failure = FailAtForTest::boundary(&["restore.before-seen-reset-sync"]);
+        store.unlock(PASSWORD).unwrap();
+    }
+    assert!(!store.root.join(RESTORE_SEEN_RESET).exists());
+    assert!(!is_new(&store, id));
+    // Simulate a later filing, as in the timestamp-boundary tests.
+    set_filed(&store, id, new_marker::now_ms() + 3_600_000);
+    assert!(is_new(&store, id));
+    assert!(!marker.exists(), "the instruction's unlink was not synced");
+
+    store.lock();
+    // A crash can bring the instruction back after the failed sync.
+    atomic_bytes(&store.root.join(RESTORE_SEEN_RESET), b"").unwrap();
+    store.unlock(PASSWORD).unwrap();
+    assert!(is_new(&store, id));
+    assert!(marker.is_file());
+    assert!(!store.root.join(RESTORE_SEEN_RESET).exists());
+    store.lock();
+    store.unlock(PASSWORD).unwrap();
+    assert!(is_new(&store, id));
+}
+
+#[test]
+fn restore_rollback_preserves_the_original_marker_until_a_replacement_activates() {
+    const CASES: &[(&[&str], bool)] = &[
+        (&["restore.before-retire"], false),
+        (&["restore.before-activate"], false),
+        (
+            &["restore.before-activate", "restore.before-rollback"],
+            true,
+        ),
+    ];
+    for &(boundaries, resumes) in CASES {
+        let (_temp, store, id) = vault(5_000, 1_000);
+        let mut backup = Vec::new();
+        store.backup(&mut backup, 6_000).unwrap();
+        let marker = seen_file(&store);
+        let before = std::fs::read(&marker).unwrap();
+        store.lock();
+        let result = {
+            let _failure = FailAtForTest::boundary(boundaries);
+            store.restore(
+                std::io::Cursor::new(backup),
+                RestoreCredential::Passphrase(PASSWORD),
+                true,
+            )
+        };
+        assert_eq!(std::fs::read(&marker).unwrap(), before);
+        if resumes {
+            assert!(matches!(result, Err(VaultError::RestoreUnfinished)));
+        } else {
+            assert!(matches!(result, Err(VaultError::NoSpace)));
+            assert!(!store.root.join(RESTORE_SEEN_RESET).exists());
+        }
+        // Activation on startup does not let unauthenticated code delete the sidecar.
+        assert!(matches!(
+            store.unlock("FAKE wrong passphrase"),
+            Err(VaultError::WrongPassphrase)
+        ));
+        assert_eq!(std::fs::read(&marker).unwrap(), before);
+        store.unlock(PASSWORD).unwrap();
+        assert_eq!(is_new(&store, id), !resumes);
+        assert_eq!(std::fs::read(&marker).unwrap() == before, !resumes);
+    }
 }
 
 #[test]
