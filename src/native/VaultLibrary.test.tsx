@@ -551,6 +551,11 @@ describe("search and filter by the clinic a document came from (#88)", () => {
       }),
       { dataTransfer: transfer },
     );
+    for (const name of ["FAKE Blood test.pdf", "FAKE Referral.pdf"]) {
+      expect(
+        screen.getByRole("article", { name: humanText(`${name} document`) }),
+      ).toHaveClass("native-dragging");
+    }
     rerenderSnapshot({
       ...shown,
       records: shown.records.map((record) =>

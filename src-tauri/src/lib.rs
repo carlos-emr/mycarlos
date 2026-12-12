@@ -2052,15 +2052,15 @@ impl PendingPicks {
         ) -> CommandResult<vault::PickedVideoOutcome>,
     ) -> CommandResult<vault::PickedVideoOutcome> {
         let (mut files, job) = self.start_video_import(id, request)?;
-        struct Reservation<'a>(&'a PendingPicks);
+        struct Reservation<'a>(&'a PendingPicks, Uuid);
         impl Drop for Reservation<'_> {
             fn drop(&mut self) {
-                if let Some((_, job)) = self.0.video_slot().take() {
+                if let Some((_, job)) = self.0.video_slot().take_if(|(id, _)| *id == self.1) {
                     job.cancel();
                 }
             }
         }
-        let _reservation = Reservation(self);
+        let _reservation = Reservation(self, id);
         let (Some(path), true) = (files.paths.pop(), files.paths.is_empty()) else {
             return Err(VaultError::ImportBatchLimit.into());
         };
@@ -2259,8 +2259,14 @@ impl PendingPicks {
     /// Ends the session first, so that a picker returning during the clear
     /// stores a pick that can no longer be used.
     fn clear(&self) {
-        self.session.fetch_add(1, Ordering::SeqCst);
-        self.imports.clear();
+        {
+            let mut slot = self.video_slot();
+            self.session.fetch_add(1, Ordering::SeqCst);
+            if let Some((_, job)) = slot.take() {
+                job.cancel();
+            }
+            self.imports.clear();
+        }
         self.exports.clear();
         self.backups.clear();
         self.profile_exports.clear();
@@ -7194,7 +7200,9 @@ async fn vault_import_video_picked(
                     // Opening a source can block (a network path, or a provider that fetches the file first).
                     let open = || -> Result<Box<dyn std::io::Read + Send>, VaultError> {
                         let _opening = Opening::new(&idle);
-                        open_source_reader(&app, path.clone())
+                        let app = app.clone();
+                        let path = path.clone();
+                        open_video_reader(&running, move || open_source_reader(&app, path))
                     };
                     store.import_picked_video(
                         vault::PickedVideoRequest {
@@ -7290,6 +7298,41 @@ fn open_received_reader(
         ReceivedSource::Inbox(_) => return Err(VaultError::Invalid),
     };
     open_source_reader(app, path)
+}
+
+/// A filesystem or content provider can block inside open. Only the open runs on
+/// the detached worker: it cannot access the vault, and its late handle is dropped.
+/// One spare worker permits a retry while a cancelled provider is still returning.
+fn open_video_reader<T: Send + 'static>(
+    job: &vault::VideoImportJob,
+    open: impl FnOnce() -> Result<T, VaultError> + Send + 'static,
+) -> Result<T, VaultError> {
+    static OPENERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    if job.is_cancelled() {
+        return Err(VaultError::Cancelled);
+    }
+    let permit = OPENERS.try_acquire().map_err(|_| VaultError::Storage)?;
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .spawn(move || {
+            let result = open();
+            drop(permit);
+            let _ = send.send(result);
+        })
+        .map_err(|_| VaultError::Storage)?;
+    loop {
+        if job.is_cancelled() {
+            return Err(VaultError::Cancelled);
+        }
+        match receive.recv_timeout(Duration::from_millis(50)) {
+            Ok(_) if job.is_cancelled() => return Err(VaultError::Cancelled),
+            Ok(result) => return result,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                return Err(VaultError::Storage)
+            }
+        }
+    }
 }
 
 fn open_source_reader(
@@ -14694,6 +14737,80 @@ mod tests {
                 matches!(result, Ok(PickedVideoOutcome::Imported { record_id }) if record_id == stored)
             );
             assert!(picks.video_slot().is_none());
+        });
+    }
+
+    #[test]
+    fn picked_import_session_lock_releases_lookup_and_old_cleanup_leaves_replacement_alone() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, profile_id) = unlocked_store(&temp);
+        let target = store.ensure_import_allowed(profile_id).unwrap();
+        let picks = PendingPicks::default();
+        let request = ImportRequest {
+            profile_id,
+            folder_ids: vec![],
+        };
+        let pick = || {
+            picks.store_import(
+                picks.session(),
+                request.clone(),
+                target,
+                vec![tauri_plugin_fs::FilePath::Path("FAKE.mp4".into())],
+            )
+        };
+        tauri::async_runtime::block_on(async {
+            let (started, waiting) = tokio::sync::oneshot::channel();
+            let (release, resume) = tokio::sync::oneshot::channel();
+            let old = picks.run_video_import(
+                pick(),
+                &request,
+                async move |_| {
+                    started.send(()).unwrap();
+                    resume.await.unwrap();
+                    None
+                },
+                async |_, _, _, _| panic!("a locked lookup reached storage"),
+            );
+            let replace = async {
+                waiting.await.unwrap();
+                stop_work_for_lock(&picks);
+                let replacement = pick();
+                let (_, job) = picks.start_video_import(replacement, &request).unwrap();
+                release.send(()).unwrap();
+                (replacement, job)
+            };
+            let (result, (replacement, job)) = tokio::join!(old, replace);
+            assert!(matches!(result, Ok(vault::PickedVideoOutcome::Cancelled)));
+            assert!(!job.is_cancelled());
+            assert_eq!(picks.video_slot().as_ref().unwrap().0, replacement);
+        });
+    }
+
+    #[test]
+    fn picked_import_session_cancel_releases_a_blocked_open_before_the_provider_returns() {
+        use std::sync::mpsc;
+        let job = vault::VideoImportJob::new();
+        let waiting = Arc::clone(&job);
+        let (started, opening) = mpsc::channel();
+        let (release, resume) = mpsc::channel();
+        let (done, cancelled) = mpsc::channel();
+        std::thread::scope(|scope| {
+            scope.spawn(move || {
+                done.send(open_video_reader(&waiting, move || {
+                    started.send(()).unwrap();
+                    resume.recv_timeout(Duration::from_secs(5)).unwrap();
+                    Ok(())
+                }))
+                .unwrap();
+            });
+            opening.recv_timeout(Duration::from_secs(5)).unwrap();
+            job.cancel();
+            assert!(matches!(
+                cancelled.recv_timeout(Duration::from_secs(2)),
+                Ok(Err(VaultError::Cancelled))
+            ));
+            assert!(open_video_reader(&vault::VideoImportJob::new(), || Ok(())).is_ok());
+            release.send(()).unwrap();
         });
     }
 

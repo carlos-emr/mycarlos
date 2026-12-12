@@ -223,7 +223,10 @@ impl VaultStore {
     ) -> Result<PickedVideoOutcome, VaultError> {
         let result = self.import_picked_video_inner(request, open, job);
         job.begin(STAGE_IDLE, 0);
-        result
+        match result {
+            Err(VaultError::Cancelled) if job.is_cancelled() => Ok(PickedVideoOutcome::Cancelled),
+            other => other,
+        }
     }
 
     fn import_picked_video_inner(
