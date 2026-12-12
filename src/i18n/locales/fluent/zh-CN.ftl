@@ -2796,6 +2796,7 @@ handover-import-error-wrong = 这无法打开此文件。
 handover-import-error-newer = 此文件由更新版本的 myCarlos 制作。请更新 myCarlos 后重试。
 
 handover-import-error-damaged = 此文件不完整、已被更改，或无法添加到这里。请索取新的副本。
+handover-import-error-previousNamesTooMany = 此文件列出的不同曾用名超过此保险库可保存的数量。导入会丢失部分姓名。
 
 handover-import-previewTitle = 文件的内容
 

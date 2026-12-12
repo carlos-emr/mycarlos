@@ -3218,6 +3218,14 @@ const RULES: Rule[] = [
   },
   {
     kind: "phone",
+    // RFC 3966 global-number URIs carry extensions as `;ext=...`, without
+    // the spaces and `ext`/`x` forms accepted by the note-oriented rules below.
+    // A visual separator such as a closing parenthesis may sit before `;ext`.
+    pattern:
+      /(?<![\p{L}\p{N}])tel:\+[().-]*\d[\d().-]*;ext=[\d().-]*\d(?![\p{L}\p{N}])/giu,
+  },
+  {
+    kind: "phone",
     pattern:
       /(?:\+?1[ .-]?)?(?:\(\d{3}\)[ ]?|\b\d{3}[ .-]?)\d{3}[ .-]?\d{4}\b(?:[ \t]*(?:ext\.?|x|poste)[ \t]*\d{1,5}\b)?/gi,
   },

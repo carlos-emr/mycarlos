@@ -475,6 +475,8 @@ pub enum VaultError {
     NotFound,
     #[error("the requested change is not valid")]
     Invalid,
+    #[error("the handover file has more previous names than this vault can keep")]
+    ProfileAliasesTooMany,
     /// A save destination in the folder that holds the vault (or with no folder): the file would
     /// not be one the patient can take away. The patient is told to choose another folder.
     #[error("the file cannot be saved in the myCarlos folder")]
@@ -1480,6 +1482,26 @@ pub(crate) struct InboxUnlock {
     pub(crate) vault_id: Uuid,
     pub(crate) keys: crate::sealed_inbox::InboxKeys,
     pub(crate) record_ids: HashSet<Uuid>,
+}
+
+/// Destination checked before the native picker opens. A slot and an unlock are
+/// both part of its identity, even if a later vault contains the same profile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PickedImportTarget {
+    profile_id: Uuid,
+    store_epoch: Uuid,
+    session: u64,
+}
+
+pub(crate) enum ImportTarget {
+    Profile(Uuid),
+    Picked(PickedImportTarget),
+}
+
+impl From<Uuid> for ImportTarget {
+    fn from(profile: Uuid) -> Self {
+        Self::Profile(profile)
+    }
 }
 
 pub struct ImportSource {
@@ -2702,13 +2724,25 @@ impl VaultStore {
     ///
     /// Lets a command refuse before it opens a native picker, so nobody chooses
     /// files for an import that is already certain to be rejected.
-    pub fn ensure_import_allowed(&self, profile_id: Uuid) -> Result<(), VaultError> {
+    pub(crate) fn ensure_import_allowed(
+        &self,
+        profile_id: Uuid,
+    ) -> Result<PickedImportTarget, VaultError> {
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
         if unlocked.recovery.is_some() {
             return Err(VaultError::RecoveryMode);
         }
-        require_profile(&unlocked.manifest, profile_id)
+        require_profile(&unlocked.manifest, profile_id)?;
+        Ok(self.picked_import_target(profile_id))
+    }
+
+    fn picked_import_target(&self, profile_id: Uuid) -> PickedImportTarget {
+        PickedImportTarget {
+            profile_id,
+            store_epoch: self.snapshot_epoch,
+            session: self.portal_link_ticket(),
+        }
     }
 
     pub fn snapshot(&self) -> Result<VaultSnapshot, VaultError> {
@@ -4177,16 +4211,16 @@ impl VaultStore {
     /// `import`, saying in the history where the documents came from (#71):
     /// "picked" from the device's files, "camera" for a photo taken in
     /// myCarlos, or "shared" from another app.
-    pub fn import_from(
+    pub(crate) fn import_from(
         &self,
-        profile_id: Uuid,
+        target: impl Into<ImportTarget>,
         folder_ids: Vec<Uuid>,
         sources: Vec<ImportSource>,
         now_ms: u64,
         how: &str,
     ) -> Result<ImportOutcome, VaultError> {
         let record_ids = vec![None; sources.len()];
-        self.import_from_with_ids(profile_id, folder_ids, sources, record_ids, now_ms, how)
+        self.import_from_with_ids(target.into(), folder_ids, sources, record_ids, now_ms, how)
     }
 
     /// `import_from`, where a source may bring the id its record is created with (`record_ids`
@@ -4196,7 +4230,7 @@ impl VaultStore {
     /// counted as a skipped duplicate and its reader is never read.
     pub(crate) fn import_from_with_ids(
         &self,
-        profile_id: Uuid,
+        target: ImportTarget,
         folder_ids: Vec<Uuid>,
         sources: Vec<ImportSource>,
         record_ids: Vec<Option<Uuid>>,
@@ -4210,6 +4244,16 @@ impl VaultStore {
         validate_import_count(sources.len())?;
         let mut guard = self.session();
         let unlocked = guard.as_mut().ok_or(VaultError::Locked)?;
+        // Check under the same session mutex that stages and commits the import.
+        let profile_id = match target {
+            ImportTarget::Profile(profile_id) => profile_id,
+            ImportTarget::Picked(pick) => {
+                if self.picked_import_target(pick.profile_id) != pick {
+                    return Err(VaultError::Cancelled);
+                }
+                pick.profile_id
+            }
+        };
         if unlocked.recovery.is_some() {
             return Err(VaultError::RecoveryMode);
         }
@@ -4722,6 +4766,23 @@ impl VaultStore {
     ) -> Result<(), VaultError> {
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
+        self.read_record_in_session(
+            unlocked,
+            record_id,
+            writer,
+            report_progress,
+            prefer_original,
+        )
+    }
+
+    fn read_record_in_session<W: Write>(
+        &self,
+        unlocked: &UnlockedVault,
+        record_id: Uuid,
+        writer: W,
+        report_progress: bool,
+        prefer_original: bool,
+    ) -> Result<(), VaultError> {
         let record = unlocked
             .manifest
             .records
@@ -4837,6 +4898,37 @@ impl VaultStore {
         result
     }
 
+    /// Finish the provider write before recording a saved copy. A regular file can report
+    /// delayed write errors at sync. A pipe or socket only acknowledges the byte stream.
+    pub(crate) fn export_to_provider(
+        &self,
+        record_id: Uuid,
+        place: &str,
+        mut output: File,
+        sync_regular_file: impl FnOnce(&File) -> io::Result<()>,
+    ) -> Result<(), VaultError> {
+        let written_session = {
+            let guard = self.session();
+            let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
+            let session = self.portal_link_ticket();
+            self.read_record_in_session(unlocked, record_id, &mut output, true, true)?;
+            session
+        };
+        if output.metadata()?.is_file() {
+            sync_regular_file(&output)?;
+        }
+        drop(output);
+        // Provider I/O can outlive a lock and reopen. A later session must never
+        // receive history for a previous session's bytes, even for the same record ID.
+        let mut guard = self.session();
+        if self.portal_link_ticket() == written_session {
+            if let Some(unlocked) = guard.as_mut() {
+                self.record_copy_saved_in_session(unlocked, record_id, place, None);
+            }
+        }
+        Ok(())
+    }
+
     /// Records a readable copy saved outside the vault, and where (#71). For
     /// a copy saved through a document provider, which `export_atomic` does
     /// not see.
@@ -4851,6 +4943,16 @@ impl VaultStore {
         let Some(unlocked) = guard.as_mut() else {
             return;
         };
+        self.record_copy_saved_in_session(unlocked, record_id, place, how);
+    }
+
+    fn record_copy_saved_in_session(
+        &self,
+        unlocked: &mut UnlockedVault,
+        record_id: Uuid,
+        place: &str,
+        how: Option<&str>,
+    ) {
         let Some(record) = unlocked
             .manifest
             .records
@@ -11798,30 +11900,37 @@ pub(crate) fn valid_birth_date(date: &str) -> bool {
 
 type CheckedProfileDetails = (Option<String>, Option<String>, Option<Vec<String>>);
 
-fn checked_profile_details(
-    details: ProfileDetails,
+fn check_profile_birth_date(
+    birth_date: Option<&str>,
     today: &str,
     now_ms: u64,
-) -> Result<CheckedProfileDetails, VaultError> {
+) -> Result<(), VaultError> {
     // Calendar dates come from this device's renderer, as for backup names. Bound its
     // local day to the native clock's adjacent UTC dates, covering all time zones.
     if !valid_birth_date(today)
         || today < utc_date_text(now_ms.saturating_sub(86_400_000)).as_str()
         || today > utc_date_text(now_ms.saturating_add(86_400_000)).as_str()
+        || birth_date.is_some_and(|date| !valid_birth_date(date) || date > today)
     {
         return Err(VaultError::Invalid);
     }
+    Ok(())
+}
+
+fn checked_profile_details(
+    details: ProfileDetails,
+    today: &str,
+    now_ms: u64,
+) -> Result<CheckedProfileDetails, VaultError> {
     let full_name = details
         .full_name
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty());
     let birth_date = details.birth_date.filter(|s| !s.is_empty());
+    check_profile_birth_date(birth_date.as_deref(), today, now_ms)?;
     if full_name
         .as_ref()
         .is_some_and(|name| validate_name(name).is_err())
-        || birth_date
-            .as_ref()
-            .is_some_and(|date| !valid_birth_date(date) || date.as_str() > today)
     {
         return Err(VaultError::Invalid);
     }
@@ -16244,6 +16353,85 @@ mod tests {
     fn journal_is_empty(home: &Path) -> bool {
         let journal = home.join(EXPORT_JOURNAL);
         !journal.exists() || fs::read_dir(&journal).unwrap().count() == 0
+    }
+
+    #[test]
+    fn provider_export_records_only_a_successfully_finished_regular_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, record, _, out) = vault_with_one_export(temp.path());
+        let path = out.join("copy.pdf");
+        fs::write(&path, b"old destination").unwrap();
+        let open = || {
+            OpenOptions::new()
+                .write(true)
+                .truncate(true)
+                .open(&path)
+                .unwrap()
+        };
+        let place = "content://synthetic/copy";
+        let before = history_events(&store);
+
+        let failure = store.export_to_provider(record, place, open(), |file| {
+            assert_eq!(
+                file.metadata()?.len(),
+                b"synthetic export record".len() as u64
+            );
+            Err(io::ErrorKind::StorageFull.into())
+        });
+        assert!(matches!(failure, Err(VaultError::NoSpace)));
+        assert_eq!(history_events(&store).len(), before.len());
+        assert!(path.exists());
+
+        store
+            .export_to_provider(record, place, open(), File::sync_all)
+            .unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"synthetic export record");
+        let after = history_events(&store);
+        assert_eq!(after.len(), before.len() + 1);
+        let saved = after.last().unwrap();
+        assert_eq!(saved.event, HistoryEvent::CopySaved);
+        assert_eq!(saved.record_id, Some(record));
+        assert_eq!(saved.place.as_deref(), Some(place));
+    }
+
+    #[test]
+    fn provider_export_finishing_after_reopen_keeps_old_copy_out_of_new_session_history() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, record, _, out) = vault_with_one_export(temp.path());
+        let path = out.join("copy.pdf");
+        let output = File::create(&path).unwrap();
+        store
+            .export_to_provider(record, "content://synthetic/old", output, |file| {
+                store.lock();
+                store.unlock(PASSWORD).unwrap();
+                file.sync_all()
+            })
+            .unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"synthetic export record");
+        assert!(!history_events(&store)
+            .iter()
+            .any(|e| e.event == HistoryEvent::CopySaved));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn provider_export_completes_a_stream_without_syncing_it() {
+        use std::os::fd::OwnedFd;
+
+        let temp = tempfile::tempdir().unwrap();
+        let (store, record, _, _) = vault_with_one_export(temp.path());
+        let (mut reader, writer) = io::pipe().unwrap();
+        let output = File::from(OwnedFd::from(writer));
+        store
+            .export_to_provider(record, "content://synthetic/stream", output, |_| {
+                panic!("a stream has no regular file to sync")
+            })
+            .unwrap();
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, b"synthetic export record");
+        let events = history_events(&store);
+        assert_eq!(events.last().unwrap().event, HistoryEvent::CopySaved);
     }
 
     #[test]

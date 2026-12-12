@@ -6,6 +6,7 @@
 // not match the message's variables. No Rust, no Xcode: node only.
 import fs from "node:fs";
 import path from "node:path";
+import { isCliEntryPoint } from "./cli-entry-point.mjs";
 import { readCatalogue } from "./generate-fluent-bindings.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
@@ -231,4 +232,4 @@ function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (isCliEntryPoint(import.meta.url)) main();

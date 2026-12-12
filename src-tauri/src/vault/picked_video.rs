@@ -118,7 +118,7 @@ pub enum PickedVideoOutcome {
 
 /// What is asked of the import of one picked video.
 pub struct PickedVideoRequest {
-    pub profile_id: Uuid,
+    pub(crate) target: PickedImportTarget,
     pub folder_ids: Vec<Uuid>,
     pub display_name: String,
     /// The largest file taken on this device.
@@ -223,7 +223,10 @@ impl VaultStore {
     ) -> Result<PickedVideoOutcome, VaultError> {
         let result = self.import_picked_video_inner(request, open, job);
         job.begin(STAGE_IDLE, 0);
-        result
+        match result {
+            Err(VaultError::Cancelled) if job.is_cancelled() => Ok(PickedVideoOutcome::Cancelled),
+            other => other,
+        }
     }
 
     fn import_picked_video_inner(
@@ -233,14 +236,16 @@ impl VaultStore {
         job: &Arc<VideoImportJob>,
     ) -> Result<PickedVideoOutcome, VaultError> {
         let PickedVideoRequest {
-            profile_id,
+            target,
             folder_ids,
             display_name,
             max_bytes,
             now_ms,
         } = request;
         // The same refusals an import makes, before any byte is read.
-        self.ensure_import_allowed(profile_id)?;
+        if self.ensure_import_allowed(target.profile_id)? != target {
+            return Err(VaultError::Cancelled);
+        }
         job.begin(STAGE_CHECKING, 0);
         let mut checked = JobReader::new(open()?, job, &self.idle, None);
         let analysed = video_import::analyse(&mut checked, max_bytes);
@@ -268,7 +273,7 @@ impl VaultStore {
             reader: Box::new(Cleaner::new(copy, plan)),
         };
         let stored = self.import_from(
-            profile_id,
+            ImportTarget::Picked(target),
             folder_ids,
             vec![source],
             now_ms,
@@ -314,9 +319,14 @@ mod tests {
         video(false, &extra, &[])
     }
 
-    fn request(profile: Uuid, name: &str, max_bytes: u64) -> PickedVideoRequest {
+    fn request(
+        store: &VaultStore,
+        profile: Uuid,
+        name: &str,
+        max_bytes: u64,
+    ) -> PickedVideoRequest {
         PickedVideoRequest {
-            profile_id: profile,
+            target: store.picked_import_target(profile),
             folder_ids: vec![],
             display_name: name.to_owned(),
             max_bytes,
@@ -380,7 +390,11 @@ mod tests {
         bytes: Vec<u8>,
         job: &Arc<VideoImportJob>,
     ) -> Result<PickedVideoOutcome, VaultError> {
-        store.import_picked_video(request(profile, "FAKE clip.mp4", CAP), &opener(bytes), job)
+        store.import_picked_video(
+            request(store, profile, "FAKE clip.mp4", CAP),
+            &opener(bytes),
+            job,
+        )
     }
 
     fn read_back(store: &VaultStore, record: Uuid) -> Vec<u8> {
@@ -408,6 +422,34 @@ mod tests {
             .map(|entries| entries.count())
             .unwrap_or(0);
         assert_eq!(staged, 0, "staging");
+    }
+
+    #[test]
+    fn picked_import_session_reopen_between_video_passes_cancels_the_write() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, profile) = new_store(temp.path());
+        let picked = request(&store, profile, "FAKE clip.mp4", CAP);
+        let opens = std::cell::Cell::new(0);
+        let objects_after_reopen = std::cell::Cell::new(0);
+        let open = || -> Result<Box<dyn Read + Send>, VaultError> {
+            opens.set(opens.get() + 1);
+            if opens.get() == 2 {
+                store.lock();
+                store.unlock(PASSWORD)?;
+                objects_after_reopen.set(objects_in(temp.path()));
+            }
+            Ok(Box::new(Cursor::new(tagged())))
+        };
+        assert!(matches!(
+            store.import_picked_video(picked, &open, &VideoImportJob::new()),
+            Err(VaultError::Cancelled)
+        ));
+        assert_eq!(opens.get(), 2);
+        leaves_nothing(temp.path(), &store, 0, objects_after_reopen.get());
+        assert!(matches!(
+            add(&store, profile, tagged(), &VideoImportJob::new()).unwrap(),
+            PickedVideoOutcome::Imported { .. }
+        ));
     }
 
     #[test]
@@ -474,7 +516,7 @@ mod tests {
         assert_eq!(
             store
                 .import_picked_video(
-                    request(profile, "FAKE big.mp4", file.len() as u64 - 1),
+                    request(&store, profile, "FAKE big.mp4", file.len() as u64 - 1),
                     &opener(file.clone()),
                     &job
                 )
@@ -527,7 +569,7 @@ mod tests {
         };
         let job = VideoImportJob::new();
         let outcome = store
-            .import_picked_video(request(profile, "FAKE clip.mp4", CAP), &open, &job)
+            .import_picked_video(request(&store, profile, "FAKE clip.mp4", CAP), &open, &job)
             .unwrap();
         assert_eq!(
             outcome,
@@ -588,7 +630,7 @@ mod tests {
                 }))
             };
             let outcome = store
-                .import_picked_video(request(profile, "FAKE clip.mp4", CAP), &open, &job)
+                .import_picked_video(request(&store, profile, "FAKE clip.mp4", CAP), &open, &job)
                 .unwrap();
             assert_eq!(
                 outcome,
@@ -627,7 +669,7 @@ mod tests {
             Ok(Box::new(Cursor::new(file.clone())))
         };
         store
-            .import_picked_video(request(profile, "FAKE clip.mp4", CAP), &open, &job)
+            .import_picked_video(request(&store, profile, "FAKE clip.mp4", CAP), &open, &job)
             .unwrap();
         let seen = seen.lock().unwrap();
         assert_eq!(seen[0].stage, VideoImportStage::Storing);
@@ -741,7 +783,7 @@ mod tests {
         let open = changing(checked.clone(), grown, Arc::clone(&taken));
         let job = VideoImportJob::new();
         let outcome = store
-            .import_picked_video(request(profile, "FAKE clip.mp4", CAP), &open, &job)
+            .import_picked_video(request(&store, profile, "FAKE clip.mp4", CAP), &open, &job)
             .unwrap();
         assert_eq!(
             outcome,
@@ -770,7 +812,7 @@ mod tests {
         let job = VideoImportJob::new();
         assert_eq!(
             store
-                .import_picked_video(request(profile, "FAKE clip.mp4", CAP), &open, &job)
+                .import_picked_video(request(&store, profile, "FAKE clip.mp4", CAP), &open, &job)
                 .unwrap(),
             PickedVideoOutcome::Refused {
                 reason: Refusal::Damaged

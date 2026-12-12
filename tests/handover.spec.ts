@@ -818,3 +818,52 @@ test("Add a person from a file: a passphrase file asks for a passphrase, a dupli
     },
   ]);
 });
+
+test("a handover with too many previous names explains why it cannot be added", async ({
+  page,
+}) => {
+  await fakeVaultWith(page, { start: "unlocked" });
+  await page.goto("/");
+  await openSecurity(page);
+  await page
+    .getByRole("button", { name: en("handover.import.button"), exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("button", { name: en("handover.import.choose") })
+    .click();
+  await dialog
+    .getByLabel(en("handover.import.key"), { exact: true })
+    .fill("2345-6789-ABCD-EFGH-JKMN-PQRS-TVWX");
+  await scriptFake(page, "vault_profile_import_inspect", {
+    resolve: {
+      exportedAtMs: Date.UTC(2026, 10, 14),
+      displayName: "FAKE Child",
+      documents: 0,
+      hidden: 0,
+      folders: 0,
+      aiAnswers: 0,
+      withClinicEvidence: 0,
+      historyEntries: 0,
+      plaintextBytes: 0,
+      previousFullNames: Array.from(
+        { length: 16 },
+        (_, i) => `FAKE Alias ${i + 1}`,
+      ),
+      previousNamesTooMany: true,
+      alreadyHere: null,
+    },
+  });
+  await dialog
+    .getByRole("button", { name: en("handover.import.open") })
+    .click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    en("handover.import.error.previousNamesTooMany"),
+  );
+  await expect(
+    dialog.getByRole("button", { name: en("handover.import.add") }),
+  ).toBeDisabled();
+  await dialog.getByRole("button", { name: en("common.cancel") }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await fakeCalls(page, "vault_profile_import")).toEqual([]);
+});

@@ -1254,7 +1254,12 @@
       "raw": false
     },
     "vault_video_import_cancel": {
-      "arguments": {},
+      "arguments": {
+        "pickId": {
+          "optional": true,
+          "struct": null
+        }
+      },
       "raw": false
     },
     "vault_video_import_progress": {
@@ -2125,6 +2130,10 @@
         "pickId": {
           "optional": false,
           "struct": null
+        },
+        "today": {
+          "optional": false,
+          "struct": null
         }
       },
       "open": false
@@ -2161,6 +2170,10 @@
           "struct": null
         },
         "pickId": {
+          "optional": false,
+          "struct": null
+        },
+        "today": {
           "optional": false,
           "struct": null
         }

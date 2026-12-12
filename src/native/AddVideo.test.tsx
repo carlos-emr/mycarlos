@@ -408,6 +408,25 @@ describe("Add a video: one state, shown once, kept when the screen goes", () => 
 });
 
 describe("useAddVideo, by itself", () => {
+  it("keeps a Cancel made while the native picker is open", async () => {
+    const chosen = later<string>();
+    const bridge = bridgeFor({ result: "duplicate" });
+    bridge.pickImportVideo.mockImplementationOnce(() => chosen.promise);
+    const { result } = renderHook(() => useAddVideo({ bridge }));
+    let pending: Promise<void>;
+    act(() => {
+      pending = result.current.start("person-1", []);
+      result.current.cancel();
+    });
+    await act(async () => {
+      chosen.finish("pick-1");
+      await pending;
+    });
+    expect(result.current.outcome).toEqual({ kind: "cancelled" });
+    expect(bridge.importPickedVideo).not.toHaveBeenCalled();
+    expect(bridge.videoImportCancel).not.toHaveBeenCalled();
+  });
+
   it("runs one import at a time and reports each state in turn", async () => {
     const done = later<VideoImportResult>();
     const bridge = bridgeFor(done.promise);

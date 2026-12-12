@@ -93,6 +93,8 @@ export function useAddVideo({
   const [outcome, setOutcome] = useState<AddVideoOutcome | null>(null);
   const mounted = useRef(true);
   const running = useRef(false);
+  const pendingCancel = useRef(false);
+  const activePick = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   // Counts resets: an import that began before one never touches what came after it.
   const epoch = useRef(0);
@@ -128,6 +130,8 @@ export function useAddVideo({
       )
         return;
       running.current = true;
+      pendingCancel.current = false;
+      activePick.current = null;
       const mine = epoch.current;
       const mineStill = () => mounted.current && epoch.current === mine;
       setOutcome(null);
@@ -138,7 +142,13 @@ export function useAddVideo({
         const pickId =
           chosen ?? (await current.pickImportVideo!(profileId, folderIds));
         // A lock while the picker was open: this pick belongs to the session that ended.
-        if (!pickId || epoch.current !== mine) return;
+        if (epoch.current !== mine) return;
+        if (pendingCancel.current) {
+          if (mounted.current) setOutcome({ kind: "cancelled" });
+          return;
+        }
+        if (!pickId) return;
+        activePick.current = pickId;
         if (current.videoImportProgress && epoch.current === mine) {
           timer.current = setInterval(() => {
             void bridgeRef.current
@@ -173,6 +183,7 @@ export function useAddVideo({
         // A reset already cleared everything (and may have started another import): not this one's.
         if (epoch.current === mine) {
           stopPolling();
+          activePick.current = null;
           running.current = false;
           if (mounted.current) {
             setWorking(false);
@@ -205,8 +216,12 @@ export function useAddVideo({
   }, []);
 
   const cancel = useCallback(() => {
+    if (!running.current) return;
+    pendingCancel.current = true;
     setCancelling(true);
-    void bridgeRef.current.videoImportCancel?.().catch(() => undefined);
+    const pick = activePick.current;
+    if (pick)
+      void bridgeRef.current.videoImportCancel?.(pick).catch(() => undefined);
   }, []);
 
   return {

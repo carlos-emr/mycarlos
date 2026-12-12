@@ -316,3 +316,56 @@ async function openDetailsIn(
 }
 // openDetails is kept for My records.
 void openDetails;
+
+test("a clinic filter drops hidden selections and rejects their in-flight drag", async ({
+  page,
+}) => {
+  await fakeVaultWith(page, {
+    start: "unlocked",
+    newClinicDocuments: 2,
+    newFromTwoClinics: true,
+  });
+  await page.goto("/");
+  await expect(myRecords(page)).toBeVisible();
+  for (const name of ["FAKE Clinic note 1.pdf", "FAKE Clinic note 2.pdf"]) {
+    await page
+      .getByRole("button", {
+        name: en("library.select", { name }),
+        exact: true,
+      })
+      .click();
+  }
+  const transfer = await page.evaluateHandle(() => new DataTransfer());
+  const articles = page.getByRole("article");
+  await articles
+    .filter({ hasText: "FAKE Clinic note 1.pdf" })
+    .dispatchEvent("dragstart", { dataTransfer: transfer });
+  await expect(page.locator(".native-dragging")).toHaveCount(2);
+  const clinics = page.getByRole("combobox", {
+    name: en("library.filter.clinicLabel"),
+  });
+  await clinics.selectOption("FAKE-clinic-one");
+  await expect(
+    articles.filter({ hasText: "FAKE Clinic note 2.pdf" }),
+  ).toHaveCount(0);
+  await folderButton(page, "FAKE Results").dispatchEvent("drop", {
+    dataTransfer: transfer,
+  });
+  expect(await fakeCalls(page, "vault_assign_folders_batch")).toEqual([]);
+  await clinics.selectOption("");
+  await page
+    .getByLabel(en("interface.VaultLibrary.moveSelectedTo"))
+    .selectOption({ label: "FAKE Results" });
+  await page
+    .getByRole("button", {
+      name: en("interface.RecordDetails.move"),
+      exact: true,
+    })
+    .click();
+  await expect
+    .poll(() => fakeCalls(page, "vault_assign_folders_batch"))
+    .toEqual([
+      { request: { recordIds: [fakeUuid(901)], folderIds: [FAKE_IDS.folder] } },
+    ]);
+  await transfer.dispose();
+});

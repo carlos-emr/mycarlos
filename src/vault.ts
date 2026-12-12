@@ -476,6 +476,8 @@ export interface ProfileImportPreview {
   /** The names the person had before: once imported they count when a clinic document is
    * filed (#340). */
   previousFullNames?: string[];
+  /** Importing another copy would discard distinct aliases beyond this vault's limit. */
+  previousNamesTooMany: boolean;
   documents: number;
   hidden: number;
   folders: number;
@@ -1023,7 +1025,7 @@ export interface VaultBridge {
     folderIds: string[],
   ): Promise<VideoImportResult>;
   videoImportProgress?(): Promise<VideoImportProgress>;
-  videoImportCancel?(): Promise<void>;
+  videoImportCancel?(pickId?: string): Promise<void>;
   /** Opens the save picker. Resolves to the id of the chosen destination,
    * kept natively, or null when the picker was cancelled. */
   pickExportDestination(recordId: string): Promise<string | null>;
@@ -1349,6 +1351,7 @@ const ownWording: Readonly<Record<string, MessageKey>> = {
   vault_newer_format: "error.newerFormat.vault",
   backup_newer_format: "error.newerFormat.backup",
   new_marker_capacity: "notificationsPage.markerCapacity",
+  profile_aliases_too_many: "handover.import.error.previousNamesTooMany",
 };
 
 /** The message for a failed vault operation. `boxes` names, in plain words,
@@ -1685,9 +1688,13 @@ export function createVaultBridge(): VaultBridge {
         request: { pickId },
       }),
     inspectProfileImport: (request) =>
-      invoke<ProfileImportPreview>("vault_profile_import_inspect", { request }),
+      invoke<ProfileImportPreview>("vault_profile_import_inspect", {
+        request: { ...request, today: localDateText(new Date()) },
+      }),
     importProfile: (request) =>
-      invoke<ProfileImportOutcome>("vault_profile_import", { request }),
+      invoke<ProfileImportOutcome>("vault_profile_import", {
+        request: { ...request, today: localDateText(new Date()) },
+      }),
     pickRestoreSource: () =>
       invoke<string | null>("vault_restore_pick", { locale: getLocale() }),
     inspectRestore: (pickId, credential, vaultName) =>
@@ -1762,7 +1769,10 @@ export function createVaultBridge(): VaultBridge {
       }),
     videoImportProgress: () =>
       invoke<VideoImportProgress>("vault_video_import_progress"),
-    videoImportCancel: () => invoke<void>("vault_video_import_cancel"),
+    videoImportCancel: (pickId) =>
+      pickId
+        ? invoke<void>("vault_video_import_cancel", { pickId })
+        : invoke<void>("vault_video_import_cancel"),
     pickExportDestination: (recordId) =>
       // The patient's own date, for the neutral name the save dialog suggests.
       invoke<string | null>("vault_export_pick", {

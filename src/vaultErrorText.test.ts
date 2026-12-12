@@ -32,10 +32,18 @@ describe("an error the screen made itself", () => {
     language = "second";
     expect(vaultErrorMessage(error)).toBe("FAKE second");
   });
+});
 
+describe("a native refusal with its own wording", () => {
   it("explains a new-marker capacity refusal without promising a retry will clear it", () => {
     expect(vaultErrorMessage({ code: "new_marker_capacity" })).toBe(
       "myCarlos couldn't safely update which clinic documents have been seen. Their New and Cleared status is unchanged.",
+    );
+  });
+
+  it("explains that importing the handover would lose previous names", () => {
+    expect(vaultErrorMessage({ code: "profile_aliases_too_many" })).toBe(
+      "This file lists more distinct previous names than this vault can keep. Importing it would lose names.",
     );
   });
 });
