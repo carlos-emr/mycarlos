@@ -31,6 +31,10 @@ pub mod android_push_owner;
 mod android_push_profile;
 #[cfg(all(feature = "android-push", any(target_os = "android", test)))]
 mod android_push_queue;
+// The build switch's rule (#728): build.rs applies it; the library has it for its tests.
+#[cfg(test)]
+#[path = "../build_type.rs"]
+mod build_type;
 #[cfg(target_os = "macos")]
 mod native_confirmation_macos;
 // The native side of the cloud send (#72): compiled for tests and the `cloud-ai` feature only.
@@ -241,7 +245,14 @@ struct RuntimeInfo {
     /// took effect before it creates a vault.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     test_data_home: bool,
+    /// "evaluation" or "release" (#728): what this binary was built as. The renderer shows the
+    /// synthetic-data banner when either it or this says evaluation.
+    build_type: &'static str,
 }
+
+/// What this binary was built as (#728): "evaluation" unless `MYCARLOS_BUILD_TYPE=release` was set
+/// for the build. build.rs resolves it with `build_type.rs`, the rule the web build also follows.
+const BUILD_TYPE: &str = env!("MYCARLOS_BUILD_TYPE_RESOLVED");
 
 struct PublicError {
     code: &'static str,
@@ -2352,6 +2363,7 @@ fn current_runtime_info() -> RuntimeInfo {
         message: "Hello from the Tauri Rust boundary".to_owned(),
         speed_test: cfg!(debug_assertions),
         test_data_home: data_home::override_in_use(),
+        build_type: BUILD_TYPE,
     }
 }
 

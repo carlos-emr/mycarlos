@@ -77,6 +77,7 @@ import { AiSettings } from "./AiSettings";
 import { PortalDocuments } from "./PortalDocuments";
 import type { PollApproval, PortalWaits } from "./useApprovalPolling";
 import { SecuritySettings, speedTestShownByBuild } from "./SecuritySettings";
+import { useEvaluationBuild } from "./buildType";
 import { ArrivedWhileHiddenDialog } from "./HiddenPeople";
 import { FileUnderDialog, fileUnderPlan } from "./FileUnder";
 import { RecordDetails } from "./RecordDetails";
@@ -284,6 +285,8 @@ export function VaultLibrary({
   onSetUpNewVault?: () => void;
 }) {
   const { t } = useI18n();
+  // An evaluation build's banner, or a release build's plain line (#728).
+  const evaluationBuild = useEvaluationBuild();
   const [profileId, setProfileId] = useState(
     () => peopleOf(snapshot)[0]?.id ?? "",
   );
@@ -2850,19 +2853,32 @@ export function VaultLibrary({
       <p className="sr-only" aria-live="polite">
         {holdNews ? announcedBeforeRename.current : sharedAnnouncement}
       </p>
-      <div
-        className="evaluation-banner"
-        role="note"
-        inert={renaming}
-        aria-hidden={renaming || undefined}
-      >
-        <strong>{translateNow("frame.banner.title")}</strong>
-        <span>
+      {evaluationBuild ? (
+        <div
+          className="evaluation-banner"
+          role="note"
+          inert={renaming}
+          aria-hidden={renaming || undefined}
+        >
+          <strong>{translateNow("frame.banner.title")}</strong>
+          <span>
+            {translateNow(
+              "interface.VaultLibrary.filesAndRecordDetailsAreEncryptedAnd",
+            )}
+          </span>
+        </div>
+      ) : (
+        // A release build keeps where the files are as a plain line: no title, no warning colours.
+        <p
+          className="library-device-note"
+          inert={renaming}
+          aria-hidden={renaming || undefined}
+        >
           {translateNow(
             "interface.VaultLibrary.filesAndRecordDetailsAreEncryptedAnd",
           )}
-        </span>
-      </div>
+        </p>
+      )}
       <div className="page-wrap">
         <section
           className="app-window"

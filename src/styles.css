@@ -504,6 +504,16 @@ p {
   letter-spacing: 0.055em;
   font-size: 0.875rem;
 }
+/* A release build's library line (#728): where the files are, said plainly, without the banner's
+   warning colours or title. */
+.library-device-note {
+  margin: 0;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
 .page-wrap {
   max-width: 72.5rem;
   margin: 0 auto;
