@@ -7096,7 +7096,13 @@ button:disabled,
     display: flex;
     flex-direction: column;
   }
-  .native-library-page .library-main:not(.security-screen, .preferences-screen) {
+  /* These screens scroll as a whole, so they keep the space under their last section (#725). */
+  .native-library-page
+    .library-main:not(
+      .security-screen,
+      .preferences-screen,
+      .ai-settings-screen
+    ) {
     padding-bottom: 0;
   }
   .native-library-page .library-main > * {
