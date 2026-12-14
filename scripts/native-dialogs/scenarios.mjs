@@ -84,8 +84,31 @@ export async function runDialogScenarios({ backupPath }) {
     });
   // Starting again sets the vault aside (#71), and is offered only on the
   // unlock screen, so the vault is locked when it is asked.
-  const setAsideTitle = "Set this myCarlos vault aside and start again?";
-  const setAside = { confirmation: "RESET MYCARLOS VAULT" };
+  // A vault is set aside by its username only, the default vault too (#722): `create` gives
+  // none, so this vault's is the first vault's, "Main", and the dialog names it.
+  const setAsideTitle = "Set the myCarlos vault “Main” aside?";
+  const setAside = { confirmation: "RESET MYCARLOS VAULT", name: "Main" };
+  // The app lets one set-aside begin every five minutes, and holds the place for a minute after
+  // a declined dialog; one asked sooner is refused with no dialog. So each one here waits its turn.
+  const DECLINE_HOLD_MS = 60_000;
+  const SET_ASIDE_INTERVAL_MS = 5 * 60_000;
+  let nextSetAsideAt = 0;
+  const setAsideDialog = async (action, value) => {
+    await pause(Math.max(0, nextSetAsideAt - Date.now()));
+    const started = Date.now();
+    const result = await dialog(
+      "vault_reset",
+      setAside,
+      setAsideTitle,
+      action,
+      value,
+    );
+    nextSetAsideAt =
+      (result === true
+        ? started + SET_ASIDE_INTERVAL_MS
+        : Date.now() + DECLINE_HOLD_MS) + 2_000;
+    return result;
+  };
   const cases = [
     ["enter", ""],
     ["space", ""],
@@ -134,10 +157,7 @@ export async function runDialogScenarios({ backupPath }) {
     for (const [action, value] of cases) {
       const before = await fingerprint();
       assert(
-        (await dialog(
-          "vault_reset",
-          setAside,
-          setAsideTitle,
+        (await setAsideDialog(
           action,
           value === "KEEP" ? "Keep this vault" : value,
         )) === false,
@@ -146,13 +166,7 @@ export async function runDialogScenarios({ backupPath }) {
       await unchanged(before, `set aside ${action}`);
     }
     assert(
-      (await dialog(
-        "vault_reset",
-        setAside,
-        setAsideTitle,
-        "button",
-        "Set it aside",
-      )) === true,
+      (await setAsideDialog("button", "Set it aside")) === true,
       "Explicitly setting the vault aside did not succeed",
     );
     assert(
@@ -285,13 +299,7 @@ export async function runDialogScenarios({ backupPath }) {
       await call("vault_lock");
     }
     assert(
-      (await dialog(
-        "vault_reset",
-        setAside,
-        setAsideTitle,
-        "button",
-        "Set it aside",
-      )) === true,
+      (await setAsideDialog("button", "Set it aside")) === true,
       "Final test vault cleanup failed",
     );
     assert(

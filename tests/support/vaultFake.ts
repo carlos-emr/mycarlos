@@ -1736,15 +1736,16 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           case "vault_reset":
             if (request.confirmation !== setup.resetPhrase)
               throw refuse("invalid", "native.error.19");
+            // A username is required, the screen's own vault included (#722): none is refused
+            // before any dialog, as natively.
+            if ((request.name ?? "").trim() === "")
+              throw refuse("invalid", "native.error.19");
             if (state.status === "absent")
               throw refuse("missing", "native.error.13");
             // By the username of another vault (#489): that vault is set aside and its username
             // freed; the screen's vault stays. A username no vault has is refused after the
             // dialog (the fake agrees to it).
-            if (
-              (request.name ?? "").trim() !== "" &&
-              (request.name ?? "").trim().toLowerCase() !== state.ownName
-            ) {
+            if ((request.name ?? "").trim().toLowerCase() !== state.ownName) {
               const named = (request.name ?? "").trim().toLowerCase();
               const index = state.otherVaults.findIndex(
                 (vault) => vault.name === named,

@@ -1434,7 +1434,7 @@ unlock-autoLock =
 
 unlock-forgot-summary = Esqueceu sua frase secreta?
 
-unlock-noKey-body = Sem ela, a única forma de voltar a entrar é deixar este cofre de lado e começar de novo. O cofre deixado de lado fica neste dispositivo, criptografado. Para abri-lo, é necessária a frase secreta original dele ou a chave de recuperação correspondente.
+unlock-noKey-body = Sem ela, a única forma de voltar a entrar é deixar o seu cofre de lado e começar de novo. Digite primeiro o nome de usuário do seu cofre no campo acima. Nenhum cofre é deixado de lado sem o nome de usuário dele. O cofre deixado de lado fica neste dispositivo, criptografado. Para abri-lo, é necessária a frase secreta original dele ou a chave de recuperação correspondente.
 
 unlock-noKey-heading = Não tem uma chave de recuperação?
 

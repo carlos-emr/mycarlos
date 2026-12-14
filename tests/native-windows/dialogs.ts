@@ -93,7 +93,9 @@ export async function testNativeDialogs(
     `${source}\nvoid runDialogScenarios({backupPath:${JSON.stringify(backupPath)}});`,
   );
   let last = 0;
-  const deadline = Date.now() + 420_000;
+  // The scenarios wait out the set-aside limit between their eight set-asides (#722): six
+  // one-minute holds after the declined dialogs and five minutes before the last one.
+  const deadline = Date.now() + 420_000 + 12 * 60_000;
   while (Date.now() < deadline) {
     const state = (await page.evaluate("window.__nativeDialogTest")) as State;
     try {
@@ -118,6 +120,9 @@ export async function testNativeDialogs(
         }
       }
       expect(state.error, "Native dialog scenarios").toBeUndefined();
+      // The scenarios end by setting their vault aside, which takes the app's one five-minute
+      // place for a set-aside (#722: every one is by username now). The next one waits for it.
+      const scenariosDoneAt = Date.now();
       expect(state.results).toHaveLength(30);
       for (const result of state.results.filter(
         (result) => result.action === "enter",
@@ -1009,6 +1014,10 @@ export async function testNativeDialogs(
           .fill("RESET MYCARLOS VAULT");
         // An erase by username takes the app's one five-minute place for it before the dialog
         // (and the restore above took the restore's place earlier still): see the follow-up below.
+        // The scenarios' last set-aside took that place too, so this one waits until it is free.
+        const setAsideFreeIn =
+          scenariosDoneAt + 5 * 60_000 + 5_000 - Date.now();
+        if (setAsideFreeIn > 0) await page.waitForTimeout(setAsideFreeIn);
         const erasedByNameAt = Date.now();
         const cleaned = await Promise.allSettled([
           page
