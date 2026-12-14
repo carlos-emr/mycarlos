@@ -342,8 +342,7 @@ pub(crate) fn api(
         send_signed(
             endpoint,
             method,
-            "X-MyCarlos-Device-Assertion",
-            assertion,
+            &[("X-MyCarlos-Device-Assertion", &assertion)],
             body,
             max,
             cancelled,
@@ -365,16 +364,24 @@ pub(crate) fn waiting_api(
         return Err(LinkError::Cancelled);
     }
     let request = waiting_request(entry, method)?;
+    let mut headers = vec![(request.header, request.assertion.as_str())];
+    if method == "POST" {
+        headers.push(WAITING_EXPIRY_OPT_IN);
+    }
     send_signed(
         request.endpoint,
         request.method,
-        request.header,
-        request.assertion,
+        &headers,
         request.body,
         request.max_reply,
         cancelled,
     )
 }
+
+/// Asks the Portal to name the earliest expiry with a "waiting" answer (#726). A Portal without
+/// the feature ignores it. It is a header because such a Portal answers 404 to a query or a body
+/// field it does not know, which reads as "this key is gone". The Android worker sends the same.
+pub(crate) const WAITING_EXPIRY_OPT_IN: (&str, &str) = ("X-MyCarlos-Waiting-Expiry", "1");
 
 /// A signed request that has not been sent: everything a transport needs and nothing else. The
 /// signing is the app's (the notice key never leaves Rust); the sending is the transport's, so a
@@ -470,8 +477,7 @@ const MAX_WAITING_REPLY: usize = 512;
 fn send_signed(
     endpoint: tauri::Url,
     method: &str,
-    header: &'static str,
-    assertion: String,
+    headers: &[(&str, &str)],
     body: Vec<u8>,
     max: usize,
     cancelled: &dyn Fn() -> bool,
@@ -481,11 +487,14 @@ fn send_signed(
         let method = reqwest::Method::from_bytes(method.as_bytes())
             .map_err(|_| LinkError::InvalidResponse)?;
         let exchange = async {
-            let mut response = client
+            let mut request = client
                 .request(method, endpoint)
                 .timeout(request_timeout(max))
-                .header("Content-Type", "application/json")
-                .header(header, assertion)
+                .header("Content-Type", "application/json");
+            for (name, value) in headers {
+                request = request.header(*name, *value);
+            }
+            let mut response = request
                 .body(body)
                 .send()
                 .await
@@ -1423,6 +1432,11 @@ mod network_tests {
             );
             // The device key's header is never sent from here, only the waiting key's.
             assert_eq!(request.header("x-mycarlos-device-assertion"), None);
+            // Only the check asks for the expiry (#726).
+            assert_eq!(
+                request.header("x-mycarlos-waiting-expiry"),
+                (method == "POST").then_some("1")
+            );
             request.assert_no_identifying_headers();
             let claims = payload_of(request.header("x-mycarlos-waiting-assertion").unwrap());
             assert_eq!(claims["aud"], "carlos-patient-portal-waiting-check");

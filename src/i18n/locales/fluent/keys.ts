@@ -1209,6 +1209,8 @@ export const MESSAGE_KEYS = [
   "native.tray.quit",
   "native.tray.tooltip",
   "native.tray.waiting",
+  "native.tray.waitingBy",
+  "native.tray.date",
   "native.cameraScanUsage",
   "personDetails.previousTitle",
   "personDetails.previousHelp",
@@ -3155,6 +3157,8 @@ const FLUENT_IDS_BY_KEY = {
   "native.tray.quit": "native-tray-quit",
   "native.tray.tooltip": "native-tray-tooltip",
   "native.tray.waiting": "native-tray-waiting",
+  "native.tray.waitingBy": "native-tray-waitingBy",
+  "native.tray.date": "native-tray-date",
   "native.cameraScanUsage": "native-cameraScanUsage",
   "personDetails.previousTitle": "personDetails-previousTitle",
   "personDetails.previousHelp": "personDetails-previousHelp",
@@ -5079,6 +5083,8 @@ export interface MessageArgsByKey {
   "native.tray.quit": undefined;
   "native.tray.tooltip": undefined;
   "native.tray.waiting": undefined;
+  "native.tray.waitingBy": { date: FluentArgument };
+  "native.tray.date": { day: FluentArgument; month: FluentArgument };
   "native.cameraScanUsage": undefined;
   "personDetails.previousTitle": undefined;
   "personDetails.previousHelp": undefined;

@@ -40,6 +40,7 @@ import {
   type VaultSnapshot,
   type VaultStatus,
   type BoxKey,
+  type TrayWaiting,
 } from "./vault";
 import { receiveNoticeText, sharedAddedText } from "./native/receivedNotice";
 import { VaultAuthFrame, CreateVault, UnlockVault } from "./native/VaultAuth";
@@ -822,15 +823,19 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
     [bridge],
   );
   // A document is waiting at a clinic, as the tray check found it while the vault was locked
-  // (#230). One fixed sentence on the unlock screen; it clears when the vault unlocks.
-  const [trayWaiting, setTrayWaiting] = useState(false);
+  // (#230). One fixed sentence on the unlock screen, with the date to unlock by when the clinic's
+  // portal named an expiry (#726); it clears when the vault unlocks.
+  const [trayWaiting, setTrayWaiting] = useState<TrayWaiting>({
+    waiting: false,
+    unlockBy: null,
+  });
   useEffect(() => {
     let live = true;
     void bridge
       .trayWaiting?.()
-      .then((waiting) => live && setTrayWaiting(waiting))
+      .then((status) => live && setTrayWaiting(status))
       .catch(() => undefined);
-    const stop = bridge.onTrayWaiting?.((waiting) => setTrayWaiting(waiting));
+    const stop = bridge.onTrayWaiting?.((status) => setTrayWaiting(status));
     return () => {
       live = false;
       stop?.();
@@ -2224,7 +2229,7 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
         busy={busy}
         notice={notice}
         waiting={received.length}
-        trayWaiting={trayWaiting && status === "locked"}
+        trayWaiting={status === "locked" ? trayWaiting : undefined}
         restoreBridge={trackedBridge}
         onRestored={restored}
         autoLockMinutes={autoLockMinutes}

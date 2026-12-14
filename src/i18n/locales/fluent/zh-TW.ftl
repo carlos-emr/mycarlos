@@ -2422,6 +2422,22 @@ native-tray-tooltip = myCarlos
 
 native-cameraScanUsage = 只有在您點按「掃描 QR 碼」時，myCarlos 才會開啟相機，用來讀取病患入口網站「連結 myCarlos」頁面上的 QR 碼。不會儲存或傳送任何內容。
 native-tray-waiting = 有一份新文件正在等待。請解鎖 myCarlos 查看。
+native-tray-waitingBy = 有一份新文件正在等待。請最遲於{ $date }解鎖 myCarlos 接收。
+native-tray-date =
+    { $month ->
+        [m1] 1月{ $day }日
+        [m2] 2月{ $day }日
+        [m3] 3月{ $day }日
+        [m4] 4月{ $day }日
+        [m5] 5月{ $day }日
+        [m6] 6月{ $day }日
+        [m7] 7月{ $day }日
+        [m8] 8月{ $day }日
+        [m9] 9月{ $day }日
+        [m10] 10月{ $day }日
+        [m11] 11月{ $day }日
+       *[m12] 12月{ $day }日
+    }
 
 ai-summary-again = 重新產生摘要
 

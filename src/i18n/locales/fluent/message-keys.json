@@ -1208,6 +1208,8 @@
   "native.tray.quit",
   "native.tray.tooltip",
   "native.tray.waiting",
+  "native.tray.waitingBy",
+  "native.tray.date",
   "native.cameraScanUsage",
   "personDetails.previousTitle",
   "personDetails.previousHelp",
