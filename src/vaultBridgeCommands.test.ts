@@ -849,6 +849,7 @@ describe("each bridge method invokes its native command with its arguments", () 
   const testedBelow = new Set([
     "platform",
     "speedTestInBuild",
+    "buildType",
     "audioOutputs",
     "playTestClip",
     "stopTestClip",
@@ -929,6 +930,26 @@ describe("each bridge method invokes its native command with its arguments", () 
     ]) {
       invoke.mockResolvedValue(answer);
       await expect(full().speedTestInBuild!()).resolves.toBeNull();
+    }
+  });
+
+  it("reports the build type the app was built as, and null for anything else (#728)", async () => {
+    for (const type of ["evaluation", "release"] as const) {
+      invoke.mockResolvedValue({ platform: "windows", buildType: type });
+      await expect(full().buildType!()).resolves.toBe(type);
+      expect(invoke).toHaveBeenLastCalledWith("runtime_info");
+    }
+    // An older app that does not say, or a value the build switch never produces, is "not said":
+    // the web build then decides. Never read as release.
+    for (const answer of [
+      { platform: "windows" },
+      { platform: "windows", buildType: "Release" },
+      { platform: "windows", buildType: "production" },
+      { platform: "windows", buildType: true },
+      { platform: "windows", buildType: null },
+    ]) {
+      invoke.mockResolvedValue(answer);
+      await expect(full().buildType!()).resolves.toBeNull();
     }
   });
 

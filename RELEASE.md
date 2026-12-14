@@ -47,6 +47,6 @@ Both halves of the app read the variable:
 
 They cannot come to read the variable differently:
 - Both rules are tested against one table, `src-tauri/testdata/build-type-cases.json`.
-- If a web build and a binary still disagree, the app shows the evaluation banner.
+- If a web build and a binary still disagree, the app shows the evaluation banner as soon as the binary has said which it is. Until then, or if it cannot say, the web build decides.
 
 A release build comes only from an explicit release job, which needs a workflow change by the repository's owner.

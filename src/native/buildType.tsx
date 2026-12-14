@@ -10,8 +10,11 @@ import type { BuildType } from "../buildTypeRule";
 // Whether the app shows itself as an evaluation build (#728): the synthetic-data banner on the
 // unlock, set-up and library screens, and "Evaluation build" on the Open-source notices page.
 // The web build and the Rust build each read the build switch (src/buildTypeRule.ts,
-// src-tauri/build_type.rs). If they disagree, evaluation wins: a release UI over an evaluation
-// binary, or the reverse, keeps the warning.
+// src-tauri/build_type.rs). If they disagree, evaluation wins once the app has answered: a release
+// UI over an evaluation binary, or the reverse, keeps the warning. Until the app answers (one
+// runtime_info call at start), or if it cannot, the web build decides. Assuming evaluation then
+// would flash the banner on every release start, and `npm run tauri build` gives both halves the
+// same environment, so a release UI over an evaluation binary is not expected.
 
 /** What this web build was made as. A build without the define (none today) is an evaluation build. */
 export const WEB_BUILD_TYPE: BuildType =
