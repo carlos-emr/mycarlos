@@ -150,6 +150,9 @@ struct Slot {
     failures: u32,
     /// The earliest expiry this Portal last named (Unix seconds).
     until: Option<u64>,
+    /// This Portal last said something waits and named no expiry (it does not know the header),
+    /// so no date can be given: its copy may expire before any date another Portal names.
+    undated: bool,
 }
 
 /// What was last seen and when each key is next due. Time is a plain `Duration` since the poller
@@ -193,6 +196,8 @@ struct SlotState {
     failures: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     until: Option<u64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    undated: bool,
 }
 
 impl Poller {
@@ -220,6 +225,7 @@ impl Poller {
                             next_at: Duration::from_secs(slot.next_at_secs).min(latest),
                             failures: slot.failures,
                             until: slot.until,
+                            undated: slot.undated,
                         },
                     )
                 })
@@ -244,6 +250,7 @@ impl Poller {
                             next_at_secs: slot.next_at.as_secs(),
                             failures: slot.failures,
                             until: slot.until,
+                            undated: slot.undated,
                         },
                     )
                 })
@@ -263,9 +270,10 @@ impl Poller {
         self.waiting
     }
 
-    /// When the earliest copy any Portal last named expires, while something is waiting.
+    /// When the earliest copy any Portal last named expires, while something is waiting; `None`
+    /// while any Portal has something waiting and gave no expiry for it.
     pub(crate) fn until(&self) -> Option<u64> {
-        if !self.waiting {
+        if !self.waiting || self.slots.values().any(|slot| slot.undated) {
             return None;
         }
         self.slots.values().filter_map(|slot| slot.until).min()
@@ -321,6 +329,7 @@ impl Poller {
                 next_at: now,
                 failures: 0,
                 until: None,
+                undated: false,
             });
             if slot.next_at > now {
                 // Not due: keep what it last said.
@@ -338,6 +347,7 @@ impl Poller {
                         Reply::WaitingUntil(until) => Some(until),
                         _ => None,
                     };
+                    slot.undated = reply == Reply::Waiting;
                     any_waiting |= reply != Reply::Nothing;
                 }
                 Reply::TooSoon(seconds) => {
@@ -1006,13 +1016,33 @@ mod tests {
         let mut cold = Poller::from_state(&poller.state(), Duration::ZERO);
         assert_eq!(cold.until(), Some(1_000));
         // A Portal that could not be reached keeps what it last said; a new answer replaces it.
-        let portal = Script::new(&[Reply::Failed, Reply::Waiting]);
+        let portal = Script::new(&[Reply::Failed, Reply::Nothing]);
         cold.tick(INTERVAL, IN_TRAY, &keys, &portal, &mut no_jitter);
         assert_eq!(cold.until(), Some(2_000));
         // Nothing waiting anywhere: no date.
         let portal = Script::new(&[Reply::Nothing, Reply::Nothing]);
         cold.tick(INTERVAL * 4, IN_TRAY, &keys, &portal, &mut no_jitter);
         assert_eq!((cold.waiting(), cold.until()), (false, None));
+    }
+
+    #[test]
+    fn a_waiting_portal_that_names_no_expiry_leaves_no_date_to_give() {
+        // An older Portal's copy may expire in days: another Portal's later date would be too late.
+        let (_temp, keys) = keys(2);
+        let mut poller = Poller::new();
+        let portal = Script::new(&[Reply::Waiting, Reply::WaitingUntil(2_000)]);
+        poller.tick(Duration::ZERO, IN_TRAY, &keys, &portal, &mut no_jitter);
+        assert_eq!((poller.waiting(), poller.until()), (true, None));
+        // Kept over a cold start, and while that Portal cannot be reached.
+        let mut cold = Poller::from_state(&poller.state(), Duration::ZERO);
+        assert_eq!(cold.until(), None);
+        let portal = Script::new(&[Reply::Failed, Reply::WaitingUntil(2_000)]);
+        cold.tick(INTERVAL, IN_TRAY, &keys, &portal, &mut no_jitter);
+        assert_eq!(cold.until(), None);
+        // Once it says nothing waits, the other's date stands.
+        let portal = Script::new(&[Reply::Nothing, Reply::WaitingUntil(2_000)]);
+        cold.tick(INTERVAL * 4, IN_TRAY, &keys, &portal, &mut no_jitter);
+        assert_eq!(cold.until(), Some(2_000));
     }
 
     #[test]
