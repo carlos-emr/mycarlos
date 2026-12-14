@@ -1168,10 +1168,15 @@ describe("native events the screen listens for", () => {
     full().onTrayWaiting(seen);
     expect(listen.mock.calls[0][0]).toBe("tray-waiting");
     await vi.waitFor(() => expect(listen).toHaveBeenCalledTimes(1));
+    handler({ payload: { waiting: true, unlockBy: "2026-12-25" } });
+    handler({ payload: { waiting: "yes", unlockBy: "2026-12-25" } });
     handler({ payload: true });
-    handler({ payload: "yes" });
-    handler({ payload: false });
-    expect(seen.mock.calls).toEqual([[true], [false], [false]]);
+    const nothing = [{ waiting: false, unlockBy: null }];
+    expect(seen.mock.calls).toEqual([
+      [{ waiting: true, unlockBy: "2026-12-25" }],
+      nothing,
+      nothing,
+    ]);
   });
 });
 

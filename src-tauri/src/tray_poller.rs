@@ -1016,7 +1016,7 @@ mod tests {
         let mut cold = Poller::from_state(&poller.state(), Duration::ZERO);
         assert_eq!(cold.until(), Some(1_000));
         // A Portal that could not be reached keeps what it last said; a new answer replaces it.
-        let portal = Script::new(&[Reply::Failed, Reply::Nothing]);
+        let portal = Script::new(&[Reply::Failed, Reply::WaitingUntil(3_000)]);
         cold.tick(INTERVAL, IN_TRAY, &keys, &portal, &mut no_jitter);
         assert_eq!(cold.until(), Some(2_000));
         // Nothing waiting anywhere: no date.
