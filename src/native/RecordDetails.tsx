@@ -129,7 +129,7 @@ export function RecordDetails({
     <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
       <section
         ref={dialogRef}
-        className="record-dialog"
+        className="record-dialog native-record-details"
         role="dialog"
         aria-modal="true"
         aria-labelledby="native-record-title"

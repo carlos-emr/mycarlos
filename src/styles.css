@@ -5301,6 +5301,17 @@ p {
 .native-dialog-move select {
   width: 100%;
 }
+/* #724: Details has up to six actions below Move to. A wider dialog holds them on one row in a
+   usual window; where they wrap, each row's buttons share its whole width. */
+.record-dialog.native-record-details {
+  width: min(60rem, 100%);
+}
+.native-record-details .native-dialog-actions {
+  align-items: stretch;
+}
+.native-record-details .native-dialog-actions > .button {
+  flex: 1 1 auto;
+}
 
 @media (max-width: 56.25em) {
   .native-vault-page .page-wrap {

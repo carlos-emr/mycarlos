@@ -2234,6 +2234,14 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               ...(setup.clinicPatient
                 ? { clinicPatient: { ...setup.clinicPatient } }
                 : {}),
+              // With both set, it also holds the reading aid, so its details have every action.
+              ...(setup.readingAid && setup.clinicPatient
+                ? {
+                    readingAid: snapshot.records.find(
+                      (record) => record.id === setup.ids.letter,
+                    )?.readingAid,
+                  }
+                : {}),
               ...(setup.clinicServiceDate !== null
                 ? { clinicServiceDate: setup.clinicServiceDate }
                 : {}),
