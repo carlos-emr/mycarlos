@@ -727,6 +727,10 @@ p {
 }
 .sidebar .side-nav button {
   min-height: 44px;
+  /* #734: the list scrolls in its own space, so a row never shrinks below its wrapped name. A
+     flex item's min-height replaces its usual floor (its content), so without this a full list
+     squeezes each row to 44px and a long name spills onto the rows below. */
+  flex-shrink: 0;
 }
 .side-settings {
   display: flex;
@@ -863,6 +867,18 @@ p {
 }
 .search input::placeholder {
   color: var(--ink-faint);
+}
+/* #723: the search words above the box's own line, where they wrap instead of being cut off. */
+.search.search-words-above {
+  flex-wrap: wrap;
+}
+.search-words-above > .search-words {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.search-words-above > input {
+  flex-basis: 100%;
 }
 .search:focus-within {
   border-color: var(--focus);
@@ -5282,8 +5298,13 @@ p {
   align-items: end;
   gap: 8px;
 }
+/* #732: where the row has no room for the choice and Move side by side (a phone, large text), the
+   choice takes the whole row and Move goes under it, so the place it shows is not cut short. */
+.native-dialog-move {
+  flex-wrap: wrap;
+}
 .native-dialog-move label {
-  flex: 1;
+  flex: 1 1 16em;
   min-width: 0;
 }
 .native-dialog-move select {

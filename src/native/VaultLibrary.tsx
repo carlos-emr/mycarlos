@@ -116,6 +116,7 @@ import { useVaultDragDrop, type DragItem } from "./useVaultDragDrop";
 import { folderPath, folderSubtree, recordPath } from "./folderTree";
 import { ANNOUNCE_DELAY_MS } from "./announce";
 import { useLibraryFocus } from "./useLibraryFocus";
+import { useSearchHintCut } from "./searchHint";
 import type { UnfinishedRecoveryKey } from "./unfinishedRecoveryKey";
 import {
   OLD_BACKUPS_EXPOSED,
@@ -1276,6 +1277,7 @@ export function VaultLibrary({
   // gone by then (the banner that offered the setup, the Create screen), focus
   // would be left on nothing: put it on the page's heading.
   const pageHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const searchBoxRef = useRef<HTMLLabelElement | null>(null);
   // The list's scroll region and the search row that sticks to its top (styles.css, "fits the
   // window"): the region's scroll-padding is the row's height, so that a row focused from below
   // (Shift+Tab, an arrow) is not left under the sticky row (WCAG 2.2, 2.4.11), at any text size.
@@ -2837,6 +2839,9 @@ export function VaultLibrary({
     : currentFolder
       ? translateNow("interface.VaultLibrary.searchThisFolderAndItsSubfolders")
       : translateNow("interface.search.all", { location: rootLocationTitle });
+  // #732: where the box is too narrow for the hint (large text, App zoom, a long name), its words
+  // go above the box, where they can wrap, instead of being cut off inside it.
+  const hintAbove = useSearchHintCut(searchBoxRef, searchLabel);
 
   return (
     <div
@@ -3307,9 +3312,16 @@ export function VaultLibrary({
                   {/* Check for new documents sits to the right of the search box when the row
                     has room; otherwise it goes under the box (#84 large text). */}
                   <div className="library-search-row" ref={searchRowRef}>
-                    <label className="search">
+                    <label
+                      ref={searchBoxRef}
+                      className={
+                        hintAbove ? "search search-words-above" : "search"
+                      }
+                    >
                       <Icon name="search" />
-                      <span className="sr-only">{searchLabel}</span>
+                      <span className={hintAbove ? "search-words" : "sr-only"}>
+                        {searchLabel}
+                      </span>
                       <input
                         type="search"
                         value={query}
@@ -3322,7 +3334,7 @@ export function VaultLibrary({
                               : null,
                           );
                         }}
-                        placeholder={searchLabel}
+                        placeholder={hintAbove ? undefined : searchLabel}
                       />
                     </label>
                     <MenuButton
