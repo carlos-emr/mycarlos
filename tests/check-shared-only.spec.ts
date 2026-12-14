@@ -9,6 +9,7 @@ import {
 } from "./support/vaultFake";
 import { expectOnlyFakedCommands } from "./support/a11y";
 import { translate } from "./support/fluent";
+import { expectSearchHintShownWhole } from "./support/placeholder";
 const stage = process.env.CHECK_STAGE ?? "after";
 for (const view of ["ordinary", "shared"] as const) {
   test(`Check scope: ${view} folder`, async ({ page, baseURL, isMobile }) => {
@@ -62,6 +63,19 @@ for (const view of ["ordinary", "shared"] as const) {
     else await expect(check).toHaveCount(0);
     const search = page.getByRole("searchbox");
     await search.scrollIntoViewIfNeeded();
+    // Shared with me has no Help button, so the search box's hint is shown whole; a folder
+    // keeps the button.
+    const help = page.getByRole("button", {
+      name: translate("en", "interface.VaultLibrary.helpButtonName"),
+    });
+    if (view === "shared") {
+      await expect(help).toHaveCount(0);
+      await expect(search).toHaveAttribute(
+        "placeholder",
+        translate("en", "interface.VaultLibrary.searchSharedWithMe"),
+      );
+      await expectSearchHintShownWhole(search);
+    } else await expect(help).toBeVisible();
     if (process.env.CHECK_SHOTS) {
       const dir = `${process.env.CHECK_SHOTS}/${stage}`;
       await mkdir(dir, { recursive: true });

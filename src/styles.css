@@ -864,6 +864,18 @@ p {
 .search input::placeholder {
   color: var(--ink-faint);
 }
+/* #723: the search words above the box's own line, where they wrap instead of being cut off. */
+.search.search-words-above {
+  flex-wrap: wrap;
+}
+.search-words-above > .search-words {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.search-words-above > input {
+  flex-basis: 100%;
+}
 .search:focus-within {
   border-color: var(--focus);
   box-shadow: 0 0 0 1px var(--focus);

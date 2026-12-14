@@ -1,4 +1,5 @@
 import { translate } from "./support/fluent";
+import { expectSearchHintShownWhole } from "./support/placeholder";
 import {
   expect,
   test,
@@ -474,6 +475,13 @@ async function walkTheVault(large: LargeText) {
     page.getByRole("heading", { name: "Shared with me" }),
   ).toBeVisible();
   await expectNoViolations(page, "Shared with me", large.cutOff);
+  // No Help button here, so the search box's hint is shown whole at 200% too.
+  await expect(
+    page.getByRole("button", {
+      name: translate("en", "interface.VaultLibrary.helpButtonName"),
+    }),
+  ).toHaveCount(0);
+  await expectSearchHintShownWhole(page.getByRole("searchbox"));
   await page
     .getByRole("button", {
       name: translate("en", "library.document.details", {

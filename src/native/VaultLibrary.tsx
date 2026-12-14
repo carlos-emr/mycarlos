@@ -116,6 +116,7 @@ import { useVaultDragDrop, type DragItem } from "./useVaultDragDrop";
 import { folderPath, folderSubtree, recordPath } from "./folderTree";
 import { ANNOUNCE_DELAY_MS } from "./announce";
 import { useLibraryFocus } from "./useLibraryFocus";
+import { useMediaMatch } from "./smallWindow";
 import type { UnfinishedRecoveryKey } from "./unfinishedRecoveryKey";
 import {
   OLD_BACKUPS_EXPOSED,
@@ -671,6 +672,11 @@ export function VaultLibrary({
     [snapshot.records, sharedProfileId],
   );
   const inShared = section === "shared";
+  // #723: where the text is large for the width, Shared with me's search hint would be cut off
+  // inside the box, so its words go above the box, where they can wrap. In em, so the reader's
+  // text size counts.
+  const narrowForHint = useMediaMatch("(max-width: 22em)");
+  const hintAbove = inShared && narrowForHint;
   const profile =
     people.find((candidate) => candidate.id === profileId) ?? people[0];
   const folders = useMemo(
@@ -3307,9 +3313,15 @@ export function VaultLibrary({
                   {/* Check for new documents sits to the right of the search box when the row
                     has room; otherwise it goes under the box (#84 large text). */}
                   <div className="library-search-row" ref={searchRowRef}>
-                    <label className="search">
+                    <label
+                      className={
+                        hintAbove ? "search search-words-above" : "search"
+                      }
+                    >
                       <Icon name="search" />
-                      <span className="sr-only">{searchLabel}</span>
+                      <span className={hintAbove ? "search-words" : "sr-only"}>
+                        {searchLabel}
+                      </span>
                       <input
                         type="search"
                         value={query}
@@ -3322,7 +3334,7 @@ export function VaultLibrary({
                               : null,
                           );
                         }}
-                        placeholder={searchLabel}
+                        placeholder={hintAbove ? undefined : searchLabel}
                       />
                     </label>
                     <MenuButton
@@ -3404,19 +3416,23 @@ export function VaultLibrary({
                         </select>
                       </div>
                     )}
-                    <button
-                      className="button help-button"
-                      type="button"
-                      // The name starts with the word the button shows (WCAG 2.5.3).
-                      aria-label={translateNow(
-                        "interface.VaultLibrary.helpButtonName",
-                      )}
-                      aria-expanded={showHelp}
-                      aria-controls={showHelp ? helpPanelId : undefined}
-                      onClick={() => setShowHelp((now) => !now)}
-                    >
-                      {translateNow("interface.VaultLibrary.help")}
-                    </button>
+                    {/* Not in Shared with me: the row needs the room for the search box's hint,
+                        and the panel's folder move is not offered there. */}
+                    {!inShared && (
+                      <button
+                        className="button help-button"
+                        type="button"
+                        // The name starts with the word the button shows (WCAG 2.5.3).
+                        aria-label={translateNow(
+                          "interface.VaultLibrary.helpButtonName",
+                        )}
+                        aria-expanded={showHelp}
+                        aria-controls={showHelp ? helpPanelId : undefined}
+                        onClick={() => setShowHelp((now) => !now)}
+                      >
+                        {translateNow("interface.VaultLibrary.help")}
+                      </button>
+                    )}
                     {inShared && (
                       <PortalDocuments
                         compact
@@ -3432,7 +3448,7 @@ export function VaultLibrary({
                       />
                     )}
                   </div>
-                  {showHelp && helpPanel}
+                  {showHelp && !inShared && helpPanel}
 
                   {showNewOnly && (
                     <ClinicNewStrip
