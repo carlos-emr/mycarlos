@@ -345,14 +345,26 @@ const ENTRY_POINTS: &[(&str, Reach)] = &[
     ("export", Reach::Delegates("read_record")),
     ("read_for_view", Reach::Delegates("read_record")),
     ("read_for_suggestion", Reach::Delegates("read_record")),
-    ("read_record", Reach::Asks("record_in_reach")),
+    ("read_record", Reach::Delegates("read_record_in_session")),
+    ("read_record_in_session", Reach::Asks("record_in_reach")),
     ("export_name", Reach::Asks("record_in_reach")),
     ("export_atomic", Reach::Delegates("export")),
+    (
+        "export_to_provider",
+        Reach::Delegates("read_record_in_session"),
+    ),
     (
         "record_copy_saved",
         Reach::Delegates("record_copy_saved_how"),
     ),
-    ("record_copy_saved_how", Reach::Asks("record_in_reach")),
+    (
+        "record_copy_saved_how",
+        Reach::Delegates("record_copy_saved_in_session"),
+    ),
+    (
+        "record_copy_saved_in_session",
+        Reach::Asks("record_in_reach"),
+    ),
     ("export_text_atomic", Reach::Asks("record_in_reach")),
     ("known_identifiers", Reach::Asks("record_in_reach")),
     ("hide_record", Reach::Delegates("set_hidden")),

@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { isCliEntryPoint } from "./cli-entry-point.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const manifestPath = path.join(root, "src-tauri/ios-push/strings.json");
@@ -37,7 +38,7 @@ export function problems(app, manifest) {
   return found;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isCliEntryPoint(import.meta.url)) {
   const app = process.argv[2];
   if (!app) {
     console.error("usage: check-ios-push-bundle.mjs <path/to/App.app>");

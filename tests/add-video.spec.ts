@@ -7,6 +7,8 @@ import {
   fakeCalls,
   fakePickFiles,
   fakePickVideo,
+  fakeSettle,
+  scriptFake,
   fakeVaultWith,
   myRecords,
   fillVaultUsername,
@@ -207,4 +209,28 @@ test("a video picked with a document is refused in one sentence, and nothing is 
   await expect(page.getByText("FAKE mixed letter.pdf")).toHaveCount(0);
   expect(await fakeCalls(page, "vault_import_video_picked")).toEqual([]);
   expect(await fakeCalls(page, "vault_import_picked")).toEqual([]);
+});
+
+test("cancelling the open file picker never dispatches the video import and a fresh pick works", async ({
+  page,
+}) => {
+  await fakeVaultWith(page, { start: "unlocked" });
+  await page.goto("/");
+  await expect(myRecords(page)).toBeVisible();
+  await scriptFake(page, "vault_import_any_pick", { pending: true });
+  await addVideo(page);
+  await expect
+    .poll(() => fakeCalls(page, "vault_import_any_pick"))
+    .toHaveLength(1);
+  await fakeSettle(page, "vault_import_any_pick", { resolve: null });
+  await expect(
+    page.getByText(en("interface.VaultLibrary.noFilesSelectedNothingChanged"), {
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(await fakeCalls(page, "vault_import_video_picked")).toEqual([]);
+  await fakePickVideo(page, "FAKE retry.mp4");
+  await addVideo(page);
+  await expect(page.getByText("FAKE retry.mp4").first()).toBeVisible();
+  expect(await fakeCalls(page, "vault_import_video_picked")).toHaveLength(1);
 });

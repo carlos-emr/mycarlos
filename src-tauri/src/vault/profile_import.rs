@@ -65,6 +65,9 @@ pub(crate) struct ImportPreview {
     /// The names the person had before, as the file lists them: once imported they count as the
     /// clinic's name when a delivery is filed (#340), so the preview says so.
     pub previous_full_names: Vec<String>,
+    /// The package has more distinct previous names than this vault can keep; importing it as a
+    /// new person would otherwise silently lose some of the names used for clinic filing.
+    pub previous_names_too_many: bool,
     pub documents: usize,
     pub hidden: usize,
     pub folders: usize,
@@ -126,12 +129,15 @@ impl VaultStore {
         &self,
         source: R,
         secret: PackageSecret<'_>,
+        today: &str,
+        now_ms: u64,
     ) -> Result<ImportPreview, VaultError> {
         let mut reader = PackageReader::open(source, secret)?;
         reader.verify_tail()?;
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
         let manifest = reader.manifest();
+        check_profile_birth_date(manifest.profile.birth_date.as_deref(), today, now_ms)?;
         let already_here = already_here(&unlocked.manifest, &reader);
         Ok(preview_of(manifest, reader.package_id(), already_here))
     }
@@ -143,6 +149,7 @@ impl VaultStore {
         source: R,
         secret: PackageSecret<'_>,
         options: &ImportOptions,
+        today: &str,
         now_ms: u64,
     ) -> Result<ImportResult, VaultError> {
         let mut reader = PackageReader::open(source, secret)?;
@@ -158,6 +165,11 @@ impl VaultStore {
         }
         if let Some(found) = already_here(&unlocked.manifest, &reader) {
             if !options.allow_duplicate {
+                check_profile_birth_date(
+                    reader.manifest().profile.birth_date.as_deref(),
+                    today,
+                    now_ms,
+                )?;
                 return Ok(ImportResult::AlreadyHere(found));
             }
         }
@@ -170,7 +182,7 @@ impl VaultStore {
                 ..
             })
         );
-        let plan = plan_import(&package, options, &unlocked.manifest, now_ms)?;
+        let plan = plan_import(&package, options, &unlocked.manifest, today, now_ms)?;
         // Space for the documents, before any is written (best effort: where the platform
         // cannot say, a full disk is still a clean failure below).
         // Each object also takes a block or more of its own on the disk, whatever its size.
@@ -650,6 +662,7 @@ fn plan_import(
     package: &PackageManifest,
     options: &ImportOptions,
     manifest: &Manifest,
+    today: &str,
     now_ms: u64,
 ) -> Result<Plan, VaultError> {
     let name = fit(
@@ -660,21 +673,18 @@ fn plan_import(
         120,
     );
     validate_person_name(&name)?;
+    let (previous_full_names, previous_names_too_many) =
+        package_previous_names_for_import(&package.profile.previous_full_names);
+    if previous_names_too_many {
+        return Err(VaultError::ProfileAliasesTooMany);
+    }
     let details = checked_profile_details(
         ProfileDetails {
             full_name: package.profile.full_name.clone(),
             birth_date: package.profile.birth_date.clone(),
-            previous_full_names: Some(
-                package
-                    .profile
-                    .previous_full_names
-                    .iter()
-                    .take(MAX_PREVIOUS_FULL_NAMES)
-                    .cloned()
-                    .collect(),
-            ),
+            previous_full_names: Some(previous_full_names),
         },
-        &utc_date_text(now_ms),
+        today,
         now_ms,
     )?;
     let profile_id = Uuid::new_v4();
@@ -1047,19 +1057,16 @@ fn preview_of(
     package_id: Uuid,
     already_here: Option<AlreadyHere>,
 ) -> ImportPreview {
+    let (previous_full_names, previous_names_too_many) =
+        package_previous_names_for_import(&package.profile.previous_full_names);
     ImportPreview {
         package_id,
         exported_at_ms: package.exported_at_ms,
         display_name: package.profile.display_name.clone(),
         full_name: package.profile.full_name.clone(),
         birth_date: package.profile.birth_date.clone(),
-        previous_full_names: package
-            .profile
-            .previous_full_names
-            .iter()
-            .take(MAX_PREVIOUS_FULL_NAMES)
-            .cloned()
-            .collect(),
+        previous_full_names,
+        previous_names_too_many,
         documents: package.records.len(),
         hidden: package
             .records
@@ -1081,6 +1088,28 @@ fn preview_of(
         plaintext_bytes: package.total_plaintext_bytes(),
         already_here,
     }
+}
+
+/// Names the target vault would keep from this package, and whether it would have to discard any
+/// distinct name. Older importers cut the raw list at 16 before deduplicating it, which could
+/// lose a later unique alias even when the file held 16 or fewer distinct names. Keep the old
+/// display for ordinary packages; for a longer list, deduplicate by the same trimmed NFC rule as
+/// profile storage before enforcing this vault's limit.
+fn package_previous_names_for_import(names: &[String]) -> (Vec<String>, bool) {
+    if names.len() <= MAX_PREVIOUS_FULL_NAMES {
+        return (names.to_vec(), false);
+    }
+    let mut seen = HashSet::with_capacity(names.len());
+    let mut unique = Vec::with_capacity(names.len());
+    for name in names {
+        let trimmed = name.trim();
+        if seen.insert(trimmed.nfc().collect::<String>()) {
+            unique.push(trimmed.to_owned());
+        }
+    }
+    let too_many = unique.len() > MAX_PREVIOUS_FULL_NAMES;
+    unique.truncate(MAX_PREVIOUS_FULL_NAMES);
+    (unique, too_many)
 }
 
 /// A person this vault holds that the package is, by its id or by the documents it holds.
@@ -1286,6 +1315,7 @@ mod tests {
             Cursor::new(bytes.to_vec()),
             PackageSecret::Key(key),
             options,
+            "1970-01-01",
             200,
         )
     }
@@ -1503,7 +1533,12 @@ mod tests {
         let generation_before = generation(&target);
         let files_before = object_files(&target);
         let preview = target
-            .inspect_profile_package(Cursor::new(&bytes), PackageSecret::Key(&key))
+            .inspect_profile_package(
+                Cursor::new(&bytes),
+                PackageSecret::Key(&key),
+                "1970-01-01",
+                200,
+            )
             .unwrap();
         assert_eq!(preview.display_name, "FAKE Child");
         assert_eq!(
@@ -1516,7 +1551,12 @@ mod tests {
         // After taking it, the same file is recognised by its id.
         let done = imported(take(&target, &bytes, &key, &options()));
         let again = target
-            .inspect_profile_package(Cursor::new(&bytes), PackageSecret::Key(&key))
+            .inspect_profile_package(
+                Cursor::new(&bytes),
+                PackageSecret::Key(&key),
+                "1970-01-01",
+                200,
+            )
             .unwrap();
         assert_eq!(
             again.already_here,
@@ -1526,6 +1566,102 @@ mod tests {
                 matching_documents: 0
             })
         );
+    }
+
+    #[test]
+    fn handover_keeps_a_leap_day_birth_date_when_local_today_is_ahead_of_utc() {
+        // 00:30 on 29 February at UTC+13, with UTC still on 28 February.
+        let now_ms = 1_835_350_200_000;
+        let birth_date = "2028-02-29";
+        let full_name = "FAKE Leap Day";
+        assert_eq!(utc_date_text(now_ms), "2028-02-28");
+
+        let source = source_vault();
+        source
+            .store
+            .update_profile_details(
+                source.child,
+                ProfileDetails {
+                    full_name: Some(full_name.into()),
+                    birth_date: Some(birth_date.into()),
+                    previous_full_names: None,
+                },
+                birth_date,
+                now_ms,
+            )
+            .unwrap();
+        let (key, _) = generate_package_key();
+        let bytes = source
+            .store
+            .export_profile(
+                source.child,
+                ExportOptions {
+                    include_history: false,
+                },
+                PackageSecret::Key(&key),
+                Vec::new(),
+                now_ms,
+            )
+            .unwrap()
+            .sink;
+
+        let (_temp, target) = target_vault();
+        let inspect = |today, now_ms| {
+            target.inspect_profile_package(
+                Cursor::new(&bytes),
+                PackageSecret::Key(&key),
+                today,
+                now_ms,
+            )
+        };
+        let confirm = |today, now_ms| {
+            target.import_profile_package(
+                Cursor::new(&bytes),
+                PackageSecret::Key(&key),
+                &options(),
+                today,
+                now_ms,
+            )
+        };
+        let generation_before = generation(&target);
+        let files_before = object_files(&target);
+        // At 00:30 UTC on 29 February a UTC-05 receiver is still on 28 February, so the DOB
+        // is future there. 1 March is outside the bounded local-day range at the export instant.
+        for (today, receiver_now_ms) in [("2028-02-28", 1_835_397_000_000), ("2028-03-01", now_ms)]
+        {
+            assert!(matches!(
+                inspect(today, receiver_now_ms),
+                Err(VaultError::Invalid)
+            ));
+            assert!(matches!(
+                confirm(today, receiver_now_ms),
+                Err(VaultError::Invalid)
+            ));
+        }
+        assert_eq!(
+            inspect(birth_date, now_ms).unwrap().birth_date.as_deref(),
+            Some(birth_date)
+        );
+        assert_eq!(generation(&target), generation_before);
+        assert_eq!(object_files(&target), files_before);
+
+        let done = imported(confirm(birth_date, now_ms));
+        let profile = target
+            .snapshot()
+            .unwrap()
+            .profiles
+            .into_iter()
+            .find(|profile| profile.id == done.profile_id)
+            .unwrap();
+        assert_eq!(profile.birth_date.as_deref(), Some(birth_date));
+        assert!(crate::vault::delivery::matches_patient(
+            &profile, full_name, birth_date
+        ));
+        assert!(!crate::vault::delivery::matches_patient(
+            &profile,
+            full_name,
+            "2028-02-28"
+        ));
     }
 
     #[test]
@@ -1694,6 +1830,7 @@ mod tests {
             },
             PackageSecret::Key(&key),
             &options(),
+            "1970-01-01",
             200,
         );
         assert!(matches!(result, Err(VaultError::Cancelled)), "{result:?}");
@@ -2009,6 +2146,7 @@ mod tests {
             std::io::BufReader::new(file),
             PackageSecret::Key(&key),
             &options(),
+            "1970-01-01",
             200,
         );
         panic!("configured termination boundary was not reached");
@@ -2283,12 +2421,133 @@ mod tests {
             vec!["FAKE Old Name".to_owned(), "FAKE Maiden Name".to_owned()];
         let bytes = crafted(manifest, &[], &key);
         let preview = target
-            .inspect_profile_package(Cursor::new(&bytes), PackageSecret::Key(&key))
+            .inspect_profile_package(
+                Cursor::new(&bytes),
+                PackageSecret::Key(&key),
+                "1970-01-01",
+                200,
+            )
             .unwrap();
         assert_eq!(
             preview.previous_full_names,
             vec!["FAKE Old Name".to_owned(), "FAKE Maiden Name".to_owned()]
         );
+    }
+
+    fn fake_previous_names(count: usize) -> Vec<String> {
+        (1..=count)
+            .map(|number| format!("FAKE Previous {number} Example"))
+            .collect()
+    }
+
+    #[test]
+    fn previous_name_capacity_preview_and_commit_preserve_existing_data() {
+        for count in [16, 17, 64] {
+            let (key, _) = generate_package_key();
+            let (_temp, target) = target_vault();
+            let existing_id = target.snapshot().unwrap().profiles[0].id;
+            target
+                .update_profile_details(
+                    existing_id,
+                    ProfileDetails {
+                        full_name: Some("FAKE Existing Target".into()),
+                        birth_date: None,
+                        previous_full_names: Some(vec!["FAKE Existing Alias".into()]),
+                    },
+                    &utc_date_text(200),
+                    200,
+                )
+                .unwrap();
+            let existing_profiles = target.snapshot().unwrap().profiles;
+            let generation_before = generation(&target);
+            let history_before = target.history_entries().unwrap();
+            let files_before = object_files(&target);
+
+            let names = fake_previous_names(count);
+            let mut manifest = hand_made(Vec::new(), Vec::new());
+            manifest.profile.previous_full_names = names.clone();
+            let bytes = crafted(manifest, &[], &key);
+            let preview = target
+                .inspect_profile_package(
+                    Cursor::new(&bytes),
+                    PackageSecret::Key(&key),
+                    "1970-01-01",
+                    200,
+                )
+                .unwrap();
+            assert_eq!(preview.previous_names_too_many, count > 16);
+            assert_eq!(preview.previous_full_names, names[..16]);
+            assert!(target.snapshot().unwrap().profiles == existing_profiles);
+            assert_eq!(generation(&target), generation_before);
+
+            if count == 16 {
+                let done = imported(take(&target, &bytes, &key, &options()));
+                let snapshot = target.snapshot().unwrap();
+                let imported_profile = snapshot
+                    .profiles
+                    .iter()
+                    .find(|profile| profile.id == done.profile_id)
+                    .unwrap();
+                assert_eq!(imported_profile.previous_full_names, Some(names));
+                assert_eq!(
+                    snapshot
+                        .profiles
+                        .iter()
+                        .find(|profile| profile.id == existing_id)
+                        .unwrap()
+                        .previous_full_names,
+                    Some(vec!["FAKE Existing Alias".into()])
+                );
+            } else {
+                assert!(matches!(
+                    take(&target, &bytes, &key, &options()),
+                    Err(VaultError::ProfileAliasesTooMany)
+                ));
+                assert!(target.snapshot().unwrap().profiles == existing_profiles);
+                assert_eq!(generation(&target), generation_before);
+                assert_eq!(target.history_entries().unwrap(), history_before);
+                assert_eq!(object_files(&target), files_before);
+                assert!(staging_is_empty(&target));
+            }
+        }
+    }
+
+    #[test]
+    fn package_duplicates_do_not_hide_a_later_unique_previous_name() {
+        let (key, _) = generate_package_key();
+        let (_temp, target) = target_vault();
+        let mut names = fake_previous_names(15);
+        names.push(names[0].clone());
+        names.push("FAKE Previous 16 Example".into());
+        let expected = [
+            fake_previous_names(15),
+            vec!["FAKE Previous 16 Example".into()],
+        ]
+        .concat();
+        let mut manifest = hand_made(Vec::new(), Vec::new());
+        manifest.profile.previous_full_names = names;
+        let bytes = crafted(manifest, &[], &key);
+
+        let preview = target
+            .inspect_profile_package(
+                Cursor::new(&bytes),
+                PackageSecret::Key(&key),
+                "1970-01-01",
+                200,
+            )
+            .unwrap();
+        assert!(!preview.previous_names_too_many);
+        assert_eq!(preview.previous_full_names, expected);
+
+        let done = imported(take(&target, &bytes, &key, &options()));
+        let profile = target
+            .snapshot()
+            .unwrap()
+            .profiles
+            .into_iter()
+            .find(|profile| profile.id == done.profile_id)
+            .unwrap();
+        assert_eq!(profile.previous_full_names, Some(expected));
     }
 
     #[test]

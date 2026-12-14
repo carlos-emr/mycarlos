@@ -545,6 +545,7 @@ const preview = (
   historyEntries: 9,
   plaintextBytes: 4096,
   alreadyHere: null,
+  previousNamesTooMany: false,
   ...extra,
 });
 

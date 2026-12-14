@@ -250,7 +250,7 @@ const CASES: [string, (bridge: Bridge) => unknown, string, unknown?][] = [
     "inspectProfileImport",
     (b) => b.inspectProfileImport({ pickId: "pick-3", key: "FAKE-KEY" }),
     "vault_profile_import_inspect",
-    { request: { pickId: "pick-3", key: "FAKE-KEY" } },
+    { request: { pickId: "pick-3", key: "FAKE-KEY", today: "2026-10-07" } },
   ],
   [
     "importProfile",
@@ -268,6 +268,7 @@ const CASES: [string, (bridge: Bridge) => unknown, string, unknown?][] = [
         key: "FAKE-KEY",
         displayName: "FAKE",
         allowDuplicate: true,
+        today: "2026-10-07",
       },
     },
   ],

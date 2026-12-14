@@ -3079,6 +3079,7 @@ handover-import-error-wrong = Eso no abre este archivo.
 handover-import-error-newer = Este archivo lo creó una versión más reciente de myCarlos. Actualice myCarlos e inténtelo de nuevo.
 
 handover-import-error-damaged = Este archivo está incompleto, ha sido modificado o no se puede añadir aquí. Pida una copia nueva.
+handover-import-error-previousNamesTooMany = Este archivo incluye más nombres anteriores distintos de los que esta bóveda puede guardar. Importarlo haría que se perdieran nombres.
 
 handover-import-previewTitle = Lo que dice el archivo
 
