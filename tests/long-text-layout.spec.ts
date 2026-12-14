@@ -343,9 +343,10 @@ for (const mode of MODES) {
   });
 }
 
-// The search row is left out while Preferences is open, and comes back as a new box. That box is
-// measured too: after the round trip the window narrows and the text grows (as App zoom or the
-// reader's text size does), and the hint still goes above the box rather than being cut off.
+// The search row is left out while Preferences is open, and comes back as a new box. App zoom is
+// changed there: the search box is first drawn at 100%, then App zoom 200% narrows the window to
+// 640 CSS px while Preferences is open, and on the way back the new box must be measured, so the
+// hint goes above it rather than being cut off.
 test("#732: the search hint is measured again after Preferences and back", async ({
   browser,
 }, info) => {
@@ -353,20 +354,45 @@ test("#732: the search hint is measured again after Preferences and back", async
   try {
     const search = page.locator("label.search").filter({ visible: true });
     await expect(search).toHaveCount(1);
+    expect(await searchHintProblems(page)).toEqual([]);
     await page
       .getByRole("button", { name: en("sidebar.preferences"), exact: true })
       .click();
     await expect(page.locator("label.search")).toHaveCount(0);
+    await page.setViewportSize({ width: 640, height: 400 });
+    // At this width the sidebar gives way to the section tabs; Records goes back to the person.
     await page
-      .locator(".sidebar")
-      .getByRole("button", { name: /^FAKE Patient\b/ })
+      .getByRole("navigation", { name: en("interface.VaultLibrary.section") })
+      .getByRole("button", { name: /Records/ })
       .click();
     await expect(search).toHaveCount(1);
-    await page.setViewportSize({ width: 390, height: 844 });
+    await search.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath("round-trip-search.png") });
+    // The box's size settles over a frame or two; the answer must come without another change.
+    await expect.poll(() => searchHintProblems(page)).toEqual([]);
+  } finally {
+    await page.context().close();
+  }
+});
+
+// A text-size change while the records are open (the system font scale on Android) can leave the
+// search box's size as it was; the hint is measured again all the same.
+test("#732: the search hint is measured again when the text size changes", async ({
+  browser,
+}, info) => {
+  const phone = MODES.find((mode) => mode.name === "phone-390");
+  if (!phone) throw new Error("no phone-390 mode");
+  const page = await openIn(browser, info, phone);
+  try {
+    const search = page.locator("label.search").filter({ visible: true });
+    await search.scrollIntoViewIfNeeded();
+    expect(await searchHintProblems(page)).toEqual([]);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
     await search.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: info.outputPath("round-trip-search.png") });
+    await page.screenshot({
+      path: info.outputPath("text-size-change-search.png"),
+    });
     // The box's size settles over a frame or two; the answer must come without another change.
     await expect.poll(() => searchHintProblems(page)).toEqual([]);
   } finally {

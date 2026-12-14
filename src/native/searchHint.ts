@@ -36,7 +36,7 @@ export function searchHintIsCut(label: HTMLElement, hint: string): boolean {
 
 /**
  * Whether the search box `label` is too narrow for `hint` as its placeholder, measured again
- * whenever the box's size or the hint changes, and once the page's fonts have loaded. False where
+ * whenever the box's size, the text size or the hint changes, and once the page's fonts have loaded. False where
  * the page cannot be measured (no ResizeObserver, as in a test's DOM).
  *
  * `label` is the element itself, kept in state by a callback ref, not a ref object: the search row
@@ -57,10 +57,21 @@ export function useSearchHintCut(
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(label);
+    // A text-size change (the system font scale on Android, or the reader's text size) can leave
+    // the box's size as it was, as its minimum height already fits the larger text. A hidden copy
+    // of the hint on one line changes size with the text, so that change is measured too.
+    const probe = document.createElement("span");
+    probe.setAttribute("aria-hidden", "true");
+    probe.textContent = hint;
+    probe.style.cssText =
+      "position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;white-space:pre";
+    document.body.append(probe);
+    observer.observe(probe);
     void document.fonts?.ready.then(measure);
     return () => {
       live = false;
       observer.disconnect();
+      probe.remove();
     };
   }, [label, hint]);
   return cut;
