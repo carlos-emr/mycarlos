@@ -994,7 +994,11 @@ export function RecordDialog({
     stage === "ready" || ((recordingNow || stage === "starting") && hasDevices);
 
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={close}>
+    <div
+      className="dialog-backdrop capture-backdrop"
+      role="presentation"
+      onMouseDown={close}
+    >
       <section
         ref={dialogRef}
         className="record-dialog camera-dialog record-video-dialog"

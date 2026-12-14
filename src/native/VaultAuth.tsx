@@ -6,7 +6,7 @@ import {
   trimmedDetails,
 } from "./PersonDetails";
 import { useI18n, MessageKey } from "../i18n";
-import { SecretInput } from "./SecretInput";
+import { RevealableSecretField, SecretInput } from "./SecretInput";
 import { useHideWhenAway } from "./useHideWhenAway";
 import {
   useEffect,
@@ -362,33 +362,24 @@ export function CreateVault({
               otherwiseReady={!otherwiseInvalid}
             />
           )}
-          <label>
-            {t("passphrase.label")}
-            <SecretInput
-              aria-label={t("passphrase.label")}
-              required
-              type={shown ? "text" : "password"}
-              autoComplete={shown ? "off" : "new-password"}
-              aria-describedby={
-                passphrase && tooShort
-                  ? "passphrase-rules passphrase-too-short"
-                  : "passphrase-rules"
-              }
-              value={passphrase}
-              onChange={(e) => {
-                setPassphrase(e.target.value);
-                forget();
-              }}
-            />
-          </label>
-          <button
-            className="button show-secret"
-            type="button"
-            aria-pressed={shown}
-            onClick={() => setShown((current) => !current)}
-          >
-            {t("passphrase.show")}
-          </button>
+          <RevealableSecretField
+            label={t("passphrase.label")}
+            actionLabel={t(shown ? "passphrase.hide" : "passphrase.show")}
+            shown={shown}
+            onToggle={() => setShown((current) => !current)}
+            required
+            autoComplete={shown ? "off" : "new-password"}
+            aria-describedby={
+              passphrase && tooShort
+                ? "passphrase-rules passphrase-too-short"
+                : "passphrase-rules"
+            }
+            value={passphrase}
+            onChange={(e) => {
+              setPassphrase(e.target.value);
+              forget();
+            }}
+          />
           <PassphraseChecklist
             id="passphrase-rules"
             passphrase={passphrase}
@@ -403,26 +394,16 @@ export function CreateVault({
             </p>
           )}
           {tooLong && <p role="alert">{t("passphrase.tooLong")}</p>}
-          <label>
-            {t("passphrase.confirm.label")}
-            <SecretInput
-              aria-label={t("passphrase.confirm.label")}
-              required
-              type={confirmationShown ? "text" : "password"}
-              autoComplete={confirmationShown ? "off" : "new-password"}
-              value={confirmation}
-              onChange={(e) => setConfirmation(e.target.value)}
-            />
-          </label>
-          <button
-            className="button show-secret"
-            type="button"
-            aria-pressed={confirmationShown}
-            onClick={() => setConfirmationShown((current) => !current)}
-          >
-            {t("passphrase.show")}
-            <span className="sr-only"> {t("passphrase.show.inConfirm")}</span>
-          </button>
+          <RevealableSecretField
+            label={t("passphrase.confirm.label")}
+            actionLabel={`${t(confirmationShown ? "passphrase.hide" : "passphrase.show")} ${t("passphrase.show.inConfirm")}`}
+            shown={confirmationShown}
+            onToggle={() => setConfirmationShown((current) => !current)}
+            required
+            autoComplete={confirmationShown ? "off" : "new-password"}
+            value={confirmation}
+            onChange={(e) => setConfirmation(e.target.value)}
+          />
           {confirmation && passphrase !== confirmation && (
             <p role="alert">{t("passphrase.mismatch")}</p>
           )}
@@ -642,28 +623,21 @@ export function UnlockVault({
                 )}
               </>
             )}
-            <label>
-              {t("passphrase.label")}
-              <SecretInput
-                aria-label={t("passphrase.label")}
-                ref={passphraseRef}
-                autoFocus={!severalVaults}
-                required
-                type={showPassphrase ? "text" : "password"}
-                autoComplete={showPassphrase ? "off" : "current-password"}
-                aria-describedby={unlockNotice ? AUTH_NOTICE_ID : undefined}
-                value={passphrase}
-                onChange={(e) => setPassphrase(e.target.value)}
-              />
-            </label>
-            <button
-              className="button show-secret"
-              type="button"
-              aria-pressed={showPassphrase}
-              onClick={() => setShowPassphrase((current) => !current)}
-            >
-              {t("passphrase.show")}
-            </button>
+            <RevealableSecretField
+              label={t("passphrase.label")}
+              actionLabel={t(
+                showPassphrase ? "passphrase.hide" : "passphrase.show",
+              )}
+              shown={showPassphrase}
+              onToggle={() => setShowPassphrase((current) => !current)}
+              ref={passphraseRef}
+              autoFocus={!severalVaults}
+              required
+              autoComplete={showPassphrase ? "off" : "current-password"}
+              aria-describedby={unlockNotice ? AUTH_NOTICE_ID : undefined}
+              value={passphrase}
+              onChange={(e) => setPassphrase(e.target.value)}
+            />
             {tooLong && <p role="alert">{t("passphrase.longerThanAny")}</p>}
             <AuthNotice notice={unlockNotice} />
             <button className="button primary" disabled={busy || tooLong}>

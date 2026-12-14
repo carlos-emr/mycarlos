@@ -3,8 +3,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../Icon";
 import { useModalFocus } from "../useModalFocus";
 import type { VaultFolder, VaultRecord } from "../vault";
-import { formatBytes, recordKind } from "./recordPresentation";
-import { RecordSource } from "./RecordSource";
+import { recordKind } from "./recordPresentation";
+import { RecordMetadata } from "./RecordMetadata";
 import {
   MoveTargetSelect,
   moveTargetValue,
@@ -117,6 +117,14 @@ export function RecordDetails({
   const folderNameById = new Map(
     folders.map((folder) => [folder.id, folder.name]),
   );
+  const placeLabel =
+    record.folderIds
+      .map((id) => folderNameById.get(id))
+      .filter(Boolean)
+      .join(", ") ||
+    translateNow(
+      inShared ? "interface.LibrarySidebar.sharedWithMe" : "sidebar.myRecords",
+    );
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
       <section
@@ -197,59 +205,11 @@ export function RecordDetails({
             </p>
           )}
         </div>
-        <dl className="record-metadata">
-          <div>
-            <dt>{translateNow("interface.RecordDetails.kind")}</dt>
-            <dd>{kind.label}</dd>
-          </div>
-          <div className="native-source-row">
-            <dt>{translateNow("library.column.source")}</dt>
-            <dd>
-              <RecordSource record={record} />
-            </dd>
-          </div>
-          {record.clinicPatient && (
-            <div>
-              <dt>{translateNow("fileUnder.fromClinic")}</dt>
-              <dd>
-                {translateNow("fileUnder.words", {
-                  name: record.clinicPatient.name,
-                  date: record.clinicPatient.birthDate,
-                })}
-              </dd>
-            </div>
-          )}
-          <div>
-            <dt>{translateNow("library.column.added")}</dt>
-            <dd>{new Date(record.importedAtMs).toLocaleString()}</dd>
-          </div>
-          {record.clinicServiceDate !== undefined && (
-            <div>
-              <dt>{translateNow("portal.serviceDateLabel")}</dt>
-              <dd>
-                {record.clinicServiceDate === ""
-                  ? translateNow("portal.dateNotRecorded")
-                  : record.clinicServiceDate}
-              </dd>
-            </div>
-          )}
-          <div>
-            <dt>{translateNow("interface.RecordDetails.file")}</dt>
-            <dd>{formatBytes(record.plaintextSize)}</dd>
-          </div>
-          <div>
-            <dt>{translateNow("interface.RecordDetails.folder")}</dt>
-            <dd>
-              {record.folderIds
-                .map((id) => folderNameById.get(id))
-                .filter(Boolean)
-                .join(", ") ||
-                (inShared
-                  ? translateNow("interface.LibrarySidebar.sharedWithMe")
-                  : translateNow("sidebar.myRecords"))}
-            </dd>
-          </div>
-        </dl>
+        <RecordMetadata
+          record={record}
+          placeLabel={placeLabel}
+          showClinicPatient
+        />
         {locked && (
           <p className="native-locked-note">
             <Icon name="lock-open" />

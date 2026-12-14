@@ -86,7 +86,7 @@ test("unlocking, the library and its dialogs are named, ordered and read out", a
   await screenReaderSmoke(page, "library");
 
   // Files arriving: an import's result.
-  await chooseAdd(page, "Import PDFs, pictures or videos");
+  await chooseAdd(page, "Import file");
   await expect(
     page.getByRole("button", { name: "FAKE Scan.pdf", exact: true }),
   ).toBeVisible();

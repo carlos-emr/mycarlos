@@ -1,5 +1,5 @@
 import { humanText } from "../test/humanText";
-import { addMenuItemNow, queryAddMenuItem } from "../test/menus";
+import { addChoiceNow, queryAddChoice } from "../test/menus";
 import { useTextState } from "../i18n";
 import {
   act,
@@ -132,8 +132,9 @@ const openHelp = () =>
 describe("video in the library", () => {
   it("offers Record a video where the webview records MP4, and no explaining line", () => {
     renderLibrary(base);
-    expect(addMenuItemNow("Record a video")).toBeEnabled();
-    expect(addMenuItemNow("Take a photo")).toBeEnabled();
+    expect(addChoiceNow("Record video")).toBeEnabled();
+    expect(addChoiceNow("Take photo")).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: humanText("Cancel") }));
     openHelp();
     expect(
       screen.queryByText(
@@ -145,10 +146,11 @@ describe("video in the library", () => {
   it("says so, where the button would be, when it cannot, with a Why? that explains", async () => {
     mp4 = false;
     renderLibrary(base);
-    expect(queryAddMenuItem("Record a video")).toBeNull();
+    expect(queryAddChoice("Record video")).toBeNull();
     // The camera for photos is unaffected.
-    expect(addMenuItemNow("Take a photo")).toBeEnabled();
+    expect(addChoiceNow("Take photo")).toBeEnabled();
     // The line that says why is in the help the "?" opens.
+    fireEvent.click(screen.getByRole("button", { name: humanText("Cancel") }));
     openHelp();
     expect(
       screen.getByText(
@@ -177,7 +179,7 @@ describe("video in the library", () => {
 
   it("opens the recording dialog from the add menu and records nothing yet", () => {
     const bridge = renderLibrary(base);
-    fireEvent.click(addMenuItemNow("Record a video"));
+    fireEvent.click(addChoiceNow("Record video"));
     expect(
       // The title names whose video it is ("Record a video for <name>") when the library knows.
       screen.getByRole("dialog", { name: humanText(/^Record a video/) }),

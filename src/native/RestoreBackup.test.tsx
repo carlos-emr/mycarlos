@@ -377,7 +377,7 @@ describe("RestoreBackup", () => {
     const showKey = screen.getByRole("button", {
       name: humanText("Show recovery key"),
     });
-    expect(showKey).toHaveAttribute("aria-pressed", "false");
+    expect(showKey).toHaveAccessibleName("Show recovery key");
     await user.type(recovery, "FAKE replacement key");
     expect(recovery).toHaveAttribute("type", "password");
     await user.click(showKey);
@@ -390,7 +390,7 @@ describe("RestoreBackup", () => {
     expect(again).toHaveAttribute("type", "password");
     expect(
       screen.getByRole("button", { name: humanText("Show passphrase") }),
-    ).toHaveAttribute("aria-pressed", "false");
+    ).toBeVisible();
     expect(bridge.pickRestoreSource).toHaveBeenCalledOnce();
     expect(bridge.inspectRestore).not.toHaveBeenCalled();
     expect(bridge.restore).not.toHaveBeenCalled();

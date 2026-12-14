@@ -242,8 +242,7 @@ describe("the person-folder sidebar in each language", () => {
         }),
       );
       const props = {
-        addItems: [],
-        addDisabled: false,
+        addActions: null,
         people,
         profileId: "p2",
         section: "shared" as const,
@@ -520,7 +519,9 @@ describe("the lock warning, Preferences and the photo viewer in each language", 
       expect(
         screen.getByText(tr("preferences.subtitle"), exactly),
       ).toBeVisible();
-      const group = screen.getByRole("group", { name: tr("appearance.title") });
+      const group = screen.getByRole("radiogroup", {
+        name: tr("appearance.title"),
+      });
       expect(
         within(group)
           .getAllByRole("radio")

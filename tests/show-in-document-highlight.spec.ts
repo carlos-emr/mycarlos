@@ -123,8 +123,6 @@ const markLook = (reader: Locator) =>
       background: style.backgroundColor,
       outline: style.outlineStyle,
       outlineWidth: style.outlineWidth,
-      visibility: style.visibility,
-      display: style.display,
       focusVisible: element.matches(":focus-visible"),
       hiddenFromAssistiveTechnology: hidden !== null,
     };
@@ -273,19 +271,17 @@ test("marks the quote on the page picture and in the text, and keeps the helper'
   expect(fitted[0][1]).toBeLessThan(0.62);
   expect(fitted[0][3]).toBeGreaterThan(0.62);
   expect(fitted[1][1]).toBeGreaterThanOrEqual(fitted[0][3] - 0.002);
-  // The marked words keep the focus, and both are in view.
-  await expect(mark(reader)).toBeFocused();
+  await expect(reader.locator("#reader-pages")).toBeFocused();
+  await expect(reader.locator(".native-reader-text")).toHaveJSProperty(
+    "open",
+    false,
+  );
   await expect(mark(reader)).toHaveText(QUOTE);
-  // The picture shows the quote, so the text's mark is not drawn a second time: no fill and no
-  // outline (unless a keyboard user needs to see the focus), yet it is still there for assistive
-  // technology: not hidden, not removed, not moved out of the reading order.
-  const quiet = await markLook(reader);
-  expect(quiet.background).toBe(TRANSPARENT);
-  if (!quiet.focusVisible) expect(quiet.outline).toBe("none");
-  expect(quiet.visibility).toBe("visible");
-  expect(quiet.display).not.toBe("none");
-  expect(quiet.hiddenFromAssistiveTechnology).toBe(false);
+  await reader.locator(".native-reader-text > summary").click();
   await expect(mark(reader)).toBeVisible();
+  const drawn = await markLook(reader);
+  expect(drawn.background).not.toBe(TRANSPARENT);
+  expect(drawn.outline).toBe("solid");
   await expect(reader.locator("#reader-marked")).toHaveText(
     en("interface.reader.markedOnPage", { page: 2 }),
   );
@@ -342,9 +338,11 @@ for (const width of [560, 412]) {
   }) => {
     await page.setViewportSize({ width, height: 800 });
     const reader = await openReader(page);
-    await showQuote(page, reader);
+    await showQuote(page, reader, { keyboard: true });
     await expect(boxes(reader)).toHaveCount(2);
-    await expect(mark(reader)).toBeFocused();
+    await expect(reader.locator("#reader-pages")).toBeFocused();
+    const details = reader.locator(".native-reader-text");
+    await expect(details).toHaveJSProperty("open", false);
     // A narrow window shows the quote on the Document tab: the pages in the summary's place,
     // the picture scrolled to the box, and the marked words in view in the text.
     const documentTab = reader.getByRole("tab", {
@@ -360,6 +358,12 @@ for (const width of [560, 412]) {
         inView(boxes(reader).first(), reader.locator(".native-reader-page")),
       )
       .toBe(true);
+    const toggle = details.locator("summary");
+    await page.keyboard.press("Tab");
+    await expect(toggle).toBeFocused();
+    await toggle.press("Enter");
+    await expect(mark(reader)).toBeVisible();
+    await expect(toggle).toBeFocused();
     await expect
       .poll(() => inView(mark(reader), reader.locator(".native-reader-text")))
       .toBe(true);
@@ -390,7 +394,7 @@ test("keeps the whole summary beside the pages on a short window, as a large scr
   await showQuote(page, reader);
   await expect(boxes(reader)).toHaveCount(2);
   await expect(unfold(reader)).toHaveCount(0);
-  await expect(mark(reader)).toBeFocused();
+  await expect(reader.locator("#reader-pages")).toBeFocused();
   await expect
     .poll(() =>
       inView(boxes(reader).first(), reader.locator(".native-reader-page")),
@@ -485,17 +489,17 @@ test("keeps the summary usable and its button pressable at 200% text in a 1280 x
   await shot(page, "show-in-document-summary-200-percent");
 });
 
-test("a keyboard user still sees a 2 px focus ring on the quiet mark", async ({
+test("a keyboard source jump keeps open page text and focuses its visible marked words", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const reader = await openReader(page);
+  await reader.locator(".native-reader-text > summary").click();
   await showQuote(page, reader, { keyboard: true });
   await expect(boxes(reader)).toHaveCount(2);
   await expect(mark(reader)).toBeFocused();
   const ring = await markLook(reader);
-  // The fill is not drawn, but the focus the keys moved there is visible, as WCAG 2.4.7 needs.
-  expect(ring.background).toBe(TRANSPARENT);
+  expect(ring.background).not.toBe(TRANSPARENT);
   expect(ring.focusVisible).toBe(true);
   expect(ring.outline).toBe("solid");
   expect(ring.outlineWidth).toBe("2px");
@@ -513,7 +517,8 @@ test("draws no box where the helper cannot place every word, and says the words 
   );
   await expect(boxes(reader)).toHaveCount(0);
   await expect(mark(reader)).toHaveText(QUOTE);
-  await expect(mark(reader)).toBeFocused();
+  await expect(reader.locator("#reader-pages")).toBeFocused();
+  await reader.locator(".native-reader-text > summary").click();
   // Nothing is drawn on the picture, so the text's mark IS the highlight and is drawn as before.
   const drawn = await markLook(reader);
   expect(drawn.background).not.toBe(TRANSPARENT);
@@ -543,12 +548,12 @@ test("outlines the boxes in the system's highlight colour with forced colours", 
       return [`${style.outlineStyle} ${style.outlineColor}`, `solid ${colour}`];
     });
   expect(outline).toBe(highlight);
-  // Forced colours do not paint the quiet text mark in Highlight either: the picture is the only
-  // highlight, and the mark is still there for assistive technology.
+  await expect(reader.locator("#reader-pages")).toBeFocused();
+  await reader.locator(".native-reader-text > summary").click();
+  await expect(mark(reader)).toBeVisible();
   const forced = await markLook(reader);
-  expect(forced.background).toBe(TRANSPARENT);
-  expect(forced.hiddenFromAssistiveTechnology).toBe(false);
-  await expect(mark(reader)).toBeFocused();
+  expect(forced.outline).toBe("solid");
+  expect(forced.outlineWidth).toBe("2px");
   await shot(page, "show-in-document-forced-colours");
 });
 

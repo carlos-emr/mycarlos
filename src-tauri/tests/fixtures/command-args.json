@@ -761,6 +761,19 @@
       },
       "raw": false
     },
+    "vault_minimize_lock_ack": {
+      "arguments": {
+        "generation": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "raw": false
+    },
+    "vault_minimize_lock_state": {
+      "arguments": {},
+      "raw": false
+    },
     "vault_move_to_person": {
       "arguments": {
         "request": {

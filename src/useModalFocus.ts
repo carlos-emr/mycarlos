@@ -193,8 +193,15 @@ export function useModalFocus(
       window.clearTimeout(leavingTimer);
       const opener = returnFocusRef.current;
       opener?.focus();
+      // Only a replacement dialog inherits the opener behind its inert page.
+      // An async action can disable the opener while it runs. A later,
+      // unrelated dialog should restore its own focus after that action.
       pendingOpener =
-        opener && document.activeElement !== opener ? opener : null;
+        opener?.isConnected &&
+        opener.closest("[inert]") &&
+        document.activeElement !== opener
+          ? opener
+          : null;
     };
   }, [active, dialogRef]);
 }

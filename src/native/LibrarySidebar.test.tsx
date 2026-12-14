@@ -1,3 +1,4 @@
+import { LibraryAddActions } from "./AddFileDialog";
 import type { ComponentProps } from "react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import axe from "axe-core";
@@ -48,10 +49,14 @@ function props(): ComponentProps<typeof LibrarySidebar> {
       dragClass: (base) => base,
       dropClass: (base) => base,
     },
-    addItems: [
-      { id: "import", label: "Import a file", icon: "plus", onChoose: vi.fn() },
-    ],
-    addDisabled: false,
+    addActions: (
+      <LibraryAddActions
+        working={false}
+        disabled={false}
+        onOpen={vi.fn()}
+        onNewFolder={vi.fn()}
+      />
+    ),
     onOpenPerson: vi.fn(),
     onOpenFolder: vi.fn(),
     onOpenSecurity: vi.fn(),
@@ -72,12 +77,12 @@ describe("initialsOf", () => {
 });
 
 describe("LibrarySidebar: the decluttered sidebar", () => {
-  it("puts Add document first, then Shared with me, People, the open person's folders, and Settings last", () => {
+  it("puts Add file first, then Shared with me, People, the open person's folders, and Settings last", () => {
     setLocaleOverride("en");
     const { container } = render(<LibrarySidebar {...props()} />);
     const order = Array.from(
       container.querySelectorAll(
-        ".menu-button-trigger, .side-nav > button, .side-nav > .nav-label, .side-settings",
+        ".library-add-actions button, .side-nav > button, .side-nav > .nav-label, .side-settings",
       ),
     ).map((node) =>
       (
@@ -89,7 +94,8 @@ describe("LibrarySidebar: the decluttered sidebar", () => {
         .trim(),
     );
     expect(order).toEqual([
-      "Add document▾",
+      "Add file",
+      "New folder",
       "Shared with me",
       "People",
       "FAKE Sam Example",
@@ -170,11 +176,9 @@ describe("LibrarySidebar: the decluttered sidebar", () => {
     expect(p.onOpenAi).toHaveBeenCalled();
   });
 
-  it("has no accessibility violations, with the menu closed and open", async () => {
+  it("has no accessibility violations, in its default view", async () => {
     setLocaleOverride("en");
     render(<LibrarySidebar {...props()} />);
-    expect(await axe.run(document.body, AXE)).toHaveProperty("violations", []);
-    fireEvent.click(screen.getByRole("button", { name: "Add document" }));
     expect(await axe.run(document.body, AXE)).toHaveProperty("violations", []);
   });
 });
@@ -395,16 +399,6 @@ describe("LibrarySidebar: edge cases", () => {
     expect(shared()).not.toHaveClass("native-shared-new");
     expect(shared()).not.toHaveAttribute("aria-label");
     expect(shared().querySelector(".nav-count")).toBeNull();
-  });
-
-  it("passes the Add document state on: disabled, and Working… while something runs", () => {
-    setLocaleOverride("en");
-    const p = props();
-    const { rerender } = render(<LibrarySidebar {...p} addDisabled />);
-    expect(screen.getByRole("button", { name: "Add document" })).toBeDisabled();
-    rerender(<LibrarySidebar {...p} addWorking />);
-    const busy = screen.getByRole("button", { name: "Working…" });
-    expect(busy).toBeDisabled();
   });
 
   it("leaves out the AI helper where the helper cannot run", () => {

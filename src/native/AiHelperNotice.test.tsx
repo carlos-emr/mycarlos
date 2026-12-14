@@ -2,18 +2,32 @@ import { humanText } from "../test/humanText";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { userEvent as realKeys } from "vitest/browser";
 import { AiHelperNotice } from "./AiHelperNotice";
 
-// #72: the notice's ten messages (AI_HELPER_NOTICE.md, part A) are shown
-// before the first export and from Security.
 describe("the AI helper notice", () => {
-  it("shows the share, preview, limits, file, service and advice text, and continues", async () => {
+  it("shows the key facts first and opens the full export disclosure from the keyboard", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     render(<AiHelperNotice action="continue" onClose={onClose} />);
     const dialog = screen.getByRole("dialog", {
       name: humanText("About the AI helper"),
     });
+    expect(screen.getByText(/synthetic \(made-up\) files only/)).toBeVisible();
+    expect(screen.getByText(/The file is unencrypted/)).toBeVisible();
+    expect(screen.getByText("AI can be wrong.")).toBeVisible();
+    expect(screen.queryByText(/Cloud AI is optional/)).toBeNull();
+    const example = screen.getByText(/Appendectomy 2019/);
+    expect(example).not.toBeVisible();
+    const button = screen.getByRole("button", { name: humanText("Continue") });
+    expect(button).toHaveFocus();
+    const summary = screen.getByText(
+      "Full details on local use and manual export",
+    );
+    await user.tab({ shift: true });
+    expect(summary).toHaveFocus();
+    await realKeys.keyboard("{Enter}");
+    expect(example).toBeVisible();
     for (const part of [
       "never sends your documents, or anything about you, over the internet",
       "The only thing it fetches is its model file",
@@ -28,13 +42,12 @@ describe("the AI helper notice", () => {
       "Answers written by an AI can be wrong",
     ])
       expect(dialog, part).toHaveTextContent(part);
-    const button = screen.getByRole("button", { name: humanText("Continue") });
-    expect(button).toHaveFocus();
     await user.click(button);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("says what the AI on this device does where the model can run, and promises no kept answers until they are", () => {
+  it("shows the local model summary and keeps the full disclosure conditional", async () => {
+    const user = userEvent.setup();
     const { unmount } = render(
       <AiHelperNotice action="continue" onThisDevice onClose={vi.fn()} />,
     );
@@ -44,12 +57,18 @@ describe("the AI helper notice", () => {
     expect(dialog).toHaveTextContent(
       "The AI helper explains a document in plain words, here on this device",
     );
+    expect(
+      screen.getByText(/summarizes documents on this device/),
+    ).toBeVisible();
     expect(dialog).not.toHaveTextContent(
       "myCarlos can prepare a document's text for an AI service you choose.",
     );
-    expect(
-      screen.getByRole("heading", { name: humanText("The AI on this device") }),
-    ).toBeVisible();
+    const heading = screen.getByText("The AI on this device");
+    expect(heading).not.toBeVisible();
+    await user.click(
+      screen.getByText("Full details on local use and manual export"),
+    );
+    expect(heading).toBeVisible();
     expect(dialog).toHaveTextContent("checks it before every use");
     // Answers are not kept in the vault yet (#212): no promise that they are.
     expect(dialog).not.toHaveTextContent("saved in the vault, encrypted");
@@ -79,18 +98,26 @@ describe("the AI helper notice", () => {
     expect(dialog).toHaveTextContent(
       "myCarlos can prepare a document's text for an AI service you choose.",
     );
+    expect(screen.queryByText("The AI on this device")).toBeNull();
     expect(
-      screen.queryByRole("heading", {
-        name: humanText("The AI on this device"),
-      }),
+      screen.queryByText(/summarizes documents on this device/),
     ).toBeNull();
     expect(dialog).not.toHaveTextContent("saved in the vault, encrypted");
   });
 
-  it("closes from Security", async () => {
+  it("keeps manual export separate from optional cloud sending and closes from settings", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
-    render(<AiHelperNotice action="close" onClose={onClose} />);
+    render(
+      <AiHelperNotice action="close" cloudSendAvailable onClose={onClose} />,
+    );
+    expect(screen.getByText(/You choose whether to share it/)).toBeVisible();
+    expect(
+      screen.getByText(/confirm each send to your AI provider/),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: humanText("Continue") }),
+    ).toBeNull();
     await user.click(screen.getByRole("button", { name: humanText("Close") }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });

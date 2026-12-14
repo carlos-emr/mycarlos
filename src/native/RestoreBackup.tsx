@@ -7,7 +7,7 @@ import {
   useI18n,
   MessageKey,
 } from "../i18n";
-import { SecretInput } from "./SecretInput";
+import { RevealableSecretField } from "./SecretInput";
 import { useHideWhenAway } from "./useHideWhenAway";
 
 import {
@@ -325,33 +325,26 @@ export function RestoreBackup({
               {t("restore.method.recoveryKey")}
             </label>
           </fieldset>
-          <label>
-            {secretLabel}
-            <SecretInput
-              aria-label={secretLabel}
-              required
-              type={shown ? "text" : "password"}
-              secretKind={method === "passphrase" ? "password" : "recovery key"}
-              autoComplete="off"
-              autoCorrect="off"
-              spellCheck={false}
-              value={secret}
-              onChange={(event) => {
-                setSecret(event.target.value);
-                forgetPreview();
-              }}
-            />
-          </label>
-          <button
-            className="button"
-            type="button"
-            aria-pressed={shown}
-            onClick={() => setShown((current) => !current)}
-          >
-            {method === "passphrase"
-              ? t("restore.passphrase.show")
-              : t("recover.key.show")}
-          </button>
+          <RevealableSecretField
+            label={secretLabel}
+            shown={shown}
+            onToggle={() => setShown((current) => !current)}
+            actionLabel={
+              method === "passphrase"
+                ? t(shown ? "passphrase.hide" : "restore.passphrase.show")
+                : t(shown ? "recover.key.hide" : "recover.key.show")
+            }
+            required
+            secretKind={method === "passphrase" ? "password" : "recovery key"}
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            value={secret}
+            onChange={(event) => {
+              setSecret(event.target.value);
+              forgetPreview();
+            }}
+          />
           {utf8Length(secret) > MAX_PASSPHRASE_BYTES && (
             <p role="alert">{t("restore.tooLong")}</p>
           )}

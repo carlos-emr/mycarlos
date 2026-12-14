@@ -146,7 +146,7 @@ async function screenshot(page: Page, info: TestInfo, name: string) {
  */
 async function radioRingsReadable(page: Page) {
   const radios = page
-    .getByRole("group", { name: "Appearance" })
+    .getByRole("radiogroup", { name: "Appearance" })
     .getByRole("radio", { checked: false });
   const shots = await Promise.all(
     (await radios.all()).map(async (radio) =>
@@ -215,7 +215,7 @@ async function radioRingsReadable(page: Page) {
 
 /** The four Appearance radio buttons (#67), by the mode each one chooses. */
 function appearanceChoices(page: Page) {
-  const group = page.getByRole("group", { name: "Appearance" });
+  const group = page.getByRole("radiogroup", { name: "Appearance" });
   return {
     system: group.getByRole("radio", { name: "System" }),
     light: group.getByRole("radio", { name: "Light" }),
@@ -369,10 +369,12 @@ test("remembers appearance and follows live system changes without vault mutatio
   await section(page, info, "preferences");
   const { system, light, dark } = appearanceChoices(page);
   await expect(system).toBeChecked();
-  // Arrow keys move through the radio buttons, choosing as they go.
+  // Arrow keys move focus; Space applies the focused choice.
   await system.focus();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
+  await expect(system).toBeChecked();
+  await page.keyboard.press("Space");
   await expect(dark).toBeChecked();
   await expect(dark).toBeFocused();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -431,6 +433,7 @@ test("manual high contrast persists with readable controls and yields to OS colo
   const { system, highContrast } = appearanceChoices(page);
   await system.focus();
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Space");
   await expect(highContrast).toBeChecked();
   await expect(highContrast).toBeFocused();
   await expect(page.locator("html")).toHaveAttribute(
@@ -461,7 +464,7 @@ test("manual high contrast persists with readable controls and yields to OS colo
   // The current native screens contain no links. A normal link fixture checks
   // the palette's link styling without adding product copy or a navigation path.
   await page
-    .getByRole("group", { name: "Appearance", exact: true })
+    .getByRole("radiogroup", { name: "Appearance", exact: true })
     .evaluate((group) => {
       const link = document.createElement("a");
       link.href = "#fake-contrast-target";
@@ -602,6 +605,7 @@ for (const theme of ["light", "dark"] as const) {
     await choices.system.focus();
     await page.keyboard.press("ArrowDown");
     if (theme === "dark") await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Space");
     await expect(choice).toBeChecked();
     await expect(choice).toBeFocused();
     await expect(choice).toHaveCSS("outline-style", "solid");
@@ -827,6 +831,7 @@ test("short-window and phone Preferences remain reachable by keyboard", async ({
   const { system, light } = appearanceChoices(page);
   await system.focus();
   await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Space");
   await expect(light).toBeChecked();
   await expect(light).toBeInViewport();
   expect(
@@ -1022,7 +1027,7 @@ for (const [width, zoom, rows] of [
     for (const choice of [system, light, dark, highContrast])
       await expect(choice).toBeVisible();
     const tops = await page
-      .getByRole("group", { name: "Appearance" })
+      .getByRole("radiogroup", { name: "Appearance" })
       .locator("label")
       .evaluateAll((labels) =>
         labels.map((l) => Math.round(l.getBoundingClientRect().top)),
@@ -1032,9 +1037,10 @@ for (const [width, zoom, rows] of [
       expect(tops[0]).toBe(tops[1]);
       expect(tops[2]).toBe(tops[3]);
     }
-    // Choosing keeps the group's own keyboard: arrow keys move and choose, with a focus ring.
+    // Arrow keys move focus; Space chooses, with a focus ring.
     await system.focus();
     await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Space");
     await expect(light).toBeChecked();
     await expect(light).toBeFocused();
     await expect(light).toHaveCSS("outline-style", "solid");

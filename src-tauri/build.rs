@@ -196,6 +196,8 @@ fn main() {
             "vault_find_other_vaults",
             "vault_name_found_vaults",
             "vault_lock",
+            "vault_minimize_lock_state",
+            "vault_minimize_lock_ack",
             "vault_touch",
             "vault_set_auto_lock",
             "vault_snapshot",

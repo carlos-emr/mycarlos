@@ -326,6 +326,7 @@ test.describe("with a model on this device", () => {
     page,
   }) => {
     const reader = await openReader(page, { model: INSTALLED });
+    await reader.locator(".native-reader-text > summary").click();
     await firstUse(page, reader, en("ai.summary.button"));
     const summaryPanel = panel(reader, en("ai.summary.title"));
     const show = summaryPanel.getByRole("button", {
@@ -337,8 +338,7 @@ test.describe("with a model on this device", () => {
     await expect(marked).toBeFocused();
     // Tab goes on from the marked words, into the panel beside the page (its facts and actions,
     // then the AI helper's buttons) and on to the Summary's "About the AI helper" button (#355),
-    // then the warning's "Don't show this again" (#351), then the summary's first Show in
-    // document; never back to the reader's Back button at the top.
+    // then the summary's first Show in document.
     const about = summaryPanel.getByRole("button", {
       name: en("aiHelper.notice.title"),
       exact: true,
@@ -352,13 +352,6 @@ test.describe("with a model on this device", () => {
         break;
     }
     await expect(about).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(
-      summaryPanel.getByRole("button", {
-        name: en("aiHelper.resultLabelHide"),
-        exact: true,
-      }),
-    ).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(show.first()).toBeFocused();
     await expect(
@@ -470,25 +463,65 @@ test.describe("with a model on this device", () => {
       exact: true,
     });
     await expect(notice).toBeVisible();
-    // Where the model runs, the notice says what it does here.
+    await expect(
+      notice.getByText(en("aiHelper.notice.deviceSummary")),
+    ).toBeVisible();
+    const summary = notice.locator("summary");
+    const modelDetails = notice.getByText(en("aiHelper.notice.modelBody"), {
+      exact: true,
+    });
+    await expect(modelDetails).toBeHidden();
+    const proceed = button(notice, en("interface.AiHelperNotice.continue"));
+    await expect(proceed).toBeFocused();
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    await expect(modelDetails).toBeVisible();
     await expect(notice).toContainText(en("aiHelper.notice.intro"));
-    await expect(notice).toContainText(en("aiHelper.notice.modelBody"));
     // Answers are kept with the document in the vault (#212), as it says.
     await expect(notice).toContainText(en("aiHelper.notice.resultsBody"));
-    await expect(
-      notice.getByRole("button", {
-        name: en("interface.AiHelperNotice.continue"),
-        exact: true,
-      }),
-    ).toBeFocused();
+    const body = notice.getByRole("region", {
+      name: en("aiHelper.notice.title"),
+    });
+    for (const size of [
+      { width: 1280, height: 720, text: "" },
+      { width: 800, height: 360, text: "200%" },
+      { width: 360, height: 640, text: "200%" },
+    ]) {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      await page.evaluate(
+        (text) => (document.documentElement.style.fontSize = text),
+        size.text,
+      );
+      await body.evaluate(
+        (element) => (element.scrollTop = element.scrollHeight),
+      );
+      await expect
+        .poll(() => body.evaluate((element) => element.scrollTop))
+        .toBeGreaterThan(0);
+      const popup = await notice.boundingBox();
+      const action = await proceed.boundingBox();
+      if (!popup || !action)
+        throw new Error("The notice and Continue are visible");
+      if (size.width === 1280) expect(popup.width).toBeGreaterThan(800);
+      expect(popup.x).toBeGreaterThan(0);
+      expect(popup.x + popup.width).toBeLessThan(size.width);
+      expect(popup.y).toBeGreaterThan(0);
+      expect(popup.y + popup.height).toBeLessThan(size.height);
+      expect(
+        popup.x + popup.width - action.x - action.width,
+      ).toBeGreaterThanOrEqual(18);
+      expect(
+        popup.y + popup.height - action.y - action.height,
+      ).toBeGreaterThanOrEqual(16);
+      expect(await notice.evaluate((element) => element.scrollTop)).toBe(0);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.evaluate(() =>
+      document.documentElement.style.removeProperty("font-size"),
+    );
     expect(await aiCalls(page, AI_COMMANDS.documentText)).toEqual([]);
     expect(await aiCalls(page, AI_COMMANDS.summarize)).toEqual([]);
-    await notice
-      .getByRole("button", {
-        name: en("interface.AiHelperNotice.continue"),
-        exact: true,
-      })
-      .click();
+    await proceed.click();
     await expect(panel(reader, en("ai.summary.title"))).toContainText(
       en("aiHelper.resultLabel"),
     );

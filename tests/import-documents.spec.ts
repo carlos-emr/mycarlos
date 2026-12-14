@@ -36,9 +36,9 @@ test("Add documents: a cancelled picker changes nothing, chosen files are added 
   await fakeVaultWith(page, { start: "unlocked" });
   await page.goto("/");
   await expect(myRecords(page)).toBeVisible();
-  // Importing is the Add document menu's first item.
+  // Start the picker from Import file in the Add file dialog.
   const add = {
-    click: () => chooseAdd(page, en("interface.AddMenu.importFileOrVideo")),
+    click: () => chooseAdd(page, en("interface.AddMenu.importFile")),
   };
   const row = (name: string) => page.getByRole("button", { name, exact: true });
 

@@ -6,11 +6,12 @@
 // (it asserts a few more things about the window and is a security test); this one is shorter and
 // is for journeys. The two are deliberately not merged here, so that a playtest change can never
 // weaken that security test.
-import type {
-  Browser,
-  Page,
-  PlaywrightWorkerArgs,
-  TestInfo,
+import {
+  expect,
+  type Browser,
+  type Page,
+  type PlaywrightWorkerArgs,
+  type TestInfo,
 } from "@playwright/test";
 import { execFile, spawn } from "node:child_process";
 import { access, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
@@ -107,18 +108,24 @@ export async function openInstalledApp(
   if (!executable || !isAbsolute(executable))
     throw new Error("Set MYCARLOS_WINDOWS_APP to the installed executable");
   await access(executable);
+  // A reason left by an earlier run must not be mistaken for this one's.
+  await rm(join(tmpdir(), REFUSAL_FILE), { force: true });
+  const port =
+    Number(process.env.MYCARLOS_WINDOWS_CDP_PORT) || (await freePort());
   const policyProfile = process.env.MYCARLOS_WINDOWS_WEBVIEW_PROFILE;
   if (policyProfile) await mkdir(policyProfile);
   const createdProfile =
     policyProfile ?? (await mkdtemp(join(tmpdir(), "mycarlos-playtest-")));
   const profile = createdProfile;
   // A fresh EMPTY folder for the app's data (a debug build reads MYCARLOS_TEST_DATA_DIR, data_home.rs).
-  const createdTestHome = await mkdtemp(join(tmpdir(), "mycarlos-test-home-"));
+  const createdTestHome = await mkdtemp(
+    join(tmpdir(), "mycarlos-test-home-"),
+  ).catch(async (error) => {
+    if (removableOwnDirectory(createdProfile, profile))
+      await rm(profile, { recursive: true });
+    throw error;
+  });
   const testHome = createdTestHome;
-  // A reason left by an earlier run must not be mistaken for this one's.
-  await rm(join(tmpdir(), REFUSAL_FILE), { force: true });
-  const port =
-    Number(process.env.MYCARLOS_WINDOWS_CDP_PORT) || (await freePort());
   // Fake camera and microphone for the media journey: only honoured when the harness is not the
   // elevated CI host (which reads the HKLM policy instead: the workflow diff in the PR says how).
   const media =
@@ -141,30 +148,91 @@ export async function openInstalledApp(
     launchError = error;
   });
   const exited = new Promise<void>((done) => app.once("exit", () => done()));
-  const endpoint = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + 45_000;
-  for (;;) {
-    if (launchError) throw launchError;
-    if (app.exitCode !== null)
-      throw new Error(
-        `App exited before WebView2 was ready${await refusalReason()}`,
-      );
+  let browser: Browser | undefined;
+  let page: Page;
+  async function stop() {
     try {
-      const response = await fetch(`${endpoint}/json/version`, {
-        signal: AbortSignal.timeout(1000),
-      });
-      if (response.ok) break;
-    } catch {
-      // not ready yet
+      if (app.pid && app.exitCode === null && app.signalCode === null)
+        await stopAppTree(
+          app.pid,
+          (file, args) => promisify(execFile)(file, args, { timeout: 10_000 }),
+          () =>
+            Promise.race([
+              exited.then(() => true),
+              new Promise<boolean>((done) =>
+                setTimeout(() => done(false), 10_000),
+              ),
+            ]),
+          {
+            rootGone: async () => {
+              try {
+                process.kill(app.pid!, 0);
+                return false;
+              } catch (error) {
+                return (error as NodeJS.ErrnoException).code === "ESRCH";
+              }
+            },
+            describeApp: () => `exitCode=${app.exitCode}`,
+          },
+        );
+    } finally {
+      await browser?.close().catch(() => {});
+      // Only the WebView profile directory this run created, by path equality.
+      if (removableOwnDirectory(createdProfile, profile))
+        await rm(profile, {
+          recursive: true,
+          force: true,
+          maxRetries: 10,
+          retryDelay: 200,
+        });
+      // The test data home this run made (by mkdtemp), after the app has stopped using it.
+      if (removableOwnDirectory(createdTestHome, testHome))
+        await rm(testHome, {
+          recursive: true,
+          force: true,
+          maxRetries: 10,
+          retryDelay: 200,
+        });
+      void testInfo;
     }
-    if (Date.now() > deadline)
-      throw new Error("WebView2 did not start in 45 s");
-    await new Promise((done) => setTimeout(done, 500));
   }
-  const browser: Browser = await playwright.chromium.connectOverCDP(endpoint);
-  const page = browser.contexts()[0].pages()[0];
-  page.setDefaultTimeout(10_000);
-  await page.waitForFunction(() => "__TAURI_INTERNALS__" in window);
+  try {
+    const endpoint = `http://127.0.0.1:${port}`;
+    const deadline = Date.now() + 45_000;
+    for (;;) {
+      if (launchError) throw launchError;
+      if (app.exitCode !== null)
+        throw new Error(
+          `App exited before WebView2 was ready${await refusalReason()}`,
+        );
+      try {
+        const response = await fetch(`${endpoint}/json/version`, {
+          signal: AbortSignal.timeout(1000),
+        });
+        if (response.ok) break;
+      } catch {
+        // not ready yet
+      }
+      if (Date.now() > deadline)
+        throw new Error("WebView2 did not start in 45 s");
+      await new Promise((done) => setTimeout(done, 500));
+    }
+    browser = await playwright.chromium.connectOverCDP(endpoint, {
+      timeout: 10_000,
+    });
+    const context = browser.contexts()[0];
+    // The debugging endpoint can accept connections before the installed
+    // window creates its first page.
+    await expect
+      .poll(() => context.pages().length, { timeout: 10_000 })
+      .toBe(1);
+    page = context.pages()[0];
+    page.setDefaultTimeout(10_000);
+    await page.waitForFunction(() => "__TAURI_INTERNALS__" in window);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
 
   const call = <T>(command: string, args: Record<string, unknown> = {}) => {
     refuseBackgroundMode(command);
@@ -248,53 +316,7 @@ export async function openInstalledApp(
         id,
       ) as Promise<{ ok: never } | { error: unknown }>;
     },
-    async stop() {
-      try {
-        if (app.pid && app.exitCode === null && app.signalCode === null)
-          await stopAppTree(
-            app.pid,
-            (file, args) =>
-              promisify(execFile)(file, args, { timeout: 10_000 }),
-            () =>
-              Promise.race([
-                exited.then(() => true),
-                new Promise<boolean>((done) =>
-                  setTimeout(() => done(false), 10_000),
-                ),
-              ]),
-            {
-              rootGone: async () => {
-                try {
-                  process.kill(app.pid!, 0);
-                  return false;
-                } catch (error) {
-                  return (error as NodeJS.ErrnoException).code === "ESRCH";
-                }
-              },
-              describeApp: () => `exitCode=${app.exitCode}`,
-            },
-          );
-      } finally {
-        await browser.close().catch(() => {});
-        // Only the WebView profile directory this run created, by path equality.
-        if (removableOwnDirectory(createdProfile, profile))
-          await rm(profile, {
-            recursive: true,
-            force: true,
-            maxRetries: 10,
-            retryDelay: 200,
-          });
-        // The test data home this run made (by mkdtemp), after the app has stopped using it.
-        if (removableOwnDirectory(createdTestHome, testHome))
-          await rm(testHome, {
-            recursive: true,
-            force: true,
-            maxRetries: 10,
-            retryDelay: 200,
-          });
-        void testInfo;
-      }
-    },
+    stop,
   };
 
   // Ask the RUNNING app whether it really uses the test data home, before anything is created:

@@ -27,21 +27,43 @@ describe("Settings → AI helper: the warning at the top", () => {
         <AiSettings aiStatus={null} onAiStatus={vi.fn()} />,
       );
       expect(
-        screen.getByText(translate(locale, "aiHelper.notice.adviceBody")),
+        screen.getByText(translate(locale, "aiHelper.notice.adviceSummary")),
       ).toBeVisible();
       unmount();
     }
   });
+
+  it("offers one keyboard-accessible entry for the notice", async () => {
+    setLocaleOverride("en");
+    const open = vi.fn();
+    render(
+      <AiSettings
+        aiStatus={null}
+        onAiStatus={vi.fn()}
+        onOpenAiHelperNotice={open}
+      />,
+    );
+    const entries = screen.getAllByRole("button", {
+      name: "About the AI helper",
+    });
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toHaveAttribute("aria-haspopup", "dialog");
+    const user = userEvent.setup();
+    await user.tab();
+    expect(entries[0]).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(open).toHaveBeenCalledOnce();
+  });
 });
 
 const BODY =
-  "AI answers can be wrong. Each one says so. If you choose “Don't show this again” on an answer, later answers show a short “AI draft” label instead of the full sentence.";
+  "AI answers can be wrong. Each one says so. If you previously chose a shorter warning, you can restore the full warning here.";
 const FULL_BACK = "The full warning is back on every AI answer.";
 const SHORT_SHOWN =
   "A short “AI draft” tag is shown on the AI answers you chose it for.";
 
 describe("Settings → AI helper: the warning on AI answers (#351)", () => {
-  it("explains the warning in Ben's words only, and offers to bring the full one back once Don't show this again was chosen", async () => {
+  it("explains the warning and offers to restore it when a short answer label was saved", async () => {
     setLocaleOverride("en");
     render(<AiSettings aiStatus={null} onAiStatus={vi.fn()} />);
     const heading = screen.getByRole("heading", {

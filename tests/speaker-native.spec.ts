@@ -65,7 +65,7 @@ async function openPreview(page: Page, outputs: string[]) {
     audioOutputs: outputs,
   });
   await page.goto("/");
-  await chooseAdd(page, en("interface.RecordDialog.recordAVideo"));
+  await chooseAdd(page, "Record video");
   const dialog = page.getByRole("dialog", {
     name: en("interface.RecordDialog.recordAVideo"),
   });

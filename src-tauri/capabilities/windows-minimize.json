@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "windows-minimize",
+  "description": "Lets the Windows main WebView reconcile the native minimize lock shield",
+  "platforms": ["windows"],
+  "windows": ["main"],
+  "permissions": [
+    "allow-vault-minimize-lock-state",
+    "allow-vault-minimize-lock-ack"
+  ]
+}

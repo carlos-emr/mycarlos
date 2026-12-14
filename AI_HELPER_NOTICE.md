@@ -28,7 +28,14 @@
 - **Later:** remembering in the vault that the notice was read, and showing it again when its
   text changes. That is a vault format step, numbered when it lands. Until then the notice is
   shown more often, not less.
-- At any time from Security, under "About the AI helper".
+- At any time from AI helper settings or the reader's Summary section, under "About the AI helper".
+- The first view gives the synthetic-data warning, the local model where available, the limits of
+  manually saving text for another service and the warning about AI answers. The full wording below
+  is available in the expandable details. Builds that offer cloud sending explain it separately
+  because that option must be turned on and each send confirmed.
+- The notice can remember a choice on this device to skip future automatic notices before local AI
+  use. About the AI helper lets the user open the notice or change the choice. The first export
+  notice and cloud-send confirmation continue to use their own controls.
 - **Part B** (the export only) shows `title`, `introShare`, `testBuild`, `shareHeading`,
   `shareBody`, `previewBody`, `limitsBody`, `fileBody`, `serviceBody` and `adviceBody`.
 - **In every exported file**, native code (not page code) writes `aiHelper-exportHeader` in the

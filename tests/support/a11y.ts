@@ -168,6 +168,10 @@ export async function fakeVault(
           switch (command) {
             case "runtime_info":
               return { platform: "windows" };
+            case "vault_minimize_lock_state":
+              return null;
+            case "vault_minimize_lock_ack":
+              return;
             // Preferences on a computer asks whether an AI model is installed (#72).
             case "ai_model_status":
               return { state: "notInstalled" };

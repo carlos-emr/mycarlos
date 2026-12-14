@@ -15,6 +15,8 @@ import { AI_EXPLAIN_ENABLED } from "../src/ai/features";
 import {
   FAKE_IDS,
   FAKE_PAGE_COUNT,
+  FAKE_PASSPHRASE,
+  fillVaultUsername,
   fakePageText,
   fakeVaultWith,
   myRecords,
@@ -245,54 +247,88 @@ test("a kept summary that came in a handover file says it came from an imported 
   await expectOnlyFakedCommands(page);
 });
 
-test("Don't show this again leaves an AI draft label with a button that shows the full warning, and Settings explains it in a few words", async ({
+test("the About notice opt-out survives a revisit and can be cleared from settings", async ({
   page,
-}) => {
+}, testInfo) => {
   await start(page);
-  const reader = await openReader(page);
-  await open(page, reader, en("ai.summary.button"), true);
-  const panel = summaryPanel(reader);
-  const full = panel.getByText(en("aiHelper.resultLabel"), { exact: true });
-  await expect(full).toBeVisible();
-  await button(panel, en("aiHelper.resultLabelHide")).click();
-  // The short label stands in, and a button beside it shows the sentence on request.
+  const notice = page.getByRole("dialog", {
+    name: en("aiHelper.notice.title"),
+    exact: true,
+  });
+  const choice = notice.getByRole("checkbox", {
+    name: en("aiHelper.resultLabelHide"),
+    exact: true,
+  });
+  const reloadAndUnlock = async () => {
+    await page.reload();
+    await fillVaultUsername(page);
+    await page
+      .getByLabel(en("passphrase.label"), { exact: true })
+      .fill(FAKE_PASSPHRASE);
+    await page
+      .getByRole("button", { name: en("unlock.submit"), exact: true })
+      .click();
+  };
+  let reader = await openReader(page);
+  await open(page, reader, en("ai.summary.button"));
+  await expect(choice).not.toBeChecked();
+  await choice.check();
+  expect(await aiCalls(page, AI_COMMANDS.documentText)).toEqual([]);
+  expect(await aiCalls(page, AI_COMMANDS.summarize)).toEqual([]);
+  await button(notice, en("interface.AiHelperNotice.continue")).click();
+  const warning = summaryPanel(reader).getByText(en("aiHelper.resultLabel"), {
+    exact: true,
+  });
+  await expect(warning).toBeVisible();
   await expect(
-    panel.getByText(en("aiHelper.resultLabelShort"), { exact: true }),
-  ).toBeVisible();
-  await expect(full).toBeHidden();
-  const info = button(panel, en("aiHelper.resultLabelInfo"));
-  await expect(info).toBeFocused();
-  await expect(info).toHaveAttribute("aria-expanded", "false");
-  expect((await info.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await info.click();
-  await expect(info).toHaveAttribute("aria-expanded", "true");
-  await expect(full).toBeVisible();
-  await expectNoAxeViolations(page, "an AI answer with the short label open");
-  await info.click();
-  await expect(full).toBeHidden();
+    button(summaryPanel(reader), en("aiHelper.resultLabelHide")),
+  ).toHaveCount(0);
+
+  await reloadAndUnlock();
+  reader = await openReader(page);
+  await open(page, reader, en("ai.summary.button"));
+  await expect(warning).toBeVisible();
+  await expect(notice).toBeHidden();
+  await button(summaryPanel(reader), en("aiHelper.notice.title")).click();
+  await expect(choice).toBeChecked();
+  const readerNoticeText = await notice.innerText();
+  await button(notice, en("interface.AnonymizePreview.close")).click();
   await close(reader);
 
-  // Settings: the explanation in Ben's words, the button to bring the full warning back.
   await sidebar(page)
     .getByRole("button", { name: en("ai.preferences.title"), exact: true })
     .click();
-  await expect(
-    page.getByRole("heading", { name: en("ai.label.settingsTitle"), level: 2 }),
-  ).toBeVisible();
-  await expect(
-    page.getByText(en("ai.label.settingsBody"), { exact: true }),
-  ).toBeVisible();
-  const back = page.getByRole("button", {
-    name: en("ai.label.settingsShowFull"),
+  const settingsAbout = page.getByRole("button", {
+    name: en("aiHelper.notice.title"),
     exact: true,
   });
-  await expect(back).toBeVisible();
-  await expectNoAxeViolations(page, "the AI helper's settings");
-  await back.click();
-  await expect(back).toHaveCount(0);
-  // Said once to a screen reader (visually hidden) after the button and its sentence went.
-  await expect(
-    page.getByText(en("ai.label.settingsFullBack"), { exact: true }),
-  ).toBeAttached();
+  await expect(settingsAbout).toHaveCount(1);
+  await expect(settingsAbout).toHaveAccessibleDescription(
+    en("aiHelper.notice.adviceSummary"),
+  );
+  await page.screenshot({
+    path: testInfo.outputPath("ai-helper-settings-button.png"),
+  });
+  await settingsAbout.focus();
+  await page.keyboard.press("Enter");
+  await expect(notice).toBeVisible();
+  expect(await notice.innerText()).toBe(readerNoticeText);
+  await page.screenshot({
+    path: testInfo.outputPath("ai-helper-settings-dialog.png"),
+  });
+  await expect(choice).toBeChecked();
+  await choice.uncheck();
+  await expectNoAxeViolations(
+    page,
+    "the AI helper's About notice from settings",
+  );
+  await button(notice, en("interface.AnonymizePreview.close")).click();
+  await expect(settingsAbout).toBeFocused();
+
+  await reloadAndUnlock();
+  reader = await openReader(page);
+  await open(page, reader, en("ai.summary.button"));
+  await expect(notice).toBeVisible();
+  await expect(choice).not.toBeChecked();
   await expectOnlyFakedCommands(page);
 });

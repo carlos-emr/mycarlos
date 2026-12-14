@@ -120,7 +120,9 @@ describe("ComfortSetup (#69)", () => {
   it("offers Appearance with the other choices, applied at once, and the usual settings put it back", async () => {
     const user = userEvent.setup();
     const { onDone } = show(true, 5, true);
-    const group = screen.getByRole("group", { name: humanText("Appearance") });
+    const group = screen.getByRole("radiogroup", {
+      name: humanText("Appearance"),
+    });
     expect(
       within(group).getByRole("radio", { name: humanText("System") }),
     ).toBeChecked();
@@ -144,7 +146,9 @@ describe("ComfortSetup (#69)", () => {
   it("puts Appearance back to System with the usual settings", async () => {
     const user = userEvent.setup();
     show(true, 5, true);
-    const group = screen.getByRole("group", { name: humanText("Appearance") });
+    const group = screen.getByRole("radiogroup", {
+      name: humanText("Appearance"),
+    });
     await user.click(
       within(group).getByRole("radio", { name: humanText("Dark") }),
     );

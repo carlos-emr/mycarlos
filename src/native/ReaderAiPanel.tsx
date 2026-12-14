@@ -824,10 +824,9 @@ export function ReaderAiPanel({
 }
 
 /**
- * The warning above an AI answer (#351). The full sentence, with "Don't show this again"; after
- * that choice, for this tool and model, the short "AI draft" tag and a small button that shows the
- * full sentence. The tag is never removed, and a screen reader hears it as the answer's first
- * words. Settings → AI helper brings the full sentence back.
+ * The warning above an AI answer (#351). An existing choice for this tool and model shows the
+ * short "AI draft" tag and a button that opens the full sentence. Summary keeps a visible
+ * accuracy warning and its automatic About notice has a separate preference.
  */
 function AiResultLabel({ tool, model }: { tool: AiTool; model: ModelInfo }) {
   const { t } = useI18n();
@@ -854,23 +853,28 @@ function AiResultLabel({ tool, model }: { tool: AiTool; model: ModelInfo }) {
         <p id={warningId} className="ai-label">
           {t("aiHelper.resultLabel")}
         </p>
-        <button
-          className="button ai-label-hide"
-          type="button"
-          aria-describedby={warningId}
-          onClick={() => {
-            setJustHid(true);
-            rememberShortAiLabel(tool, model.sha256);
-          }}
-        >
-          {t("aiHelper.resultLabelHide")}
-        </button>
+        {tool === "explain" && (
+          <button
+            className="button ai-label-hide"
+            type="button"
+            aria-describedby={warningId}
+            onClick={() => {
+              setJustHid(true);
+              rememberShortAiLabel(tool, model.sha256);
+            }}
+          >
+            {t("aiHelper.resultLabelHide")}
+          </button>
+        )}
       </div>
     );
   return (
     <div className="ai-label-short">
       <div className="ai-label-row">
         <p className="ai-label">{t("aiHelper.resultLabelShort")}</p>
+        {tool === "summary" && (
+          <p className="ai-label">{t("aiHelper.notice.adviceSummary")}</p>
+        )}
         <button
           ref={infoRef}
           className="button ai-label-info"

@@ -186,15 +186,14 @@ test("the demo runbook, steps 3 to 12, matches the app", async ({ page }) => {
   ).toBeChecked();
   await named(row, `Remove ${MODEL}`, "step 3");
 
-  // Step 5: Add document ▸ Import PDFs, pictures or videos (the menu that imports files; it was the "New"
-  // button before the overhaul) → the three, Unverified, Manual import.
+  // Step 5: Add file ▸ Import file. The three documents show Unverified and Manual import.
   await page
     .getByRole("button", { name: /My records/ })
     .locator("visible=true")
     .first()
     .click();
   await fakePickFiles(page, DOCUMENTS);
-  await chooseAdd(page, "Import PDFs, pictures or videos");
+  await chooseAdd(page, "Import file");
   for (const name of DOCUMENTS)
     await expect(page.getByRole("button", { name, exact: true })).toBeVisible();
 
@@ -259,9 +258,10 @@ test("the demo runbook, steps 3 to 12, matches the app", async ({ page }) => {
         .toBeVisible();
       await says(
         notice,
-        "The AI helper explains a document in plain words, here on this device",
+        "The AI helper summarizes documents on this device",
         "step 7",
       );
+      await notice.locator("summary").click();
       await expect
         .soft(
           notice.getByRole("heading", {

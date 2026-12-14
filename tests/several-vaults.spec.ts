@@ -6,6 +6,7 @@ import {
   fakeCalls,
   fakeCommands,
   fakeOtherVault,
+  fakeSettle,
   fakeVaultWith,
   myRecords,
   refusal,
@@ -101,7 +102,7 @@ test("a wrong username and a wrong passphrase are one and the same refusal, whic
 });
 
 for (const entry of ["library", "security"] as const) {
-  test(`sign out from ${entry} returns to the same name-and-passphrase lock screen`, async ({
+  test(`Lock now from ${entry} returns to the common unlock screen`, async ({
     page,
   }) => {
     await fakeVaultWith(page, { start: "unlocked" });
@@ -119,9 +120,15 @@ for (const entry of ["library", "security"] as const) {
     const controls = page.locator(
       entry === "library" ? ".titlebar" : ".native-auto-lock-heading",
     );
-    await controls
-      .getByRole("button", { name: en("security.signOut"), exact: true })
-      .click();
+    const lock = controls.getByRole("button", {
+      name: en("security.lockNow"),
+      exact: true,
+    });
+    await expect(lock).toHaveCount(1);
+    await expect(
+      controls.getByRole("button", { name: "Sign out", exact: true }),
+    ).toHaveCount(0);
+    await lock.click();
 
     const submit = page.getByRole("button", {
       name: en("unlock.submit"),
@@ -131,9 +138,7 @@ for (const entry of ["library", "security"] as const) {
       page.getByRole("heading", { name: en("unlock.title"), exact: true }),
     ).toBeVisible();
     await expect(submit).toBeVisible();
-    await expect(
-      page.getByText(en("notice.signedOut"), { exact: true }),
-    ).toBeVisible();
+    await expect(page.locator("#auth-notice")).toHaveText(en("notice.locked"));
     // The same screen as any other lock: the username (empty, first) and the passphrase, nothing
     // highlighted.
     await expect(nameBox(page)).toHaveValue("");
@@ -172,45 +177,52 @@ for (const entry of ["library", "security"] as const) {
     }
 
     await expect(myRecords(page)).toBeVisible();
-    await page
-      .locator(".titlebar")
-      .getByRole("button", { name: en("security.lockNow"), exact: true })
-      .click();
-    await expect(submit).toBeVisible();
-    await expect(
-      page.getByText(en("notice.signedOut"), { exact: true }),
-    ).toHaveCount(0);
   });
 }
 
-test("a successful retry keeps the sign-out landing after a refused lock", async ({
+test("Lock now conceals the vault while pending and opens the common unlock screen after a retry", async ({
   page,
 }) => {
   await fakeVaultWith(page, { start: "unlocked" });
   await page.goto("/");
   await expect(myRecords(page)).toBeVisible();
-  await scriptFake(page, "vault_lock", {
-    reject: refusal("storage", "native.error.01"),
-  });
+  await scriptFake(page, "vault_lock", { pending: true });
   await page
     .locator(".titlebar")
-    .getByRole("button", { name: en("security.signOut"), exact: true })
+    .getByRole("button", { name: en("security.lockNow"), exact: true })
     .click();
 
+  await expect(
+    page.getByText(
+      en("interface.VaultApp.vaultContentIsHiddenWhileMyCarlosFinishes"),
+      { exact: true },
+    ),
+  ).toBeVisible();
+  await expect(myRecords(page)).toHaveCount(0);
+  await expect(page.getByText("FAKE Letter.pdf", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(nameBox(page)).toHaveCount(0);
+  expect(await fakeCalls(page, "vault_lock")).toHaveLength(1);
+
+  await fakeSettle(page, "vault_lock", {
+    reject: refusal("storage", "native.error.01"),
+  });
   const retry = page.getByRole("button", {
     name: en("interface.VaultApp.tryLockingAgain"),
     exact: true,
   });
   await expect(retry).toBeVisible();
-  await expect(
-    page.getByText(en("notice.signedOut"), { exact: true }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("alert")).toContainText(
+    en("interface.VaultApp.myCarlosCouldNotLockTheVaultIts"),
+  );
+  await expect(myRecords(page)).toHaveCount(0);
+  await expect(nameBox(page)).toHaveCount(0);
   await retry.click();
 
-  await expect(
-    page.getByText(en("notice.signedOut"), { exact: true }),
-  ).toBeVisible();
+  await expect(page.locator("#auth-notice")).toHaveText(en("notice.locked"));
   await expect(nameBox(page)).toHaveValue("");
+  await expect(passphraseBox(page)).toBeVisible();
   await expect(page.locator("[data-highlighted]")).toHaveCount(0);
   expect(await fakeCalls(page, "vault_lock")).toHaveLength(2);
 });

@@ -133,8 +133,7 @@ describe("the record library's sidebar, as a screen reader reads it", () => {
       setLocaleOverride(locale);
       const { container } = render(
         <LibrarySidebar
-          addItems={[]}
-          addDisabled={false}
+          addActions={null}
           people={[{ id: "p1", displayName: "FAKE Avery", createdAtMs: 1 }]}
           profileId="p1"
           section="hidden"

@@ -13,7 +13,7 @@ import {
   scriptFake,
   sidebar,
 } from "./support/vaultFake";
-import { chooseAdd } from "./support/menus";
+import { newFolderButton } from "./support/menus";
 
 // Folders: a new folder in My records, a folder inside it, several documents
 // moved into a folder from the selection bar, one moved into the nested
@@ -50,7 +50,7 @@ async function expectFolderCount(
 }
 
 async function newFolder(page: import("@playwright/test").Page, name: string) {
-  await chooseAdd(page, en("interface.VaultLibrary.newFolder"));
+  await newFolderButton(page).click();
   await page.getByLabel(en("rename.label.folder"), { exact: true }).fill(name);
   await page
     .getByRole("button", {

@@ -129,6 +129,8 @@ test("prepares a document's text for an AI with the keyboard, at 200% text", asy
     const notice = page.getByRole("dialog", { name: "About the AI helper" });
     await expect(notice).toBeVisible();
     await expect(notice).toContainText("Removing details is never perfect");
+    await expect(notice.getByText(/The file is unencrypted/)).toBeVisible();
+    await expect(notice.getByRole("checkbox")).toHaveCount(0);
     await expect(
       notice.getByRole("button", { name: "Continue" }),
     ).toBeFocused();
