@@ -1277,7 +1277,8 @@ export function VaultLibrary({
   // gone by then (the banner that offered the setup, the Create screen), focus
   // would be left on nothing: put it on the page's heading.
   const pageHeadingRef = useRef<HTMLHeadingElement | null>(null);
-  const searchBoxRef = useRef<HTMLLabelElement | null>(null);
+  // The element, not a ref object: the box is a new one each time the search row comes back.
+  const [searchBox, setSearchBox] = useState<HTMLLabelElement | null>(null);
   // The list's scroll region and the search row that sticks to its top (styles.css, "fits the
   // window"): the region's scroll-padding is the row's height, so that a row focused from below
   // (Shift+Tab, an arrow) is not left under the sticky row (WCAG 2.2, 2.4.11), at any text size.
@@ -2841,7 +2842,7 @@ export function VaultLibrary({
       : translateNow("interface.search.all", { location: rootLocationTitle });
   // #732: where the box is too narrow for the hint (large text, App zoom, a long name), its words
   // go above the box, where they can wrap, instead of being cut off inside it.
-  const hintAbove = useSearchHintCut(searchBoxRef, searchLabel);
+  const hintAbove = useSearchHintCut(searchBox, searchLabel);
 
   return (
     <div
@@ -3313,7 +3314,7 @@ export function VaultLibrary({
                     has room; otherwise it goes under the box (#84 large text). */}
                   <div className="library-search-row" ref={searchRowRef}>
                     <label
-                      ref={searchBoxRef}
+                      ref={setSearchBox}
                       className={
                         hintAbove ? "search search-words-above" : "search"
                       }

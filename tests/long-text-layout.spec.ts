@@ -229,6 +229,13 @@ async function openDetailsOf(page: Page, document: string) {
   return dialog;
 }
 
+/** How far the page can be scrolled sideways, in CSS px: 0 when nothing runs off its right edge. */
+function sidewaysScroll(page: Page): Promise<number> {
+  return page.evaluate(() =>
+    Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+  );
+}
+
 async function openShared(page: Page) {
   // The sidebar on a desktop, the row of places above the head on a phone.
   await page
@@ -274,13 +281,24 @@ for (const mode of MODES) {
           path: info.outputPath(`${mode.name}-search-person.png`),
         });
         const person = await searchHintProblems(page);
+        const personSideways = await sidewaysScroll(page);
         await openShared(page);
         await search.scrollIntoViewIfNeeded();
         await page.screenshot({
           path: info.outputPath(`${mode.name}-search-shared.png`),
         });
         const shared = await searchHintProblems(page);
-        expect({ person, shared }).toEqual({ person: [], shared: [] });
+        expect({
+          person,
+          shared,
+          personSideways,
+          sharedSideways: await sidewaysScroll(page),
+        }).toEqual({
+          person: [],
+          shared: [],
+          personSideways: 0,
+          sharedSideways: 0,
+        });
       } finally {
         await page.context().close();
       }
@@ -309,10 +327,49 @@ for (const mode of MODES) {
           path: info.outputPath(`${mode.name}-details-move-shared.png`),
         });
         const shared = await moveToProblems(page);
-        expect({ person, shared }).toEqual({ person: [], shared: [] });
+        expect({
+          person,
+          shared,
+          sideways: await sidewaysScroll(page),
+        }).toEqual({
+          person: [],
+          shared: [],
+          sideways: 0,
+        });
       } finally {
         await page.context().close();
       }
     });
   });
 }
+
+// The search row is left out while Preferences is open, and comes back as a new box. That box is
+// measured too: after the round trip the window narrows and the text grows (as App zoom or the
+// reader's text size does), and the hint still goes above the box rather than being cut off.
+test("#732: the search hint is measured again after Preferences and back", async ({
+  browser,
+}, info) => {
+  const page = await openIn(browser, info, MODES[0]);
+  try {
+    const search = page.locator("label.search").filter({ visible: true });
+    await expect(search).toHaveCount(1);
+    await page
+      .getByRole("button", { name: en("sidebar.preferences"), exact: true })
+      .click();
+    await expect(page.locator("label.search")).toHaveCount(0);
+    await page
+      .locator(".sidebar")
+      .getByRole("button", { name: /^FAKE Patient\b/ })
+      .click();
+    await expect(search).toHaveCount(1);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+    await search.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath("round-trip-search.png") });
+    // The box's size settles over a frame or two; the answer must come without another change.
+    await expect.poll(() => searchHintProblems(page)).toEqual([]);
+  } finally {
+    await page.context().close();
+  }
+});

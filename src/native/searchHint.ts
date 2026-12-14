@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type RefObject } from "react";
+import { useLayoutEffect, useState } from "react";
 
 // #732: the library's search box shows its hint ("Search everything in <person>") as the box's
 // placeholder. Where the box is too narrow for it (a phone with large text, App zoom, a long
@@ -35,17 +35,20 @@ export function searchHintIsCut(label: HTMLElement, hint: string): boolean {
 }
 
 /**
- * Whether the search box in `labelRef` is too narrow for `hint` as its placeholder, measured
- * again whenever the box's size or the hint changes, and once the page's fonts have loaded.
- * False where the page cannot be measured (no ResizeObserver, as in a test's DOM).
+ * Whether the search box `label` is too narrow for `hint` as its placeholder, measured again
+ * whenever the box's size or the hint changes, and once the page's fonts have loaded. False where
+ * the page cannot be measured (no ResizeObserver, as in a test's DOM).
+ *
+ * `label` is the element itself, kept in state by a callback ref, not a ref object: the search row
+ * is left out while Security or Preferences is open, and the box it brings back is a new element,
+ * which a ref object's unchanged identity would never re-measure (App zoom is changed there).
  */
 export function useSearchHintCut(
-  labelRef: RefObject<HTMLElement | null>,
+  label: HTMLElement | null,
   hint: string,
 ): boolean {
   const [cut, setCut] = useState(false);
   useLayoutEffect(() => {
-    const label = labelRef.current;
     if (!label || typeof ResizeObserver === "undefined") return;
     let live = true;
     const measure = () => {
@@ -59,6 +62,6 @@ export function useSearchHintCut(
       live = false;
       observer.disconnect();
     };
-  }, [labelRef, hint]);
+  }, [label, hint]);
   return cut;
 }
