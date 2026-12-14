@@ -3,7 +3,12 @@
 const CANVAS_PHOTO =
   "/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADb/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAAIABADASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAAAAcJ/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/EABQBAQAAAAAAAAAAAAAAAAAAAAX/xAAbEQACAQUAAAAAAAAAAAAAAAAAB0RFgoPCw//aAAwDAQACEQMRAD8Ak7QsBTpp+XmHLaXZuf/Z";
 
-export async function runDialogScenarios({ backupPath }) {
+// `phase` runs one part in this app process (the Windows driver, tests/native-windows/dialogs.ts,
+// starts a fresh app before each set-aside, as the set-aside limit is kept in memory: #722).
+// Without it, every part runs here in one process and waits its turn for each set-aside
+// (linux.py). Phases, in order: "decline:0" to "decline:5" (one declined set-aside each; the first
+// creates the vault), "setAside", "main" (key replacement, backup and restore), "cleanup".
+export async function runDialogScenarios({ backupPath, phase }) {
   delete window.__nativeDialogUiFixture;
   const state = (window.__nativeDialogTest = {
     results: [],
@@ -89,12 +94,14 @@ export async function runDialogScenarios({ backupPath }) {
   const setAsideTitle = "Set the myCarlos vault “Main” aside?";
   const setAside = { confirmation: "RESET MYCARLOS VAULT", name: "Main" };
   // The app lets one set-aside begin every five minutes, and holds the place for a minute after
-  // a declined dialog; one asked sooner is refused with no dialog. So each one here waits its turn.
+  // a declined dialog; one asked sooner is refused with no dialog. In one process each one here
+  // waits its turn; a phase is one set-aside in a fresh app, so it never waits.
+  const paced = phase === undefined;
   const DECLINE_HOLD_MS = 60_000;
   const SET_ASIDE_INTERVAL_MS = 5 * 60_000;
   let nextSetAsideAt = 0;
   const setAsideDialog = async (action, value) => {
-    await pause(Math.max(0, nextSetAsideAt - Date.now()));
+    if (paced) await pause(Math.max(0, nextSetAsideAt - Date.now()));
     const started = Date.now();
     const result = await dialog(
       "vault_reset",
@@ -146,7 +153,8 @@ export async function runDialogScenarios({ backupPath }) {
     }
     assert(saved.imported.length === 1, "Photo not saved: nothing imported");
   };
-  try {
+  // The vault the declined set-asides act on: made by the first, then left locked for the rest.
+  const createLockedVault = async () => {
     assert(
       (await call("vault_status")) === "absent",
       "Refusing to test an existing vault",
@@ -154,17 +162,25 @@ export async function runDialogScenarios({ backupPath }) {
     await create();
     await savePhoto();
     await call("vault_lock");
-    for (const [action, value] of cases) {
-      const before = await fingerprint();
-      assert(
-        (await setAsideDialog(
-          action,
-          value === "KEEP" ? "Keep this vault" : value,
-        )) === false,
-        `Setting the vault aside was authorized by ${action}`,
-      );
-      await unchanged(before, `set aside ${action}`);
-    }
+  };
+  // A phase after the first starts in a fresh app, on the locked vault the one before left.
+  const requireLockedVault = async (label) =>
+    assert(
+      (await call("vault_status")) === "locked",
+      `${label} needs the locked test vault`,
+    );
+  const declineSetAside = async ([action, value]) => {
+    const before = await fingerprint();
+    assert(
+      (await setAsideDialog(
+        action,
+        value === "KEEP" ? "Keep this vault" : value,
+      )) === false,
+      `Setting the vault aside was authorized by ${action}`,
+    );
+    await unchanged(before, `set aside ${action}`);
+  };
+  const explicitSetAside = async () => {
     assert(
       (await setAsideDialog("button", "Set it aside")) === true,
       "Explicitly setting the vault aside did not succeed",
@@ -172,6 +188,23 @@ export async function runDialogScenarios({ backupPath }) {
     assert(
       (await call("vault_status")) === "absent",
       "The vault set aside is still in use",
+    );
+  };
+  const cleanup = async () => {
+    assert(
+      (await setAsideDialog("button", "Set it aside")) === true,
+      "Final test vault cleanup failed",
+    );
+    assert(
+      (await call("vault_status")) === "absent",
+      "Test vault remains after cleanup",
+    );
+  };
+  // Key replacement, backup and restore: no set-aside, so one app process runs them all.
+  const main = async () => {
+    assert(
+      (await call("vault_status")) === "absent",
+      "Refusing to test an existing vault",
     );
     await create();
     await savePhoto();
@@ -298,16 +331,31 @@ export async function runDialogScenarios({ backupPath }) {
       );
       await call("vault_lock");
     }
-    assert(
-      (await setAsideDialog("button", "Set it aside")) === true,
-      "Final test vault cleanup failed",
-    );
-    assert(
-      (await call("vault_status")) === "absent",
-      "Test vault remains after cleanup",
-    );
     // Synthetic credential for the Windows UI follow-up, never in the polled results.
     window.__nativeDialogUiFixture = { recoveryKey: replacement };
+  };
+  const declined = /^decline:([0-5])$/.exec(phase ?? "");
+  try {
+    if (paced) {
+      await createLockedVault();
+      for (const declinedCase of cases) await declineSetAside(declinedCase);
+      await explicitSetAside();
+      await main();
+      await cleanup();
+    } else if (declined) {
+      const index = Number(declined[1]);
+      if (index === 0) await createLockedVault();
+      else await requireLockedVault(`Phase ${phase}`);
+      await declineSetAside(cases[index]);
+    } else if (phase === "setAside") {
+      await requireLockedVault("Setting the vault aside");
+      await explicitSetAside();
+    } else if (phase === "main") {
+      await main();
+    } else if (phase === "cleanup") {
+      await requireLockedVault("Cleanup");
+      await cleanup();
+    } else throw new Error(`Unknown native dialog phase: ${phase}`);
   } catch (error) {
     state.error = error?.message
       ? `${error.message}\n${error.stack || ""}`
