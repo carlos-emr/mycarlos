@@ -146,7 +146,7 @@ has been suppressed or marked acceptable.
   already use, as `webview2-com` is on Windows: the camera dialog needs WebKitGTK's media-stream
   setting turned on and its permission requests answered (`src-tauri/src/camera_permission.rs`).
   It adds no package to the Rust lockfile.
-- RustCrypto `cms` (=0.2.3), `x509-cert` (=0.2.5), `p256` (=0.14.0), `ecdsa` (=0.17.0) and
+- RustCrypto `cms` (=0.2.3), `x509-cert` (=0.2.5), `p256` (=0.14.0), `ecdsa` (=0.17.1) and
   `der` (=0.7.10) are direct dependencies, pinned exactly. They are pure Rust and all
   Apache-2.0 OR MIT. They check the signature on PDFs CARLOS signed for a patient
   (`src-tauri/src/signed_pdf.rs`, #55): the CMS SignedData, its certificate and the
@@ -465,6 +465,26 @@ a backend flag, and this build uses stable with neither). This change removes th
 (`IGNORED_ADVISORIES` in `scripts/audit-native-dependencies.py`) and its "Reviewed advisory:
 RUSTSEC-2026-0620" entry, as that entry said to do when the dalek 3 line was adopted. Source metadata and lock resolution are not a build or an advisory clearance:
 the native audit job and the platform builds are what establish it.
+
+### ECDSA 0.17.1 (RUSTSEC-2026-0675, 14 December 2026)
+
+[RUSTSEC-2026-0675](https://rustsec.org/advisories/RUSTSEC-2026-0675.html), dated 9 December 2026:
+P-521 prehash signing in `ecdsa` 0.17.0 reuses the RFC 6979 nonce and discloses the private key. Severity 7.4
+(high); patched in `>=0.17.1`. It is cleared by upgrading, not by an ignore.
+
+| Package | Before | After | Note |
+|---|---|---|---|
+| ecdsa | 0.17.0 | 0.17.1 | the patched release, exact-pinned in `src-tauri/Cargo.toml`; licence unchanged (Apache-2.0 OR MIT) |
+
+`p256` stays at 0.14.0: it requires `ecdsa` `^0.17`, so 0.17.1 serves both the direct dependency and `p256`.
+The lock changes only the `ecdsa` version and checksum: its dependencies are the same, and no package is added
+or removed.
+
+The vulnerable path was not reachable. P-256 is the only ECDSA curve in use: no `p384` or `p521` crate is in
+the lock. The app only verifies P-256 signatures (`signed_pdf.rs`, `clinic_key_proofs.rs`,
+`portal_delivery.rs`); it signs with ECDSA only in tests, also on P-256. The P-384 key in
+`clinic_key_proofs.rs` is test data showing that such a key is refused. The upgrade is still the fix: the
+audit helper ignores no advisory.
 
 ### Previous removal validation (historical)
 
