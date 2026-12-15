@@ -581,7 +581,15 @@ impl VaultStore {
             records,
             history,
         };
-        package.validate()?;
+        // Built from the vault alone, before anything is typed: a refusal here is the vault holding
+        // something the package cannot carry, never a typing mistake (#710).
+        package.validate().map_err(|error| {
+            if error == PackageError::Invalid {
+                VaultError::HandoverNotPrepared
+            } else {
+                error_of_package(error)
+            }
+        })?;
         Ok((package, report, sources))
     }
 
@@ -1192,6 +1200,58 @@ mod tests {
         assert!(try_id(v.parent).is_ok());
         v.store.lock();
         assert!(matches!(try_id(v.child), Err(VaultError::Locked)));
+    }
+
+    #[test]
+    fn a_person_with_slashes_in_their_names_and_folders_can_be_exported() {
+        // #710: the vault takes "/" and "\" in these names, and the export refused the person.
+        let v = vault();
+        v.store
+            .rename_profile(v.child, r"FAKE Sam/Samantha \ Rivera", 9)
+            .unwrap();
+        v.store
+            .create_folder(v.child, None, r"FAKE Labs/Imaging\2026", 10)
+            .unwrap();
+        let report = v
+            .store
+            .profile_export_preview(v.child, WITH_HISTORY)
+            .unwrap();
+        assert_eq!(report.folders, 3);
+        let (key, _) = generate_package_key();
+        let (manifest, _) = read(&export(&v, WITH_HISTORY, &key).unwrap().sink, &key);
+        assert_eq!(manifest.profile.display_name, r"FAKE Sam/Samantha \ Rivera");
+        assert!(manifest
+            .folders
+            .iter()
+            .any(|folder| folder.name == r"FAKE Labs/Imaging\2026"));
+    }
+
+    #[test]
+    fn a_person_the_package_cannot_carry_is_not_said_as_a_typing_mistake() {
+        // Before anything is typed, a package made from the vault alone that fails its own check
+        // is the vault holding something the format cannot carry: its own words, never
+        // "Something you typed wasn't accepted" (#710). A control character in a folder's name
+        // stands in for any such thing; the vault itself never stores one.
+        let v = vault();
+        {
+            let mut guard = v.store.session();
+            let manifest = &mut guard.as_mut().unwrap().manifest;
+            let folder = manifest
+                .folders
+                .iter_mut()
+                .find(|folder| folder.profile_id == v.child)
+                .unwrap();
+            folder.name = "FAKE Letters\u{7}".to_owned();
+        }
+        assert!(matches!(
+            v.store.profile_export_preview(v.child, WITH_HISTORY),
+            Err(VaultError::HandoverNotPrepared)
+        ));
+        let (key, _) = generate_package_key();
+        assert!(matches!(
+            export(&v, WITH_HISTORY, &key),
+            Err(VaultError::HandoverNotPrepared)
+        ));
     }
 
     #[test]

@@ -3179,6 +3179,8 @@ native-error-52 = O arquivo foi gravado, mas depois não pôde ser verificado, e
 
 native-error-53 = A frase secreta contém uma quebra de linha ou uma tabulação. Remova-a (ao colar, é comum que uma seja adicionada no final) e tente novamente.
 
+native-error-54 = Não foi possível preparar os registros desta pessoa para a entrega, então nada foi salvo. Nada do que você digitou causou isso. Tente novamente e, se continuar acontecendo, informe o problema.
+
 hiddenPeople-title = Pessoas ocultas
 
 hiddenPeople-body = As pessoas que você ocultou ficam fora da biblioteca, da busca e do assistente de IA. Nada é excluído: elas continuam neste cofre e nas suas cópias de segurança. Quem souber a sua frase secreta pode trazê-las de volta.

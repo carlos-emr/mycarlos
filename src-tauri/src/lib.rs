@@ -624,6 +624,12 @@ impl From<VaultError> for PublicText {
                 code: "package_not_verified",
                 message_key: "native.error.52",
             },
+            // The package made from the person's own records failed its check before anything was
+            // typed: said as that, not as a typing mistake (#710).
+            VaultError::HandoverNotPrepared => Self {
+                code: "handover_not_prepared",
+                message_key: "native.error.54",
+            },
             // A line break or tab inside a typed passphrase (a paste can add one the field hides).
             VaultError::PassphraseControlCharacter => Self {
                 code: "passphrase_control_character",
@@ -19346,6 +19352,11 @@ mod native_localization_tests {
                 "passphrase_control_character",
                 "native.error.53",
             ),
+            (
+                VaultError::HandoverNotPrepared,
+                "handover_not_prepared",
+                "native.error.54",
+            ),
         ] {
             let value = serde_json::to_value(PublicError::from(error)).unwrap();
             assert_eq!(value["code"], code);
@@ -19406,6 +19417,7 @@ mod native_localization_tests {
             VaultError::PackagePassphraseTriesUsed,
             VaultError::SaveLocationInsideVault,
             VaultError::PackageNotVerified,
+            VaultError::HandoverNotPrepared,
             VaultError::PassphraseControlCharacter,
             VaultError::LastVisibleProfile,
             VaultError::ImportBatchLimit,
