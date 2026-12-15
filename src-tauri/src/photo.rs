@@ -11,6 +11,15 @@ use zeroize::Zeroizing;
 pub const MAX_PHOTO_BYTES: usize = 25 * 1024 * 1024;
 /// The most pixels a photo may have on either side.
 pub const MAX_PHOTO_SIDE: u16 = 8192;
+/// The most scans a progressive JPEG may have (#693). Each scan makes a decoder pass over the
+/// whole picture again, so a small file of thousands of tiny scans over an 8192-pixel frame keeps
+/// the viewer's decoder busy for minutes. Encoders write about 10 (libjpeg's standard progression)
+/// and no common one writes more than a few dozen.
+pub const MAX_PROGRESSIVE_SCANS: usize = 64;
+/// The most quantization and Huffman table segments a JPEG may have (#693): a progressive one
+/// writes a Huffman table before most scans, so this is well above what `MAX_PROGRESSIVE_SCANS`
+/// scans need, and it bounds the work of a file made of nothing but tables.
+pub const MAX_TABLE_SEGMENTS: usize = 256;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum PhotoError {
@@ -19,7 +28,8 @@ pub enum PhotoError {
     /// Not one complete, well formed, still PNG (`photo_png`).
     NotPng,
     /// Over `MAX_PHOTO_BYTES`, or over `MAX_PHOTO_SIDE` on a side (or, for a PNG, over the pixel
-    /// cap).
+    /// cap; for a JPEG, over `MAX_PROGRESSIVE_SCANS` scans, more scans than a baseline frame has
+    /// components, or over `MAX_TABLE_SEGMENTS` table segments).
     TooLarge,
 }
 
@@ -190,6 +200,9 @@ fn clean_core(input: &[u8]) -> Result<Zeroizing<Vec<u8>>, PhotoError> {
     let mut position = 2;
     let mut frames = 0_u8;
     let mut scans = 0_usize;
+    // How many scans the frame allows: set by the frame, which comes before any scan.
+    let mut scan_limit = 0_usize;
+    let mut tables = 0_usize;
     loop {
         // A marker is 0xFF, any number of 0xFF fill bytes, then its code.
         if input.get(position) != Some(&0xff) {
@@ -223,7 +236,13 @@ fn clean_core(input: &[u8]) -> Result<Zeroizing<Vec<u8>>, PhotoError> {
         let keep = match code {
             APP0 => plain_jfif(segment),
             // Quantization tables, Huffman tables, the restart interval.
-            0xdb | 0xc4 => true,
+            0xdb | 0xc4 => {
+                tables += 1;
+                if tables > MAX_TABLE_SEGMENTS {
+                    return Err(PhotoError::TooLarge);
+                }
+                true
+            }
             0xdd => {
                 if length != 4 {
                     return Err(PhotoError::NotJpeg);
@@ -239,7 +258,14 @@ fn clean_core(input: &[u8]) -> Result<Zeroizing<Vec<u8>>, PhotoError> {
                 if frames > 1 {
                     return Err(PhotoError::NotJpeg);
                 }
-                check_frame(segment)?;
+                let components = check_frame(segment)?;
+                // A baseline (sequential) frame codes each component in exactly one scan, so it
+                // has at most one scan per component; a progressive one has `MAX_PROGRESSIVE_SCANS`.
+                scan_limit = if code == 0xc2 {
+                    MAX_PROGRESSIVE_SCANS
+                } else {
+                    usize::from(components)
+                };
                 true
             }
             SOS => {
@@ -247,6 +273,9 @@ fn clean_core(input: &[u8]) -> Result<Zeroizing<Vec<u8>>, PhotoError> {
                     return Err(PhotoError::NotJpeg);
                 }
                 check_scan(segment)?;
+                if scans >= scan_limit {
+                    return Err(PhotoError::TooLarge);
+                }
                 true
             }
             // Other frames (extended, lossless, hierarchical, arithmetic
@@ -670,8 +699,8 @@ fn plain_jfif(segment: &[u8]) -> bool {
 }
 
 /// One 8-bit frame of one to four components, at least one and at most
-/// `MAX_PHOTO_SIDE` pixels a side.
-fn check_frame(segment: &[u8]) -> Result<(), PhotoError> {
+/// `MAX_PHOTO_SIDE` pixels a side. Returns its number of components.
+fn check_frame(segment: &[u8]) -> Result<u8, PhotoError> {
     let [_, _, precision, height_high, height_low, width_high, width_low, components, ..] =
         *segment
     else {
@@ -692,7 +721,7 @@ fn check_frame(segment: &[u8]) -> Result<(), PhotoError> {
     if height > MAX_PHOTO_SIDE || width > MAX_PHOTO_SIDE {
         return Err(PhotoError::TooLarge);
     }
-    Ok(())
+    Ok(components)
 }
 
 /// A scan header for one to four components.
@@ -929,6 +958,66 @@ mod tests {
                 .count(),
             5
         );
+    }
+
+    /// The canvas JPEG's header (everything before its scan) with its frame marked `frame_code`,
+    /// `tables` more Huffman table segments, then `scans` one-component scans and the end. Also
+    /// returns the frame's number of components and how many table segments the header has.
+    fn with_scans(frame_code: u8, tables: usize, scans: usize) -> (Vec<u8>, usize, usize) {
+        let sos = PLAIN
+            .windows(2)
+            .position(|window| window == [0xff, SOS])
+            .unwrap();
+        let mut jpeg = PLAIN[..sos].to_vec();
+        let frame = jpeg
+            .windows(2)
+            .position(|window| window == [0xff, 0xc0])
+            .unwrap();
+        jpeg[frame + 1] = frame_code;
+        // FF C0, the length (2), the precision (1), the height and width (4), then the count.
+        let components = usize::from(jpeg[frame + 9]);
+        let header_tables = markers(&[jpeg.as_slice(), &[0xff, EOI]].concat())
+            .iter()
+            .filter(|code| matches!(**code, 0xdb | 0xc4))
+            .count();
+        for _ in 0..tables {
+            jpeg.extend(segment(0xc4, &[0x10; 17]));
+        }
+        for _ in 0..scans {
+            jpeg.extend(segment(SOS, &[1, 1, 0x00, 0, 63, 0]));
+            jpeg.extend_from_slice(&[0x12]);
+        }
+        jpeg.extend_from_slice(&[0xff, EOI]);
+        (jpeg, components, header_tables)
+    }
+
+    #[test]
+    fn a_progressive_photo_may_have_up_to_the_scan_limit_and_not_one_more() {
+        // #693: thousands of tiny scans over a large frame would keep the viewer decoding.
+        let (at_limit, _, _) = with_scans(0xc2, 0, MAX_PROGRESSIVE_SCANS);
+        assert!(clean_jpeg(&at_limit).is_ok());
+        let (over, _, _) = with_scans(0xc2, 0, MAX_PROGRESSIVE_SCANS + 1);
+        assert_eq!(clean_jpeg(&over).unwrap_err(), PhotoError::TooLarge);
+        assert_eq!(clean_any(&over).unwrap_err(), PhotoError::TooLarge);
+    }
+
+    #[test]
+    fn a_baseline_photo_has_at_most_one_scan_per_component() {
+        let (_, components, _) = with_scans(0xc0, 0, 1);
+        assert!(components > 1, "the canvas JPEG is in colour");
+        let (one_each, _, _) = with_scans(0xc0, 0, components);
+        assert!(clean_jpeg(&one_each).is_ok());
+        let (one_more, _, _) = with_scans(0xc0, 0, components + 1);
+        assert_eq!(clean_jpeg(&one_more).unwrap_err(), PhotoError::TooLarge);
+    }
+
+    #[test]
+    fn a_photo_may_have_up_to_the_table_limit_and_not_one_more() {
+        let (_, _, header_tables) = with_scans(0xc2, 0, 1);
+        let (at_limit, _, _) = with_scans(0xc2, MAX_TABLE_SEGMENTS - header_tables, 1);
+        assert!(clean_jpeg(&at_limit).is_ok());
+        let (over, _, _) = with_scans(0xc2, MAX_TABLE_SEGMENTS - header_tables + 1, 1);
+        assert_eq!(clean_jpeg(&over).unwrap_err(), PhotoError::TooLarge);
     }
 
     #[test]
