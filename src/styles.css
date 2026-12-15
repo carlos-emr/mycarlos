@@ -864,6 +864,18 @@ p {
 .search input::placeholder {
   color: var(--ink-faint);
 }
+/* #723: the search words above the box's own line, where they wrap instead of being cut off. */
+.search.search-words-above {
+  flex-wrap: wrap;
+}
+.search-words-above > .search-words {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.search-words-above > input {
+  flex-basis: 100%;
+}
 .search:focus-within {
   border-color: var(--focus);
   box-shadow: 0 0 0 1px var(--focus);
@@ -5289,6 +5301,17 @@ p {
 .native-dialog-move select {
   width: 100%;
 }
+/* #724: Details has up to six actions below Move to. A wider dialog holds them on one row in a
+   usual window; where they wrap, each row's buttons share its whole width. */
+.record-dialog.native-record-details {
+  width: min(60rem, 100%);
+}
+.native-record-details .native-dialog-actions {
+  align-items: stretch;
+}
+.native-record-details .native-dialog-actions > .button {
+  flex: 1 1 auto;
+}
 
 @media (max-width: 56.25em) {
   .native-vault-page .page-wrap {
@@ -7073,7 +7096,13 @@ button:disabled,
     display: flex;
     flex-direction: column;
   }
-  .native-library-page .library-main:not(.security-screen, .preferences-screen) {
+  /* These screens scroll as a whole, so they keep the space under their last section (#725). */
+  .native-library-page
+    .library-main:not(
+      .security-screen,
+      .preferences-screen,
+      .ai-settings-screen
+    ) {
     padding-bottom: 0;
   }
   .native-library-page .library-main > * {
