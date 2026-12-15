@@ -98,7 +98,15 @@ describe("useSearchHintCut", () => {
 
   it("measures again when the text grows and the box keeps its size", async () => {
     const box = searchBox(700);
+    // The library's box has a minimum height that already fits the larger text, so the box
+    // itself does not change size at all.
+    box.style.height = "80px";
     const { result } = renderHook(() => useSearchHintCut(box, HINT));
+    expect(result.current).toBe(false);
+    // Let the observers' first reports (one per element, on the next frame) go by, so that only
+    // a change of size can measure again.
+    for (let frame = 0; frame < 3; frame += 1)
+      await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(result.current).toBe(false);
     // The reader's text size: the box's own width is unchanged, only the text grows. The hidden
     // copy of the hint changes size with it, which is what is observed.
