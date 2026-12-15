@@ -741,8 +741,13 @@ p {
 .sidebar .side-nav {
   flex: 1 1 auto;
 }
+/* #734: the list scrolls in its own space, so a row never shrinks below its wrapped name. A flex
+   item's min-height replaces its usual floor (its content), so without flex-shrink: 0 a full list
+   squeezes each row to 44px and a long name spills onto the rows below. (Above the rule, not in
+   it: an issue number reads as a colour to the theme check.) */
 .sidebar .side-nav button {
   min-height: 44px;
+  flex-shrink: 0;
 }
 .side-settings {
   display: flex;
@@ -5319,8 +5324,13 @@ p {
   align-items: end;
   gap: 8px;
 }
+/* #732: where the row has no room for the choice and Move side by side (a phone, large text), the
+   choice takes the whole row and Move goes under it, so the place it shows is not cut short. */
+.native-dialog-move {
+  flex-wrap: wrap;
+}
 .native-dialog-move label {
-  flex: 1;
+  flex: 1 1 16em;
   min-width: 0;
 }
 .native-dialog-move select {

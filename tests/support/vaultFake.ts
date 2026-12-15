@@ -337,6 +337,9 @@ export interface FakeVaultSetup {
   /** This many more documents (FAKE Document 001.pdf ...) in the patient's own place, to check
    * a long list (the library's list scrolls inside its own region). */
   manyDocuments?: number;
+  /** More top-level folders in the patient's own place, by name, after FAKE Results and FAKE
+   * Letters: long names for the sidebar's rows (#734). */
+  extraFolders?: string[];
 }
 
 /** The id of the n-th extra person (`people` in the setup), counting from 1. */
@@ -851,6 +854,15 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
                       },
                 ]
               : [];
+        }
+        for (const [index, name] of (setup.extraFolders ?? []).entries()) {
+          snapshot.folders.push({
+            id: makeUuid(0x300000 + index),
+            profileId: setup.ids.profile,
+            parentId: null,
+            name,
+            createdAtMs: Date.UTC(2026, 9, 1, 14) + index,
+          });
         }
         for (const [index, person] of setup.people.entries()) {
           snapshot.profiles.push({
@@ -2899,6 +2911,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       hiddenFolders: setup.hiddenFolders ?? [],
       fileSays: setup.fileSays ?? [],
       manyDocuments: setup.manyDocuments ?? 0,
+      extraFolders: setup.extraFolders ?? [],
       received: setup.received ?? [],
       identities: setup.identities ?? {},
       damagedHistory: setup.damagedHistory ?? false,
