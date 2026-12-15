@@ -97,7 +97,9 @@ impl VaultStore {
         let context = Self::name_words(profile);
         let mut writer = PackageWriter::create(sink, secret, &context)?;
         report.package_id = writer.package_id();
-        writer.write_manifest(&package)?;
+        writer
+            .write_manifest(&package)
+            .map_err(error_of_prepared_package)?;
 
         let keys = derive_keys(manifest.vault_id, &unlocked.master_key)?;
         // The vault's own failure, as what it was: the package writer only knows a write failed.
@@ -582,14 +584,12 @@ impl VaultStore {
             history,
         };
         // Built from the vault alone, before anything is typed: a refusal here is the vault holding
-        // something the package cannot carry, never a typing mistake (#710).
-        package.validate().map_err(|error| {
-            if error == PackageError::Invalid {
-                VaultError::HandoverNotPrepared
-            } else {
-                error_of_package(error)
-            }
-        })?;
+        // something the package cannot carry (#710), or more than one package holds (#739), never
+        // a typing mistake. The size classes are checked here too, so the preview says it.
+        package
+            .validate()
+            .and_then(|()| package.check_size_classes())
+            .map_err(error_of_prepared_package)?;
         Ok((package, report, sources))
     }
 
@@ -730,15 +730,26 @@ impl From<PackageError> for VaultError {
     }
 }
 
+/// `error_of_package` for the package an export makes from the person's records, refused before
+/// any object is written: by its own rules (`HandoverNotPrepared`, #710) or by its limits
+/// (`HandoverTooLarge`, #739). Nothing typed causes either, so neither is `Invalid`.
+fn error_of_prepared_package(error: PackageError) -> VaultError {
+    match error {
+        PackageError::Invalid => VaultError::HandoverNotPrepared,
+        PackageError::TooLarge => VaultError::HandoverTooLarge,
+        other => error_of_package(other),
+    }
+}
+
 /// `error_of_package` for a package this export is WRITING or reading back to check: what the
 /// catch-all would call `Invalid` ("something you typed wasn't accepted") is the file failing its
 /// own check, which no typing caused, so it is `PackageNotVerified`. Cancel, storage, wrong key
 /// (the key the file was just written with not opening it) and a newer format keep their own
 /// words, and so does a package that is too large: that is a true statement about the person's
-/// records (the file was not written at all), not a failed check, so it stays `Invalid`.
+/// records, said as `HandoverTooLarge` with what to do (#739), never as a typing mistake.
 fn error_of_written_package(error: PackageError) -> VaultError {
     if error == PackageError::TooLarge {
-        return VaultError::Invalid;
+        return VaultError::HandoverTooLarge;
     }
     match error_of_package(error) {
         VaultError::Invalid => VaultError::PackageNotVerified,
@@ -1255,6 +1266,84 @@ mod tests {
     }
 
     #[test]
+    fn a_person_with_more_documents_than_one_package_holds_is_told_so_not_blamed_on_typing() {
+        // #739: a person over the package's record limit was told "Something you typed wasn't
+        // accepted" (`Invalid`) before anything was typed. Copies of one of FAKE Child's records,
+        // each under its own id, take the person one past the limit.
+        let v = vault();
+        {
+            let mut guard = v.store.session();
+            let manifest = &mut guard.as_mut().unwrap().manifest;
+            let template = manifest
+                .records
+                .iter()
+                .find(|record| record.id == v.child_records[0])
+                .unwrap()
+                .clone();
+            let have = manifest
+                .records
+                .iter()
+                .filter(|record| record.profile_id == v.child)
+                .count();
+            let extra = crate::vault::profile_package::MAX_PACKAGE_RECORDS + 1 - have;
+            manifest.records.extend((0..extra).map(|_| {
+                let mut copy = template.clone();
+                copy.id = Uuid::new_v4();
+                copy
+            }));
+        }
+        assert!(matches!(
+            v.store.profile_export_preview(v.child, WITH_HISTORY),
+            Err(VaultError::HandoverTooLarge)
+        ));
+        let (key, _) = generate_package_key();
+        assert!(matches!(
+            export(&v, WITH_HISTORY, &key),
+            Err(VaultError::HandoverTooLarge)
+        ));
+    }
+
+    #[test]
+    fn a_person_whose_manifest_is_over_its_size_class_is_told_so_before_anything_is_typed() {
+        // #739 review: a manifest over the largest size class was refused only by the writer, after
+        // the passphrase, and said as error 19. Copies of FAKE Child B (one object, its record's
+        // own id, so each copy is a new object) with the longest name and source label the
+        // package allows: well under the record limit, well over the manifest's size class.
+        let v = vault();
+        // Each copy is over 500 bytes of manifest JSON: 40,000 of them are over 20 MB, past the
+        // 16 MiB class.
+        let copies = 40_000;
+        assert!(copies < crate::vault::profile_package::MAX_PACKAGE_RECORDS);
+        {
+            let mut guard = v.store.session();
+            let manifest = &mut guard.as_mut().unwrap().manifest;
+            let template = manifest
+                .records
+                .iter()
+                .find(|record| record.id == v.child_records[1])
+                .unwrap()
+                .clone();
+            assert!(template.original_pdf.is_none() && template.ai_results.is_empty());
+            manifest.records.extend((0..copies).map(|n| {
+                let mut copy = template.clone();
+                copy.id = Uuid::new_v4();
+                copy.display_name = format!("FAKE {n:05} {}", "x".repeat(228));
+                copy.source_label = "y".repeat(240);
+                copy
+            }));
+        }
+        assert!(matches!(
+            v.store.profile_export_preview(v.child, WITH_HISTORY),
+            Err(VaultError::HandoverTooLarge)
+        ));
+        let (key, _) = generate_package_key();
+        assert!(matches!(
+            export(&v, WITH_HISTORY, &key),
+            Err(VaultError::HandoverTooLarge)
+        ));
+    }
+
+    #[test]
     fn a_typed_passphrase_works_but_never_the_vaults_own() {
         let v = vault();
         let package_passphrase = "tiger-lamp-orbit-quartz-mellow-7391";
@@ -1730,10 +1819,10 @@ mod tests {
             ));
         }
         // The rest keep their own words. A package too large is not a failed check (nothing was
-        // written to check), and a newer format is its own refusal.
+        // written to check) and not a typing mistake (#739), and a newer format is its own refusal.
         assert!(matches!(
             error_of_written_package(PackageError::TooLarge),
-            VaultError::Invalid
+            VaultError::HandoverTooLarge
         ));
         assert!(matches!(
             error_of_written_package(PackageError::NewerFormat),

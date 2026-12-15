@@ -490,6 +490,12 @@ pub enum VaultError {
     /// Not a typing mistake, so it is not `Invalid` (#710).
     #[error("the person's records could not be made into a handover package")]
     HandoverNotPrepared,
+    /// The handover package made from a person's records, before anything is typed or written,
+    /// is over one of the package's limits (folders, documents, history entries, objects, or the
+    /// size of one object or of a document's clinic evidence). A true statement about the person's
+    /// records, said with what to do, not a typing mistake (#739).
+    #[error("the person's records are too large for one handover package")]
+    HandoverTooLarge,
     /// A typed passphrase holds a control character (a line break or a tab a paste added, which
     /// the field hides): said as that, not as a generic refusal.
     #[error("the passphrase holds a line break or another control character")]
