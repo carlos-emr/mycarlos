@@ -109,6 +109,77 @@ test("Set vault aside: the native side keeping the vault, or refusing, changes n
   await expectOnlyFakedCommands(page);
 });
 
+test("Set vault aside needs the vault username, the default vault's too: without it nothing is asked or set aside, with it the vault is set aside", async ({
+  page,
+}) => {
+  await fakeVaultWith(page, { start: "locked", recoveryKey: null });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: en("unlock.title"), exact: true }),
+  ).toBeVisible();
+  // The screen is on the device's default vault, and no username is typed.
+  await page.getByText(en("unlock.forgot.summary"), { exact: true }).click();
+  await expect(
+    page.getByText(en("unlock.noKey.body"), { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByLabel(en("reset.type", { phrase: PHRASE }), { exact: true })
+    .fill(PHRASE);
+  const setAside = page.getByRole("button", {
+    name: en("reset.submit"),
+    exact: true,
+  });
+  await setAside.click();
+
+  // Said by the username box, and nothing reached the native side.
+  await expect(
+    page.getByRole("alert").filter({ hasText: en("unlock.vaultName.missing") }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel(en("unlock.vaultName"), { exact: true }),
+  ).toBeFocused();
+  expect(await fakeCalls(page, "vault_reset")).toHaveLength(0);
+
+  // Asked without a username all the same (a page that skipped the check): refused, as the
+  // native side refuses it, before any dialog, and the vault is as it was.
+  const refused = await page.evaluate(async (confirmation) => {
+    const internals = (
+      window as unknown as {
+        __TAURI_INTERNALS__: {
+          invoke: (command: string, args: unknown) => Promise<unknown>;
+        };
+      }
+    ).__TAURI_INTERNALS__;
+    try {
+      await internals.invoke("vault_reset", {
+        locale: "en",
+        request: { confirmation, name: "" },
+      });
+      return "set aside";
+    } catch (error) {
+      return (error as { code?: string }).code ?? "refused";
+    }
+  }, PHRASE);
+  expect(refused).toBe("invalid");
+  expect((await fakeSnapshot(page)).records.map((r) => r.displayName)).toEqual([
+    "FAKE Bloodwork.pdf",
+    "FAKE Letter.pdf",
+  ]);
+
+  // With the default vault's own username it is set aside, and myCarlos starts again.
+  await fillVaultUsername(page);
+  await setAside.click();
+  await expect(
+    page.getByRole("heading", { name: en("comfort.title"), exact: true }),
+  ).toBeVisible();
+  const asked = await fakeCalls(page, "vault_reset");
+  expect(asked[asked.length - 1].request).toEqual({
+    confirmation: PHRASE,
+    name: FAKE_VAULT_USERNAME,
+  });
+  expect((await fakeSnapshot(page)).records).toEqual([]);
+});
+
 test("Set vault aside erases the vault: myCarlos starts again from the comfort settings, also after a reload, and a new vault opens with nothing in it", async ({
   page,
 }) => {

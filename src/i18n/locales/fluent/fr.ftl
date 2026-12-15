@@ -1434,7 +1434,7 @@ unlock-autoLock =
 
 unlock-forgot-summary = Vous avez oublié votre phrase secrète ?
 
-unlock-noKey-body = Sans clé, la seule façon de revenir est de mettre ce coffre-fort de côté et de recommencer. Le coffre-fort mis de côté reste sur cet appareil, chiffré. Sa phrase secrète d’origine ou sa clé de récupération correspondante est nécessaire pour l’ouvrir.
+unlock-noKey-body = Sans clé, la seule façon de revenir est de mettre votre coffre-fort de côté et de recommencer. Saisissez d’abord le nom d’utilisateur de votre coffre-fort dans le champ ci-dessus. Aucun coffre-fort n’est mis de côté sans son nom d’utilisateur. Le coffre-fort mis de côté reste sur cet appareil, chiffré. Sa phrase secrète d’origine ou sa clé de récupération correspondante est nécessaire pour l’ouvrir.
 
 unlock-noKey-heading = Pas de clé de récupération ?
 
