@@ -1,4 +1,5 @@
 import type { SummaryProgressEvent } from "./ai/summaryProgress";
+import type { BuildType } from "./buildTypeRule";
 import { getLocale, t, hasMessageKey, UiError, type MessageKey } from "./i18n";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -817,6 +818,9 @@ export interface VaultBridge {
    * evaluation build does, a release build has no such command. `null`: the app did not say. A
    * bridge without this method is a browser run, which decides by its build flags instead. */
   speedTestInBuild?(): Promise<boolean | null>;
+  /** What the app was built as (#728): "evaluation" or "release". `null`: the app did not say.
+   * A bridge without this method is a browser run, which goes by its own build. */
+  buildType?(): Promise<BuildType | null>;
   /** The computer's sound outputs, for the microphone test's speaker list where the web view cannot
    * route sound itself (a Mac's: WKWebView has no `AudioContext.setSinkId`, #636). Empty on any
    * platform without a native backend. */
@@ -1612,6 +1616,12 @@ export function createVaultBridge(): VaultBridge {
     speedTestInBuild: () =>
       invoke<{ speedTest?: unknown }>("runtime_info").then((info) =>
         typeof info.speedTest === "boolean" ? info.speedTest : null,
+      ),
+    buildType: () =>
+      invoke<{ buildType?: unknown }>("runtime_info").then((info) =>
+        info.buildType === "evaluation" || info.buildType === "release"
+          ? info.buildType
+          : null,
       ),
     audioOutputs: () => invoke<AudioOutput[]>("audio_outputs"),
     playTestClip: (clip) => invoke<void>("audio_play_clip", { request: clip }),

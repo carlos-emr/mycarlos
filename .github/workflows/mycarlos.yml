@@ -505,7 +505,7 @@ jobs:
               raise SystemExit(f"Installed app must use the Windows GUI subsystem, got {subsystem}")
           print("Installed app uses the Windows GUI subsystem; no console is allocated at launch.")
       - name: Test installed Windows navigation and confirmation dialogs
-        timeout-minutes: 10
+        timeout-minutes: 15
         shell: pwsh
         run: |
           $env:MYCARLOS_WINDOWS_DIALOG_TESTS = '1'

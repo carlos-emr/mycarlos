@@ -8,3 +8,5 @@ interface ImportMetaEnv {
 /** The package version and the short git commit this build was made from (empty without git). */
 declare const __MYCARLOS_VERSION__: string;
 declare const __MYCARLOS_COMMIT__: string;
+/** "evaluation" or "release": what this web build was made as (#728, vite.config.ts). */
+declare const __MYCARLOS_BUILD_TYPE__: string;

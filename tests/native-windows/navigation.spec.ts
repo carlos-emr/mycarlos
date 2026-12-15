@@ -25,6 +25,18 @@ async function close(server: Server) {
   );
 }
 
+/** Whether a local listener could take this port now. */
+async function portIsFree(port: number): Promise<boolean> {
+  const probe = createServer();
+  try {
+    await listen(probe, port);
+  } catch {
+    return false;
+  }
+  await close(probe);
+  return true;
+}
+
 async function bounded<T>(work: Promise<T>, label: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -86,6 +98,34 @@ test("installed app keeps navigation and popups inside its native boundary", asy
   let app: ReturnType<typeof spawn> | undefined;
   let launchError: Error | undefined;
   let appExited: Promise<void> | undefined;
+  // Kill only the process tree launched here (the latest launch), including its WebView children.
+  async function stopApp() {
+    if (app?.pid && app.exitCode === null && app.signalCode === null) {
+      await stopAppTree(
+        app.pid,
+        (file, args) => promisify(execFile)(file, args, { timeout: 10_000 }),
+        () =>
+          bounded(appExited!, "App shutdown").then(
+            () => true,
+            () => false,
+          ),
+        {
+          rootGone: async () => {
+            try {
+              process.kill(app!.pid!, 0);
+              return false;
+            } catch (error) {
+              // ESRCH: no such process. EPERM would mean it is still there.
+              return (error as NodeJS.ErrnoException).code === "ESRCH";
+            }
+          },
+          describeApp: () =>
+            `exitCode=${app!.exitCode}, signalCode=${app!.signalCode}`,
+        },
+      );
+      await bounded(appExited!, "App shutdown");
+    }
+  }
   try {
     const sinkPort = await listen(sink);
     const outside = `http://127.0.0.1:${sinkPort}/navigation-canary`;
@@ -116,26 +156,33 @@ test("installed app keeps navigation and popups inside its native boundary", asy
     }
     await close(reservation);
     const endpoint = `http://127.0.0.1:${debugPort}`;
-    app = spawn(executable!, [], {
-      shell: false,
-      stdio: "ignore",
-      env: {
-        ...process.env,
-        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${debugPort} --remote-debugging-address=127.0.0.1`,
-        WEBVIEW2_USER_DATA_FOLDER: profile,
-      },
-    });
-    app.on("error", (error) => {
-      launchError = error;
-    });
-    appExited = new Promise((resolve) => app!.once("exit", () => resolve()));
-    await test.step("launch installed app and attach to WebView2", async () => {
+    // Starts the installed app and attaches to its one WebView2 page. The dialog test starts it
+    // again between its set-asides (#722), with the same profile and port (CI's machine policy
+    // names both).
+    const launchAndAttach = async () => {
+      launchError = undefined;
+      const launched = spawn(executable!, [], {
+        shell: false,
+        stdio: "ignore",
+        env: {
+          ...process.env,
+          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${debugPort} --remote-debugging-address=127.0.0.1`,
+          WEBVIEW2_USER_DATA_FOLDER: profile,
+        },
+      });
+      app = launched;
+      launched.on("error", (error) => {
+        launchError = error;
+      });
+      appExited = new Promise((resolve) =>
+        launched.once("exit", () => resolve()),
+      );
       await expect
         .poll(
           async () => {
             if (launchError) throw launchError;
             expect(
-              app!.exitCode,
+              launched.exitCode,
               "App exited before WebView2 was ready",
             ).toBeNull();
             try {
@@ -151,15 +198,22 @@ test("installed app keeps navigation and popups inside its native boundary", asy
         )
         .toBe(true);
       browser = await playwright.chromium.connectOverCDP(endpoint);
-    });
-    expect(browser!.contexts()).toHaveLength(1);
-    const context = browser!.contexts()[0];
-    await expect.poll(() => context.pages().length).toBe(1);
-    const page = context.pages()[0];
-    page.setDefaultTimeout(10_000);
+      expect(browser.contexts()).toHaveLength(1);
+      const context = browser.contexts()[0];
+      await expect.poll(() => context.pages().length).toBe(1);
+      const page = context.pages()[0];
+      page.setDefaultTimeout(10_000);
+      await expect
+        .poll(() => page.url())
+        .toMatch(/^http:\/\/tauri\.localhost\//);
+      await page.waitForFunction(() => "__TAURI_INTERNALS__" in window);
+      return { context, page };
+    };
+    const { context, page } = await test.step(
+      "launch installed app and attach to WebView2",
+      launchAndAttach,
+    );
     const origin = "http://tauri.localhost";
-    await expect.poll(() => page.url()).toMatch(/^http:\/\/tauri\.localhost\//);
-    await page.waitForFunction(() => "__TAURI_INTERNALS__" in window);
     await test.step("native IPC works with no existing vault", async () => {
       // A fresh WebView profile does not relocate Rust's vault. Use a disposable
       // Windows account (as CI does).
@@ -292,8 +346,43 @@ test("installed app keeps navigation and popups inside its native boundary", asy
       await page.screenshot({ path: testInfo.outputPath("native-window.png") });
     });
     if (process.env.MYCARLOS_WINDOWS_DIALOG_TESTS === "1") {
+      // For the dialog test only: keep this app's trace, stop it, and start the app again.
+      let launch = 1;
+      const relaunch = async () => {
+        if (tracing) {
+          tracing = false;
+          await bounded(
+            browser!.contexts()[0].tracing.stop({
+              path: testInfo.outputPath(`trace-launch-${launch}.zip`),
+            }),
+            "Trace capture",
+          );
+        }
+        await stopApp();
+        await bounded(browser?.close() ?? Promise.resolve(), "CDP disconnect");
+        browser = undefined;
+        // The next app listens on the same port, once the stopped one has let it go.
+        await expect
+          .poll(() => portIsFree(debugPort), {
+            message: `CDP port ${debugPort} is still in use after the app stopped`,
+            timeout: 30_000,
+          })
+          .toBe(true);
+        launch++;
+        const next = await launchAndAttach();
+        await next.context.tracing.start({
+          screenshots: true,
+          snapshots: true,
+        });
+        tracing = true;
+        return { page: next.page, appPid: app!.pid! };
+      };
       await test.step("native destructive dialogs preserve the vault on cancellation", async () => {
-        await testNativeDialogs(page, app!.pid!, testInfo);
+        await testNativeDialogs(
+          { page, appPid: app!.pid! },
+          relaunch,
+          testInfo,
+        );
       });
     }
   } catch (error) {
@@ -321,32 +410,7 @@ test("installed app keeps navigation and popups inside its native boundary", asy
       // Kill only the process tree launched above, including its WebView children.
       // Stop it before disconnecting CDP so the native PID still owns that tree.
       try {
-        if (app?.pid && app.exitCode === null && app.signalCode === null) {
-          await stopAppTree(
-            app.pid,
-            (file, args) =>
-              promisify(execFile)(file, args, { timeout: 10_000 }),
-            () =>
-              bounded(appExited!, "App shutdown").then(
-                () => true,
-                () => false,
-              ),
-            {
-              rootGone: async () => {
-                try {
-                  process.kill(app!.pid!, 0);
-                  return false;
-                } catch (error) {
-                  // ESRCH: no such process. EPERM would mean it is still there.
-                  return (error as NodeJS.ErrnoException).code === "ESRCH";
-                }
-              },
-              describeApp: () =>
-                `exitCode=${app!.exitCode}, signalCode=${app!.signalCode}`,
-            },
-          );
-          await bounded(appExited!, "App shutdown");
-        }
+        await stopApp();
       } catch (error) {
         errors.push(error);
       } finally {
