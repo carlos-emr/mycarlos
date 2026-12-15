@@ -389,10 +389,52 @@ pub fn protect_process_memory() {
     }
 }
 
+/// What the helper does before anything else. On Windows, first, whether or not the sandbox
+/// check below passes: no crash report or dump of this process (#694), since a crash while it
+/// parses a hostile PDF would otherwise let Windows Error Reporting keep a copy of its memory, with
+/// the decrypted document and any password, outside the vault. (On Unix the sandbox itself turns
+/// core dumps off.) Then the sandbox check.
+fn enter_helper() -> io::Result<()> {
+    #[cfg(windows)]
+    no_crash_reports();
+    confine::this_process()
+}
+
+/// No Windows Error Reporting dialog, report or dump for this process (AI-06 for the model
+/// helper, #694 for the PDF helper): an exception nothing handles ends it on the spot, and abort()
+/// reports nothing. Both helpers call it first.
+#[cfg(windows)]
+pub(crate) fn no_crash_reports() {
+    use windows::Win32::System::Diagnostics::Debug::{
+        SetErrorMode, SetUnhandledExceptionFilter, EXCEPTION_POINTERS, SEM_FAILCRITICALERRORS,
+        SEM_NOGPFAULTERRORBOX, SEM_NOOPENFILEERRORBOX,
+    };
+    use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+    extern "C" {
+        fn _set_abort_behavior(flags: u32, mask: u32) -> u32;
+    }
+    const WRITE_ABORT_MSG: u32 = 1;
+    const CALL_REPORTFAULT: u32 = 2;
+    unsafe extern "system" fn end_now(_: *const EXCEPTION_POINTERS) -> i32 {
+        // SAFETY: ends this process; nothing runs after.
+        unsafe {
+            let _ = TerminateProcess(GetCurrentProcess(), 0xC0DE);
+        }
+        0
+    }
+    // SAFETY: process-wide settings with constant arguments, and a handler that only ends the
+    // process.
+    unsafe {
+        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+        SetUnhandledExceptionFilter(Some(end_now));
+        _set_abort_behavior(0, WRITE_ABORT_MSG | CALL_REPORTFAULT);
+    }
+}
+
 /// The helper: sandboxes itself, answers one request on stdin and stdout, and returns the exit
 /// code. Started by `main` when the first argument is `HELPER_ARG`.
 pub fn helper_main() -> i32 {
-    if confine::this_process().is_err() {
+    if enter_helper().is_err() {
         return NO_SANDBOX;
     }
     let mut input = io::stdin().lock();
@@ -2229,6 +2271,22 @@ mod tests {
     fn a_helper_outside_its_app_container_reads_nothing() {
         // This test's own process is in none.
         assert!(confine::this_process().is_err());
+    }
+
+    /// #694: the helper turns Windows Error Reporting off for itself before anything else, even
+    /// when its sandbox check then fails (as it does here: this test's process is in no
+    /// AppContainer). It changes only this test process's own crash handling.
+    #[cfg(windows)]
+    #[test]
+    fn the_helper_turns_crash_reports_off_before_its_sandbox_check() {
+        use windows::Win32::System::Diagnostics::Debug::{
+            GetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX,
+        };
+        assert!(enter_helper().is_err());
+        // SAFETY: reads this process's error mode.
+        let mode = unsafe { GetErrorMode() };
+        assert_ne!(mode & SEM_NOGPFAULTERRORBOX.0, 0, "error mode {mode:#x}");
+        assert_ne!(mode & SEM_FAILCRITICALERRORS.0, 0, "error mode {mode:#x}");
     }
 
     #[test]
