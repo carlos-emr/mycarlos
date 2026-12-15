@@ -343,6 +343,19 @@ export async function writeNetworkSecurityConfig(
 // accepts only "#rrggbb". Native only: the desktop apps and the browser tests
 // are not touched.
 const BARS_MARKER = "mycarlos: keep the page clear of the system bars";
+/** The source with each import it lacks added after the package line. An import counts as there
+ * only as a whole line: "import android.content.Intent" is also the start of "…IntentFilter", and
+ * "import android.view.View" of "…ViewGroup". */
+function withImports(source, imports) {
+  const lines = new Set(source.split("\n").map((line) => line.trim()));
+  const missing = imports.filter((line) => !lines.has(line));
+  if (missing.length === 0) return source;
+  return source.replace(
+    /^(package\s+[\w.]+[^\n]*\n)/m,
+    `$1\n${missing.join("\n")}\n`,
+  );
+}
+
 const BARS_IMPORTS = [
   "import android.content.pm.ApplicationInfo",
   "import android.content.res.Configuration",
@@ -427,14 +440,7 @@ export function keepPageClearOfSystemBars(source) {
   } else {
     patched = `${patched.slice(0, end)} {\n${BARS_METHOD}}${patched.slice(end)}`;
   }
-  const missing = BARS_IMPORTS.filter((line) => !patched.includes(line));
-  if (missing.length > 0) {
-    patched = patched.replace(
-      /^(package\s+[\w.]+[^\n]*\n)/m,
-      `$1\n${missing.join("\n")}\n`,
-    );
-  }
-  return patched;
+  return withImports(patched, BARS_IMPORTS);
 }
 
 // Home pressed while a picker is open. A system picker hides the page on every ordinary pick, so
@@ -562,14 +568,7 @@ export function addHomeKeyNotice(source) {
   }
   if (close < 0) throw new Error("MainActivity class body is not closed");
   patched = `${patched.slice(0, close).replace(/\s*$/, "")}\n\n${HOME_KEY_METHOD}${patched.slice(close)}`;
-  const missing = HOME_KEY_IMPORTS.filter((line) => !patched.includes(line));
-  if (missing.length > 0) {
-    patched = patched.replace(
-      /^(package\s+[\w.]+[^\n]*\n)/m,
-      `$1\n${missing.join("\n")}\n`,
-    );
-  }
-  return patched;
+  return withImports(patched, HOME_KEY_IMPORTS);
 }
 
 // What the device's log shows of a picker (#706). Now and then, after Back from the system file
@@ -645,16 +644,7 @@ export function addPickerTrace(source) {
   }
   if (close < 0) throw new Error("MainActivity class body is not closed");
   patched = `${patched.slice(0, close).replace(/\s*$/, "")}\n\n${PICKER_TRACE_METHOD}${patched.slice(close)}`;
-  // A whole line each: "import android.content.Intent" is also the start of "…IntentFilter".
-  const lines = new Set(patched.split("\n").map((line) => line.trim()));
-  const missing = PICKER_TRACE_IMPORTS.filter((line) => !lines.has(line));
-  if (missing.length > 0) {
-    patched = patched.replace(
-      /^(package\s+[\w.]+[^\n]*\n)/m,
-      `$1\n${missing.join("\n")}\n`,
-    );
-  }
-  return patched;
+  return withImports(patched, PICKER_TRACE_IMPORTS);
 }
 
 async function findMainActivity(directory) {

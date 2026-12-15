@@ -1249,7 +1249,9 @@ describe("durable vault UI", () => {
       expect(bridge.importPickedVideo).not.toHaveBeenCalled();
     });
 
-    it("settles a pick the picker never answers, and still adds files it brings late (#706)", async () => {
+    /** A combined pick the picker never answers: the page hidden under it, then shown again, and
+     * the wait run out, so the page has settled it as nothing picked (#706). */
+    async function unansweredPick() {
       let answerLate!: (picked: ImportPick | null) => void;
       const bridge = await openWithPick(null, {
         pickImportAny: vi.fn(
@@ -1284,6 +1286,21 @@ describe("durable vault UI", () => {
       expect(bridge.importPickedFiles).not.toHaveBeenCalled();
       // Back from the picker is not leaving the app: the vault is still open.
       expect(bridge.lock).not.toHaveBeenCalled();
+      return { bridge, answerLate, visibility };
+    }
+
+    it("locks as usual when the page is left after a pick the picker never answered (#706)", async () => {
+      const { bridge, visibility } = await unansweredPick();
+      // The settled pick no longer counts as an open picker: leaving the app locks the vault.
+      visibility.mockReturnValue("hidden");
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await waitFor(() => expect(bridge.lock).toHaveBeenCalled());
+    });
+
+    it("settles a pick the picker never answers, and still adds files it brings late (#706)", async () => {
+      const { bridge, answerLate } = await unansweredPick();
 
       // Files the picker brings after all are added, once, where the pick was opened for, and no
       // picker opens again.

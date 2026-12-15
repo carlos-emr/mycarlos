@@ -1754,6 +1754,9 @@ export function VaultLibrary({
           return;
         }
         if (picked?.kind === "video") {
+          // A late video (#706) that arrives while another video is being added is let go by the
+          // video import's one-at-a-time guard, with no notice: nothing is added twice. Rare, as
+          // the picker that can hand over a video is not opened while one is being added.
           void addVideo?.addPicked(picked.pickId, profileId, folderIds);
           return;
         }
