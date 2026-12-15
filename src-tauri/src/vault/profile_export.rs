@@ -582,13 +582,12 @@ impl VaultStore {
             history,
         };
         // Built from the vault alone, before anything is typed: a refusal here is the vault holding
-        // something the package cannot carry, never a typing mistake (#710).
-        package.validate().map_err(|error| {
-            if error == PackageError::Invalid {
-                VaultError::HandoverNotPrepared
-            } else {
-                error_of_package(error)
-            }
+        // something the package cannot carry (#710), or more than one package holds (#739), never
+        // a typing mistake.
+        package.validate().map_err(|error| match error {
+            PackageError::Invalid => VaultError::HandoverNotPrepared,
+            PackageError::TooLarge => VaultError::HandoverTooLarge,
+            other => error_of_package(other),
         })?;
         Ok((package, report, sources))
     }
@@ -1251,6 +1250,44 @@ mod tests {
         assert!(matches!(
             export(&v, WITH_HISTORY, &key),
             Err(VaultError::HandoverNotPrepared)
+        ));
+    }
+
+    #[test]
+    fn a_person_with_more_documents_than_one_package_holds_is_told_so_not_blamed_on_typing() {
+        // #739: a person over the package's record limit was told "Something you typed wasn't
+        // accepted" (`Invalid`) before anything was typed. Copies of one of FAKE Child's records,
+        // each under its own id, take the person one past the limit.
+        let v = vault();
+        {
+            let mut guard = v.store.session();
+            let manifest = &mut guard.as_mut().unwrap().manifest;
+            let template = manifest
+                .records
+                .iter()
+                .find(|record| record.id == v.child_records[0])
+                .unwrap()
+                .clone();
+            let have = manifest
+                .records
+                .iter()
+                .filter(|record| record.profile_id == v.child)
+                .count();
+            let extra = crate::vault::profile_package::MAX_PACKAGE_RECORDS + 1 - have;
+            manifest.records.extend((0..extra).map(|_| {
+                let mut copy = template.clone();
+                copy.id = Uuid::new_v4();
+                copy
+            }));
+        }
+        assert!(matches!(
+            v.store.profile_export_preview(v.child, WITH_HISTORY),
+            Err(VaultError::HandoverTooLarge)
+        ));
+        let (key, _) = generate_package_key();
+        assert!(matches!(
+            export(&v, WITH_HISTORY, &key),
+            Err(VaultError::HandoverTooLarge)
         ));
     }
 

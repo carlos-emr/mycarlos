@@ -3181,6 +3181,8 @@ native-error-53 = La frase de contraseña contiene un salto de línea o un tabul
 
 native-error-54 = Los registros de esta persona no se pudieron preparar para entregarlos, así que no se guardó nada. Nada de lo que escribió lo causó. Inténtelo de nuevo y, si sigue ocurriendo, infórmelo.
 
+native-error-55 = Esta persona tiene más documentos de los que caben en un archivo de entrega, así que no se guardó nada. Nada de lo que escribió lo causó. Entregue menos documentos: si incluye el historial, inténtelo sin él, o mueva algunos documentos a otra persona y entregue a cada persona por separado.
+
 hiddenPeople-title = Personas ocultas
 
 hiddenPeople-body = Las personas que ocultó no aparecen en la biblioteca, la búsqueda ni el asistente de IA. No se elimina nada: siguen en esta bóveda y en sus copias de seguridad. Cualquiera que conozca su frase de contraseña puede recuperarlas.
