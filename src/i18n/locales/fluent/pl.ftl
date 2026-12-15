@@ -344,8 +344,6 @@ interface-oldBackups-yourOldKitCouldStillOpenBackups = Stary zestaw nadal może 
 
 interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative = Stary zestaw nadal może otwierać wcześniej zapisane kopie zapasowe, ale na razie proszę je zachować: w tym sejfie nie można zapisać nowej kopii zapasowej, dopóki nie zostaną wykonane zalecenia z komunikatu „Wprowadzanie zmian jest wstrzymane” w bibliotece. Następnie proszę zapisać nową kopię zapasową w sekcji Bezpieczeństwo i usunąć starsze.
 
-interface-person-records = Dokumenty osoby { $name }
-
 interface-photo-checkYourComputersCameraPrivacySettingsAnd = Proszę sprawdzić ustawienia prywatności aparatu na urządzeniu i zezwolić myCarlos na jego używanie.
 
 interface-photo-inSystemSettingsOpenPrivacySecurityThen = W Ustawieniach systemowych proszę otworzyć Prywatność i ochrona, następnie Aparat i włączyć myCarlos.

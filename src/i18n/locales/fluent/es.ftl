@@ -331,8 +331,6 @@ interface-oldBackups-yourOldKitCouldStillOpenBackups = Su kit antiguo aún podr�
 
 interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative = Su kit antiguo aún podría abrir las copias de seguridad guardadas antes, pero consérvelas por ahora: esta bóveda no puede guardar una copia de seguridad nueva hasta que siga las instrucciones del aviso «Los cambios están pausados» de la biblioteca. Después guarde una nueva copia de seguridad en Seguridad y elimine las antiguas.
 
-interface-person-records = Documentos de { $name }
-
 interface-photo-checkYourComputersCameraPrivacySettingsAnd = Revise los ajustes de privacidad de la cámara de su dispositivo y permita que myCarlos la use.
 
 interface-photo-inSystemSettingsOpenPrivacySecurityThen = En Ajustes del Sistema, abra Privacidad y seguridad, después Cámara, y active myCarlos.

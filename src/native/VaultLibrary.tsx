@@ -2452,12 +2452,8 @@ export function VaultLibrary({
       if (afterMove && outcome.moved.length > 0) await afterMove();
       await refresh();
       const said = () => {
-        const theirs =
-          people.length > 1
-            ? translateNow("interface.person.records", {
-                name: profileName(toProfileId),
-              })
-            : translateNow("sidebar.myRecords");
+        // Each person's top level by the sidebar's name for it (#713).
+        const theirs = topLevelName(toProfileId, people);
         const where = folder
           ? translateNow("interface.notice.whereFolder", {
               person: theirs,
@@ -2466,9 +2462,7 @@ export function VaultLibrary({
           : theirs;
         const source = inShared
           ? translateNow("interface.LibrarySidebar.sharedWithMe")
-          : translateNow("interface.person.records", {
-              name: profileName(profileId),
-            });
+          : topLevelName(profileId, people);
         return [
           outcome.moved.length === 1
             ? translateNow("interface.notice.movedNamed", {

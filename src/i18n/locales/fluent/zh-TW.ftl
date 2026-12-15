@@ -469,8 +469,6 @@ interface-oldBackups-yourOldKitCouldStillOpenBackups = 舊套件仍可開啟先�
 
 interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative = 舊套件仍可開啟先前儲存的備份，但請暫時保留這些備份；此保險庫必須先依照紀錄庫中「變更作業已暫停」通知的說明處理，才能儲存新備份。之後請在「安全性」中儲存新備份，再刪除較舊的備份。
 
-interface-person-records = { $name } 的紀錄
-
 interface-photo-checkYourComputersCameraPrivacySettingsAnd = 請檢查裝置的相機隱私權設定，並允許 myCarlos 使用相機。
 
 interface-photo-inSystemSettingsOpenPrivacySecurityThen = 在「系統設定」中，開啟「隱私權與安全性」>「相機」，然後允許 myCarlos 使用相機。

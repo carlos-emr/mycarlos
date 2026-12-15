@@ -318,8 +318,6 @@ interface-oldBackups-yourOldKitCouldStillOpenBackups = Your old kit could still 
 
 interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative = Your old kit could still open backups saved before now, but keep them for now: this vault cannot save a new backup until you have done what the "Changes are paused" notice in the library says. Then save a new backup in Security, and delete the older ones.
 
-interface-person-records = { $name }'s records
-
 interface-photo-checkYourComputersCameraPrivacySettingsAnd = Check your device's camera privacy settings and let myCarlos use the camera.
 
 interface-photo-inSystemSettingsOpenPrivacySecurityThen = In System Settings, open Privacy & Security, then Camera, and turn on myCarlos.

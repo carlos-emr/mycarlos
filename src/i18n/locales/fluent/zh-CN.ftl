@@ -469,8 +469,6 @@ interface-oldBackups-yourOldKitCouldStillOpenBackups = 旧工具包仍可打开�
 
 interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative = 旧工具包仍可打开先前保存的备份，但请暂时保留这些备份；此保险库必须先依照记录库中「变更作业已暂停」通知的说明处理，才能保存新备份。之后请在「安全」中保存新备份，再删除较旧的备份。
 
-interface-person-records = { $name } 的记录
-
 interface-photo-checkYourComputersCameraPrivacySettingsAnd = 请检查设备的相机隐私权设置，并允许 myCarlos 使用相机。
 
 interface-photo-inSystemSettingsOpenPrivacySecurityThen = 在「系统设置」中，打开「隐私权与安全性」>「相机」，然后允许 myCarlos 使用相机。

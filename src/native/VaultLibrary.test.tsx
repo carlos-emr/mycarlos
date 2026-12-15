@@ -4494,7 +4494,14 @@ describe("a family member's top level is named as the sidebar names it (#713)", 
         id: "blake-letters",
         profileId: "profile-2",
         parentId: null,
-        name: "FAKE Blake Letters",
+        name: "FAKE School",
+        createdAtMs: 1,
+      },
+      {
+        id: "blake-report-cards",
+        profileId: "profile-2",
+        parentId: "blake-letters",
+        name: "FAKE Report cards",
         createdAtMs: 1,
       },
     ],
@@ -4509,14 +4516,34 @@ describe("a family member's top level is named as the sidebar names it (#713)", 
     within(select)
       .getAllByRole("option")
       .map((option) => visibleText(option.textContent ?? ""));
-  const openBlake = () => {
-    const sidebar = screen.getByRole("navigation", {
-      name: humanText("Record library"),
-    });
-    fireEvent.click(
-      within(sidebar).getByRole("button", { name: humanText(/^FAKE Blake/) }),
+  const sidebar = () =>
+    screen.getByRole("navigation", { name: humanText("Record library") });
+  const blakeRow = () =>
+    within(sidebar()).getByRole("button", { name: humanText(/^FAKE Blake/) });
+  const openBlake = () => fireEvent.click(blakeRow());
+
+  it("in the notice when one of the person's folders moves to their top level", async () => {
+    const { bridge, setNotice } = renderLibrary(twoPeople);
+    openBlake();
+    dragFolder(
+      await within(sidebar()).findByRole("button", {
+        name: humanText(/^FAKE Report cards/),
+      }),
+      blakeRow(),
     );
-  };
+    await vi.waitFor(() =>
+      expect(bridge.updateFolder).toHaveBeenCalledWith(
+        "blake-report-cards",
+        null,
+        "FAKE Report cards",
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(
+        humanValue(setNotice.mock.calls.map(([notice]) => resolveText(notice))),
+      ).toContain("FAKE Report cards moved to FAKE Blake."),
+    );
+  });
 
   it("in Move selected to, a folder's Destination and a document's details", async () => {
     renderLibrary(twoPeople);
@@ -4542,18 +4569,24 @@ describe("a family member's top level is named as the sidebar names it (#713)", 
         name: humanText("FAKE Blake note.pdf"),
       });
     })();
-    // Where the document is: Blake's top level, by Blake's name.
-    expect(
-      within(details).getByText(humanText("FAKE Blake"), { exact: true }),
-    ).toBeVisible();
+    // Where the document is: Blake's top level, by Blake's name; and so in Move to.
+    const place = within(details).getByText(humanText("Folder"), {
+      selector: "dt",
+    }).parentElement!;
+    expect(within(place).getByRole("definition")).toHaveHumanTextContent(
+      "FAKE Blake",
+    );
     expect(within(details).queryByText(humanText("My records"))).toBeNull();
+    expect(
+      within(details).getByRole("option", { name: humanText("FAKE Blake") }),
+    ).toBeInTheDocument();
     fireEvent.click(
       within(details).getByRole("button", {
         name: humanText("Close document details"),
       }),
     );
 
-    openFolder(/^FAKE Blake Letters/);
+    openFolder(/^FAKE School/);
     fireEvent.click(headMenuItemNow("Move folder…"));
     const panel = screen.getByRole("region", {
       name: humanText("Help with this screen"),
