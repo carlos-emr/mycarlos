@@ -401,9 +401,10 @@ Android PDF plugin). `PdfRenderer` cannot be cancelled, so a page that hangs pdf
 thread busy. At the limit the reader points its own descriptor at `/dev/null`, which releases its
 hold on the `memfd` while keeping the descriptor number taken, then closes as a failure ("cannot
 show the document"), and Rust drops its descriptor. The stuck thread, pdfium's parsed copy of the
-document and the page being drawn stay in memory until the app ends, as does any duplicate the
-platform renderer keeps of its own. After two such draws the reader refuses to open a document
-until the app is restarted. Loading the document (`PdfRenderer`'s constructor) runs on the UI
+document and the page being drawn stay in memory until the draw ends, if it ever does (until the
+app ends otherwise), as does any duplicate the platform renderer keeps of its own. While two such
+draws are outstanding the reader refuses to open a document; a draw that was only slow gives its
+place back when it ends. Loading the document (`PdfRenderer`'s constructor) runs on the UI
 thread, so a hang there is an "app not responding" that Android offers to close, not a timeout.
 Running the renderer in an isolated process that is killed at the limit, or at lock, is the
 follow-up that would free all of it (D-04).

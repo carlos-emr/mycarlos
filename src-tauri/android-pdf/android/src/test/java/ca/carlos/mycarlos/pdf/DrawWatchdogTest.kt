@@ -61,6 +61,57 @@ class DrawWatchdogTest {
     }
 
     @Test
+    fun shouldSayTheStuckDrawEnded_whenADrawThatTrippedFinishesAfterAll() {
+        val watchdog = DrawWatchdog(limit)
+        watchdog.started(0L)
+        assertTrue(watchdog.overdue(limit))
+        // Only slow: it ends after the reader declared it stuck.
+        assertTrue(watchdog.finished())
+    }
+
+    @Test
+    fun shouldNotSayAStuckDrawEnded_whenTheDrawFinishedInTime() {
+        val watchdog = DrawWatchdog(limit)
+        watchdog.started(0L)
+        assertFalse(watchdog.overdue(limit - 1))
+        assertFalse(watchdog.finished())
+    }
+
+    @Test
+    fun shouldNotTripAgain_whenALaterDrawOfTheClosingReaderRunsLong() {
+        val watchdog = DrawWatchdog(limit)
+        watchdog.started(0L)
+        assertTrue(watchdog.overdue(limit))
+        assertTrue(watchdog.finished())
+        // A draw still queued runs while the reader closes: it is not counted a second time.
+        watchdog.started(30_000L)
+        assertFalse(watchdog.overdue(30_000L + 10 * limit))
+        assertFalse(watchdog.finished())
+    }
+
+    @Test
+    fun shouldAllowAnotherReader_whenSlowDrawsThatTrippedFinish() {
+        val stuck = StuckDraws(2)
+        // Two slow pages on a slow phone, each past the limit, each ending after all.
+        repeat(2) {
+            val watchdog = DrawWatchdog(limit)
+            watchdog.started(0L)
+            assertTrue(watchdog.overdue(limit))
+            stuck.record()
+            if (watchdog.finished()) stuck.released()
+        }
+        assertTrue(stuck.allowAnotherReader())
+    }
+
+    @Test
+    fun shouldAllowAnotherReader_whenTheWorkerReportsTheEndBeforeTheReaderRecordsIt() {
+        val stuck = StuckDraws(1)
+        stuck.released()
+        stuck.record()
+        assertTrue(stuck.allowAnotherReader())
+    }
+
+    @Test
     fun shouldRefuseAnotherReader_onceTheLimitOfStuckDrawsIsReached() {
         val stuck = StuckDraws(2)
         assertTrue(stuck.allowAnotherReader())

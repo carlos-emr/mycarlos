@@ -228,9 +228,10 @@ class PdfReaderDialog(
      * can be done is done here. This reader's descriptor is pointed at /dev/null, so it no longer
      * holds the decrypted document's memfd, and the number stays taken: a read pdfium still makes
      * finds nothing, never a file opened later under the same number. Then the reader closes as a
-     * failure, so the person is told and Rust drops its own descriptor. What stays until the process
-     * ends: the stuck thread, pdfium's parsed copy of the document and the page it was drawing, and
-     * any duplicate the platform renderer keeps of its own. [StuckDraws] bounds how many there are.
+     * failure, so the person is told and Rust drops its own descriptor. What stays until the draw ends,
+     * if it ever does: the stuck thread, pdfium's parsed copy of the document and the page it was
+     * drawing, and any duplicate the platform renderer keeps of its own. [StuckDraws] bounds how many
+     * there are; a draw that was only slow gives its place back in [render].
      */
     private fun stuck() {
         stuckDraws.record()
@@ -447,7 +448,10 @@ class PdfReaderDialog(
         try {
             return renderOpened(index, viewWidth, zoom)
         } finally {
-            watchdog.finished()
+            if (watchdog.finished()) {
+                // Declared stuck, but only slow: the worker thread is free again (#48).
+                stuckDraws.released()
+            }
         }
     }
 
@@ -715,7 +719,7 @@ class PdfReaderDialog(
         const val DRAW_TIMEOUT_MS = 20_000L
         /** How often the reader looks at the draw in progress. */
         const val WATCH_INTERVAL_MS = 1_000L
-        /** Stuck draws this process may hold before the reader refuses to open until a restart. */
+        /** Stuck draws this process may hold before the reader refuses to open while they last. */
         const val MAX_STUCK_DRAWS = 2
         /** Process-wide: a stuck worker thread outlives its reader. */
         val stuckDraws = StuckDraws(MAX_STUCK_DRAWS)

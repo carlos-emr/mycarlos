@@ -109,8 +109,8 @@ class PdfReaderPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.reject("bad document")
             return
         }
-        // Earlier documents left draws stuck in pdfium (each holds a thread and its page until the
-        // app ends): no more readers until the app is restarted.
+        // Earlier documents left draws stuck in pdfium (each holds a thread and its page until it
+        // ends, if ever): no more readers while they last.
         if (!PdfReaderDialog.stuckDraws.allowAnotherReader()) {
             invoke.reject("cannot show the document")
             return
