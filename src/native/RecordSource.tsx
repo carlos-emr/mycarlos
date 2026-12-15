@@ -18,6 +18,7 @@ export const MANUAL_IMPORT_LABEL = "Manual import — unverified";
 export function RecordSource({
   record,
   className = "",
+  showPortal = false,
 }: {
   record: Pick<
     VaultRecord,
@@ -26,8 +27,14 @@ export function RecordSource({
     | "fileSaysCheckedAtMs"
     | "signatureKeyRevoked"
     | "clinicName"
+    | "portalHost"
   >;
   className?: string;
+  /** The reader's line (#707): the address of the portal the document came through, after the
+   * status and the clinic, so that a patient can spot a clinic name another portal copied. The
+   * whole address is shown, wrapping where it must: a shortened one could hide the difference.
+   * Lists and Details leave it out here (Details has a row of its own). */
+  showPortal?: boolean;
 }) {
   const { t, locale } = useI18n();
   // What a handover file says of its own evidence (#360): plain words, no check mark and no
@@ -70,6 +77,14 @@ export function RecordSource({
         )}
       </span>{" "}
       <span className="record-source-name">{source}</span>
+      {showPortal && record.portalHost && (
+        <>
+          {" "}
+          <span className="record-portal">
+            {t("library.source.portal", { host: record.portalHost })}
+          </span>
+        </>
+      )}
       {claim && (
         <>
           {" "}

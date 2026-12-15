@@ -49,9 +49,8 @@ export function MoveTargetSelect({
       key={target.profileId}
       value={moveTargetValue(target.profileId, null)}
     >
-      {targets.length > 1
-        ? translateNow("interface.person.records", { name: target.name })
-        : translateNow("sidebar.myRecords")}
+      {/* As the sidebar names a person's top level (personFolderName.ts, #713). */}
+      {targets.length > 1 ? target.name : translateNow("sidebar.myRecords")}
     </option>,
     ...target.folders.map((folder) => (
       <option

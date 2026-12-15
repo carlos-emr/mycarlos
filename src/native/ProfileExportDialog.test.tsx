@@ -234,6 +234,24 @@ describe("handing a person's records over: choosing", () => {
     expect(button("handover.export.continue")).toBeEnabled();
   });
 
+  it("says that a person is too large for one file, with what to do, never as a typing mistake", async () => {
+    // #739: before anything is typed, records over the package's limits were said as "Something
+    // you typed wasn't accepted" (error 19).
+    setup({
+      prepare: async () => {
+        throw { code: "handover_too_large", messageKey: "native.error.55" };
+      },
+    });
+    fireEvent.click(button("handover.export.continue"));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveHumanTextContent(text("native.error.55"));
+    expect(alert).not.toHaveHumanTextContent(text("native.error.19"));
+    expect(
+      screen.getByRole("heading", { name: en("handover.export.title") }),
+    ).toBeVisible();
+    expect(button("handover.export.continue")).toBeEnabled();
+  });
+
   it("tells the vault's lock to the screen, with no message of its own", async () => {
     const h = setup({
       prepare: async () => {

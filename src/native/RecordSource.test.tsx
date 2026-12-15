@@ -5,6 +5,7 @@ import { LOCALES, setLocaleOverride, translate, type Locale } from "../i18n";
 import type { VaultBridge, VaultRecord, VaultSnapshot } from "../vault";
 import { DocumentReader } from "./DocumentReader";
 import { MANUAL_IMPORT_LABEL } from "./RecordSource";
+import { RecordMetadata } from "./RecordMetadata";
 import { humanText, humanValue } from "../test/humanText";
 import vaultRs from "../../src-tauri/src/vault.rs?raw";
 import { VaultLibrary } from "./VaultLibrary";
@@ -621,3 +622,152 @@ function renderReader(shownRecord: VaultRecord) {
     />,
   );
 }
+
+// #707: the address of the portal a document came through, so that a patient can spot a clinic
+// name another portal copied. The vault gives it (`portalHost`, ASCII, `:port` when not 443) for
+// a document delivered through a link of this vault only. FAKE addresses only.
+const LONG_HOST =
+  "patient-portal.fake-northern-riverside-family-health-team.example:8443";
+const DELIVERED = record("delivered", "FAKE portal letter.pdf", {
+  verifiedClinicName: LONG_CLINIC,
+  clinicId: "clinic-1",
+  clinicName: LONG_CLINIC,
+  portalHost: LONG_HOST,
+});
+
+describe(
+  "the portal's address on a delivered document (#707)",
+  PER_LANGUAGE,
+  () => {
+    it("shows the whole address in the reader, after Verified and the clinic, in every language", () => {
+      for (const locale of LOCALES) {
+        setLocaleOverride(locale);
+        const reader = renderReader(DELIVERED);
+        const line = document.getElementById("reader-trust")!;
+        const status = within(line).getByText(
+          translate(locale, "library.status.verified"),
+          { exact: true },
+        );
+        const address = within(line).getByText(
+          translate(locale, "library.source.portal", { host: LONG_HOST }),
+          { exact: true },
+        );
+        expect(
+          status.compareDocumentPosition(address) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(address.textContent).toContain(LONG_HOST);
+        reader.unmount();
+      }
+    });
+
+    it("gives the address a row of its own in Details, under Source, in every language", () => {
+      for (const locale of LOCALES) {
+        setLocaleOverride(locale);
+        const view = render(<RecordMetadata record={DELIVERED} />);
+        const label = screen.getByText(
+          translate(locale, "library.portalAddress"),
+          {
+            exact: true,
+          },
+        );
+        expect(label.tagName).toBe("DT");
+        expect(label.nextElementSibling?.textContent).toBe(LONG_HOST);
+        const source = screen.getByText(
+          translate(locale, "library.column.source"),
+          {
+            exact: true,
+          },
+        );
+        expect(
+          source.compareDocumentPosition(label) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        // Details shows it once, in its row: not again on the Source line.
+        expect(
+          screen.queryByText(
+            translate(locale, "library.source.portal", { host: LONG_HOST }),
+          ),
+        ).toBeNull();
+        view.unmount();
+      }
+    });
+
+    it("shows no address for a manual import, in the reader or in Details", () => {
+      setLocaleOverride("en");
+      const reader = renderReader(MANUAL);
+      expect(document.querySelector(".record-portal")).toBeNull();
+      expect(
+        within(document.getElementById("reader-trust")!).getByText(
+          translate("en", "library.source.manualImport"),
+          { exact: true },
+        ),
+      ).toBeTruthy();
+      reader.unmount();
+      const view = render(<RecordMetadata record={MANUAL} />);
+      expect(
+        screen.queryByText(translate("en", "library.portalAddress")),
+      ).toBeNull();
+      view.unmount();
+    });
+
+    it("leaves the list's one-line source as it was", () => {
+      setLocaleOverride("en");
+      const listed = { ...snapshot, records: [DELIVERED] };
+      const bridge = {
+        platform: vi.fn().mockResolvedValue("windows"),
+        snapshot: vi.fn().mockResolvedValue(listed),
+        isLockedPdf: vi.fn().mockResolvedValue(false),
+      } as unknown as VaultBridge;
+      const view = render(
+        <VaultLibrary
+          bridge={bridge}
+          snapshot={listed}
+          busy={false}
+          notice=""
+          setNotice={vi.fn()}
+          run={async (operation) => operation()}
+          refresh={async () => listed}
+          onLock={vi.fn().mockResolvedValue(undefined)}
+          autoLockMinutes={5}
+          onAutoLockMinutes={vi.fn()}
+        />,
+      );
+      expect(row("en", DELIVERED).textContent).not.toContain(LONG_HOST);
+      view.unmount();
+    });
+
+    // A phone and a desktop window, at 16px and at the reader's 200% text (32px): the status stays
+    // whole and first, and the long address wraps whole in view, never cut short.
+    for (const [width, text] of [
+      [390, "16px"],
+      [390, "32px"],
+      [1100, "16px"],
+      [1100, "32px"],
+    ] as const)
+      it(`keeps Verified whole and the whole address in view at ${width}px and ${text} text, in every language`, async () => {
+        await page.viewport(width, 2400);
+        document.documentElement.style.fontSize = text;
+        for (const locale of LOCALES) {
+          setLocaleOverride(locale);
+          const reader = renderReader(DELIVERED);
+          const line = document.getElementById("reader-trust")!;
+          const status = within(line).getByText(
+            translate(locale, "library.status.verified"),
+            { exact: true },
+          );
+          const address = line.querySelector<HTMLElement>(".record-portal")!;
+          expectWholeStatus(status);
+          expectInView(address);
+          reader.unmount();
+          const view = render(<RecordMetadata record={DELIVERED} />);
+          const value = document.querySelector<HTMLElement>(
+            ".record-portal-address",
+          )!;
+          expect(value.textContent).toBe(LONG_HOST);
+          expectInView(value);
+          view.unmount();
+        }
+      });
+  },
+);

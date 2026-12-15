@@ -162,7 +162,7 @@ test("shared files wait for the unlock, the PDFs go into Shared with me, a non-P
     page.getByText(
       en("interface.notice.movedNamed", {
         name: SHARED_LETTER,
-        where: en("interface.person.records", { name: CHILD }),
+        where: CHILD,
       }),
       { exact: true },
     ),

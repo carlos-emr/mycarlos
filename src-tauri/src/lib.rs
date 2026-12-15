@@ -630,6 +630,12 @@ impl From<VaultError> for PublicText {
                 code: "handover_not_prepared",
                 message_key: "native.error.54",
             },
+            // The person's records are over the package's limits, before anything was typed: said
+            // with what to do (hand over fewer documents), not as a typing mistake (#739).
+            VaultError::HandoverTooLarge => Self {
+                code: "handover_too_large",
+                message_key: "native.error.55",
+            },
             // A line break or tab inside a typed passphrase (a paste can add one the field hides).
             VaultError::PassphraseControlCharacter => Self {
                 code: "passphrase_control_character",
@@ -4223,11 +4229,12 @@ async fn background_set_start_at_login(
     }
 }
 
-/// Whether a document is waiting, as the tray check last found it (#230): the unlock screen shows
-/// the one fixed sentence when it is. No document, clinic or person is part of the answer.
+/// Whether a document is waiting, as the tray check last found it (#230), and the date to unlock
+/// by when a Portal named one (#726): the unlock screen shows the one sentence. No document,
+/// clinic or person is part of the answer.
 #[tauri::command]
-async fn tray_waiting_status() -> CommandResult<bool> {
-    Ok(tray_poller::waiting_now())
+async fn tray_waiting_status() -> CommandResult<tray_poller::TrayWaiting> {
+    Ok(tray_poller::status_now())
 }
 
 /// The interface's language, so the tray icon's menu and tooltip are worded in it.
@@ -19357,6 +19364,11 @@ mod native_localization_tests {
                 "handover_not_prepared",
                 "native.error.54",
             ),
+            (
+                VaultError::HandoverTooLarge,
+                "handover_too_large",
+                "native.error.55",
+            ),
         ] {
             let value = serde_json::to_value(PublicError::from(error)).unwrap();
             assert_eq!(value["code"], code);
@@ -19418,6 +19430,7 @@ mod native_localization_tests {
             VaultError::SaveLocationInsideVault,
             VaultError::PackageNotVerified,
             VaultError::HandoverNotPrepared,
+            VaultError::HandoverTooLarge,
             VaultError::PassphraseControlCharacter,
             VaultError::LastVisibleProfile,
             VaultError::ImportBatchLimit,

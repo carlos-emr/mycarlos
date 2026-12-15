@@ -331,8 +331,6 @@ interface-oldBackups-yourOldKitCouldStillOpenBackups = Su kit antiguo aún podr�
 
 interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative = Su kit antiguo aún podría abrir las copias de seguridad guardadas antes, pero consérvelas por ahora: esta bóveda no puede guardar una copia de seguridad nueva hasta que siga las instrucciones del aviso «Los cambios están pausados» de la biblioteca. Después guarde una nueva copia de seguridad en Seguridad y elimine las antiguas.
 
-interface-person-records = Documentos de { $name }
-
 interface-photo-checkYourComputersCameraPrivacySettingsAnd = Revise los ajustes de privacidad de la cámara de su dispositivo y permita que myCarlos la use.
 
 interface-photo-inSystemSettingsOpenPrivacySecurityThen = En Ajustes del Sistema, abra Privacidad y seguridad, después Cámara, y active myCarlos.
@@ -2037,6 +2035,10 @@ library-source-clinic = De { $clinic }
 
 library-source-manualImport = Importación manual
 
+library-portalAddress = Dirección del portal
+
+library-source-portal = Dirección del portal: { $host }
+
 library-status-keyRevoked = Clave de firma revocada por la clínica
 
 library-status-unverified = No verificado
@@ -2690,6 +2692,22 @@ native-tray-tooltip = myCarlos
 
 native-cameraScanUsage = myCarlos abre la cámara solo cuando toca Escanear el código QR, para leer el código QR de la página Vincular myCarlos de su portal de pacientes. No se guarda ni se envía nada.
 native-tray-waiting = Hay un documento nuevo esperando. Desbloquee myCarlos para verlo.
+native-tray-waitingBy = Hay un documento nuevo esperando. Desbloquee myCarlos a más tardar el { $date } para recibirlo.
+native-tray-date =
+    { $month ->
+        [m1] { $day } ene
+        [m2] { $day } feb
+        [m3] { $day } mar
+        [m4] { $day } abr
+        [m5] { $day } may
+        [m6] { $day } jun
+        [m7] { $day } jul
+        [m8] { $day } ago
+        [m9] { $day } sept
+        [m10] { $day } oct
+        [m11] { $day } nov
+       *[m12] { $day } dic
+    }
 
 ai-summary-again = Resumir de nuevo
 
@@ -3180,6 +3198,8 @@ native-error-52 = El archivo se escribió, pero después no se pudo comprobar, a
 native-error-53 = La frase de contraseña contiene un salto de línea o un tabulador. Quítelo (al pegar suele añadirse uno al final) e inténtelo de nuevo.
 
 native-error-54 = Los registros de esta persona no se pudieron preparar para entregarlos, así que no se guardó nada. Nada de lo que escribió lo causó. Inténtelo de nuevo y, si sigue ocurriendo, infórmelo.
+
+native-error-55 = Los registros de esta persona son demasiado grandes para un solo archivo de entrega, así que no se guardó nada. Nada de lo que escribió lo causó. Entregue menos documentos: si incluye el historial, inténtelo sin él, o mueva algunos documentos a otra persona y entregue a cada persona por separado.
 
 hiddenPeople-title = Personas ocultas
 
