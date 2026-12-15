@@ -572,6 +572,91 @@ export function addHomeKeyNotice(source) {
   return patched;
 }
 
+// What the device's log shows of a picker (#706). Now and then, after Back from the system file
+// picker, the page stayed on "Working…": the log could not tell whether the picker's result never
+// came back to the app or came back and the page did not settle. So the activity writes one line
+// when any activity's result comes back (only whether it was "ok" or "cancelled" and whether it
+// carried an answer), and the page writes one when it settles an import pick (src/unansweredPick.ts),
+// in fixed words the activity checks. Never a name, a path or what was picked.
+const PICKER_TRACE_MARKER = "mycarlos: picker answers traced (#706)";
+const PICKER_TRACE_IMPORTS = [
+  "import android.content.Intent",
+  "import android.util.Log",
+  "import android.webkit.JavascriptInterface",
+  "import android.webkit.WebView",
+];
+const PICKER_TRACE_METHOD = `    // ${PICKER_TRACE_MARKER}
+    // Seen first here, before the plugin that opened the activity is told.
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val result = when (resultCode) {
+            RESULT_OK -> "ok"
+            RESULT_CANCELED -> "cancelled"
+            else -> "other"
+        }
+        Log.i("MyCarlosPicker", "activity result arrived: " + result + ", with data=" + (data != null))
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    // What the page may write: one of a few fixed words, and nothing else.
+    inner class PickerTrace {
+        @JavascriptInterface
+        fun settled(outcome: String) {
+            val said = when (outcome) {
+                "picked", "cancelled", "unanswered", "late pick", "late cancel", "late refusal" -> outcome
+                else -> "other"
+            }
+            Log.i("MyCarlosPicker", "page settled the pick: " + said)
+        }
+    }
+
+    private fun tracePickers(webView: WebView) {
+        webView.addJavascriptInterface(PickerTrace(), "MyCarlosPicker")
+    }
+`;
+
+/** The generated MainActivity with the picker trace added, once. */
+export function addPickerTrace(source) {
+  if (source.includes(PICKER_TRACE_MARKER)) return source;
+  const call = "        super.onWebViewCreate(webView)\n";
+  if (!source.includes(call))
+    throw new Error("picker trace: onWebViewCreate not found");
+  if (/override\s+fun\s+onActivityResult\b/.test(source)) {
+    throw new Error(
+      "MainActivity already overrides onActivityResult; review it before patching",
+    );
+  }
+  let patched = source.replace(call, `${call}        tracePickers(webView)\n`);
+  // Before the class's own closing brace (found by counting braces), as the Home-key notice is.
+  const classMatch = /class\s+MainActivity\b[^{\n]*\{/.exec(patched);
+  if (!classMatch) throw new Error("MainActivity class body not found");
+  let depth = 0;
+  let close = -1;
+  for (
+    let i = classMatch.index + classMatch[0].length - 1;
+    i < patched.length;
+    i++
+  ) {
+    if (patched[i] === "{") depth++;
+    if (patched[i] === "}" && --depth === 0) {
+      close = i;
+      break;
+    }
+  }
+  if (close < 0) throw new Error("MainActivity class body is not closed");
+  patched = `${patched.slice(0, close).replace(/\s*$/, "")}\n\n${PICKER_TRACE_METHOD}${patched.slice(close)}`;
+  // A whole line each: "import android.content.Intent" is also the start of "…IntentFilter".
+  const lines = new Set(patched.split("\n").map((line) => line.trim()));
+  const missing = PICKER_TRACE_IMPORTS.filter((line) => !lines.has(line));
+  if (missing.length > 0) {
+    patched = patched.replace(
+      /^(package\s+[\w.]+[^\n]*\n)/m,
+      `$1\n${missing.join("\n")}\n`,
+    );
+  }
+  return patched;
+}
+
 async function findMainActivity(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
@@ -691,8 +776,10 @@ export async function configureAndroidSecurity(
   }
   await writeFile(
     activity,
-    addHomeKeyNotice(
-      keepPageClearOfSystemBars(await readFile(activity, "utf8")),
+    addPickerTrace(
+      addHomeKeyNotice(
+        keepPageClearOfSystemBars(await readFile(activity, "utf8")),
+      ),
     ),
     "utf8",
   );

@@ -993,10 +993,13 @@ export interface VaultBridge {
   assignFolders(recordId: string, folderIds: string[]): Promise<void>;
   assignFoldersBatch(recordIds: string[], folderIds: string[]): Promise<void>;
   /** Opens the file picker. Resolves to the id of the chosen files, kept
-   * natively, or null when the picker was cancelled. */
+   * natively, or null when the picker was cancelled. `onLate` is for the page's
+   * own wrapper (src/unansweredPick.ts): a pick it settled as unanswered that
+   * brings files after all; the native bridge never calls it. */
   pickImportFiles(
     profileId: string,
     folderIds: string[],
+    onLate?: (pickId: string) => void,
   ): Promise<string | null>;
   importPickedFiles(
     pickId: string,
@@ -1005,10 +1008,11 @@ export interface VaultBridge {
   ): Promise<ImportOutcome>;
   /** Opens the one picker the Add menu's "Import file" uses (PDF documents, pictures and videos). Resolves to what was
    * picked, or null when it was cancelled. A "documents" pick is added with `importPickedFiles`, a
-   * "video" pick with `importPickedVideo`. */
+   * "video" pick with `importPickedVideo`. `onLate` as for `pickImportFiles`. */
   pickImportAny?(
     profileId: string,
     folderIds: string[],
+    onLate?: (picked: ImportPick) => void,
   ): Promise<ImportPick | null>;
   /** Opens the picker for one video. Resolves to the id of the chosen file,
    * kept natively, or null when the picker was cancelled. */

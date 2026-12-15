@@ -55,6 +55,7 @@ import { StrictMode, createElement } from "react";
 import type { ComponentProps } from "react";
 import VaultApp from "./VaultApp";
 import { HOME_KEY_EVENT } from "./androidHomeKey";
+import { UNANSWERED_PICK_WAIT_MS } from "./unansweredPick";
 
 // The library is handed the bridge `VaultApp` wraps (`trackedBridge`), and nothing else in a test
 // can reach it. This wrapper renders the real library and only remembers that bridge, so a test
@@ -76,6 +77,7 @@ vi.mock("./native/VaultLibrary", async (importOriginal) => {
 });
 import type {
   ImportOutcome,
+  ImportPick,
   PortalApprovalCheck,
   PortalLinkSummary,
   PersonDetails,
@@ -1245,6 +1247,61 @@ describe("durable vault UI", () => {
       expect(await screen.findByText(/No files selected/)).toBeVisible();
       expect(bridge.importPickedFiles).not.toHaveBeenCalled();
       expect(bridge.importPickedVideo).not.toHaveBeenCalled();
+    });
+
+    it("settles a pick the picker never answers, and still adds files it brings late (#706)", async () => {
+      let answerLate!: (picked: ImportPick | null) => void;
+      const bridge = await openWithPick(null, {
+        pickImportAny: vi.fn(
+          () =>
+            new Promise<ImportPick | null>((resolve) => {
+              answerLate = resolve;
+            }),
+        ),
+      });
+      await waitFor(() => expect(bridge.pickImportAny).toHaveBeenCalled());
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      // Android hides the page under the picker; Back brings it back, and no answer comes.
+      const visibility = vi
+        .spyOn(document, "visibilityState", "get")
+        .mockReturnValue("hidden");
+      onTestFinished(() => visibility.mockRestore());
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      visibility.mockReturnValue("visible");
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(UNANSWERED_PICK_WAIT_MS);
+      });
+
+      expect(await screen.findByText(/No files selected/)).toBeVisible();
+      expect(bridge.importPickedFiles).not.toHaveBeenCalled();
+      // Back from the picker is not leaving the app: the vault is still open.
+      expect(bridge.lock).not.toHaveBeenCalled();
+
+      // Files the picker brings after all are added, once, where the pick was opened for, and no
+      // picker opens again.
+      await act(async () => {
+        answerLate({ kind: "documents", pickId: "pick-late" });
+      });
+      await waitFor(() =>
+        expect(bridge.importPickedFiles).toHaveBeenCalledWith(
+          "pick-late",
+          "profile-1",
+          [],
+        ),
+      );
+      expect(bridge.importPickedFiles).toHaveBeenCalledTimes(1);
+      expect(bridge.pickImportAny).toHaveBeenCalledTimes(1);
+      expect(
+        await screen.findByText(humanText("1 document encrypted and added.")),
+      ).toBeVisible();
     });
   });
 

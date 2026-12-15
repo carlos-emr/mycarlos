@@ -70,11 +70,13 @@ echo "SMOKE OK: $package installed, open, no crash; screenshot $out/first-screen
 # Only Playwright's two UI Automator driver APKs; the emulator and SDK already exist.
 ./node_modules/.bin/playwright install android
 # Keep the log of the whole journey, pass or fail: the Home-key lines say whether the app was told that
-# Home was pressed with a picker open.
+# Home was pressed with a picker open, and the picker lines whether a picker's result came back to the
+# app and how the page settled the pick (#706). Fixed words only, no names or paths.
 set +e
 node scripts/android-picker-journey.mjs 2>&1 | tee "$out/picker-journey.txt"
 journey_status=${PIPESTATUS[0]}
 device_adb logcat -d > "$out/logcat-after-journey.txt"
 grep -E "MyCarlosHomeKey" "$out/logcat-after-journey.txt" > "$out/home-key.txt"
+grep -E "MyCarlosPicker" "$out/logcat-after-journey.txt" > "$out/picker-trace.txt"
 set -e
 exit "$journey_status"

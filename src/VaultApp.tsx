@@ -20,6 +20,7 @@ import {
 } from "react";
 import App from "./App";
 import { armHomeKey, onHomeKeyNotice, takeHomeKey } from "./androidHomeKey";
+import { settleUnansweredPick } from "./unansweredPick";
 import {
   boxesWithControlCharacters,
   createVaultBridge,
@@ -957,12 +958,30 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
           documentCheckSessionRef.current = sessionRef.current;
           return bridge.checkDocuments!();
         }),
-      pickImportFiles: (profileId, folderIds) =>
-        track(bridge.pickImportFiles(profileId, folderIds)),
+      // An import pick the picker never answers is settled as nothing picked, inside `track`, so
+      // the picker counts as closed again for the lock too (#706, src/unansweredPick.ts).
+      pickImportFiles: (profileId, folderIds, onLate) =>
+        track(
+          settleUnansweredPick(
+            bridge.pickImportFiles(profileId, folderIds),
+            null,
+            (pickId) => {
+              if (pickId) onLate?.(pickId);
+            },
+          ),
+        ),
       pickImportAny:
         bridge.pickImportAny &&
-        ((profileId, folderIds) =>
-          track(bridge.pickImportAny!(profileId, folderIds))),
+        ((profileId, folderIds, onLate) =>
+          track(
+            settleUnansweredPick(
+              bridge.pickImportAny!(profileId, folderIds),
+              null,
+              (picked) => {
+                if (picked) onLate?.(picked);
+              },
+            ),
+          )),
       pickImportVideo:
         bridge.pickImportVideo &&
         ((profileId, folderIds) =>
