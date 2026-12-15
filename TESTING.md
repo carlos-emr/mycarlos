@@ -3,7 +3,8 @@
 - **Covers:** installing an evaluation build and trying it by hand on every platform, and reporting what you find.
 - **For:** testers, without building anything (a real iPhone needs a build on a Mac).
 - **Source of truth:** `.github/workflows/mycarlos.yml` (the builds) and the app itself; automated tests are in [docs/TESTING-DEV.md](docs/TESTING-DEV.md); where this page and the source differ, the source wins.
-- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands. Item 13 and the
+  Windows installer check (Open with and Send to) re-checked against `main` at `19e7839c1b9`, 15 December 2026.
 
 This guide is for anyone who wants to install an evaluation build and try it, without building
 anything. Every change to `main` publishes installable builds for Windows, macOS, Android and the
@@ -434,9 +435,10 @@ the executable handoff only; the installer's menus are checked next.
 
 **Windows installer: Open with and Send to (#23; on a real Windows PC).** The installer offers
 myCarlos as an extra app for PDFs and never makes it the default PDF viewer
-(`src-tauri/windows/hooks.nsh`). CI installs, launches and uninstalls it on a Windows runner
-(`tests/native-windows/open-with-send-to.spec.ts`), but it cannot open Explorer's menus or
-Outlook. Note the PC's default PDF app first.
+(`src-tauri/windows/hooks.nsh`). CI installs it and starts it through Windows's shell on a Windows
+runner (`tests/native-windows/open-with-send-to.spec.ts`), then, after every other Windows test,
+uninstalls and reinstalls it (`tests/native-windows/uninstall-reinstall.spec.ts`). It cannot open
+Explorer's menus or Outlook. Note the PC's default PDF app first.
 
 - Install the evaluation build. Double-click a FAKE PDF: it still opens in the default PDF app.
   **Settings > Apps > Default apps** still names that app for `.pdf`.

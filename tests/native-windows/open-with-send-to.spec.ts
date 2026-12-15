@@ -1,44 +1,34 @@
 // "Open with" and "Send to" on the INSTALLED Windows app (#23, design section 1.4): the installer
 // offers myCarlos as an extra app for PDFs and never as the default, a file reaches the running
-// app (or starts it) through Windows's own shell, it waits for the patient behind the vault, and
-// the uninstaller takes every entry away.
+// app (or starts it) through Windows's own shell, and it waits for the patient behind the vault.
+// That the uninstaller takes every entry away is uninstall-reinstall.spec.ts, which runs after
+// every other spec (its own project in playwright.windows.config.ts).
 //
 // RUN: in the Windows CI job's "Test installed Windows navigation and confirmation dialogs" step
-// (MYCARLOS_WINDOWS_DIALOG_TESTS=1, MYCARLOS_WINDOWS_APP = the app the job installed), after
-// `tauri build --bundles nsis`, so the installer is in src-tauri/target/debug/bundle/nsis. The last
-// test uninstalls that app and installs it again in the same folder, as the job left it. A debug
+// (MYCARLOS_WINDOWS_DIALOG_TESTS=1, MYCARLOS_WINDOWS_APP = the app the job installed). A debug
 // build is needed: every app started here keeps its data in a fresh test folder.
 //
 // Windows's side (the registry, ShellExecuteEx with the ProgID, the Send To shortcut) is done by
 // scripts/windows-shell/receive.ps1. What it cannot show: the menus themselves in Explorer or
 // Outlook (TESTING.md has the hands-on check). FAKE files only.
 import { expect, test } from "@playwright/test";
-import { execFile } from "node:child_process";
-import { copyFile, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
-import { promisify } from "node:util";
+import { basename, join } from "node:path";
 import { openInstalledApp, type AppSession } from "./appSession";
 import { createFakeVault, FAKE_PASSPHRASE, SAMPLES, snapshot } from "./vault";
-
-const ENABLED = process.env.MYCARLOS_WINDOWS_DIALOG_TESTS === "1";
-const PROG_ID = "ca.carlos.mycarlos.pdf";
-const PRODUCT_NAME = "myCarlos Evaluation";
+import {
+  ENABLED,
+  PROG_ID,
+  PRODUCT_NAME,
+  sameText,
+  shell,
+  type ShellState,
+} from "./windowsShell";
 
 test.describe.configure({ mode: "serial" });
 test.skip(!ENABLED, "Set MYCARLOS_WINDOWS_DIALOG_TESTS=1 on a Windows runner");
 
-interface ShellState {
-  progIdCommand: string | null;
-  friendlyName: string | null;
-  offered: boolean;
-  hkcuPdfDefault: string | null;
-  hkcrPdfDefault: string | null;
-  userChoice: string | null;
-  sendTo: { link: string; name: string; target: string }[];
-  mentions: string[];
-  exe: string;
-}
 interface Waiting {
   files: {
     id: string;
@@ -53,37 +43,11 @@ interface Accepted {
   unreadable: string[];
 }
 
-const run = promisify(execFile);
-let installDir: string;
 let work: string;
 /** FAKE copies with names that need quoting (spaces, non-ASCII, brackets), and one that is not a
  * PDF though it is named like one. */
 let files: { first: string; second: string; third: string; notPdf: string };
 let installed: ShellState;
-
-async function shell<T>(action: string, paths: string[] = []): Promise<T> {
-  const { stdout } = await run(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-NonInteractive",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-File",
-      resolve("scripts/windows-shell/receive.ps1"),
-      "-Action",
-      action,
-      "-InstallDir",
-      installDir,
-      ...paths,
-    ],
-    { timeout: 120_000, maxBuffer: 4 * 1024 * 1024 },
-  );
-  return JSON.parse(stdout) as T;
-}
-
-const sameText = (a: string | null | undefined, b: string) =>
-  (a ?? "").toLowerCase() === b.toLowerCase();
 
 const waiting = (session: AppSession) => session.call<Waiting>("received_list");
 
@@ -142,9 +106,6 @@ async function accept(session: AppSession, ids: string[]) {
 
 test.beforeAll(async () => {
   expect(process.platform, "Run this suite on Windows").toBe("win32");
-  const app = process.env.MYCARLOS_WINDOWS_APP;
-  if (!app) throw new Error("Set MYCARLOS_WINDOWS_APP to the installed app");
-  installDir = dirname(app);
   work = await mkdtemp(join(tmpdir(), "mycarlos-open-with-"));
   files = {
     first: join(work, "FAKE José 结果 bloodwork.pdf"),
@@ -319,40 +280,4 @@ test("Open with starts myCarlos when it is not running: the file waits behind th
   } finally {
     await session.stop();
   }
-});
-
-test("uninstall takes every entry away; installing again brings them back and leaves the PDF default as it was", async () => {
-  const uninstaller = join(installDir, "uninstall.exe");
-  // `_?=` runs it in place and makes it wait; it must be the last argument, unquoted.
-  await run(uninstaller, [`/S _?=${installDir}`], {
-    timeout: 180_000,
-    windowsVerbatimArguments: true,
-  });
-  const removed = await shell<ShellState>("State");
-  expect(removed.offered).toBe(false);
-  expect(removed.progIdCommand).toBeNull();
-  expect(removed.sendTo).toEqual([]);
-  expect(removed.mentions, "HKCU\\Software\\Classes entries left").toEqual([]);
-  // Uninstalling changed no default either.
-  expect(removed.hkcuPdfDefault).toBe(installed.hkcuPdfDefault);
-  expect(removed.hkcrPdfDefault).toBe(installed.hkcrPdfDefault);
-  expect(removed.userChoice).toBe(installed.userChoice);
-
-  const bundle = resolve("src-tauri/target/debug/bundle/nsis");
-  const setups = (await readdir(bundle)).filter((name) =>
-    name.endsWith("-setup.exe"),
-  );
-  expect(setups, "one installer in the bundle folder").toHaveLength(1);
-  await run(join(bundle, setups[0]), [`/S /D=${installDir}`], {
-    timeout: 300_000,
-    windowsVerbatimArguments: true,
-  });
-  const again = await shell<ShellState>("State");
-  expect(again.offered).toBe(true);
-  expect(sameText(again.progIdCommand, `"${again.exe}" "%1"`)).toBe(true);
-  expect(again.sendTo.map((link) => link.name)).toEqual([PRODUCT_NAME]);
-  // Installing set no default: what it was without myCarlos, it is with it.
-  expect(again.hkcuPdfDefault).toBe(removed.hkcuPdfDefault);
-  expect(again.hkcrPdfDefault).toBe(removed.hkcrPdfDefault);
-  expect(again.userChoice).toBe(removed.userChoice);
 });
