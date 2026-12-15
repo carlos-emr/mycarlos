@@ -46,6 +46,9 @@ pub(crate) const CANCEL_REASONS: &[&str] = &[
     // The portal answered that the request's window was lost (the one 404), so it was cancelled
     // there and the patient may send again as a new message.
     "window_closed",
+    // The portal refused a part of the upload outright (not the clinic: nothing reached it), such
+    // as an outer record it would not take ("not sent: the clinic's portal refused it").
+    "portal_refused",
 ];
 
 /// Where a message is. The contract's states, by the same names on the wire.

@@ -101,6 +101,8 @@ mod recording;
 mod picked_video;
 // What the patient sent to a clinic (#282, format 22): portal_send.rs and the send commands use it.
 pub(crate) mod sent_record;
+#[cfg(test)]
+mod send_flow_tests;
 
 use ai_results::StoredAiResult;
 pub use ai_results::{check_answer as check_ai_answer, AiResultInfo, AiResultInput, AiTool};
@@ -1751,6 +1753,10 @@ pub struct VaultStore {
     /// Push notice tokens this run has handled, and whether one still waits for a check
     /// (remote_notices.rs). In memory only, and holds no link or clinic.
     push_inbox: Mutex<crate::document_push::PushInbox>,
+    /// The send to a clinic this run is uploading or may resume (#282, portal_send.rs): sealed
+    /// bytes only, never a content key. A lock empties it, after the session ticket moves, so an
+    /// upload that ends after a lock cannot put its bytes back.
+    send_slot: Mutex<crate::portal_send::SendSlot>,
 }
 
 impl VaultStore {
@@ -1781,6 +1787,7 @@ impl VaultStore {
             free_space: Mutex::new(Box::new(crate::disk_space::free_bytes)),
             camera_made: Mutex::new(None),
             push_inbox: Mutex::new(Default::default()),
+            send_slot: Mutex::new(Default::default()),
         }
     }
 
@@ -2714,6 +2721,13 @@ impl VaultStore {
         self.invalidate_collection_cache();
         self.portal_session.fetch_add(1, Ordering::AcqRel);
         run_at_test_boundary("portal.lock-after-ticket");
+        // After the ticket moved: a send parked for resuming belongs to the old session and can
+        // never resume, and an upload that ends now sees the new ticket and does not park again.
+        // Its sealed bytes go; it never had its content key here (portal_send.rs).
+        *self
+            .send_slot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Default::default();
         self.cancel_io.store(true, Ordering::Release);
         let locked = {
             let mut guard = self.session();
@@ -3419,6 +3433,18 @@ impl VaultStore {
     /// one-use code is transient: only the pending private seeds are persisted.
     pub fn portal_link_ticket(&self) -> u64 {
         self.portal_session.load(Ordering::Acquire)
+    }
+
+    /// Reads or changes the send slot (#282, portal_send.rs) under its own lock. Never called
+    /// with the session lock held by the closure's caller in a way that waits on it.
+    pub(crate) fn with_send_slot<T>(
+        &self,
+        f: impl FnOnce(&mut crate::portal_send::SendSlot) -> T,
+    ) -> T {
+        f(&mut self
+            .send_slot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()))
     }
 
     pub fn link_portal(

@@ -8093,6 +8093,13 @@ describe("durable vault UI", () => {
     scanLinkQr: "allowed",
     stopCheckingPortalLink: "write",
     removeIncompletePortalLinks: "write",
+    // Sending to a clinic (#282): asking keeps the clinic's inbox key mark, sending keeps the
+    // message, and the sent list marks interrupted sends. Picking a file only reads.
+    sendClinics: "write",
+    sendablePdfs: "allowed",
+    sendToClinic: "write",
+    resumeSend: "write",
+    sentMessages: "write",
     connectPortal: "write",
     // Removes a link that has delivered nothing: a change to the vault (main's #476 added it).
     removePortalLink: "write",

@@ -143,6 +143,7 @@ mod received;
 mod route_picker;
 mod sealed_inbox;
 mod send_contract;
+mod portal_send;
 #[allow(dead_code)] // Production authenticated clinic linking remains a later step (#55).
 mod signed_pdf;
 mod signed_pdf_helper;
@@ -5054,6 +5055,124 @@ async fn vault_portal_remove_incomplete_links(
         .await
         .map_err(|_| PublicError::from(VaultError::Storage))?
         .map_err(Into::into)
+}
+
+/// Each working clinic link: whether it offers sending now, and its verified upload requests
+/// (#282, portal_send.rs). Asks the portals; an unreachable one is one link's problem.
+#[tauri::command]
+async fn vault_send_clinics(
+    store: State<'_, StoreHandle>,
+) -> CommandResult<Vec<portal_send::ClinicSend>> {
+    let store = store.pin();
+    let session = store.portal_link_ticket();
+    let store = Arc::clone(store.arc());
+    tauri::async_runtime::spawn_blocking(move || {
+        portal_send::clinics(
+            &store,
+            session,
+            &portal_send::portal_gateway,
+            now_ms() / 1000,
+        )
+    })
+    .await
+    .map_err(|_| PublicError::from(VaultError::Storage))?
+    .map_err(Into::into)
+}
+
+/// The PDFs the patient added themselves, which a request may be answered with (#282): ids,
+/// names and sizes only.
+#[tauri::command]
+async fn vault_sendable_pdfs(
+    store: State<'_, StoreHandle>,
+) -> CommandResult<Vec<vault::sent_record::SendablePdf>> {
+    let store = store.pin();
+    let store = Arc::clone(store.arc());
+    tauri::async_runtime::spawn_blocking(move || store.sendable_pdfs(None))
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))?
+        .map_err(Into::into)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SendToClinicRequest {
+    link_id: Uuid,
+    request_ref: String,
+    record_id: Uuid,
+}
+
+/// Answers a clinic's upload request with one PDF the patient added (#282): sealed, kept as
+/// queued, then sent. The reply says how far it got; the sent record says the rest.
+#[tauri::command]
+async fn vault_send_to_clinic(
+    store: State<'_, StoreHandle>,
+    request: SendToClinicRequest,
+) -> CommandResult<portal_send::SendReply> {
+    let store = store.pin();
+    let session = store.portal_link_ticket();
+    let store = Arc::clone(store.arc());
+    tauri::async_runtime::spawn_blocking(move || {
+        let now = now_ms();
+        portal_send::send(
+            &store,
+            session,
+            &portal_send::portal_gateway,
+            request.link_id,
+            &request.request_ref,
+            request.record_id,
+            now / 1000,
+            now,
+        )
+    })
+    .await
+    .map_err(|_| PublicError::from(VaultError::Storage))?
+    .map_err(Into::into)
+}
+
+/// Resumes a send whose connection dropped, in the same run and session (#282).
+#[tauri::command]
+async fn vault_resume_send(
+    store: State<'_, StoreHandle>,
+    message_id: Uuid,
+) -> CommandResult<portal_send::SendReply> {
+    let store = store.pin();
+    let session = store.portal_link_ticket();
+    let store = Arc::clone(store.arc());
+    tauri::async_runtime::spawn_blocking(move || {
+        portal_send::resume(
+            &store,
+            session,
+            &portal_send::portal_gateway,
+            message_id,
+            now_ms(),
+        )
+    })
+    .await
+    .map_err(|_| PublicError::from(VaultError::Storage))?
+    .map_err(Into::into)
+}
+
+/// The sent record, brought up to date from the portals where they answer (#282).
+#[tauri::command]
+async fn vault_sent_messages(
+    store: State<'_, StoreHandle>,
+) -> CommandResult<vault::sent_record::SentList> {
+    let store = store.pin();
+    let session = store.portal_link_ticket();
+    let store = Arc::clone(store.arc());
+    tauri::async_runtime::spawn_blocking(move || {
+        let now = now_ms();
+        portal_send::refresh(
+            &store,
+            session,
+            &portal_send::portal_gateway,
+            now / 1000,
+            now,
+        )
+    })
+    .await
+    .map_err(|_| PublicError::from(VaultError::Storage))?
+    .map_err(Into::into)
 }
 
 #[tauri::command]
@@ -10852,6 +10971,11 @@ pub fn run() {
             vault_portal_remove_link,
             vault_portal_stop_checking_link,
             vault_portal_remove_incomplete_links,
+            vault_send_clinics,
+            vault_sendable_pdfs,
+            vault_send_to_clinic,
+            vault_resume_send,
+            vault_sent_messages,
             vault_forget_refused_deliveries,
             vault_notification_status,
             vault_set_notifications,

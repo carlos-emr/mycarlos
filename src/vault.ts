@@ -319,6 +319,94 @@ export interface ScannedLink {
   code: string;
 }
 
+/** Why sending is not offered, or a send did not happen (#282, portal_send.rs `SendProblem`). */
+export type SendProblem =
+  | "notOffered"
+  | "notAccepting"
+  | "keyUnverified"
+  | "unreachable"
+  | "deviceRemoved"
+  | "requestClosed"
+  | "fileTooLarge"
+  | "notPdf"
+  | "busy"
+  | "refused"
+  | "windowClosed"
+  | "interrupted";
+
+/** Where a sent message is: the contract's states (#282). */
+export type SendStatus =
+  | "queued"
+  | "sending"
+  | "received"
+  | "collected"
+  | "filed"
+  | "refused"
+  | "expired"
+  | "recalled"
+  | "cancelled";
+
+/** One clinic-signed upload request, verified on this device. The words are the clinic's. */
+export interface RequestCard {
+  requestRef: string;
+  provider: string;
+  need: string;
+  why: string;
+  createdAtMs: number;
+  expiresAtMs: number;
+  maxFiles: number;
+  maxBytes: number;
+  /** False: the request is closed (used, withdrawn, expired or declined). */
+  open: boolean;
+}
+
+export interface ClinicSend {
+  linkId: string;
+  clinicName: string;
+  /** Null when sending is offered. */
+  problem: SendProblem | null;
+  requests: RequestCard[];
+  /** Requests that did not open or verify: never shown, only counted. */
+  unreadable: number;
+}
+
+export interface SendablePdf {
+  recordId: string;
+  profileId: string;
+  name: string;
+  size: number;
+  importedAtMs: number;
+}
+
+export interface SendReply {
+  messageId: string | null;
+  status: SendStatus | null;
+  problem: SendProblem | null;
+}
+
+export interface SentSummary {
+  messageId: string;
+  linkId: string;
+  profileId: string;
+  clinicName: string | null;
+  status: SendStatus;
+  statusAtMs: number;
+  queuedAtMs: number;
+  expiresAtMs: number;
+  /** For refused, the clinic's reason; for cancelled, the app's. */
+  reason: string | null;
+  files: { name: string; mediaType: string; size: number }[];
+  /** An acknowledgement was seen that did not verify: never shown as success. */
+  unverifiedAck: boolean;
+  /** After the clinic collected it, what the portal alone claims. */
+  portalSays: SendStatus | null;
+}
+
+export interface SentList {
+  messages: SentSummary[];
+  pruned: number;
+}
+
 export interface PortalLinkSummary {
   id: string;
   portalBase: string;
@@ -901,6 +989,21 @@ export interface VaultBridge {
   stopCheckingPortalLink?(linkId: string): Promise<void>;
   /** Removes every incomplete attempt (#160); resolves with how many. */
   removeIncompletePortalLinks?(): Promise<number>;
+  /** Each working clinic link: whether it offers sending, and its clinic-signed requests
+   * (#282). Asks the portals. */
+  sendClinics?(): Promise<ClinicSend[]>;
+  /** The PDFs the patient added themselves: what a request may be answered with (#282). */
+  sendablePdfs?(): Promise<SendablePdf[]>;
+  /** Answers a request with one of those PDFs (#282): sealed and kept, then sent. */
+  sendToClinic?(
+    linkId: string,
+    requestRef: string,
+    recordId: string,
+  ): Promise<SendReply>;
+  /** Resumes a send whose connection dropped, in the same session (#282). */
+  resumeSend?(messageId: string): Promise<SendReply>;
+  /** The sent record, brought up to date where the portals answer (#282). */
+  sentMessages?(): Promise<SentList>;
   /** Reads one linked device's approval status from its portal and saves the
    * clinic's answer (#131). It only reads: no request is sent or started. */
   refreshDeviceApproval?(linkId: string): Promise<PortalApprovalCheck>;
@@ -1658,6 +1761,15 @@ export function createVaultBridge(): VaultBridge {
       invoke("vault_portal_stop_checking_link", { linkId }),
     removeIncompletePortalLinks: () =>
       invoke("vault_portal_remove_incomplete_links"),
+    sendClinics: () => invoke<ClinicSend[]>("vault_send_clinics"),
+    sendablePdfs: () => invoke<SendablePdf[]>("vault_sendable_pdfs"),
+    sendToClinic: (linkId, requestRef, recordId) =>
+      invoke<SendReply>("vault_send_to_clinic", {
+        request: { linkId, requestRef, recordId },
+      }),
+    resumeSend: (messageId) =>
+      invoke<SendReply>("vault_resume_send", { messageId }),
+    sentMessages: () => invoke<SentList>("vault_sent_messages"),
     requestDeviceApproval: (linkId) =>
       invoke("vault_request_device_approval", { linkId }),
     submitApprovalCode: (linkId, code) =>
