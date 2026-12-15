@@ -2899,7 +2899,9 @@ mod tests {
             format!("{}.removing-", second.text()),
             format!("{id}.removing-not-an-id"),
             format!("not-an-id.removing-{other}"),
-            format!("{}.removing-{other}", id.to_uppercase()),
+            // A fixed id of its own: on a file system that ignores case, `id` in capitals would
+            // be the same name as the real leftover below.
+            format!("ABCDEF00-0000-4000-8000-00000000000A.removing-{other}"),
             format!("{id}.removing-{other}.kept"),
             format!("{id}.removed-{other}"),
             format!(".removing-{other}"),
