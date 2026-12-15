@@ -234,7 +234,8 @@ test("Send to several files while myCarlos is locked: sealed with no names shown
       files.notPdf,
     ]);
     await waitForExit(sent.pid);
-    // While locked, nothing that names a file reaches the page.
+    // While locked, nothing that names a file reaches the page. (`every` also holds for an empty
+    // list: that the files did arrive while locked is shown after unlock, where they are `sealed`.)
     const locked = await waiting(session);
     expect(locked.files.every((file) => file.name === "")).toBe(true);
     for (const path of [files.second, files.third, files.notPdf])
