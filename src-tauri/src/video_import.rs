@@ -700,7 +700,11 @@ fn zero_samples(
     let Ok((_, table)) = minf_children(moov, media, budget) else {
         return Ok(());
     };
-    for (start, length) in sample_ranges(moov, &table, budget)?.unwrap_or_default() {
+    // A track that has a sample table but not one this reads (sizes in a compact `stz2`, or no
+    // chunk offsets) keeps samples whose place is not known: they could not be zeroed, so the file
+    // is refused rather than imported with them (#692).
+    let ranges = sample_ranges(moov, &table, budget)?.ok_or(Refusal::Damaged)?;
+    for (start, length) in ranges {
         plan.edit()?;
         plan.zero.push((start, length));
         plan.removed.push((start, length));
@@ -1264,6 +1268,41 @@ pub(crate) mod tests {
         let mut parts = tkhd(1920, 1080);
         parts.extend(bx(b"mdia", &mdia));
         bx(b"trak", &parts)
+    }
+
+    #[test]
+    fn a_removed_track_whose_samples_cannot_be_found_is_refused() {
+        // #692: a location track whose sample sizes are in a compact `stz2` table, which is not
+        // read, so its samples (the marker) could not be zeroed.
+        let file0 = video(false, &[], &[]);
+        let start = mdat_start(&file0);
+        let with_stz2 = |track: Vec<u8>| {
+            let at = track.windows(4).position(|w| w == b"stsz").unwrap();
+            let mut track = track;
+            track[at..at + 4].copy_from_slice(b"stz2");
+            track
+        };
+        let readable = trak(b"meta", b"mebx", true, (start + 8, 16));
+        let file = video(false, &[], &[readable.clone()]);
+        assert!(analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP).is_ok());
+        let file = video(false, &[], &[with_stz2(readable)]);
+        assert_eq!(
+            analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP).unwrap_err(),
+            Refusal::Damaged
+        );
+        // The same with no chunk offsets at all.
+        let without_offsets = {
+            let track = trak(b"meta", b"mebx", true, (start + 8, 16));
+            let at = track.windows(4).position(|w| w == b"stco").unwrap();
+            let mut track = track;
+            track[at..at + 4].copy_from_slice(b"xxxx");
+            track
+        };
+        let file = video(false, &[], &[without_offsets]);
+        assert_eq!(
+            analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP).unwrap_err(),
+            Refusal::Damaged
+        );
     }
 
     #[test]
