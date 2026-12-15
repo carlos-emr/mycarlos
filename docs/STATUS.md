@@ -329,9 +329,11 @@ The Playwright smoke test captures the same route at desktop and Pixel 7 viewpor
       by earlier builds (`.atomicwrite*` beside an export) are not tracked and are not removed.
 - [ ] Confirm on iOS and sandboxed macOS that the save picker's folder allows creating the export
       staging folder at all.
-- [ ] Confirm on Windows that PDFs in a OneDrive Files On-Demand folder can be imported. Import
-      refuses every reparse point, not only links and junctions, and cloud-synchronized files may
-      carry a reparse tag even when fully downloaded.
+- [ ] Confirm on a Windows computer with OneDrive itself that PDFs in a Files On-Demand folder can
+      be imported (TESTING.md, "Importing from OneDrive on Windows"). A picked file with a
+      cloud-file reparse tag is now let through and downloaded; links, junctions and every other
+      reparse point are still refused. A Windows test imports a real cloud file from a small test
+      sync provider, but nobody has tried OneDrive's own.
 - [ ] Run true power-cut/filesystem crash testing around the atomic replacement primitive on every
       supported filesystem and physical target; subprocess termination coverage is implemented.
 - [ ] Reproduce genuine full-filesystem behavior and test OS backup/restore. Deterministic

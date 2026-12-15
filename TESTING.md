@@ -848,6 +848,28 @@ system's authorities only.
 
 Moved to [docs/TESTING-DEV.md](docs/TESTING-DEV.md#linking-a-phone-to-a-test-portal-on-your-computer).
 
+## Importing from OneDrive on Windows (#7)
+
+Needs a Windows computer signed in to OneDrive, with **Files On-Demand** on (OneDrive → Settings →
+Sync and backup → Advanced settings). Use made-up PDFs only.
+
+1. Put two made-up PDFs in your OneDrive folder (or in **Documents**, if OneDrive backs it up) and
+   wait for the green tick on both.
+2. Right-click the first and choose **Free up space**. Its icon becomes a cloud: the file is no
+   longer on this computer. Leave the second as it is (green tick).
+3. In myCarlos, **Add file**, and pick the second one (downloaded). It is imported and opens with
+   **Read**.
+4. **Add file** again and pick the first one (cloud icon). OneDrive downloads it, which can take a
+   moment, and it is imported and opens with **Read**. Its icon in File Explorer is now a tick.
+5. Choose **Free up space** on a third made-up PDF, turn the computer's network off, and try to
+   import it. It cannot be downloaded: myCarlos says the file could not be imported and adds
+   nothing. Turn the network back on.
+6. The same opening is used for a backup file and a handover file. If you keep a backup in
+   OneDrive, choose **Free up space** on it and start a restore from it: it is downloaded and read.
+
+Report anything else: "Check the requested information and try again" for a file with a tick or a
+cloud, a long wait with no progress, or a document that imports empty.
+
 ## Password-protected PDFs
 
 Use sample data only: `src-tauri/tests/fixtures/locked-pdf/` holds FAKE PDFs locked the way CARLOS

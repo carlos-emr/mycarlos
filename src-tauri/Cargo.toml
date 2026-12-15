@@ -245,6 +245,15 @@ name = "native_dialog_macos"
 path = "tests/native_dialog_macos.rs"
 harness = false
 
+# Tests only (#7): a small Cloud Files sync provider that makes a real cloud file to import, and
+# the control code that sets a reparse tag. The same locked crate as above, with more features.
+[target.'cfg(windows)'.dev-dependencies]
+windows = { version = "=0.61.3", features = [
+    "Win32_Storage_CloudFilters",
+    "Win32_System_CorrelationVector",
+    "Win32_System_IO",
+] }
+
 # Only the platform event harness needs event construction and run-loop dates.
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSDate", "NSRunLoop"] }

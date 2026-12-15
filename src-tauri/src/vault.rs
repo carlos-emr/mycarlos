@@ -45,6 +45,9 @@ mod cloud_keys;
 mod delivery;
 // Notice keys (#230): enrolled and wiped by the commands and the tray (tray_notices.rs).
 mod notice_keys;
+// A file the patient picked: a cloud drive's file is let through, a link never (#7).
+mod picked_file;
+pub(crate) use picked_file::open_picked_read;
 // The push hooks and the Preferences choice will call most of this (document_push.rs).
 #[cfg_attr(not(test), allow(dead_code))]
 mod remote_notices;

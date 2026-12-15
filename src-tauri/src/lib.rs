@@ -6289,7 +6289,7 @@ fn open_profile_import_source(
     source: tauri_plugin_fs::FilePath,
 ) -> Result<std::io::BufReader<std::fs::File>, VaultError> {
     if let Ok(path) = source.clone().into_path() {
-        return vault::open_regular_read(&path)
+        return vault::open_picked_read(&path)
             .map(std::io::BufReader::new)
             .map_err(|_| VaultError::Invalid);
     }
@@ -6609,7 +6609,7 @@ fn open_restore_source(
         // As for imports: a regular file, opened without following a link or
         // waiting on a pipe or device.
         return Ok(Box::new(std::io::BufReader::new(
-            vault::open_regular_read(&path).map_err(|_| VaultError::BackupNotOpened)?,
+            vault::open_picked_read(&path).map_err(|_| VaultError::BackupNotOpened)?,
         )));
     }
     let mut options = OpenOptions::new();
@@ -7504,7 +7504,9 @@ fn open_source_reader(
     #[cfg(desktop)]
     {
         if let Ok(local_path) = path.clone().into_path() {
-            let file = vault::open_regular_read(&local_path).map_err(import_source_error)?;
+            // A file in a cloud drive's folder (OneDrive) is downloaded if need be; a link is
+            // still refused (#7).
+            let file = vault::open_picked_read(&local_path).map_err(import_source_error)?;
             return Ok(Box::new(file));
         }
     }
@@ -11505,9 +11507,9 @@ mod tests {
     #[test]
     fn a_picked_file_that_is_gone_is_not_a_storage_error() {
         let dir = tempfile::tempdir().unwrap();
-        let missing = vault::open_regular_read(&dir.path().join("moved.pdf")).unwrap_err();
+        let missing = vault::open_picked_read(&dir.path().join("moved.pdf")).unwrap_err();
         assert!(matches!(import_source_error(missing), VaultError::NotFound));
-        let directory = vault::open_regular_read(dir.path()).unwrap_err();
+        let directory = vault::open_picked_read(dir.path()).unwrap_err();
         assert!(matches!(
             import_source_error(directory),
             VaultError::Invalid
@@ -15737,7 +15739,7 @@ mod tests {
         symlink(&target, &link).unwrap();
 
         assert_eq!(
-            vault::open_regular_read(&link).unwrap_err().kind(),
+            vault::open_picked_read(&link).unwrap_err().kind(),
             io::ErrorKind::InvalidData
         );
     }
