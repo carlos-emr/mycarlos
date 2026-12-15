@@ -15803,11 +15803,12 @@ mod tests {
         // Windows and Android show the schemes as `http://<scheme>.localhost` (the webview's
         // custom-protocol workaround), so only their overlays add those two origins, and nothing else.
         let with_http_origins = |csp: &str| {
-            csp.replacen("ipc:", "ipc: http://ipc.localhost", 1).replacen(
-                "mycarlos-video:",
-                "mycarlos-video: http://mycarlos-video.localhost",
-                1,
-            )
+            csp.replacen("ipc:", "ipc: http://ipc.localhost", 1)
+                .replacen(
+                    "mycarlos-video:",
+                    "mycarlos-video: http://mycarlos-video.localhost",
+                    1,
+                )
         };
         for overlay in [
             include_str!("../tauri.windows.conf.json"),

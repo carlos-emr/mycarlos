@@ -1936,7 +1936,7 @@ fn exchange(
     // Between requests the model writes nothing (#691): every line answers the request in flight,
     // and a request that ends any other way than with its answer stops the model. A line already
     // waiting was written unasked, so the model is not to be trusted with this request.
-    if matches!(running.lines.try_recv(), Ok(_)) {
+    if running.lines.try_recv().is_ok() {
         return Err(RunnerError::Protocol(
             "wrote without being asked".to_owned(),
         ));
