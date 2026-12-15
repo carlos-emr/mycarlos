@@ -1434,7 +1434,7 @@ unlock-autoLock =
 
 unlock-forgot-summary = Esqueceu sua frase secreta?
 
-unlock-noKey-body = Sem ela, a única forma de voltar a entrar é deixar este cofre de lado e começar de novo. O cofre deixado de lado fica neste dispositivo, criptografado. Para abri-lo, é necessária a frase secreta original dele ou a chave de recuperação correspondente.
+unlock-noKey-body = Sem ela, a única forma de voltar a entrar é deixar o seu cofre de lado e começar de novo. Digite primeiro o nome de usuário do seu cofre no campo acima. Nenhum cofre é deixado de lado sem o nome de usuário dele. O cofre deixado de lado fica neste dispositivo, criptografado. Para abri-lo, é necessária a frase secreta original dele ou a chave de recuperação correspondente.
 
 unlock-noKey-heading = Não tem uma chave de recuperação?
 
@@ -3178,6 +3178,8 @@ native-error-51 = Essa pasta pertence ao myCarlos, então nada pode ser salvo ne
 native-error-52 = O arquivo foi gravado, mas depois não pôde ser verificado, então não foi mantido. Nada foi alterado. Tente novamente e, se continuar acontecendo, escolha outra pasta.
 
 native-error-53 = A frase secreta contém uma quebra de linha ou uma tabulação. Remova-a (ao colar, é comum que uma seja adicionada no final) e tente novamente.
+
+native-error-54 = Não foi possível preparar os registros desta pessoa para a entrega, então nada foi salvo. Nada do que você digitou causou isso. Tente novamente e, se continuar acontecendo, informe o problema.
 
 hiddenPeople-title = Pessoas ocultas
 

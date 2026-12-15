@@ -66,8 +66,8 @@ use super::{
     decode_key_text, derive_passphrase_key, encode_key_text, kdf_config_with_salt, object_aad,
     unwrap_secret, valid_birth_date, valid_kdf_config, valid_record_name, validate_new_passphrase,
     wrap_secret, HmacSha256, KdfConfig, SecretKey, VaultError, WrappedSecret, CHUNK_SIZE,
-    CROCKFORD_ALPHABET, MAX_PASSPHRASE_BYTES, OBJECT_MAGIC, RECOVERY_KEY_BYTES,
-    RECOVERY_KEY_CHECK_LABEL,
+    CROCKFORD_ALPHABET, MAX_PASSPHRASE_BYTES, MAX_RECORD_NAME_LEN, OBJECT_MAGIC,
+    RECOVERY_KEY_BYTES, RECOVERY_KEY_CHECK_LABEL,
 };
 
 /// 16 bytes, like the backup's.
@@ -419,20 +419,23 @@ impl PackageManifest {
             return Err(PackageError::TooLarge);
         }
         let profile = &self.profile;
-        if !valid_name(&profile.display_name)
-            || profile.full_name.as_deref().is_some_and(|n| !valid_name(n))
+        if !valid_label(&profile.display_name)
+            || profile
+                .full_name
+                .as_deref()
+                .is_some_and(|n| !valid_label(n))
             || profile
                 .birth_date
                 .as_deref()
                 .is_some_and(|d| !valid_birth_date(d))
             || profile.previous_full_names.len() > MAX_PREVIOUS_NAMES
-            || profile.previous_full_names.iter().any(|n| !valid_name(n))
+            || profile.previous_full_names.iter().any(|n| !valid_label(n))
         {
             return Err(PackageError::Invalid);
         }
         let mut folder_ids = HashSet::new();
         for folder in &self.folders {
-            if !valid_name(&folder.name) || !folder_ids.insert(folder.id) {
+            if !valid_label(&folder.name) || !folder_ids.insert(folder.id) {
                 return Err(PackageError::Invalid);
             }
         }
@@ -502,9 +505,20 @@ impl PackageManifest {
     }
 }
 
-/// A name a person sees: the vault's own rule for a name.
+/// A document's name: the vault's own rule for one, which refuses "/" and "\".
 fn valid_name(name: &str) -> bool {
     valid_record_name(name)
+}
+
+/// A person's name (and their full and previous names) or a folder's name: the document rule
+/// without its ban on "/" and "\", which the vault allows in these ("FAKE Sam/Samantha",
+/// "Labs/Imaging"). None of them names a file, in the package or on export, so that ban only
+/// refused a person the vault already holds and made them impossible to hand over (#710). The
+/// length bound stays the package's own: an import cuts a longer name to the vault's limit.
+fn valid_label(name: &str) -> bool {
+    !name.trim().is_empty()
+        && name.chars().count() <= MAX_RECORD_NAME_LEN
+        && !name.chars().any(char::is_control)
 }
 
 /// A short label or code that is not a name: bounded, no control characters.

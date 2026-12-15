@@ -485,6 +485,11 @@ pub enum VaultError {
     /// result. Not a typing mistake, so it is not `Invalid`.
     #[error("the file could not be checked after it was written")]
     PackageNotVerified,
+    /// The handover package made from a person's records, before anything is typed or written,
+    /// failed the package's own check: the vault holds something the package format cannot carry.
+    /// Not a typing mistake, so it is not `Invalid` (#710).
+    #[error("the person's records could not be made into a handover package")]
+    HandoverNotPrepared,
     /// A typed passphrase holds a control character (a line break or a tab a paste added, which
     /// the field hides): said as that, not as a generic refusal.
     #[error("the passphrase holds a line break or another control character")]
@@ -1456,16 +1461,6 @@ pub(crate) enum NoticeKeyVault {
     None,
     /// A vault is here but its id cannot be read: the caller must not guess.
     Unknown,
-}
-
-impl NoticeKeyVault {
-    /// The id, when there is one.
-    pub(crate) fn id(self) -> Option<Uuid> {
-        match self {
-            Self::Id(id) => Some(id),
-            Self::None | Self::Unknown => None,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
@@ -6200,7 +6195,9 @@ impl VaultStore {
     /// Sets the vault aside (#71's third part): moves it, whole and still
     /// encrypted, into `set-aside/` in one rename, so that the passphrase or
     /// recovery key it had still opens it. Nothing is erased. An open,
-    /// writable vault records it in its history first.
+    /// writable vault records it in its history first. The app sets a vault aside by its
+    /// username (`VaultSlots::set_aside_named`, #722); this form is for tests.
+    #[cfg(test)]
     pub fn reset(&self) -> Result<(), VaultError> {
         self.reset_checked(None).map(drop)
     }

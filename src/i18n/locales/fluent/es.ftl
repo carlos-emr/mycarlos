@@ -1434,7 +1434,7 @@ unlock-autoLock =
 
 unlock-forgot-summary = ¿Olvidó su frase de contraseña?
 
-unlock-noKey-body = Sin ella, la única forma de volver a entrar es apartar esta bóveda y empezar de nuevo. La bóveda apartada se queda en este dispositivo, cifrada. Para abrirla se necesita su frase de contraseña original o la clave de recuperación correspondiente.
+unlock-noKey-body = Sin ella, la única forma de volver a entrar es apartar su bóveda y empezar de nuevo. Escriba primero el nombre de usuario de su bóveda en el campo de arriba. Ninguna bóveda se aparta sin su nombre de usuario. La bóveda apartada se queda en este dispositivo, cifrada. Para abrirla se necesita su frase de contraseña original o la clave de recuperación correspondiente.
 
 unlock-noKey-heading = ¿No tiene una clave de recuperación?
 
@@ -3178,6 +3178,8 @@ native-error-51 = Esa carpeta pertenece a myCarlos, así que no se puede guardar
 native-error-52 = El archivo se escribió, pero después no se pudo comprobar, así que no se conservó. No se cambió nada. Inténtelo de nuevo y, si sigue ocurriendo, elija otra carpeta.
 
 native-error-53 = La frase de contraseña contiene un salto de línea o un tabulador. Quítelo (al pegar suele añadirse uno al final) e inténtelo de nuevo.
+
+native-error-54 = Los registros de esta persona no se pudieron preparar para entregarlos, así que no se guardó nada. Nada de lo que escribió lo causó. Inténtelo de nuevo y, si sigue ocurriendo, infórmelo.
 
 hiddenPeople-title = Personas ocultas
 

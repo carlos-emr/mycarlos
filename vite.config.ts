@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import process from "node:process";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { resolveBuildType } from "./src/buildTypeRule.ts";
 
 const host = process.env.TAURI_DEV_HOST;
 
@@ -26,6 +27,10 @@ export default defineConfig({
   define: {
     __MYCARLOS_VERSION__: JSON.stringify(version),
     __MYCARLOS_COMMIT__: JSON.stringify(commit),
+    // Evaluation unless MYCARLOS_BUILD_TYPE=release (#728); Rust reads the same variable in build.rs.
+    __MYCARLOS_BUILD_TYPE__: JSON.stringify(
+      resolveBuildType(process.env.MYCARLOS_BUILD_TYPE),
+    ),
   },
   clearScreen: false,
   server: {
