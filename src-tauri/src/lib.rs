@@ -10314,11 +10314,14 @@ async fn vault_reset(
     app: tauri::AppHandle,
     store: State<'_, StoreHandle>,
     picks: State<'_, Arc<PendingPicks>>,
+    received: State<'_, Arc<ReceivedFiles>>,
     throttle: State<'_, Arc<AttemptThrottle>>,
     request: ResetRequest,
     locale: Option<UiLocale>,
 ) -> CommandResult<bool> {
     let store = store.pin();
+    // The screen's own handle: `store` is the named vault's from the confirmation on.
+    let vaults = store.clone();
     let locale = locale.unwrap_or_default();
     if !locale.reset_phrase_matches(&request.confirmation)? {
         return Err(PublicError::from(VaultError::Invalid));
@@ -10381,6 +10384,18 @@ async fn vault_reset(
             .unwrap_or(Err(VaultError::Storage))?;
     }
     stop_work_for_lock(&picks);
+    // The files the operating system offered the app belong to the session they came in (#683):
+    // a set-aside ends it, so they go, and do not follow the owner into the vault opened or set
+    // up next. Then the screen starts on the default vault, as it does after a lock (#357).
+    {
+        let picks = Arc::clone(picks.inner());
+        let received = Arc::clone(received.inner());
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            received.clear();
+            vaults.return_to_default(|| stop_work_for_switch(&picks, &received));
+        })
+        .await;
+    }
     cancel_native_pdf(&app);
     #[cfg(target_os = "ios")]
     {
@@ -11479,6 +11494,30 @@ mod tests {
         assert!(body[..erase].contains("stop_work_for_lock(&picks);"));
         assert!(body[..erase].contains("cancel_native_pdf(&app);"));
         assert!(body[erase..].contains("stop_work_for_lock(&picks);"));
+    }
+
+    /// #683: the files shared to the app and waiting to be filed belong to the session a
+    /// set-aside ends. They are dropped once the vault is gone, never before (a declined or failed
+    /// set-aside keeps them), and the screen goes back to the default vault as after a lock.
+    #[test]
+    fn a_set_aside_drops_the_files_waiting_to_be_filed_once_the_vault_is_gone() {
+        let body = command_body("vault_reset");
+        let erase = body
+            .find("target.set_aside_named(&name, expected)")
+            .expect("the step that ends the session");
+        assert!(!body[..erase].contains("received.clear()"));
+        assert!(!body[..erase].contains("return_to_default("));
+        let dropped = body[erase..]
+            .find("received.clear();")
+            .expect("the waiting files are dropped");
+        let moved = body[erase..]
+            .find("vaults.return_to_default(|| stop_work_for_switch(&picks, &received));")
+            .expect("the screen returns to the default vault");
+        assert!(dropped < moved);
+        // The handle that moves the screen is the screen's own, taken before `store` is the
+        // named vault's.
+        let own = body.find("let vaults = store.clone();").expect("vaults");
+        assert!(own < body.find("let Some((store, checked)) = target").unwrap());
     }
 
     /// #679: a command that changes a setting of this device asks for an unlocked vault before
