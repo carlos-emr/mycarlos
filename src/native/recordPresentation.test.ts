@@ -7,11 +7,14 @@ import {
   formatBackupSize,
   formatBytes,
   formatFileSize,
+  MAX_NAME_CHARS,
+  NAME_INPUT_MAX_LENGTH,
   nameIsShared,
   nameTooLong,
   recordKind,
   searchKey,
 } from "./recordPresentation";
+import vaultRs from "../../src-tauri/src/vault.rs?raw";
 
 describe("recordKind", () => {
   it.each([
@@ -92,6 +95,25 @@ describe("nameTooLong", () => {
     expect(nameTooLong("\u{1F4C1}".repeat(120))).toBe(false);
     expect(nameTooLong(`  ${"a".repeat(120)}  `)).toBe(false);
     expect(nameTooLong("a".repeat(121))).toBe(true);
+  });
+
+  it("allows the same number of characters as the vault's own check", () => {
+    // The limit is written twice, here and in `validate_name`; a change to one must change the
+    // other, or the page would offer a name the vault refuses (or refuse one it takes).
+    const check =
+      /fn validate_name\(name: &str\)[^]*?\.chars\(\)\.count\(\) > (\d+)/.exec(
+        vaultRs,
+      );
+    expect(check, "validate_name's limit in vault.rs").not.toBeNull();
+    expect(Number(check![1])).toBe(MAX_NAME_CHARS);
+  });
+
+  it("lets a name of the most characters be typed, even of characters that take two units", () => {
+    // An input's maxLength counts UTF-16 units: a name of astral characters (emoji, rarer
+    // CJK) at the limit must still fit in the box, so the check above, not the box, refuses.
+    const longest = "\u{1F4C1}".repeat(MAX_NAME_CHARS);
+    expect(longest.length).toBeLessThanOrEqual(NAME_INPUT_MAX_LENGTH);
+    expect(nameTooLong(longest)).toBe(false);
   });
 });
 
