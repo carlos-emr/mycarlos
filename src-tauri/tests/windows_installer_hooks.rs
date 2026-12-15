@@ -149,7 +149,12 @@ fn problems(hooks_text: &str, bundle_config: &serde_json::Value) -> Vec<String> 
     let uninstall = hooks.body("NSIS_HOOK_POSTUNINSTALL");
     let mut found = Vec::new();
 
-    if hooks_text.contains("UserChoice") {
+    // Statements only (anywhere in the file, inside a macro or not): a comment may name it.
+    if hooks_text
+        .lines()
+        .filter_map(statement)
+        .any(|s| s.args.iter().any(|arg| arg.contains("UserChoice")))
+    {
         found.push("the hooks touch Explorer's UserChoice".to_owned());
     }
     if bundle_config
@@ -345,6 +350,13 @@ fn each_rule_fires_on_hooks_that_break_it() {
         ),
         "UserChoice",
     );
+    // ...but a comment that names it is not a statement (the real file's header does).
+    assert!(real.contains("; nothing touches Explorer's UserChoice"));
+    assert!(changed(
+        "  ; Tell Explorer the associations changed",
+        "  ; never DeleteRegKey ...\\UserChoice\n  ; Tell Explorer the associations changed",
+    )
+    .is_empty());
     // The OpenWithProgids value is left behind.
     says(
         changed(
