@@ -352,7 +352,8 @@ the stage folders sooner is not decided: today, and an open question (question 2
 - has no analytics, telemetry or crash reporting;
 - has no automatic updates yet (updates are planned through app stores and a signed desktop
   updater);
-- sends nothing to CARLOS, a clinic or the developers.
+- sends nothing to CARLOS, a clinic or the developers, except a file the patient chooses to send to
+  a linked clinic that asked for it (#282, below; off until that clinic turns it on).
 
 The framework the app is built on includes a network library, used only to reload the screens while
 a developer works on the phone versions; an installed app loads its screens from inside itself.
@@ -395,6 +396,27 @@ the portal when the patient asks (links a clinic, or checks for documents), and 
 when a notice is owed; a request still running when the app goes to the background or the vault locks is
 dropped (NET-08). **Not yet verified on a phone:** a real connection from an Android phone has not
 been run (TESTING.md, "Linking a clinic on Android").
+
+**Sending a file a clinic asked for (#282, slice 1; off until the clinic's portal and CARLOS turn it
+on).** This is the one case where a patient's own document leaves the device for a clinic, and only
+when the patient presses Send. A clinic first asks: its request (who asks, what, why, until when) is
+signed by the clinic and sealed to this device, so the portal never reads its words and cannot make
+one up; a request that does not open or verify is not shown. The patient picks **one PDF they added
+themselves** (never a document a clinic delivered, in this slice), sees a review with the clinic, the
+file's name and size and a fixed notice that this is not for emergencies, and sends. The file and its
+name are sealed in the vault's process to the clinic's inbox key, which the app checks against the
+clinic's pinned signing keys before using it. The portal stores only ciphertext and an outer record
+of ids, sizes, hashes and times (`mycarlos-send/1`, the portal's `docs/architecture/mycarlos-send.md`);
+nothing personal is in it. The clinic's system opens it, scans it for viruses and files it for review.
+
+What stays on the device: a **sent record** inside the vault (format 22, `VAULT_FORMAT.md`) with the
+message's ids, the file's name, size and hash, the clinic's signed request and acknowledgements, and
+its state. Its history entries carry ids and states only, never a name or the request's words. The
+key that seals a message exists only in memory while it is sealed; a lock, a restart or a crash ends
+a send that is under way, and the app asks the portal to delete what it holds ("not sent:
+interrupted"). The patient is told what happened only in the contract's words ("waiting for review at
+the clinic", never "read" or "seen"); an answer that does not verify as the clinic's is shown as
+unverified and never as success. In v1 this is offered on computers only.
 
 **Tray notices (built in #230, after the tray #206; Portal contract merged in carlos-portal#88).**
 With the tray, closing the window locks the vault. While unlocked and tray notices are wanted (tray mode and notices both on: at link time, at unlock, or when a switch turns on), the device
