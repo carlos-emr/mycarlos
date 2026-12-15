@@ -127,8 +127,16 @@ holders say they will not pursue a violation that arises only from the App Store
 promise not to enforce rather than a licence term, so myCarlos follows Signal's form.
 
 **Who can grant it.** Only the holders of the copyright in the code it covers. Ben Heerema wrote
-the application, in the CARLOS repository and then here; the one commit in this repository by
-someone else is the repository's initial commit (the `LICENSE` text and two lines of `README.md`).
+the application, in the CARLOS repository and then here, and holds its copyright. The only commit
+in this repository by another person is the repository's initial commit, by Michael Yingbull (the
+`LICENSE` text and two lines of `README.md`). Git also names two other authors, neither of them a
+person or a third party:
+
+- "Claude": 27 commits (26 and 27 November 2026) were made with Claude Code, an AI coding tool,
+  working at Ben Heerema's direction in his own sessions. They are part of his work, as is the
+  rest of the code he wrote with that tool's help.
+- "GitHub": only as the committer, never the author, of merges made on GitHub's website.
+
 Code by anyone else is not known to be in it (see [Code from CARLOS](#code-from-carlos)); any that
 is found is not covered until its author grants the same permission. Each outside contribution
 adds a holder, so contributions are accepted only under the AGPL together with this permission
