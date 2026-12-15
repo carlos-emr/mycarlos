@@ -1,22 +1,33 @@
 # Licence
 
-- **Covers:** myCarlos's licence, where it is stated, and the app-store terms still to settle.
+- **Covers:** myCarlos's licence, where it is stated, and the additional permission for app stores.
 - **For:** contributors, the publisher and reviewers.
-- **Source of truth:** `LICENSE`; where this page and the source differ, the source wins.
-- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+- **Source of truth:** `LICENSE` and `LICENSE_APP_STORE_PERMISSION.md`; where this page and they differ, they win.
+- **Last verified** against `main` at `ae510ce8`, 15 December 2026: the declarations in the table below, links and file paths.
 
 myCarlos is licensed under the **GNU Affero General Public License, version 3 or (at your option)
 any later version** (`AGPL-3.0-or-later`): the licence whose text this repository's `LICENSE` file
-held from its first commit.
+held from its first commit. Its copyright holder grants one additional permission under the
+licence's section 7, for app stores: see [below](#app-stores-the-additional-permission).
+
+Copyright holder: Ben Heerema.
 
 | Where | What it says |
 | --- | --- |
 | [LICENSE](LICENSE) | The text of the GNU Affero General Public License, version 3: the same text as in this repository's first commit |
-| `src-tauri/Cargo.toml`, `security-tests/glib-variant/Cargo.toml` | `license = "AGPL-3.0-or-later"` |
+| [LICENSE_APP_STORE_PERMISSION.md](LICENSE_APP_STORE_PERMISSION.md) | The additional permission for app stores (section 7) |
+| `src-tauri/Cargo.toml`, the platform crates `src-tauri/android-pdf`, `android-scanner`, `android-trust`, `ios-audio-route`, `ios-pdf` and `ios-push`, and `security-tests/glib-variant/Cargo.toml` | `license = "AGPL-3.0-or-later"` |
 | `package.json` | `"license": "AGPL-3.0-or-later"` |
+| [README.md](README.md#licence), [CONTRIBUTING.md](CONTRIBUTING.md#licence) | The same licence and permission, in brief |
+| In the app: **Settings > Preferences > About > Open-source notices** | myCarlos's own licence and its full text, with where to get the source |
 | [UPSTREAM_NOTICE.md](UPSTREAM_NOTICE.md) | The CARLOS repository's project-wide notice, retained |
 
-Source files carry no licence headers; these declarations cover them.
+Source files carry no licence headers; these declarations cover them. The vendored crates under
+`src-tauri/vendor/` keep their upstream licences. There is no `COPYING` file and no store listing
+text in this repository yet.
+
+The SPDX identifiers above stay `AGPL-3.0-or-later`: SPDX has no identifier for this permission,
+and recipients may remove it (section 7), so the licence those fields name is still the right one.
 
 The AGPL is the GPL, version 3, with one duty more (its section 13): whoever runs a modified
 version for users who reach it over a network must offer those users its source. The app itself
@@ -73,18 +84,61 @@ another name replaces it (the files are listed in [src-tauri/icons/source/README
 CARLOS GitHub organisation's picture, 460 px (`src-tauri/icons/source/carlos-logo-460.jpg`).
 The same picture is bundled for the screens as `src/brand/carlos-logo.jpg` (the unlock screen and the title bar), under the same terms: a fork replaces it too.
 
-## Open: app stores
+## App stores: the additional permission
 
-Whether an AGPL or GPL app may be distributed through Apple's App Store is **not settled**. The
-store's terms add restrictions that the Free Software Foundation regards as incompatible with
-version 3 of these licences, and apps under them have been withdrawn from it over this. The
-copyright holders can grant an additional permission for store distribution, which takes the
-agreement of every one of them, those of any code that came from CARLOS included, and of every
-later contributor. While the author is the only known holder, it is theirs alone to grant; each
-outside contribution adds a holder.
-**This needs a lawyer's view before any release through a store.** Until then, no store release is
-planned. Google Play's terms are not known to conflict in the same way, but should be part of the
-same review.
+App stores' terms add restrictions on what a person who installs an app may do with it (how many
+devices, copying, passing it on). The Free Software Foundation regards such terms as further
+restrictions that version 3 of the GPL and AGPL do not allow (their sections 10 and 12), and apps
+under these licences have been withdrawn from Apple's App Store over this. A copyright holder can
+grant an additional permission under section 7 that allows it.
+
+**The permission.** Ben Heerema, the copyright holder of myCarlos, grants one, in
+[LICENSE_APP_STORE_PERMISSION.md](LICENSE_APP_STORE_PERMISSION.md): executable versions may be
+conveyed through the Apple App Store, Google Play, the Microsoft Store or another store even where
+its terms add such restrictions, as long as everything else the AGPL requires is done; above all,
+the complete source stays available to everyone under the AGPL alone.
+
+**The model it follows.** Signal's, the best known. On 13 June 2016 Open Whisper Systems added an
+additional permission for the Apple App Store to its GPLv3 library `libsignal-protocol-c`
+("License update", https://signal.org/blog/license-update/); it is recorded in ScanCode's licence
+database as `signal-gpl-3.0-exception`
+(https://scancode-licensedb.aboutcode.org/signal-gpl-3.0-exception.LICENSE). Its text in full:
+
+> Additional Permissions For Submission to Apple App Store: Provided that you are otherwise in
+> compliance with the GPLv3 for each covered work you convey (including without limitation making
+> the Corresponding Source available in compliance with Section 6 of the GPLv3), Open Whisper
+> Systems also grants you the additional permission to convey through the Apple App Store
+> non-source executable versions of the Program as incorporated into each applicable covered work
+> as Executable Versions only under the Mozilla Public License version 2.0
+> (https://www.mozilla.org/en-US/MPL/2.0/).
+
+myCarlos keeps its condition (full compliance otherwise, the Corresponding Source above all) and
+its grant (non-source executable versions, as incorporated into each covered work), and changes
+three things:
+
+- it names the AGPL, and its section 13 source offer where that applies;
+- it covers Google Play, the Microsoft Store and other stores, not only Apple's;
+- it does not move the store copies to the Mozilla Public License. It permits the store's own
+  restrictions instead, naming the sections (10 and 12) they would otherwise breach, so the store
+  copy stays under the AGPL.
+
+Mosh's `COPYING.iOS` (for example https://sources.debian.org/src/mosh/1.2.4a-1/COPYING.iOS) takes a different route: its copyright
+holders say they will not pursue a violation that arises only from the App Store's terms. That is a
+promise not to enforce rather than a licence term, so myCarlos follows Signal's form.
+
+**Who can grant it.** Only the holders of the copyright in the code it covers. Ben Heerema wrote
+the application, in the CARLOS repository and then here; the one commit in this repository by
+someone else is the repository's initial commit (the `LICENSE` text and two lines of `README.md`).
+Code by anyone else is not known to be in it (see [Code from CARLOS](#code-from-carlos)); any that
+is found is not covered until its author grants the same permission. Each outside contribution
+adds a holder, so contributions are accepted only under the AGPL together with this permission
+([CONTRIBUTING.md](CONTRIBUTING.md#licence)). The third-party libraries are under their own
+licences (above); none of those that ship is GPL-family, and `npm run notices:check` refuses one
+that is ([NOTICES.md](NOTICES.md#what-fails-the-build)). That check is not yet run by CI.
+
+**Still to do before a store release.** A lawyer should read the permission's wording. Each store's
+terms at the time of release should be checked against it, and each release must keep its source
+offer: the app's "Get the source code" entry and the source address for that version.
 
 ## History
 
@@ -96,6 +150,8 @@ same review.
 - The application's author relicensed it `AGPL-3.0-or-later` on 2026-09-29. `LICENSE` holds the
   same text as at the start, and `COPYING`, which held the GPL version 2 text for the earlier
   declaration, is gone.
+- On 2026-12-15 the copyright holder granted the additional permission for app stores
+  (`LICENSE_APP_STORE_PERMISSION.md`, issue #24).
 
 This file records what the project declares. It is not legal advice.
 
