@@ -2722,7 +2722,8 @@ async fn ai_model_use(
     models: State<'_, Arc<local_model::Store>>,
     request: ModelIndexRequest,
 ) -> Result<local_model::ModelStatus, ModelFailure> {
-    require_unlocked(store.pin().arc()).await?;
+    let store = store.pin();
+    require_unlocked(store.arc()).await?;
     let models = Arc::clone(models.inner());
     tauri::async_runtime::spawn_blocking(move || {
         models.use_model(request.index)?;
@@ -3100,7 +3101,8 @@ async fn ai_model_remove(
     models: State<'_, Arc<local_model::Store>>,
     request: Option<ModelIndexRequest>,
 ) -> Result<local_model::ModelStatus, ModelFailure> {
-    require_unlocked(store.pin().arc()).await?;
+    let store = store.pin();
+    require_unlocked(store.arc()).await?;
     let models = Arc::clone(models.inner());
     tauri::async_runtime::spawn_blocking(move || {
         models.remove(request.map(|request| request.index))?;
@@ -4163,7 +4165,8 @@ async fn android_notices_set(
     store: State<'_, StoreHandle>,
     enabled: bool,
 ) -> CommandResult<android_notices::Status> {
-    require_unlocked(store.pin().arc()).await?;
+    let store = store.pin();
+    require_unlocked(store.arc()).await?;
     tauri::async_runtime::spawn_blocking(move || android_notices().set(enabled))
         .await
         .map_err(|_| PublicError::from(VaultError::Storage))?
@@ -4238,7 +4241,8 @@ async fn background_set_start_at_login(
     store: State<'_, StoreHandle>,
     enabled: bool,
 ) -> CommandResult<desktop_background::Status> {
-    require_unlocked(store.pin().arc()).await?;
+    let store = store.pin();
+    require_unlocked(store.arc()).await?;
     #[cfg(desktop)]
     {
         let background = background_state(&app)?;
