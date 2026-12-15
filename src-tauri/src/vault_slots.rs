@@ -138,6 +138,8 @@ impl VaultSlots {
             ),
             _ => (vec![SlotId::Main], SlotId::Main),
         };
+        // What a failed cleanup of an unnamed new vault left behind goes at the next start (#714).
+        crate::vault_registry::sweep_removal_leftovers(&data_dir);
         let make = |slot: SlotId| Self::new_store(&data_dir, &app_id, slot);
         let mut iter = slots.iter();
         let first = *iter.next().expect("at least one slot");
@@ -2811,6 +2813,148 @@ mod tests {
             Vec::<std::path::PathBuf>::new()
         );
         assert_eq!(slots.unlisted_vault_count(), 0);
+    }
+
+    /// The names directly in the slots folder, sorted.
+    fn slots_folder_names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir.join(crate::vault_registry::SLOTS_FOLDER))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn given_a_folder_a_failed_cleanup_left_when_the_app_starts_again_then_it_is_gone_and_every_vault_is_untouched(
+    ) {
+        let temp = tempfile::tempdir().unwrap();
+        let (slots, second) = two_vault_device(temp.path());
+        slots.current().unlock(PASSWORD).unwrap();
+        FAIL_NAME_WRITE.with(|fail| fail.set(true));
+        crate::vault::tests_hooks::FAIL_UNNAMED_REMOVAL.with(|fail| fail.set(true));
+        let outcome = slots.add_vault("Garden", PASSWORD, "FAKE Gardener", 5, || {});
+        assert!(matches!(outcome, Err(VaultError::Storage)));
+        drop(slots);
+        // The real leftover of the real failure: one folder, renamed away from its slot name.
+        let leftovers: Vec<String> = slots_folder_names(temp.path())
+            .into_iter()
+            .filter(|name| name.contains(".removing-"))
+            .collect();
+        assert_eq!(leftovers.len(), 1, "{leftovers:?}");
+        let leftover = temp
+            .path()
+            .join(crate::vault_registry::SLOTS_FOLDER)
+            .join(&leftovers[0]);
+        // The test's failed removal had taken the folder's one child; a real one stops anywhere, so
+        // files are still in it.
+        fs::create_dir(leftover.join("vault-home")).unwrap();
+        fs::write(leftover.join("vault-home").join("left.bin"), b"FAKE").unwrap();
+        let vaults_before = [
+            tree(&slot_home(temp.path(), SlotId::Main)),
+            tree(&slot_home(temp.path(), second)),
+        ];
+        let registry_before = fs::read(temp.path().join(FILE_NAME)).unwrap();
+
+        let slots = slots_in(temp.path());
+
+        assert!(!leftover.exists());
+        assert_eq!(
+            slots_folder_names(temp.path()),
+            vec![second.text()],
+            "only the registered vault's folder is left"
+        );
+        assert_eq!(
+            [
+                tree(&slot_home(temp.path(), SlotId::Main)),
+                tree(&slot_home(temp.path(), second)),
+            ],
+            vaults_before
+        );
+        assert_eq!(
+            fs::read(temp.path().join(FILE_NAME)).unwrap(),
+            registry_before
+        );
+        assert_eq!(slots.slots(), vec![SlotId::Main, second]);
+        slots.current().unlock(PASSWORD).unwrap();
+        slots
+            .store_of(second)
+            .unwrap()
+            .unlock(OTHER_PASSWORD)
+            .unwrap();
+    }
+
+    #[test]
+    fn given_names_that_only_resemble_a_leftover_when_the_app_starts_then_each_is_kept() {
+        let temp = tempfile::tempdir().unwrap();
+        let (slots, second) = two_vault_device(temp.path());
+        drop(slots);
+        let folder = temp.path().join(crate::vault_registry::SLOTS_FOLDER);
+        let id = Uuid::new_v4().hyphenated().to_string();
+        let other = Uuid::new_v4().hyphenated().to_string();
+        // An unlisted slot folder (a vault the owner may still recover), a listed slot's name with
+        // some other ending, ids that are not canonical, a missing half, and extra text.
+        let kept_folders = [
+            id.clone(),
+            format!("{}.removing-", second.text()),
+            format!("{id}.removing-not-an-id"),
+            format!("not-an-id.removing-{other}"),
+            format!("{}.removing-{other}", id.to_uppercase()),
+            format!("{id}.removing-{other}.kept"),
+            format!("{id}.removed-{other}"),
+            format!(".removing-{other}"),
+        ];
+        for name in &kept_folders {
+            fs::create_dir(folder.join(name)).unwrap();
+            fs::write(folder.join(name).join("inside.txt"), b"FAKE").unwrap();
+        }
+        // A file of the exact name is not a folder a cleanup left.
+        let file_name = format!("{id}.removing-{}", Uuid::new_v4().hyphenated());
+        fs::write(folder.join(&file_name), b"FAKE").unwrap();
+        // Nor is a link of the exact name: what it points at (here a registered vault) stays.
+        #[cfg(unix)]
+        let link_name = format!("{id}.removing-{}", Uuid::new_v4().hyphenated());
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(folder.join(second.text()), folder.join(&link_name)).unwrap();
+        // One real leftover beside them, so the sweep does run.
+        let real = folder.join(format!("{id}.removing-{other}"));
+        fs::create_dir(&real).unwrap();
+        fs::write(real.join("inside.txt"), b"FAKE").unwrap();
+        let second_before = tree(&slot_home(temp.path(), second));
+
+        let _slots = slots_in(temp.path());
+
+        assert!(!real.exists());
+        for name in &kept_folders {
+            assert_eq!(
+                fs::read(folder.join(name).join("inside.txt")).unwrap(),
+                b"FAKE",
+                "{name}"
+            );
+        }
+        assert_eq!(fs::read(folder.join(&file_name)).unwrap(), b"FAKE");
+        #[cfg(unix)]
+        assert!(fs::symlink_metadata(folder.join(&link_name))
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(tree(&slot_home(temp.path(), second)), second_before);
+    }
+
+    #[test]
+    fn given_a_device_with_no_leftover_when_the_app_starts_then_nothing_is_written() {
+        let temp = tempfile::tempdir().unwrap();
+        // No registry and no slots folder: a device that never added a vault.
+        let _slots = slots_in(temp.path());
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 0);
+        // A slots folder with only an unlisted slot folder in it: still nothing to sweep.
+        let folder = temp.path().join(crate::vault_registry::SLOTS_FOLDER);
+        fs::create_dir_all(folder.join(Uuid::new_v4().hyphenated().to_string())).unwrap();
+        let before = tree(temp.path());
+
+        let _slots = slots_in(temp.path());
+
+        assert_eq!(tree(temp.path()), before);
     }
 
     // ---- an add on a native confirmation, from the lock screen (Ben's decision on #562) -------------
