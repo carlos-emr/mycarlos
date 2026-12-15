@@ -334,11 +334,9 @@ describe("moving a folder with the keyboard", () => {
     expect(move()).toBeDisabled();
     fireEvent.change(chooseFolder(), { target: { value: "letters" } });
     expect(move()).toBeEnabled();
-    // Not itself, not its folders: only a folder that is elsewhere, and the top.
-    expect(optionNames(destination())).toEqual([
-      en("sidebar.myRecords"),
-      "FAKE Results",
-    ]);
+    // Not itself, not its folders: only a folder that is elsewhere, and the top: Avery's, named
+    // for Avery as the sidebar does with two people (#713).
+    expect(optionNames(destination())).toEqual(["FAKE Avery", "FAKE Results"]);
     fireEvent.change(destination(), { target: { value: "results" } });
     fireEvent.click(move());
     await waitFor(() =>

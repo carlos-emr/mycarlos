@@ -33,7 +33,8 @@ import {
   AddFileDialog,
   type AddFileChoice,
 } from "./AddFileDialog";
-import { LibrarySidebar, personFolderName } from "./LibrarySidebar";
+import { LibrarySidebar } from "./LibrarySidebar";
+import { personFolderName, topLevelName } from "./personFolderName";
 import { sharedAddedText } from "./receivedNotice";
 import {
   useCallback,
@@ -2042,7 +2043,7 @@ export function VaultLibrary({
               count: item.ids.length,
               where: folderId
                 ? (folderNameById.get(folderId) ?? "")
-                : translateNow("sidebar.myRecords"),
+                : topLevelName(profileId, people),
             }),
           ),
         );
@@ -2073,7 +2074,7 @@ export function VaultLibrary({
               name: folder.name,
               where: folderId
                 ? (folderNameById.get(folderId) ?? "")
-                : translateNow("sidebar.myRecords"),
+                : topLevelName(profileId, people),
             }),
           ),
         );
@@ -2460,12 +2461,8 @@ export function VaultLibrary({
       if (afterMove && outcome.moved.length > 0) await afterMove();
       await refresh();
       const said = () => {
-        const theirs =
-          people.length > 1
-            ? translateNow("interface.person.records", {
-                name: profileName(toProfileId),
-              })
-            : translateNow("sidebar.myRecords");
+        // Each person's top level by the sidebar's name for it (#713).
+        const theirs = topLevelName(toProfileId, people);
         const where = folder
           ? translateNow("interface.notice.whereFolder", {
               person: theirs,
@@ -2474,9 +2471,7 @@ export function VaultLibrary({
           : theirs;
         const source = inShared
           ? translateNow("interface.LibrarySidebar.sharedWithMe")
-          : translateNow("interface.person.records", {
-              name: profileName(profileId),
-            });
+          : topLevelName(profileId, people);
         return [
           outcome.moved.length === 1
             ? translateNow("interface.notice.movedNamed", {
@@ -2782,7 +2777,7 @@ export function VaultLibrary({
                 value={folderDestinationId}
                 onChange={(event) => setFolderDestinationId(event.target.value)}
               >
-                <option value="">{translateNow("sidebar.myRecords")}</option>
+                <option value="">{topLevelName(profileId, people)}</option>
                 {folderDestinations.map((folder) => (
                   <option value={folder.id} key={folder.id}>
                     {folder.name}
@@ -3514,7 +3509,7 @@ export function VaultLibrary({
                             }
                           >
                             <option value="">
-                              {translateNow("sidebar.myRecords")}
+                              {topLevelName(profileId, people)}
                             </option>
                             {folders.map((folder) => (
                               <option value={folder.id} key={folder.id}>
@@ -4172,6 +4167,7 @@ export function VaultLibrary({
                 record={activeRecord}
                 suggestion={renderSuggestion(activeRecord)}
                 folders={folders}
+                topLevelLabel={topLevelName(activeRecord.profileId, people)}
                 moveTargets={
                   inShared || people.length > 1 ? moveTargets : undefined
                 }
@@ -4355,7 +4351,7 @@ export function VaultLibrary({
                     .filter(Boolean)
                     .join(", ") ||
                   (people.some((person) => person.id === readerRecord.profileId)
-                    ? translateNow("sidebar.myRecords")
+                    ? topLevelName(readerRecord.profileId, people)
                     : translateNow("interface.LibrarySidebar.sharedWithMe"))
                 }
                 onSaveCopy={() => {

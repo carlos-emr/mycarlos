@@ -952,7 +952,6 @@ pub enum MessageId {
     InterfaceOldBackupsEachBackupYouSavedBeforeNowStill,
     InterfaceOldBackupsYourOldKitCouldStillOpenBackups,
     InterfaceOldBackupsYourOldKitCouldStillOpenBackupsAlternative,
-    InterfacePersonRecords,
     InterfacePhotoCheckYourComputersCameraPrivacySettingsAnd,
     InterfacePhotoInSystemSettingsOpenPrivacySecurityThen,
     InterfacePhotoInWindowsSettingsOpenPrivacySecurityThen,
@@ -2667,7 +2666,6 @@ impl MessageId {
         Self::InterfaceOldBackupsEachBackupYouSavedBeforeNowStill,
         Self::InterfaceOldBackupsYourOldKitCouldStillOpenBackups,
         Self::InterfaceOldBackupsYourOldKitCouldStillOpenBackupsAlternative,
-        Self::InterfacePersonRecords,
         Self::InterfacePhotoCheckYourComputersCameraPrivacySettingsAnd,
         Self::InterfacePhotoInSystemSettingsOpenPrivacySecurityThen,
         Self::InterfacePhotoInWindowsSettingsOpenPrivacySecurityThen,
@@ -4764,7 +4762,6 @@ impl MessageId {
             Self::InterfaceOldBackupsYourOldKitCouldStillOpenBackupsAlternative => {
                 "interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative"
             }
-            Self::InterfacePersonRecords => "interface-person-records",
             Self::InterfacePhotoCheckYourComputersCameraPrivacySettingsAnd => {
                 "interface-photo-checkYourComputersCameraPrivacySettingsAnd"
             }
@@ -5973,7 +5970,6 @@ impl MessageId {
             "interface.oldBackups.yourOldKitCouldStillOpenBackupsAlternative" => {
                 Some(Self::InterfaceOldBackupsYourOldKitCouldStillOpenBackupsAlternative)
             }
-            "interface.person.records" => Some(Self::InterfacePersonRecords),
             "interface.photo.checkYourComputersCameraPrivacySettingsAnd" => {
                 Some(Self::InterfacePhotoCheckYourComputersCameraPrivacySettingsAnd)
             }

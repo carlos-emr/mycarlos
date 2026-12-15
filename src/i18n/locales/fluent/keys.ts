@@ -234,7 +234,6 @@ export const MESSAGE_KEYS = [
   "interface.oldBackups.eachBackupYouSavedBeforeNowStill",
   "interface.oldBackups.yourOldKitCouldStillOpenBackups",
   "interface.oldBackups.yourOldKitCouldStillOpenBackupsAlternative",
-  "interface.person.records",
   "interface.photo.checkYourComputersCameraPrivacySettingsAnd",
   "interface.photo.inSystemSettingsOpenPrivacySecurityThen",
   "interface.photo.inWindowsSettingsOpenPrivacySecurityThen",
@@ -2039,7 +2038,6 @@ const FLUENT_IDS_BY_KEY = {
     "interface-oldBackups-yourOldKitCouldStillOpenBackups",
   "interface.oldBackups.yourOldKitCouldStillOpenBackupsAlternative":
     "interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative",
-  "interface.person.records": "interface-person-records",
   "interface.photo.checkYourComputersCameraPrivacySettingsAnd":
     "interface-photo-checkYourComputersCameraPrivacySettingsAnd",
   "interface.photo.inSystemSettingsOpenPrivacySecurityThen":
@@ -3998,7 +3996,6 @@ export interface MessageArgsByKey {
   "interface.oldBackups.eachBackupYouSavedBeforeNowStill": undefined;
   "interface.oldBackups.yourOldKitCouldStillOpenBackups": undefined;
   "interface.oldBackups.yourOldKitCouldStillOpenBackupsAlternative": undefined;
-  "interface.person.records": { name: FluentArgument };
   "interface.photo.checkYourComputersCameraPrivacySettingsAnd": undefined;
   "interface.photo.inSystemSettingsOpenPrivacySecurityThen": undefined;
   "interface.photo.inWindowsSettingsOpenPrivacySecurityThen": undefined;

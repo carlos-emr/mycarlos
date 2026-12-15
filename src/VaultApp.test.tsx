@@ -2329,7 +2329,7 @@ describe("durable vault UI", () => {
     await user.selectOptions(
       moveSelected,
       within(moveSelected).getByRole("option", {
-        name: humanText("Morgan's records"),
+        name: humanText("Morgan"),
       }),
     );
     await user.click(screen.getByRole("button", { name: humanText("Move") }));
@@ -2339,9 +2339,7 @@ describe("durable vault UI", () => {
       [],
     );
     expect(
-      await screen.findByText(
-        humanText("FAKE_Xray.pdf moved to Morgan's records."),
-      ),
+      await screen.findByText(humanText("FAKE_Xray.pdf moved to Morgan.")),
     ).toBeVisible();
   });
 
@@ -2593,7 +2591,8 @@ describe("durable vault UI", () => {
   );
 
   it.each([
-    ["person", "profile-1", "My records"],
+    // With several people, a person's top level goes by the person's name, as in the sidebar (#713).
+    ["person", "profile-1", "Jamie"],
     ["shared", "shared-profile", "Shared with me"],
   ])(
     "shows the %s root location in document details with several people",
@@ -2741,7 +2740,7 @@ describe("durable vault UI", () => {
     expect(
       await within(details).findByText(
         humanText(
-          "FAKE Filed.pdf was already in Morgan's records, so it stayed in Jamie's records.",
+          "FAKE Filed.pdf was already in Morgan, so it stayed in Jamie.",
         ),
       ),
     ).toBeVisible();
@@ -8778,7 +8777,6 @@ describe("durable vault UI", () => {
     "native/LibraryItems.tsx library.folder.rename": "unmounted",
     "native/LibraryItems.tsx library.select": "unmounted",
     "native/LibrarySidebar.tsx sidebar.folderOfPerson": "unmounted",
-    "native/MoveTargetSelect.tsx interface.person.records": "unmounted",
     "native/PersonDetails.tsx personDetails.editFor": "unmounted",
     "native/PersonDetails.tsx personDetails.for": "unmounted",
     "native/PersonSuggestion.tsx personSuggestion.moveLabel": "unmounted",
@@ -8838,7 +8836,6 @@ describe("durable vault UI", () => {
     "native/VaultLibrary.tsx hiddenFolders.confirm": "unmounted",
     "native/VaultLibrary.tsx interface.RecordDetails.encryptedDocument":
       "fixed",
-    "native/VaultLibrary.tsx interface.person.records": "unmounted",
     // A snoozed details reminder names a person only in Notifications, which
     // locking the vault removes.
     "native/VaultLibrary.tsx notificationsPage.detailsLater": "unmounted",
@@ -8852,7 +8849,6 @@ describe("durable vault UI", () => {
     "native/VaultLibrary.tsx interface.VaultLibrary.moreFor": "unmounted",
     "native/VaultLibrary.tsx personDetails.reminder": "unmounted",
     "native/VaultLibrary.tsx rename.profile.action": "unmounted",
-    "native/VaultLibrary.tsx sidebar.myRecords": "fixed",
     "native/VideoViewer.tsx interface.VideoViewer.player": "unmounted",
     // What a clinic check found, said as a notice (and so replaced by the lock).
     "native/documentCheck.ts portal.arrivedForHidden": "replaced",

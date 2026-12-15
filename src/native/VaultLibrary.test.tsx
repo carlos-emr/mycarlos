@@ -4530,3 +4530,136 @@ describe("the Notifications bell and page", () => {
 
 // The names of the document buttons in the list.
 const listedNamesOf = () => [...document.querySelectorAll(".record-open")];
+
+describe("a family member's top level is named as the sidebar names it (#713)", () => {
+  const twoPeople: VaultSnapshot = {
+    ...snapshot,
+    profiles: [
+      { id: "profile-1", displayName: "FAKE Avery", createdAtMs: 1 },
+      { id: "profile-2", displayName: "FAKE Blake", createdAtMs: 2 },
+    ],
+    folders: [
+      ...snapshot.folders,
+      {
+        id: "blake-letters",
+        profileId: "profile-2",
+        parentId: null,
+        name: "FAKE School",
+        createdAtMs: 1,
+      },
+      {
+        id: "blake-report-cards",
+        profileId: "profile-2",
+        parentId: "blake-letters",
+        name: "FAKE Report cards",
+        createdAtMs: 1,
+      },
+    ],
+    records: [
+      {
+        ...record("blake-1", "FAKE Blake note.pdf", []),
+        profileId: "profile-2",
+      },
+    ],
+  };
+  const optionsOf = (select: HTMLElement) =>
+    within(select)
+      .getAllByRole("option")
+      .map((option) => visibleText(option.textContent ?? ""));
+  const sidebar = () =>
+    screen.getByRole("navigation", { name: humanText("Record library") });
+  const blakeRow = () =>
+    within(sidebar()).getByRole("button", { name: humanText(/^FAKE Blake/) });
+  const openBlake = () => fireEvent.click(blakeRow());
+
+  it("in the notice when one of the person's folders moves to their top level", async () => {
+    const { bridge, setNotice } = renderLibrary(twoPeople);
+    openBlake();
+    dragFolder(
+      await within(sidebar()).findByRole("button", {
+        name: humanText(/^FAKE Report cards/),
+      }),
+      blakeRow(),
+    );
+    await vi.waitFor(() =>
+      expect(bridge.updateFolder).toHaveBeenCalledWith(
+        "blake-report-cards",
+        null,
+        "FAKE Report cards",
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(
+        humanValue(setNotice.mock.calls.map(([notice]) => resolveText(notice))),
+      ).toContain("FAKE Report cards moved to FAKE Blake."),
+    );
+  });
+
+  it("in Move selected to, a folder's Destination and a document's details", async () => {
+    renderLibrary(twoPeople);
+    openBlake();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: humanText("Select FAKE Blake note.pdf"),
+      }),
+    );
+    const moveSelected = screen.getByRole("combobox", {
+      name: humanText("Move selected to"),
+    });
+    expect(optionsOf(moveSelected)[0]).toBe("FAKE Blake");
+    expect(optionsOf(moveSelected)).not.toContain("My records");
+
+    const details = (() => {
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: humanText("Details for FAKE Blake note.pdf"),
+        }),
+      );
+      return screen.getByRole("dialog", {
+        name: humanText("FAKE Blake note.pdf"),
+      });
+    })();
+    // Where the document is: Blake's top level, by Blake's name; and so in Move to.
+    const place = within(details).getByText(humanText("Folder"), {
+      selector: "dt",
+    }).parentElement!;
+    expect(within(place).getByRole("definition")).toHaveHumanTextContent(
+      "FAKE Blake",
+    );
+    expect(within(details).queryByText(humanText("My records"))).toBeNull();
+    expect(
+      within(details).getByRole("option", { name: humanText("FAKE Blake") }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(details).getByRole("button", {
+        name: humanText("Close document details"),
+      }),
+    );
+
+    openFolder(/^FAKE School/);
+    fireEvent.click(headMenuItemNow("Move folder…"));
+    const panel = screen.getByRole("region", {
+      name: humanText("Help with this screen"),
+    });
+    const destination = within(panel).getByLabelText(humanText("Destination"));
+    expect(optionsOf(destination)[0]).toBe("FAKE Blake");
+    expect(optionsOf(destination)).not.toContain("My records");
+  });
+
+  it("stays My records with one person", () => {
+    renderLibrary({
+      ...snapshot,
+      records: [record("avery-1", "FAKE Avery note.pdf", [])],
+    });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: humanText("Select FAKE Avery note.pdf"),
+      }),
+    );
+    expect(
+      optionsOf(
+        screen.getByRole("combobox", { name: humanText("Move selected to") }),
+      )[0],
+    ).toBe("My records");
+  });
+});

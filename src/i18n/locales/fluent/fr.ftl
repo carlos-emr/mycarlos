@@ -331,8 +331,6 @@ interface-oldBackups-yourOldKitCouldStillOpenBackups = Votre ancienne trousse po
 
 interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative = Votre ancienne trousse pourrait encore ouvrir des sauvegardes enregistrées auparavant, mais conservez-les pour le moment : ce coffre-fort ne peut pas enregistrer de nouvelle sauvegarde tant que vous n’avez pas suivi les instructions de l’avis « Les modifications sont suspendues » dans la bibliothèque. Enregistrez ensuite une nouvelle sauvegarde dans Sécurité et supprimez les anciennes.
 
-interface-person-records = Documents de { $name }
-
 interface-photo-checkYourComputersCameraPrivacySettingsAnd = Vérifiez les paramètres de confidentialité de la caméra de votre appareil et autorisez myCarlos à l’utiliser.
 
 interface-photo-inSystemSettingsOpenPrivacySecurityThen = Dans Réglages système, ouvrez Confidentialité et sécurité, puis Caméra, et activez myCarlos.
