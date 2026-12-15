@@ -1410,7 +1410,7 @@ unlock-autoLock =
 
 unlock-forgot-summary = Forgot your passphrase?
 
-unlock-noKey-body = Without one, the only way back in is to set this vault aside and start again. The vault set aside stays on this device, encrypted. Its original passphrase or matching recovery key is needed to open it.
+unlock-noKey-body = Without one, the only way back in is to set your vault aside and start again. Enter your vault username in the box above first. No vault is set aside without its username. The vault set aside stays on this device, encrypted. Its original passphrase or matching recovery key is needed to open it.
 
 unlock-noKey-heading = No recovery key?
 

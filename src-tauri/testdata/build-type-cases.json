@@ -1,0 +1,16 @@
+{
+  "comment": "The build switch (#728), one table for both readers: the web UI's (src/buildTypeRule.ts, read by vite.config.ts) and Rust's (src-tauri/build_type.rs, read by build.rs). Each side's test runs every case, so the two cannot come to read the same setting differently. Unset or empty is an evaluation build; any value other than the two below stops the build.",
+  "variable": "MYCARLOS_BUILD_TYPE",
+  "cases": [
+    { "value": null, "buildType": "evaluation" },
+    { "value": "", "buildType": "evaluation" },
+    { "value": "evaluation", "buildType": "evaluation" },
+    { "value": "release", "buildType": "release" },
+    { "value": "Release", "error": true },
+    { "value": "release ", "error": true },
+    { "value": " evaluation", "error": true },
+    { "value": "production", "error": true },
+    { "value": "true", "error": true },
+    { "value": "0", "error": true }
+  ]
+}

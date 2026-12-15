@@ -1434,7 +1434,7 @@ unlock-autoLock =
 
 unlock-forgot-summary = ¿Olvidó su frase de contraseña?
 
-unlock-noKey-body = Sin ella, la única forma de volver a entrar es apartar esta bóveda y empezar de nuevo. La bóveda apartada se queda en este dispositivo, cifrada. Para abrirla se necesita su frase de contraseña original o la clave de recuperación correspondiente.
+unlock-noKey-body = Sin ella, la única forma de volver a entrar es apartar su bóveda y empezar de nuevo. Escriba primero el nombre de usuario de su bóveda en el campo de arriba. Ninguna bóveda se aparta sin su nombre de usuario. La bóveda apartada se queda en este dispositivo, cifrada. Para abrirla se necesita su frase de contraseña original o la clave de recuperación correspondiente.
 
 unlock-noKey-heading = ¿No tiene una clave de recuperación?
 

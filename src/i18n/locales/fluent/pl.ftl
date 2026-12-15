@@ -1467,7 +1467,7 @@ unlock-autoLock =
 
 unlock-forgot-summary = Nie pamiętasz hasła głównego?
 
-unlock-noKey-body = Bez niego jedynym sposobem powrotu jest odłożenie tego sejfu i rozpoczęcie od nowa. Odłożony sejf pozostaje na tym urządzeniu, zaszyfrowany. Do jego otwarcia potrzebne jest jego pierwotne hasło główne lub pasujący klucz odzyskiwania.
+unlock-noKey-body = Bez niego jedynym sposobem powrotu jest odłożenie swojego sejfu i rozpoczęcie od nowa. Proszę najpierw wpisać nazwę użytkownika sejfu w polu powyżej. Żaden sejf nie zostanie odłożony bez podania jego nazwy użytkownika. Odłożony sejf pozostaje na tym urządzeniu, zaszyfrowany. Do jego otwarcia potrzebne jest jego pierwotne hasło główne lub pasujący klucz odzyskiwania.
 
 unlock-noKey-heading = Nie masz klucza odzyskiwania?
 

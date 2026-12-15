@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "../i18n";
+import { useEvaluationBuild } from "./buildType";
 
 /** One shipped library or tool, as scripts/generate-third-party-notices.mjs writes it. */
 export interface NoticeComponent {
@@ -137,6 +138,7 @@ export function OpenSourceNotices({
   load?: () => Promise<NoticesData>;
 }) {
   const { t } = useI18n();
+  const evaluationBuild = useEvaluationBuild();
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const [state, setState] = useState<
     | { status: "loading" }
@@ -195,6 +197,14 @@ export function OpenSourceNotices({
           <p>{t("notices.own.body")}</p>
           <h3>{t("notices.source.title")}</h3>
           <p>{t("notices.source.body", { version: BUILD_LABEL })}</p>
+          {/* Which build this is (#728): an evaluation build is for synthetic data only. */}
+          <p className="notice-build-type">
+            {t(
+              evaluationBuild
+                ? "interface.SecuritySettings.evaluationBuild"
+                : "interface.SecuritySettings.releaseBuild",
+            )}
+          </p>
           <p>
             <code className="notice-address" id="notice-source-address">
               {SOURCE_ADDRESS}

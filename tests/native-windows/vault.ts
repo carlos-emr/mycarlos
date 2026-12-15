@@ -25,8 +25,11 @@ export const SAMPLES = resolve(
 );
 /** The throw-away passphrase every playtest vault uses. */
 export const FAKE_PASSPHRASE = "quartz otter lantern cactus velvet 729!";
-/** The title of the native confirmation that sets a vault aside, and its button. */
-export const SET_ASIDE_TITLE = "Set this myCarlos vault aside and start again?";
+/** The username of the playtest vault: `createFakeVault` gives none, so it is the first vault's. */
+export const FAKE_VAULT_USERNAME = "Main";
+/** The title of the native confirmation that sets that vault aside (it names the vault, #722),
+ * and its button. */
+export const SET_ASIDE_TITLE = `Set the myCarlos vault “${FAKE_VAULT_USERNAME}” aside?`;
 export const SET_ASIDE_BUTTON = "Set it aside";
 
 export interface Profile {
@@ -154,7 +157,14 @@ export async function eraseFakeVault(
   await session.call("vault_lock").catch(() => {});
   await session.withDialog(
     "vault_reset",
-    { request: { confirmation: "RESET MYCARLOS VAULT" } },
+    // A vault is set aside by its username only (#722). One set-aside per app session: a second
+    // within five minutes would be refused with a wait, and no dialog.
+    {
+      request: {
+        confirmation: "RESET MYCARLOS VAULT",
+        name: FAKE_VAULT_USERNAME,
+      },
+    },
     SET_ASIDE_TITLE,
     "button",
     SET_ASIDE_BUTTON,

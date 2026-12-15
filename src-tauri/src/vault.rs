@@ -1469,16 +1469,6 @@ pub(crate) enum NoticeKeyVault {
     Unknown,
 }
 
-impl NoticeKeyVault {
-    /// The id, when there is one.
-    pub(crate) fn id(self) -> Option<Uuid> {
-        match self {
-            Self::Id(id) => Some(id),
-            Self::None | Self::Unknown => None,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum VaultStatus {
@@ -6211,7 +6201,9 @@ impl VaultStore {
     /// Sets the vault aside (#71's third part): moves it, whole and still
     /// encrypted, into `set-aside/` in one rename, so that the passphrase or
     /// recovery key it had still opens it. Nothing is erased. An open,
-    /// writable vault records it in its history first.
+    /// writable vault records it in its history first. The app sets a vault aside by its
+    /// username (`VaultSlots::set_aside_named`, #722); this form is for tests.
+    #[cfg(test)]
     pub fn reset(&self) -> Result<(), VaultError> {
         self.reset_checked(None).map(drop)
     }
