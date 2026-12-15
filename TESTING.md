@@ -600,14 +600,14 @@ Preferences, the AI helper's settings and the handover dialog. On each it checks
 - **axe**, WCAG 2.0, 2.1 and 2.2 A and AA (target size included), at 100%, at app zoom 200% and in
   dark mode.
 
-It runs in the desktop project only. What it finds and is not yet fixed is listed in the spec's
-`KNOWN`; anything else fails. Found so far:
+It runs in the desktop project only. What it finds and is not yet fixed would be listed in the
+spec's `KNOWN` (empty today); anything else fails. Found so far:
 
 | Where | What | State |
 | --- | --- | --- |
 | Reader | Shift+Tab from the page box went nowhere, so the reader could not be walked backwards | Fixed (`useModalFocus.ts`) |
 | Handover dialog at 200% | The two "How the file is locked" choices were less than 24px apart (target size) | Fixed (`styles.css`) |
-| Sidebar, every screen that shows it | A person's name of four lines runs over the row below it and covers the next person's button | Open: the long-names work for #61 |
+| Sidebar, every screen that shows it | A person's name of four lines ran over the row below it and covered the next person's button | Fixed by #734 (the rows no longer shrink); the sweep is clean without a known entry |
 
 No real screen reader runs in it: NVDA, VoiceOver, Narrator and TalkBack are the steps below.
 

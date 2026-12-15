@@ -230,17 +230,10 @@ const MODES: Mode[] = [
  * else the sweep finds fails. An entry may stop happening without failing (its fix lands on its
  * own): each test's findings file lists what was found beside what is known, so a stale entry shows.
  */
-const SIDEBAR_NAME_OVERLAP =
-  // A person's name of four lines runs over the row below it in the sidebar, so the centre of the
-  // next person's button is covered (2.4.11). Fixed by the long-names change for #61.
-  'button "FAKE Blake Example0⁨0⁩ documents" is hidden behind span.native-nav-name';
-const KNOWN: Record<string, Record<string, string[]>> = {
-  library: { keyboard: [SIDEBAR_NAME_OVERLAP] },
-  "Shared with me": { keyboard: [SIDEBAR_NAME_OVERLAP] },
-  "Security and Connected clinics": { keyboard: [SIDEBAR_NAME_OVERLAP] },
-  Preferences: { keyboard: [SIDEBAR_NAME_OVERLAP] },
-  "AI helper settings": { keyboard: [SIDEBAR_NAME_OVERLAP] },
-};
+// Empty today: the sidebar's long-name overlap this sweep first found is fixed (#734), so every
+// finding fails. Add an entry here, with its issue, only for a finding that cannot be fixed with
+// the change that found it.
+const KNOWN: Record<string, Record<string, string[]>> = {};
 
 /** A page in this mode. App zoom zooms the whole webview: half the CSS size, drawn at twice the
  * scale, which is what the app's zoom of 200% lays out (large-text-accessibility.spec.ts). */
