@@ -3,7 +3,9 @@
 - **Covers:** installing an evaluation build and trying it by hand on every platform, and reporting what you find.
 - **For:** testers, without building anything (a real iPhone needs a build on a Mac).
 - **Source of truth:** `.github/workflows/mycarlos.yml` (the builds) and the app itself; automated tests are in [docs/TESTING-DEV.md](docs/TESTING-DEV.md); where this page and the source differ, the source wins.
-- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+- **Last verified** against `main` at `d55b4777e6a`, 15 December 2026: links, and "Importing from
+  OneDrive on Windows" in full. Before that, at `929765984d0`, 8 December 2026: links, file paths
+  and commands.
 
 This guide is for anyone who wants to install an evaluation build and try it, without building
 anything. Every change to `main` publishes installable builds for Windows, macOS, Android and the
@@ -862,8 +864,9 @@ Sync and backup → Advanced settings). Use made-up PDFs only.
 4. **Add file** again and pick the first one (cloud icon). OneDrive downloads it, which can take a
    moment, and it is imported and opens with **Read**. Its icon in File Explorer is now a tick.
 5. Choose **Free up space** on a third made-up PDF, turn the computer's network off, and try to
-   import it. It cannot be downloaded: myCarlos says the file could not be imported and adds
-   nothing. Turn the network back on.
+   import it. It cannot be downloaded: myCarlos says it couldn't read one of the files you
+   chose and adds nothing (it does not say to check the drive that holds myCarlos). Turn the
+   network back on.
 6. The same opening is used for a backup file and a handover file. If you keep a backup in
    OneDrive, choose **Free up space** on it and start a restore from it: it is downloaded and read.
 
