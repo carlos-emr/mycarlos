@@ -2660,6 +2660,16 @@ background-startAtLoginHelp = myCarlos starts when you sign in to this computer.
 background-paused = While your vault is locked, myCarlos cannot check for new clinic documents. Unlock it to check.
 background-unavailable = A background icon is not available on this computer. myCarlos closes completely when you close its window.
 background-error = This setting could not be changed. It stays as it was.
+
+# Settings > Preferences on a Mac (#696): whether the vault is part of Time Machine backups. Off unless turned on.
+timeMachine-title = Time Machine
+timeMachine-include = Include my vault in Time Machine backups
+timeMachine-summary = Off unless you turn it on: your vault is kept out of this Mac’s Time Machine backups, and the encrypted myCarlos backup you save is your copy.
+timeMachine-help = Your vault is encrypted, but a Time Machine backup would still copy it to the backup disk, where it stays as long as that disk keeps it. With this on, Time Machine backs up myCarlos’s folder with the rest of your Mac, and restoring your Mac brings your vault back. With it off, only a myCarlos backup does. Either way, you can make an encrypted myCarlos backup.
+timeMachine-error = This setting could not be changed. It stays as it was.
+# Turning it off was kept, but the exclusion could not be set: the vault stays closed until it can be.
+timeMachine-excludeFailed = myCarlos could not keep your vault out of Time Machine. Until it can, your vault does not open. Try again, or turn this on.
+preferences-moreTimeMachine = More about Time Machine
 native-tray-open = Open myCarlos
 native-tray-quit = Quit myCarlos
 native-tray-tooltip = myCarlos
@@ -2951,6 +2961,9 @@ backupReminder-ios = On an iPhone or iPad, your vault is not part of iCloud or t
 backupReminder-android = On an Android phone or tablet, your vault is not part of the device’s own backups. If you lose or replace this device without a myCarlos backup, you lose your vault.
 
 backupReminder-computer = Your vault is kept only on this computer. If this computer is lost, replaced or reset without a myCarlos backup, and your own computer backups do not include myCarlos’s folder, you lose your vault.
+
+# A Mac whose vault is kept out of Time Machine (the Preferences choice, off unless turned on; #696).
+backupReminder-mac = On this Mac, your vault is not part of Time Machine backups. If this Mac is lost, replaced or reset, only a myCarlos backup brings your vault back: without one, you lose it. You can include your vault in Time Machine in Preferences.
 
 backupReminder-make = Make an encrypted backup
 

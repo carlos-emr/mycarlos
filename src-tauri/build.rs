@@ -168,6 +168,8 @@ fn main() {
             "audio_outputs",
             "audio_play_clip",
             "audio_stop_clip",
+            "backup_time_machine_status",
+            "backup_set_time_machine",
             "background_status",
             "background_set_keep_running",
             "background_set_start_at_login",

@@ -8,6 +8,8 @@
     "allow-audio-outputs",
     "allow-audio-play-clip",
     "allow-audio-stop-clip",
+    "allow-backup-time-machine-status",
+    "allow-backup-set-time-machine",
     "allow-background-status",
     "allow-background-set-keep-running",
     "allow-background-set-start-at-login",

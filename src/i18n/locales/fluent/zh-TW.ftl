@@ -2418,6 +2418,14 @@ background-startAtLoginHelp = 您登入此電腦時，myCarlos 會啟動。上�
 background-paused = 保險庫鎖定期間，myCarlos 無法檢查診所的新文件。解鎖後即可檢查。
 background-unavailable = 此電腦不支援背景圖示。關閉視窗時，myCarlos 會完全關閉。
 background-error = 無法變更此設定，它維持原樣。
+
+timeMachine-title = Time Machine
+timeMachine-include = 將我的保險庫納入 Time Machine 備份
+timeMachine-summary = 除非您開啟，否則維持關閉：您的保險庫不在這部 Mac 的 Time Machine 備份中，您儲存的加密 myCarlos 備份就是您的副本。
+timeMachine-help = 您的保險庫已加密，但 Time Machine 備份仍會將它複製到備份磁碟上，只要該磁碟保留它，它就一直在那裡。開啟此選項後，Time Machine 會將 myCarlos 的資料夾與 Mac 上的其他內容一起備份，回復 Mac 時也會找回您的保險庫。關閉時，只有 myCarlos 備份能做到這一點。無論哪種情況，您都可以製作加密的 myCarlos 備份。
+timeMachine-error = 無法變更此設定，它維持原樣。
+timeMachine-excludeFailed = myCarlos 無法讓您的保險庫不進入 Time Machine。在做到之前，您的保險庫不會開啟。請重試，或開啟此選項。
+preferences-moreTimeMachine = 關於 Time Machine 的更多說明
 native-tray-open = 開啟 myCarlos
 native-tray-quit = 結束 myCarlos
 native-tray-tooltip = myCarlos
@@ -2706,6 +2714,8 @@ backupReminder-ios = 在 iPhone 或 iPad 上，您的保險庫不屬於 iCloud �
 backupReminder-android = 在 Android 手機或平板上，您的保險庫不屬於裝置本身的備份。若遺失或更換這部裝置而沒有 myCarlos 備份，您將失去保險庫。
 
 backupReminder-computer = 您的保險庫只保存在這部電腦上。若這部電腦遺失、被更換或被重設，而沒有 myCarlos 備份，且您自己的電腦備份不包含 myCarlos 的資料夾，您將失去保險庫。
+
+backupReminder-mac = 在這部 Mac 上，您的保險庫不屬於 Time Machine 備份。若這部 Mac 遺失、被更換或被重設，只有 myCarlos 備份能找回您的保險庫：沒有它，您將失去保險庫。您可以在「偏好設定」中將保險庫納入 Time Machine。
 
 backupReminder-make = 製作加密備份
 

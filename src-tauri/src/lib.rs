@@ -4162,6 +4162,27 @@ async fn android_notices_check_now() -> CommandResult<()> {
         .map_err(|_| PublicError::from(VaultError::Storage))
 }
 
+/// Settings > Preferences on a Mac (#696): whether the data folder is included in Time Machine.
+/// Off unless the patient turned it on. Elsewhere `supported` is false and the row is not shown.
+#[tauri::command]
+async fn backup_time_machine_status() -> CommandResult<backup_exclusion::TimeMachineStatus> {
+    tauri::async_runtime::spawn_blocking(backup_exclusion::time_machine_status)
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))
+}
+
+/// Saves and applies the Time Machine choice (#696). Turned off, the exclusion is enforced as on
+/// iOS: while it cannot be set, this says so and a vault is not created or opened.
+#[tauri::command]
+async fn backup_set_time_machine(
+    enabled: bool,
+) -> CommandResult<backup_exclusion::TimeMachineStatus> {
+    tauri::async_runtime::spawn_blocking(move || backup_exclusion::set_time_machine(enabled))
+        .await
+        .map_err(|_| PublicError::from(VaultError::Storage))?
+        .map_err(PublicError::from)
+}
+
 #[tauri::command]
 async fn background_status(
     app: tauri::AppHandle,
@@ -10786,6 +10807,8 @@ pub fn run() {
             audio_outputs,
             audio_play_clip,
             audio_stop_clip,
+            backup_time_machine_status,
+            backup_set_time_machine,
             background_status,
             background_set_keep_running,
             background_set_start_at_login,

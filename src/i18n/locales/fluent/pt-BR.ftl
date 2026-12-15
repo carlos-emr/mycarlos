@@ -2686,6 +2686,14 @@ background-startAtLoginHelp = O myCarlos inicia quando você entra neste computa
 background-paused = Enquanto o cofre está bloqueado, o myCarlos não consegue verificar novos documentos da clínica. Desbloqueie-o para verificar.
 background-unavailable = Um ícone em segundo plano não está disponível neste computador. O myCarlos fecha por completo quando você fecha a janela dele.
 background-error = Não foi possível alterar esta configuração. Ela continua como estava.
+
+timeMachine-title = Time Machine
+timeMachine-include = Incluir meu cofre nos backups do Time Machine
+timeMachine-summary = Desativado, a menos que você ative: seu cofre fica fora dos backups do Time Machine deste Mac, e o backup criptografado do myCarlos que você salva é a sua cópia.
+timeMachine-help = Seu cofre é criptografado, mas um backup do Time Machine ainda o copiaria para o disco de backup, onde fica enquanto esse disco o guardar. Com esta opção ativada, o Time Machine faz backup da pasta do myCarlos junto com o resto do seu Mac, e restaurar o Mac traz o seu cofre de volta. Com ela desativada, só um backup do myCarlos faz isso. Em ambos os casos, você pode fazer um backup criptografado do myCarlos.
+timeMachine-error = Não foi possível alterar esta configuração. Ela continua como estava.
+timeMachine-excludeFailed = O myCarlos não conseguiu manter seu cofre fora do Time Machine. Enquanto não conseguir, seu cofre não abre. Tente de novo ou ative esta opção.
+preferences-moreTimeMachine = Saiba mais sobre o Time Machine
 native-tray-open = Abrir o myCarlos
 native-tray-quit = Sair do myCarlos
 native-tray-tooltip = myCarlos
@@ -2977,6 +2985,8 @@ backupReminder-ios = Em um iPhone ou iPad, seu cofre não faz parte do iCloud ne
 backupReminder-android = Em um celular ou tablet Android, seu cofre não faz parte dos backups do próprio dispositivo. Se você perder ou trocar este dispositivo sem um backup do myCarlos, perde o seu cofre.
 
 backupReminder-computer = Seu cofre é guardado somente neste computador. Se este computador for perdido, trocado ou redefinido sem um backup do myCarlos, e os seus próprios backups do computador não incluírem a pasta do myCarlos, você perde o seu cofre.
+
+backupReminder-mac = Neste Mac, seu cofre não faz parte dos backups do Time Machine. Se este Mac for perdido, trocado ou redefinido, só um backup do myCarlos traz o seu cofre de volta: sem ele, você perde o cofre. Você pode incluir o seu cofre no Time Machine em Preferências.
 
 backupReminder-make = Fazer um backup criptografado
 
