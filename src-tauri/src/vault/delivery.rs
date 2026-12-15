@@ -439,6 +439,16 @@ pub(super) fn key_status(
         .map(|k| k.status)
 }
 
+/// The address of the portal a document came through (#707), from the link of this vault that
+/// checked it: a link with documents in its custody is never removed, and a stopped link keeps its
+/// address. `None` for a manual import and for a handover's record, whose link is not in this
+/// vault: another link's address would be a claim this vault cannot back.
+pub(super) fn portal_host(record: &StoredRecord, links: &[StoredLink]) -> Option<String> {
+    let c = record.delivery.as_ref()?;
+    let link = links.iter().find(|l| l.id == c.link_id)?;
+    crate::portal_link::display_host(&link.portal_base)
+}
+
 /// What the library says of a document's clinic, whether or not it is Verified now. `None` when
 /// no link of this vault backs it (so a handover file's own claim is never a clinic here).
 pub(super) fn clinic_view(record: &StoredRecord, links: &[StoredLink]) -> Option<ClinicView> {
@@ -9679,6 +9689,62 @@ mod approval_recovery_tests {
             record.clinic_name.as_deref(),
             Some(clinic.clinic_name.as_str())
         );
+    }
+
+    #[test]
+    fn a_delivered_record_shows_the_host_of_the_portal_it_came_through() {
+        let (_temp, store, link, record_id) = vault_with_pair_original();
+        let record = snapshot_record(&store, record_id);
+        assert_eq!(
+            record.portal_host,
+            crate::portal_link::display_host(&link.portal_base)
+        );
+        assert!(record.portal_host.is_some());
+
+        // The link's own address, as it is now: host only, with a port that is not 443.
+        store.session().as_mut().unwrap().manifest.portal_links[0].portal_base =
+            "https://portal.fake-clinic.example:8443/mycarlos".into();
+        let record = snapshot_record(&store, record_id);
+        assert_eq!(
+            record.portal_host.as_deref(),
+            Some("portal.fake-clinic.example:8443")
+        );
+
+        // A link the patient stopped checking keeps its address for the documents it holds.
+        store.session().as_mut().unwrap().manifest.portal_links[0].stopped_at_ms = Some(1);
+        let record = snapshot_record(&store, record_id);
+        assert_eq!(
+            record.portal_host.as_deref(),
+            Some("portal.fake-clinic.example:8443")
+        );
+    }
+
+    #[test]
+    fn a_manual_import_and_a_handover_record_show_no_portal_address() {
+        let (_temp, store, link, record_id) = vault_with_pair_original();
+        // A handover's record: even with a link of this vault to the same clinic, that link's
+        // address is not where this document came through.
+        let manifest = carried_manifest(&store, &link, record_id);
+        let carried = manifest.records.iter().find(|r| r.id == record_id).unwrap();
+        assert!(carried.carried.is_some());
+        assert_eq!(portal_host(carried, std::slice::from_ref(&link)), None);
+        // A record with no clinic evidence at all is a manual import.
+        let mut manual = carried.clone();
+        manual.carried = None;
+        assert_eq!(portal_host(&manual, std::slice::from_ref(&link)), None);
+        // And a delivery whose link is not in the list gives nothing.
+        let delivered = store
+            .session()
+            .as_ref()
+            .unwrap()
+            .manifest
+            .records
+            .iter()
+            .find(|r| r.id == record_id)
+            .unwrap()
+            .clone();
+        assert!(portal_host(&delivered, std::slice::from_ref(&link)).is_some());
+        assert_eq!(portal_host(&delivered, &[]), None);
     }
 
     /// Ben's rule (#88): a document verified on arrival stays "Verified · From <clinic>" after the

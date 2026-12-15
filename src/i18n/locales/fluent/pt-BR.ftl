@@ -2037,6 +2037,10 @@ library-source-clinic = De { $clinic }
 
 library-source-manualImport = Importação manual
 
+library-portalAddress = Endereço do portal
+
+library-source-portal = Endereço do portal: { $host }
+
 library-status-keyRevoked = Chave de assinatura revogada pela clínica
 
 library-status-unverified = Não verificado

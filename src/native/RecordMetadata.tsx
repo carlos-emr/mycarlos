@@ -28,6 +28,14 @@ export function RecordMetadata({
           <RecordSource record={record} />
         </dd>
       </div>
+      {record.portalHost && (
+        <div className="native-portal-row">
+          <dt>{t("library.portalAddress")}</dt>
+          {/* The whole address, wrapping where it must (#707): a shortened one could hide the
+              letters that tell a look-alike portal apart. */}
+          <dd className="record-portal-address">{record.portalHost}</dd>
+        </div>
+      )}
       {showClinicPatient && record.clinicPatient && (
         <div>
           <dt>{t("fileUnder.fromClinic")}</dt>

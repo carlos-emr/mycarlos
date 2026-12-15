@@ -2160,6 +2160,17 @@ p {
 .record-metadata .record-source {
   justify-content: flex-end;
 }
+/* The portal's address (#707) is shown whole and wraps anywhere, after the status: a long host
+   never pushes "Verified" out of view, and nothing of it is cut away. */
+.record-portal,
+.record-portal-address {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.record-portal {
+  color: var(--muted);
+}
 /* In Details, the status and source go under the Source label when the status's longest word
    does not fit beside it (a phone at 200% text). */
 .record-metadata .native-source-row {

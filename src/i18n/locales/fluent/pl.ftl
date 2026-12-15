@@ -2078,6 +2078,10 @@ library-source-clinic = Z { $clinic }
 
 library-source-manualImport = Import ręczny
 
+library-portalAddress = Adres portalu
+
+library-source-portal = Adres portalu: { $host }
+
 library-status-keyRevoked = Klucz podpisu unieważniony przez klinikę
 
 library-status-unverified = Nie zweryfikowano
