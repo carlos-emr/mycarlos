@@ -1171,8 +1171,8 @@ mod tests {
     use super::*;
     use crate::vault::profile_export::{ExportOptions, ExportReport};
     use crate::vault::profile_package::{
-        generate_package_key, PackageAiAnswer, PackageFolder, PackageObject, PackageProfile,
-        PackageWriter,
+        generate_package_key, PackageAiAnswer, PackageError, PackageFolder, PackageObject,
+        PackageProfile, PackageWriter,
     };
     use std::io::Cursor;
 
@@ -1722,7 +1722,9 @@ mod tests {
     #[test]
     fn a_package_with_slashes_in_names_imports_but_never_in_a_documents_name() {
         // A package another build wrote (#710): a person's and a folder's names may hold "/"
-        // and "\"; a document's name still may not, as the vault refuses those too.
+        // and "\"; a document's name still may not, as the vault refuses those too. The package
+        // check is the one the writer and the reader both apply, so a package naming a document
+        // that way cannot even be written.
         let (key, _) = generate_package_key();
         let (_temp, target) = target_vault();
         let folder = PackageFolder {
@@ -1744,19 +1746,11 @@ mod tests {
                 && profile.display_name == r"FAKE Sam/Samantha \ Rivera"));
 
         for name in ["FAKE a/b.pdf", r"FAKE a\b.pdf"] {
-            let (_temp, target) = target_vault();
-            let bytes = crafted(
-                hand_made(vec![plain(name, 10)], Vec::new()),
-                &[vec![7_u8; 10]],
-                &key,
-            );
-            assert!(
-                matches!(
-                    take(&target, &bytes, &key, &options()),
-                    Err(VaultError::Invalid)
-                ),
-                "{name}"
-            );
+            let manifest = hand_made(vec![plain(name, 10)], Vec::new());
+            assert_eq!(manifest.validate(), Err(PackageError::Invalid), "{name}");
+            let mut writer =
+                PackageWriter::create(Vec::new(), PackageSecret::Key(&key), &[]).unwrap();
+            assert!(writer.write_manifest(&manifest).is_err(), "{name}");
         }
     }
 
