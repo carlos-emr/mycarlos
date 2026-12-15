@@ -32,6 +32,7 @@ file or opens a connection. Modes, by argument:
   --progress-line T writes line T, with ID replaced by the request's id, before the answer
   --progress-other  writes a valid progress line of another request's id first
   --progress-every S  writes a reading line every S seconds, forever (for the time limit)
+  --deaf            greets, then never reads its input (for the full-pipe lock test, #682)
 """
 import json
 import sys
@@ -58,6 +59,10 @@ if "--greet-after" in args:
 
 print(json.dumps({"hello": "mycarlos-model/1",
                   "model": {"name": "FAKE model", "sha256": "0" * 64}}), flush=True)
+
+if "--deaf" in args:
+    time.sleep(3600)
+    sys.exit(0)
 
 for line in sys.stdin:
     line = line.strip()

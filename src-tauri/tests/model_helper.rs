@@ -87,6 +87,28 @@ fn the_sandbox_denies_files_the_network_and_programs_but_allows_threads() {
     runner.stop();
 }
 
+/// #680: the helper may read its own limits and nothing more. Before the fix the filter compared
+/// the new-limit pointer as 32 bits and did not look at the pid, so both refusals were "allowed".
+#[cfg(target_os = "linux")]
+#[test]
+fn the_sandbox_lets_the_helper_read_its_own_limits_and_nothing_else_of_limits() {
+    let runner = stub(0);
+    runner.start().unwrap();
+    let probe = |what: String| runner.probe(&what).unwrap();
+    // The control: reading its own limit works, so the calls below are refused for what they
+    // ask, not because the system call is gone.
+    assert_eq!(probe("limits:read".to_owned()), "allowed");
+    // Another process of the same user: this test.
+    assert_eq!(
+        probe(format!("limits:read-of:{}", std::process::id())),
+        "denied"
+    );
+    // A new limit through a pointer whose low 32 bits are zero ("unmapped" would mean the
+    // probe could not make such a pointer, and proves nothing).
+    assert_eq!(probe("limits:set-high".to_owned()), "denied");
+    runner.stop();
+}
+
 #[test]
 fn a_cancel_stops_the_request_in_flight_and_the_helper_within_seconds() {
     let runner = std::sync::Arc::new(stub(0));
