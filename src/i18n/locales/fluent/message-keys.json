@@ -869,6 +869,8 @@
   "portal.unlockRefused",
   "library.source.clinic",
   "library.source.manualImport",
+  "library.portalAddress",
+  "library.source.portal",
   "library.status.keyRevoked",
   "library.status.unverified",
   "library.status.verified",

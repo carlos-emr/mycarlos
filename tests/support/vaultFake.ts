@@ -293,6 +293,9 @@ export interface FakeVaultSetup {
    * filed an hour apart from 1 Sep 2026: what the Notifications page's Cleared list holds.
    * Default: none. */
   seenClinicDocuments?: number;
+  /** The portal address (`portalHost`, #707) that the new and seen clinic documents above came
+   * through. Default: none, as on a vault from before #707. */
+  clinicPortalHost?: string;
   /** What runtime_info reports: "windows" (default), "macos", "linux",
    * "android" or "ios". A computer has the app's own zoom; a phone has not. */
   platform?: string;
@@ -391,6 +394,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         clinicId?: string;
         clinicName?: string;
         verifiedClinicName?: string;
+        portalHost?: string;
         /** What the clinic wrote as the patient, on a document in Shared with me (#340). */
         clinicPatient?: {
           name: string;
@@ -712,6 +716,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               setup.newFromTwoClinics && index === setup.newClinicDocuments - 1
                 ? "FAKE Clinic Two"
                 : "FAKE Clinic One",
+            ...(setup.clinicPortalHost
+              ? { portalHost: setup.clinicPortalHost }
+              : {}),
           });
         }
         for (let index = 0; index < setup.seenClinicDocuments; index += 1) {
@@ -729,6 +736,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             clinicId: "FAKE-clinic-one",
             clinicName: "FAKE Clinic One",
             verifiedClinicName: "FAKE Clinic One",
+            ...(setup.clinicPortalHost
+              ? { portalHost: setup.clinicPortalHost }
+              : {}),
           });
         }
         const photoUrls: Record<string, string> = {};
@@ -2896,6 +2906,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       newClinicDocuments: setup.newClinicDocuments ?? 0,
       newFromTwoClinics: setup.newFromTwoClinics ?? false,
       seenClinicDocuments: setup.seenClinicDocuments ?? 0,
+      clinicPortalHost: setup.clinicPortalHost ?? null,
       videos: setup.videos ?? [],
       platform: setup.platform ?? "windows",
       speedTest: setup.speedTest ?? null,
