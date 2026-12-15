@@ -16,8 +16,12 @@
 ; The paths reach the received-files pipeline (src-tauri/src/received.rs): the command line at
 ; start, a second launch forwarded by the single-instance plugin. Every entry here is removed by the
 ; uninstaller below. SHCTX is HKCU: the installer is per-user (installMode currentUser).
-; src-tauri/tests/windows_installer_hooks.rs checks this file; tests/native-windows/
-; open-with-send-to.spec.ts installs, launches and uninstalls the real installer on Windows CI.
+; src-tauri/tests/windows_installer_hooks.rs checks this file. On Windows CI,
+; tests/native-windows/open-with-send-to.spec.ts uses the real installed app through Windows's
+; shell, and tests/native-windows/uninstall-reinstall.spec.ts uninstalls it and installs it again.
+; Registers: in the installer template of the pinned Tauri CLI (2.11.4) each hook is the last
+; statement of its section, and only named variables ($PassiveMode, $UpdateMode) are read after it,
+; so the hooks use $0 and $R7 to $R9 without Push and Pop.
 !define MYCARLOS_PDF_PROGID "ca.carlos.mycarlos.pdf"
 !define MYCARLOS_PDF_PROGID_KEY "Software\Classes\${MYCARLOS_PDF_PROGID}"
 !define MYCARLOS_PDF_OPEN_WITH_KEY "Software\Classes\.pdf\OpenWithProgids"
@@ -62,8 +66,9 @@
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "myCarlos"
 
   ; "Open with" and "Send to" (#23), when they are this installation's: another copy of myCarlos
-  ; installed elsewhere keeps its own. An update's uninstall removes them and its install adds them
-  ; back. The .pdf keys go only when nothing else is left in them.
+  ; installed elsewhere keeps its own. An update ends with its install hook, which writes them again
+  ; whether or not the old uninstaller ran first. The .pdf keys go only when nothing else is left in
+  ; them.
   ReadRegStr $R7 SHCTX "${MYCARLOS_PDF_PROGID_KEY}\shell\open\command" ""
   ${If} $R7 == "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
     DeleteRegValue SHCTX "${MYCARLOS_PDF_OPEN_WITH_KEY}" "${MYCARLOS_PDF_PROGID}"
