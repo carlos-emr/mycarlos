@@ -1715,6 +1715,40 @@ export const MESSAGE_KEYS = [
   "androidNotices.checkAsked",
   "androidNotices.checkFailed",
   "notification.android.newDocument",
+  "interface.send.heading",
+  "interface.send.asks",
+  "interface.send.why",
+  "interface.send.until",
+  "interface.send.oneFile",
+  "interface.send.closed",
+  "interface.send.unreadable",
+  "interface.send.sendFile",
+  "interface.send.sendFileNamed",
+  "interface.send.pickHeading",
+  "interface.send.pickNone",
+  "interface.send.pickTooLarge",
+  "interface.send.back",
+  "interface.send.reviewHeading",
+  "interface.send.to",
+  "interface.send.askedBy",
+  "interface.send.file",
+  "interface.send.fileType",
+  "interface.send.fileSize",
+  "interface.send.emergency",
+  "interface.send.send",
+  "interface.send.sending",
+  "interface.send.tryAgain",
+  "interface.send.checkAgain",
+  "interface.send.sentHeading",
+  "interface.send.pruned",
+  "interface.send.unverifiedAck",
+  "interface.send.portalSays",
+  "interface.send.noAnswer",
+  "interface.send.status",
+  "interface.send.cancelled",
+  "interface.send.refused",
+  "interface.send.problem",
+  "interface.send.sent",
 ] as const;
 
 export type MessageKey = (typeof MESSAGE_KEYS)[number];
@@ -3735,6 +3769,40 @@ const FLUENT_IDS_BY_KEY = {
   "androidNotices.checkAsked": "androidNotices-checkAsked",
   "androidNotices.checkFailed": "androidNotices-checkFailed",
   "notification.android.newDocument": "notification-android-newDocument",
+  "interface.send.heading": "interface-send-heading",
+  "interface.send.asks": "interface-send-asks",
+  "interface.send.why": "interface-send-why",
+  "interface.send.until": "interface-send-until",
+  "interface.send.oneFile": "interface-send-oneFile",
+  "interface.send.closed": "interface-send-closed",
+  "interface.send.unreadable": "interface-send-unreadable",
+  "interface.send.sendFile": "interface-send-sendFile",
+  "interface.send.sendFileNamed": "interface-send-sendFileNamed",
+  "interface.send.pickHeading": "interface-send-pickHeading",
+  "interface.send.pickNone": "interface-send-pickNone",
+  "interface.send.pickTooLarge": "interface-send-pickTooLarge",
+  "interface.send.back": "interface-send-back",
+  "interface.send.reviewHeading": "interface-send-reviewHeading",
+  "interface.send.to": "interface-send-to",
+  "interface.send.askedBy": "interface-send-askedBy",
+  "interface.send.file": "interface-send-file",
+  "interface.send.fileType": "interface-send-fileType",
+  "interface.send.fileSize": "interface-send-fileSize",
+  "interface.send.emergency": "interface-send-emergency",
+  "interface.send.send": "interface-send-send",
+  "interface.send.sending": "interface-send-sending",
+  "interface.send.tryAgain": "interface-send-tryAgain",
+  "interface.send.checkAgain": "interface-send-checkAgain",
+  "interface.send.sentHeading": "interface-send-sentHeading",
+  "interface.send.pruned": "interface-send-pruned",
+  "interface.send.unverifiedAck": "interface-send-unverifiedAck",
+  "interface.send.portalSays": "interface-send-portalSays",
+  "interface.send.noAnswer": "interface-send-noAnswer",
+  "interface.send.status": "interface-send-status",
+  "interface.send.cancelled": "interface-send-cancelled",
+  "interface.send.refused": "interface-send-refused",
+  "interface.send.problem": "interface-send-problem",
+  "interface.send.sent": "interface-send-sent",
 } as const satisfies Record<MessageKey, string>;
 export const fluentId = (key: MessageKey) => FLUENT_IDS_BY_KEY[key];
 
@@ -5615,6 +5683,40 @@ export interface MessageArgsByKey {
   "androidNotices.checkAsked": undefined;
   "androidNotices.checkFailed": undefined;
   "notification.android.newDocument": undefined;
+  "interface.send.heading": undefined;
+  "interface.send.asks": { provider: FluentArgument };
+  "interface.send.why": { why: FluentArgument };
+  "interface.send.until": { date: FluentArgument };
+  "interface.send.oneFile": { size: FluentArgument };
+  "interface.send.closed": undefined;
+  "interface.send.unreadable": { count: FluentArgument };
+  "interface.send.sendFile": undefined;
+  "interface.send.sendFileNamed": { need: FluentArgument };
+  "interface.send.pickHeading": undefined;
+  "interface.send.pickNone": undefined;
+  "interface.send.pickTooLarge": undefined;
+  "interface.send.back": undefined;
+  "interface.send.reviewHeading": undefined;
+  "interface.send.to": { clinic: FluentArgument };
+  "interface.send.askedBy": { provider: FluentArgument };
+  "interface.send.file": { name: FluentArgument };
+  "interface.send.fileType": undefined;
+  "interface.send.fileSize": { size: FluentArgument };
+  "interface.send.emergency": undefined;
+  "interface.send.send": undefined;
+  "interface.send.sending": undefined;
+  "interface.send.tryAgain": undefined;
+  "interface.send.checkAgain": undefined;
+  "interface.send.sentHeading": undefined;
+  "interface.send.pruned": { count: FluentArgument };
+  "interface.send.unverifiedAck": undefined;
+  "interface.send.portalSays": { status: FluentArgument };
+  "interface.send.noAnswer": undefined;
+  "interface.send.status": { status: FluentArgument };
+  "interface.send.cancelled": { reason: FluentArgument };
+  "interface.send.refused": { reason: FluentArgument };
+  "interface.send.problem": { problem: FluentArgument };
+  "interface.send.sent": undefined;
 }
 
 export type MessageArgs<K extends MessageKey> = MessageArgsByKey[K];

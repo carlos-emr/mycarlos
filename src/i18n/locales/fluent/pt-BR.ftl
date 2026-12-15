@@ -3578,3 +3578,97 @@ cloudAi-keyTestBusy = O serviço está ocupado. Tente mais tarde.
 cloudAi-keyTestUnexpected = O teste deu uma resposta inesperada.
 cloudAi-keyTestUnreachable = Não foi possível acessar o serviço.
 notification-android-newDocument = Há um novo documento no myCarlos.
+
+## DRAFT: agent translation of the sending texts (#282), not reviewed (15 Dec 2026).
+
+interface-send-heading = Pedidos da sua clínica
+interface-send-asks = { $provider } pede:
+interface-send-why = Motivo: { $why }
+interface-send-until = Aberto até { $date }
+interface-send-oneFile = Um PDF que você mesmo adicionou, de até { $size }
+interface-send-closed = Este pedido está encerrado.
+interface-send-unreadable =
+    { $count ->
+        [one] Não foi possível confirmar que um pedido é da sua clínica, por isso ele não é mostrado.
+       *[other] Não foi possível confirmar que { $count } pedidos são da sua clínica, por isso eles não são mostrados.
+    }
+interface-send-sendFile = Enviar um arquivo
+interface-send-sendFileNamed = Enviar um arquivo, { $need }
+interface-send-pickHeading = Escolha um PDF que você adicionou
+interface-send-pickNone = Não há nenhum PDF que você mesmo tenha adicionado. Adicione primeiro o arquivo ao seu cofre e depois volte.
+interface-send-pickTooLarge = Grande demais para este pedido
+interface-send-back = Voltar
+interface-send-reviewHeading = Confira antes de enviar
+interface-send-to = Para: { $clinic }
+interface-send-askedBy = Pedido por: { $provider }
+interface-send-file = Arquivo: { $name }
+interface-send-fileType = Tipo: PDF
+interface-send-fileSize = Tamanho: { $size }
+interface-send-emergency = Isto não é para emergências. Se você precisa de ajuda agora, ligue para o 911 ou vá ao pronto-socorro mais próximo. A clínica pode levar alguns dias para ler isto.
+interface-send-send = Enviar
+interface-send-sending = Enviando…
+interface-send-tryAgain = Tentar de novo
+interface-send-checkAgain = Verificar de novo
+interface-send-sentHeading = O que você enviou
+interface-send-pruned =
+    { $count ->
+        [one] Uma mensagem mais antiga não aparece mais na lista.
+       *[other] { $count } mensagens mais antigas não aparecem mais na lista.
+    }
+interface-send-unverifiedAck = Chegou uma resposta que não pôde ser confirmada como da sua clínica. Ela não foi usada.
+interface-send-portalSays =
+    { $status ->
+        [refused] O portal diz que não foi aceito, mas o sistema da clínica não confirmou.
+       *[other] O portal diz que o prazo acabou, mas o sistema da clínica não confirmou.
+    }
+interface-send-noAnswer = Nenhuma resposta do sistema da clínica. Pergunte à clínica.
+interface-send-status =
+    { $status ->
+        [queued] Guardado neste dispositivo. Nada foi enviado ainda.
+        [sending] Enviando. O envio não terminou.
+        [received] O portal da clínica diz que recebeu tudo. O sistema da clínica ainda não o buscou.
+        [collected] O sistema da clínica buscou e verificou.
+        [filed] Aguardando revisão na clínica. Ainda não está no seu prontuário.
+        [expired] O prazo acabou antes de o sistema da clínica buscá-lo.
+        [recalled] A clínica o retirou antes de entrar no seu prontuário.
+       *[other] Não enviado.
+    }
+interface-send-cancelled =
+    { $reason ->
+        [interrupted] Não enviado: foi interrompido. Envie de novo se ainda precisar.
+        [link_removed] Não enviado: o vínculo com esta clínica foi removido.
+        [window_closed] Não enviado: o pedido foi encerrado antes de terminar.
+        [portal_refused] Não enviado: o portal da clínica não o aceitou.
+       *[other] Não enviado. O envio foi interrompido e nada foi guardado.
+    }
+interface-send-refused =
+    { $reason ->
+        [too_large] Não aceito pela clínica: o arquivo é grande demais.
+        [type_not_allowed] Não aceito pela clínica: este tipo de arquivo não é aceito.
+        [active_content] Não aceito pela clínica: o arquivo contém algo que pode ser executado.
+        [scan_rejected] Não aceito pela clínica: a verificação de vírus encontrou algo no arquivo.
+        [scan_unavailable] Não aceito pela clínica: a verificação de vírus não ficou disponível a tempo.
+        [chain_mismatch] Não aceito pela clínica: foi danificado no caminho.
+        [hash_mismatch] Não aceito pela clínica: foi danificado no caminho.
+        [expired] Não aceito pela clínica: o prazo acabou.
+        [request_closed] Não aceito pela clínica: o pedido já estava encerrado.
+        [request_limit_exceeded] Não aceito pela clínica: era mais do que o pedido permitia.
+        [none] O portal diz que não foi aceito.
+       *[other] Não aceito pela clínica, por um motivo técnico.
+    }
+interface-send-problem =
+    { $problem ->
+        [notAccepting] Esta clínica não está aceitando mensagens agora.
+        [keyUnverified] Não foi possível verificar a chave da clínica, por isso nada foi enviado.
+        [unreachable] Não foi possível acessar o portal da clínica. Tente de novo.
+        [deviceRemoved] A clínica removeu este dispositivo da sua conta do portal.
+        [requestClosed] Este pedido está encerrado.
+        [fileTooLarge] O arquivo é grande demais para este pedido.
+        [notPdf] Este arquivo não é um PDF.
+        [busy] Outra mensagem está sendo enviada. Aguarde terminar.
+        [refused] O portal da clínica não o aceitou.
+        [windowClosed] O pedido foi encerrado antes de a mensagem terminar. Nada foi guardado.
+        [interrupted] O envio foi interrompido. Nada foi enviado; você pode enviar de novo.
+       *[other] O envio para esta clínica não está disponível.
+    }
+interface-send-sent = Enviado. O portal da clínica recebeu.

@@ -3578,3 +3578,97 @@ cloudAi-keyTestBusy = Le service est occupé. Réessayez plus tard.
 cloudAi-keyTestUnexpected = Le test a donné une réponse inattendue.
 cloudAi-keyTestUnreachable = Le service est inaccessible.
 notification-android-newDocument = Un nouveau document est disponible dans myCarlos.
+
+## DRAFT: agent translation of the sending texts (#282), not reviewed (15 Dec 2026).
+
+interface-send-heading = Demandes de votre clinique
+interface-send-asks = { $provider } demande :
+interface-send-why = Pourquoi : { $why }
+interface-send-until = Ouverte jusqu’au { $date }
+interface-send-oneFile = Un PDF que vous avez ajouté vous-même, jusqu’à { $size }
+interface-send-closed = Cette demande est fermée.
+interface-send-unreadable =
+    { $count ->
+        [one] Une demande n’a pas pu être vérifiée comme venant de votre clinique ; elle n’est pas affichée.
+       *[other] { $count } demandes n’ont pas pu être vérifiées comme venant de votre clinique ; elles ne sont pas affichées.
+    }
+interface-send-sendFile = Envoyer un fichier
+interface-send-sendFileNamed = Envoyer un fichier, { $need }
+interface-send-pickHeading = Choisissez un PDF que vous avez ajouté
+interface-send-pickNone = Vous n’avez ajouté aucun PDF vous-même. Ajoutez d’abord le fichier à votre coffre, puis revenez.
+interface-send-pickTooLarge = Trop volumineux pour cette demande
+interface-send-back = Retour
+interface-send-reviewHeading = Vérifiez avant d’envoyer
+interface-send-to = À : { $clinic }
+interface-send-askedBy = Demandé par : { $provider }
+interface-send-file = Fichier : { $name }
+interface-send-fileType = Type : PDF
+interface-send-fileSize = Taille : { $size }
+interface-send-emergency = Ceci n’est pas pour les urgences. Si vous avez besoin d’aide maintenant, appelez le 911 ou rendez-vous au service d’urgence le plus proche. La clinique pourrait ne pas lire ceci avant quelques jours.
+interface-send-send = Envoyer
+interface-send-sending = Envoi en cours…
+interface-send-tryAgain = Réessayer
+interface-send-checkAgain = Vérifier de nouveau
+interface-send-sentHeading = Ce que vous avez envoyé
+interface-send-pruned =
+    { $count ->
+        [one] Un message plus ancien n’est plus affiché.
+       *[other] { $count } messages plus anciens ne sont plus affichés.
+    }
+interface-send-unverifiedAck = Une réponse est arrivée, mais elle n’a pas pu être vérifiée comme venant de votre clinique. Elle n’a pas été utilisée.
+interface-send-portalSays =
+    { $status ->
+        [refused] Le portail indique qu’il n’a pas été accepté, mais le système de la clinique ne l’a pas confirmé.
+       *[other] Le portail indique que le délai est écoulé, mais le système de la clinique ne l’a pas confirmé.
+    }
+interface-send-noAnswer = Aucune réponse du système de la clinique. Renseignez-vous auprès de la clinique.
+interface-send-status =
+    { $status ->
+        [queued] Conservé sur cet appareil. Rien n’a encore été envoyé.
+        [sending] Envoi en cours. Le téléversement n’est pas terminé.
+        [received] Le portail de la clinique indique qu’il a tout reçu. Le système de la clinique ne l’a pas encore récupéré.
+        [collected] Le système de la clinique l’a récupéré et vérifié.
+        [filed] En attente d’examen à la clinique. Il n’est pas encore dans votre dossier.
+        [expired] Le délai est écoulé avant que le système de la clinique ne le récupère.
+        [recalled] La clinique l’a retiré avant qu’il n’entre dans votre dossier.
+       *[other] Non envoyé.
+    }
+interface-send-cancelled =
+    { $reason ->
+        [interrupted] Non envoyé : l’envoi a été interrompu. Envoyez-le de nouveau si vous en avez encore besoin.
+        [link_removed] Non envoyé : le lien avec cette clinique a été supprimé.
+        [window_closed] Non envoyé : la demande a été fermée avant la fin de l’envoi.
+        [portal_refused] Non envoyé : le portail de la clinique ne l’a pas accepté.
+       *[other] Non envoyé. Le téléversement a été arrêté et rien n’a été conservé.
+    }
+interface-send-refused =
+    { $reason ->
+        [too_large] Refusé par la clinique : le fichier est trop volumineux.
+        [type_not_allowed] Refusé par la clinique : ce type de fichier n’est pas accepté.
+        [active_content] Refusé par la clinique : le fichier contient un élément qui peut s’exécuter.
+        [scan_rejected] Refusé par la clinique : l’analyse antivirus a détecté quelque chose dans le fichier.
+        [scan_unavailable] Refusé par la clinique : l’analyse antivirus n’était pas disponible à temps.
+        [chain_mismatch] Refusé par la clinique : il a été endommagé en chemin.
+        [hash_mismatch] Refusé par la clinique : il a été endommagé en chemin.
+        [expired] Refusé par la clinique : le délai est écoulé.
+        [request_closed] Refusé par la clinique : la demande était déjà fermée.
+        [request_limit_exceeded] Refusé par la clinique : il dépassait ce que la demande permettait.
+        [none] Le portail indique qu’il n’a pas été accepté.
+       *[other] Refusé par la clinique, pour une raison technique.
+    }
+interface-send-problem =
+    { $problem ->
+        [notAccepting] Cette clinique n’accepte pas de messages pour le moment.
+        [keyUnverified] La clé de la clinique n’a pas pu être vérifiée ; rien n’a été envoyé.
+        [unreachable] Le portail de la clinique est injoignable. Réessayez.
+        [deviceRemoved] La clinique a retiré cet appareil de votre compte du portail.
+        [requestClosed] Cette demande est fermée.
+        [fileTooLarge] Le fichier est trop volumineux pour cette demande.
+        [notPdf] Ce fichier n’est pas un PDF.
+        [busy] Un autre message est en cours d’envoi. Attendez qu’il soit terminé.
+        [refused] Le portail de la clinique ne l’a pas accepté.
+        [windowClosed] La demande a été fermée avant la fin de l’envoi. Rien n’a été conservé.
+        [interrupted] L’envoi a été interrompu. Rien n’a été envoyé ; vous pouvez l’envoyer de nouveau.
+       *[other] L’envoi à cette clinique n’est pas disponible.
+    }
+interface-send-sent = Envoyé. Le portail de la clinique l’a reçu.

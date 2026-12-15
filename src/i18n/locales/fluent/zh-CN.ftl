@@ -3231,3 +3231,89 @@ cloudAi-keyTestBusy = 服务繁忙，请稍后再试。
 cloudAi-keyTestUnexpected = 测试返回了意外的结果。
 cloudAi-keyTestUnreachable = 无法连接到服务。
 notification-android-newDocument = myCarlos 中有一份新文档。
+
+## DRAFT: agent translation of the sending texts (#282), not reviewed (15 Dec 2026).
+
+interface-send-heading = 诊所的请求
+interface-send-asks = { $provider } 请求：
+interface-send-why = 原因：{ $why }
+interface-send-until = 开放至 { $date }
+interface-send-oneFile = 一份您自己添加的 PDF，最大 { $size }
+interface-send-closed = 此请求已关闭。
+interface-send-unreadable = 有 { $count } 个请求无法确认来自您的诊所，因此不显示。
+interface-send-sendFile = 发送文件
+interface-send-sendFileNamed = 发送文件，{ $need }
+interface-send-pickHeading = 选择一份您添加的 PDF
+interface-send-pickNone = 没有您自己添加的 PDF。请先把文件添加到保险库，然后再回来。
+interface-send-pickTooLarge = 对此请求来说太大
+interface-send-back = 返回
+interface-send-reviewHeading = 发送前请检查
+interface-send-to = 发给：{ $clinic }
+interface-send-askedBy = 请求人：{ $provider }
+interface-send-file = 文件：{ $name }
+interface-send-fileType = 类型：PDF
+interface-send-fileSize = 大小：{ $size }
+interface-send-emergency = 此功能不用于紧急情况。如果您现在需要帮助，请拨打 911 或前往最近的急诊科。诊所可能几天后才会阅读。
+interface-send-send = 发送
+interface-send-sending = 正在发送…
+interface-send-tryAgain = 重试
+interface-send-checkAgain = 再次检查
+interface-send-sentHeading = 您发送的内容
+interface-send-pruned = 有 { $count } 条较早的消息已不再列出。
+interface-send-unverifiedAck = 收到一条无法确认来自您诊所的回复。该回复未被采用。
+interface-send-portalSays =
+    { $status ->
+        [refused] 门户表示未被接受，但诊所系统尚未确认。
+       *[other] 门户表示时间已过，但诊所系统尚未确认。
+    }
+interface-send-noAnswer = 诊所系统没有回应。请询问诊所。
+interface-send-status =
+    { $status ->
+        [queued] 已保存在此设备上。尚未发送任何内容。
+        [sending] 正在发送。上传尚未完成。
+        [received] 诊所门户表示已收到全部内容。诊所系统尚未取走。
+        [collected] 诊所系统已取走并检查。
+        [filed] 正在诊所等待审阅。尚未进入您的病历。
+        [expired] 在诊所系统取走之前时间已过。
+        [recalled] 诊所在其进入您的病历之前将其移除。
+       *[other] 未发送。
+    }
+interface-send-cancelled =
+    { $reason ->
+        [interrupted] 未发送：已中断。如仍需要，请重新发送。
+        [link_removed] 未发送：与此诊所的连接已被移除。
+        [window_closed] 未发送：请求在完成前已关闭。
+        [portal_refused] 未发送：诊所门户未接受。
+       *[other] 未发送。上传已停止，未保留任何内容。
+    }
+interface-send-refused =
+    { $reason ->
+        [too_large] 诊所未接受：文件太大。
+        [type_not_allowed] 诊所未接受：不接受此类文件。
+        [active_content] 诊所未接受：文件包含可运行的内容。
+        [scan_rejected] 诊所未接受：病毒检查在文件中发现了问题。
+        [scan_unavailable] 诊所未接受：病毒检查未能及时进行。
+        [chain_mismatch] 诊所未接受：传输途中已损坏。
+        [hash_mismatch] 诊所未接受：传输途中已损坏。
+        [expired] 诊所未接受：时间已过。
+        [request_closed] 诊所未接受：请求已关闭。
+        [request_limit_exceeded] 诊所未接受：超出了请求允许的范围。
+        [none] 门户表示未被接受。
+       *[other] 诊所因技术原因未接受。
+    }
+interface-send-problem =
+    { $problem ->
+        [notAccepting] 此诊所目前不接受消息。
+        [keyUnverified] 无法检查诊所的密钥，因此未发送任何内容。
+        [unreachable] 无法连接诊所门户。请重试。
+        [deviceRemoved] 诊所已从您的门户帐户中移除此设备。
+        [requestClosed] 此请求已关闭。
+        [fileTooLarge] 文件对此请求来说太大。
+        [notPdf] 此文件不是 PDF。
+        [busy] 另一条消息正在发送。请等待其完成。
+        [refused] 诊所门户未接受。
+        [windowClosed] 消息完成前请求已关闭。未保留任何内容。
+        [interrupted] 发送已中断。未发送任何内容；您可以重新发送。
+       *[other] 无法向此诊所发送。
+    }
+interface-send-sent = 已发送。诊所门户已收到。
