@@ -670,7 +670,7 @@ describe("what the native side tells the page by events", () => {
     },
   );
 
-  it("the waiting-notice event hands over a plain true or false, whatever else is sent", async () => {
+  it("the waiting-notice event is read strictly, whatever else is sent", async () => {
     let deliver: (event: { payload: unknown }) => void = () => undefined;
     listen.mockImplementation(async (_: string, handler: typeof deliver) => {
       deliver = handler;
@@ -679,15 +679,30 @@ describe("what the native side tells the page by events", () => {
     const handler = vi.fn();
     (createVaultBridge() as Bridge).onTrayWaiting(handler);
     await Promise.resolve();
-    for (const payload of [true, false, "yes", 1, null, undefined])
-      deliver({ payload });
-    expect(handler.mock.calls.map((call) => call[0])).toEqual([
+    for (const payload of [
+      { waiting: true, unlockBy: "2026-12-25" },
+      { waiting: true, unlockBy: null },
+      { waiting: true, unlockBy: "25 December" },
+      { waiting: true, unlockBy: 1800000000 },
+      { waiting: false, unlockBy: "2026-12-25" },
+      { waiting: "yes" },
       true,
-      false,
-      false,
-      false,
-      false,
-      false,
+      null,
+      undefined,
+    ])
+      deliver({ payload });
+    const nothing = { waiting: false, unlockBy: null };
+    const undated = { waiting: true, unlockBy: null };
+    expect(handler.mock.calls.map((call) => call[0])).toEqual([
+      { waiting: true, unlockBy: "2026-12-25" },
+      undated,
+      undated,
+      undated,
+      nothing,
+      nothing,
+      nothing,
+      nothing,
+      nothing,
     ]);
   });
 });

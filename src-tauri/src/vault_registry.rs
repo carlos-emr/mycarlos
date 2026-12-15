@@ -893,6 +893,25 @@ impl RegistryLock {
     }
 }
 
+/// Removes the `<slot>.removing-<id>` folders a failed cleanup of an unnamed new vault left in the
+/// slots folder (#714), under the device lock, and says how many went. Such a folder is never a
+/// vault the device counts, lists or opens, but it kept the new vault's encrypted files for good.
+///
+/// A device with no such folder is not touched at all: the lock file is made only when there is
+/// something to remove, so a start writes nothing on a device that never added a vault. The folders
+/// are looked for again under the lock, because a cleanup in another window holds the same lock
+/// while it removes its own.
+pub(crate) fn sweep_removal_leftovers(data_dir: &Path) -> usize {
+    let folder = data_dir.join(SLOTS_FOLDER);
+    if crate::vault::unnamed_removal_leftovers(&folder).is_empty() {
+        return 0;
+    }
+    let Ok(_lock) = RegistryLock::take(data_dir) else {
+        return 0;
+    };
+    crate::vault::sweep_unnamed_removal_leftovers(&folder)
+}
+
 /// Moves a registry file that is damaged (or is not a file this version reads) out of the way to
 /// `vaults.v1.damaged-<seconds>-<uuid>` beside it, and gives that path. **Never deletes it**: it holds
 /// the only record of which slot folders belong to a vault, and recovery from it is by the owner (try

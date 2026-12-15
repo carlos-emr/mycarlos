@@ -9,6 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.text.format.DateFormat
+import java.text.ParseException
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 /**
  * The ONE notice of the periodic check (#643): "A new document is waiting. Unlock myCarlos to see it."
@@ -57,8 +61,22 @@ internal object NoticeNotifier {
     private fun builder(context: Context): Notification.Builder =
         if (Build.VERSION.SDK_INT >= 26) Notification.Builder(context, CHANNEL) else Notification.Builder(context)
 
-    /** Shows the notice. False when the phone would not show it (nothing was posted). */
-    fun show(context: Context): Boolean {
+    /** Rust's `unlockBy` (`YYYY-MM-DD`, the patient's own day) as this phone words a day and month. */
+    private fun day(context: Context, unlockBy: String): String? {
+        val parsed = try {
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }.parse(unlockBy)
+        } catch (_: ParseException) {
+            null
+        } ?: return null
+        val locale = context.resources.configuration.locales[0]
+        return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "dMMM"), locale).format(parsed)
+    }
+
+    /**
+     * Shows the notice, naming the date to unlock by when there is one (#726): a date, nothing about
+     * a document. False when the phone would not show it (nothing was posted).
+     */
+    fun show(context: Context, unlockBy: String = ""): Boolean {
         if (!allowed(context)) return false
         val notifications = manager(context)
         if (Build.VERSION.SDK_INT >= 26) {
@@ -74,7 +92,9 @@ internal object NoticeNotifier {
             context, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val title = context.getString(R.string.mycarlos_notice_title)
-        val text = context.getString(R.string.mycarlos_notice_waiting)
+        val text = day(context, unlockBy)
+            ?.let { context.getString(R.string.mycarlos_notice_waiting_by, it) }
+            ?: context.getString(R.string.mycarlos_notice_waiting)
         // What a locked screen shows when the patient's settings hide sensitive content: the same sentence.
         val publicVersion = builder(context)
             .setSmallIcon(R.drawable.mycarlos_notice)
@@ -85,6 +105,8 @@ internal object NoticeNotifier {
             .setSmallIcon(R.drawable.mycarlos_notice)
             .setContentTitle(title)
             .setContentText(text)
+            // The dated sentence is longer than one line: opened, the notice shows all of it.
+            .setStyle(Notification.BigTextStyle().bigText(text))
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
             .setAutoCancel(true)

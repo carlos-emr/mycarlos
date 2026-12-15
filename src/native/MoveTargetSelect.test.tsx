@@ -7,7 +7,6 @@ import {
 } from "@testing-library/react";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { translate } from "../i18n";
 // Registers `toHaveHumanTextContent`.
 import "../test/humanText";
 import type { VaultFolder } from "../vault";
@@ -122,10 +121,9 @@ describe("the move target select", () => {
       BLAIR.name,
     ]);
     const blairOptions = within(groups[1]!).getAllByRole("option");
-    // With several people, the person's records are named for the person, not "My records".
-    expect(blairOptions[0]!).toHaveHumanTextContent(
-      translate("en", "interface.person.records", { name: BLAIR.name }),
-    );
+    // With several people, the person's records are named for the person, not "My records",
+    // as the sidebar names them (#713).
+    expect(blairOptions[0]!.textContent).toBe(BLAIR.name);
     expect(blairOptions[1]!.textContent).toBe("FAKE Forms");
     expect(blairOptions.map((o) => (o as HTMLOptionElement).value)).toEqual([
       "p-blair|",

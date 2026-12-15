@@ -5,7 +5,7 @@ import {
   detailsProblem,
   trimmedDetails,
 } from "./PersonDetails";
-import { useI18n, MessageKey } from "../i18n";
+import { formatDate, useI18n, MessageKey } from "../i18n";
 import { RevealableSecretField, SecretInput } from "./SecretInput";
 import { useHideWhenAway } from "./useHideWhenAway";
 import { useEvaluationBuild } from "./buildType";
@@ -33,9 +33,20 @@ import {
   useNewPassphraseRules,
   type CheckPassphraseRules,
 } from "./PassphraseChecklist";
-import type { PersonDetails, VaultBridge } from "../vault";
+import type { PersonDetails, TrayWaiting, VaultBridge } from "../vault";
 
 export { MIN_PASSPHRASE_CHARS, tooShortPassphrase };
+
+/** `YYYY-MM-DD` as the app's language words a day and month: "Dec 25", "25 déc.". The tray's own
+ * sentence words it the same way (`native-tray-date`; a test keeps them equal). */
+export const dayAndMonth = (date: string, locale: string) => {
+  const [year, month, day] = date.split("-").map(Number);
+  return formatDate(
+    new Date(year, month - 1, day),
+    { day: "numeric", month: "short" },
+    locale,
+  );
+};
 
 /** The longest name a vault can be given (the registry's own rule, `name_is_valid`): the
  * screen says so early instead of sending a name the native side would refuse. */
@@ -460,7 +471,7 @@ export function UnlockVault({
   busy,
   notice,
   waiting = 0,
-  trayWaiting = false,
+  trayWaiting,
   autoLockMinutes,
   onUnlock,
   severalVaults,
@@ -485,7 +496,7 @@ export function UnlockVault({
   waiting?: number;
   /** The tray check found a document waiting at the clinic (#230): one fixed sentence, with
    * nothing about the document, the clinic or the person. */
-  trayWaiting?: boolean;
+  trayWaiting?: TrayWaiting;
   autoLockMinutes: number;
   /** `vaultName` is given whenever the screen asks for one (several vaults): the typed username,
    * never empty. Without it, this is the device's own vault, exactly as before. */
@@ -501,7 +512,7 @@ export function UnlockVault({
   restoreBridge: RestoreBridge;
   onRestored: () => void;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [passphrase, setPassphrase] = useState("");
   // The vault username, empty at first: the person types it, or their password manager fills it
   // (#489). It stays as typed after a wrong passphrase, so only the passphrase has to be typed
@@ -568,10 +579,15 @@ export function UnlockVault({
           <p className="vault-kicker">{t("auth.kicker")}</p>
           <h1 id="unlock-title">{t("unlock.title")}</h1>
           <p>{t("unlock.autoLock", { count: autoLockMinutes })}</p>
-          {/* A document waiting at a clinic (#230): one fixed sentence, nothing about it. */}
-          {trayWaiting && (
+          {/* A document waiting at a clinic (#230): one sentence, nothing about it but the date
+              to unlock by, when the clinic's portal named one (#726). */}
+          {trayWaiting?.waiting && (
             <p className="native-received-waiting" role="status">
-              {t("native.tray.waiting")}
+              {trayWaiting.unlockBy
+                ? t("native.tray.waitingBy", {
+                    date: dayAndMonth(trayWaiting.unlockBy, locale),
+                  })
+                : t("native.tray.waiting")}
             </p>
           )}
           {/* Shared files waiting: a count, never a name, since whoever is

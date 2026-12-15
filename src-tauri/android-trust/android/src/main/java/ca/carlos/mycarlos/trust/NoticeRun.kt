@@ -73,7 +73,7 @@ internal object NoticeRun {
                 results.put(result)
             }
             val finished = JSONObject(NoticeCheck.finish(setting.dir, key, asOf, mayRun, results.toString()))
-            if (finished.optBoolean("announce")) NoticeNotifier.show(context)
+            if (finished.optBoolean("announce")) NoticeNotifier.show(context, finished.optString("unlockBy"))
             if (finished.optBoolean("wrapKeyGone")) {
                 // Every Portal forgot its key: the Keystore item goes, and so does the schedule (turning
                 // the notices on again makes new keys and a new item).

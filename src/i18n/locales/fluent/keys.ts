@@ -234,7 +234,6 @@ export const MESSAGE_KEYS = [
   "interface.oldBackups.eachBackupYouSavedBeforeNowStill",
   "interface.oldBackups.yourOldKitCouldStillOpenBackups",
   "interface.oldBackups.yourOldKitCouldStillOpenBackupsAlternative",
-  "interface.person.records",
   "interface.photo.checkYourComputersCameraPrivacySettingsAnd",
   "interface.photo.inSystemSettingsOpenPrivacySecurityThen",
   "interface.photo.inWindowsSettingsOpenPrivacySecurityThen",
@@ -871,6 +870,8 @@ export const MESSAGE_KEYS = [
   "portal.unlockRefused",
   "library.source.clinic",
   "library.source.manualImport",
+  "library.portalAddress",
+  "library.source.portal",
   "library.status.keyRevoked",
   "library.status.unverified",
   "library.status.verified",
@@ -1209,6 +1210,8 @@ export const MESSAGE_KEYS = [
   "native.tray.quit",
   "native.tray.tooltip",
   "native.tray.waiting",
+  "native.tray.waitingBy",
+  "native.tray.date",
   "native.cameraScanUsage",
   "personDetails.previousTitle",
   "personDetails.previousHelp",
@@ -1490,6 +1493,7 @@ export const MESSAGE_KEYS = [
   "native.error.53",
   "native.error.54",
   "native.error.55",
+  "native.error.56",
   "hiddenPeople.title",
   "hiddenPeople.body",
   "hiddenPeople.list",
@@ -2040,7 +2044,6 @@ const FLUENT_IDS_BY_KEY = {
     "interface-oldBackups-yourOldKitCouldStillOpenBackups",
   "interface.oldBackups.yourOldKitCouldStillOpenBackupsAlternative":
     "interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative",
-  "interface.person.records": "interface-person-records",
   "interface.photo.checkYourComputersCameraPrivacySettingsAnd":
     "interface-photo-checkYourComputersCameraPrivacySettingsAnd",
   "interface.photo.inSystemSettingsOpenPrivacySecurityThen":
@@ -2727,6 +2730,8 @@ const FLUENT_IDS_BY_KEY = {
   "portal.unlockRefused": "portal-unlockRefused",
   "library.source.clinic": "library-source-clinic",
   "library.source.manualImport": "library-source-manualImport",
+  "library.portalAddress": "library-portalAddress",
+  "library.source.portal": "library-source-portal",
   "library.status.keyRevoked": "library-status-keyRevoked",
   "library.status.unverified": "library-status-unverified",
   "library.status.verified": "library-status-verified",
@@ -3157,6 +3162,8 @@ const FLUENT_IDS_BY_KEY = {
   "native.tray.quit": "native-tray-quit",
   "native.tray.tooltip": "native-tray-tooltip",
   "native.tray.waiting": "native-tray-waiting",
+  "native.tray.waitingBy": "native-tray-waitingBy",
+  "native.tray.date": "native-tray-date",
   "native.cameraScanUsage": "native-cameraScanUsage",
   "personDetails.previousTitle": "personDetails-previousTitle",
   "personDetails.previousHelp": "personDetails-previousHelp",
@@ -3503,6 +3510,7 @@ const FLUENT_IDS_BY_KEY = {
   "native.error.53": "native-error-53",
   "native.error.54": "native-error-54",
   "native.error.55": "native-error-55",
+  "native.error.56": "native-error-56",
   "hiddenPeople.title": "hiddenPeople-title",
   "hiddenPeople.body": "hiddenPeople-body",
   "hiddenPeople.list": "hiddenPeople-list",
@@ -4000,7 +4008,6 @@ export interface MessageArgsByKey {
   "interface.oldBackups.eachBackupYouSavedBeforeNowStill": undefined;
   "interface.oldBackups.yourOldKitCouldStillOpenBackups": undefined;
   "interface.oldBackups.yourOldKitCouldStillOpenBackupsAlternative": undefined;
-  "interface.person.records": { name: FluentArgument };
   "interface.photo.checkYourComputersCameraPrivacySettingsAnd": undefined;
   "interface.photo.inSystemSettingsOpenPrivacySecurityThen": undefined;
   "interface.photo.inWindowsSettingsOpenPrivacySecurityThen": undefined;
@@ -4707,6 +4714,8 @@ export interface MessageArgsByKey {
   "portal.unlockRefused": { count: FluentArgument };
   "library.source.clinic": { clinic: FluentArgument };
   "library.source.manualImport": undefined;
+  "library.portalAddress": undefined;
+  "library.source.portal": { host: FluentArgument };
   "library.status.keyRevoked": undefined;
   "library.status.unverified": undefined;
   "library.status.verified": undefined;
@@ -5083,6 +5092,8 @@ export interface MessageArgsByKey {
   "native.tray.quit": undefined;
   "native.tray.tooltip": undefined;
   "native.tray.waiting": undefined;
+  "native.tray.waitingBy": { date: FluentArgument };
+  "native.tray.date": { day: FluentArgument; month: FluentArgument };
   "native.cameraScanUsage": undefined;
   "personDetails.previousTitle": undefined;
   "personDetails.previousHelp": undefined;
@@ -5373,6 +5384,7 @@ export interface MessageArgsByKey {
   "native.error.53": undefined;
   "native.error.54": undefined;
   "native.error.55": undefined;
+  "native.error.56": undefined;
   "hiddenPeople.title": undefined;
   "hiddenPeople.body": undefined;
   "hiddenPeople.list": undefined;

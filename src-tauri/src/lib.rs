@@ -630,11 +630,17 @@ impl From<VaultError> for PublicText {
                 code: "handover_not_prepared",
                 message_key: "native.error.54",
             },
+            // The person's records are over the package's limits, before anything was typed: said
+            // with what to do (hand over fewer documents), not as a typing mistake (#739).
+            VaultError::HandoverTooLarge => Self {
+                code: "handover_too_large",
+                message_key: "native.error.55",
+            },
             // A picked file that could not be opened or read: said of the file, not of the drive
             // that holds the vault (#7).
             VaultError::PickedFileNotRead => Self {
                 code: "picked_file_not_read",
-                message_key: "native.error.55",
+                message_key: "native.error.56",
             },
             // A line break or tab inside a typed passphrase (a paste can add one the field hides).
             VaultError::PassphraseControlCharacter => Self {
@@ -4229,11 +4235,12 @@ async fn background_set_start_at_login(
     }
 }
 
-/// Whether a document is waiting, as the tray check last found it (#230): the unlock screen shows
-/// the one fixed sentence when it is. No document, clinic or person is part of the answer.
+/// Whether a document is waiting, as the tray check last found it (#230), and the date to unlock
+/// by when a Portal named one (#726): the unlock screen shows the one sentence. No document,
+/// clinic or person is part of the answer.
 #[tauri::command]
-async fn tray_waiting_status() -> CommandResult<bool> {
-    Ok(tray_poller::waiting_now())
+async fn tray_waiting_status() -> CommandResult<tray_poller::TrayWaiting> {
+    Ok(tray_poller::status_now())
 }
 
 /// The interface's language, so the tray icon's menu and tooltip are worded in it.
@@ -11576,7 +11583,7 @@ mod tests {
         ));
         let shown = PublicError::from(VaultError::PickedFileNotRead);
         assert_eq!(shown.code, "picked_file_not_read");
-        assert_eq!(shown.message_key, "native.error.55");
+        assert_eq!(shown.message_key, "native.error.56");
         // The same failure without the picked-file reader is still the vault's.
         assert!(matches!(
             VaultError::from(io::Error::other("the cloud operation was unsuccessful")),
@@ -19435,9 +19442,14 @@ mod native_localization_tests {
                 "native.error.54",
             ),
             (
+                VaultError::HandoverTooLarge,
+                "handover_too_large",
+                "native.error.55",
+            ),
+            (
                 VaultError::PickedFileNotRead,
                 "picked_file_not_read",
-                "native.error.55",
+                "native.error.56",
             ),
         ] {
             let value = serde_json::to_value(PublicError::from(error)).unwrap();
@@ -19500,6 +19512,7 @@ mod native_localization_tests {
             VaultError::SaveLocationInsideVault,
             VaultError::PackageNotVerified,
             VaultError::HandoverNotPrepared,
+            VaultError::HandoverTooLarge,
             VaultError::PickedFileNotRead,
             VaultError::PassphraseControlCharacter,
             VaultError::LastVisibleProfile,

@@ -60,6 +60,8 @@ internal object NoticeHttp {
             connection.doOutput = true
             connection.setRequestProperty(wire.header, wire.assertion)
             connection.setRequestProperty("Content-Type", "application/json")
+            // Ask for the earliest expiry too (#726), as the desktop does (`WAITING_EXPIRY_OPT_IN`).
+            connection.setRequestProperty("X-MyCarlos-Waiting-Expiry", "1")
             val payload = wire.body.toByteArray(Charsets.UTF_8)
             connection.setFixedLengthStreamingMode(payload.size)
             connection.outputStream.use { it.write(payload) }

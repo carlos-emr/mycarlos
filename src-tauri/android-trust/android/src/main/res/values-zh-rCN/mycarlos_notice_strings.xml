@@ -2,4 +2,5 @@
 <resources>
     <!-- The same words as the Fluent message native-tray-waiting (a test keeps them equal). -->
     <string name="mycarlos_notice_waiting">有一份新文档在等待。请解锁 myCarlos 查看。</string>
+    <string name="mycarlos_notice_waiting_by">有一份新文档在等待。请最迟于%1$s解锁 myCarlos 接收。</string>
 </resources>

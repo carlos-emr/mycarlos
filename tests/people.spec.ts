@@ -144,7 +144,7 @@ test("a person is added with their details in Security, their details are edited
   await expect(letterDetails).toBeVisible();
   await letterDetails
     .getByLabel(en("interface.RecordDetails.moveTo"), { exact: true })
-    .selectOption({ label: en("interface.person.records", { name: CHILD }) });
+    .selectOption({ label: CHILD });
   await letterDetails
     .getByRole("button", {
       name: en("interface.RecordDetails.move"),
@@ -155,7 +155,7 @@ test("a person is added with their details in Security, their details are edited
     page.getByText(
       en("interface.notice.movedNamed", {
         name: LETTER,
-        where: en("interface.person.records", { name: CHILD }),
+        where: CHILD,
       }),
       { exact: true },
     ),

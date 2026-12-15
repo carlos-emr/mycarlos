@@ -469,8 +469,6 @@ interface-oldBackups-yourOldKitCouldStillOpenBackups = 旧工具包仍可打开�
 
 interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative = 旧工具包仍可打开先前保存的备份，但请暂时保留这些备份；此保险库必须先依照记录库中「变更作业已暂停」通知的说明处理，才能保存新备份。之后请在「安全」中保存新备份，再删除较旧的备份。
 
-interface-person-records = { $name } 的记录
-
 interface-photo-checkYourComputersCameraPrivacySettingsAnd = 请检查设备的相机隐私权设置，并允许 myCarlos 使用相机。
 
 interface-photo-inSystemSettingsOpenPrivacySecurityThen = 在「系统设置」中，打开「隐私权与安全性」>「相机」，然后允许 myCarlos 使用相机。
@@ -1838,6 +1836,10 @@ library-source-clinic = 来自 { $clinic }
 
 library-source-manualImport = 手动导入
 
+library-portalAddress = 门户网站网址
+
+library-source-portal = 门户网站网址：{ $host }
+
 library-status-keyRevoked = 诊所已吊销 签名密钥
 
 library-status-unverified = 未验证
@@ -2422,6 +2424,22 @@ native-tray-tooltip = myCarlos
 
 native-cameraScanUsage = 只有在您点按“扫描二维码”时，myCarlos 才会打开相机，用来读取患者门户网站“关联 myCarlos”页面上的二维码。不会保存或发送任何内容。
 native-tray-waiting = 有一份新文档在等待。请解锁 myCarlos 查看。
+native-tray-waitingBy = 有一份新文档在等待。请最迟于{ $date }解锁 myCarlos 接收。
+native-tray-date =
+    { $month ->
+        [m1] 1月{ $day }日
+        [m2] 2月{ $day }日
+        [m3] 3月{ $day }日
+        [m4] 4月{ $day }日
+        [m5] 5月{ $day }日
+        [m6] 6月{ $day }日
+        [m7] 7月{ $day }日
+        [m8] 8月{ $day }日
+        [m9] 9月{ $day }日
+        [m10] 10月{ $day }日
+        [m11] 11月{ $day }日
+       *[m12] 12月{ $day }日
+    }
 
 ai-summary-again = 重新生成摘要
 
@@ -2882,7 +2900,9 @@ native-error-53 = 密码短语中含有换行符或制表符。请删除它（�
 
 native-error-54 = 无法准备移交此人的记录，因此没有保存任何内容。这不是由您输入的内容造成的。请重试；如果仍然发生，请报告此问题。
 
-native-error-55 = myCarlos 无法读取您选择的其中一个文件，因此没有添加任何内容。如果该文件保存在 OneDrive 等云文件夹中，请连接互联网，或先在这台电脑上打开该文件一次，然后重试。
+native-error-55 = 此人的记录对一个移交文件来说太大，因此没有保存任何内容。这不是由您输入的内容造成的。请减少移交的文档：如果包含了历史记录，请不包含历史记录再试；或者将部分文档移到另一个人名下，再分别移交每个人。
+
+native-error-56 = myCarlos 无法读取您选择的其中一个文件，因此没有添加任何内容。如果该文件保存在 OneDrive 等云文件夹中，请连接互联网，或先在这台电脑上打开该文件一次，然后重试。
 
 hiddenPeople-title = 已隐藏的人
 

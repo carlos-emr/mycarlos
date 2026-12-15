@@ -500,6 +500,12 @@ pub enum VaultError {
     /// storage, so it is not `Storage` (#7).
     #[error("a picked file could not be read")]
     PickedFileNotRead,
+    /// The handover package made from a person's records, before anything is typed or written,
+    /// is over one of the package's limits (folders, documents, history entries, objects, or the
+    /// size of one object or of a document's clinic evidence). A true statement about the person's
+    /// records, said with what to do, not a typing mistake (#739).
+    #[error("the person's records are too large for one handover package")]
+    HandoverTooLarge,
     /// A typed passphrase holds a control character (a line break or a tab a paste added, which
     /// the field hides): said as that, not as a generic refusal.
     #[error("the passphrase holds a line break or another control character")]
@@ -1275,6 +1281,12 @@ pub struct VaultRecord {
     pub clinic_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clinic_name: Option<String>,
+    /// The host (ASCII form, with `:port` when not 443) of the portal this document came through
+    /// (#707), from the link of this vault that checked it, so that a patient can spot a clinic
+    /// name copied by another portal. Derived at read time, never stored. Absent for a manual
+    /// import and for a handover's record.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub portal_host: Option<String>,
     /// `Some(true)` when the key that signed this document is marked Revoked in that link's key
     /// list: the screens then say so in place of "Verified". Derived at read time, never stored.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -3349,6 +3361,7 @@ impl VaultStore {
                         verified_clinic_name: verified,
                         clinic_id: clinic.as_ref().map(|view| view.id.clone()),
                         clinic_name: clinic.as_ref().map(|view| view.name.clone()),
+                        portal_host: delivery::portal_host(record, &unlocked.manifest.portal_links),
                         signature_key_revoked: clinic
                             .as_ref()
                             .and_then(|view| view.key_revoked.then_some(true)),
@@ -11546,6 +11559,49 @@ pub(crate) fn remove_unnamed_new_vault(slot_folder: &Path) -> io::Result<()> {
         return Err(io::Error::other("a removal that failed half way"));
     }
     remove_owned_dir_all(&doomed, Removable::UnnamedNewVault)
+}
+
+/// Whether `name` is exactly what [`remove_unnamed_new_vault`] renames a folder to:
+/// `<slot id>.removing-<id>`, both in the canonical lower-case hyphenated form. Nothing else in the
+/// slots folder has that shape: a slot folder is a bare id.
+fn is_unnamed_removal_leftover_name(name: &str) -> bool {
+    let canonical =
+        |text: &str| Uuid::parse_str(text).is_ok_and(|id| id.hyphenated().to_string() == text);
+    name.split_once(".removing-")
+        .is_some_and(|(slot, id)| canonical(slot) && canonical(id))
+}
+
+/// The folders directly in `slots_folder` that a removal of an unnamed new vault renamed and then
+/// failed to finish (#714). Only a real folder of the exact name counts: a file, a link, or any
+/// other name is never listed. A slots folder that is not there, or cannot be read, has none.
+pub(crate) fn unnamed_removal_leftovers(slots_folder: &Path) -> Vec<PathBuf> {
+    let Ok(reader) = fs::read_dir(slots_folder) else {
+        return Vec::new();
+    };
+    let mut found: Vec<PathBuf> = reader
+        .filter_map(Result::ok)
+        .filter(|item| {
+            item.file_name()
+                .to_str()
+                .is_some_and(is_unnamed_removal_leftover_name)
+                // Not followed: a link of that name is not a folder this app made.
+                && item.file_type().is_ok_and(|kind| kind.is_dir())
+        })
+        .map(|item| item.path())
+        .collect();
+    found.sort();
+    found
+}
+
+/// Removes what [`unnamed_removal_leftovers`] finds in `slots_folder`, and says how many went. Each
+/// was already unlisted, renamed away from its slot name and half removed, so nothing can still
+/// want it. The caller holds the device lock, as the removal that left it did. One that cannot be
+/// removed stays for the next start.
+pub(crate) fn sweep_unnamed_removal_leftovers(slots_folder: &Path) -> usize {
+    unnamed_removal_leftovers(slots_folder)
+        .iter()
+        .filter(|leftover| remove_owned_dir_all(leftover, Removable::UnnamedNewVault).is_ok())
+        .count()
 }
 
 #[cfg(test)]
