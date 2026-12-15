@@ -15786,9 +15786,8 @@ mod tests {
         }
         // Stored videos play from the app's own scheme and nowhere else (#359).
         for csp in [production_csp, security["devCsp"].as_str().unwrap()] {
-            assert!(
-                csp.contains("media-src 'self' mycarlos-video: http://mycarlos-video.localhost;")
-            );
+            assert!(csp.contains("media-src 'self' mycarlos-video:;"));
+            assert!(csp.contains("connect-src ") && csp.contains(" ipc:"));
             let connect = csp
                 .split(';')
                 .find(|d| d.trim_start().starts_with("connect-src"))
@@ -15797,6 +15796,32 @@ mod tests {
                 !connect.contains("mycarlos-video"),
                 "scripts may not fetch videos"
             );
+            // #690: Linux, macOS and iOS reach IPC and videos through the schemes themselves. There
+            // `http://ipc.localhost` is not the app: it is whatever listens on this machine's port 80.
+            assert!(!csp.contains("localhost"), "{csp}");
+        }
+        // Windows and Android show the schemes as `http://<scheme>.localhost` (the webview's
+        // custom-protocol workaround), so only their overlays add those two origins, and nothing else.
+        let with_http_origins = |csp: &str| {
+            csp.replacen("ipc:", "ipc: http://ipc.localhost", 1).replacen(
+                "mycarlos-video:",
+                "mycarlos-video: http://mycarlos-video.localhost",
+                1,
+            )
+        };
+        for overlay in [
+            include_str!("../tauri.windows.conf.json"),
+            include_str!("../tauri.android.conf.json"),
+        ] {
+            let overlay: serde_json::Value = serde_json::from_str(overlay).unwrap();
+            let added = &overlay["app"]["security"];
+            for policy in ["csp", "devCsp"] {
+                assert_eq!(
+                    added[policy].as_str().unwrap(),
+                    with_http_origins(security[policy].as_str().unwrap()),
+                    "{policy}"
+                );
+            }
         }
         assert!(security["devCsp"].as_str().unwrap().contains("ws://*:1421"));
         assert_eq!(security["freezePrototype"], true);
