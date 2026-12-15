@@ -67,6 +67,11 @@ use serde::{Deserialize, Serialize};
 /// The longest line the model may write; a longer one ends the exchange
 /// and the process.
 pub(crate) const MAX_LINE_BYTES: usize = 4 * 1024 * 1024;
+/// How many of the model's lines may wait unread (#691). The reader stops reading when this many
+/// wait, so a model that writes without being asked fills its own pipe and stops, and the app holds
+/// at most this many lines of it (16 MiB at `MAX_LINE_BYTES`). A request reads its lines as they come,
+/// so a well-behaved model never meets the bound.
+const LINE_QUEUE: usize = 4;
 /// The longest sentence or quote taken from an answer.
 pub(crate) const MAX_SENTENCE_CHARS: usize = 2_000;
 /// How much of a model's error text is kept.
@@ -1683,7 +1688,7 @@ fn spawn(config: &RunnerConfig, wanted: &dyn Fn() -> bool) -> Result<Sidecar, Ru
     crate::process_flags::hide_console(&mut command);
     command.args(&config.args);
     let (process, input, output) = start_process(command, config)?;
-    let (sender, lines) = mpsc::channel();
+    let (sender, lines) = mpsc::sync_channel(LINE_QUEUE);
     std::thread::spawn(move || read_lines(output, &sender));
     let mut sidecar = Sidecar {
         process,
@@ -1873,7 +1878,7 @@ fn bound(
 
 /// Feeds the model's output to the channel, one line at a time, each at
 /// most `MAX_LINE_BYTES`: a longer one is an error, and the end of reading.
-fn read_lines(output: Box<dyn Read + Send>, sender: &mpsc::Sender<std::io::Result<String>>) {
+fn read_lines(output: Box<dyn Read + Send>, sender: &mpsc::SyncSender<std::io::Result<String>>) {
     let mut reader = BufReader::new(output).take(0);
     let mut line = Vec::new();
     loop {
@@ -1900,7 +1905,8 @@ fn read_lines(output: Box<dyn Read + Send>, sender: &mpsc::Sender<std::io::Resul
                 line.pop();
             }
         }
-        let text = match String::from_utf8(line.clone()) {
+        // Taken, not copied: a 4 MiB line is held once, not twice (#691).
+        let text = match String::from_utf8(std::mem::take(&mut line)) {
             Ok(text) => text,
             Err(_) => {
                 let _ = sender.send(Err(std::io::Error::new(
@@ -1927,6 +1933,14 @@ fn exchange(
     id: u64,
     mut progress: Option<(&mut ProgressCheck, &mut dyn FnMut(Progress))>,
 ) -> Result<Answer, RunnerError> {
+    // Between requests the model writes nothing (#691): every line answers the request in flight,
+    // and a request that ends any other way than with its answer stops the model. A line already
+    // waiting was written unasked, so the model is not to be trusted with this request.
+    if matches!(running.lines.try_recv(), Ok(_)) {
+        return Err(RunnerError::Protocol(
+            "wrote without being asked".to_owned(),
+        ));
+    }
     let mut line =
         serde_json::to_string(request).map_err(|error| RunnerError::Protocol(error.to_string()))?;
     line.push('\n');
@@ -1953,8 +1967,10 @@ fn exchange(
                     let line: ProgressLine = serde_json::from_str(&text)
                         .map_err(|_| RunnerError::Protocol("progress not understood".to_owned()))?;
                     if line.id != id {
-                        // An earlier, abandoned request's: not this one's.
-                        continue;
+                        // No other request can be in flight (#691): one is asked at a time, and one
+                        // that is abandoned stops the model. Another id is a model not keeping to
+                        // the protocol, and reading on would let it write without end.
+                        return Err(RunnerError::Protocol("unexpected id".to_owned()));
                     }
                     let Some((check, report)) = progress.as_mut() else {
                         return Err(RunnerError::Protocol("progress not asked for".to_owned()));
@@ -1968,8 +1984,8 @@ fn exchange(
                     return Err(RunnerError::Protocol("empty answer".to_owned()));
                 }
                 if answer.id != id {
-                    // An answer to an earlier, abandoned request: not this one's.
-                    continue;
+                    // As for progress above (#691): no other request's answer can come.
+                    return Err(RunnerError::Protocol("unexpected id".to_owned()));
                 }
                 if let Some(error) = answer.error {
                     return Err(RunnerError::Model(cut(&error, MAX_ERROR_CHARS)));
@@ -2819,13 +2835,57 @@ mod tests {
             Progress { stage, done, total }
         }
 
+        /// #691: one request is asked at a time and an abandoned one stops the model, so a line of
+        /// another request's id, progress or answer, is a model off the protocol: the request fails
+        /// and the model stops. It used to be skipped, so a model could write such lines without end.
+        #[test]
+        fn a_line_with_another_requests_id_fails_the_request_and_stops_the_model() {
+            // The control: the same model without the stray line answers.
+            let plain = Runner::new(config(&[], GIB));
+            plain.start(&Fixed(Some(8 * GIB))).unwrap();
+            assert!(plain.summarize(plain.ticket(), &request()).is_ok());
+            for flag in ["--progress-other", "--answer-other"] {
+                let runner = Runner::new(config(&[flag], GIB));
+                runner.start(&Fixed(Some(8 * GIB))).unwrap();
+                assert_eq!(
+                    runner.summarize(runner.ticket(), &request()),
+                    Err(RunnerError::Protocol("unexpected id".to_owned())),
+                    "{flag}"
+                );
+                assert!(!runner.is_running(), "{flag}");
+            }
+        }
+
+        /// #691: a model that writes while nobody asked is held to a few waiting lines (its writes
+        /// then stop on a full pipe, so the app's memory does not grow with them), and its next
+        /// request is refused and the model stopped.
+        #[test]
+        fn a_model_that_writes_unasked_is_held_up_then_refused_and_stopped() {
+            let dir = tempfile::tempdir().unwrap();
+            let done = dir.path().join("all-written");
+            let done_arg = done.to_str().unwrap().to_owned();
+            // 64 lines of 1 MiB: far more than LINE_QUEUE lines and a pipe's worth together.
+            let runner = Runner::new(config(&["--chatter", "64", &done_arg], GIB));
+            runner.start(&Fixed(Some(8 * GIB))).unwrap();
+            std::thread::sleep(Duration::from_secs(2));
+            // Held up: an unbounded queue would have taken all 64 by now, and the file would be there.
+            assert!(!done.exists(), "the model's unasked writes were all taken");
+            assert_eq!(
+                runner.summarize(runner.ticket(), &request()),
+                Err(RunnerError::Protocol(
+                    "wrote without being asked".to_owned()
+                ))
+            );
+            assert!(!runner.is_running());
+        }
+
         #[test]
         fn a_summarys_progress_comes_in_order_and_the_answer_is_the_same_without_it() {
             let plain = Runner::new(config(&[], GIB));
             plain.start(&Fixed(Some(8 * GIB))).unwrap();
             let without = plain.summarize(plain.ticket(), &request()).unwrap();
-            // Another request's progress line comes first: ignored, as its answer would be.
-            let runner = Runner::new(config(&["--progress", "--progress-other"], GIB));
+            // (Another request's line fails the request instead: see #691's tests below.)
+            let runner = Runner::new(config(&["--progress"], GIB));
             runner.start(&Fixed(Some(8 * GIB))).unwrap();
             let mut seen = Vec::new();
             let with = runner
