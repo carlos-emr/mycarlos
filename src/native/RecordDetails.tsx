@@ -51,6 +51,9 @@ interface RecordDetailsProps {
   locked?: boolean;
   /** Asks for its password; given only where myCarlos can unlock it. */
   onUnlock?: () => void;
+  /** What the top level of the document's person is called: "My records" with one person, the
+   * person's name with several (personFolderName.ts). */
+  topLevelLabel?: string;
 }
 export function RecordDetails({
   record,
@@ -75,6 +78,7 @@ export function RecordDetails({
   onPlayVideo,
   locked = false,
   onUnlock,
+  topLevelLabel,
 }: RecordDetailsProps) {
   useI18n();
   const dialogRef = useRef<HTMLElement | null>(null);
@@ -122,9 +126,9 @@ export function RecordDetails({
       .map((id) => folderNameById.get(id))
       .filter(Boolean)
       .join(", ") ||
-    translateNow(
-      inShared ? "interface.LibrarySidebar.sharedWithMe" : "sidebar.myRecords",
-    );
+    (inShared
+      ? translateNow("interface.LibrarySidebar.sharedWithMe")
+      : (topLevelLabel ?? translateNow("sidebar.myRecords")));
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
       <section
@@ -298,7 +302,9 @@ export function RecordDetails({
                     setChoice({ placement, value: event.target.value })
                   }
                 >
-                  <option value="">{translateNow("sidebar.myRecords")}</option>
+                  <option value="">
+                    {topLevelLabel ?? translateNow("sidebar.myRecords")}
+                  </option>
                   {folders.map((folder) => (
                     <option value={folder.id} key={folder.id}>
                       {folder.name}

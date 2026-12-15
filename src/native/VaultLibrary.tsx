@@ -33,7 +33,8 @@ import {
   AddFileDialog,
   type AddFileChoice,
 } from "./AddFileDialog";
-import { LibrarySidebar, personFolderName } from "./LibrarySidebar";
+import { LibrarySidebar } from "./LibrarySidebar";
+import { personFolderName, topLevelName } from "./personFolderName";
 import { sharedAddedText } from "./receivedNotice";
 import {
   useCallback,
@@ -2033,7 +2034,7 @@ export function VaultLibrary({
               count: item.ids.length,
               where: folderId
                 ? (folderNameById.get(folderId) ?? "")
-                : translateNow("sidebar.myRecords"),
+                : topLevelName(profileId, people),
             }),
           ),
         );
@@ -2064,7 +2065,7 @@ export function VaultLibrary({
               name: folder.name,
               where: folderId
                 ? (folderNameById.get(folderId) ?? "")
-                : translateNow("sidebar.myRecords"),
+                : topLevelName(profileId, people),
             }),
           ),
         );
@@ -2773,7 +2774,7 @@ export function VaultLibrary({
                 value={folderDestinationId}
                 onChange={(event) => setFolderDestinationId(event.target.value)}
               >
-                <option value="">{translateNow("sidebar.myRecords")}</option>
+                <option value="">{topLevelName(profileId, people)}</option>
                 {folderDestinations.map((folder) => (
                   <option value={folder.id} key={folder.id}>
                     {folder.name}
@@ -3482,7 +3483,7 @@ export function VaultLibrary({
                             }
                           >
                             <option value="">
-                              {translateNow("sidebar.myRecords")}
+                              {topLevelName(profileId, people)}
                             </option>
                             {folders.map((folder) => (
                               <option value={folder.id} key={folder.id}>
@@ -4140,6 +4141,7 @@ export function VaultLibrary({
                 record={activeRecord}
                 suggestion={renderSuggestion(activeRecord)}
                 folders={folders}
+                topLevelLabel={topLevelName(activeRecord.profileId, people)}
                 moveTargets={
                   inShared || people.length > 1 ? moveTargets : undefined
                 }
@@ -4323,7 +4325,7 @@ export function VaultLibrary({
                     .filter(Boolean)
                     .join(", ") ||
                   (people.some((person) => person.id === readerRecord.profileId)
-                    ? translateNow("sidebar.myRecords")
+                    ? topLevelName(readerRecord.profileId, people)
                     : translateNow("interface.LibrarySidebar.sharedWithMe"))
                 }
                 onSaveCopy={() => {
