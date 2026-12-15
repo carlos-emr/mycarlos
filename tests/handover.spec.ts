@@ -867,3 +867,66 @@ test("a handover with too many previous names explains why it cannot be added", 
   await expect(dialog).toHaveCount(0);
   expect(await fakeCalls(page, "vault_profile_import")).toEqual([]);
 });
+
+// #710: a person whose name holds "/" or "\" is handed over like anyone else (the native side's
+// own tests carry such names through a real export and import). Where the records cannot be made
+// into a package, before anything is typed, the dialog says that, never "Something you typed
+// wasn't accepted" (error 19).
+for (const width of [1280, 390]) {
+  test(`A person named with a slash is handed over, and records that cannot be packaged are said as such (${width} px)`, async ({
+    page,
+  }) => {
+    const name = String.raw`FAKE Sam/Samantha \ Rivera`;
+    await page.setViewportSize({ width, height: 900 });
+    await fakeVaultWith(page, {
+      start: "unlocked",
+      people: [{ displayName: name }],
+    });
+    await page.goto("/");
+    await expect(myRecords(page)).toBeVisible();
+    await openSecurity(page);
+    await page
+      .getByRole("button", { name: en("handover.export.button"), exact: true })
+      .click();
+    const dialog = page.getByRole("dialog");
+    await dialog
+      .getByLabel(en("handover.export.person"))
+      .selectOption({ label: name });
+
+    await scriptFake(page, "vault_profile_export_prepare", {
+      reject: { code: "handover_not_prepared", messageKey: "native.error.54" },
+    });
+    await dialog
+      .getByRole("button", { name: en("handover.export.continue") })
+      .click();
+    await expect(dialog.getByRole("alert")).toHaveText(en("native.error.54"));
+    await expect(dialog.getByRole("alert")).not.toHaveText(
+      en("native.error.19"),
+    );
+    await page.screenshot({
+      path: test.info().outputPath(`handover-not-prepared-${width}.png`),
+    });
+
+    // Asked again, the export goes through for that person.
+    await dialog
+      .getByRole("button", { name: en("handover.export.continue") })
+      .click();
+    await dialog.getByLabel(en("handover.export.keySaved")).check();
+    await dialog
+      .getByRole("button", { name: en("handover.export.continue") })
+      .click();
+    await dialog
+      .getByRole("button", { name: en("handover.export.chooseWhere") })
+      .click();
+    await expect(
+      dialog.getByRole("heading", { name: en("handover.export.doneTitle") }),
+    ).toBeVisible();
+    await expect(dialog.getByRole("status")).toContainText(name);
+    await page.screenshot({
+      path: test.info().outputPath(`handover-slash-name-done-${width}.png`),
+    });
+    expect(await fakeCalls(page, "vault_profile_export_prepare")).toHaveLength(
+      2,
+    );
+  });
+}

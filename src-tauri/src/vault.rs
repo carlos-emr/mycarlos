@@ -485,6 +485,11 @@ pub enum VaultError {
     /// result. Not a typing mistake, so it is not `Invalid`.
     #[error("the file could not be checked after it was written")]
     PackageNotVerified,
+    /// The handover package made from a person's records, before anything is typed or written,
+    /// failed the package's own check: the vault holds something the package format cannot carry.
+    /// Not a typing mistake, so it is not `Invalid` (#710).
+    #[error("the person's records could not be made into a handover package")]
+    HandoverNotPrepared,
     /// A typed passphrase holds a control character (a line break or a tab a paste added, which
     /// the field hides): said as that, not as a generic refusal.
     #[error("the passphrase holds a line break or another control character")]

@@ -1665,6 +1665,102 @@ mod tests {
     }
 
     #[test]
+    fn names_with_slashes_and_backslashes_are_handed_over_intact() {
+        // #710: the vault takes "/" and "\" in a person's names and a folder's name, so the
+        // handover must carry them: before, the export refused the whole person.
+        let display = r"FAKE Sam/Samantha \ Rivera";
+        let full = r"FAKE Samantha/Sam Rivera";
+        let previous = r"FAKE Sam\Rivera Old/Name";
+        let folder_name = r"FAKE Labs/Imaging\2026";
+        let source = source_vault();
+        source
+            .store
+            .rename_profile(source.child, display, 9)
+            .unwrap();
+        source
+            .store
+            .update_profile_details(
+                source.child,
+                ProfileDetails {
+                    full_name: Some(full.into()),
+                    birth_date: None,
+                    previous_full_names: Some(vec![previous.into()]),
+                },
+                "1970-01-01",
+                10,
+            )
+            .unwrap();
+        source
+            .store
+            .create_folder(source.child, None, folder_name, 11)
+            .unwrap();
+        let (key, _) = generate_package_key();
+        let (bytes, report) = export_bytes(&source, &key);
+        assert_eq!(report.folders, 3);
+
+        let (_temp, target) = target_vault();
+        let done = imported(take(&target, &bytes, &key, &options()));
+        let guard = target.session();
+        let manifest = &guard.as_ref().unwrap().manifest;
+        let profile = manifest
+            .profiles
+            .iter()
+            .find(|profile| profile.id == done.profile_id)
+            .unwrap();
+        assert_eq!(profile.display_name, display);
+        assert_eq!(profile.full_name.as_deref(), Some(full));
+        assert_eq!(
+            profile.previous_full_names.as_deref(),
+            Some(&[previous.to_owned()][..])
+        );
+        assert!(manifest
+            .folders
+            .iter()
+            .any(|folder| folder.profile_id == done.profile_id && folder.name == folder_name));
+    }
+
+    #[test]
+    fn a_package_with_slashes_in_names_imports_but_never_in_a_documents_name() {
+        // A package another build wrote (#710): a person's and a folder's names may hold "/"
+        // and "\"; a document's name still may not, as the vault refuses those too.
+        let (key, _) = generate_package_key();
+        let (_temp, target) = target_vault();
+        let folder = PackageFolder {
+            id: Uuid::new_v4(),
+            parent_id: None,
+            name: r"FAKE Labs/Imaging\2026".to_owned(),
+            created_at_ms: 1,
+            hidden_at_ms: None,
+        };
+        let mut manifest = hand_made(vec![plain("FAKE Letter.pdf", 10)], vec![folder]);
+        manifest.profile.display_name = r"FAKE Sam/Samantha \ Rivera".to_owned();
+        let bytes = crafted(manifest, &[vec![7_u8; 10]], &key);
+        let done = imported(take(&target, &bytes, &key, &options()));
+        let snapshot = target.snapshot().unwrap();
+        assert!(snapshot
+            .profiles
+            .iter()
+            .any(|profile| profile.id == done.profile_id
+                && profile.display_name == r"FAKE Sam/Samantha \ Rivera"));
+
+        for name in ["FAKE a/b.pdf", r"FAKE a\b.pdf"] {
+            let (_temp, target) = target_vault();
+            let bytes = crafted(
+                hand_made(vec![plain(name, 10)], Vec::new()),
+                &[vec![7_u8; 10]],
+                &key,
+            );
+            assert!(
+                matches!(
+                    take(&target, &bytes, &key, &options()),
+                    Err(VaultError::Invalid)
+                ),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
     fn the_same_file_is_not_taken_twice_unless_asked_and_another_file_of_the_same_documents_is_found_by_content(
     ) {
         let source = source_vault();

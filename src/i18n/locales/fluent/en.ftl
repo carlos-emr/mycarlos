@@ -3153,6 +3153,8 @@ native-error-52 = The file was written but could not be checked afterwards, so i
 
 native-error-53 = The passphrase contains a line break or a tab. Remove it (a paste often adds one at the end) and try again.
 
+native-error-54 = This person's records could not be made ready to hand over, so nothing was saved. Nothing you typed caused this. Try again, and if it keeps happening, report it.
+
 hiddenPeople-title = Hidden people
 
 hiddenPeople-body = People you have hidden are out of the library, search and the AI helper. Nothing is deleted: they stay in this vault and in your backups. Anyone who knows your passphrase can bring them back.
