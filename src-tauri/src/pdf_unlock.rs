@@ -2324,7 +2324,11 @@ mod tests {
             );
             // SAFETY: a mask of 0 changes nothing and returns the current flags.
             let abort = unsafe { _set_abort_behavior(0, 0) };
-            assert_eq!(abort & (WRITE_ABORT_MSG | CALL_REPORTFAULT), 0, "abort flags {abort:#x}");
+            assert_eq!(
+                abort & (WRITE_ABORT_MSG | CALL_REPORTFAULT),
+                0,
+                "abort flags {abort:#x}"
+            );
             println!("{CHECKED}");
             let _ = std::io::stdout().flush();
             return;
