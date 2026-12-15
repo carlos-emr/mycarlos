@@ -49,6 +49,31 @@ class DrawWatchdog(private val limitMs: Long) {
         return true
     }
 
+    /** What the reader's timer does at a tick: see [step]. */
+    enum class Step {
+        /** Look again at the next tick. */
+        AGAIN,
+
+        /** The draw in progress is stuck: count it, and close the reader if it is still open. */
+        STUCK,
+
+        /** Nothing is left to time: no further tick. */
+        STOP,
+    }
+
+    /**
+     * UI thread: the reader's timer at a tick. A reader that has closed keeps timing the draw it
+     * closed under (#48): closing cannot stop pdfium, so a draw that hangs after an early close (the
+     * person pressing Back at a frozen page, the app going to the background) is still found stuck at
+     * the limit and counted in [StuckDraws]. The timer stops once the reader has tripped, or once it has
+     * closed and its worker has finished everything queued on it, after which no draw can begin.
+     */
+    fun step(now: Long, closed: Boolean, workerDone: Boolean): Step = when {
+        overdue(now) -> Step.STUCK
+        tripped || (closed && workerDone) -> Step.STOP
+        else -> Step.AGAIN
+    }
+
     private companion object {
         /** Neither is a time `elapsedRealtime` gives (it counts up from 0 at boot). */
         const val IDLE = -1L

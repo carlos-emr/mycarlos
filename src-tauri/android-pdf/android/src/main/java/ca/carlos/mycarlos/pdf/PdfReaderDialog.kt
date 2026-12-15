@@ -38,7 +38,8 @@ import java.util.concurrent.Executors
  * - A single worker thread draws (PdfRenderer allows one open page at a time) and is the only
  *   thread that touches the renderer; it also closes it.
  * - Opening and drawing a page has a time limit ([DRAW_TIMEOUT_MS], [DrawWatchdog]): a draw that
- *   runs past it closes the reader as a failure and detaches the document (see [stuck]).
+ *   runs past it closes the reader as a failure (see [stuck]). Every close detaches the document
+ *   ([detach]), and a draw still running after an earlier close is timed and counted all the same.
  * - Pages are pictures, so TalkBack can say which page it is but cannot read the letter's text:
  *   each page image says "Page n of N, picture of the letter".
  */
@@ -57,14 +58,14 @@ class PdfReaderDialog(
     private val main = Handler(Looper.getMainLooper())
     /** The time limit on every page draw (#48): see [watch] and [stuck]. */
     private val watchdog = DrawWatchdog(DRAW_TIMEOUT_MS)
+    /** Runs while the reader is open, and after it closes while its worker still has a draw (#48). */
     private val watch = object : Runnable {
         override fun run() {
-            if (closed) return
-            if (watchdog.overdue(SystemClock.elapsedRealtime())) {
-                stuck()
-                return
+            when (watchdog.step(SystemClock.elapsedRealtime(), closed, worker.isTerminated)) {
+                DrawWatchdog.Step.STUCK -> stuck()
+                DrawWatchdog.Step.STOP -> Unit
+                DrawWatchdog.Step.AGAIN -> main.postDelayed(this, WATCH_INTERVAL_MS)
             }
-            main.postDelayed(this, WATCH_INTERVAL_MS)
         }
     }
     private val dialog: Dialog
@@ -224,17 +225,29 @@ class PdfReaderDialog(
     }
 
     /**
-     * A draw has run past [DRAW_TIMEOUT_MS]. pdfium cannot be stopped, so the worker stays in it; what
-     * can be done is done here. This reader's descriptor is pointed at /dev/null, so it no longer
-     * holds the decrypted document's memfd, and the number stays taken: a read pdfium still makes
-     * finds nothing, never a file opened later under the same number. Then the reader closes as a
-     * failure, so the person is told and Rust drops its own descriptor. What stays until the draw ends,
-     * if it ever does: the stuck thread, pdfium's parsed copy of the document and the page it was
-     * drawing, and any duplicate the platform renderer keeps of its own. [StuckDraws] bounds how many
-     * there are; a draw that was only slow gives its place back in [render].
+     * A draw has run past [DRAW_TIMEOUT_MS]. pdfium cannot be stopped, so the worker stays in it. It
+     * is counted in [StuckDraws], which bounds how many there are; a draw that was only slow gives its
+     * place back in [render]. A reader still open closes as a failure, so the person is told, the
+     * document is detached ([detach]) and Rust drops its own descriptor. A reader that closed earlier,
+     * while this draw was running, detached the document then (#48).
      */
     private fun stuck() {
         stuckDraws.record()
+        dismissFor("timeout")
+    }
+
+    /**
+     * Points this reader's descriptor at /dev/null, so it no longer holds the decrypted document's
+     * memfd, and the number stays taken: a read pdfium still makes finds nothing, never a file opened
+     * later under the same number. Done at every close, not only at the time limit (#48): a draw in
+     * progress at close may be one that never ends, and nothing needs the document after close. A
+     * draw that was going to end reads nothing and fails, and its page is not wanted. What stays until
+     * a stuck draw ends, if it ever does: the stuck thread, pdfium's parsed copy of the document and
+     * the page it was drawing, and any duplicate the platform renderer keeps of its own. UI thread,
+     * from [dismissFor], before the renderer's close is queued: the only close of [document] is that
+     * one, so the number cannot have been reused yet.
+     */
+    private fun detach() {
         try {
             val nothing = Os.open("/dev/null", OsConstants.O_RDONLY or OsConstants.O_CLOEXEC, 0)
             try {
@@ -243,17 +256,20 @@ class PdfReaderDialog(
                 Os.close(nothing)
             }
         } catch (ignored: Exception) {
-            // Already closed (the renderer finished closing it after all): nothing is left to detach.
+            // Already closed: nothing is left to detach.
         }
-        dismissFor("timeout")
     }
 
-    /** Closes the reader, once, for the reason given: "closed", "background", "cancelled"... */
+    /**
+     * Closes the reader, once, for the reason given: "closed", "background", "cancelled"... The
+     * time limit's [watch] keeps running until the worker is done, so a draw still in progress that
+     * hangs is counted at the limit (#48).
+     */
     fun dismissFor(reason: String) {
         if (closed) return
         closed = true
         drawId += 1
-        main.removeCallbacks(watch)
+        detach()
         try {
             dialog.dismiss()
         } catch (ignored: Exception) {

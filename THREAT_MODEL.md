@@ -402,7 +402,13 @@ thread busy. At the limit the reader points its own descriptor at `/dev/null`, w
 hold on the `memfd` while keeping the descriptor number taken, then closes as a failure ("cannot
 show the document"), and Rust drops its descriptor. The stuck thread, pdfium's parsed copy of the
 document and the page being drawn stay in memory until the draw ends, if it ever does (until the
-app ends otherwise), as does any duplicate the platform renderer keeps of its own. While two such
+app ends otherwise), as does any duplicate the platform renderer keeps of its own. Every close of
+the reader (Close or Back, backgrounding, locking, a newer document) points the descriptor at
+`/dev/null` the same way, so a draw that hangs after the person has already closed a frozen page
+holds no `memfd` either; its timer keeps running after the close, and at the limit it is counted
+like any other stuck draw. A draw is only counted once it reaches the limit, so a document opened
+again and closed within those 20 seconds, again and again, can leave more stuck draws than the
+limit below before the first is counted, each holding a thread but no `memfd`. While two such
 draws are outstanding the reader refuses to open a document; a draw that was only slow gives its
 place back when it ends. Loading the document (`PdfRenderer`'s constructor) runs on the UI
 thread, so a hang there is an "app not responding" that Android offers to close, not a timeout.
