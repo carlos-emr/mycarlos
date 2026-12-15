@@ -6051,8 +6051,18 @@ struct ProfileExportPrepared {
     export_id: Uuid,
     /// The generated key as it is shown (7 groups of 4), once; none when the patient typed a
     /// passphrase of their own. It is not stored in the vault: lost, the person exports again.
-    generated_key: Option<String>,
+    generated_key: Option<ShownPackageKey>,
     summary: ProfileExportSummary,
+}
+
+/// A generated handover key on its way to the renderer, wiped from native memory once it has
+/// been serialized, as [`ShownRecoveryKey`] is (#695). (The serialized response is Tauri's to free.)
+struct ShownPackageKey(Zeroizing<String>);
+
+impl Serialize for ShownPackageKey {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
 }
 
 /// A pick made earlier, asked for by its id (the handover export's save step).
@@ -6106,7 +6116,7 @@ async fn vault_profile_export_prepare(
         }
         None => {
             let (key, text) = vault::generate_package_key();
-            (ProfileExportSecret::Key(key), Some((*text).clone()))
+            (ProfileExportSecret::Key(key), Some(ShownPackageKey(text)))
         }
     };
     let report = run_blocking(store.arc(), move |store| {
@@ -6351,23 +6361,22 @@ enum ProfileImportSecretValue {
 impl ProfileImportSecretValue {
     /// The key or the passphrase a patient typed for a handover file: exactly one.
     fn parse(key: Option<String>, passphrase: Option<String>) -> Result<Self, PublicError> {
+        // Wrapped before anything is decided, so that a refusal (both given, or neither) wipes
+        // them too (#695).
+        let key = key.map(Zeroizing::new);
+        let passphrase = passphrase.map(Zeroizing::new);
         match (key, passphrase) {
-            (Some(text), None) => {
-                let text = Zeroizing::new(text);
-                vault::parse_package_key(&text)
-                    .map(Self::Key)
-                    .map_err(|error| {
-                        let mut public = PublicError::from(VaultError::Invalid);
-                        public.code = match error {
-                            vault::PackageError::RecoveryKeyEntered => {
-                                "package_key_is_recovery_key"
-                            }
-                            _ => "package_key_typo",
-                        };
-                        public
-                    })
-            }
-            (None, Some(passphrase)) => Ok(Self::Passphrase(Zeroizing::new(passphrase))),
+            (Some(text), None) => vault::parse_package_key(&text)
+                .map(Self::Key)
+                .map_err(|error| {
+                    let mut public = PublicError::from(VaultError::Invalid);
+                    public.code = match error {
+                        vault::PackageError::RecoveryKeyEntered => "package_key_is_recovery_key",
+                        _ => "package_key_typo",
+                    };
+                    public
+                }),
+            (None, Some(passphrase)) => Ok(Self::Passphrase(passphrase)),
             _ => Err(VaultError::Invalid.into()),
         }
     }
@@ -6389,6 +6398,14 @@ struct ProfileImportInspectRequest {
     key: Option<String>,
     #[serde(default)]
     passphrase: Option<String>,
+}
+
+// Wiped however the command ends, a pick that is gone included (#695).
+impl Drop for ProfileImportInspectRequest {
+    fn drop(&mut self) {
+        self.key.zeroize();
+        self.passphrase.zeroize();
+    }
 }
 
 /// A person this vault already holds, from the same file or the same documents.
@@ -6442,34 +6459,45 @@ async fn vault_profile_import_inspect(
     app: tauri::AppHandle,
     store: State<'_, StoreHandle>,
     picks: State<'_, Arc<PendingPicks>>,
-    request: ProfileImportInspectRequest,
+    throttle: State<'_, Arc<AttemptThrottle>>,
+    mut request: ProfileImportInspectRequest,
 ) -> CommandResult<ProfileImportPreview> {
     let store = store.pin();
     let source = picks
         .profile_imports
         .peek_within(request.pick_id, picks.session(), TEXT_TICKET_TTL)
         .ok_or(VaultError::NotFound)?;
-    let secret = ProfileImportSecretValue::parse(request.key, request.passphrase)?;
-    run_blocking(store.arc(), move |store| {
-        let file = open_profile_import_source(&app, source)?;
-        let preview =
-            store.inspect_profile_package(file, secret.as_secret(), &request.today, now_ms())?;
-        Ok(ProfileImportPreview {
-            exported_at_ms: preview.exported_at_ms,
-            display_name: preview.display_name,
-            full_name: preview.full_name,
-            birth_date: preview.birth_date,
-            previous_full_names: preview.previous_full_names,
-            previous_names_too_many: preview.previous_names_too_many,
-            documents: preview.documents,
-            hidden: preview.hidden,
-            folders: preview.folders,
-            ai_answers: preview.ai_answers,
-            with_clinic_evidence: preview.with_clinic_evidence,
-            history_entries: preview.history_entries,
-            plaintext_bytes: preview.plaintext_bytes,
-            already_here: preview.already_here.map(ProfileAlreadyHere::from),
+    let secret = ProfileImportSecretValue::parse(request.key.take(), request.passphrase.take())?;
+    // The pick stays for the import, so the same file could be tried again and again: each try
+    // is counted as a backup's secret is, in its own count (#695).
+    let holds = Holds::of(&store);
+    tried(throttle.inner(), Attempt::Handover, holds, async move {
+        run_blocking(store.arc(), move |store| {
+            let file = open_profile_import_source(&app, source)?;
+            let preview = store.inspect_profile_package(
+                file,
+                secret.as_secret(),
+                &request.today,
+                now_ms(),
+            )?;
+            Ok(ProfileImportPreview {
+                exported_at_ms: preview.exported_at_ms,
+                display_name: preview.display_name,
+                full_name: preview.full_name,
+                birth_date: preview.birth_date,
+                previous_full_names: preview.previous_full_names,
+                previous_names_too_many: preview.previous_names_too_many,
+                documents: preview.documents,
+                hidden: preview.hidden,
+                folders: preview.folders,
+                ai_answers: preview.ai_answers,
+                with_clinic_evidence: preview.with_clinic_evidence,
+                history_entries: preview.history_entries,
+                plaintext_bytes: preview.plaintext_bytes,
+                already_here: preview.already_here.map(ProfileAlreadyHere::from),
+            })
         })
+        .await
     })
     .await
 }
@@ -6489,6 +6517,14 @@ struct ProfileImportRequest {
     /// Make the person although this vault already has them.
     #[serde(default)]
     allow_duplicate: bool,
+}
+
+// Wiped however the command ends (#695).
+impl Drop for ProfileImportRequest {
+    fn drop(&mut self) {
+        self.key.zeroize();
+        self.passphrase.zeroize();
+    }
 }
 
 /// What an import did, in counts that name no document, and the receipt code the source can
@@ -6518,60 +6554,68 @@ async fn vault_profile_import(
     app: tauri::AppHandle,
     store: State<'_, StoreHandle>,
     picks: State<'_, Arc<PendingPicks>>,
-    request: ProfileImportRequest,
+    throttle: State<'_, Arc<AttemptThrottle>>,
+    mut request: ProfileImportRequest,
 ) -> CommandResult<ProfileImportOutcome> {
     let store = store.pin();
     // The secret is read first: a key that is mistyped is told so with the pick still there to
     // try again, and the pick is spent only by a try that goes ahead. The patient may have been
     // a while at the preview, so it keeps as long as the preparation of an export does.
-    let secret = ProfileImportSecretValue::parse(request.key, request.passphrase)?;
-    let source = picks
-        .profile_imports
-        .take_within(request.pick_id, picks.session(), TEXT_TICKET_TTL)
-        .ok_or(VaultError::NotFound)?;
+    let secret = ProfileImportSecretValue::parse(request.key.take(), request.passphrase.take())?;
     let options = vault::ImportOptions {
-        display_name: request.display_name,
+        display_name: request.display_name.take(),
         allow_duplicate: request.allow_duplicate,
     };
-    run_blocking(store.arc(), move |store| {
-        let file = open_profile_import_source(&app, source)?;
-        let result = store.import_profile_package(
-            file,
-            secret.as_secret(),
-            &options,
-            &request.today,
-            now_ms(),
-        )?;
-        Ok(match result {
-            vault::ImportResult::Imported(done) => ProfileImportOutcome {
-                status: "imported",
-                profile_id: Some(done.profile_id),
-                documents: done.documents,
-                folders: done.folders,
-                hidden: done.hidden,
-                ai_answers: done.ai_answers,
-                ai_answers_dropped: done.ai_answers_dropped,
-                evidence_kept: done.evidence_kept,
-                evidence_dropped: done.evidence_dropped,
-                history_entries: done.history_entries,
-                receipt_code: Some(done.receipt_code),
-                already_here: None,
-            },
-            vault::ImportResult::AlreadyHere(found) => ProfileImportOutcome {
-                status: "alreadyHere",
-                profile_id: None,
-                documents: 0,
-                folders: 0,
-                hidden: 0,
-                ai_answers: 0,
-                ai_answers_dropped: 0,
-                evidence_kept: 0,
-                evidence_dropped: 0,
-                history_entries: 0,
-                receipt_code: None,
-                already_here: Some(found.into()),
-            },
+    // Counted as the inspect is, in the handover count (#695). The pick is taken inside, so a
+    // try refused to wait does not spend it.
+    let picks = Arc::clone(picks.inner());
+    let holds = Holds::of(&store);
+    tried(throttle.inner(), Attempt::Handover, holds, async move {
+        let source = picks
+            .profile_imports
+            .take_within(request.pick_id, picks.session(), TEXT_TICKET_TTL)
+            .ok_or(VaultError::NotFound)?;
+        run_blocking(store.arc(), move |store| {
+            let file = open_profile_import_source(&app, source)?;
+            let result = store.import_profile_package(
+                file,
+                secret.as_secret(),
+                &options,
+                &request.today,
+                now_ms(),
+            )?;
+            Ok(match result {
+                vault::ImportResult::Imported(done) => ProfileImportOutcome {
+                    status: "imported",
+                    profile_id: Some(done.profile_id),
+                    documents: done.documents,
+                    folders: done.folders,
+                    hidden: done.hidden,
+                    ai_answers: done.ai_answers,
+                    ai_answers_dropped: done.ai_answers_dropped,
+                    evidence_kept: done.evidence_kept,
+                    evidence_dropped: done.evidence_dropped,
+                    history_entries: done.history_entries,
+                    receipt_code: Some(done.receipt_code),
+                    already_here: None,
+                },
+                vault::ImportResult::AlreadyHere(found) => ProfileImportOutcome {
+                    status: "alreadyHere",
+                    profile_id: None,
+                    documents: 0,
+                    folders: 0,
+                    hidden: 0,
+                    ai_answers: 0,
+                    ai_answers_dropped: 0,
+                    evidence_kept: 0,
+                    evidence_dropped: 0,
+                    history_entries: 0,
+                    receipt_code: None,
+                    already_here: Some(found.into()),
+                },
+            })
         })
+        .await
     })
     .await
 }
@@ -12412,6 +12456,17 @@ mod tests {
             (
                 "async fn vault_restore(",
                 "Attempt::Backup",
+                "Holds::of(&store)",
+            ),
+            // A handover file's key or passphrase (#695).
+            (
+                "async fn vault_profile_import_inspect(",
+                "Attempt::Handover",
+                "Holds::of(&store)",
+            ),
+            (
+                "async fn vault_profile_import(",
+                "Attempt::Handover",
                 "Holds::of(&store)",
             ),
         ] {

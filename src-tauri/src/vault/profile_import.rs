@@ -122,6 +122,31 @@ struct Staged {
 }
 
 impl VaultStore {
+    /// Refuses before any work when no vault is unlocked here (or, for an import, when it is in
+    /// recovery mode): opening a passphrase package costs an Argon2id derivation, which a locked
+    /// vault must not pay for, nor let be tried through (#695). Checked again, under the session
+    /// lock, after the package is open: the vault may lock in between.
+    fn require_open_session(&self, to_import: bool) -> Result<(), VaultError> {
+        let guard = self.session();
+        let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
+        if to_import && unlocked.recovery.is_some() {
+            return Err(VaultError::RecoveryMode);
+        }
+        Ok(())
+    }
+
+    /// Opens a package with its secret, one key derivation at a time as an unlock is: while
+    /// another runs, `Busy` asks to wait (#695). The flag is held only for the open, which is
+    /// where the derivation is, and not while the vault's session lock is held.
+    fn open_package<R: Read + Seek>(
+        &self,
+        source: R,
+        secret: PackageSecret<'_>,
+    ) -> Result<PackageReader<R>, VaultError> {
+        let _work = self.start_kdf_work()?;
+        Ok(PackageReader::open(source, secret)?)
+    }
+
     /// Reads a package's header, manifest and end with its key and says what it holds and
     /// whether this vault has it. Refuses a package that is cut short, altered or extended,
     /// or from a newer myCarlos. Nothing is written and no document is read.
@@ -132,7 +157,8 @@ impl VaultStore {
         today: &str,
         now_ms: u64,
     ) -> Result<ImportPreview, VaultError> {
-        let mut reader = PackageReader::open(source, secret)?;
+        self.require_open_session(false)?;
+        let mut reader = self.open_package(source, secret)?;
         reader.verify_tail()?;
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
@@ -152,7 +178,8 @@ impl VaultStore {
         today: &str,
         now_ms: u64,
     ) -> Result<ImportResult, VaultError> {
-        let mut reader = PackageReader::open(source, secret)?;
+        self.require_open_session(true)?;
+        let mut reader = self.open_package(source, secret)?;
         reader.verify_tail()?;
         let mut guard = self.session();
         let unlocked = guard.as_mut().ok_or(VaultError::Locked)?;
@@ -2190,6 +2217,75 @@ mod tests {
             Err(VaultError::Locked)
         ));
         assert_eq!(object_files(&target), files_before);
+    }
+
+    #[test]
+    fn a_locked_vault_refuses_before_the_package_is_opened() {
+        // Not a package at all: opening it would fail as damaged. A locked vault is refused
+        // first, so no key derivation is paid for or tried through it (#695).
+        let not_a_package = b"FAKE-NOT-A-PACKAGE".repeat(64);
+        let (key, _) = generate_package_key();
+        let (_temp, target) = target_vault();
+        target.lock();
+        assert!(matches!(
+            target.inspect_profile_package(
+                Cursor::new(not_a_package.clone()),
+                PackageSecret::Key(&key),
+                "1970-01-01",
+                200,
+            ),
+            Err(VaultError::Locked)
+        ));
+        assert!(matches!(
+            take(&target, &not_a_package, &key, &options()),
+            Err(VaultError::Locked)
+        ));
+    }
+
+    #[test]
+    fn a_package_waits_while_another_key_derivation_runs() {
+        let source = source_vault();
+        let (key, _) = generate_package_key();
+        let (bytes, _) = export_bytes(&source, &key);
+        let (_temp, target) = target_vault();
+        let files_before = object_files(&target);
+        {
+            // An unlock, a passphrase change or another package's open is deriving (#695).
+            let _running = target.hold_kdf_work_for_test();
+            assert!(matches!(
+                target.inspect_profile_package(
+                    Cursor::new(bytes.clone()),
+                    PackageSecret::Key(&key),
+                    "1970-01-01",
+                    200,
+                ),
+                Err(VaultError::Busy)
+            ));
+            assert!(matches!(
+                take(&target, &bytes, &key, &options()),
+                Err(VaultError::Busy)
+            ));
+            assert_eq!(object_files(&target), files_before);
+        }
+        // Once it has ended, the same package opens and imports.
+        assert!(matches!(
+            take(&target, &bytes, &key, &options()),
+            Ok(ImportResult::Imported(_))
+        ));
+    }
+
+    #[test]
+    fn the_open_holds_the_derivation_flag_only_while_it_derives() {
+        let source = source_vault();
+        let (key, _) = generate_package_key();
+        let (bytes, _) = export_bytes(&source, &key);
+        let (_temp, target) = target_vault();
+        let reader = target
+            .open_package(Cursor::new(bytes), PackageSecret::Key(&key))
+            .unwrap();
+        // Released once open: an unlock is not kept waiting for the rest of the import.
+        drop(target.hold_kdf_work_for_test());
+        drop(reader);
     }
 
     // --- A process killed part way (the recovery matrix's abrupt-termination harness) --------
