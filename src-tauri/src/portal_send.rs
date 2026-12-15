@@ -1295,9 +1295,10 @@ fn apply(message: &SentMessage, link: &StoredLink, state: &WireState, now: u64) 
         _ => None,
     };
     match (claim, message.status) {
-        // Before a signed `collected` the portal may say it ended.
-        (Some(SendStatus::Expired), SendStatus::Received) => vec![SentChange {
-            status: Some((SendStatus::Expired, None)),
+        // Before a signed `collected` the portal may say it ended (its refusal has no reason the
+        // app could check, so none is kept).
+        (Some(claim), SendStatus::Received) => vec![SentChange {
+            status: Some((claim, None)),
             ..SentChange::default()
         }],
         // After it, the portal's word is only noted.
