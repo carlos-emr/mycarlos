@@ -2161,15 +2161,13 @@ p {
   justify-content: flex-end;
 }
 /* The portal's address (#707) is shown whole and wraps anywhere, after the status: a long host
-   never pushes "Verified" out of view, and nothing of it is cut away. */
+   never pushes "Verified" out of view, and nothing of it is cut away. It keeps the line's own
+   colour: a muted grey is unreadable on the reader's dark header. */
 .record-portal,
 .record-portal-address {
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
-}
-.record-portal {
-  color: var(--muted);
 }
 /* In Details, the status and source go under the Source label when the status's longest word
    does not fit beside it (a phone at 200% text). */

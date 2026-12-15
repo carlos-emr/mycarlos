@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { WCAG_TAGS } from "./support/a11y";
 import { translate } from "./support/fluent";
 import { atLargeText } from "./support/textSize";
 import { fakeVaultWith, myRecords } from "./support/vaultFake";
@@ -35,6 +37,26 @@ async function openDetails(page: Page) {
   const details = page.getByRole("dialog", { name: DOCUMENT, exact: true });
   await expect(details).toBeVisible();
   return details;
+}
+
+/** No WCAG failure (contrast above all) in the part of the page that shows the address. */
+async function expectReadable(page: Page, selector: string) {
+  const results = await new AxeBuilder({ page })
+    .include(selector)
+    .withTags(WCAG_TAGS)
+    .analyze();
+  expect(
+    results.violations.map((violation) => violation.id),
+    selector,
+  ).toEqual([]);
+}
+
+/** A screenshot for review, kept in the test's output folder under its own name and attached to
+ * the report. */
+async function shoot(page: Page, testInfo: TestInfo, name: string) {
+  const path = testInfo.outputPath(`${name}.png`);
+  await page.screenshot({ path });
+  await testInfo.attach(name, { path, contentType: "image/png" });
 }
 
 /** Fails unless all of the element is drawn inside the window and inside every box around it that
@@ -107,10 +129,12 @@ for (const [width, height] of [
       expect((await source.boundingBox())!.y).toBeLessThan(
         (await label.boundingBox())!.y,
       );
-      await testInfo.attach(`details-${width}${large ? "-200" : ""}`, {
-        body: await page.screenshot(),
-        contentType: "image/png",
-      });
+      await expectReadable(page, ".native-portal-row");
+      // The row may be below the dialog's fold on a phone: centre the whole address for the shot.
+      await details
+        .locator(".record-portal-address")
+        .evaluate((value) => value.scrollIntoView({ block: "center" }));
+      await shoot(page, testInfo, `details-${width}${large ? "-200" : ""}`);
 
       await details
         .getByRole("button", {
@@ -133,10 +157,8 @@ for (const [width, height] of [
       const at = (await status.boundingBox())!;
       const to = (await address.boundingBox())!;
       expect(at.y < to.y || (at.y === to.y && at.x < to.x)).toBe(true);
-      await testInfo.attach(`reader-${width}${large ? "-200" : ""}`, {
-        body: await page.screenshot(),
-        contentType: "image/png",
-      });
+      await expectReadable(page, "#reader-trust");
+      await shoot(page, testInfo, `reader-${width}${large ? "-200" : ""}`);
     });
 
 test("shows no portal address row when the vault gives none", async ({
