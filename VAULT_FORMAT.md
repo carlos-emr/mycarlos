@@ -1530,6 +1530,26 @@ The new events are `cloudAiOn`, `cloudAiOff`, `aiCloudSent` and `aiCloudAnswered
 
 A writable unlock upgrades both authenticated manifest slots before writing a new event. Existing format-20 vaults retain their keys, links and history, with consent off by default. An authenticated vault from an earlier evaluation build of this change may already contain consent or cloud events. The upgrade preserves them. A format-20 build opening the upgraded vault reports that it needs a newer build before reading the new history. Header, object and backup container formats are unchanged.
 
+## Format 22 (provisional): the sent record (#282)
+
+Format 22 adds what the patient sent to a clinic (`mycarlos-send/1`, the portal's `docs/architecture/mycarlos-send.md`) and two history events. The number is taken at merge, with no gap.
+
+**The sent record.** The manifest may contain `sentRecord`, written only when it holds something, with three parts:
+
+- `messages`: one entry per message the patient sent or began to send. Each holds its `messageId` (also its conversation id: v1 has no replies), `linkId`, `profileId`, the upload request it answers (`requestRef` and the clinic-signed `request` as received, compact), the envelope's `createdAt` and `expiresAt` (Unix seconds), `queuedAtMs`, `status` and `statusAtMs`, a `reason`, the patient's `body` (left out while empty; slice 1 sends no text), its `attachments`, the message `chainHead`, the clinic's verified `acks`, `unverifiedAckAtMs`, `portalSays`, `portalCancelPending` and `attempts`. Each attachment keeps the descriptor its signed envelope gives (`attachmentId`, `name`, `mediaType`, `size`, `sha256`, `chunkCount`, `chainHead`) and, for a vault file, its `recordId`. **The file's bytes are not copied, and no key is kept**: the content key lives only in memory.
+- `pruned`: how many settled messages were removed to keep the record bounded.
+- `inboxKeyMarks`: per link, the highest inbox key statement serial accepted, its `kid`, and every `kid` seen revoked (at most 64), so that a portal cannot roll a link back to an older or revoked clinic inbox key after a restart.
+
+**States** are the contract's (`queued`, `sending`, `received`, `collected`, `filed`, `refused`, `expired`, `recalled`, `cancelled`) and change only as its table allows. A clinic state is set only from an acknowledgement whose signature verified against the link's pinned keys, and that acknowledgement is kept as proof (at most 8). One that did not verify changes nothing; `unverifiedAckAtMs` records that one was seen. After a signed `collected`, an unsigned `refused` or `expired` from the portal goes in `portalSays` and changes no state. A `refused` carries one of the contract's fixed reasons; a `cancelled` may carry the app's own: `interrupted` (a lock, a restart or a crash ended the upload), `link_removed`, or `window_closed` (the portal's one closed-window answer).
+
+**Written before the network is used.** A message is sealed in memory, then committed as `queued`, then sent. An interrupted send is never resumed across a lock or a restart: the next look at the record marks it `cancelled`, reason `interrupted`, with `portalCancelPending` set until the portal has been asked to cancel it.
+
+**Bounds.** At most 200 messages and 4 MiB of them as stored JSON. To make room, the oldest message in a final state goes first, then the oldest `filed` one; a message still `queued` or `sending` is never pruned. When nothing can be pruned, a new send is refused. Every message must name a profile of the vault, at most 10 attachments, hex SHA-256 values and chain heads, compact objects of at most 8 KiB, and no two messages or attachments of a message may share an id; anything else is damage. A record in a manifest at a format below 22 is damage too.
+
+**History.** `sendQueued` (the message id, the link, the person and, for a vault file, the record id) and `sendStateChanged` (the message id and link; `how` the new state, `detail` the reason code). A history entry gains the field `messageId` for these events. **No text, file name or clinic words** are in either. A profile handover does not carry the sent record or these events.
+
+A writable unlock upgrades both manifest slots to 22 before anything else is written. A format-21 build refuses the upgraded vault as newer. Header, object and backup container formats are unchanged.
+
 ## Sealed inbox (inbox format 1, #49)
 
 A file shared to myCarlos while the vault is locked cannot be written into the vault, which needs the passphrase. It is sealed into an **inbox** folder outside `vault-home` (per vault id: `inbox/<vault_id>/`), with a public key, and imported at the next unlock after the patient confirms. This is a format of its own: **it is not a manifest format and does not change the vault format number**; older builds ignore the folder. Stage 1 (`sealed_inbox.rs`) defines the format, the key and the caps; nothing writes or reads the folder yet.

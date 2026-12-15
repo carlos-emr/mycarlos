@@ -99,6 +99,8 @@ mod playback;
 mod recording;
 // A video the patient picks from their own files: checked, cleaned and sealed.
 mod picked_video;
+// What the patient sent to a clinic (#282, format 22): portal_send.rs and the send commands use it.
+pub(crate) mod sent_record;
 
 use ai_results::StoredAiResult;
 pub use ai_results::{check_answer as check_ai_answer, AiResultInfo, AiResultInput, AiTool};
@@ -186,7 +188,15 @@ const MANIFEST_FORMAT_LINK_STATE: u32 = 20;
 /// Remembered cloud consent and the four cloud send/consent history events (#624).
 /// Both slots must be upgraded before an older reader could encounter one of those events.
 const MANIFEST_FORMAT_CLOUD_SEND: u32 = 21;
-const VAULT_FORMAT: u32 = MANIFEST_FORMAT_CLOUD_SEND;
+/// Format 22 (provisional, #282): the sent record (`sentRecord`: what the patient sent to a clinic,
+/// and each link's inbox key high-water mark) and the history events `sendQueued` and
+/// `sendStateChanged`. **Its number is taken at merge, with no gap** (VAULT_FORMAT.md, "Format numbers
+/// are taken at merge"): 21 is the cloud send's (#624, merged), so this is the next free number; it
+/// becomes a later one if another bump merges first. An older build refuses the vault as newer, so
+/// none drops the record or reads the events as a corrupt history. A renumber changes this line, the
+/// section in VAULT_FORMAT.md and the tests that name it (they use the constant).
+const MANIFEST_FORMAT_SENT_RECORD: u32 = 22;
+const VAULT_FORMAT: u32 = MANIFEST_FORMAT_SENT_RECORD;
 /// At most this many entries of a person's old history are kept on an imported profile.
 const MAX_IMPORTED_HISTORY: usize = 2_000;
 /// And at most this many across every imported profile of a vault, so that handing over many
@@ -966,6 +976,10 @@ struct Manifest {
     /// Every send still asks for its own native confirmation.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     cloud_ai_consent: bool,
+    /// What the patient sent to a clinic, and each link's inbox key high-water mark (#282).
+    /// Format 22 only (sent_record.rs).
+    #[serde(default, skip_serializing_if = "sent_record::SentRecord::is_empty")]
+    sent_record: sent_record::SentRecord,
 }
 
 impl Manifest {
@@ -2285,6 +2299,7 @@ impl VaultStore {
                 refused_deliveries: Vec::new(),
                 cloud_ai_keys: Vec::new(),
                 cloud_ai_consent: false,
+                sent_record: Default::default(),
             };
             // The history's first entry (#71), in the stage like the rest. A
             // vault made after this run set one aside names where it went.
@@ -7584,6 +7599,9 @@ fn validate_readable_manifest(manifest: &Manifest, vault_id: Uuid) -> Result<(),
     {
         return Err(VaultError::Corrupt);
     }
+    // Checked on every read: the record is new in format 22, so no earlier evaluation build
+    // wrote one at an older number, and one found there is damage.
+    sent_record::validate_sent_record(manifest)?;
 
     let mut profile_ids = HashSet::new();
     for profile in &manifest.profiles {
@@ -13934,6 +13952,7 @@ mod tests {
             refused_deliveries: Vec::new(),
             cloud_ai_keys: Vec::new(),
             cloud_ai_consent: false,
+            sent_record: Default::default(),
         };
         (vault_id, manifest)
     }
@@ -19969,6 +19988,7 @@ mod tests {
             refused_deliveries: Vec::new(),
             cloud_ai_keys: Vec::new(),
             cloud_ai_consent: false,
+            sent_record: Default::default(),
         }
     }
 

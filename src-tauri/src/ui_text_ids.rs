@@ -879,6 +879,8 @@ pub enum MessageId {
     InterfaceHistoryEventRecoveryKeySet,
     InterfaceHistoryEventRenamed,
     InterfaceHistoryEventRestored,
+    InterfaceHistoryEventSendQueued,
+    InterfaceHistoryEventSendStateChanged,
     InterfaceHistoryEventSetAside,
     InterfaceHistoryEventUnlocked,
     InterfaceHistoryEvents,
@@ -2596,6 +2598,8 @@ impl MessageId {
         Self::InterfaceHistoryEventRecoveryKeySet,
         Self::InterfaceHistoryEventRenamed,
         Self::InterfaceHistoryEventRestored,
+        Self::InterfaceHistoryEventSendQueued,
+        Self::InterfaceHistoryEventSendStateChanged,
         Self::InterfaceHistoryEventSetAside,
         Self::InterfaceHistoryEventUnlocked,
         Self::InterfaceHistoryEvents,
@@ -4683,6 +4687,10 @@ impl MessageId {
             Self::InterfaceHistoryEventRecoveryKeySet => "interface-history-event-recoveryKeySet",
             Self::InterfaceHistoryEventRenamed => "interface-history-event-renamed",
             Self::InterfaceHistoryEventRestored => "interface-history-event-restored",
+            Self::InterfaceHistoryEventSendQueued => "interface-history-event-sendQueued",
+            Self::InterfaceHistoryEventSendStateChanged => {
+                "interface-history-event-sendStateChanged"
+            }
             Self::InterfaceHistoryEventSetAside => "interface-history-event-setAside",
             Self::InterfaceHistoryEventUnlocked => "interface-history-event-unlocked",
             Self::InterfaceHistoryEvents => "interface-history-events",
@@ -7538,6 +7546,10 @@ impl MessageId {
             "interface.history.event.folderHidden" => Some(Self::InterfaceHistoryEventFolderHidden),
             "interface.history.event.folderRestored" => {
                 Some(Self::InterfaceHistoryEventFolderRestored)
+            }
+            "interface.history.event.sendQueued" => Some(Self::InterfaceHistoryEventSendQueued),
+            "interface.history.event.sendStateChanged" => {
+                Some(Self::InterfaceHistoryEventSendStateChanged)
             }
             "handover.section.title" => Some(Self::HandoverSectionTitle),
             "handover.section.body" => Some(Self::HandoverSectionBody),

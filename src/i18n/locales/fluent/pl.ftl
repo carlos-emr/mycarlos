@@ -1950,6 +1950,12 @@ interface-history-event-folderHidden = Folder ukryty
 
 interface-history-event-folderRestored = Folder przywrócony
 
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendQueued = Przygotowano wiadomość do przychodni
+
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendStateChanged = Wiadomość do przychodni: zmiana stanu
+
 interface-history-event-readingAidFiled = Zapisano pomoc w czytaniu
 
 interface-history-event-recoveryKeySet = Ustawiono klucz odzyskiwania

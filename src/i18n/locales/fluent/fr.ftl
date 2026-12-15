@@ -1912,6 +1912,12 @@ interface-history-event-folderHidden = Dossier masqué
 
 interface-history-event-folderRestored = Dossier rétabli
 
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendQueued = Message à une clinique préparé
+
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendStateChanged = Message à une clinique : état modifié
+
 interface-history-event-readingAidFiled = Aide à la lecture enregistrée
 
 interface-history-event-recoveryKeySet = Clé de récupération configurée

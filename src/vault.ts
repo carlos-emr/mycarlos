@@ -723,7 +723,9 @@ export interface AuditHistoryEntry {
     | "aiCloudSent"
     | "aiCloudAnswered"
     | "folderHidden"
-    | "folderRestored";
+    | "folderRestored"
+    | "sendQueued"
+    | "sendStateChanged";
   name: string | null;
   oldName: string | null;
   from: string[] | null;

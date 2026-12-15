@@ -70,6 +70,9 @@ export const eventLabels: Record<AuditHistoryEntry["event"], MessageKey> = {
   // #574: a folder hidden and restored.
   folderHidden: "interface.history.event.folderHidden",
   folderRestored: "interface.history.event.folderRestored",
+  // #282: a message to a clinic kept before it was sent, and its states.
+  sendQueued: "interface.history.event.sendQueued",
+  sendStateChanged: "interface.history.event.sendStateChanged",
 };
 
 /** The title of an entry's event; never the formatting-failure text, even for an

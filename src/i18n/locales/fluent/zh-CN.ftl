@@ -1728,6 +1728,12 @@ interface-history-event-folderHidden = 文件夹已隐藏
 
 interface-history-event-folderRestored = 文件夹已恢复
 
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendQueued = 已准备发给诊所的消息
+
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendStateChanged = 发给诊所的消息：状态已更改
+
 interface-history-event-readingAidFiled = 已保存阅读辅助
 
 interface-history-event-recoveryKeySet = 恢复密钥已设置

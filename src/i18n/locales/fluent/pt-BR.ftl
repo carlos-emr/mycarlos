@@ -1912,6 +1912,12 @@ interface-history-event-folderHidden = Pasta oculta
 
 interface-history-event-folderRestored = Pasta restaurada
 
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendQueued = Mensagem para uma clínica preparada
+
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendStateChanged = Mensagem para uma clínica: estado alterado
+
 interface-history-event-readingAidFiled = Auxílio de leitura salvo
 
 interface-history-event-recoveryKeySet = Chave de recuperação configurada

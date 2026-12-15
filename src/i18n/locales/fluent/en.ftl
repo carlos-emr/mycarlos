@@ -1888,6 +1888,10 @@ interface-history-event-folderHidden = Folder hidden
 
 interface-history-event-folderRestored = Folder restored
 
+interface-history-event-sendQueued = Message to a clinic prepared
+
+interface-history-event-sendStateChanged = Message to a clinic: status changed
+
 interface-history-event-readingAidFiled = Reading aid saved
 
 interface-history-event-recoveryKeySet = Recovery key set up

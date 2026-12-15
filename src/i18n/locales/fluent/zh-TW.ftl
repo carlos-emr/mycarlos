@@ -1728,6 +1728,12 @@ interface-history-event-folderHidden = 資料夾已隱藏
 
 interface-history-event-folderRestored = 資料夾已還原
 
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendQueued = 已準備傳給診所的訊息
+
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendStateChanged = 傳給診所的訊息：狀態已變更
+
 interface-history-event-readingAidFiled = 已儲存閱讀輔助
 
 interface-history-event-recoveryKeySet = 復原金鑰已設定

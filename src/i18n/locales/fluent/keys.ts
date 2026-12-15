@@ -1396,6 +1396,8 @@ export const MESSAGE_KEYS = [
   "interface.history.event.profileImported",
   "interface.history.event.folderHidden",
   "interface.history.event.folderRestored",
+  "interface.history.event.sendQueued",
+  "interface.history.event.sendStateChanged",
   "handover.section.title",
   "handover.section.body",
   "handover.export.button",
@@ -3409,6 +3411,9 @@ const FLUENT_IDS_BY_KEY = {
     "interface-history-event-folderHidden",
   "interface.history.event.folderRestored":
     "interface-history-event-folderRestored",
+  "interface.history.event.sendQueued": "interface-history-event-sendQueued",
+  "interface.history.event.sendStateChanged":
+    "interface-history-event-sendStateChanged",
   "handover.section.title": "handover-section-title",
   "handover.section.body": "handover-section-body",
   "handover.export.button": "handover-export-button",
@@ -5278,6 +5283,8 @@ export interface MessageArgsByKey {
   "interface.history.event.profileImported": undefined;
   "interface.history.event.folderHidden": undefined;
   "interface.history.event.folderRestored": undefined;
+  "interface.history.event.sendQueued": undefined;
+  "interface.history.event.sendStateChanged": undefined;
   "handover.section.title": undefined;
   "handover.section.body": undefined;
   "handover.export.button": undefined;
