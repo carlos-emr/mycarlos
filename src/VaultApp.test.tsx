@@ -8759,6 +8759,9 @@ describe("durable vault UI", () => {
     "VaultApp.tsx notice.setAsideNamed": "unmounted",
     "native/AiModelSetting.tsx ai.model.accepted": "unmounted",
     "native/FileUnder.tsx fileUnder.clinicWords": "unmounted",
+    // The send review (#282): inside the library's Shared with me, which the lock removes.
+    "native/send/ClinicRequests.tsx interface.send.file": "unmounted",
+    "native/send/ClinicRequests.tsx interface.send.to": "unmounted",
     "native/FileUnder.tsx fileUnder.confirm": "unmounted",
     "native/FileUnder.tsx fileUnder.saveDetails": "unmounted",
     "native/FileUnder.tsx fileUnder.saveDetailsOnly": "unmounted",
