@@ -142,6 +142,7 @@ mod reading_aid;
 mod received;
 mod route_picker;
 mod sealed_inbox;
+mod send_contract;
 #[allow(dead_code)] // Production authenticated clinic linking remains a later step (#55).
 mod signed_pdf;
 mod signed_pdf_helper;
