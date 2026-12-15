@@ -1,5 +1,7 @@
 #[path = "android_push_profile.rs"]
 mod android_push_profile;
+#[path = "build_type.rs"]
+mod build_type;
 // Every storage domain, excluded from both cloud backup and device-to-device
 // transfer. Keep in step with DOMAINS in scripts/configure-android-security.mjs.
 const EXCLUDED_DOMAINS: &[&str] = &[
@@ -63,6 +65,19 @@ fn main() {
     if std::env::var("PROFILE").is_ok_and(|profile| profile == "release") {
         println!("cargo:rustc-cfg=mycarlos_release_profile");
     }
+    // The build type (#728, build_type.rs): evaluation unless MYCARLOS_BUILD_TYPE says release.
+    // The web UI reads the same variable (vite.config.ts); a value that is neither stops the build.
+    println!("cargo:rerun-if-env-changed={}", build_type::VARIABLE);
+    let requested = match std::env::var(build_type::VARIABLE) {
+        Ok(value) => Some(value),
+        Err(std::env::VarError::NotPresent) => None,
+        Err(std::env::VarError::NotUnicode(_)) => {
+            panic!("{} is not valid text", build_type::VARIABLE)
+        }
+    };
+    let build_type =
+        build_type::resolve(requested.as_deref()).unwrap_or_else(|why| panic!("{why}"));
+    println!("cargo:rustc-env=MYCARLOS_BUILD_TYPE_RESOLVED={build_type}");
     if std::env::var("TARGET").is_ok_and(|target| target.contains("android")) {
         let manifest = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap())
             .join("gen/android/app/src/main/AndroidManifest.xml");

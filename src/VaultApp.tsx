@@ -43,6 +43,7 @@ import {
 } from "./vault";
 import { receiveNoticeText, sharedAddedText } from "./native/receivedNotice";
 import { VaultAuthFrame, CreateVault, UnlockVault } from "./native/VaultAuth";
+import { EvaluationBuildProvider } from "./native/buildType";
 import { LockWarning } from "./native/LockWarning";
 import { useAddVideo } from "./native/useAddVideo";
 import { ComfortSetup } from "./native/ComfortSetup";
@@ -154,7 +155,12 @@ function headingFor(control: Element): HTMLElement | null {
 export default function VaultApp({ bridge = defaultBridge }: VaultAppProps) {
   useI18n();
   if (!bridge.native) return <App />;
-  return <NativeVault bridge={bridge} />;
+  // Evaluation or release (#728): the banner on every native screen goes by both builds' answer.
+  return (
+    <EvaluationBuildProvider bridge={bridge}>
+      <NativeVault bridge={bridge} />
+    </EvaluationBuildProvider>
+  );
 }
 
 function NativeVault({ bridge }: { bridge: VaultBridge }) {
