@@ -2661,6 +2661,22 @@ native-tray-quit = Quit myCarlos
 native-tray-tooltip = myCarlos
 
 native-tray-waiting = A new document is waiting. Unlock myCarlos to see it.
+native-tray-waitingBy = A new document is waiting. Unlock myCarlos by { $date } to receive it.
+native-tray-date =
+    { $month ->
+        [m1] Jan { $day }
+        [m2] Feb { $day }
+        [m3] Mar { $day }
+        [m4] Apr { $day }
+        [m5] May { $day }
+        [m6] Jun { $day }
+        [m7] Jul { $day }
+        [m8] Aug { $day }
+        [m9] Sep { $day }
+        [m10] Oct { $day }
+        [m11] Nov { $day }
+       *[m12] Dec { $day }
+    }
 native-cameraScanUsage = myCarlos opens the camera only when you tap Scan the QR code, to read the QR code on your patient portal's Link myCarlos page. Nothing is saved or sent.
 
 ai-summary-again = Summarize again

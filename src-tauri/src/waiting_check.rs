@@ -50,6 +50,8 @@ pub(crate) struct Checked {
     pub(crate) tick: Tick,
     /// Something is waiting as of the last answers.
     pub(crate) waiting: bool,
+    /// When the earliest copy a Portal named expires (Unix seconds).
+    pub(crate) until: Option<u64>,
     /// When the earliest Portal is next due, from `now`: what a scheduler may use to choose its next
     /// run (`None`: nothing is kept to ask).
     pub(crate) next_due: Option<Duration>,
@@ -79,6 +81,7 @@ pub(crate) fn check_now<S: WrapKeyStore>(
     Checked {
         tick,
         waiting: poller.waiting(),
+        until: poller.until(),
         next_due: poller.next_due(now),
     }
 }
@@ -445,7 +448,11 @@ mod tests {
             .map(|n| {
                 (
                     uuid(10 + n).to_string(),
-                    serde_json::json!({ "nextAtSecs": T0.as_secs() + 300, "failures": 2 }),
+                    serde_json::json!({
+                        "nextAtSecs": T0.as_secs() + 300,
+                        "failures": 2,
+                        "until": T0.as_secs() + 7_776_000,
+                    }),
                 )
             })
             .collect();

@@ -83,6 +83,7 @@ import type {
   ProfileImportOutcome,
   SavedBackup,
   SavedProfileExport,
+  TrayWaiting,
   VaultBridge,
   VaultLockNotice,
   VaultSnapshot,
@@ -18568,15 +18569,19 @@ describe("Automatic arrival snapshot ownership", () => {
 
 describe("a document waiting, as the tray check found it while the vault was locked (#230)", () => {
   const SENTENCE = "A new document is waiting. Unlock myCarlos to see it.";
+  const DATED =
+    "A new document is waiting. Unlock myCarlos by Dec 25 to receive it.";
+  const NOTHING: TrayWaiting = { waiting: false, unlockBy: null };
+  const WAITING: TrayWaiting = { waiting: true, unlockBy: null };
 
   it("shows one fixed sentence on the unlock screen, as it is found and as it clears", async () => {
-    let say: (waiting: boolean) => void = () => {
+    let say: (status: TrayWaiting) => void = () => {
       throw new Error("the screen did not listen for the tray check");
     };
     const stop = vi.fn();
     const bridge = nativeBridge({
-      trayWaiting: vi.fn().mockResolvedValue(false),
-      onTrayWaiting: vi.fn((handler: (waiting: boolean) => void) => {
+      trayWaiting: vi.fn().mockResolvedValue(NOTHING),
+      onTrayWaiting: vi.fn((handler: (status: TrayWaiting) => void) => {
         say = handler;
         return stop;
       }),
@@ -18587,20 +18592,28 @@ describe("a document waiting, as the tray check found it while the vault was loc
     });
     expect(screen.queryByText(humanText(SENTENCE))).toBeNull();
     // The tray check found a document: the one sentence, and nothing about it.
-    await act(async () => say(true));
+    await act(async () => say(WAITING));
     const line = await screen.findByText(humanText(SENTENCE));
     expect(line).toBeVisible();
     expect(line).toHaveAttribute("role", "status");
-    // It clears when the tray check says so (the vault was unlocked elsewhere, or reset).
-    await act(async () => say(false));
+    // A portal that named an expiry: the date, and the plain sentence gives way (#726).
+    await act(async () => say({ waiting: true, unlockBy: "2026-12-25" }));
+    expect(screen.getByText(humanText(DATED))).toHaveAttribute(
+      "role",
+      "status",
+    );
     expect(screen.queryByText(humanText(SENTENCE))).toBeNull();
+    // It clears when the tray check says so (the vault was unlocked elsewhere, or reset).
+    await act(async () => say(NOTHING));
+    expect(screen.queryByText(humanText(SENTENCE))).toBeNull();
+    expect(screen.queryByText(humanText(DATED))).toBeNull();
     unmount();
     expect(stop).toHaveBeenCalled();
   });
 
   it("shows it from the start when the native side already knows", async () => {
     const bridge = nativeBridge({
-      trayWaiting: vi.fn().mockResolvedValue(true),
+      trayWaiting: vi.fn().mockResolvedValue(WAITING),
       onTrayWaiting: vi.fn(() => () => undefined),
     });
     render(<VaultApp bridge={bridge} />);
@@ -18613,7 +18626,7 @@ describe("a document waiting, as the tray check found it while the vault was loc
       snapshot: vi
         .fn()
         .mockImplementation(async () => captureSnapshot(snapshotWithRecord)),
-      trayWaiting: vi.fn().mockResolvedValue(true),
+      trayWaiting: vi.fn().mockResolvedValue(WAITING),
       onTrayWaiting: vi.fn(() => () => undefined),
     });
     render(<VaultApp bridge={bridge} />);

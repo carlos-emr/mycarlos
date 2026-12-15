@@ -2688,6 +2688,22 @@ native-tray-tooltip = myCarlos
 
 native-cameraScanUsage = myCarlos n’ouvre l’appareil photo que lorsque vous touchez Scanner le code QR, pour lire le code QR de la page Associer myCarlos de votre portail patient. Rien n’est enregistré ni envoyé.
 native-tray-waiting = Un nouveau document est en attente. Déverrouillez myCarlos pour le voir.
+native-tray-waitingBy = Un nouveau document est en attente. Déverrouillez myCarlos au plus tard le { $date } pour le recevoir.
+native-tray-date =
+    { $month ->
+        [m1] { $day } janv.
+        [m2] { $day } févr.
+        [m3] { $day } mars
+        [m4] { $day } avr.
+        [m5] { $day } mai
+        [m6] { $day } juin
+        [m7] { $day } juil.
+        [m8] { $day } août
+        [m9] { $day } sept.
+        [m10] { $day } oct.
+        [m11] { $day } nov.
+       *[m12] { $day } déc.
+    }
 
 ai-summary-again = Résumer à nouveau
 

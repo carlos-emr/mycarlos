@@ -777,6 +777,27 @@ export interface AudioOutput {
   name: string;
 }
 
+/** What the tray check last found (#230): whether something waits at a clinic, and the date to
+ * unlock by (`YYYY-MM-DD`, the patient's own day; #726), null when no Portal named an expiry. */
+export interface TrayWaiting {
+  waiting: boolean;
+  unlockBy: string | null;
+}
+
+/** The native answer, read strictly: anything unexpected is "nothing waiting" or "no date". */
+export const trayWaitingOf = (value: unknown): TrayWaiting => {
+  const found = (value ?? {}) as Partial<Record<keyof TrayWaiting, unknown>>;
+  const waiting = found.waiting === true;
+  const by = found.unlockBy;
+  return {
+    waiting,
+    unlockBy:
+      waiting && typeof by === "string" && /^\d{4}-\d{2}-\d{2}$/.test(by)
+        ? by
+        : null,
+  };
+};
+
 export interface VaultBridge {
   readonly native: boolean;
   status(): Promise<VaultStatus>;
@@ -1210,9 +1231,9 @@ export interface VaultBridge {
   minimizeLockAck?(generation: number): Promise<void>;
   /** Whether the tray check found a document waiting while the vault was locked (#230): the
    * unlock screen shows one fixed sentence when it did. Computers only. */
-  trayWaiting?(): Promise<boolean>;
+  trayWaiting?(): Promise<TrayWaiting>;
   /** The same, as it changes. Returns the way to stop listening. */
-  onTrayWaiting?(handler: (waiting: boolean) => void): () => void;
+  onTrayWaiting?(handler: (status: TrayWaiting) => void): () => void;
   /** The whole text of a stored PDF for the AI helper's preview (#72):
    * every page's readable text, read once by the PDF helper on this device.
    * Computers only. `password` is the document's own, when it is locked
@@ -2043,10 +2064,11 @@ export function createVaultBridge(): VaultBridge {
     minimizeLockState: () => invoke<number | null>("vault_minimize_lock_state"),
     minimizeLockAck: (generation) =>
       invoke<void>("vault_minimize_lock_ack", { generation }),
-    trayWaiting: () => invoke<boolean>("tray_waiting_status"),
+    trayWaiting: () =>
+      invoke<unknown>("tray_waiting_status").then(trayWaitingOf),
     onTrayWaiting: (handler) => {
-      const stop = listen<boolean>("tray-waiting", (event) =>
-        handler(event.payload === true),
+      const stop = listen<unknown>("tray-waiting", (event) =>
+        handler(trayWaitingOf(event.payload)),
       );
       return () => void stop.then((unlisten) => unlisten());
     },

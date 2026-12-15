@@ -2771,6 +2771,22 @@ native-tray-tooltip = myCarlos
 
 native-cameraScanUsage = myCarlos otwiera aparat tylko po dotknięciu Zeskanuj kod QR, aby odczytać kod QR ze strony Połącz myCarlos w portalu pacjenta. Nic nie jest zapisywane ani wysyłane.
 native-tray-waiting = Czeka nowy dokument. Odblokuj myCarlos, aby go zobaczyć.
+native-tray-waitingBy = Czeka nowy dokument. Odblokuj myCarlos do { $date }, aby go otrzymać.
+native-tray-date =
+    { $month ->
+        [m1] { $day } sty
+        [m2] { $day } lut
+        [m3] { $day } mar
+        [m4] { $day } kwi
+        [m5] { $day } maj
+        [m6] { $day } cze
+        [m7] { $day } lip
+        [m8] { $day } sie
+        [m9] { $day } wrz
+        [m10] { $day } paź
+        [m11] { $day } lis
+       *[m12] { $day } gru
+    }
 
 ai-summary-again = Podsumuj ponownie
 

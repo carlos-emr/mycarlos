@@ -2420,6 +2420,22 @@ native-tray-tooltip = myCarlos
 
 native-cameraScanUsage = 只有在您点按“扫描二维码”时，myCarlos 才会打开相机，用来读取患者门户网站“关联 myCarlos”页面上的二维码。不会保存或发送任何内容。
 native-tray-waiting = 有一份新文档在等待。请解锁 myCarlos 查看。
+native-tray-waitingBy = 有一份新文档在等待。请最迟于{ $date }解锁 myCarlos 接收。
+native-tray-date =
+    { $month ->
+        [m1] 1月{ $day }日
+        [m2] 2月{ $day }日
+        [m3] 3月{ $day }日
+        [m4] 4月{ $day }日
+        [m5] 5月{ $day }日
+        [m6] 6月{ $day }日
+        [m7] 7月{ $day }日
+        [m8] 8月{ $day }日
+        [m9] 9月{ $day }日
+        [m10] 10月{ $day }日
+        [m11] 11月{ $day }日
+       *[m12] 12月{ $day }日
+    }
 
 ai-summary-again = 重新生成摘要
 

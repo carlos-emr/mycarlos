@@ -255,6 +255,9 @@ export interface FakeVaultSetup {
     documents: string[];
     passphrase?: string;
   };
+  /** The tray check says a document is waiting (#362), with the day to unlock by when the Portal
+   * named an expiry (#726). Default: nothing waiting. */
+  trayWaiting?: { unlockBy: string | null };
   /** The vault opens in recovery mode: these documents' encrypted files are
    * missing, so changes are paused until they are hidden as damaged. */
   missingFiles?: string[];
@@ -1490,7 +1493,10 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           case "background_report_locale":
             return null;
           case "tray_waiting_status":
-            return false;
+            return {
+              waiting: Boolean(setup.trayWaiting),
+              unlockBy: setup.trayWaiting?.unlockBy ?? null,
+            };
           case "vault_notification_status":
             return {
               supported: false,
@@ -2863,6 +2869,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       lockedPdf: setup.lockedPdf ?? false,
       readingAid: setup.readingAid ?? false,
       background: setup.background ?? null,
+      trayWaiting: setup.trayWaiting ?? null,
       backupVideos: setup.backupVideos ?? 0,
       documentPassword: FAKE_DOCUMENT_PASSWORD,
       lockedOriginal: lockedOriginalName("{name}.pdf"),

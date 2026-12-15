@@ -4229,11 +4229,12 @@ async fn background_set_start_at_login(
     }
 }
 
-/// Whether a document is waiting, as the tray check last found it (#230): the unlock screen shows
-/// the one fixed sentence when it is. No document, clinic or person is part of the answer.
+/// Whether a document is waiting, as the tray check last found it (#230), and the date to unlock
+/// by when a Portal named one (#726): the unlock screen shows the one sentence. No document,
+/// clinic or person is part of the answer.
 #[tauri::command]
-async fn tray_waiting_status() -> CommandResult<bool> {
-    Ok(tray_poller::waiting_now())
+async fn tray_waiting_status() -> CommandResult<tray_poller::TrayWaiting> {
+    Ok(tray_poller::status_now())
 }
 
 /// The interface's language, so the tray icon's menu and tooltip are worded in it.
