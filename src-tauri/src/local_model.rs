@@ -1313,13 +1313,9 @@ impl Store {
 fn open_for_use(path: &Path) -> std::io::Result<File> {
     #[cfg(windows)]
     {
-        use std::os::windows::fs::OpenOptionsExt;
-        let meta = fs::symlink_metadata(path)?;
-        if !meta.is_file() {
-            return Err(std::io::Error::from(std::io::ErrorKind::InvalidData));
-        }
-        // FILE_SHARE_READ
-        OpenOptions::new().read(true).share_mode(1).open(path)
+        // The end of the path is opened as itself and checked from the handle (#681): a link
+        // put there after a look at the path would otherwise be followed.
+        crate::model_identity::open_held(path)
     }
     #[cfg(not(windows))]
     {
