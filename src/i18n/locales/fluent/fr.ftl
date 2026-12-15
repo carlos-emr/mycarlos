@@ -3181,6 +3181,8 @@ native-error-53 = La phrase secrète contient un saut de ligne ou une tabulation
 
 native-error-54 = Les dossiers de cette personne n'ont pas pu être préparés pour être transmis, donc rien n'a été enregistré. Rien de ce que vous avez saisi n'en est la cause. Réessayez et, si cela se reproduit, signalez-le.
 
+native-error-55 = myCarlos n'a pas pu lire l'un des fichiers que vous avez choisis, donc rien n'a été ajouté. Si le fichier se trouve dans un dossier infonuagique comme OneDrive, connectez-vous à Internet ou ouvrez le fichier une fois sur cet ordinateur, puis réessayez.
+
 hiddenPeople-title = Personnes masquées
 
 hiddenPeople-body = Les personnes que vous avez masquées sont absentes de la bibliothèque, de la recherche et de l'assistant IA. Rien n'est supprimé : elles restent dans ce coffre et dans vos sauvegardes. Toute personne qui connaît votre phrase secrète peut les rétablir.

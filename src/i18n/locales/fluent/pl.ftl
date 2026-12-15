@@ -3272,6 +3272,8 @@ native-error-53 = Hasło zawiera podział wiersza lub tabulator. Usuń go (wklej
 
 native-error-54 = Nie udało się przygotować dokumentów tej osoby do przekazania, więc nic nie zapisano. Nie spowodowało tego nic, co wpisano. Spróbuj ponownie, a jeśli to się powtarza, zgłoś to.
 
+native-error-55 = myCarlos nie mógł odczytać jednego z wybranych plików, więc nic nie dodano. Jeśli plik jest w folderze w chmurze, na przykład OneDrive, połącz się z internetem albo otwórz plik raz na tym komputerze, a potem spróbuj ponownie.
+
 hiddenPeople-title = Ukryte osoby
 
 hiddenPeople-body = Ukryte osoby nie są widoczne w bibliotece, wyszukiwaniu ani u asystenta AI. Nic nie jest usuwane: zostają w tym sejfie i w kopiach zapasowych. Każdy, kto zna Twoje hasło, może je przywrócić.

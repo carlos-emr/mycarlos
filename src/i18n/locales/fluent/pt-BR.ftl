@@ -3181,6 +3181,8 @@ native-error-53 = A frase secreta contém uma quebra de linha ou uma tabulação
 
 native-error-54 = Não foi possível preparar os registros desta pessoa para a entrega, então nada foi salvo. Nada do que você digitou causou isso. Tente novamente e, se continuar acontecendo, informe o problema.
 
+native-error-55 = O myCarlos não conseguiu ler um dos arquivos que você escolheu, então nada foi adicionado. Se o arquivo fica em uma pasta na nuvem, como o OneDrive, conecte-se à internet ou abra o arquivo uma vez neste computador e tente novamente.
+
 hiddenPeople-title = Pessoas ocultas
 
 hiddenPeople-body = As pessoas que você ocultou ficam fora da biblioteca, da busca e do assistente de IA. Nada é excluído: elas continuam neste cofre e nas suas cópias de segurança. Quem souber a sua frase secreta pode trazê-las de volta.

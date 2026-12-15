@@ -97,6 +97,45 @@ pub(crate) fn open_picked_read(path: &Path) -> io::Result<File> {
     Ok(downloading)
 }
 
+/// Marks a read error as the picked file's own, so that it is reported as that file not being
+/// read and never as the vault's storage failing (`VaultError::from`).
+#[derive(Debug)]
+struct PickedFileNotRead;
+
+impl std::fmt::Display for PickedFileNotRead {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a picked file could not be read")
+    }
+}
+
+impl std::error::Error for PickedFileNotRead {}
+
+/// Whether `error` came from reading a picked file through [`PickedReader`].
+pub(crate) fn is_picked_file_not_read(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|source| source.is::<PickedFileNotRead>())
+}
+
+/// Reads a picked file. A cloud drive's file opens before it is downloaded, so being offline shows
+/// only at the first read; that error is the file's, whatever kind the system gives it. Its kind
+/// is kept, and an interrupted read is passed on as it is for the caller to retry.
+// Only a computer opens a picked file by its path (`open_source_reader`).
+#[cfg_attr(not(any(desktop, test)), allow(dead_code))]
+pub(crate) struct PickedReader<R>(pub(crate) R);
+
+impl<R: io::Read> io::Read for PickedReader<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buffer).map_err(|error| {
+            if error.kind() == io::ErrorKind::Interrupted {
+                error
+            } else {
+                io::Error::new(error.kind(), PickedFileNotRead)
+            }
+        })
+    }
+}
+
 #[cfg(windows)]
 pub(crate) mod windows_handle {
     use std::fs::File;
