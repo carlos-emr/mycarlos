@@ -1405,7 +1405,6 @@ export const MESSAGE_KEYS = [
   "handover.export.about",
   "handover.export.caution",
   "handover.export.person",
-  "handover.export.history",
   "handover.export.keyKind.legend",
   "handover.export.keyKind.generated",
   "handover.export.keyKind.passphrase",
@@ -3418,7 +3417,6 @@ const FLUENT_IDS_BY_KEY = {
   "handover.export.about": "handover-export-about",
   "handover.export.caution": "handover-export-caution",
   "handover.export.person": "handover-export-person",
-  "handover.export.history": "handover-export-history",
   "handover.export.keyKind.legend": "handover-export-keyKind-legend",
   "handover.export.keyKind.generated": "handover-export-keyKind-generated",
   "handover.export.keyKind.passphrase": "handover-export-keyKind-passphrase",
@@ -5287,7 +5285,6 @@ export interface MessageArgsByKey {
   "handover.export.about": undefined;
   "handover.export.caution": undefined;
   "handover.export.person": undefined;
-  "handover.export.history": undefined;
   "handover.export.keyKind.legend": undefined;
   "handover.export.keyKind.generated": undefined;
   "handover.export.keyKind.passphrase": undefined;

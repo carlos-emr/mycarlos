@@ -2997,8 +2997,6 @@ handover-export-caution = Cela copie des dossiers de santé. Une lettre peut nom
 
 handover-export-person = De qui sont les dossiers
 
-handover-export-history = Inclure l'historique de ces documents (quand ils ont été ajoutés, renommés ou déplacés)
-
 handover-export-keyKind-legend = Comment le fichier est verrouillé
 
 handover-export-keyKind-generated = Une clé créée par myCarlos (recommandé)
@@ -3195,7 +3193,7 @@ native-error-53 = La phrase secrète contient un saut de ligne ou une tabulation
 
 native-error-54 = Les dossiers de cette personne n'ont pas pu être préparés pour être transmis, donc rien n'a été enregistré. Rien de ce que vous avez saisi n'en est la cause. Réessayez et, si cela se reproduit, signalez-le.
 
-native-error-55 = Les dossiers de cette personne sont trop volumineux pour un seul fichier de transmission, donc rien n'a été enregistré. Rien de ce que vous avez saisi n'en est la cause. Transmettez moins de documents : si l'historique est inclus, réessayez sans lui, ou déplacez certains documents vers une autre personne et transmettez chaque personne séparément.
+native-error-55 = Les dossiers de cette personne sont trop volumineux pour un seul fichier de transmission, donc rien n'a été enregistré. Rien de ce que vous avez saisi n'en est la cause. Transmettez moins de documents : déplacez certains documents vers une autre personne et transmettez chaque personne séparément.
 
 hiddenPeople-title = Personnes masquées
 
