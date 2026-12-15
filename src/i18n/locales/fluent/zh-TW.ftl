@@ -2420,7 +2420,8 @@ native-tray-open = 開啟 myCarlos
 native-tray-quit = 結束 myCarlos
 native-tray-tooltip = myCarlos
 
-native-cameraScanUsage = 只有在您點按「掃描 QR 碼」時，myCarlos 才會開啟相機，用來讀取病患入口網站「連結 myCarlos」頁面上的 QR 碼。不會儲存或傳送任何內容。
+native-cameraUsage = 只有在您點按「拍攝相片」或「錄製影片」時，myCarlos 才會使用相機，用來儲存健康文件的相片或影片。相片和影片會鎖在 myCarlos 中。
+native-microphoneUsage = 只有在您點按「錄製影片」時，myCarlos 才會使用麥克風，用來錄製影片的聲音。影片會鎖在 myCarlos 中。
 native-tray-waiting = 有一份新文件正在等待。請解鎖 myCarlos 查看。
 
 ai-summary-again = 重新產生摘要

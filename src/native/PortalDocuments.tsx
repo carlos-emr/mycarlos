@@ -44,6 +44,7 @@ import {
 } from "./useApprovalPolling";
 import { RefusedDeliveries } from "./RefusedDeliveries";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { QR_SCAN_PLATFORMS } from "./photo";
 
 /** A request with more than this left is one staff may answer later in the day (contract v2):
  * a request with a clinic code or one waiting to be answered lasts ten minutes. */
@@ -384,8 +385,8 @@ export function PortalDocuments({
         if (shown.current && os[platform]) setPlatformName(os[platform]);
         if (shown.current)
           // Android only: the iPhone scanner is not in this build, so an iPhone would show a button that
-          // always fails. Widen this to "ios" in the change that adds the iPhone scanner.
-          setPhone(platform === "android");
+          // always fails. QR_SCAN_PLATFORMS gets "ios" in the change that adds the iPhone scanner.
+          setPhone(QR_SCAN_PLATFORMS.has(platform));
       })
       .catch(() => {});
     return () => {

@@ -194,10 +194,28 @@ test("the library asks for no permission but the notification one", async () => 
     "src-tauri/android-trust/android/src/main/AndroidManifest.xml",
     "utf8",
   );
-  const permissions = [
-    ...manifest.matchAll(/<uses-permission android:name="([^"]+)"/g),
-  ].map((m) => m[1]);
-  assert.deepEqual(permissions, ["android.permission.POST_NOTIFICATIONS"]);
+  const lines = [...manifest.matchAll(/<uses-permission ([^>]*)\/>/g)].map(
+    (m) => m[1],
+  );
+  const name = (line) => /android:name="([^"]+)"/.exec(line)[1];
+  const removing = (line) => /tools:node="remove"/.test(line);
+  assert.deepEqual(lines.filter((l) => !removing(l)).map(name), [
+    "android.permission.POST_NOTIFICATIONS",
+  ]);
+  // WorkManager's foreground service and its permission are removed in the merge (#422): the worker is
+  // never put in the foreground or expedited, so the store build declares no foreground service.
+  assert.deepEqual(lines.filter(removing).map(name), [
+    "android.permission.FOREGROUND_SERVICE",
+  ]);
+  assert.match(
+    manifest,
+    /<service android:name="androidx\.work\.impl\.foreground\.SystemForegroundService" tools:node="remove" \/>/,
+  );
+  assert.match(manifest, /xmlns:tools="http:\/\/schemas\.android\.com\/tools"/);
+  const scheduler = strip(kotlin["NoticeScheduler.kt"]);
+  assert.doesNotMatch(scheduler, /setExpedited|setForeground|ForegroundInfo/);
+  for (const [file, source] of Object.entries(kotlin))
+    assert.doesNotMatch(strip(source), /setForeground|ForegroundInfo/, file);
 });
 
 test("the setting is off unless the file says on and names a folder", () => {

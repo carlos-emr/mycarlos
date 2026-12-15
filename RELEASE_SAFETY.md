@@ -64,9 +64,11 @@ an archive with no native library, or no mode at all is a finding, not a pass.
 
 ## In CI
 
-The workflow steps are workflow patches held for the repository owner: `mycarlos-422-6-release-safety-workflow-...patch`
-(tests and `--source` on every pull request; apply after patches 1, 2 and 4) and the iOS release workflow
-(`mycarlos-422-5-...`) runs the gate on the IPA. The Android release script (`scripts/build-android-release.sh`,
+The gate's tests and its `--source` check are part of `npm run release:check`
+([RELEASE.md](RELEASE.md#the-release-check)), which `mycarlos-422-1-web-release-check-20261215.patch` runs on every
+pull request; with `--release`, `release:check` runs the gate on every artifact it is given, and the iOS release
+workflow (`mycarlos-422-5-ios-release-workflow-20261215.patch`) runs it that way on the IPA. Both are workflow
+patches held for the repository owner. The Android release script (`scripts/build-android-release.sh`,
 #425) runs it on the bundle before it is copied out.
 
 ## How the source checks work (after the review of #432)
