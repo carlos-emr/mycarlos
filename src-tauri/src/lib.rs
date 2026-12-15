@@ -2718,9 +2718,11 @@ struct ModelIndexRequest {
 /// outside the vault. Returns the status of the model now in use.
 #[tauri::command]
 async fn ai_model_use(
+    store: State<'_, StoreHandle>,
     models: State<'_, Arc<local_model::Store>>,
     request: ModelIndexRequest,
 ) -> Result<local_model::ModelStatus, ModelFailure> {
+    require_unlocked(store.pin().arc()).await?;
     let models = Arc::clone(models.inner());
     tauri::async_runtime::spawn_blocking(move || {
         models.use_model(request.index)?;
@@ -2781,6 +2783,19 @@ impl From<local_model::ModelError> for ModelFailure {
                 local_model::ModelError::Unsupported(reason) => Some(reason),
                 _ => None,
             },
+        }
+    }
+}
+
+/// A model command refused for the vault's state (#679): `locked`, or as a storage failure.
+impl From<VaultError> for ModelFailure {
+    fn from(error: VaultError) -> Self {
+        match error {
+            VaultError::Locked => Self {
+                code: "locked",
+                reason: None,
+            },
+            _ => local_model::ModelError::Storage.into(),
         }
     }
 }
@@ -3018,6 +3033,7 @@ async fn ai_model_download(
     request: Option<ModelIndexRequest>,
 ) -> CommandResult<ModelAddOutcome> {
     let store = store.pin();
+    require_unlocked(store.arc()).await?;
     let index = request.map_or(0, |request| request.index);
     use tauri::Emitter;
     let _open = ActivityHold::new(store.idle());
@@ -3080,9 +3096,11 @@ fn ai_model_add_cancel(models: State<'_, Arc<local_model::Store>>) {
 /// one in use, In use moves to another installed model, or to none.
 #[tauri::command]
 async fn ai_model_remove(
+    store: State<'_, StoreHandle>,
     models: State<'_, Arc<local_model::Store>>,
     request: Option<ModelIndexRequest>,
 ) -> Result<local_model::ModelStatus, ModelFailure> {
+    require_unlocked(store.pin().arc()).await?;
     let models = Arc::clone(models.inner());
     tauri::async_runtime::spawn_blocking(move || {
         models.remove(request.map(|request| request.index))?;
@@ -4141,7 +4159,11 @@ async fn android_notices_status() -> CommandResult<android_notices::Status> {
 /// Turns the Android notices check on or off. The phone's notification permission is asked for only
 /// when it is turned on, never before; a refusal turns the switch off again and the status says why.
 #[tauri::command]
-async fn android_notices_set(enabled: bool) -> CommandResult<android_notices::Status> {
+async fn android_notices_set(
+    store: State<'_, StoreHandle>,
+    enabled: bool,
+) -> CommandResult<android_notices::Status> {
+    require_unlocked(store.pin().arc()).await?;
     tauri::async_runtime::spawn_blocking(move || android_notices().set(enabled))
         .await
         .map_err(|_| PublicError::from(VaultError::Storage))?
@@ -4189,6 +4211,7 @@ async fn background_set_keep_running(
     enabled: bool,
 ) -> CommandResult<desktop_background::Status> {
     let store = store.pin();
+    require_unlocked(store.arc()).await?;
     #[cfg(desktop)]
     {
         let background = background_state(&app)?;
@@ -4212,8 +4235,10 @@ async fn background_set_keep_running(
 #[tauri::command]
 async fn background_set_start_at_login(
     app: tauri::AppHandle,
+    store: State<'_, StoreHandle>,
     enabled: bool,
 ) -> CommandResult<desktop_background::Status> {
+    require_unlocked(store.pin().arc()).await?;
     #[cfg(desktop)]
     {
         let background = background_state(&app)?;
@@ -4606,6 +4631,18 @@ fn vault_set_auto_lock(store: State<'_, StoreHandle>, request: AutoLockRequest) 
     store
         .idle()
         .set_delay_minutes(request.minutes, Instant::now());
+}
+
+/// `Locked` unless the vault is unlocked (#679). For the commands that change a setting of this
+/// device and touch nothing in the vault: the screens that offer them exist only while unlocked,
+/// and the native side holds them to that too (THREAT_MODEL.md IPC-01). Asked on the blocking
+/// pool: an unlock under way holds the session for seconds.
+/// `every_device_setting_command_asks_for_an_unlocked_vault_first` lists them.
+async fn require_unlocked(store: &Arc<VaultStore>) -> Result<(), VaultError> {
+    let store = Arc::clone(store);
+    tauri::async_runtime::spawn_blocking(move || store.require_unlocked())
+        .await
+        .map_err(|_| VaultError::Storage)?
 }
 
 /// Runs a vault operation on the blocking thread pool.
@@ -5100,6 +5137,7 @@ async fn vault_set_notifications(
     enabled: bool,
 ) -> CommandResult<document_notification_runtime::Status> {
     let store = store.pin();
+    require_unlocked(store.arc()).await?;
     let store = Arc::clone(store.arc());
     let status = tauri::async_runtime::spawn_blocking({
         let store = Arc::clone(&store);
@@ -5248,6 +5286,7 @@ async fn vault_set_automatic_document_checks(
     store: tauri::State<'_, StoreHandle>,
 ) -> CommandResult<document_notification_runtime::Status> {
     let store = store.pin();
+    require_unlocked(store.arc()).await?;
     let store = Arc::clone(store.arc());
     tauri::async_runtime::spawn_blocking(move || store.set_automatic_checks(enabled))
         .await
@@ -10325,6 +10364,11 @@ async fn vault_reset(
     let ids = store.iphone_destination_ids().unwrap_or_default();
     #[cfg(target_os = "ios")]
     let open_vault = store.open_vault_id();
+    // A set-aside ends the session if one is open, so it stops what a lock stops (#683): the
+    // screen only offers it while locked, and the native side does not rely on that. Before the
+    // session goes, and again once it has, for what began meanwhile.
+    cancel_native_pdf(&app);
+    stop_work_for_lock(&picks);
     {
         let target = store.clone();
         let name = zeroize::Zeroizing::new(name.to_owned());
@@ -10332,8 +10376,8 @@ async fn vault_reset(
             .await
             .unwrap_or(Err(VaultError::Storage))?;
     }
-    picks.clear();
-    cloud_ai_on_lock();
+    stop_work_for_lock(&picks);
+    cancel_native_pdf(&app);
     #[cfg(target_os = "ios")]
     {
         let memory = ios_push_native::KeychainMemory(app.clone());
@@ -11381,6 +11425,8 @@ mod tests {
                 "vault_add_vault",
                 "tauri::async_runtime::spawn_blocking(move || {",
             ),
+            // A set-aside ends an open session too (#683).
+            ("vault_reset", "target.set_aside_named(&name, expected)"),
         ] {
             let start = code
                 .find(&format!("\nasync fn {command}("))
@@ -11398,6 +11444,76 @@ mod tests {
                 after_step[awaited..].contains("cancel_native_pdf(&"),
                 "{command} must cancel the native reader again once the lock has run"
             );
+        }
+    }
+
+    /// The body of command `name` in this file's code, without its tests and comment lines.
+    fn command_body(name: &str) -> String {
+        let source = include_str!("lib.rs");
+        let production = source.split("\n#[cfg(test)]\nmod tests {").next().unwrap();
+        let code: String = production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        let start = code
+            .find(&format!("\nasync fn {name}("))
+            .unwrap_or_else(|| panic!("{name} is defined"));
+        let rest = &code[start + 1..];
+        rest[..rest.find("\n}\n").expect("the end of the command")].to_owned()
+    }
+
+    /// #683: setting a vault aside ends its session if one is open, so it stops what a lock
+    /// stops (the model helper with its text, a page being drawn, a text being read), before the
+    /// session goes and again after. `stop_work_for_lock` is that one list.
+    #[test]
+    fn a_set_aside_stops_the_work_a_lock_stops_before_and_after_the_session_goes() {
+        let body = command_body("vault_reset");
+        let erase = body
+            .find("target.set_aside_named(&name, expected)")
+            .expect("the step that ends the session");
+        assert!(body[..erase].contains("stop_work_for_lock(&picks);"));
+        assert!(body[..erase].contains("cancel_native_pdf(&app);"));
+        assert!(body[erase..].contains("stop_work_for_lock(&picks);"));
+    }
+
+    /// #679: a command that changes a setting of this device asks for an unlocked vault before
+    /// anything else, though it touches nothing in the vault. The screens that offer these exist
+    /// only while unlocked; the native side holds them to it (THREAT_MODEL.md IPC-01). A new
+    /// command of this kind belongs in this list.
+    #[test]
+    fn every_device_setting_command_asks_for_an_unlocked_vault_first() {
+        for command in [
+            "ai_model_use",
+            "ai_model_download",
+            "ai_model_remove",
+            "android_notices_set",
+            "background_set_keep_running",
+            "background_set_start_at_login",
+            "vault_set_notifications",
+            "vault_set_automatic_document_checks",
+        ] {
+            let body = command_body(command);
+            let check = body
+                .find("require_unlocked(store.")
+                .unwrap_or_else(|| panic!("{command} asks for an unlocked vault"));
+            assert!(
+                body[check..].starts_with("require_unlocked(store.arc()).await?;")
+                    || body[check..].starts_with("require_unlocked(store.pin().arc()).await?;"),
+                "{command}: a refusal ends the command"
+            );
+            // Nothing is started, changed or reserved before it.
+            for early in [
+                "spawn_blocking",
+                "ActivityHold",
+                "background_state(",
+                "active.run(",
+            ] {
+                assert!(
+                    !body[..check].contains(early),
+                    "{command}: {early} comes before the check"
+                );
+            }
         }
     }
 

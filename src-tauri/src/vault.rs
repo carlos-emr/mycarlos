@@ -2126,6 +2126,39 @@ impl VaultStore {
         })
     }
 
+    /// Drops what this run of the app remembered about the vault that was here (#683): a new
+    /// vault set up in its place starts with none of it. The linked devices found gone, how far
+    /// each clinic code request got, and the list of camera-made records; the approval polling
+    /// progress went with `invalidate_collection_cache`. Ids and counts, never a document.
+    /// Called with the session held, as every reader of these takes them. Not the push inbox:
+    /// `admit_push_token` takes it before the session, and the tokens it has seen belong to the
+    /// device, not to a vault.
+    fn forget_run_state(&self) {
+        self.gone_links
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        self.approval_codes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        *self
+            .camera_made
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
+
+    /// `Locked` unless a session is open. For commands that change a setting of the device and
+    /// touch nothing in the vault (#679): the renderer only offers them while unlocked, and the
+    /// native side holds them to that (THREAT_MODEL.md IPC-01).
+    pub(crate) fn require_unlocked(&self) -> Result<(), VaultError> {
+        if self.session().is_some() {
+            Ok(())
+        } else {
+            Err(VaultError::Locked)
+        }
+    }
+
     /// Whether the vault is unlocked, without waiting: `None` while another call holds the
     /// session (an unlock or a transfer), or when it is poisoned (the next `session()` locks it).
     /// For the window's main thread, which must never wait on the vault (#206).
@@ -6303,6 +6336,7 @@ impl VaultStore {
         self.idle.disarm();
         // How that vault's last session ended is nothing to the next one's.
         self.forget_last_session();
+        self.forget_run_state();
         let resumed = confirmed.is_none() && finish_pending_resets(&self.root)?;
         if !self.root.exists() {
             return if resumed {
@@ -14471,6 +14505,57 @@ mod tests {
         assert_eq!(set_aside_folders(&root).len(), 1);
         store.unlock(PASSWORD).unwrap();
         assert_eq!(store.snapshot().unwrap().records.len(), 2);
+    }
+
+    /// #683: a new vault set up where one was set aside starts with nothing this run remembered
+    /// about the old one. A lock keeps it (the control): it is the same vault afterwards.
+    #[test]
+    fn a_reset_forgets_what_this_run_remembered_about_the_vault_and_a_lock_does_not() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = VaultStore::new(temp.path().join("vault"));
+        store.create(PASSWORD, "Jamie", 1).unwrap();
+        let link = Uuid::new_v4();
+        let request = Uuid::new_v4();
+        let remember = || {
+            store.gone_links.lock().unwrap().insert(link);
+            store
+                .approval_codes
+                .lock()
+                .unwrap()
+                .insert(request, Default::default());
+        };
+        let remembered = || {
+            (
+                store.link_gone(link),
+                store.approval_codes.lock().unwrap().contains_key(&request),
+            )
+        };
+        remember();
+        store.lock();
+        assert_eq!(remembered(), (true, true));
+        store.unlock(PASSWORD).unwrap();
+        // Set aside while open, and again from the unlock screen.
+        store.reset().unwrap();
+        assert_eq!(remembered(), (false, false));
+        store.create(PASSWORD, "Jamie", 1).unwrap();
+        remember();
+        store.lock();
+        store.reset().unwrap();
+        assert_eq!(remembered(), (false, false));
+    }
+
+    /// #679: what the device-setting commands ask first.
+    #[test]
+    fn require_unlocked_is_locked_without_a_session() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = VaultStore::new(temp.path().join("vault"));
+        assert!(matches!(store.require_unlocked(), Err(VaultError::Locked)));
+        store.create(PASSWORD, "Jamie", 1).unwrap();
+        assert!(store.require_unlocked().is_ok());
+        store.lock();
+        assert!(matches!(store.require_unlocked(), Err(VaultError::Locked)));
+        store.unlock(PASSWORD).unwrap();
+        assert!(store.require_unlocked().is_ok());
     }
 
     #[test]
