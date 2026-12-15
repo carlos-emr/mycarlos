@@ -396,6 +396,18 @@ recoverable message; it never falls back to a file. `PdfRenderer` and the bitmap
 further plaintext copies in the app's memory that the app cannot wipe; at most the current page and
 its two neighbours are kept as bitmaps, within a pixel cap, and recycled when the reader closes.
 
+Opening and drawing a page has a time limit of 20 seconds (`DRAW_TIMEOUT_MS`, `DrawWatchdog` in the
+Android PDF plugin). `PdfRenderer` cannot be cancelled, so a page that hangs pdfium keeps its worker
+thread busy. At the limit the reader points its own descriptor at `/dev/null`, which releases its
+hold on the `memfd` while keeping the descriptor number taken, then closes as a failure ("cannot
+show the document"), and Rust drops its descriptor. The stuck thread, pdfium's parsed copy of the
+document and the page being drawn stay in memory until the app ends, as does any duplicate the
+platform renderer keeps of its own. After two such draws the reader refuses to open a document
+until the app is restarted. Loading the document (`PdfRenderer`'s constructor) runs on the UI
+thread, so a hang there is an "app not responding" that Android offers to close, not a timeout.
+Running the renderer in an isolated process that is killed at the limit, or at lock, is the
+follow-up that would free all of it (D-04).
+
 Backgrounding the app, closing, locking, idle lock and replacing the document close the reader and
 invalidate any open still waiting (a generation shared with Rust, and a lifecycle epoch in the
 plugin). Genuine touches in the reader update the inactivity clocks only before the lock is owed.

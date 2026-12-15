@@ -11,6 +11,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.system.Os
+import android.system.OsConstants
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -35,12 +37,14 @@ import java.util.concurrent.Executors
  *   The current page is drawn again, from a capped scale, when the person zooms.
  * - A single worker thread draws (PdfRenderer allows one open page at a time) and is the only
  *   thread that touches the renderer; it also closes it.
+ * - Opening and drawing a page has a time limit ([DRAW_TIMEOUT_MS], [DrawWatchdog]): a draw that
+ *   runs past it closes the reader as a failure and detaches the document (see [stuck]).
  * - Pages are pictures, so TalkBack can say which page it is but cannot read the letter's text:
  *   each page image says "Page n of N, picture of the letter".
  */
 class PdfReaderDialog(
     private val activity: Activity,
-    document: ParcelFileDescriptor,
+    private val document: ParcelFileDescriptor,
     val generation: Long,
     private val title: String,
     private val labels: LabelArgs,
@@ -51,6 +55,18 @@ class PdfReaderDialog(
     private val pageCount: Int
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+    /** The time limit on every page draw (#48): see [watch] and [stuck]. */
+    private val watchdog = DrawWatchdog(DRAW_TIMEOUT_MS)
+    private val watch = object : Runnable {
+        override fun run() {
+            if (closed) return
+            if (watchdog.overdue(SystemClock.elapsedRealtime())) {
+                stuck()
+                return
+            }
+            main.postDelayed(this, WATCH_INTERVAL_MS)
+        }
+    }
     private val dialog: Dialog
     private val imageView: ZoomImageView
     private val status: TextView
@@ -204,6 +220,31 @@ class PdfReaderDialog(
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         // The size of the picture area is known after layout.
         imageView.post { draw(page) }
+        main.postDelayed(watch, WATCH_INTERVAL_MS)
+    }
+
+    /**
+     * A draw has run past [DRAW_TIMEOUT_MS]. pdfium cannot be stopped, so the worker stays in it; what
+     * can be done is done here. This reader's descriptor is pointed at /dev/null, so it no longer
+     * holds the decrypted document's memfd, and the number stays taken: a read pdfium still makes
+     * finds nothing, never a file opened later under the same number. Then the reader closes as a
+     * failure, so the person is told and Rust drops its own descriptor. What stays until the process
+     * ends: the stuck thread, pdfium's parsed copy of the document and the page it was drawing, and
+     * any duplicate the platform renderer keeps of its own. [StuckDraws] bounds how many there are.
+     */
+    private fun stuck() {
+        stuckDraws.record()
+        try {
+            val nothing = Os.open("/dev/null", OsConstants.O_RDONLY or OsConstants.O_CLOEXEC, 0)
+            try {
+                Os.dup2(nothing, document.fd)
+            } finally {
+                Os.close(nothing)
+            }
+        } catch (ignored: Exception) {
+            // Already closed (the renderer finished closing it after all): nothing is left to detach.
+        }
+        dismissFor("timeout")
     }
 
     /** Closes the reader, once, for the reason given: "closed", "background", "cancelled"... */
@@ -211,6 +252,7 @@ class PdfReaderDialog(
         if (closed) return
         closed = true
         drawId += 1
+        main.removeCallbacks(watch)
         try {
             dialog.dismiss()
         } catch (ignored: Exception) {
@@ -400,6 +442,16 @@ class PdfReaderDialog(
 
     /** One page as a bitmap `viewWidth * zoom` wide, within the pixel cap. Worker thread only. */
     private fun render(index: Int, viewWidth: Int, zoom: Float): Rendered {
+        // Opening a page parses it, so the time limit covers the open as well as the draw.
+        watchdog.started(SystemClock.elapsedRealtime())
+        try {
+            return renderOpened(index, viewWidth, zoom)
+        } finally {
+            watchdog.finished()
+        }
+    }
+
+    private fun renderOpened(index: Int, viewWidth: Int, zoom: Float): Rendered {
         val pdfPage = renderer.openPage(index)
         try {
             // The most this page can be zoomed to within the pixel cap: asking for more draws a
@@ -659,5 +711,13 @@ class PdfReaderDialog(
         const val DOUBLE_TAP_MS = 300L
         /** How long a replaced zoomed picture is left before it is recycled (the view has drawn its replacement by then). */
         const val RECYCLE_DELAY_MS = 1_000L
+        /** The time limit on opening and drawing one page: past it the reader closes as a failure. */
+        const val DRAW_TIMEOUT_MS = 20_000L
+        /** How often the reader looks at the draw in progress. */
+        const val WATCH_INTERVAL_MS = 1_000L
+        /** Stuck draws this process may hold before the reader refuses to open until a restart. */
+        const val MAX_STUCK_DRAWS = 2
+        /** Process-wide: a stuck worker thread outlives its reader. */
+        val stuckDraws = StuckDraws(MAX_STUCK_DRAWS)
     }
 }
