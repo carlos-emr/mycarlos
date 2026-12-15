@@ -1283,7 +1283,7 @@ pub(crate) mod tests {
             track
         };
         let readable = trak(b"meta", b"mebx", true, (start + 8, 16));
-        let file = video(false, &[], &[readable.clone()]);
+        let file = video(false, &[], std::slice::from_ref(&readable));
         assert!(analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP).is_ok());
         let file = video(false, &[], &[with_stz2(readable)]);
         assert_eq!(
@@ -1993,22 +1993,27 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_removed_track_with_no_media_or_no_chunk_offsets_zeroes_no_samples() {
+    fn a_removed_track_with_no_media_zeroes_no_samples_and_one_with_no_chunk_offsets_is_refused() {
         let no_minf = track(b"meta", tkhd(1920, 1080), None, &[]);
+        let file = movie(&[picture(), no_minf]);
+        let plan = analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP).unwrap();
+        // The track is gone (renamed and emptied) and no sample of it is zeroed.
+        assert!(!plan.is_clean());
+        assert!(plan.removed.is_empty());
+        assert!(has(&file, b"\0\0\0\0meta\0"));
+        let out = cleaned(&file);
+        assert!(!has(&out, b"\0\0\0\0meta\0"));
+        assert_eq!(&out[28..92], &[1_u8; 64][..]);
+
+        // Sizes and runs but no chunk offsets: the samples exist and cannot be found, so the file
+        // is refused rather than kept with them in it (#692).
         let stsz = full(b"stsz", 0, &be(&[0, 1, 8]));
         let stsc = full(b"stsc", 0, &be(&[1, 1, 1, 1]));
-        let no_offsets = meta_with(&[stsz, stsc].concat());
-        for removed in [no_minf, no_offsets] {
-            let file = movie(&[picture(), removed]);
-            let plan = analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP).unwrap();
-            // The track is gone (renamed and emptied) and no sample of it is zeroed.
-            assert!(!plan.is_clean());
-            assert!(plan.removed.is_empty());
-            assert!(has(&file, b"\0\0\0\0meta\0"));
-            let out = cleaned(&file);
-            assert!(!has(&out, b"\0\0\0\0meta\0"));
-            assert_eq!(&out[28..92], &[1_u8; 64][..]);
-        }
+        let file = movie(&[picture(), meta_with(&[stsz, stsc].concat())]);
+        assert_eq!(
+            analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP).unwrap_err(),
+            Refusal::Damaged
+        );
     }
 
     #[test]

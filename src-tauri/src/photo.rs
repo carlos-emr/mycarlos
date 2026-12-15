@@ -983,6 +983,8 @@ mod tests {
         for _ in 0..tables {
             jpeg.extend(segment(0xc4, &[0x10; 17]));
         }
+        // Every scan names component 1, even in a baseline frame: the cleaner counts scans and does
+        // not decode them, so the file need not be a real image, only well-formed markers.
         for _ in 0..scans {
             jpeg.extend(segment(SOS, &[1, 1, 0x00, 0, 63, 0]));
             jpeg.extend_from_slice(&[0x12]);

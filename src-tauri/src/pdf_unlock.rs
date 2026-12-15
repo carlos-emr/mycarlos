@@ -400,33 +400,49 @@ fn enter_helper() -> io::Result<()> {
     confine::this_process()
 }
 
+/// The exit code of a helper that `no_crash_reports`'s exception filter ended.
+#[cfg(windows)]
+const ENDED_WITHOUT_REPORT: u32 = 0xC0DE;
+
+#[cfg(windows)]
+extern "C" {
+    fn _set_abort_behavior(flags: u32, mask: u32) -> u32;
+}
+#[cfg(windows)]
+const WRITE_ABORT_MSG: u32 = 1;
+#[cfg(windows)]
+const CALL_REPORTFAULT: u32 = 2;
+
+/// The unhandled-exception filter `no_crash_reports` installs: it ends the process on the spot.
+#[cfg(windows)]
+unsafe extern "system" fn end_on_unhandled_exception(
+    _: *const windows::Win32::System::Diagnostics::Debug::EXCEPTION_POINTERS,
+) -> i32 {
+    use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+    // SAFETY: ends this process; nothing runs after.
+    unsafe {
+        let _ = TerminateProcess(GetCurrentProcess(), ENDED_WITHOUT_REPORT);
+    }
+    0
+}
+
 /// No Windows Error Reporting dialog, report or dump for this process (AI-06 for the model
 /// helper, #694 for the PDF helper): an exception nothing handles ends it on the spot, and abort()
-/// reports nothing. Both helpers call it first.
+/// reports nothing. Both helpers call it first. The Windows CI job checks the result with
+/// LocalDumps on (`tests/model_helper.rs`, `a_crashing_helper_leaves_no_crash_dump_…`): a Rust
+/// abort (a fast fail, as a panic is in a release build), an allocation over the job's memory
+/// limit, and a memory fault each leave no dump and no report.
 #[cfg(windows)]
 pub(crate) fn no_crash_reports() {
     use windows::Win32::System::Diagnostics::Debug::{
-        SetErrorMode, SetUnhandledExceptionFilter, EXCEPTION_POINTERS, SEM_FAILCRITICALERRORS,
-        SEM_NOGPFAULTERRORBOX, SEM_NOOPENFILEERRORBOX,
+        SetErrorMode, SetUnhandledExceptionFilter, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX,
+        SEM_NOOPENFILEERRORBOX,
     };
-    use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
-    extern "C" {
-        fn _set_abort_behavior(flags: u32, mask: u32) -> u32;
-    }
-    const WRITE_ABORT_MSG: u32 = 1;
-    const CALL_REPORTFAULT: u32 = 2;
-    unsafe extern "system" fn end_now(_: *const EXCEPTION_POINTERS) -> i32 {
-        // SAFETY: ends this process; nothing runs after.
-        unsafe {
-            let _ = TerminateProcess(GetCurrentProcess(), 0xC0DE);
-        }
-        0
-    }
     // SAFETY: process-wide settings with constant arguments, and a handler that only ends the
     // process.
     unsafe {
         SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
-        SetUnhandledExceptionFilter(Some(end_now));
+        SetUnhandledExceptionFilter(Some(end_on_unhandled_exception));
         _set_abort_behavior(0, WRITE_ABORT_MSG | CALL_REPORTFAULT);
     }
 }
@@ -2274,19 +2290,62 @@ mod tests {
     }
 
     /// #694: the helper turns Windows Error Reporting off for itself before anything else, even
-    /// when its sandbox check then fails (as it does here: this test's process is in no
-    /// AppContainer). It changes only this test process's own crash handling.
+    /// when its sandbox check then fails (as it does here: the process is in no AppContainer).
+    /// The settings are process-wide and would silence any later test that crashed, so this runs
+    /// in a child copy of the test binary, which checks the error mode, the exception filter and
+    /// the abort flags and says so. (That they then leave no dump is the model helper's
+    /// LocalDumps test: the function is shared.)
     #[cfg(windows)]
     #[test]
     fn the_helper_turns_crash_reports_off_before_its_sandbox_check() {
-        use windows::Win32::System::Diagnostics::Debug::{
-            GetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX,
-        };
-        assert!(enter_helper().is_err());
-        // SAFETY: reads this process's error mode.
-        let mode = unsafe { GetErrorMode() };
-        assert_ne!(mode & SEM_NOGPFAULTERRORBOX.0, 0, "error mode {mode:#x}");
-        assert_ne!(mode & SEM_FAILCRITICALERRORS.0, 0, "error mode {mode:#x}");
+        const CHILD: &str = "MYCARLOS_TEST_694_HELPER_CHILD";
+        const CHECKED: &str = "694: crash reports are off";
+        if std::env::var_os(CHILD).is_some() {
+            use std::io::Write;
+            use windows::Win32::System::Diagnostics::Debug::{
+                GetErrorMode, SetUnhandledExceptionFilter, SEM_FAILCRITICALERRORS,
+                SEM_NOGPFAULTERRORBOX,
+            };
+            assert!(enter_helper().is_err());
+            // SAFETY: reads this process's error mode.
+            let mode = unsafe { GetErrorMode() };
+            assert_ne!(mode & SEM_NOGPFAULTERRORBOX.0, 0, "error mode {mode:#x}");
+            assert_ne!(mode & SEM_FAILCRITICALERRORS.0, 0, "error mode {mode:#x}");
+            // SAFETY: reads the filter by swapping it out and puts the same one back.
+            let filter = unsafe {
+                let filter = SetUnhandledExceptionFilter(None);
+                let _ = SetUnhandledExceptionFilter(filter);
+                filter
+            };
+            assert_eq!(
+                filter.map(|f| f as usize),
+                Some(end_on_unhandled_exception as usize),
+                "the unhandled-exception filter is not the helper's"
+            );
+            // SAFETY: a mask of 0 changes nothing and returns the current flags.
+            let abort = unsafe { _set_abort_behavior(0, 0) };
+            assert_eq!(abort & (WRITE_ABORT_MSG | CALL_REPORTFAULT), 0, "abort flags {abort:#x}");
+            println!("{CHECKED}");
+            let _ = std::io::stdout().flush();
+            return;
+        }
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "pdf_unlock::tests::the_helper_turns_crash_reports_off_before_its_sandbox_check",
+                "--exact",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        // The line, not only the status: a child that matched no test would also succeed.
+        assert!(
+            output.status.success() && String::from_utf8_lossy(&output.stdout).contains(CHECKED),
+            "the child's checks failed ({:?}): {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
 
     #[test]
