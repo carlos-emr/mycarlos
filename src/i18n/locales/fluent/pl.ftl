@@ -1465,7 +1465,7 @@ unlock-autoLock =
 
 unlock-forgot-summary = Nie pamiętasz hasła głównego?
 
-unlock-noKey-body = Bez niego jedynym sposobem powrotu jest odłożenie tego sejfu i rozpoczęcie od nowa. Odłożony sejf pozostaje na tym urządzeniu, zaszyfrowany. Do jego otwarcia potrzebne jest jego pierwotne hasło główne lub pasujący klucz odzyskiwania.
+unlock-noKey-body = Bez niego jedynym sposobem powrotu jest odłożenie swojego sejfu i rozpoczęcie od nowa. Proszę najpierw wpisać nazwę użytkownika sejfu w polu powyżej. Żaden sejf nie zostanie odłożony bez podania jego nazwy użytkownika. Odłożony sejf pozostaje na tym urządzeniu, zaszyfrowany. Do jego otwarcia potrzebne jest jego pierwotne hasło główne lub pasujący klucz odzyskiwania.
 
 unlock-noKey-heading = Nie masz klucza odzyskiwania?
 
@@ -3267,6 +3267,8 @@ native-error-51 = Ten folder należy do myCarlos, więc nie można w nim nic zap
 native-error-52 = Plik został zapisany, ale potem nie dało się go sprawdzić, więc go nie zachowano. Nic nie zostało zmienione. Spróbuj ponownie, a jeśli problem się powtarza, wybierz inny folder.
 
 native-error-53 = Hasło zawiera podział wiersza lub tabulator. Usuń go (wklejanie często dodaje taki znak na końcu) i spróbuj ponownie.
+
+native-error-54 = Nie udało się przygotować dokumentów tej osoby do przekazania, więc nic nie zapisano. Nie spowodowało tego nic, co wpisano. Spróbuj ponownie, a jeśli to się powtarza, zgłoś to.
 
 hiddenPeople-title = Ukryte osoby
 

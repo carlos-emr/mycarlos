@@ -866,6 +866,56 @@ describe("VaultLibrary search", () => {
     ).toBeVisible();
   });
 
+  it("has no Help button or help panel in Shared with me, and has them again in a folder", () => {
+    renderLibrary(separateScopes);
+    const help = () =>
+      screen.queryByRole("button", { name: humanText("Help: this screen") });
+    const panel = () =>
+      screen.queryByRole("region", {
+        name: humanText("Help with this screen"),
+      });
+    // Opened in a folder, the panel does not follow into Shared with me.
+    openFolder(/^FAKE 2026/);
+    fireEvent.click(help()!);
+    expect(panel()).toBeVisible();
+    openFolder(/^Shared with me/);
+    expect(help()).toBeNull();
+    expect(panel()).toBeNull();
+    expect(
+      screen.getByPlaceholderText(humanText("Search Shared with me")),
+    ).toBeVisible();
+    openFolder(/^FAKE 2026/);
+    expect(help()).toBeVisible();
+  });
+
+  it("puts Shared with me's search words above the box where the text is large for the width", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 22em)",
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    renderLibrary(separateScopes);
+    const box = () => screen.getByRole("searchbox");
+    // A folder keeps its hint in the box.
+    openFolder(/^FAKE 2026/);
+    expect(box()).toHaveAttribute("placeholder");
+    openFolder(/^Shared with me/);
+    expect(box()).not.toHaveAttribute("placeholder");
+    // The box keeps its name.
+    expect(
+      screen.getByRole("searchbox", {
+        name: humanText("Search Shared with me"),
+      }),
+    ).toBe(box());
+    expect(
+      screen.getByText(humanText("Search Shared with me"), {
+        selector: ".search-words",
+      }),
+    ).toBeVisible();
+    vi.unstubAllGlobals();
+  });
+
   it("searches only Shared with me, without person folders or pane drops", () => {
     const { bridge } = renderLibrary(separateScopes);
     // Enter Shared from a deep folder so no person's subtree can carry over.

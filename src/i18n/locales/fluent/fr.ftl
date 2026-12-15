@@ -1432,7 +1432,7 @@ unlock-autoLock =
 
 unlock-forgot-summary = Vous avez oublié votre phrase secrète ?
 
-unlock-noKey-body = Sans clé, la seule façon de revenir est de mettre ce coffre-fort de côté et de recommencer. Le coffre-fort mis de côté reste sur cet appareil, chiffré. Sa phrase secrète d’origine ou sa clé de récupération correspondante est nécessaire pour l’ouvrir.
+unlock-noKey-body = Sans clé, la seule façon de revenir est de mettre votre coffre-fort de côté et de recommencer. Saisissez d’abord le nom d’utilisateur de votre coffre-fort dans le champ ci-dessus. Aucun coffre-fort n’est mis de côté sans son nom d’utilisateur. Le coffre-fort mis de côté reste sur cet appareil, chiffré. Sa phrase secrète d’origine ou sa clé de récupération correspondante est nécessaire pour l’ouvrir.
 
 unlock-noKey-heading = Pas de clé de récupération ?
 
@@ -3176,6 +3176,8 @@ native-error-51 = Ce dossier appartient à myCarlos : rien ne peut y être enreg
 native-error-52 = Le fichier a été écrit, mais il n'a pas pu être vérifié ensuite ; il n'a donc pas été conservé. Rien n'a été modifié. Réessayez et, si le problème persiste, choisissez un autre dossier.
 
 native-error-53 = La phrase secrète contient un saut de ligne ou une tabulation. Supprimez-le (un copier-coller en ajoute souvent un à la fin) et réessayez.
+
+native-error-54 = Les dossiers de cette personne n'ont pas pu être préparés pour être transmis, donc rien n'a été enregistré. Rien de ce que vous avez saisi n'en est la cause. Réessayez et, si cela se reproduit, signalez-le.
 
 hiddenPeople-title = Personnes masquées
 

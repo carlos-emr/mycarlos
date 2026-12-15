@@ -50,7 +50,7 @@ export function AiSettings({
     if (shortLabel) setRestored(false);
   }, [shortLabel]);
   return (
-    <main className="library-main purpose-screen">
+    <main className="library-main purpose-screen ai-settings-screen">
       <div className="main-head">
         <div>
           <h1>{t("ai.preferences.title")}</h1>

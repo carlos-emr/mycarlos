@@ -31,6 +31,10 @@ pub mod android_push_owner;
 mod android_push_profile;
 #[cfg(all(feature = "android-push", any(target_os = "android", test)))]
 mod android_push_queue;
+// The build switch's rule (#728): build.rs applies it; the library has it for its tests.
+#[cfg(test)]
+#[path = "../build_type.rs"]
+mod build_type;
 #[cfg(target_os = "macos")]
 mod native_confirmation_macos;
 // The native side of the cloud send (#72): compiled for tests and the `cloud-ai` feature only.
@@ -241,7 +245,14 @@ struct RuntimeInfo {
     /// took effect before it creates a vault.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     test_data_home: bool,
+    /// "evaluation" or "release" (#728): what this binary was built as. The renderer shows the
+    /// synthetic-data banner when either it or this says evaluation.
+    build_type: &'static str,
 }
+
+/// What this binary was built as (#728): "evaluation" unless `MYCARLOS_BUILD_TYPE=release` was set
+/// for the build. build.rs resolves it with `build_type.rs`, the rule the web build also follows.
+const BUILD_TYPE: &str = env!("MYCARLOS_BUILD_TYPE_RESOLVED");
 
 struct PublicError {
     code: &'static str,
@@ -612,6 +623,12 @@ impl From<VaultError> for PublicText {
             VaultError::PackageNotVerified => Self {
                 code: "package_not_verified",
                 message_key: "native.error.52",
+            },
+            // The package made from the person's own records failed its check before anything was
+            // typed: said as that, not as a typing mistake (#710).
+            VaultError::HandoverNotPrepared => Self {
+                code: "handover_not_prepared",
+                message_key: "native.error.54",
             },
             // A line break or tab inside a typed passphrase (a paste can add one the field hides).
             VaultError::PassphraseControlCharacter => Self {
@@ -1006,6 +1023,18 @@ fn supplied_vault_name(name: &str) -> Result<bool, VaultError> {
         Ok(false)
     } else if vault_registry::name_is_valid(name) {
         Ok(true)
+    } else {
+        Err(VaultError::Invalid)
+    }
+}
+
+/// The username a set-aside from the unlock screen acts on (#722): always required, the default
+/// vault's included. A locked screen starts on the default vault, so an empty username that
+/// meant "the screen's vault" let anyone at the device set that vault aside without knowing its
+/// username. An empty one is refused as an invalid one is.
+fn reset_vault_name(name: &str) -> Result<&str, VaultError> {
+    if supplied_vault_name(name)? {
+        Ok(name.trim())
     } else {
         Err(VaultError::Invalid)
     }
@@ -2338,8 +2367,8 @@ struct AiResultRequest {
 #[serde(deny_unknown_fields)]
 struct ResetRequest {
     confirmation: String,
-    /// The vault username typed on the unlock screen (#489). Empty: the vault the screen is on, as
-    /// an erase always was.
+    /// The username of the vault to set aside, typed on the unlock screen (#489). Required: an
+    /// empty or missing one is refused (#722).
     #[serde(default)]
     name: String,
 }
@@ -2352,6 +2381,7 @@ fn current_runtime_info() -> RuntimeInfo {
         message: "Hello from the Tauri Rust boundary".to_owned(),
         speed_test: cfg!(debug_assertions),
         test_data_home: data_home::override_in_use(),
+        build_type: BUILD_TYPE,
     }
 }
 
@@ -4235,7 +4265,7 @@ fn other_vault_ids(
 
 /// After a vault is reset: its notice keys go, and every key of a vault the device does not hold;
 /// another vault's keys stay (#357). On a device with the one vault, that is every key.
-/// `reset_id` is the id the vault had before the reset (`NoticeKeyVault::id`), so its own keys go
+/// `reset_id` is the id the vault had before the reset, so its own keys go
 /// even when another vault's id cannot be read.
 async fn wipe_notice_keys_of_reset_vault(
     store: &Arc<VaultStore>,
@@ -10164,6 +10194,7 @@ fn set_aside_vault_warning(folder: &std::path::Path) -> String {
     set_aside_vault_warning_in(folder, UiLocale::En).unwrap()
 }
 
+#[cfg(test)]
 fn set_aside_vault_warning_in(
     folder: &std::path::Path,
     locale: UiLocale,
@@ -10221,12 +10252,13 @@ static LAST_NAMED_ERASE_MS: AtomicU64 = AtomicU64::new(0);
 /// Sets a vault aside ("erase") from the unlock screen, after the typed phrase and a trusted
 /// native confirmation. Returns false when the dialog was declined.
 ///
-/// With a vault username (#489) it acts on the vault of that username, not the screen's: the
-/// dialog names it as typed, and is the same for a username no vault has, which is refused only
-/// after it (`not_found`). A vault other than the default is then taken off the device's list,
-/// so its username is free again (`VaultSlots::set_aside_named`); the default keeps its entry,
-/// and the screen sets up a new vault in its place, as before. At most one erase by username
-/// every five minutes ([`LAST_NAMED_ERASE_MS`]).
+/// It acts on the vault whose username is given (#489), never on "the screen's vault": a username
+/// is required, the default vault's included, and an empty one is refused before any dialog
+/// (#722, [`reset_vault_name`]). The dialog names the vault as typed, and is the same for a
+/// username no vault has, which is refused only after it (`not_found`). A vault other than the
+/// default is then taken off the device's list, so its username is free again
+/// (`VaultSlots::set_aside_named`); the default keeps its entry, and the screen sets up a new
+/// vault in its place. At most one erase every five minutes ([`LAST_NAMED_ERASE_MS`]).
 #[tauri::command]
 async fn vault_reset(
     app: tauri::AppHandle,
@@ -10241,41 +10273,23 @@ async fn vault_reset(
     if !locale.reset_phrase_matches(&request.confirmation)? {
         return Err(PublicError::from(VaultError::Invalid));
     }
-    let named = supplied_vault_name(&request.name)?;
-    let name = request.name.trim();
-    let (title, warning) = if named {
-        let folder = store.vaults_folder().ok_or(VaultError::Storage)?;
-        (
-            locale.render(MessageId::NativeSetAsideNamedTitle, &[("name", name)])?,
-            set_aside_named_warning_in(&folder, name, locale)?,
-        )
-    } else {
-        let folder = store.set_aside_folder().ok_or(VaultError::Storage)?;
-        (
-            locale.text(MessageId::NativeSetAsideTitle)?,
-            set_aside_vault_warning_in(&folder, locale)?,
-        )
-    };
+    // Refused here, before the meter and any dialog (#722): no username, nothing to set aside.
+    let name = reset_vault_name(&request.name)?;
+    let folder = store.vaults_folder().ok_or(VaultError::Storage)?;
+    let title = locale.render(MessageId::NativeSetAsideNamedTitle, &[("name", name)])?;
+    let warning = set_aside_named_warning_in(&folder, name, locale)?;
     let keep = locale.text(MessageId::NativeVaultKeep)?;
     let confirm = locale.text(MessageId::NativeSetAsideConfirm)?;
     let cancel = locale.text(MessageId::NativeCancel)?;
     // The place is taken before the username is looked up, so the lookup is metered too.
     let started = now_ms();
-    let reserved = if named {
-        Some(reserve_add(&LAST_NAMED_ERASE_MS, started).map_err(PublicError::wait)?)
-    } else {
-        None
-    };
-    let target = if named {
-        match store.named(name) {
-            Some((_, target)) => {
-                let checked = run_blocking(target.arc(), VaultStore::reset_target).await;
-                Some((target, checked))
-            }
-            None => None,
+    let reserved = reserve_add(&LAST_NAMED_ERASE_MS, started).map_err(PublicError::wait)?;
+    let target = match store.named(name) {
+        Some((_, target)) => {
+            let checked = run_blocking(target.arc(), VaultStore::reset_target).await;
+            Some((target, checked))
         }
-    } else {
-        None
+        None => None,
     };
     let dialog_app = app.clone();
     let confirmed = tauri::async_runtime::spawn_blocking(move || {
@@ -10285,44 +10299,31 @@ async fn vault_reset(
     let confirmed = match confirmed {
         Ok(confirmed) => confirmed,
         Err(_) => {
-            if let Some(before) = reserved {
-                release_add(&LAST_NAMED_ERASE_MS, started, before);
-            }
+            release_add(&LAST_NAMED_ERASE_MS, started, reserved);
             return Err(VaultError::Storage.into());
         }
     };
     if !confirmed {
-        if named {
-            hold_add_after_decline(&LAST_NAMED_ERASE_MS, started, now_ms());
-        }
+        hold_add_after_decline(&LAST_NAMED_ERASE_MS, started, now_ms());
         return Ok(false);
     }
     // After the dialog, never before: the place stays taken (one such answer every five minutes).
-    let (store, expected, reset_id) = match (named, target) {
-        (false, _) => {
-            let id = run_blocking(store.arc(), |vault| Ok(vault.notice_key_vault().id())).await?;
-            (store, None, id)
-        }
-        (true, Some((target, checked))) => {
-            let (fingerprint, id) = checked?;
-            (target, Some(fingerprint), id)
-        }
-        (true, None) => return Err(VaultError::NotFound.into()),
+    let Some((store, checked)) = target else {
+        return Err(VaultError::NotFound.into());
     };
+    let (expected, reset_id) = checked?;
     // Capture the known Keychain entries before the operation, but only erase them after the
     // vault we confirmed was actually set aside.
     #[cfg(target_os = "ios")]
     let ids = store.iphone_destination_ids().unwrap_or_default();
     #[cfg(target_os = "ios")]
     let open_vault = store.open_vault_id();
-    if let Some(expected) = expected {
+    {
         let target = store.clone();
         let name = zeroize::Zeroizing::new(name.to_owned());
         tauri::async_runtime::spawn_blocking(move || target.set_aside_named(&name, expected))
             .await
             .unwrap_or(Err(VaultError::Storage))?;
-    } else {
-        run_blocking(store.arc(), VaultStore::reset).await?;
     }
     picks.clear();
     cloud_ai_on_lock();
@@ -12253,11 +12254,77 @@ mod tests {
         let failure = body[dialog..].find("Err(_) =>").unwrap() + dialog;
         let refund = body.find("release_add(&LAST_NAMED_ERASE_MS").unwrap();
         let decline = body.find("if !confirmed {").unwrap();
-        let resolve = body.find("match (named, target)").unwrap();
+        let resolve = body.find("let Some((store, checked)) = target").unwrap();
         let erase = body.find("target.set_aside_named(").unwrap();
         assert!(reserve < dialog && failure < refund && refund < decline);
         assert!(decline < resolve && resolve < erase);
         assert_eq!(body.matches("release_add(&LAST_NAMED_ERASE_MS").count(), 1);
+    }
+
+    #[test]
+    fn a_set_aside_needs_a_username_even_for_the_default_vault() {
+        // No username: refused like an invalid one, so "the screen's vault" is not a target.
+        for name in ["", " ", "\u{200b}", "\u{3000}\u{00ad}"] {
+            assert!(
+                matches!(reset_vault_name(name), Err(VaultError::Invalid)),
+                "{name:?}"
+            );
+        }
+        // The default vault's own username is one like any other.
+        assert_eq!(reset_vault_name("  Main ").unwrap(), "Main");
+        assert_eq!(reset_vault_name("FAKE Personal").unwrap(), "FAKE Personal");
+    }
+
+    #[test]
+    fn a_set_aside_without_a_username_is_refused_before_the_meter_and_the_dialog() {
+        let source = include_str!("lib.rs");
+        let body = source
+            .split("async fn vault_reset(")
+            .nth(1)
+            .unwrap()
+            .split("\n}\n")
+            .next()
+            .unwrap();
+        let refusal = body.find("reset_vault_name(&request.name)?").unwrap();
+        let meter = body.find("reserve_add(&LAST_NAMED_ERASE_MS").unwrap();
+        let dialog = body.find("confirmed_natively(").unwrap();
+        assert!(refusal < meter && meter < dialog);
+        // One way to set a vault aside, by its username: nothing acts on the screen's vault.
+        assert!(body.contains("target.set_aside_named(&name, expected)"));
+        for unnamed in [
+            "VaultStore::reset)",
+            ".set_aside_folder()",
+            "NativeSetAsideTitle",
+        ] {
+            assert!(!body.contains(unnamed), "{unnamed}");
+        }
+    }
+
+    #[test]
+    fn the_default_vault_is_set_aside_by_its_own_username_and_a_new_one_starts_in_its_place() {
+        let temp = tempfile::tempdir().unwrap();
+        let slots = vault_slots::VaultSlots::open(temp.path().to_path_buf(), "FAKE.app".into());
+        let store = StoreHandle::new(slots);
+        store
+            .arc()
+            .create("quartz otter lantern cactus velvet 729!", "FAKE Person", 1)
+            .unwrap();
+        store.arc().lock();
+
+        // Nothing is named by an empty username, so nothing is looked up or set aside.
+        assert!(matches!(reset_vault_name(""), Err(VaultError::Invalid)));
+        assert!(matches!(store.status().unwrap(), VaultStatus::Locked));
+
+        let name = reset_vault_name("Main").unwrap();
+        let (_, target) = store.named(name).unwrap();
+        let (expected, _) = target.arc().reset_target().unwrap();
+        target.set_aside_named(name, expected).unwrap();
+        assert!(matches!(store.status().unwrap(), VaultStatus::Absent));
+        store
+            .arc()
+            .create("velvet cactus lantern otter quartz 927!", "FAKE Next", 1)
+            .unwrap();
+        assert!(store.named("Main").is_some());
     }
 
     /// A device with one vault and nothing else on it (the case where a right secret clears).
@@ -19285,6 +19352,11 @@ mod native_localization_tests {
                 "passphrase_control_character",
                 "native.error.53",
             ),
+            (
+                VaultError::HandoverNotPrepared,
+                "handover_not_prepared",
+                "native.error.54",
+            ),
         ] {
             let value = serde_json::to_value(PublicError::from(error)).unwrap();
             assert_eq!(value["code"], code);
@@ -19345,6 +19417,7 @@ mod native_localization_tests {
             VaultError::PackagePassphraseTriesUsed,
             VaultError::SaveLocationInsideVault,
             VaultError::PackageNotVerified,
+            VaultError::HandoverNotPrepared,
             VaultError::PassphraseControlCharacter,
             VaultError::LastVisibleProfile,
             VaultError::ImportBatchLimit,

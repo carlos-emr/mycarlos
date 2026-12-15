@@ -26,3 +26,27 @@ lists what a store release needs and where each piece is documented; the open ga
 
 Workflow files under `.github/` that a release needs (signing, TestFlight) are proposed as patches in the documents
 in this table and applied by the repository's owner.
+
+## Evaluation and release builds (#728)
+
+One environment variable, `MYCARLOS_BUILD_TYPE`, says what a build is. Unset or empty, it is an **evaluation** build;
+`release` makes a **release** build; any other value stops the build.
+
+- **Evaluation build:** the default, and what CI makes. The unlock, set-up and library screens show the
+  "Synthetic-data development build" banner, with "Do not use real patient information" on the unlock and set-up
+  screens.
+- **Release build:** no synthetic-data title and no "Do not use real patient information". The library keeps
+  "Files and record details are encrypted and saved on this device" as a plain line.
+- **Both:** the Open-source notices page says which build it is.
+
+Both halves of the app read the variable:
+- The web UI reads it in `vite.config.ts`.
+- Rust reads it in `src-tauri/build.rs` and reports it in `runtime_info`.
+- `npm run tauri build` runs both halves with the same environment. Set the variable for the whole command:
+  `MYCARLOS_BUILD_TYPE=release npm run tauri build`.
+
+They cannot come to read the variable differently:
+- Both rules are tested against one table, `src-tauri/testdata/build-type-cases.json`.
+- If a web build and a binary still disagree, the app shows the evaluation banner as soon as the binary has said which it is. Until then, or if it cannot say, the web build decides.
+
+A release build comes only from an explicit release job, which needs a workflow change by the repository's owner.

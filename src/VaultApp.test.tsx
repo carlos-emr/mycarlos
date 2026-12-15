@@ -8078,6 +8078,7 @@ describe("durable vault UI", () => {
     // read-only state), and a build question: neither is a vault write.
     snoozeBackupReminder: "allowed",
     speedTestInBuild: "allowed",
+    buildType: "allowed",
     platform: "allowed",
     snapshot: "allowed",
     history: "allowed",

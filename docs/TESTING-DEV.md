@@ -114,7 +114,13 @@ after the backup proves which contents remain. Successful completion erases the 
 vault. On failure, synthetic data may remain in the disposable account for diagnosis.
 Use a fresh disposable account for the next local run; the initial vault check refuses
 the retained vault.
-The evidence artifact includes `native-dialogs.json`, with button labels and initial focus.
+The app lets one set-aside begin every five minutes, and holds that place for a minute after a
+declined one (#722), in memory. So the test runs each set-aside, declined or not, in a fresh
+launch of the installed app (stopped, started again, re-attached); the key and restore dialogs
+share one launch. `native-dialog-relaunches.json` and the step list time each relaunch.
+The evidence artifact includes `native-dialogs-<phase>.json` (one per part, such as
+`native-dialogs-decline-0.json` and `native-dialogs-main.json`), with button labels and initial
+focus, and a trace for each launch (`trace-launch-<n>.zip`, the last one `trace.zip`).
 The native driver checks the app PID, foreground dialog, and native focus before sending
 operating-system keystrokes. Explicit Windows button actions use Tab to reach the verified
 button and Space to activate it; initial Enter/Space checks leave focus untouched. Playwright invokes real Rust commands but cannot itself press these native buttons.

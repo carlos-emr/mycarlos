@@ -1408,7 +1408,7 @@ unlock-autoLock =
 
 unlock-forgot-summary = Forgot your passphrase?
 
-unlock-noKey-body = Without one, the only way back in is to set this vault aside and start again. The vault set aside stays on this device, encrypted. Its original passphrase or matching recovery key is needed to open it.
+unlock-noKey-body = Without one, the only way back in is to set your vault aside and start again. Enter your vault username in the box above first. No vault is set aside without its username. The vault set aside stays on this device, encrypted. Its original passphrase or matching recovery key is needed to open it.
 
 unlock-noKey-heading = No recovery key?
 
@@ -3150,6 +3150,8 @@ native-error-51 = That folder belongs to myCarlos, so nothing can be saved there
 native-error-52 = The file was written but could not be checked afterwards, so it was not kept. Nothing was changed. Try again, and if it keeps happening, choose a different folder.
 
 native-error-53 = The passphrase contains a line break or a tab. Remove it (a paste often adds one at the end) and try again.
+
+native-error-54 = This person's records could not be made ready to hand over, so nothing was saved. Nothing you typed caused this. Try again, and if it keeps happening, report it.
 
 hiddenPeople-title = Hidden people
 

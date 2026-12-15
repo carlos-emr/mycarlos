@@ -293,7 +293,8 @@ describe("the text the operating system shows for myCarlos", () => {
     "NativeSetAsideMobile",
     "NativeSetAsideNamedTitle",
     "NativeSetAsideNamedWarning",
-    "NativeSetAsideTitle",
+    // No "NativeSetAsideTitle": every set-aside names its vault now (#722), so the native code
+    // asks only for the named title. The id and its text stay in the catalogue.
     "NativeSetAsideWarning",
     "NativeTrayOpen",
     "NativeTrayQuit",
