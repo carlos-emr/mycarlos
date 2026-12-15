@@ -148,6 +148,45 @@ test("the one request is https only, follows no redirect and installs no trust o
   assert.match(http, /connection\?\.disconnect\(\)/);
 });
 
+test("the one request uses no proxy, TLS 1.2 or later, and names nothing of the phone (#689)", async () => {
+  const http = strip(kotlin["NoticeHttp.kt"]);
+  // Straight to the Portal (NET-07): never the default openConnection(), which takes a proxy.
+  assert.match(http, /url\.openConnection\(Proxy\.NO_PROXY\)/);
+  assert.doesNotMatch(http, /openConnection\(\)/);
+  // TLS 1.2 and 1.3 only (NET-02), from the platform's own factory (its trust is unchanged).
+  assert.match(
+    http,
+    /sslSocketFactory = Tls12Only\(HttpsURLConnection\.getDefaultSSLSocketFactory\(\)\)/,
+  );
+  assert.match(http, /setOf\("TLSv1\.2", "TLSv1\.3"\)/);
+  assert.match(http, /socket\.enabledProtocols = allowed\.toTypedArray\(\)/);
+  assert.match(
+    http,
+    /if \(allowed\.isEmpty\(\)\) \{\s*socket\.close\(\)\s*throw/,
+  );
+  // Every createSocket of the factory goes through the limit.
+  const creates = http.match(/override fun createSocket\(/g) ?? [];
+  const limited = http.match(/=\s*limited\(platform\.createSocket\(/g) ?? [];
+  assert.equal(creates.length, 6);
+  assert.equal(limited.length, creates.length);
+  // What the platform would add, overridden (NET-05).
+  assert.match(http, /setRequestProperty\("User-Agent", ""\)/);
+  assert.match(http, /setRequestProperty\("Accept-Encoding", "identity"\)/);
+  assert.match(http, /setRequestProperty\("Connection", "close"\)/);
+  // Only the waiting check's path, with no user name, query or fragment.
+  assert.match(http, /url\.userInfo != null/);
+  assert.match(http, /url\.host\.isNullOrEmpty\(\)/);
+  assert.match(http, /url\.path\.endsWith\(WAITING_PATH\)/);
+  // The same path the Rust client signs (`tray_notices::WAITING`).
+  const rust = await readFile("src-tauri/src/tray_notices.rs", "utf8");
+  const signed = /pub\(crate\) const WAITING: &str = "([^"]+)";/.exec(rust);
+  assert.ok(signed, "tray_notices::WAITING is defined");
+  assert.ok(
+    http.includes(`WAITING_PATH = "${signed[1]}"`),
+    `NoticeHttp checks ${signed[1]}`,
+  );
+});
+
 test("a run follows the plan: the choice, the Keystore, Rust prepare, the sends, Rust finish, the key wiped", () => {
   const run = strip(kotlin["NoticeRun.kt"]);
   const order = [
