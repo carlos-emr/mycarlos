@@ -297,6 +297,9 @@ export interface FakeVaultSetup {
    * evaluation build, false in a release build. Left out: the answer is not given, and the
    * browser's build flags decide, as they do for a browser run. */
   speedTest?: boolean;
+  /** What `runtime_info` says the app was built as (#728): "evaluation" or "release". Left out:
+   * the answer is not given, and the web build decides, as it does for a browser run. */
+  buildType?: "evaluation" | "release";
   /** The sound outputs the app's native speaker list gives (a Mac: `audio_outputs`, #636 follow-up),
    * by name; each has the id `FAKE-output-<n>`. Left out: none, as on a platform with no native
    * backend. `audio_play_clip` records its call and plays nothing (the fake has no sound hardware). */
@@ -1431,9 +1434,14 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           case "runtime_info":
             // `speedTest` is what a real app says (#579): true in a development or evaluation build,
             // false in a release build. Left out, the build flags of the browser decide.
-            return typeof setup.speedTest === "boolean"
-              ? { platform: setup.platform, speedTest: setup.speedTest }
-              : { platform: setup.platform };
+            // `buildType` likewise (#728): left out unless the test sets it.
+            return {
+              platform: setup.platform,
+              ...(typeof setup.speedTest === "boolean"
+                ? { speedTest: setup.speedTest }
+                : {}),
+              ...(setup.buildType ? { buildType: setup.buildType } : {}),
+            };
           // The Mac's sound outputs, and the microphone test's clip played on one (#636 follow-up).
           case "audio_outputs":
             return (setup.audioOutputs ?? []).map((name, index) => ({
@@ -1748,15 +1756,16 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           case "vault_reset":
             if (request.confirmation !== setup.resetPhrase)
               throw refuse("invalid", "native.error.19");
+            // A username is required, the screen's own vault included (#722): none is refused
+            // before any dialog, as natively.
+            if ((request.name ?? "").trim() === "")
+              throw refuse("invalid", "native.error.19");
             if (state.status === "absent")
               throw refuse("missing", "native.error.13");
             // By the username of another vault (#489): that vault is set aside and its username
             // freed; the screen's vault stays. A username no vault has is refused after the
             // dialog (the fake agrees to it).
-            if (
-              (request.name ?? "").trim() !== "" &&
-              (request.name ?? "").trim().toLowerCase() !== state.ownName
-            ) {
+            if ((request.name ?? "").trim().toLowerCase() !== state.ownName) {
               const named = (request.name ?? "").trim().toLowerCase();
               const index = state.otherVaults.findIndex(
                 (vault) => vault.name === named,
@@ -2245,6 +2254,14 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               verifiedClinicName: setup.clinic,
               ...(setup.clinicPatient
                 ? { clinicPatient: { ...setup.clinicPatient } }
+                : {}),
+              // With both set, it also holds the reading aid, so its details have every action.
+              ...(setup.readingAid && setup.clinicPatient
+                ? {
+                    readingAid: snapshot.records.find(
+                      (record) => record.id === setup.ids.letter,
+                    )?.readingAid,
+                  }
                 : {}),
               ...(setup.clinicServiceDate !== null
                 ? { clinicServiceDate: setup.clinicServiceDate }
@@ -2888,6 +2905,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       videos: setup.videos ?? [],
       platform: setup.platform ?? "windows",
       speedTest: setup.speedTest ?? null,
+      buildType: setup.buildType ?? null,
       audioOutputs: setup.audioOutputs ?? [],
       drawnPages: setup.drawnPages ?? null,
       boxesAbsent: setup.boxesAbsent ?? null,

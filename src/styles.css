@@ -504,6 +504,16 @@ p {
   letter-spacing: 0.055em;
   font-size: 0.875rem;
 }
+/* A release build's library line (#728): where the files are, said plainly, without the banner's
+   warning colours or title. */
+.library-device-note {
+  margin: 0;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
 .page-wrap {
   max-width: 72.5rem;
   margin: 0 auto;
@@ -5311,6 +5321,17 @@ p {
 .native-dialog-move select {
   width: 100%;
 }
+/* #724: Details has up to six actions below Move to. A wider dialog holds them on one row in a
+   usual window; where they wrap, each row's buttons share its whole width. */
+.record-dialog.native-record-details {
+  width: min(60rem, 100%);
+}
+.native-record-details .native-dialog-actions {
+  align-items: stretch;
+}
+.native-record-details .native-dialog-actions > .button {
+  flex: 1 1 auto;
+}
 
 @media (max-width: 56.25em) {
   .native-vault-page .page-wrap {
@@ -7095,7 +7116,13 @@ button:disabled,
     display: flex;
     flex-direction: column;
   }
-  .native-library-page .library-main:not(.security-screen, .preferences-screen) {
+  /* These screens scroll as a whole, so they keep the space under their last section (#725). */
+  .native-library-page
+    .library-main:not(
+      .security-screen,
+      .preferences-screen,
+      .ai-settings-screen
+    ) {
     padding-bottom: 0;
   }
   .native-library-page .library-main > * {

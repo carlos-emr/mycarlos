@@ -1488,6 +1488,7 @@ export const MESSAGE_KEYS = [
   "native.error.51",
   "native.error.52",
   "native.error.53",
+  "native.error.54",
   "hiddenPeople.title",
   "hiddenPeople.body",
   "hiddenPeople.list",
@@ -3499,6 +3500,7 @@ const FLUENT_IDS_BY_KEY = {
   "native.error.51": "native-error-51",
   "native.error.52": "native-error-52",
   "native.error.53": "native-error-53",
+  "native.error.54": "native-error-54",
   "hiddenPeople.title": "hiddenPeople-title",
   "hiddenPeople.body": "hiddenPeople-body",
   "hiddenPeople.list": "hiddenPeople-list",
@@ -5367,6 +5369,7 @@ export interface MessageArgsByKey {
   "native.error.51": undefined;
   "native.error.52": undefined;
   "native.error.53": undefined;
+  "native.error.54": undefined;
   "hiddenPeople.title": undefined;
   "hiddenPeople.body": undefined;
   "hiddenPeople.list": undefined;

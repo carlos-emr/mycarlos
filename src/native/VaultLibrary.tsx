@@ -77,6 +77,7 @@ import { AiSettings } from "./AiSettings";
 import { PortalDocuments } from "./PortalDocuments";
 import type { PollApproval, PortalWaits } from "./useApprovalPolling";
 import { SecuritySettings, speedTestShownByBuild } from "./SecuritySettings";
+import { useEvaluationBuild } from "./buildType";
 import { ArrivedWhileHiddenDialog } from "./HiddenPeople";
 import { FileUnderDialog, fileUnderPlan } from "./FileUnder";
 import { RecordDetails } from "./RecordDetails";
@@ -117,6 +118,7 @@ import { folderPath, folderSubtree, recordPath } from "./folderTree";
 import { ANNOUNCE_DELAY_MS } from "./announce";
 import { useLibraryFocus } from "./useLibraryFocus";
 import { useSearchHintCut } from "./searchHint";
+import { useMediaMatch } from "./smallWindow";
 import type { UnfinishedRecoveryKey } from "./unfinishedRecoveryKey";
 import {
   OLD_BACKUPS_EXPOSED,
@@ -285,6 +287,8 @@ export function VaultLibrary({
   onSetUpNewVault?: () => void;
 }) {
   const { t } = useI18n();
+  // An evaluation build's banner, or a release build's plain line (#728).
+  const evaluationBuild = useEvaluationBuild();
   const [profileId, setProfileId] = useState(
     () => peopleOf(snapshot)[0]?.id ?? "",
   );
@@ -672,6 +676,10 @@ export function VaultLibrary({
     [snapshot.records, sharedProfileId],
   );
   const inShared = section === "shared";
+  // #723: where the text is large for the width, Shared with me's search hint would be cut off
+  // inside the box, so its words go above the box, where they can wrap. In em, so the reader's
+  // text size counts.
+  const narrowForHint = useMediaMatch("(max-width: 22em)");
   const profile =
     people.find((candidate) => candidate.id === profileId) ?? people[0];
   const folders = useMemo(
@@ -2841,8 +2849,10 @@ export function VaultLibrary({
       ? translateNow("interface.VaultLibrary.searchThisFolderAndItsSubfolders")
       : translateNow("interface.search.all", { location: rootLocationTitle });
   // #732: where the box is too narrow for the hint (large text, App zoom, a long name), its words
-  // go above the box, where they can wrap, instead of being cut off inside it.
-  const hintAbove = useSearchHintCut(searchBox, searchLabel);
+  // go above the box, where they can wrap, instead of being cut off inside it. Shared with me on a
+  // narrow window keeps #723's rule as well.
+  const hintCut = useSearchHintCut(searchBox, searchLabel);
+  const hintAbove = hintCut || (inShared && narrowForHint);
 
   return (
     <div
@@ -2856,19 +2866,32 @@ export function VaultLibrary({
       <p className="sr-only" aria-live="polite">
         {holdNews ? announcedBeforeRename.current : sharedAnnouncement}
       </p>
-      <div
-        className="evaluation-banner"
-        role="note"
-        inert={renaming}
-        aria-hidden={renaming || undefined}
-      >
-        <strong>{translateNow("frame.banner.title")}</strong>
-        <span>
+      {evaluationBuild ? (
+        <div
+          className="evaluation-banner"
+          role="note"
+          inert={renaming}
+          aria-hidden={renaming || undefined}
+        >
+          <strong>{translateNow("frame.banner.title")}</strong>
+          <span>
+            {translateNow(
+              "interface.VaultLibrary.filesAndRecordDetailsAreEncryptedAnd",
+            )}
+          </span>
+        </div>
+      ) : (
+        // A release build keeps where the files are as a plain line: no title, no warning colours.
+        <p
+          className="library-device-note"
+          inert={renaming}
+          aria-hidden={renaming || undefined}
+        >
           {translateNow(
             "interface.VaultLibrary.filesAndRecordDetailsAreEncryptedAnd",
           )}
-        </span>
-      </div>
+        </p>
+      )}
       <div className="page-wrap">
         <section
           className="app-window"
@@ -3417,19 +3440,23 @@ export function VaultLibrary({
                         </select>
                       </div>
                     )}
-                    <button
-                      className="button help-button"
-                      type="button"
-                      // The name starts with the word the button shows (WCAG 2.5.3).
-                      aria-label={translateNow(
-                        "interface.VaultLibrary.helpButtonName",
-                      )}
-                      aria-expanded={showHelp}
-                      aria-controls={showHelp ? helpPanelId : undefined}
-                      onClick={() => setShowHelp((now) => !now)}
-                    >
-                      {translateNow("interface.VaultLibrary.help")}
-                    </button>
+                    {/* Not in Shared with me: the row needs the room for the search box's hint,
+                        and the panel's folder move is not offered there. */}
+                    {!inShared && (
+                      <button
+                        className="button help-button"
+                        type="button"
+                        // The name starts with the word the button shows (WCAG 2.5.3).
+                        aria-label={translateNow(
+                          "interface.VaultLibrary.helpButtonName",
+                        )}
+                        aria-expanded={showHelp}
+                        aria-controls={showHelp ? helpPanelId : undefined}
+                        onClick={() => setShowHelp((now) => !now)}
+                      >
+                        {translateNow("interface.VaultLibrary.help")}
+                      </button>
+                    )}
                     {inShared && (
                       <PortalDocuments
                         compact
@@ -3445,7 +3472,7 @@ export function VaultLibrary({
                       />
                     )}
                   </div>
-                  {showHelp && helpPanel}
+                  {showHelp && !inShared && helpPanel}
 
                   {showNewOnly && (
                     <ClinicNewStrip

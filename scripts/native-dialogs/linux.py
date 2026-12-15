@@ -145,7 +145,8 @@ try:
     source = Path(__file__).with_name("scenarios.mjs").read_text().replace("export async function", "async function", 1)
     execute(source + "\nrunDialogScenarios({backupPath: arguments[0]});", str(destination / "synthetic.mycarlosbackup"))
     last = None
-    deadline = time.monotonic() + 420
+    # The scenarios wait out the set-aside limit between their set-asides (#722): about 12 minutes.
+    deadline = time.monotonic() + 420 + 12 * 60
     while time.monotonic() < deadline:
         state = execute("return window.__nativeDialogTest;")
         (destination / "results.json").write_text(json.dumps(state, indent=2) + "\n")

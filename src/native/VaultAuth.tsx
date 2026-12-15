@@ -8,6 +8,7 @@ import {
 import { useI18n, MessageKey } from "../i18n";
 import { RevealableSecretField, SecretInput } from "./SecretInput";
 import { useHideWhenAway } from "./useHideWhenAway";
+import { useEvaluationBuild } from "./buildType";
 import {
   useEffect,
   useRef,
@@ -83,14 +84,18 @@ export function VaultAuthFrame({
   // The unlock and set-up screens have no title bar (Ben, #489): the form starts at the top. Its
   // words stay for screen readers, as the window's name and state.
   const bare = split || state === "Setting up";
+  // An evaluation build warns against real patient information; a release build does not (#728).
+  const evaluation = useEvaluationBuild();
   return (
     <div
       className={`evaluation-page native-vault-page${split ? " native-auth-split" : ""}`}
     >
-      <div className="evaluation-banner" role="note">
-        <strong>{t("frame.banner.title")}</strong>
-        <span>{t("frame.banner.body")}</span>
-      </div>
+      {evaluation && (
+        <div className="evaluation-banner" role="note">
+          <strong>{t("frame.banner.title")}</strong>
+          <span>{t("frame.banner.body")}</span>
+        </div>
+      )}
       <div className="page-wrap native-auth-wrap">
         <section
           className={`app-window native-auth-window${bare ? " native-auth-bare" : ""}`}
