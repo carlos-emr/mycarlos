@@ -606,6 +606,7 @@ It runs in the desktop project only. What it finds and is not yet fixed is liste
 | Where | What | State |
 | --- | --- | --- |
 | Reader | Shift+Tab from the page box went nowhere, so the reader could not be walked backwards | Fixed (`useModalFocus.ts`) |
+| Handover dialog at 200% | The two "How the file is locked" choices were less than 24px apart (target size) | Fixed (`styles.css`) |
 | Sidebar, every screen that shows it | A person's name of four lines runs over the row below it and covers the next person's button | Open: the long-names work for #61 |
 
 No real screen reader runs in it: NVDA, VoiceOver, Narrator and TalkBack are the steps below.
