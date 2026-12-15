@@ -331,8 +331,6 @@ interface-oldBackups-yourOldKitCouldStillOpenBackups = Votre ancienne trousse po
 
 interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative = Votre ancienne trousse pourrait encore ouvrir des sauvegardes enregistrées auparavant, mais conservez-les pour le moment : ce coffre-fort ne peut pas enregistrer de nouvelle sauvegarde tant que vous n’avez pas suivi les instructions de l’avis « Les modifications sont suspendues » dans la bibliothèque. Enregistrez ensuite une nouvelle sauvegarde dans Sécurité et supprimez les anciennes.
 
-interface-person-records = Documents de { $name }
-
 interface-photo-checkYourComputersCameraPrivacySettingsAnd = Vérifiez les paramètres de confidentialité de la caméra de votre appareil et autorisez myCarlos à l’utiliser.
 
 interface-photo-inSystemSettingsOpenPrivacySecurityThen = Dans Réglages système, ouvrez Confidentialité et sécurité, puis Caméra, et activez myCarlos.
@@ -2691,6 +2689,22 @@ native-tray-tooltip = myCarlos
 native-cameraUsage = myCarlos n’utilise l’appareil photo que lorsque vous touchez Prendre une photo ou Enregistrer une vidéo, pour enregistrer une photo ou une vidéo d’un document de santé. Les photos et les vidéos restent verrouillées dans myCarlos.
 native-microphoneUsage = myCarlos n’utilise le micro que lorsque vous touchez Enregistrer une vidéo, pour enregistrer le son de la vidéo. Les vidéos restent verrouillées dans myCarlos.
 native-tray-waiting = Un nouveau document est en attente. Déverrouillez myCarlos pour le voir.
+native-tray-waitingBy = Un nouveau document est en attente. Déverrouillez myCarlos au plus tard le { $date } pour le recevoir.
+native-tray-date =
+    { $month ->
+        [m1] { $day } janv.
+        [m2] { $day } févr.
+        [m3] { $day } mars
+        [m4] { $day } avr.
+        [m5] { $day } mai
+        [m6] { $day } juin
+        [m7] { $day } juil.
+        [m8] { $day } août
+        [m9] { $day } sept.
+        [m10] { $day } oct.
+        [m11] { $day } nov.
+       *[m12] { $day } déc.
+    }
 
 ai-summary-again = Résumer à nouveau
 
@@ -3181,6 +3195,8 @@ native-error-52 = Le fichier a été écrit, mais il n'a pas pu être vérifié 
 native-error-53 = La phrase secrète contient un saut de ligne ou une tabulation. Supprimez-le (un copier-coller en ajoute souvent un à la fin) et réessayez.
 
 native-error-54 = Les dossiers de cette personne n'ont pas pu être préparés pour être transmis, donc rien n'a été enregistré. Rien de ce que vous avez saisi n'en est la cause. Réessayez et, si cela se reproduit, signalez-le.
+
+native-error-55 = Les dossiers de cette personne sont trop volumineux pour un seul fichier de transmission, donc rien n'a été enregistré. Rien de ce que vous avez saisi n'en est la cause. Transmettez moins de documents : si l'historique est inclus, réessayez sans lui, ou déplacez certains documents vers une autre personne et transmettez chaque personne séparément.
 
 hiddenPeople-title = Personnes masquées
 

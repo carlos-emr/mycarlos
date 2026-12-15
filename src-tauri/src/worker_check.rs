@@ -29,7 +29,7 @@
 
 use crate::notice_key::{NoticeKeyEntry, NoticeKeys, SLOTS};
 use crate::portal_client::waiting_request;
-use crate::tray_poller::{reply_from, Conditions, Poller, Reply, WaitingPortal};
+use crate::tray_poller::{reply_from, unlock_by, Conditions, Poller, Reply, WaitingPortal};
 use crate::waiting_check::{self, FixedWrapKey};
 use rand::{rngs::OsRng, RngCore};
 use serde::{Deserialize, Serialize};
@@ -95,6 +95,9 @@ pub(crate) struct Finished {
     pub(crate) announce: bool,
     /// Something is waiting, as of the last answers.
     pub(crate) waiting: bool,
+    /// The date to unlock by (`YYYY-MM-DD`, the phone's own day), when a Portal named an expiry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) unlock_by: Option<String>,
     pub(crate) asked: usize,
     /// Notice keys wiped because their Portal no longer knows them.
     pub(crate) gone: usize,
@@ -205,6 +208,10 @@ pub(crate) fn finish(
     Finished {
         announce: checked.tick.announce,
         waiting: checked.waiting,
+        unlock_by: checked
+            .until
+            .and_then(|until| unlock_by(until, now_secs, &chrono::Local))
+            .map(|by| by.format("%Y-%m-%d").to_string()),
         asked: checked.tick.asked,
         gone: checked.tick.gone,
         next_due_secs: checked
@@ -404,6 +411,34 @@ mod tests {
             &mut unit_zero,
         );
         assert!(second.waiting && !second.announce);
+        // Neither Portal answer named an expiry (an older Portal): no date, and no field for one.
+        assert_eq!(second.unlock_by, None);
+        assert!(!serde_json::to_string(&second).unwrap().contains("unlockBy"));
+    }
+
+    #[test]
+    fn an_expiry_reaches_the_worker_as_the_date_to_unlock_by() {
+        let temp = keys(1);
+        let prepared = prepare(temp.path(), KEY, T0, true);
+        let expires_at = T0 + 10 * 86_400;
+        let body = format!(r#"{{"waiting": true,"expires_at":{expires_at}}}"#);
+        let results = collected(&prepared, &[(200, &body)]);
+        let finished = finish(
+            temp.path(),
+            KEY,
+            prepared.now,
+            true,
+            &results,
+            &mut unit_zero,
+        );
+        let expected = unlock_by(expires_at, T0, &chrono::Local)
+            .unwrap()
+            .format("%Y-%m-%d")
+            .to_string();
+        assert!(finished.announce);
+        assert_eq!(finished.unlock_by.as_deref(), Some(expected.as_str()));
+        let json = serde_json::to_value(&finished).unwrap();
+        assert_eq!(json["unlockBy"], expected);
     }
 
     #[test]

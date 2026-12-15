@@ -61,12 +61,35 @@ test("the notice's words are the desktop tray's sentence in every language", asy
     assert.equal(unescapeXml(text[1]), message[1], `${locale} matches Fluent`);
     if (locale === "en") english = message[1];
     else assert.notEqual(message[1], english, `${locale} is translated`);
+    // The dated sentence (#726): the same words, the date where Fluent's placeholder is.
+    const dated = fluent.match(/^native-tray-waitingBy = (.+)$/m);
+    assert.ok(dated, `${locale}.ftl has native-tray-waitingBy`);
+    const datedXml = xml.match(
+      /<string name="mycarlos_notice_waiting_by">([^<]+)<\/string>/,
+    );
+    assert.ok(datedXml, `${dir} has the dated string`);
+    assert.equal(
+      unescapeXml(datedXml[1]),
+      dated[1].replace("{ $date }", "%1$s"),
+      `${locale} dated string matches Fluent`,
+    );
   }
 });
 
 test("the notice reads its words from the resource and is private on the lock screen with the same public sentence", () => {
   const notifier = strip(kotlin["NoticeNotifier.kt"]);
   assert.match(notifier, /getString\(R\.string\.mycarlos_notice_waiting\)/);
+  // With a date, the dated sentence, its one argument the day worded by the phone.
+  assert.match(
+    notifier,
+    /getString\(R\.string\.mycarlos_notice_waiting_by, it\)/,
+  );
+  assert.match(notifier, /getBestDateTimePattern\(locale, "dMMM"\)/);
+  // The header that asks a Portal for that date (#726).
+  assert.match(
+    strip(kotlin["NoticeHttp.kt"]),
+    /setRequestProperty\("X-MyCarlos-Waiting-Expiry", "1"\)/,
+  );
   assert.doesNotMatch(
     notifier,
     /setContentText\("/,
@@ -133,7 +156,7 @@ test("a run follows the plan: the choice, the Keystore, Rust prepare, the sends,
     "NoticeCheck.prepare(",
     "NoticeHttp.send(",
     "NoticeCheck.finish(",
-    "NoticeNotifier.show(context)",
+    'NoticeNotifier.show(context, finished.optString("unlockBy"))',
     "key.fill(0)",
   ].map((needle) => {
     const at = run.indexOf(needle);

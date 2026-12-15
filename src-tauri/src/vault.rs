@@ -490,6 +490,12 @@ pub enum VaultError {
     /// Not a typing mistake, so it is not `Invalid` (#710).
     #[error("the person's records could not be made into a handover package")]
     HandoverNotPrepared,
+    /// The handover package made from a person's records, before anything is typed or written,
+    /// is over one of the package's limits (folders, documents, history entries, objects, or the
+    /// size of one object or of a document's clinic evidence). A true statement about the person's
+    /// records, said with what to do, not a typing mistake (#739).
+    #[error("the person's records are too large for one handover package")]
+    HandoverTooLarge,
     /// A typed passphrase holds a control character (a line break or a tab a paste added, which
     /// the field hides): said as that, not as a generic refusal.
     #[error("the passphrase holds a line break or another control character")]
@@ -11534,6 +11540,49 @@ pub(crate) fn remove_unnamed_new_vault(slot_folder: &Path) -> io::Result<()> {
         return Err(io::Error::other("a removal that failed half way"));
     }
     remove_owned_dir_all(&doomed, Removable::UnnamedNewVault)
+}
+
+/// Whether `name` is exactly what [`remove_unnamed_new_vault`] renames a folder to:
+/// `<slot id>.removing-<id>`, both in the canonical lower-case hyphenated form. Nothing else in the
+/// slots folder has that shape: a slot folder is a bare id.
+fn is_unnamed_removal_leftover_name(name: &str) -> bool {
+    let canonical =
+        |text: &str| Uuid::parse_str(text).is_ok_and(|id| id.hyphenated().to_string() == text);
+    name.split_once(".removing-")
+        .is_some_and(|(slot, id)| canonical(slot) && canonical(id))
+}
+
+/// The folders directly in `slots_folder` that a removal of an unnamed new vault renamed and then
+/// failed to finish (#714). Only a real folder of the exact name counts: a file, a link, or any
+/// other name is never listed. A slots folder that is not there, or cannot be read, has none.
+pub(crate) fn unnamed_removal_leftovers(slots_folder: &Path) -> Vec<PathBuf> {
+    let Ok(reader) = fs::read_dir(slots_folder) else {
+        return Vec::new();
+    };
+    let mut found: Vec<PathBuf> = reader
+        .filter_map(Result::ok)
+        .filter(|item| {
+            item.file_name()
+                .to_str()
+                .is_some_and(is_unnamed_removal_leftover_name)
+                // Not followed: a link of that name is not a folder this app made.
+                && item.file_type().is_ok_and(|kind| kind.is_dir())
+        })
+        .map(|item| item.path())
+        .collect();
+    found.sort();
+    found
+}
+
+/// Removes what [`unnamed_removal_leftovers`] finds in `slots_folder`, and says how many went. Each
+/// was already unlisted, renamed away from its slot name and half removed, so nothing can still
+/// want it. The caller holds the device lock, as the removal that left it did. One that cannot be
+/// removed stays for the next start.
+pub(crate) fn sweep_unnamed_removal_leftovers(slots_folder: &Path) -> usize {
+    unnamed_removal_leftovers(slots_folder)
+        .iter()
+        .filter(|leftover| remove_owned_dir_all(leftover, Removable::UnnamedNewVault).is_ok())
+        .count()
 }
 
 #[cfg(test)]

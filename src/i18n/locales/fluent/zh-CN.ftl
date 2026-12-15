@@ -469,8 +469,6 @@ interface-oldBackups-yourOldKitCouldStillOpenBackups = 旧工具包仍可打开�
 
 interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative = 旧工具包仍可打开先前保存的备份，但请暂时保留这些备份；此保险库必须先依照记录库中「变更作业已暂停」通知的说明处理，才能保存新备份。之后请在「安全」中保存新备份，再删除较旧的备份。
 
-interface-person-records = { $name } 的记录
-
 interface-photo-checkYourComputersCameraPrivacySettingsAnd = 请检查设备的相机隐私权设置，并允许 myCarlos 使用相机。
 
 interface-photo-inSystemSettingsOpenPrivacySecurityThen = 在「系统设置」中，打开「隐私权与安全性」>「相机」，然后允许 myCarlos 使用相机。
@@ -2423,6 +2421,22 @@ native-tray-tooltip = myCarlos
 native-cameraUsage = 只有在您点按“拍摄相片”或“录制视频”时，myCarlos 才会使用相机，用来保存健康文档的相片或视频。相片和视频会锁在 myCarlos 中。
 native-microphoneUsage = 只有在您点按“录制视频”时，myCarlos 才会使用麦克风，用来录制视频的声音。视频会锁在 myCarlos 中。
 native-tray-waiting = 有一份新文档在等待。请解锁 myCarlos 查看。
+native-tray-waitingBy = 有一份新文档在等待。请最迟于{ $date }解锁 myCarlos 接收。
+native-tray-date =
+    { $month ->
+        [m1] 1月{ $day }日
+        [m2] 2月{ $day }日
+        [m3] 3月{ $day }日
+        [m4] 4月{ $day }日
+        [m5] 5月{ $day }日
+        [m6] 6月{ $day }日
+        [m7] 7月{ $day }日
+        [m8] 8月{ $day }日
+        [m9] 9月{ $day }日
+        [m10] 10月{ $day }日
+        [m11] 11月{ $day }日
+       *[m12] 12月{ $day }日
+    }
 
 ai-summary-again = 重新生成摘要
 
@@ -2882,6 +2896,8 @@ native-error-52 = 文件已写入，但之后无法通过检查，因此没有�
 native-error-53 = 密码短语中含有换行符或制表符。请删除它（粘贴时常会在末尾多出一个），然后重试。
 
 native-error-54 = 无法准备移交此人的记录，因此没有保存任何内容。这不是由您输入的内容造成的。请重试；如果仍然发生，请报告此问题。
+
+native-error-55 = 此人的记录对一个移交文件来说太大，因此没有保存任何内容。这不是由您输入的内容造成的。请减少移交的文档：如果包含了历史记录，请不包含历史记录再试；或者将部分文档移到另一个人名下，再分别移交每个人。
 
 hiddenPeople-title = 已隐藏的人
 

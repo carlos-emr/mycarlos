@@ -952,7 +952,6 @@ pub enum MessageId {
     InterfaceOldBackupsEachBackupYouSavedBeforeNowStill,
     InterfaceOldBackupsYourOldKitCouldStillOpenBackups,
     InterfaceOldBackupsYourOldKitCouldStillOpenBackupsAlternative,
-    InterfacePersonRecords,
     InterfacePhotoCheckYourComputersCameraPrivacySettingsAnd,
     InterfacePhotoInSystemSettingsOpenPrivacySecurityThen,
     InterfacePhotoInWindowsSettingsOpenPrivacySecurityThen,
@@ -1128,6 +1127,7 @@ pub enum MessageId {
     NativeError52,
     NativeError53,
     NativeError54,
+    NativeError55,
     NativeErrorSpeedTest,
     NativeFilterBackups,
     NativeFilterModels,
@@ -1160,10 +1160,12 @@ pub enum MessageId {
     NativeSetAsideWarning,
     NativeSetAsideNamedTitle,
     NativeSetAsideNamedWarning,
+    NativeTrayDate,
     NativeTrayOpen,
     NativeTrayQuit,
     NativeTrayTooltip,
     NativeTrayWaiting,
+    NativeTrayWaitingBy,
     NativeVaultKeep,
     NewVaultCancel,
     NewVaultConfirmNote,
@@ -2668,7 +2670,6 @@ impl MessageId {
         Self::InterfaceOldBackupsEachBackupYouSavedBeforeNowStill,
         Self::InterfaceOldBackupsYourOldKitCouldStillOpenBackups,
         Self::InterfaceOldBackupsYourOldKitCouldStillOpenBackupsAlternative,
-        Self::InterfacePersonRecords,
         Self::InterfacePhotoCheckYourComputersCameraPrivacySettingsAnd,
         Self::InterfacePhotoInSystemSettingsOpenPrivacySecurityThen,
         Self::InterfacePhotoInWindowsSettingsOpenPrivacySecurityThen,
@@ -2844,6 +2845,7 @@ impl MessageId {
         Self::NativeError52,
         Self::NativeError53,
         Self::NativeError54,
+        Self::NativeError55,
         Self::NativeErrorSpeedTest,
         Self::NativeFilterBackups,
         Self::NativeFilterModels,
@@ -2876,10 +2878,12 @@ impl MessageId {
         Self::NativeSetAsideWarning,
         Self::NativeSetAsideNamedTitle,
         Self::NativeSetAsideNamedWarning,
+        Self::NativeTrayDate,
         Self::NativeTrayOpen,
         Self::NativeTrayQuit,
         Self::NativeTrayTooltip,
         Self::NativeTrayWaiting,
+        Self::NativeTrayWaitingBy,
         Self::NativeVaultKeep,
         Self::NewVaultCancel,
         Self::NewVaultConfirmNote,
@@ -4766,7 +4770,6 @@ impl MessageId {
             Self::InterfaceOldBackupsYourOldKitCouldStillOpenBackupsAlternative => {
                 "interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative"
             }
-            Self::InterfacePersonRecords => "interface-person-records",
             Self::InterfacePhotoCheckYourComputersCameraPrivacySettingsAnd => {
                 "interface-photo-checkYourComputersCameraPrivacySettingsAnd"
             }
@@ -4972,6 +4975,7 @@ impl MessageId {
             Self::NativeError52 => "native-error-52",
             Self::NativeError53 => "native-error-53",
             Self::NativeError54 => "native-error-54",
+            Self::NativeError55 => "native-error-55",
             Self::NativeErrorSpeedTest => "native-error-speedTest",
             Self::NativeFilterBackups => "native-filter-backups",
             Self::NativeFilterModels => "native-filter-models",
@@ -5004,10 +5008,12 @@ impl MessageId {
             Self::NativeSetAsideWarning => "native-setAside-warning",
             Self::NativeSetAsideNamedTitle => "native-setAsideNamed-title",
             Self::NativeSetAsideNamedWarning => "native-setAsideNamed-warning",
+            Self::NativeTrayDate => "native-tray-date",
             Self::NativeTrayOpen => "native-tray-open",
             Self::NativeTrayQuit => "native-tray-quit",
             Self::NativeTrayTooltip => "native-tray-tooltip",
             Self::NativeTrayWaiting => "native-tray-waiting",
+            Self::NativeTrayWaitingBy => "native-tray-waitingBy",
             Self::NativeVaultKeep => "native-vault-keep",
             Self::NewVaultCancel => "newVault-cancel",
             Self::NewVaultConfirmNote => "newVault-confirmNote",
@@ -5976,7 +5982,6 @@ impl MessageId {
             "interface.oldBackups.yourOldKitCouldStillOpenBackupsAlternative" => {
                 Some(Self::InterfaceOldBackupsYourOldKitCouldStillOpenBackupsAlternative)
             }
-            "interface.person.records" => Some(Self::InterfacePersonRecords),
             "interface.photo.checkYourComputersCameraPrivacySettingsAnd" => {
                 Some(Self::InterfacePhotoCheckYourComputersCameraPrivacySettingsAnd)
             }
@@ -7223,6 +7228,8 @@ impl MessageId {
             "native.tray.quit" => Some(Self::NativeTrayQuit),
             "native.tray.tooltip" => Some(Self::NativeTrayTooltip),
             "native.tray.waiting" => Some(Self::NativeTrayWaiting),
+            "native.tray.waitingBy" => Some(Self::NativeTrayWaitingBy),
+            "native.tray.date" => Some(Self::NativeTrayDate),
             "native.cameraUsage" => Some(Self::NativeCameraUsage),
             "native.microphoneUsage" => Some(Self::NativeMicrophoneUsage),
             "personDetails.previousTitle" => Some(Self::PersonDetailsPreviousTitle),
@@ -7632,6 +7639,7 @@ impl MessageId {
             "native.error.52" => Some(Self::NativeError52),
             "native.error.53" => Some(Self::NativeError53),
             "native.error.54" => Some(Self::NativeError54),
+            "native.error.55" => Some(Self::NativeError55),
             "hiddenPeople.title" => Some(Self::HiddenPeopleTitle),
             "hiddenPeople.body" => Some(Self::HiddenPeopleBody),
             "hiddenPeople.list" => Some(Self::HiddenPeopleList),
