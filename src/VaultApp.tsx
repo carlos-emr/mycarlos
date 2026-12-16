@@ -44,6 +44,7 @@ import {
 } from "./vault";
 import { receiveNoticeText, sharedAddedText } from "./native/receivedNotice";
 import { VaultAuthFrame, CreateVault, UnlockVault } from "./native/VaultAuth";
+import { TimeMachineSetting } from "./native/TimeMachineSetting";
 import { EvaluationBuildProvider } from "./native/buildType";
 import { LockWarning } from "./native/LockWarning";
 import { useAddVideo } from "./native/useAddVideo";
@@ -195,6 +196,10 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
   );
   const [snapshot, setSnapshot] = useState<VaultSnapshot | null>(null);
   const [notice, setNotice, noticeValue] = useTextState();
+  // The last create, unlock or recovery was refused because the vault could not be kept out of
+  // the device's backups (#696). On a Mac the screen then offers the Time Machine switch, the only
+  // other way in, which needs no open vault; elsewhere that switch shows nothing.
+  const [exclusionRefused, setExclusionRefused] = useState(false);
   // Locked, show only the waiting count. Unlocked, import into Shared with me.
   // One list at a time; an arrival during a list asks for another pass, even
   // when this window was already focused (#53). An import is not waited for
@@ -1353,6 +1358,7 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
       );
       refreshBusy();
       setNotice("");
+      setExclusionRefused(false);
       transferHold.operationStarted(startedIn);
     } else if (clinicOperation !== "quiet") showPortalNotice(startedIn, "");
     try {
@@ -1368,6 +1374,8 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
         } else showPortalNotice(startedIn, vaultErrorMessage(error));
         return;
       }
+      if (hasVaultErrorCode(error, "backup_exclusion_failed"))
+        setExclusionRefused(true);
       // The unlock screen is also shown when the startup status check fails,
       // and after a failed set-aside. If there is no vault after all, offer to
       // create one: nothing on the unlock screen can succeed, and only a
@@ -2029,11 +2037,15 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
       [passphrase, "box.passphrase"],
     ]);
 
+  // A Mac whose vault could not be kept out of Time Machine: the switch that lets it in.
+  const exclusionWayOut = exclusionRefused ? <TimeMachineSetting /> : undefined;
+
   if (status === "absent") {
     return (
       <CreateVault
         busy={busy}
         notice={notice}
+        wayOut={exclusionWayOut}
         checkRules={bridge.passphraseRules}
         restoreBridge={trackedBridge}
         onRestored={restored}
@@ -2202,6 +2214,7 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
         checkRules={bridge.passphraseRules}
         restoreBridge={trackedBridge}
         onRestored={restored}
+        wayOut={exclusionWayOut}
         newVault={{
           onCancel: () => setAddingVault(false),
           fromLockScreen: true,
@@ -2221,6 +2234,7 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
         checkRules={bridge.passphraseRules}
         restoreBridge={trackedBridge}
         onRestored={restored}
+        wayOut={exclusionWayOut}
         newVault={{ onCancel: () => setAddingVault(false) }}
         onCreate={(profile, passphrase, _details, vaultName) =>
           setUpNewVault(profile, passphrase, vaultName ?? "")
@@ -2234,6 +2248,7 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
       <UnlockVault
         busy={busy}
         notice={notice}
+        wayOut={exclusionWayOut}
         waiting={received.length}
         trayWaiting={status === "locked" ? trayWaiting : undefined}
         restoreBridge={trackedBridge}

@@ -707,9 +707,15 @@ impl From<VaultError> for PublicText {
                 code: "pdf_view_no_sandbox",
                 message_key: "native.error.33",
             },
+            // A Mac's words name Time Machine and the switch the screen then shows under the
+            // message (#696); "This phone ... device backups" is iOS's.
             VaultError::BackupExclusionFailed => Self {
                 code: "backup_exclusion_failed",
-                message_key: "native.backupExclusionFailed",
+                message_key: if cfg!(target_os = "macos") {
+                    "timeMachine.excludeFailed"
+                } else {
+                    "native.backupExclusionFailed"
+                },
             },
             VaultError::NoSpace => Self {
                 code: "no_space",

@@ -199,9 +199,13 @@ export function CreateVault({
   onRestored,
   newVault,
   askVaultName = false,
+  wayOut,
 }: {
   busy: boolean;
   notice: string;
+  /** Shown under the notice: a way out of what the notice says, such as a Mac's Time Machine
+   * switch when the vault could not be kept out of Time Machine (#696). */
+  wayOut?: ReactNode;
   /** `details` are the first person's full name and birth date, unless the
    * patient chose to add them later (#234). `vaultName` is given whenever the
    * screen asks for a vault username: another vault on the device
@@ -428,6 +432,7 @@ export function CreateVault({
           )}
           {newVault && <p>{t("newVault.confirmNote")}</p>}
           <AuthNotice notice={notice} />
+          {wayOut}
           <button className="button primary" disabled={busy || invalid}>
             {t(newVault ? "newVault.submit" : "create.submit")}
           </button>
@@ -479,9 +484,12 @@ export function UnlockVault({
   onReset,
   restoreBridge,
   onRestored,
+  wayOut,
 }: {
   busy: boolean;
   notice: string;
+  /** Shown under the Unlock form's notice, as for `CreateVault`. */
+  wayOut?: ReactNode;
   /** Several vaults on one device (#357). Given wherever the native side can open a vault by
    * name: the screen then asks for a Vault name (pre-filled "Main", the first vault's name) and
    * the passphrase, like a username and a password, on every device alike. There is no list and
@@ -661,6 +669,7 @@ export function UnlockVault({
             />
             {tooLong && <p role="alert">{t("passphrase.longerThanAny")}</p>}
             <AuthNotice notice={unlockNotice} />
+            {wayOut}
             <button className="button primary" disabled={busy || tooLong}>
               {t("unlock.submit")}
             </button>

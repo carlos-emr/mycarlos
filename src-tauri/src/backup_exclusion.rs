@@ -350,7 +350,13 @@ mod tests {
     fn the_refusal_is_said_in_its_own_words() {
         let public = crate::PublicError::from(VaultError::BackupExclusionFailed);
         assert_eq!(public.code, "backup_exclusion_failed");
-        assert_eq!(public.message_key, "native.backupExclusionFailed");
+        // A Mac names Time Machine and the switch shown under it; the phone's words are iOS's.
+        let expected = if cfg!(target_os = "macos") {
+            "timeMachine.excludeFailed"
+        } else {
+            "native.backupExclusionFailed"
+        };
+        assert_eq!(public.message_key, expected);
         assert!(crate::ui_text_ids::MessageId::from_legacy_key(public.message_key).is_some());
     }
 
@@ -503,6 +509,52 @@ mod tests {
         assert!(ensure_on_mac_using(temp.path(), false, failed).is_err());
         assert!(ensure_on_mac_using(temp.path(), true, failed).is_ok());
         assert!(ensure_on_mac_using(temp.path(), false, |_, _| Ok(())).is_ok());
+    }
+
+    /// The Foundation calls on a real Mac (the macOS CI job): "off" must EXCLUDE the folder and
+    /// "on" must include it again. Each call reads its own result back, so an inverted choice
+    /// would still report success; the folder's flag is read here, and by `tmutil isexcluded`,
+    /// what Time Machine itself goes by.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn on_a_mac_off_excludes_the_folder_from_time_machine_and_on_includes_it() {
+        // In the home folder: the system's temporary folders are left out of Time Machine by
+        // path, which tmutil would report whatever the folder's own flag says.
+        let home = std::env::var_os("HOME").expect("HOME is set");
+        let temp = tempfile::tempdir_in(home).unwrap();
+        let dir = temp.path().join("FAKE data");
+        let tmutil_says_excluded = || {
+            let output = std::process::Command::new("tmutil")
+                .arg("isexcluded")
+                .arg(&dir)
+                .output()
+                .expect("tmutil runs");
+            assert!(output.status.success(), "{output:?}");
+            let text = String::from_utf8_lossy(&output.stdout).into_owned();
+            match (text.contains("[Excluded]"), text.contains("[Included]")) {
+                (true, false) => true,
+                (false, true) => false,
+                _ => panic!("tmutil said: {text}"),
+            }
+        };
+
+        // No choice saved: the default, off, excludes it at start.
+        keep_out_of_device_backups(&dir).unwrap();
+        assert!(mac::is_excluded(&dir).unwrap());
+        assert!(tmutil_says_excluded());
+
+        set_choice_using(&dir, true, apply_on_mac).unwrap();
+        assert!(time_machine_included(&dir));
+        assert!(!mac::is_excluded(&dir).unwrap());
+        assert!(!tmutil_says_excluded());
+        // A start with the choice on leaves it included.
+        keep_out_of_device_backups(&dir).unwrap();
+        assert!(!mac::is_excluded(&dir).unwrap());
+
+        set_choice_using(&dir, false, apply_on_mac).unwrap();
+        assert!(!time_machine_included(&dir));
+        assert!(mac::is_excluded(&dir).unwrap());
+        assert!(tmutil_says_excluded());
     }
 
     #[cfg(target_os = "linux")]
