@@ -24,6 +24,16 @@ try {
   const page = await (await device.webView({ pkg: app })).page();
   page.setDefaultTimeout(30_000);
   const button = (name) => page.getByRole("button", { name, exact: true });
+  // The system picker opens from Add file › Import file (#489 replaced the
+  // toolbar's New button with the Add file chooser), as tests/support/menus.ts
+  // opens it in the browser specs.
+  const openPicker = async () => {
+    await button("Add file").locator("visible=true").first().click();
+    await page
+      .getByRole("dialog", { name: "Add file", exact: true })
+      .getByRole("button", { name: "Import file", exact: true })
+      .click();
+  };
   const vaultStatus = () =>
     page.evaluate(() => window.__TAURI_INTERNALS__.invoke("vault_status"));
   const native = (selector) => ({ pkg: documentsUi, ...selector });
@@ -87,7 +97,7 @@ try {
     await device.shell(
       `am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://${directory}/${source}`,
     );
-    await button("New").click();
+    await openPicker();
     await downloads();
     const document = native({ text: source });
     await device.wait(document);
@@ -151,7 +161,7 @@ try {
         exact: true,
       },
     );
-    await button("New").click();
+    await openPicker();
     await device.wait(native({ desc: "Show roots" }));
     await expect
       .poll(
@@ -240,7 +250,7 @@ try {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    await button("New").click();
+    await openPicker();
     await device.wait(native({ desc: "Show roots" }));
     await device.input.press("Home");
     await expect
@@ -341,7 +351,7 @@ try {
         await button("Set up later")
           .click({ timeout: 15_000 })
           .catch(() => {});
-        await button("New").click();
+        await openPicker();
         await device.wait(native({ desc: "Show roots" }));
         await device.input.press("AppSwitch");
         await delay(3_000);
