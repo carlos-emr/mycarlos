@@ -46,6 +46,26 @@ export function tracePick(outcome: PickTrace): void {
 }
 
 /**
+ * The event the Android activity dispatches on `window`, a few times, after any activity it opened
+ * (a picker, the camera) has given its result. It carries nothing.
+ *
+ * It is there because the answer itself can be held up: the native side wakes its event loop to hand
+ * the answer to the page, and a wake-up that lands just as the app comes back in front is used up by
+ * that, so the answer waits until something else wakes the loop. Seen on the emulator as a cancelled
+ * pick the page learned of 30 seconds late, after Home, with the vault still open (#706). Any call
+ * to the native side wakes the loop again, so the page answers this event with one harmless call
+ * (the vault's status) while a picker is still owed an answer.
+ */
+export const ACTIVITY_RESULT_EVENT = "mycarlos-activity-result";
+
+/** Calls `listener` each time the activity says a result came back; returns the unsubscribe. */
+export function onActivityResultNotice(listener: () => void): () => void {
+  const handler = () => listener();
+  window.addEventListener(ACTIVITY_RESULT_EVENT, handler);
+  return () => window.removeEventListener(ACTIVITY_RESULT_EVENT, handler);
+}
+
+/**
  * The picker's answer, or `nothing` once the page has been back in front for `waitMs` after the
  * picker hid it with no answer. A refusal before that is passed on as it came.
  */

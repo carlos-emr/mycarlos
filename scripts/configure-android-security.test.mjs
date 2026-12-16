@@ -807,6 +807,21 @@ test("the picker trace is added once, inside the class, and writes fixed words o
     once,
     /override fun onActivityResult\(requestCode: Int, resultCode: Int, data: Intent\?\) \{[\s\S]*?Log\.i\("MyCarlosPicker", "activity result arrived: " \+ result \+ ", with data=" \+ \(data != null\)\)\s*super\.onActivityResult\(requestCode, resultCode, data\)/s,
   );
+  // After the plugin has been told, the page is nudged a few times with an event that carries
+  // nothing, so an answer held on the native side is delivered (#706).
+  assert.match(
+    once,
+    /super\.onActivityResult\(requestCode, resultCode, data\)\n {8}nudgePageAfterActivityResult\(\)\n {4}\}/,
+  );
+  assert.match(once, /longArrayOf\(300L, 1500L, 4000L\)/);
+  assert.match(
+    once,
+    /if \(!isDestroyed\) \{\s*pickerPage\?\.evaluateJavascript\(\s*"window\.dispatchEvent\(new Event\(\\"mycarlos-activity-result\\"\)\)", null\s*\)/,
+  );
+  assert.match(
+    once,
+    /private fun tracePickers\(webView: WebView\) \{\n {8}pickerPage = webView\n/,
+  );
   // Of the result only its kind and whether it carried something: never the data itself.
   assert.doesNotMatch(once, /\bdata\??\./);
   // The page's word is written only when it is one of the page's own fixed words.
@@ -838,6 +853,8 @@ test("the picker trace is added once, inside the class, and writes fixed words o
   assert.ok(once.indexOf("PickerTrace") < once.indexOf("private fun later"));
   const needed = [
     "import android.content.Intent",
+    "import android.os.Handler",
+    "import android.os.Looper",
     "import android.util.Log",
     "import android.webkit.JavascriptInterface",
     "import android.webkit.WebView",

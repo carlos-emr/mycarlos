@@ -580,6 +580,8 @@ export function addHomeKeyNotice(source) {
 const PICKER_TRACE_MARKER = "mycarlos: picker answers traced (#706)";
 const PICKER_TRACE_IMPORTS = [
   "import android.content.Intent",
+  "import android.os.Handler",
+  "import android.os.Looper",
   "import android.util.Log",
   "import android.webkit.JavascriptInterface",
   "import android.webkit.WebView",
@@ -595,6 +597,29 @@ const PICKER_TRACE_METHOD = `    // ${PICKER_TRACE_MARKER}
         }
         Log.i("MyCarlosPicker", "activity result arrived: " + result + ", with data=" + (data != null))
         super.onActivityResult(requestCode, resultCode, data)
+        nudgePageAfterActivityResult()
+    }
+
+    // The plugin's answer reaches the page through the app's native event loop, which is woken for
+    // it. A wake-up that lands in the same moment as the activity coming back (start, resume) is
+    // used up by that, and the answer then waits in the queue until something else wakes the loop:
+    // seen as a cancelled pick the page learned of 30 seconds late, with Home pressed and the vault
+    // still open (#706). So the page is told, a few times, that a result came back; all it does is
+    // ask the vault's status, and that call's own answer wakes the loop and brings the waiting one.
+    // The event carries nothing. Script run this way does not depend on the page's timers.
+    private var pickerPage: WebView? = null
+    private val pickerNudges = Handler(Looper.getMainLooper())
+
+    private fun nudgePageAfterActivityResult() {
+        for (after in longArrayOf(300L, 1500L, 4000L)) {
+            pickerNudges.postDelayed({
+                if (!isDestroyed) {
+                    pickerPage?.evaluateJavascript(
+                        "window.dispatchEvent(new Event(\\"mycarlos-activity-result\\"))", null
+                    )
+                }
+            }, after)
+        }
     }
 
     // What the page may write: one of a few fixed words, and nothing else.
@@ -610,6 +635,7 @@ const PICKER_TRACE_METHOD = `    // ${PICKER_TRACE_MARKER}
     }
 
     private fun tracePickers(webView: WebView) {
+        pickerPage = webView
         webView.addJavascriptInterface(PickerTrace(), "MyCarlosPicker")
     }
 `;

@@ -55,7 +55,10 @@ import { StrictMode, createElement } from "react";
 import type { ComponentProps } from "react";
 import VaultApp from "./VaultApp";
 import { HOME_KEY_EVENT } from "./androidHomeKey";
-import { UNANSWERED_PICK_WAIT_MS } from "./unansweredPick";
+import {
+  ACTIVITY_RESULT_EVENT,
+  UNANSWERED_PICK_WAIT_MS,
+} from "./unansweredPick";
 
 // The library is handed the bridge `VaultApp` wraps (`trackedBridge`), and nothing else in a test
 // can reach it. This wrapper renders the real library and only remembers that bridge, so a test
@@ -1298,6 +1301,41 @@ describe("durable vault UI", () => {
         document.dispatchEvent(new Event("visibilitychange"));
       });
       await waitFor(() => expect(bridge.lock).toHaveBeenCalled());
+    });
+
+    it("asks the vault's status when Android says a result came back, only while a pick is owed (#706)", async () => {
+      let answer!: (picked: ImportPick | null) => void;
+      const bridge = await openWithPick(null, {
+        pickImportAny: vi.fn(
+          () =>
+            new Promise<ImportPick | null>((resolve) => {
+              answer = resolve;
+            }),
+        ),
+      });
+      await waitFor(() => expect(bridge.pickImportAny).toHaveBeenCalled());
+      const statusCalls = () => vi.mocked(bridge.status).mock.calls.length;
+
+      // The picker is open and its answer is owed: the notice makes one call, which is what wakes
+      // the native side and brings a held answer.
+      const before = statusCalls();
+      await act(async () => {
+        window.dispatchEvent(new Event(ACTIVITY_RESULT_EVENT));
+      });
+      expect(statusCalls()).toBe(before + 1);
+      // It is not use of the app: the automatic lock is not postponed by it.
+      expect(bridge.lock).not.toHaveBeenCalled();
+
+      // Once the pick has settled, a later notice asks nothing.
+      await act(async () => {
+        answer(null);
+      });
+      expect(await screen.findByText(/No files selected/)).toBeVisible();
+      const settled = statusCalls();
+      await act(async () => {
+        window.dispatchEvent(new Event(ACTIVITY_RESULT_EVENT));
+      });
+      expect(statusCalls()).toBe(settled);
     });
 
     it("settles a pick the picker never answers, and still adds files it brings late (#706)", async () => {
