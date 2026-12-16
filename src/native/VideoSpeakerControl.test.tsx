@@ -161,7 +161,11 @@ describe("VideoSpeakerControl", () => {
     expect(
       await screen.findByRole("radio", { name: "FAKE Headphones" }),
     ).toBeVisible();
-    const listener = devices.addEventListener.mock.calls[0][1];
+    const listeners = devices.addEventListener.mock.calls
+      .filter(([type]) => type === "devicechange")
+      .map(([, listener]) => listener);
+    expect(listeners).toHaveLength(1);
+    const [listener] = listeners;
     unmount();
     expect(devices.removeEventListener).toHaveBeenCalledWith(
       "devicechange",
@@ -197,16 +201,22 @@ describe("VideoSpeakerControl", () => {
     const selectAudioOutput = vi
       .fn<() => Promise<MediaDeviceInfo>>()
       .mockRejectedValueOnce(new DOMException("closed", "AbortError"))
+      .mockRejectedValueOnce(new DOMException("denied", "NotAllowedError"))
       .mockRejectedValueOnce(new DOMException("no device", "NotFoundError"));
     devicesWith([], selectAudioOutput);
     const setSinkId = vi.fn(async (_id: string) => {});
     show(videoWith(setSinkId));
     fireEvent.click(await trigger());
     const choose = screen.getByRole("button", { name: "Choose speaker…" });
-    fireEvent.click(choose);
-    await waitFor(() => expect(selectAudioOutput).toHaveBeenCalledTimes(1));
-    await act(async () => {});
-    expect(screen.queryByRole("status")).toBeNull();
+    // Closed, then refused by the patient: both say nothing.
+    for (const times of [1, 2]) {
+      fireEvent.click(choose);
+      await waitFor(() =>
+        expect(selectAudioOutput).toHaveBeenCalledTimes(times),
+      );
+      await act(async () => {});
+      expect(screen.queryByRole("status")).toBeNull();
+    }
     fireEvent.click(choose);
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Could not change the speaker. The current output is unchanged.",
