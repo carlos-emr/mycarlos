@@ -73,3 +73,27 @@ pub(crate) fn key_test_request(key: &str) -> Result<PlannedRequest, RequestError
     let built = request::build_key_test_request(key).map_err(|_| RequestError::BadKey)?;
     Ok(planned(built, PATHS[1]))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_administration_key_is_refused_in_any_case_and_an_ordinary_key_is_not() {
+        // Only the shape check: an administration key manages a whole organization and is never
+        // used to send a document, however its `admin` is written.
+        assert_eq!(check_key("sk-ant-api03-FAKEFAKEFAKEFAKEFAKEa1b2"), Ok(()));
+        for admin in [
+            "sk-ant-admin01-FAKEFAKEFAKEFAKEFAKEa1b2",
+            "sk-ant-Admin01-FAKEFAKEFAKEFAKEFAKEa1b2",
+            "sk-ant-ADMIN01-FAKEFAKEFAKEFAKEFAKEa1b2",
+        ] {
+            assert_eq!(check_key(admin), Err(KeyShape::Administration), "{admin}");
+        }
+        // The `sk-ant-` prefix itself is case-sensitive: an upper-case one is not an Anthropic key.
+        assert_eq!(
+            check_key("SK-ANT-ADMIN01-FAKEFAKEFAKEFAKEFAKEa1b2"),
+            Err(KeyShape::WrongProvider)
+        );
+    }
+}
