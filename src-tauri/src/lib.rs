@@ -20129,6 +20129,20 @@ mod document_text_refusal_tests {
             Some("not_found")
         );
     }
+
+    /// A hidden document answers no per-document command, as a page view of one does not (#240).
+    /// Today the boxes command has no such check, and `read_for_view` checks only reach, so a
+    /// hidden document is decrypted and sent to the PDF helper: this test is ignored until #763.
+    #[test]
+    #[ignore = "#763: vault_page_boxes still computes boxes for a hidden document (#240 covered vault_view_page only)"]
+    fn boxes_on_a_hidden_document_are_not_found() {
+        let fixture = fixture();
+        fixture.store.hide_record(fixture.pdf, 3).unwrap();
+        assert_eq!(
+            boxes_refused(&fixture, fixture.pdf, "FAKE".to_owned(), None),
+            Some("not_found")
+        );
+    }
 }
 
 /// The commands that make, open and change a vault, and that hide what is in it, through the
