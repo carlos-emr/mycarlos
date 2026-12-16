@@ -431,4 +431,41 @@ describe("modal keyboard focus", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  // useModalFocus.ts l.108 and l.94, which the cases above do not reach: a dialog that opens with
+  // nothing in it to focus (a notice with no control), and the hook running before its dialog
+  // element is there at all.
+  it("puts the focus on a dialog that opens with no control, and is not thrown by a dialog not there yet", async () => {
+    function Notice() {
+      const ref = useRef<HTMLElement>(null);
+      useModalFocus(true, ref, () => {});
+      return (
+        <section ref={ref} role="dialog" aria-modal="true" aria-label="Notice">
+          <p>FAKE: the vault was backed up.</p>
+        </section>
+      );
+    }
+    const opener = document.createElement("button");
+    opener.textContent = "Opener";
+    document.body.append(opener);
+    opener.focus();
+    const { unmount } = render(<Notice />);
+    const dialog = screen.getByRole("dialog", { name: "Notice" });
+    expect(dialog).toHaveFocus();
+    expect(dialog).toHaveAttribute("tabindex", "-1");
+    unmount();
+    expect(opener).toHaveFocus();
+
+    function Unattached() {
+      const ref = useRef<HTMLElement>(null);
+      useModalFocus(true, ref, () => {});
+      return <p>FAKE: no dialog element.</p>;
+    }
+    opener.focus();
+    const second = render(<Unattached />);
+    expect(screen.getByText("FAKE: no dialog element.")).toBeVisible();
+    expect(opener).toHaveFocus();
+    second.unmount();
+    opener.remove();
+  });
 });
