@@ -1770,6 +1770,46 @@ mod tests {
     }
 
     #[test]
+    fn the_lock_screen_count_stops_at_its_cap_even_when_more_items_wait() {
+        // The ordinary item cap equals the count cap, so only a folder allowed more items can
+        // show the count stopping: one more well-formed item than the cap, all for this key.
+        let temp = tempfile::tempdir().unwrap();
+        let roomier = Caps {
+            items: COUNT_CAP + 10,
+            ..CAPS
+        };
+        let (folder, keys) = (
+            InboxFolder::new(temp.path(), vault()).with(roomier, roomy),
+            keys(),
+        );
+        for _ in 0..=COUNT_CAP {
+            seal(&folder, &keys, pdf(200)).unwrap();
+        }
+        assert_eq!(folder.count_waiting(&keys.public().key_id()), COUNT_CAP);
+    }
+
+    #[test]
+    fn the_lock_screen_does_not_count_a_part_file_or_a_folder_it_cannot_list() {
+        let temp = tempfile::tempdir().unwrap();
+        let (folder, keys) = (folder(temp.path()), keys());
+        let mine = seal(&folder, &keys, pdf(200)).unwrap();
+        // A whole, readable item under its part name is still an unfinished part: not waiting.
+        fs::copy(
+            folder.dir().join(item_file_name(&mine.item_id)),
+            folder.dir().join(part_file_name(&mine.item_id)),
+        )
+        .unwrap();
+        assert_eq!(folder.count_waiting(&keys.public().key_id()), 1);
+
+        // Where the folder should be there is a plain file: nothing can be listed, nothing waits.
+        let blocked = tempfile::tempdir().unwrap();
+        let unlistable = InboxFolder::new(blocked.path(), vault()).with(CAPS, roomy);
+        fs::create_dir_all(unlistable.dir().parent().unwrap()).unwrap();
+        fs::write(unlistable.dir(), b"FAKE not a folder").unwrap();
+        assert_eq!(unlistable.count_waiting(&keys.public().key_id()), 0);
+    }
+
+    #[test]
     fn the_public_key_file_is_read_only_when_it_is_exactly_a_usable_key() {
         let temp = tempfile::tempdir().unwrap();
         let (folder, keys) = (folder(temp.path()), keys());
