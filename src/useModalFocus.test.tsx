@@ -1,7 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { userEvent } from "vitest/browser";
 import { useRef, useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useModalFocus } from "./useModalFocus";
 
 function Dialog({ close }: { close: () => void }) {
@@ -431,41 +431,78 @@ describe("modal keyboard focus", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+});
 
-  // useModalFocus.ts l.108 and l.94, which the cases above do not reach: a dialog that opens with
-  // nothing in it to focus (a notice with no control), and the hook running before its dialog
-  // element is there at all.
-  it("puts the focus on a dialog that opens with no control, and is not thrown by a dialog not there yet", async () => {
-    function Notice() {
-      const ref = useRef<HTMLElement>(null);
-      useModalFocus(true, ref, () => {});
-      return (
-        <section ref={ref} role="dialog" aria-modal="true" aria-label="Notice">
-          <p>FAKE: the vault was backed up.</p>
-        </section>
-      );
-    }
-    const opener = document.createElement("button");
+// useModalFocus.ts l.108, l.94 and l.135, which the cases above do not reach directly: a dialog
+// that opens with nothing in it to focus (a notice with no control), the hook running before its
+// dialog element is there at all, and Escape pressed to cancel an input method's candidate.
+describe("useModalFocus, edges", () => {
+  let opener: HTMLButtonElement;
+  beforeEach(() => {
+    opener = document.createElement("button");
     opener.textContent = "Opener";
     document.body.append(opener);
     opener.focus();
+  });
+  afterEach(() => {
+    cleanup();
+    opener.remove();
+  });
+
+  function Notice({ close = () => {} }: { close?: () => void }) {
+    const ref = useRef<HTMLElement>(null);
+    useModalFocus(true, ref, close);
+    return (
+      <section ref={ref} role="dialog" aria-modal="true" aria-label="Notice">
+        <p>FAKE: the vault was backed up.</p>
+      </section>
+    );
+  }
+
+  it("puts the focus on a dialog that opens with no control, and gives it back", () => {
     const { unmount } = render(<Notice />);
     const dialog = screen.getByRole("dialog", { name: "Notice" });
     expect(dialog).toHaveFocus();
     expect(dialog).toHaveAttribute("tabindex", "-1");
     unmount();
     expect(opener).toHaveFocus();
+  });
 
+  it("neither throws nor moves the focus when its dialog element is not there", () => {
     function Unattached() {
       const ref = useRef<HTMLElement>(null);
       useModalFocus(true, ref, () => {});
       return <p>FAKE: no dialog element.</p>;
     }
-    opener.focus();
-    const second = render(<Unattached />);
+    render(<Unattached />);
     expect(screen.getByText("FAKE: no dialog element.")).toBeVisible();
     expect(opener).toHaveFocus();
-    second.unmount();
-    opener.remove();
   });
+
+  it.each([
+    ["composition", { isComposing: true }],
+    ["composition compatibility", { keyCode: 229 }],
+  ] as const)(
+    "leaves an Escape during %s input to the input method, and closes on the next",
+    (_kind, flags) => {
+      const close = vi.fn();
+      render(<Notice close={close} />);
+      const escape = (init: KeyboardEventInit) => {
+        const event = new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+          ...init,
+        });
+        window.dispatchEvent(event);
+        return event;
+      };
+      const composing = escape(flags);
+      expect(close).not.toHaveBeenCalled();
+      expect(composing.defaultPrevented).toBe(false);
+      const plain = escape({});
+      expect(close).toHaveBeenCalledOnce();
+      expect(plain.defaultPrevented).toBe(true);
+    },
+  );
 });
