@@ -3303,4 +3303,97 @@ mod tests {
             );
         }
     }
+
+    /// A source that gives its first bytes, then fails; with `raise`, the add is cancelled just
+    /// before the failure, as a cancel that closes the source would.
+    struct FailingSource<'a> {
+        first: Option<Vec<u8>>,
+        raise: Option<&'a AtomicBool>,
+    }
+    impl Read for FailingSource<'_> {
+        fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+            if let Some(first) = self.first.take() {
+                into[..first.len()].copy_from_slice(&first);
+                return Ok(first.len());
+            }
+            if let Some(cancel) = self.raise {
+                cancel.store(true, Ordering::SeqCst);
+            }
+            Err(std::io::Error::other("FAKE read failure"))
+        }
+    }
+
+    #[test]
+    fn a_source_that_fails_mid_copy_is_unreadable_unless_the_add_was_cancelled() {
+        let (bytes, list) = fake(1 << 16);
+        let temp = tempfile::tempdir().unwrap();
+        let cancel = AtomicBool::new(false);
+        let mut failing = FailingSource {
+            first: Some(bytes[..4096].to_vec()),
+            raise: None,
+        };
+        assert_eq!(
+            copy_checked(
+                &mut failing,
+                &temp.path().join("failed.part"),
+                &list[0],
+                &cancel,
+                0,
+                &mut |_, _| {}
+            ),
+            Err(ModelError::Unreadable)
+        );
+        let mut cancelled = FailingSource {
+            first: Some(bytes[..4096].to_vec()),
+            raise: Some(&cancel),
+        };
+        assert_eq!(
+            copy_checked(
+                &mut cancelled,
+                &temp.path().join("cancelled.part"),
+                &list[0],
+                &cancel,
+                0,
+                &mut |_, _| {}
+            ),
+            Err(ModelError::Cancelled)
+        );
+    }
+
+    #[test]
+    fn a_kept_part_of_another_length_or_a_cancel_while_it_is_checked_again_stops_a_resume() {
+        let (bytes, list) = fake(1 << 16);
+        let temp = tempfile::tempdir().unwrap();
+        let part = temp.path().join("kept.part");
+        // 2000 bytes kept where the resume counts 1000: appending at its end would make a file
+        // with the right hash of what was read but 1000 bytes too many.
+        fs::write(&part, &bytes[..2000]).unwrap();
+        let cancel = AtomicBool::new(false);
+        let mut rest = std::io::Cursor::new(bytes[1000..].to_vec());
+        assert_eq!(
+            copy_checked(&mut rest, &part, &list[0], &cancel, 1000, &mut |_, _| {}),
+            Err(ModelError::Storage)
+        );
+        assert_eq!(fs::read(&part).unwrap(), bytes[..2000]);
+
+        // The kept bytes are hashed again before anything is appended: a cancel stops that.
+        fs::write(&part, &bytes[..1000]).unwrap();
+        cancel.store(true, Ordering::SeqCst);
+        let mut reported = Vec::new();
+        assert_eq!(
+            copy_checked(
+                &mut rest,
+                &part,
+                &list[0],
+                &cancel,
+                1000,
+                &mut |done, of| reported.push((done, of))
+            ),
+            Err(ModelError::Cancelled)
+        );
+        // Only the opening report of the kept bytes: none of them was hashed again.
+        assert_eq!(reported, [(1000, 1 << 16)]);
+        assert_eq!(fs::read(&part).unwrap(), bytes[..1000]);
+        assert_eq!(rest.position(), 0, "the source is not read");
+    }
 }
