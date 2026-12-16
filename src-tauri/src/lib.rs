@@ -20130,3 +20130,274 @@ mod document_text_refusal_tests {
         );
     }
 }
+
+/// The commands that make, open and change a vault, and that hide what is in it, through the
+/// command itself: what each leaves of the picks and read texts a session holds.
+#[cfg(test)]
+mod vault_command_tests {
+    use super::*;
+
+    const PASSPHRASE: &str = "river-azimuth-cobalt-sparrow-934";
+    const NEW_PASSPHRASE: &str = "harbor-quartz-lantern-meadow-517";
+    const WRONG_PASSPHRASE: &str = "wrong-FAKE-passphrase-for-nobody";
+
+    struct Fixture {
+        _temp: tempfile::TempDir,
+        app: tauri::App<tauri::test::MockRuntime>,
+        store: Arc<VaultStore>,
+        picks: Arc<PendingPicks>,
+    }
+
+    /// A mock app over a FAKE vault folder: with an open vault holding "FAKE Zorvana", or empty.
+    fn fixture(created: bool) -> Fixture {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Arc::new(VaultStore::new(temp.path().join("FAKE-vault")));
+        if created {
+            store.create(PASSPHRASE, "FAKE Zorvana", 1).unwrap();
+        }
+        let picks = Arc::new(PendingPicks::default());
+        let app = tauri::test::mock_builder()
+            .manage(StoreHandle::single(Arc::clone(&store)))
+            .manage(Arc::clone(&picks))
+            .manage(Arc::new(AttemptThrottle::new(None)))
+            .build(production_context())
+            .unwrap();
+        Fixture {
+            _temp: temp,
+            app,
+            store,
+            picks,
+        }
+    }
+
+    fn code<T>(result: CommandResult<T>) -> Option<&'static str> {
+        result.err().map(|error| error.code)
+    }
+
+    fn ok<T>(result: CommandResult<T>) -> T {
+        result.unwrap_or_else(|error| panic!("refused: {}", error.code))
+    }
+
+    /// A restore pick in this session: it stands for every pick a new session ends.
+    fn pick(fixture: &Fixture) -> Uuid {
+        let path = tauri_plugin_fs::FilePath::Path("/FAKE/backup.mycarlosbackup".into());
+        fixture.picks.restores.store(fixture.picks.session(), path)
+    }
+
+    fn pick_is_live(fixture: &Fixture, pick: Uuid) -> bool {
+        fixture
+            .picks
+            .restores
+            .peek_within(pick, fixture.picks.session(), RESTORE_PICK_TTL)
+            .is_some()
+    }
+
+    fn person(fixture: &Fixture, name: &str) -> Uuid {
+        let snapshot = fixture.store.snapshot().unwrap();
+        snapshot
+            .profiles
+            .iter()
+            .find(|profile| profile.display_name == name)
+            .unwrap()
+            .id
+    }
+
+    fn import(fixture: &Fixture, profile: Uuid, name: &str) -> Uuid {
+        fixture
+            .store
+            .import(
+                profile,
+                vec![],
+                vec![vault::ImportSource {
+                    display_name: name.to_owned(),
+                    reader: Box::new(std::io::Cursor::new(
+                        format!("%PDF-1.7 {name}").into_bytes(),
+                    )),
+                }],
+                2,
+            )
+            .unwrap()
+            .imported[0]
+    }
+
+    /// A document's text as the reader read it, kept for a later save.
+    fn read_text(fixture: &Fixture, record_id: Uuid) -> Uuid {
+        fixture.picks.store_text(
+            fixture.picks.session(),
+            TextTicket {
+                record_id,
+                cut_after_page: None,
+                truncated: false,
+                pages_missing: false,
+                last_index: Some(0),
+                page_count: 1,
+                pages_digest: pages_digest([(0, "FAKE text")]),
+            },
+        )
+    }
+
+    fn create(fixture: &Fixture, person: &str) -> CommandResult<VaultSnapshot> {
+        tauri::async_runtime::block_on(vault_create(
+            fixture.app.state(),
+            fixture.app.state(),
+            fixture.app.state(),
+            CreateVaultRequest {
+                passphrase: PASSPHRASE.to_owned(),
+                initial_profile_name: person.to_owned(),
+                vault_name: None,
+            },
+        ))
+    }
+
+    #[test]
+    fn creating_a_vault_opens_it_with_its_first_person_in_a_new_session() {
+        let fixture = fixture(false);
+        let pick = pick(&fixture);
+        let snapshot = ok(create(&fixture, "FAKE Zorvana"));
+        assert!(snapshot
+            .profiles
+            .iter()
+            .any(|profile| profile.display_name == "FAKE Zorvana"));
+        assert!(!pick_is_live(&fixture, pick));
+    }
+
+    #[test]
+    fn creating_over_a_vault_is_refused_and_leaves_the_session_alone() {
+        let fixture = fixture(true);
+        let pick = pick(&fixture);
+        assert_eq!(
+            code(create(&fixture, "FAKE Neralis")),
+            Some("already_exists")
+        );
+        assert!(pick_is_live(&fixture, pick));
+        let snapshot = fixture.store.snapshot().unwrap();
+        assert!(!snapshot
+            .profiles
+            .iter()
+            .any(|profile| profile.display_name == "FAKE Neralis"));
+    }
+
+    fn unlock(fixture: &Fixture, passphrase: &str) -> CommandResult<VaultSnapshot> {
+        tauri::async_runtime::block_on(vault_unlock(
+            fixture.app.state(),
+            fixture.app.state(),
+            fixture.app.state(),
+            PassphraseRequest {
+                passphrase: passphrase.to_owned(),
+            },
+        ))
+    }
+
+    #[test]
+    fn a_wrong_passphrase_leaves_the_vault_locked_and_the_session_alone() {
+        let fixture = fixture(true);
+        fixture.store.lock();
+        let pick = pick(&fixture);
+        assert_eq!(
+            code(unlock(&fixture, WRONG_PASSPHRASE)),
+            Some("wrong_passphrase")
+        );
+        assert!(pick_is_live(&fixture, pick));
+        assert!(matches!(fixture.store.status(), Ok(VaultStatus::Locked)));
+    }
+
+    #[test]
+    fn the_right_passphrase_opens_the_vault_in_a_new_session() {
+        let fixture = fixture(true);
+        fixture.store.lock();
+        let pick = pick(&fixture);
+        let snapshot = ok(unlock(&fixture, PASSPHRASE));
+        assert!(snapshot
+            .profiles
+            .iter()
+            .any(|profile| profile.display_name == "FAKE Zorvana"));
+        assert!(!pick_is_live(&fixture, pick));
+    }
+
+    fn change_passphrase(fixture: &Fixture, current: &str) -> CommandResult<()> {
+        tauri::async_runtime::block_on(vault_change_passphrase(
+            fixture.app.state(),
+            fixture.app.state(),
+            ChangePassphraseRequest {
+                current_passphrase: current.to_owned(),
+                new_passphrase: NEW_PASSPHRASE.to_owned(),
+            },
+        ))
+    }
+
+    #[test]
+    fn a_passphrase_change_with_a_wrong_current_one_is_refused_and_changes_nothing() {
+        let fixture = fixture(true);
+        assert_eq!(
+            code(change_passphrase(&fixture, WRONG_PASSPHRASE)),
+            Some("wrong_passphrase")
+        );
+        fixture.store.lock();
+        fixture.store.unlock(PASSPHRASE).unwrap();
+    }
+
+    #[test]
+    fn after_a_passphrase_change_only_the_new_one_opens_the_vault() {
+        let fixture = fixture(true);
+        ok(change_passphrase(&fixture, PASSPHRASE));
+        fixture.store.lock();
+        assert!(matches!(
+            fixture.store.unlock(PASSPHRASE),
+            Err(VaultError::WrongPassphrase)
+        ));
+        fixture.store.unlock(NEW_PASSPHRASE).unwrap();
+    }
+
+    #[test]
+    fn hiding_a_document_forgets_its_read_text_and_no_other_documents() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        let hidden = import(&fixture, zorvana, "FAKE letter.pdf");
+        let kept = import(&fixture, zorvana, "FAKE results.pdf");
+        let (hidden_text, kept_text) = (read_text(&fixture, hidden), read_text(&fixture, kept));
+        ok(tauri::async_runtime::block_on(vault_hide_record(
+            fixture.app.state(),
+            fixture.app.state(),
+            RecordIdRequest { record_id: hidden },
+        )));
+        assert!(fixture.picks.peek_text(hidden_text, hidden).is_err());
+        assert!(fixture.picks.peek_text(kept_text, kept).is_ok());
+        let snapshot = fixture.store.snapshot().unwrap();
+        let record = snapshot.records.iter().find(|record| record.id == hidden);
+        assert!(record.is_some_and(|record| record.hidden.is_some()));
+    }
+
+    fn hide_person(fixture: &Fixture, profile_id: Uuid) -> CommandResult<()> {
+        tauri::async_runtime::block_on(vault_hide_profile(
+            fixture.app.state(),
+            fixture.app.state(),
+            ProfileIdRequest { profile_id },
+        ))
+    }
+
+    #[test]
+    fn hiding_a_person_forgets_the_read_text_of_their_documents_only() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        let neralis = fixture.store.create_profile("FAKE Neralis", 3).unwrap();
+        let theirs = import(&fixture, neralis, "FAKE letter.pdf");
+        let other = import(&fixture, zorvana, "FAKE results.pdf");
+        let (their_text, other_text) = (read_text(&fixture, theirs), read_text(&fixture, other));
+        ok(hide_person(&fixture, neralis));
+        assert!(fixture.picks.peek_text(their_text, theirs).is_err());
+        assert!(fixture.picks.peek_text(other_text, other).is_ok());
+    }
+
+    #[test]
+    fn a_refused_hide_of_the_last_person_forgets_nothing() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        let theirs = import(&fixture, zorvana, "FAKE letter.pdf");
+        let text = read_text(&fixture, theirs);
+        assert_eq!(
+            code(hide_person(&fixture, zorvana)),
+            Some("last_visible_profile")
+        );
+        assert!(fixture.picks.peek_text(text, theirs).is_ok());
+    }
+}
