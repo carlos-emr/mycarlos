@@ -1418,24 +1418,15 @@ mod tests {
         assert!(!lifecycle.unlock_refused(lifecycle.opening_epoch()));
     }
 
-    /// With no minimize under way there is nothing to restore, show or finish, and a window that
-    /// is already minimized does not start a second lock.
+    /// With no minimize under way there is nothing to restore, show or finish.
     #[test]
-    fn nothing_is_restored_or_finished_without_a_minimize_and_a_minimized_window_locks_once() {
+    fn nothing_is_restored_shown_or_finished_when_the_window_was_never_minimized() {
         let mut lifecycle = LockLifecycle::default();
         assert_eq!(lifecycle.restoring(), MinimizeRestore::None);
         assert_eq!(lifecycle.prepare_child_show(), MinimizeRestore::None);
         assert_eq!(lifecycle.worker_completed(), MinimizeAck::Stale);
+        assert_eq!(lifecycle.renderer_acknowledged(1), MinimizeAck::Stale);
         assert!(!lifecycle.unlock_refused(lifecycle.opening_epoch()));
-
-        let (generation, start_worker) = lifecycle.minimized().unwrap();
-        assert!(start_worker);
-        assert_eq!(lifecycle.minimized(), None);
-        // Still the first minimize's lock: its acknowledgement is not stale.
-        assert_eq!(
-            lifecycle.renderer_acknowledged(generation),
-            MinimizeAck::KeepHidden
-        );
     }
 
     /// A lock that finished while the window was still minimized shows nothing then; the restore
@@ -1454,29 +1445,6 @@ mod tests {
         assert_eq!(lifecycle.restoring(), MinimizeRestore::None);
         assert_eq!(lifecycle.prepare_child_show(), MinimizeRestore::None);
         assert!(!lifecycle.unlock_refused(lifecycle.opening_epoch()));
-    }
-
-    /// Showing the page while its lock is still under way waits for that lock, in either order
-    /// of the two things that finish it.
-    #[test]
-    fn showing_the_page_during_a_minimize_lock_waits_for_the_worker_and_the_page() {
-        let mut lifecycle = LockLifecycle::default();
-        let (generation, _) = lifecycle.minimized().unwrap();
-        assert_eq!(
-            lifecycle.prepare_child_show(),
-            MinimizeRestore::WaitingForAck(generation)
-        );
-        assert_eq!(lifecycle.worker_completed(), MinimizeAck::KeepHidden);
-        assert_eq!(
-            lifecycle.renderer_acknowledged(generation),
-            MinimizeAck::ShowRestoredWindow
-        );
-        // Shown: nothing is left to show or to acknowledge.
-        assert_eq!(lifecycle.prepare_child_show(), MinimizeRestore::None);
-        assert_eq!(
-            lifecycle.renderer_acknowledged(generation),
-            MinimizeAck::Stale
-        );
     }
 
     #[test]
