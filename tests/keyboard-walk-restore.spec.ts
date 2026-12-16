@@ -58,7 +58,9 @@ test("restoring another vault's backup works from the keyboard alone, at every s
   await press(page, en("restore.choose"));
   await expect(form.getByRole("status")).toHaveText(en("restore.chosen"));
   await walk(page, "restore, a backup chosen");
-  await screenReaderSmoke(page, "restore, a backup chosen", form);
+  // The whole screen: the restore form has no heading of its own, it sits under "Unlock your
+  // vault".
+  await screenReaderSmoke(page, "restore, a backup chosen");
 
   // A passphrase the backup was not made with: refused, in the form.
   const secret = form.getByLabel(en("restore.passphrase.label"), {
@@ -69,7 +71,7 @@ test("restoring another vault's backup works from the keyboard alone, at every s
   await press(page, en("restore.check"));
   await expect(form.getByRole("alert")).toHaveText(en("unlock.restoreFailed"));
   await walk(page, "restore, the check refused");
-  await screenReaderSmoke(page, "restore, the check refused", form);
+  await screenReaderSmoke(page, "restore, the check refused");
 
   // The backup's own passphrase: what restoring does is said, and the patient must agree first.
   await secret.focus();
@@ -89,7 +91,7 @@ test("restoring another vault's backup works from the keyboard alone, at every s
   });
   await expect(restore).toBeDisabled();
   await walk(page, "restore, agreement asked");
-  await screenReaderSmoke(page, "restore, agreement asked", form);
+  await screenReaderSmoke(page, "restore, agreement asked");
 
   // Space agrees; Restore backup is then a Tab stop too.
   await agree.focus();

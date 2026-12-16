@@ -7,8 +7,8 @@ import {
 import { translate } from "./support/fluent";
 import { fakeVaultWith, myRecords } from "./support/vaultFake";
 
-// Keyboard only (#70), the screens keyboard-walk.spec.ts does not reach: Shared with me with a
-// linked clinic's documents (#61), the Notifications page, and Security with a linked clinic
+// Keyboard only (#70), the screens keyboard-walk.spec.ts does not reach: Shared with me, with files
+// shared to myCarlos in a library linked to a clinic (#61), the Notifications page, and Security with a linked clinic
 // (Connected clinics). On each, Tab reaches every control in page order, each shows its focus and
 // is not hidden, and Tab and Shift+Tab go all the way round (walk() in support/a11y.ts); the
 // screen-reader smoke check reads names, headings and the words that lead each name. Each screen
@@ -47,12 +47,16 @@ async function byKeyboard(page: Page, name: string | RegExp) {
   await page.keyboard.press("Enter");
 }
 
-async function openLinkedLibrary(page: Page) {
+/** Files shared to myCarlos from outside, which the library files under Shared with me. */
+const SHARED = ["FAKE Shared 1.pdf", "FAKE Shared 2.pdf", "FAKE Shared 3.pdf"];
+
+async function openLinkedLibrary(page: Page, received: string[] = []) {
   await fakeVaultWith(page, {
     start: "unlocked",
     portal: "linked",
     newClinicDocuments: NEW,
     seenClinicDocuments: SEEN,
+    received,
   });
   await page.goto("/");
   await expect(myRecords(page)).toBeVisible();
@@ -61,7 +65,15 @@ async function openLinkedLibrary(page: Page) {
 test("Shared with me, with a linked clinic's documents, works from the keyboard alone", async ({
   page,
 }) => {
-  await openLinkedLibrary(page);
+  await openLinkedLibrary(page, SHARED);
+  // The linked clinic's documents go to My records; Shared with me holds what was shared to
+  // myCarlos, added as soon as the unlocked library asks.
+  await expect(
+    page.getByText(
+      en("interface.notice.sharedAdded", { count: SHARED.length }),
+      { exact: true },
+    ),
+  ).toBeVisible();
   await byKeyboard(page, /^Shared with me/);
   await expect(
     page.getByRole("heading", { level: 1, name: "Shared with me" }),

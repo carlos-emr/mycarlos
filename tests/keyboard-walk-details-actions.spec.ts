@@ -60,7 +60,9 @@ async function walkDialog(page: Page, dialog: Locator, where: string) {
 
 /**
  * Presses `action` in the details of `name` with Enter, checks and walks the screen it opens,
- * then Escape back to the details and Escape again back to the document.
+ * then Escape back to the details and Escape again back to the document. With `replaces`, the
+ * screen takes the place of the details (Read does: the reader is opened in their stead), so
+ * one Escape closes it and gives the focus back to the document itself.
  */
 async function actionByKeyboard(
   page: Page,
@@ -68,6 +70,7 @@ async function actionByKeyboard(
   action: string,
   opened: (page: Page) => Locator,
   where: string,
+  replaces = false,
 ) {
   const { opener, details } = await detailsByKeyboard(page, name);
   await details.getByRole("button", { name: action, exact: true }).focus();
@@ -86,6 +89,11 @@ async function actionByKeyboard(
 
   await page.keyboard.press("Escape");
   await expect(screen).toBeHidden();
+  if (replaces) {
+    await expect(details).toBeHidden();
+    await expect(opener).toBeFocused();
+    return;
+  }
   await expect(details).toBeVisible();
   await expect
     .poll(
@@ -120,6 +128,7 @@ test("Read, from a document's details, works from the keyboard alone", async ({
         }),
       }),
     "the reader",
+    true,
   );
   await expectOnlyFakedCommands(page);
 });
