@@ -20760,6 +20760,145 @@ mod vault_command_tests {
         assert!(fixture.picks.peek_text(filed_text, filed).is_err());
         assert!(fixture.picks.peek_text(loose_text, loose).is_ok());
     }
+
+    fn record(fixture: &Fixture, record_id: Uuid) -> vault::VaultRecord {
+        let snapshot = fixture.store.snapshot().unwrap();
+        snapshot
+            .records
+            .into_iter()
+            .find(|record| record.id == record_id)
+            .unwrap()
+    }
+
+    #[test]
+    fn unhiding_brings_back_that_document_only() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        let (letter, results) = (
+            import(&fixture, zorvana, "FAKE letter.pdf"),
+            import(&fixture, zorvana, "FAKE results.pdf"),
+        );
+        fixture.store.hide_record(letter, 2).unwrap();
+        fixture.store.hide_record(results, 3).unwrap();
+        ok(tauri::async_runtime::block_on(vault_unhide_record(
+            fixture.app.state(),
+            RecordIdRequest { record_id: letter },
+        )));
+        assert!(record(&fixture, letter).hidden.is_none());
+        assert!(record(&fixture, results).hidden.is_some());
+    }
+
+    #[test]
+    fn restoring_a_person_or_a_folder_brings_back_that_one_only() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        let quillon = person(&fixture, "FAKE Quillon");
+        let letters = create_folder(&fixture, zorvana, None, "FAKE Letters");
+        let scans = create_folder(&fixture, zorvana, None, "FAKE Scans");
+        fixture.store.hide_profile(quillon, 2).unwrap();
+        fixture.store.hide_folder(letters, 3).unwrap();
+        fixture.store.hide_folder(scans, 4).unwrap();
+        // Nothing arrived for the person while hidden: there is nothing to offer back.
+        let arrived = ok(tauri::async_runtime::block_on(vault_restore_profile(
+            fixture.app.state(),
+            ProfileIdRequest {
+                profile_id: quillon,
+            },
+        )));
+        assert!(arrived.is_empty());
+        let snapshot = fixture.store.snapshot().unwrap();
+        assert!(snapshot.profiles.iter().any(|p| p.id == quillon));
+        assert!(snapshot.hidden_profiles.is_empty());
+        ok(tauri::async_runtime::block_on(vault_restore_folder(
+            fixture.app.state(),
+            FolderIdRequest { folder_id: letters },
+        )));
+        assert!(folder(&fixture, letters).hidden.is_none());
+        let snapshot = fixture.store.snapshot().unwrap();
+        assert!(!snapshot
+            .folders
+            .iter()
+            .any(|f| f.id == scans && f.hidden.is_none()));
+    }
+
+    #[test]
+    fn a_document_is_filed_in_the_folders_given_alone_or_with_others() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        let letters = create_folder(&fixture, zorvana, None, "FAKE Letters");
+        let scans = create_folder(&fixture, zorvana, None, "FAKE Scans");
+        let (letter, results) = (
+            import(&fixture, zorvana, "FAKE letter.pdf"),
+            import(&fixture, zorvana, "FAKE results.pdf"),
+        );
+        ok(tauri::async_runtime::block_on(vault_assign_folders(
+            fixture.app.state(),
+            AssignFoldersRequest {
+                record_id: letter,
+                folder_ids: vec![letters],
+            },
+        )));
+        assert_eq!(record(&fixture, letter).folder_ids, [letters]);
+        assert!(record(&fixture, results).folder_ids.is_empty());
+        ok(tauri::async_runtime::block_on(vault_assign_folders_batch(
+            fixture.app.state(),
+            AssignFoldersBatchRequest {
+                record_ids: vec![letter, results],
+                folder_ids: vec![scans],
+            },
+        )));
+        for id in [letter, results] {
+            assert!(record(&fixture, id).folder_ids.contains(&scans), "{id}");
+        }
+    }
+
+    #[test]
+    fn a_document_moves_to_the_person_and_folders_given() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        let quillon = person(&fixture, "FAKE Quillon");
+        let theirs = create_folder(&fixture, quillon, None, "FAKE Letters");
+        let letter = import(&fixture, zorvana, "FAKE letter.pdf");
+        let moved = ok(tauri::async_runtime::block_on(vault_move_to_person(
+            fixture.app.state(),
+            MoveToPersonRequest {
+                record_ids: vec![letter],
+                profile_id: quillon,
+                folder_ids: vec![theirs],
+            },
+        )));
+        assert_eq!(moved.moved, [letter]);
+        assert!(moved.already_there.is_empty());
+        let now = record(&fixture, letter);
+        assert_eq!((now.profile_id, now.folder_ids), (quillon, vec![theirs]));
+    }
+
+    #[test]
+    fn a_move_with_too_many_folders_is_refused_before_the_vault_is_asked() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        let letter = import(&fixture, zorvana, "FAKE letter.pdf");
+        fixture.store.lock();
+        let moved = |count: usize| {
+            let request = MoveToPersonRequest {
+                record_ids: vec![letter],
+                profile_id: zorvana,
+                folder_ids: (0..count).map(|_| Uuid::new_v4()).collect(),
+            };
+            match tauri::async_runtime::block_on(vault_move_to_person(fixture.app.state(), request))
+            {
+                Ok(_) => panic!("moved"),
+                Err(error) => error.code,
+            }
+        };
+        // One past the limit is refused as such, though the vault is locked; at the limit the
+        // vault is asked, and it is locked.
+        let invalid = PublicError::from(VaultError::Invalid).code;
+        let locked = PublicError::from(VaultError::Locked).code;
+        assert_ne!(invalid, locked);
+        assert_eq!(moved(vault::MAX_FOLDER_ASSIGNMENTS + 1), invalid);
+        assert_eq!(moved(vault::MAX_FOLDER_ASSIGNMENTS), locked);
+    }
 }
 
 /// The two commands of "Find my other vaults" (#357 4c-2), against a scripted source of vaults:
