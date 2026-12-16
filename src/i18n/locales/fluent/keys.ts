@@ -870,6 +870,8 @@ export const MESSAGE_KEYS = [
   "portal.unlockRefused",
   "library.source.clinic",
   "library.source.manualImport",
+  "library.portalAddress",
+  "library.source.portal",
   "library.status.keyRevoked",
   "library.status.unverified",
   "library.status.verified",
@@ -2727,6 +2729,8 @@ const FLUENT_IDS_BY_KEY = {
   "portal.unlockRefused": "portal-unlockRefused",
   "library.source.clinic": "library-source-clinic",
   "library.source.manualImport": "library-source-manualImport",
+  "library.portalAddress": "library-portalAddress",
+  "library.source.portal": "library-source-portal",
   "library.status.keyRevoked": "library-status-keyRevoked",
   "library.status.unverified": "library-status-unverified",
   "library.status.verified": "library-status-verified",
@@ -4708,6 +4712,8 @@ export interface MessageArgsByKey {
   "portal.unlockRefused": { count: FluentArgument };
   "library.source.clinic": { clinic: FluentArgument };
   "library.source.manualImport": undefined;
+  "library.portalAddress": undefined;
+  "library.source.portal": { host: FluentArgument };
   "library.status.keyRevoked": undefined;
   "library.status.unverified": undefined;
   "library.status.verified": undefined;

@@ -118,6 +118,7 @@ import { useVaultDragDrop, type DragItem } from "./useVaultDragDrop";
 import { folderPath, folderSubtree, recordPath } from "./folderTree";
 import { ANNOUNCE_DELAY_MS } from "./announce";
 import { useLibraryFocus } from "./useLibraryFocus";
+import { useSearchHintCut } from "./searchHint";
 import { useMediaMatch } from "./smallWindow";
 import type { UnfinishedRecoveryKey } from "./unfinishedRecoveryKey";
 import {
@@ -680,7 +681,6 @@ export function VaultLibrary({
   // inside the box, so its words go above the box, where they can wrap. In em, so the reader's
   // text size counts.
   const narrowForHint = useMediaMatch("(max-width: 22em)");
-  const hintAbove = inShared && narrowForHint;
   const profile =
     people.find((candidate) => candidate.id === profileId) ?? people[0];
   const folders = useMemo(
@@ -1286,6 +1286,8 @@ export function VaultLibrary({
   // gone by then (the banner that offered the setup, the Create screen), focus
   // would be left on nothing: put it on the page's heading.
   const pageHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  // The element, not a ref object: the box is a new one each time the search row comes back.
+  const [searchBox, setSearchBox] = useState<HTMLLabelElement | null>(null);
   // The list's scroll region and the search row that sticks to its top (styles.css, "fits the
   // window"): the region's scroll-padding is the row's height, so that a row focused from below
   // (Shift+Tab, an arrow) is not left under the sticky row (WCAG 2.2, 2.4.11), at any text size.
@@ -2841,6 +2843,11 @@ export function VaultLibrary({
     : currentFolder
       ? translateNow("interface.VaultLibrary.searchThisFolderAndItsSubfolders")
       : translateNow("interface.search.all", { location: rootLocationTitle });
+  // #732: where the box is too narrow for the hint (large text, App zoom, a long name), its words
+  // go above the box, where they can wrap, instead of being cut off inside it. Shared with me on a
+  // narrow window keeps #723's rule as well.
+  const hintCut = useSearchHintCut(searchBox, searchLabel);
+  const hintAbove = hintCut || (inShared && narrowForHint);
 
   return (
     <div
@@ -3325,6 +3332,7 @@ export function VaultLibrary({
                     has room; otherwise it goes under the box (#84 large text). */}
                   <div className="library-search-row" ref={searchRowRef}>
                     <label
+                      ref={setSearchBox}
                       className={
                         hintAbove ? "search search-words-above" : "search"
                       }

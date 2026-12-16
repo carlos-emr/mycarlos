@@ -179,6 +179,10 @@ export interface VaultRecord {
    * it (#88). Present whether or not the document is Verified now; absent for a manual import. */
   clinicId?: string;
   clinicName?: string;
+  /** The host of the portal this document came through, from the link of this vault that checked
+   * it (#707): ASCII, so a look-alike shows as `xn--…`, with `:port` when not 443. Absent for a
+   * manual import and for a document from a handover. */
+  portalHost?: string;
   /** True when the clinic has revoked the key that signed this document. It then is not shown as
    * Verified. A revoked key is not proof that the document is false. */
   signatureKeyRevoked?: boolean;

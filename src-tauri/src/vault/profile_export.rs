@@ -95,7 +95,12 @@ impl VaultStore {
         let (package, mut report, sources) =
             self.build_package_manifest(unlocked, profile, options, now_ms)?;
         let context = Self::name_words(profile);
-        let mut writer = PackageWriter::create(sink, secret, &context)?;
+        let mut writer = {
+            // The package key is derived here from a typed passphrase: one derivation at a time,
+            // as an unlock (#695).
+            let _work = self.start_kdf_work()?;
+            PackageWriter::create(sink, secret, &context)?
+        };
         report.package_id = writer.package_id();
         writer
             .write_manifest(&package)
@@ -393,7 +398,13 @@ impl VaultStore {
         fail_at_test_boundary("export.before-verify")?;
         file.seek(io::SeekFrom::Start(0))?;
         let still_open = || !self.cancel_io.load(Ordering::Acquire);
-        verify_written(BufReader::new(&mut *file), secret, &digests, &still_open)?;
+        let reader = {
+            // One key derivation at a time, as an unlock (#695): the session lock is not held here.
+            let _work = self.start_kdf_work()?;
+            PackageReader::open(BufReader::new(&mut *file), secret)
+                .map_err(error_of_written_package)?
+        };
+        verify_read_back(reader, &digests, &still_open)?;
         terminate_at_test_boundary("export.before-rename");
         fail_at_test_boundary("export.before-rename")?;
         // A vault locked while the file was read back must not leave a file renamed into place
@@ -761,14 +772,26 @@ fn error_of_written_package(error: PackageError) -> VaultError {
 /// checked first, then every object is decrypted and hashed, then the whole is verified. It
 /// must find exactly the objects, sizes and hashes the writer saw. Until this passes the
 /// export has not succeeded: a file that does not read back is a file the patient would
-/// carry to the other device and learn about there.
+/// carry to the other device and learn about there. The export itself opens the package under
+/// `start_kdf_work` and calls [`verify_read_back`]; this whole is what the tests drive.
+#[cfg(test)]
 pub(crate) fn verify_written<R: Read + Seek>(
     source: R,
     secret: PackageSecret<'_>,
     expected: &[ObjectRead],
     still_open: &dyn Fn() -> bool,
 ) -> Result<(), VaultError> {
-    let mut reader = PackageReader::open(source, secret).map_err(error_of_written_package)?;
+    let reader = PackageReader::open(source, secret).map_err(error_of_written_package)?;
+    verify_read_back(reader, expected, still_open)
+}
+
+/// [`verify_written`] after the open: the open is where a passphrase's key derivation is, which
+/// an export takes under `start_kdf_work` (#695) and only for the open, not the whole read-back.
+fn verify_read_back<R: Read + Seek>(
+    mut reader: PackageReader<R>,
+    expected: &[ObjectRead],
+    still_open: &dyn Fn() -> bool,
+) -> Result<(), VaultError> {
     reader.verify_tail().map_err(error_of_written_package)?;
     while reader.next_object().is_some() {
         reader

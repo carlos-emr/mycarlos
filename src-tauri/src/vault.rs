@@ -1269,6 +1269,12 @@ pub struct VaultRecord {
     pub clinic_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clinic_name: Option<String>,
+    /// The host (ASCII form, with `:port` when not 443) of the portal this document came through
+    /// (#707), from the link of this vault that checked it, so that a patient can spot a clinic
+    /// name copied by another portal. Derived at read time, never stored. Absent for a manual
+    /// import and for a handover's record.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub portal_host: Option<String>,
     /// `Some(true)` when the key that signed this document is marked Revoked in that link's key
     /// list: the screens then say so in place of "Verified". Derived at read time, never stored.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -3376,6 +3382,7 @@ impl VaultStore {
                         verified_clinic_name: verified,
                         clinic_id: clinic.as_ref().map(|view| view.id.clone()),
                         clinic_name: clinic.as_ref().map(|view| view.name.clone()),
+                        portal_host: delivery::portal_host(record, &unlocked.manifest.portal_links),
                         signature_key_revoked: clinic
                             .as_ref()
                             .and_then(|view| view.key_revoked.then_some(true)),

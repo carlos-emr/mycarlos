@@ -293,6 +293,9 @@ export interface FakeVaultSetup {
    * filed an hour apart from 1 Sep 2026: what the Notifications page's Cleared list holds.
    * Default: none. */
   seenClinicDocuments?: number;
+  /** The portal address (`portalHost`, #707) that the new and seen clinic documents above came
+   * through. Default: none, as on a vault from before #707. */
+  clinicPortalHost?: string;
   /** What runtime_info reports: "windows" (default), "macos", "linux",
    * "android" or "ios". A computer has the app's own zoom; a phone has not. */
   platform?: string;
@@ -334,6 +337,9 @@ export interface FakeVaultSetup {
   /** This many more documents (FAKE Document 001.pdf ...) in the patient's own place, to check
    * a long list (the library's list scrolls inside its own region). */
   manyDocuments?: number;
+  /** More top-level folders in the patient's own place, by name, after FAKE Results and FAKE
+   * Letters: long names for the sidebar's rows (#734). */
+  extraFolders?: string[];
 }
 
 /** The id of the n-th extra person (`people` in the setup), counting from 1. */
@@ -391,6 +397,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         clinicId?: string;
         clinicName?: string;
         verifiedClinicName?: string;
+        portalHost?: string;
         /** What the clinic wrote as the patient, on a document in Shared with me (#340). */
         clinicPatient?: {
           name: string;
@@ -712,6 +719,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               setup.newFromTwoClinics && index === setup.newClinicDocuments - 1
                 ? "FAKE Clinic Two"
                 : "FAKE Clinic One",
+            ...(setup.clinicPortalHost
+              ? { portalHost: setup.clinicPortalHost }
+              : {}),
           });
         }
         for (let index = 0; index < setup.seenClinicDocuments; index += 1) {
@@ -729,6 +739,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             clinicId: "FAKE-clinic-one",
             clinicName: "FAKE Clinic One",
             verifiedClinicName: "FAKE Clinic One",
+            ...(setup.clinicPortalHost
+              ? { portalHost: setup.clinicPortalHost }
+              : {}),
           });
         }
         const photoUrls: Record<string, string> = {};
@@ -841,6 +854,15 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
                       },
                 ]
               : [];
+        }
+        for (const [index, name] of (setup.extraFolders ?? []).entries()) {
+          snapshot.folders.push({
+            id: makeUuid(0x300000 + index),
+            profileId: setup.ids.profile,
+            parentId: null,
+            name,
+            createdAtMs: Date.UTC(2026, 9, 1, 14) + index,
+          });
         }
         for (const [index, person] of setup.people.entries()) {
           snapshot.profiles.push({
@@ -2889,6 +2911,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       hiddenFolders: setup.hiddenFolders ?? [],
       fileSays: setup.fileSays ?? [],
       manyDocuments: setup.manyDocuments ?? 0,
+      extraFolders: setup.extraFolders ?? [],
       received: setup.received ?? [],
       identities: setup.identities ?? {},
       damagedHistory: setup.damagedHistory ?? false,
@@ -2896,6 +2919,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       newClinicDocuments: setup.newClinicDocuments ?? 0,
       newFromTwoClinics: setup.newFromTwoClinics ?? false,
       seenClinicDocuments: setup.seenClinicDocuments ?? 0,
+      clinicPortalHost: setup.clinicPortalHost ?? null,
       videos: setup.videos ?? [],
       platform: setup.platform ?? "windows",
       speedTest: setup.speedTest ?? null,

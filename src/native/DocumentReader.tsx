@@ -1264,7 +1264,7 @@ function ReadingDocument({
           <div className="native-reader-name">
             <h2 id="reader-title">{record.displayName}</h2>
             <p id="reader-trust">
-              <RecordSource record={record} />
+              <RecordSource record={record} showPortal />
             </p>
             {record.clinicServiceDate !== undefined && (
               <p className="native-reader-service-date">

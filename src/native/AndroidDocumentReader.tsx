@@ -96,7 +96,7 @@ export function AndroidDocumentReader({
           </button>
         </header>
         <p id="android-reader-source">
-          <RecordSource record={record} />
+          <RecordSource record={record} showPortal />
         </p>
         {error ? (
           <p role="alert">{error}</p>

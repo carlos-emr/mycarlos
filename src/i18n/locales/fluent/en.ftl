@@ -2008,6 +2008,10 @@ library-source-clinic = From { $clinic }
 
 library-source-manualImport = Manual import
 
+library-portalAddress = Portal address
+
+library-source-portal = Portal address: { $host }
+
 library-status-keyRevoked = Signature key revoked by the clinic
 
 library-status-unverified = Unverified
