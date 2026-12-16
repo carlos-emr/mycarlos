@@ -152,11 +152,18 @@ pub(crate) enum PackageError {
     /// Reading or writing failed.
     #[error("storage failed")]
     Storage,
+    /// The picked package file itself could not be read (a cloud folder's file while offline):
+    /// the file's failure, not the vault's storage.
+    #[error("the picked package file could not be read")]
+    SourceNotRead,
 }
 
 impl From<io::Error> for PackageError {
     fn from(error: io::Error) -> Self {
-        if error.kind() == io::ErrorKind::UnexpectedEof {
+        // Before the kind: a picked file's read error keeps whatever kind the system gave it.
+        if super::picked_file::is_picked_file_not_read(&error) {
+            Self::SourceNotRead
+        } else if error.kind() == io::ErrorKind::UnexpectedEof {
             Self::Unreadable
         } else {
             Self::Storage

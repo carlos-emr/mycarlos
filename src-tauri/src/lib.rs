@@ -6297,20 +6297,25 @@ async fn vault_profile_import_pick(
 
 /// A handover file opened for reading and seeking: a regular file, opened without following a
 /// link or waiting on a pipe or a device, or the document an Android provider gives.
+///
+/// Read through `PickedReader`: a cloud folder's file (OneDrive) opens before it is downloaded,
+/// so being offline shows only at a read, and that failure is said of the file
+/// (`PickedFileNotRead`), never of the vault's storage (#7).
 fn open_profile_import_source(
     app: &tauri::AppHandle,
     source: tauri_plugin_fs::FilePath,
-) -> Result<std::io::BufReader<std::fs::File>, VaultError> {
+) -> Result<std::io::BufReader<vault::PickedReader<std::fs::File>>, VaultError> {
+    let picked = |file| std::io::BufReader::new(vault::PickedReader(file));
     if let Ok(path) = source.clone().into_path() {
         return vault::open_picked_read(&path)
-            .map(std::io::BufReader::new)
+            .map(picked)
             .map_err(|_| VaultError::Invalid);
     }
     let mut options = OpenOptions::new();
     options.read(true);
     app.fs()
         .open(source, options)
-        .map(std::io::BufReader::new)
+        .map(picked)
         .map_err(|_| VaultError::Invalid)
 }
 
@@ -6620,10 +6625,11 @@ fn open_restore_source(
     // start from it has not touched the vault.
     if let Ok(path) = source.clone().into_path() {
         // As for imports: a regular file, opened without following a link or
-        // waiting on a pipe or device.
-        return Ok(Box::new(std::io::BufReader::new(
+        // waiting on a pipe or device, and read as a picked file, so that a cloud folder's
+        // file that cannot be downloaded is said of the file and not of the vault's storage.
+        return Ok(Box::new(std::io::BufReader::new(vault::PickedReader(
             vault::open_picked_read(&path).map_err(|_| VaultError::BackupNotOpened)?,
-        )));
+        ))));
     }
     let mut options = OpenOptions::new();
     options.read(true);
@@ -11551,6 +11557,58 @@ mod tests {
     }
     /// #7: a picked file is outside the vault, so a failure to open or read it (a OneDrive file
     /// that cannot be downloaded while offline) is said of that file, never of the vault's drive.
+    /// The handover file is read through the same reader as a picked document (the follow-up to
+    /// #747): its package error is the file's, not the vault's storage.
+    #[test]
+    fn a_handover_file_that_cannot_be_read_is_not_a_storage_error() {
+        use std::io::{BufReader, Seek, SeekFrom};
+        // Opens, and fails at the first read or seek: a cloud folder's file while offline.
+        struct Offline;
+        impl std::io::Read for Offline {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::other("the cloud operation was unsuccessful"))
+            }
+        }
+        impl Seek for Offline {
+            fn seek(&mut self, _: SeekFrom) -> io::Result<u64> {
+                Err(io::Error::other("the cloud operation was unsuccessful"))
+            }
+        }
+        let Err(refused) = vault::package_key_kind(BufReader::new(vault::PickedReader(Offline)))
+        else {
+            panic!("a file that cannot be read has no key kind");
+        };
+        assert!(matches!(
+            VaultError::from(refused),
+            VaultError::PickedFileNotRead
+        ));
+        // A seek that fails is the file's too: a handover file is read out of order.
+        let sought = vault::PickedReader(Offline)
+            .seek(SeekFrom::Start(0))
+            .unwrap_err();
+        assert!(matches!(
+            VaultError::from(sought),
+            VaultError::PickedFileNotRead
+        ));
+        // Without the picked-file reader the same failure is still called the vault's storage.
+        let Err(plain) = vault::package_key_kind(BufReader::new(Offline)) else {
+            panic!("a file that cannot be read has no key kind");
+        };
+        assert!(matches!(VaultError::from(plain), VaultError::Storage));
+        // The two openers that read a handover file and a backup use that reader.
+        let code = include_str!("lib.rs");
+        let body = |name: &str| {
+            let start = code.find(&format!("fn {name}(")).unwrap();
+            let end = start + code[start..].find("\n}\n").unwrap();
+            &code[start..end]
+        };
+        assert!(body("open_profile_import_source").contains("vault::PickedReader(file)"));
+        assert!(!body("open_profile_import_source").contains(".map(std::io::BufReader::new)"));
+        assert!(
+            body("open_restore_source").contains("std::io::BufReader::new(vault::PickedReader(\n")
+        );
+    }
+
     #[test]
     fn a_picked_file_that_cannot_be_read_is_not_a_storage_error() {
         use std::io::Read as _;

@@ -12422,16 +12422,21 @@ struct BackupReader<R: Read> {
 impl<R: Read> BackupReader<R> {
     fn new(mut inner: R) -> Result<Self, VaultError> {
         let mut magic = [0_u8; 16];
-        inner
-            .read_exact(&mut magic)
-            .map_err(|_| VaultError::BackupUnreadable)?;
+        // A file that does not begin as a backup is not one. A picked file that could not be read
+        // at all (a cloud folder's file while offline) is said as that, not as a damaged backup.
+        let not_a_backup = |error: io::Error| {
+            if picked_file::is_picked_file_not_read(&error) {
+                VaultError::PickedFileNotRead
+            } else {
+                VaultError::BackupUnreadable
+            }
+        };
+        inner.read_exact(&mut magic).map_err(not_a_backup)?;
         let left_out = if &magic == BACKUP_MAGIC {
             false
         } else if &magic == BACKUP_MAGIC_LEFT_OUT {
             let mut newline = [0_u8; 1];
-            inner
-                .read_exact(&mut newline)
-                .map_err(|_| VaultError::BackupUnreadable)?;
+            inner.read_exact(&mut newline).map_err(not_a_backup)?;
             if newline != *b"\n" {
                 return Err(VaultError::BackupUnreadable);
             }
@@ -18430,6 +18435,51 @@ mod tests {
             .unwrap();
         store.unlock(PASSWORD).unwrap();
         assert_eq!(store.snapshot().unwrap().records.len(), 3);
+    }
+
+    /// A backup picked from a cloud folder that cannot be downloaded (the follow-up to #747): the
+    /// failure is the picked file's, at the first read and at a later one, and neither a damaged
+    /// backup nor the vault's storage.
+    #[test]
+    fn a_picked_backup_that_cannot_be_read_is_said_of_the_file() {
+        // Gives what it holds, then fails as a cloud file does while offline.
+        struct ThenOffline(Cursor<Vec<u8>>);
+        impl Read for ThenOffline {
+            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+                match self.0.read(buffer)? {
+                    0 => Err(io::Error::other("the cloud operation was unsuccessful")),
+                    count => Ok(count),
+                }
+            }
+        }
+        let nothing = || ThenOffline(Cursor::new(Vec::new()));
+        let magic_only = || ThenOffline(Cursor::new(BACKUP_MAGIC.to_vec()));
+
+        // At the first read.
+        assert!(matches!(
+            BackupReader::new(PickedReader(nothing())).err(),
+            Some(VaultError::PickedFileNotRead)
+        ));
+        // After the file began as a backup.
+        let mut began = BackupReader::new(PickedReader(magic_only())).unwrap();
+        assert!(matches!(
+            began.next_entry(),
+            Err(VaultError::PickedFileNotRead)
+        ));
+
+        // Without the picked-file reader: a file that does not begin as a backup is not one, and
+        // a later failure is the storage's, as before.
+        assert!(matches!(
+            BackupReader::new(nothing()).err(),
+            Some(VaultError::BackupUnreadable)
+        ));
+        let mut plain = BackupReader::new(magic_only()).unwrap();
+        assert!(matches!(plain.next_entry(), Err(VaultError::Storage)));
+        // A picked file that simply ends early is still a damaged backup.
+        assert!(matches!(
+            BackupReader::new(PickedReader(Cursor::new(b"MYCARLOS".to_vec()))).err(),
+            Some(VaultError::BackupUnreadable)
+        ));
     }
 
     #[test]
