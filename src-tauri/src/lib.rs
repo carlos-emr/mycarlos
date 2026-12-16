@@ -21418,6 +21418,93 @@ mod model_command_tests {
         }
     }
 
+    /// Two FAKE models whose files are there: a model counts as installed when its file has the
+    /// catalogue's size.
+    fn two_models_on_disk(temp: &tempfile::TempDir) -> tauri::App<tauri::test::MockRuntime> {
+        let model = |name: &'static str, file_name: &'static str, size_bytes, digit: &str| {
+            local_model::Accepted {
+                name,
+                file_name,
+                size_bytes,
+                sha256: Box::leak(digit.repeat(64).into_boxed_str()),
+                licence: "none",
+                notices: &[],
+                source_url: "https://example.invalid/fake",
+                chat_format: crate::model_helper::ChatFormat::Builtin,
+                capacity: local_model::Capacity::HELPER,
+                listed: true,
+            }
+        };
+        let catalog: &'static [local_model::Accepted] = Box::leak(Box::new([
+            model("FAKE model a", "a.gguf", 8, "a"),
+            model("FAKE model b", "b.gguf", 16, "b"),
+        ]));
+        let dir = temp.path().join("models");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.gguf"), [0u8; 8]).unwrap();
+        std::fs::write(dir.join("b.gguf"), [0u8; 16]).unwrap();
+        tauri::test::mock_builder()
+            .manage(Arc::new(local_model::Store::new(dir, catalog)))
+            .build(production_context())
+            .unwrap()
+    }
+
+    #[test]
+    fn a_chosen_model_is_used_until_it_is_removed_and_then_the_other_one_is() {
+        let temp = tempfile::tempdir().unwrap();
+        let app = two_models_on_disk(&temp);
+        let supported = local_model::unsupported(&local_model::Here.machine()).is_none();
+        let in_use = || {
+            ai_models(app.state())
+                .iter()
+                .filter(|row| row.in_use)
+                .map(|row| row.index)
+                .collect::<Vec<_>>()
+        };
+        let installed = |status: &local_model::ModelStatus| match status {
+            local_model::ModelStatus::Installed { model, .. } => Some(model.name.clone()),
+            _ => None,
+        };
+        // The first installed one is in use until another is chosen.
+        assert_eq!(in_use(), vec![0]);
+        let status = tauri::async_runtime::block_on(ai_model_use(
+            app.state(),
+            ModelIndexRequest { index: 1 },
+        ))
+        .ok()
+        .unwrap();
+        assert_eq!(in_use(), vec![1]);
+        if supported {
+            assert_eq!(installed(&status).as_deref(), Some("FAKE model b"));
+            assert_eq!(
+                installed(&ai_model_status(app.state())).as_deref(),
+                Some("FAKE model b")
+            );
+        }
+        // Removing with no index removes the one in use; the other one takes its place.
+        let status = tauri::async_runtime::block_on(ai_model_remove(app.state(), None))
+            .ok()
+            .unwrap();
+        assert!(!temp.path().join("models").join("b.gguf").exists());
+        assert!(temp.path().join("models").join("a.gguf").exists());
+        assert_eq!(in_use(), vec![0]);
+        if supported {
+            assert_eq!(installed(&status).as_deref(), Some("FAKE model a"));
+        }
+        let status = tauri::async_runtime::block_on(ai_model_remove(
+            app.state(),
+            Some(ModelIndexRequest { index: 0 }),
+        ))
+        .ok()
+        .unwrap();
+        assert!(!temp.path().join("models").join("a.gguf").exists());
+        assert!(in_use().is_empty());
+        if supported {
+            assert_eq!(status, local_model::ModelStatus::NotInstalled);
+        }
+        assert_eq!(chosen(&app, 1), "notInstalled");
+    }
+
     #[test]
     fn with_no_model_on_disk_every_listed_model_is_a_row_to_download_with_its_limits() {
         let temp = tempfile::tempdir().unwrap();
