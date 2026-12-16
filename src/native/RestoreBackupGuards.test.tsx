@@ -13,8 +13,8 @@ import { RestoreBackup } from "./RestoreBackup";
 
 // Two guards of the restore screen that its own tests do not reach (measured from
 // RestoreBackup.test.tsx: lines 199-205 and 237): a Check made while the vault's username is not
-// a valid name, and a second Restore that lands before the first has been drawn as busy.
-// FAKE data only.
+// a valid name, and a second call to restore made before the busy render (as a stale closure can
+// make; between real clicks the button has already turned itself off). FAKE data only.
 
 beforeEach(() => setLocaleOverride("en"));
 afterEach(() => {
@@ -75,7 +75,7 @@ describe("RestoreBackup: its guards", () => {
     ).toBeNull();
   });
 
-  it("restores once when Restore is pressed twice before the screen shows it is busy", async () => {
+  it("restores once when restore is called twice before the busy render", async () => {
     const user = userEvent.setup();
     let finish!: (done: boolean) => void;
     const restore = vi.fn(
@@ -92,8 +92,10 @@ describe("RestoreBackup: its guards", () => {
     const button = await screen.findByRole("button", {
       name: humanText("Restore backup"),
     });
-    // Both presses inside one act: React draws nothing between them, so the second meets the
-    // button still enabled, as a fast double press can on a slow device.
+    // Both clicks inside one act: React draws nothing between them, so the second runs with the
+    // first render's handler (busy still false), as a stale closure would. This is not a path a
+    // patient can take: a real click is its own event, and React has drawn the button off before
+    // the next one. Only the in-progress guard stops a second restore here.
     await act(async () => {
       fireEvent.click(button);
       fireEvent.click(button);
