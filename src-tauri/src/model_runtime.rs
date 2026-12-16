@@ -1965,6 +1965,149 @@ mod tests {
             assert_eq!(asked.load(SeqCst), 1);
             runtime.stop();
         }
+
+        fn explain_request(term: &str, lang: &str) -> ExplainRequest {
+            ExplainRequest {
+                term: term.to_owned(),
+                context: "The FAKE clinic heard a FAKE murmur.".to_owned(),
+                lang: lang.to_owned(),
+                record_id: None,
+            }
+        }
+
+        #[test]
+        fn an_explain_starts_the_model_asks_it_the_trimmed_term_and_names_it_as_the_answer() {
+            let (runtime, asked) = with(greets);
+            let ticket = runtime.reserve_answer();
+            let told = Arc::new(Mutex::new(None));
+            let limit = Arc::clone(&told);
+            let result = runtime
+                .explain_for(
+                    ticket,
+                    explain_request("  FAKE murmur  ", "en"),
+                    Box::new(move |given| *limit.lock().unwrap() = Some(given)),
+                )
+                .unwrap();
+            assert_eq!(result.text, "FAKE: FAKE murmur means something plain.");
+            assert_eq!(result.model.name, "FAKE model");
+            assert_eq!(runtime.answered_model(), Some(result.model));
+            assert_eq!(asked.load(SeqCst), 1);
+            // The watch is told the answer's own limit when the request is written.
+            assert_eq!(*told.lock().unwrap(), Some(Duration::from_secs(10)));
+            runtime.stop();
+        }
+
+        #[test]
+        fn an_explain_the_reader_could_not_have_asked_starts_nothing() {
+            let (runtime, asked) = with(greets);
+            for request in [
+                explain_request("   ", "en"),
+                explain_request("FAKE murmur", "xx"),
+            ] {
+                let ticket = runtime.reserve_answer();
+                assert_eq!(
+                    runtime.explain_for(ticket, request, Box::new(|_| ())).err(),
+                    Some(AiError::Failed)
+                );
+            }
+            assert_eq!(asked.load(SeqCst), 0);
+            assert!(!runtime.runner.is_running());
+            assert_eq!(runtime.answered_model(), None);
+        }
+
+        #[test]
+        fn a_speed_check_runs_on_the_model_but_fails_when_the_helper_reports_no_counts() {
+            let (runtime, asked) = with(greets);
+            let ticket = runtime.reserve_answer();
+            assert_eq!(
+                runtime.speed_check_for(ticket, Box::new(|_| ())).err(),
+                Some(AiError::Failed)
+            );
+            // It did ask the model (the fake one answers without counts), and a speed check is
+            // never an answer the vault could keep.
+            assert_eq!(asked.load(SeqCst), 1);
+            assert!(runtime.runner.is_running());
+            assert_eq!(runtime.answered_model(), None);
+            runtime.stop();
+        }
+    }
+
+    #[test]
+    fn without_an_installed_model_the_apps_source_has_none() {
+        assert_eq!(NoModel.installed_size(), None);
+        assert!(matches!(NoModel.verified(), Err(Unavailable::NotInstalled)));
+    }
+
+    /// A memfd holding a FAKE model, with `seals` added.
+    #[cfg(target_os = "linux")]
+    fn memfd_sealed_with(seals: libc::c_int) -> std::fs::File {
+        use std::io::Write as _;
+        use std::os::fd::{AsRawFd as _, FromRawFd as _};
+        // SAFETY: a NUL-terminated name and known flags.
+        let fd = unsafe {
+            libc::memfd_create(
+                c"FAKE-model".as_ptr(),
+                libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING,
+            )
+        };
+        assert!(fd >= 0);
+        // SAFETY: `fd` is fresh and held by nothing else.
+        let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
+        file.write_all(b"GGUF FAKE weights").unwrap();
+        // SAFETY: F_ADD_SEALS on the descriptor this test owns.
+        assert_eq!(
+            unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, seals) },
+            0
+        );
+        file
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_sealed_model_goes_to_the_sandboxed_helper_by_descriptor_with_its_limits() {
+        let all = libc::F_SEAL_WRITE | libc::F_SEAL_GROW | libc::F_SEAL_SHRINK | libc::F_SEAL_SEAL;
+        // Control: one seal short is not sealed.
+        assert!(!sealed(&memfd_sealed_with(all & !libc::F_SEAL_SHRINK)));
+        let info = ModelInfo {
+            name: "FAKE model".to_owned(),
+            sha256: "cd".repeat(32),
+        };
+        let verified = Verified {
+            file: memfd_sealed_with(all),
+            path: PathBuf::from("/FAKE/model.gguf"),
+            info: info.clone(),
+            size_bytes: 3 * GIB,
+            chat_format: model_helper::ChatFormat::Builtin,
+            card: None,
+        };
+        let executable = PathBuf::from("/FAKE/mycarlos-helper");
+        let config = launch_at(executable.clone(), &verified).unwrap();
+        assert_eq!(config.command, executable);
+        assert!(config.sandboxed);
+        assert_eq!(config.expected_model, Some(info));
+        assert_eq!(
+            config.needed_bytes,
+            needed_after_verifying_for(3 * GIB, None)
+        );
+        assert_eq!(config.memory_limit_bytes, Some(limit_for(3 * GIB, None)));
+        assert_eq!(config.start_timeout, START_TIMEOUT);
+        assert_eq!(config.generation_threads, Some(threads()));
+        let args: Vec<String> = config
+            .args
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        let fd = model_helper::MODEL_FD.to_string();
+        let sha256 = "cd".repeat(32);
+        assert!(args
+            .windows(2)
+            .any(|pair| pair == ["--model-fd", fd.as_str()]));
+        assert!(args
+            .windows(2)
+            .any(|pair| pair == ["--sha256", sha256.as_str()]));
+        assert!(!args.iter().any(|arg| arg == "--model-path"));
+        // The helper is handed the very memfd, still sealed.
+        assert!(sealed(config.model_file.as_deref().unwrap()));
     }
 
     #[cfg(target_os = "linux")]
