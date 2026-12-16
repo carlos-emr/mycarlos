@@ -944,6 +944,58 @@ fn only_an_acknowledgement_the_clinic_signed_moves_a_message() {
 }
 
 #[test]
+fn a_filed_acknowledgement_from_a_key_the_clinic_has_since_revoked_is_not_used() {
+    // The owner's rule (16 Dec): every acknowledgement signed with a key the clinic has revoked is
+    // refused, whenever it says it was signed. The patient sees it as not confirmed, and the clinic
+    // acknowledges again with its current key.
+    let f = Fixture::new();
+    let record = f.import_pdf("FAKE.pdf", fake_pdf(2_000));
+    f.send(record);
+    let kept = f.only_message();
+    assert_eq!(kept.status, SendStatus::Received);
+    // Signed while the key was the clinic's active one.
+    let signed_before = f.clinic.ack(&f.link, &kept, "filed");
+
+    // The clinic revokes that key and pins a new one.
+    let signing = SigningKey::from_slice(&seed("FAKE clinic's new send key")).unwrap();
+    let der = signing.verifying_key().to_public_key_der().unwrap();
+    let current = Clinic {
+        kid: URL_SAFE_NO_PAD.encode(Sha256::digest(der.as_bytes())),
+        signing,
+        ..Clinic::new()
+    };
+    let (revoked, pinned) = (f.clinic.kid.clone(), current.pinned());
+    f.store
+        .mutate_recorded(|manifest, _| {
+            let clinic = manifest.portal_links[0].clinic.as_mut().unwrap();
+            for key in &mut clinic.clinic_keys {
+                if key.kid == revoked {
+                    key.status = KeyStatus::Revoked;
+                }
+            }
+            clinic.clinic_keys.push(pinned.clone());
+            Ok(())
+        })
+        .unwrap();
+
+    // The acknowledgement the revoked key signed: not used, the message stays received, and the
+    // patient is told an answer arrived that could not be checked.
+    f.portal().ack = Some(signed_before);
+    f.refresh();
+    let after = f.only_message();
+    assert_eq!(after.status, SendStatus::Received);
+    assert!(after.acks.is_empty());
+    assert!(after.unverified_ack_at_ms.is_some());
+
+    // The clinic acknowledges again with its current key: filed.
+    f.portal().ack = Some(current.ack(&f.link, &kept, "filed"));
+    f.refresh();
+    let filed = f.only_message();
+    assert_eq!(filed.status, SendStatus::Filed);
+    assert_eq!(filed.acks.len(), 1);
+}
+
+#[test]
 fn after_a_signed_collection_the_portals_word_is_only_noted() {
     let f = Fixture::new();
     let record = f.import_pdf("FAKE.pdf", fake_pdf(2_000));
