@@ -33,6 +33,9 @@ file or opens a connection. Modes, by argument:
   --progress-other  writes a valid progress line of another request's id first
   --progress-every S  writes a reading line every S seconds, forever (for the time limit)
   --deaf            greets, then never reads its input (for the full-pipe lock test, #682)
+  --deaf-answers    greets, never reads its input, but answers request 1 (the first a runner
+                    sends) with a model error, as a helper that answers without reading would
+  --closes-input    closes its input, greets and waits: every write to it fails
 """
 import json
 import sys
@@ -56,11 +59,26 @@ if "--mute" in args:
     sys.exit(0)
 if "--greet-after" in args:
     time.sleep(float(args[args.index("--greet-after") + 1]))
+if "--closes-input" in args:
+    # Before the greeting: the runner sends nothing until it has one, so its first write
+    # always meets a closed pipe.
+    import os
+
+    os.close(0)
 
 print(json.dumps({"hello": "mycarlos-model/1",
                   "model": {"name": "FAKE model", "sha256": "0" * 64}}), flush=True)
 
 if "--deaf" in args:
+    time.sleep(3600)
+    sys.exit(0)
+if "--deaf-answers" in args:
+    # Late enough that the runner's write is already stuck on the full pipe.
+    time.sleep(0.3)
+    print(json.dumps({"id": 1, "error": "FAKE answer to a request it never read"}), flush=True)
+    time.sleep(3600)
+    sys.exit(0)
+if "--closes-input" in args:
     time.sleep(3600)
     sys.exit(0)
 

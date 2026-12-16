@@ -101,6 +101,8 @@ fn the_sandbox_lets_the_helper_read_its_own_limits_and_nothing_else_of_limits() 
         // The control: reading its own limit works, so the calls below are refused for what
         // they ask, not because the system call is gone.
         probe("limits:read".to_owned()),
+        // The same, naming itself by its own pid instead of 0 (the own-pid rule).
+        probe("limits:read-own".to_owned()),
         // Another process of the same user: this test (the pid rule).
         probe(format!("limits:read-of:{}", std::process::id())),
         // A new limit through a pointer whose low 32 bits are zero (the 64-bit pointer rule;
@@ -108,8 +110,13 @@ fn the_sandbox_lets_the_helper_read_its_own_limits_and_nothing_else_of_limits() 
         probe("limits:set-high".to_owned()),
     );
     runner.stop();
-    let answers = (answers.0.as_str(), answers.1.as_str(), answers.2.as_str());
-    assert_eq!(answers, ("allowed", "denied", "denied"));
+    let answers = (
+        answers.0.as_str(),
+        answers.1.as_str(),
+        answers.2.as_str(),
+        answers.3.as_str(),
+    );
+    assert_eq!(answers, ("allowed", "allowed", "denied", "denied"));
 }
 
 #[test]

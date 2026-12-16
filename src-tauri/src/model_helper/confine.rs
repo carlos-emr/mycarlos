@@ -308,7 +308,8 @@ pub(super) fn probe(what: &str) -> &'static str {
 }
 
 /// The `prlimit64` probes (#680). `read`: reads its own open-file limit, which thread creation
-/// needs. `read-of:<pid>`: reads another process's. `set-high`: gives its own limit back as a
+/// needs, naming itself as pid 0. `read-own`: the same, naming itself by its own pid, as a
+/// library may. `read-of:<pid>`: reads another process's. `set-high`: gives its own limit back as a
 /// "new" one (nothing changes if it is let through) through a pointer whose low 32 bits are
 /// zero; "unmapped" when no memory could be had at such an address, so that is never taken for
 /// a refusal.
@@ -324,6 +325,10 @@ fn limits_probe(what: &str) -> &'static str {
     };
     let allowed = if what == "read" {
         prlimit(0, std::ptr::null(), &mut current)
+    } else if what == "read-own" {
+        // SAFETY: a plain call without arguments.
+        let own = unsafe { libc::getpid() };
+        prlimit(own, std::ptr::null(), &mut current)
     } else if let Some(pid) = what.strip_prefix("read-of:") {
         pid.parse()
             .is_ok_and(|pid| prlimit(pid, std::ptr::null(), &mut current))

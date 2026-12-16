@@ -1956,7 +1956,8 @@ fn exchange(
     id: u64,
     progress: Option<(&mut ProgressCheck, &mut dyn FnMut(Progress))>,
 ) -> Result<Answer, RunnerError> {
-    // The request holds the document's text: wiped when this returns.
+    // The request line holds the document's text: this one buffer is wiped when this returns.
+    // The caller's `request` is not (see `request_line`).
     let line = request_line(request)?;
     let Sidecar {
         process,
@@ -3401,6 +3402,40 @@ mod tests {
             assert_eq!(
                 runner.summarize(runner.ticket(), &large_request()),
                 Err(RunnerError::Timeout)
+            );
+            assert!(asked_at.elapsed() < Duration::from_secs(5));
+            assert!(!runner.is_running());
+        }
+
+        #[test]
+        fn an_answer_from_a_helper_that_never_read_the_request_is_refused_and_the_helper_stopped() {
+            // The helper answers request 1 while the write of it is still stuck on the full pipe:
+            // it cannot have read the request, so its answer is not an answer to it.
+            let runner = Runner::new(config(&["--deaf-answers"], GIB));
+            runner.start(&Fixed(Some(8 * GIB))).unwrap();
+            let asked_at = Instant::now();
+            assert_eq!(
+                runner.summarize(runner.ticket(), &large_request()),
+                Err(RunnerError::Protocol(
+                    "answered without reading the request".to_owned()
+                ))
+            );
+            // The answer came at about 0.3 s, then the writer had WRITE_SETTLE to finish.
+            assert!(asked_at.elapsed() >= WRITE_SETTLE);
+            assert!(asked_at.elapsed() < WRITE_SETTLE + Duration::from_secs(5));
+            assert!(!runner.is_running());
+        }
+
+        #[test]
+        fn a_request_the_helper_cannot_be_sent_fails_at_once_and_the_helper_is_stopped() {
+            // The helper closed its input: the write fails, and nothing waits for an answer.
+            let runner = Runner::new(config(&["--closes-input"], GIB));
+            runner.start(&Fixed(Some(8 * GIB))).unwrap();
+            let asked_at = Instant::now();
+            let outcome = runner.summarize(runner.ticket(), &request());
+            assert!(
+                matches!(&outcome, Err(RunnerError::Protocol(message)) if message.starts_with("cannot write: ")),
+                "{outcome:?}"
             );
             assert!(asked_at.elapsed() < Duration::from_secs(5));
             assert!(!runner.is_running());
