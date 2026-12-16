@@ -237,7 +237,9 @@ mod tests {
     /// What creating, unlocking and recovering a vault actually call (`ensure`), before and after
     /// start-up remembers the data folder (`configure`): off iOS neither refuses, and the folder is
     /// not made or touched. The only test that sets the folder; off iOS that changes nothing for
-    /// the other tests in this binary, which call `ensure` through the vault commands.
+    /// the other tests in this binary, which call `ensure` through the vault commands. The folder
+    /// stays set after this test's temporary directory is deleted: on iOS every later `ensure` in
+    /// the binary would make it again, which is harmless there, and no iOS job runs these tests.
     #[test]
     fn ensure_accepts_before_and_after_the_data_folder_is_configured_off_ios() {
         let temp = tempfile::tempdir().unwrap();
