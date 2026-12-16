@@ -20405,11 +20405,12 @@ mod vault_command_tests {
     /// Two documents, then the second one's file is lost and the vault opened again: it opens
     /// read-only, with that document unavailable. Returns (the healthy one, the lost one).
     fn vault_with_a_lost_file(fixture: &Fixture) -> (Uuid, Uuid) {
-        // The objects folder also holds the history's segments (64 KiB each), and an import adds
-        // to the history; a PDF also keeps its raw original as a second object. So no count of
-        // new files is assumed: the lost document is made large, every new file at least that
-        // size is its own, and all of them are removed. What is checked is the outcome.
-        const LOST_BYTES: usize = 256 * 1024;
+        // The objects folder also holds the history's segments, and an import adds to the
+        // history; a PDF also keeps its raw original as a second object. So no count of new files
+        // is assumed: the lost document is made four times the largest segment's plaintext, every
+        // new file at least that size is its own (its object and its kept original), and all of
+        // them are removed. What is checked is the outcome.
+        const LOST_BYTES: usize = 4 * history::SEGMENT_PLAINTEXT_BYTES;
         let zorvana = person(fixture, "FAKE Zorvana");
         let objects = fixture._temp.path().join("FAKE-vault").join("objects");
         let files = || -> std::collections::HashSet<std::ffi::OsString> {
