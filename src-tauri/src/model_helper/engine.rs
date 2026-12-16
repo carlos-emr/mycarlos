@@ -701,6 +701,29 @@ mod tests {
     const MARKER: &str = "FAKE-MARKER-Q7 Rowan Testwood 148/88";
 
     #[test]
+    fn the_context_is_the_whole_window_read_in_batches_on_the_threads_given() {
+        let params = context_params(4, 2);
+        assert_eq!(params.n_ctx(), NonZeroU32::new(CONTEXT_TOKENS));
+        assert_eq!(params.n_batch(), BATCH_TOKENS);
+        assert_eq!(params.n_ubatch(), BATCH_TOKENS);
+        assert_eq!(params.n_threads(), 4);
+        assert_eq!(params.n_threads_batch(), 2);
+    }
+
+    #[test]
+    fn the_best_token_is_the_first_one_with_the_highest_score() {
+        let token = LlamaToken::new;
+        assert_eq!(first_best(std::iter::empty()), None);
+        let scores = [
+            (token(1), 0.5),
+            (token(2), 0.9),
+            (token(3), 0.9),
+            (token(4), -1.0),
+        ];
+        assert_eq!(first_best(scores.into_iter()), Some((token(2), 0.9)));
+    }
+
+    #[test]
     fn a_trained_context_is_asked_for_only_when_it_fits_llama_cpp_s_int32() {
         for fits in ["0", "4096", "8192", "262144", "2147483647", " 8192 "] {
             assert!(fits_int32(Some(fits)), "{fits}");
