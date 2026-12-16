@@ -20877,6 +20877,62 @@ mod vault_command_tests {
     }
 
     #[test]
+    fn the_backup_size_grows_with_what_the_vault_holds_and_has_no_video_in_it() {
+        let fixture = fixture(true);
+        let size = || {
+            ok(tauri::async_runtime::block_on(vault_backup_size(
+                fixture.app.state(),
+            )))
+        };
+        let before = size();
+        assert!(before.total_bytes > 0);
+        assert_eq!(before.without_videos_bytes, before.total_bytes);
+        assert_eq!((before.video_bytes, before.video_count), (0, 0));
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        import(&fixture, zorvana, "FAKE letter.pdf");
+        let after = size();
+        assert!(after.total_bytes > before.total_bytes);
+        assert_eq!(after.without_videos_bytes, after.total_bytes);
+        fixture.store.lock();
+        assert_eq!(
+            code(tauri::async_runtime::block_on(vault_backup_size(
+                fixture.app.state()
+            ))),
+            Some(PublicError::from(VaultError::Locked).code)
+        );
+    }
+
+    #[test]
+    fn marking_documents_seen_takes_at_most_the_limit_and_needs_the_vault_open() {
+        let fixture = fixture(true);
+        let mark = |count: usize| {
+            tauri::async_runtime::block_on(vault_mark_seen(
+                fixture.app.state(),
+                MarkSeenRequest {
+                    record_ids: (0..count).map(|_| Uuid::new_v4()).collect(),
+                },
+            ))
+        };
+        ok(mark(new_marker::MAX_OPENED));
+        assert_eq!(
+            code(mark(new_marker::MAX_OPENED + 1)),
+            Some(PublicError::from(VaultError::Invalid).code)
+        );
+        ok(tauri::async_runtime::block_on(vault_mark_all_seen(
+            fixture.app.state(),
+        )));
+        fixture.store.lock();
+        let locked = Some(PublicError::from(VaultError::Locked).code);
+        assert_eq!(code(mark(1)), locked);
+        assert_eq!(
+            code(tauri::async_runtime::block_on(vault_mark_all_seen(
+                fixture.app.state()
+            ))),
+            locked
+        );
+    }
+
+    #[test]
     fn a_move_with_too_many_folders_is_refused_before_the_vault_is_asked() {
         let fixture = fixture(true);
         let zorvana = person(&fixture, "FAKE Zorvana");
