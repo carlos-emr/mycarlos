@@ -20419,6 +20419,9 @@ mod vault_command_tests {
     /// Two documents, then the second one's file is lost and the vault opened again: it opens
     /// read-only, with that document unavailable. Returns (the healthy one, the lost one).
     fn vault_with_a_lost_file(fixture: &Fixture) -> (Uuid, Uuid) {
+        // The objects folder also holds the history's segments, and an import adds to the
+        // history: the lost document is made large, so its file is the one new file that size.
+        const LOST_BYTES: usize = 256 * 1024;
         let zorvana = person(fixture, "FAKE Zorvana");
         let objects = fixture._temp.path().join("FAKE-vault").join("objects");
         let files = || -> std::collections::HashSet<std::ffi::OsString> {
@@ -20429,9 +20432,30 @@ mod vault_command_tests {
         };
         let healthy = import(fixture, zorvana, "FAKE results.pdf");
         let before = files();
-        let lost = import(fixture, zorvana, "FAKE letter.pdf");
-        let added: Vec<_> = files().difference(&before).cloned().collect();
-        assert_eq!(added.len(), 1, "one file per document");
+        let mut letter = b"%PDF-1.7 FAKE letter ".to_vec();
+        letter.resize(LOST_BYTES, b'x');
+        let lost = fixture
+            .store
+            .import(
+                zorvana,
+                vec![],
+                vec![vault::ImportSource {
+                    display_name: "FAKE letter.pdf".to_owned(),
+                    reader: Box::new(std::io::Cursor::new(letter)),
+                }],
+                2,
+            )
+            .unwrap()
+            .imported[0];
+        let added: Vec<_> = files()
+            .difference(&before)
+            .filter(|name| {
+                let size = std::fs::metadata(objects.join(name)).unwrap().len();
+                size >= LOST_BYTES as u64
+            })
+            .cloned()
+            .collect();
+        assert_eq!(added.len(), 1, "one new file holds the large document");
         fixture.store.lock();
         std::fs::remove_file(objects.join(&added[0])).unwrap();
         fixture.store.unlock(PASSPHRASE).unwrap();
