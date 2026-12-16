@@ -20793,9 +20793,11 @@ mod vault_command_tests {
         let fixture = fixture(true);
         let zorvana = person(&fixture, "FAKE Zorvana");
         let quillon = person(&fixture, "FAKE Quillon");
+        let ostrava = person(&fixture, "FAKE Ostrava");
         let letters = create_folder(&fixture, zorvana, None, "FAKE Letters");
         let scans = create_folder(&fixture, zorvana, None, "FAKE Scans");
         fixture.store.hide_profile(quillon, 2).unwrap();
+        fixture.store.hide_profile(ostrava, 2).unwrap();
         fixture.store.hide_folder(letters, 3).unwrap();
         fixture.store.hide_folder(scans, 4).unwrap();
         // Nothing arrived for the person while hidden: there is nothing to offer back.
@@ -20808,7 +20810,8 @@ mod vault_command_tests {
         assert!(arrived.is_empty());
         let snapshot = fixture.store.snapshot().unwrap();
         assert!(snapshot.profiles.iter().any(|p| p.id == quillon));
-        assert!(snapshot.hidden_profiles.is_empty());
+        assert!(!snapshot.profiles.iter().any(|p| p.id == ostrava));
+        assert_eq!(snapshot.hidden_profiles.len(), 1);
         ok(tauri::async_runtime::block_on(vault_restore_folder(
             fixture.app.state(),
             FolderIdRequest { folder_id: letters },
