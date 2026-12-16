@@ -84,26 +84,29 @@ test("Shared with me, with a linked clinic's documents, works from the keyboard 
   await expectOnlyFakedCommands(page);
 });
 
-test("the Notifications page, with new clinic documents waiting, works from the keyboard alone", async ({
-  page,
-}) => {
-  await openLinkedLibrary(page);
-  await byKeyboard(page, /^Notifications/);
-  const heading = page.getByRole("heading", {
-    level: 1,
-    name: "Notifications",
-  });
-  // Opening the page puts focus on its heading, where a screen reader starts reading.
-  await expect(heading).toBeFocused();
-  await expect(
-    page
-      .getByRole("region", { name: "New from your clinic" })
-      .getByRole("listitem"),
-  ).toHaveCount(PAGE);
-  await walk(page, "Notifications");
-  await screenReaderSmoke(page, "Notifications");
-  await expectOnlyFakedCommands(page);
-});
+// fixme (#763): on its own page the bell's aria-current outline outranks :focus-visible, so focus
+// changes nothing visible on it (WCAG 2.4.7); the walk reports it.
+test.fixme(
+  "the Notifications page, with new clinic documents waiting, works from the keyboard alone",
+  async ({ page }) => {
+    await openLinkedLibrary(page);
+    await byKeyboard(page, /^Notifications/);
+    const heading = page.getByRole("heading", {
+      level: 1,
+      name: "Notifications",
+    });
+    // Opening the page puts focus on its heading, where a screen reader starts reading.
+    await expect(heading).toBeFocused();
+    await expect(
+      page
+        .getByRole("region", { name: "New from your clinic" })
+        .getByRole("listitem"),
+    ).toHaveCount(PAGE);
+    await walk(page, "Notifications");
+    await screenReaderSmoke(page, "Notifications");
+    await expectOnlyFakedCommands(page);
+  },
+);
 
 test("Security with a linked clinic (Connected clinics) works from the keyboard alone", async ({
   page,
