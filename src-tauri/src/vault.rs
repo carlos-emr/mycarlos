@@ -45,6 +45,11 @@ mod cloud_keys;
 mod delivery;
 // Notice keys (#230): enrolled and wiped by the commands and the tray (tray_notices.rs).
 mod notice_keys;
+// A file the patient picked: a cloud drive's file is let through, a link never (#7).
+mod picked_file;
+pub(crate) use picked_file::open_picked_read;
+#[cfg_attr(not(any(desktop, test)), allow(unused_imports))]
+pub(crate) use picked_file::PickedReader;
 // The push hooks and the Preferences choice will call most of this (document_push.rs).
 #[cfg_attr(not(test), allow(dead_code))]
 mod remote_notices;
@@ -490,6 +495,11 @@ pub enum VaultError {
     /// Not a typing mistake, so it is not `Invalid` (#710).
     #[error("the person's records could not be made into a handover package")]
     HandoverNotPrepared,
+    /// A file the patient picked could not be opened or read (a cloud drive's file that could not
+    /// be downloaded, a permission refused): a problem with that file, not with the vault's own
+    /// storage, so it is not `Storage` (#7).
+    #[error("a picked file could not be read")]
+    PickedFileNotRead,
     /// The handover package made from a person's records, before anything is typed or written,
     /// is over one of the package's limits (folders, documents, history entries, objects, or the
     /// size of one object or of a document's clinic evidence). A true statement about the person's
@@ -595,6 +605,8 @@ impl From<io::Error> for VaultError {
             .is_some()
         {
             Self::Cancelled
+        } else if picked_file::is_picked_file_not_read(&error) {
+            Self::PickedFileNotRead
         } else if matches!(
             error.kind(),
             io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded

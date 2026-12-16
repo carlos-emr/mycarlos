@@ -636,6 +636,12 @@ impl From<VaultError> for PublicText {
                 code: "handover_too_large",
                 message_key: "native.error.55",
             },
+            // A picked file that could not be opened or read: said of the file, not of the drive
+            // that holds the vault (#7).
+            VaultError::PickedFileNotRead => Self {
+                code: "picked_file_not_read",
+                message_key: "native.error.56",
+            },
             // A line break or tab inside a typed passphrase (a paste can add one the field hides).
             VaultError::PassphraseControlCharacter => Self {
                 code: "passphrase_control_character",
@@ -6296,7 +6302,7 @@ fn open_profile_import_source(
     source: tauri_plugin_fs::FilePath,
 ) -> Result<std::io::BufReader<std::fs::File>, VaultError> {
     if let Ok(path) = source.clone().into_path() {
-        return vault::open_regular_read(&path)
+        return vault::open_picked_read(&path)
             .map(std::io::BufReader::new)
             .map_err(|_| VaultError::Invalid);
     }
@@ -6616,7 +6622,7 @@ fn open_restore_source(
         // As for imports: a regular file, opened without following a link or
         // waiting on a pipe or device.
         return Ok(Box::new(std::io::BufReader::new(
-            vault::open_regular_read(&path).map_err(|_| VaultError::BackupNotOpened)?,
+            vault::open_picked_read(&path).map_err(|_| VaultError::BackupNotOpened)?,
         )));
     }
     let mut options = OpenOptions::new();
@@ -7511,8 +7517,12 @@ fn open_source_reader(
     #[cfg(desktop)]
     {
         if let Ok(local_path) = path.clone().into_path() {
-            let file = vault::open_regular_read(&local_path).map_err(import_source_error)?;
-            return Ok(Box::new(file));
+            // A file in a cloud drive's folder (OneDrive) is downloaded if need be; a link is
+            // still refused (#7).
+            let file = vault::open_picked_read(&local_path).map_err(picked_source_error)?;
+            // A cloud file that cannot be downloaded (offline) fails at its first read, not at
+            // the open: that read error is the file's too.
+            return Ok(Box::new(vault::PickedReader(file)));
         }
     }
     let mut options = OpenOptions::new();
@@ -7584,6 +7594,18 @@ fn import_source_error(error: io::Error) -> VaultError {
     }
 }
 
+/// [`import_source_error`] for a file the patient picked on a computer: it is outside the vault,
+/// so no failure to open it says anything about the vault's own drive. What is not "gone" or "not
+/// a regular file" is that file not being read (a cloud drive's file that could not be downloaded,
+/// a permission refused), never a storage error (#7).
+#[cfg(any(desktop, test))]
+fn picked_source_error(error: io::Error) -> VaultError {
+    match import_source_error(error) {
+        VaultError::Storage => VaultError::PickedFileNotRead,
+        other => other,
+    }
+}
+
 /// What the renderer may see of the files received from other apps.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -7633,9 +7655,12 @@ fn sort_received_open(
     match opened {
         Ok(source) => Ok(ReceivedOpen::Source(source)),
         Err(VaultError::NotPdf) => Ok(ReceivedOpen::NotPdf),
-        Err(VaultError::NotFound | VaultError::Invalid | VaultError::Storage) => {
-            Ok(ReceivedOpen::Unreadable)
-        }
+        Err(
+            VaultError::NotFound
+            | VaultError::Invalid
+            | VaultError::Storage
+            | VaultError::PickedFileNotRead,
+        ) => Ok(ReceivedOpen::Unreadable),
         Err(error) => Err(error),
     }
 }
@@ -11512,9 +11537,9 @@ mod tests {
     #[test]
     fn a_picked_file_that_is_gone_is_not_a_storage_error() {
         let dir = tempfile::tempdir().unwrap();
-        let missing = vault::open_regular_read(&dir.path().join("moved.pdf")).unwrap_err();
+        let missing = vault::open_picked_read(&dir.path().join("moved.pdf")).unwrap_err();
         assert!(matches!(import_source_error(missing), VaultError::NotFound));
-        let directory = vault::open_regular_read(dir.path()).unwrap_err();
+        let directory = vault::open_picked_read(dir.path()).unwrap_err();
         assert!(matches!(
             import_source_error(directory),
             VaultError::Invalid
@@ -11523,6 +11548,58 @@ mod tests {
             import_source_error(io::Error::other("device error")),
             VaultError::Storage
         ));
+    }
+    /// #7: a picked file is outside the vault, so a failure to open or read it (a OneDrive file
+    /// that cannot be downloaded while offline) is said of that file, never of the vault's drive.
+    #[test]
+    fn a_picked_file_that_cannot_be_read_is_not_a_storage_error() {
+        use std::io::Read as _;
+        let dir = tempfile::tempdir().unwrap();
+        let missing = vault::open_picked_read(&dir.path().join("moved.pdf")).unwrap_err();
+        assert!(matches!(picked_source_error(missing), VaultError::NotFound));
+        let directory = vault::open_picked_read(dir.path()).unwrap_err();
+        assert!(matches!(
+            picked_source_error(directory),
+            VaultError::Invalid
+        ));
+        // The open itself failed for another reason.
+        assert!(matches!(
+            picked_source_error(io::Error::other("the cloud file provider is not running")),
+            VaultError::PickedFileNotRead
+        ));
+        // The open worked and the first read failed, as for a cloud file while offline.
+        struct Offline;
+        impl std::io::Read for Offline {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::other("the cloud operation was unsuccessful"))
+            }
+        }
+        let failed = vault::PickedReader(Offline)
+            .read(&mut [0_u8; 8])
+            .unwrap_err();
+        assert!(matches!(
+            VaultError::from(failed),
+            VaultError::PickedFileNotRead
+        ));
+        let shown = PublicError::from(VaultError::PickedFileNotRead);
+        assert_eq!(shown.code, "picked_file_not_read");
+        assert_eq!(shown.message_key, "native.error.56");
+        // The same failure without the picked-file reader is still the vault's.
+        assert!(matches!(
+            VaultError::from(io::Error::other("the cloud operation was unsuccessful")),
+            VaultError::Storage
+        ));
+        // A read that was only interrupted is passed on for the caller to retry.
+        struct Interrupted;
+        impl std::io::Read for Interrupted {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::Interrupted.into())
+            }
+        }
+        let again = vault::PickedReader(Interrupted)
+            .read(&mut [0_u8; 8])
+            .unwrap_err();
+        assert_eq!(again.kind(), io::ErrorKind::Interrupted);
     }
     #[test]
     fn a_backup_that_could_not_read_the_vault_asks_nothing_to_be_checked() {
@@ -15744,7 +15821,7 @@ mod tests {
         symlink(&target, &link).unwrap();
 
         assert_eq!(
-            vault::open_regular_read(&link).unwrap_err().kind(),
+            vault::open_picked_read(&link).unwrap_err().kind(),
             io::ErrorKind::InvalidData
         );
     }
@@ -19395,6 +19472,11 @@ mod native_localization_tests {
                 "handover_too_large",
                 "native.error.55",
             ),
+            (
+                VaultError::PickedFileNotRead,
+                "picked_file_not_read",
+                "native.error.56",
+            ),
         ] {
             let value = serde_json::to_value(PublicError::from(error)).unwrap();
             assert_eq!(value["code"], code);
@@ -19457,6 +19539,7 @@ mod native_localization_tests {
             VaultError::PackageNotVerified,
             VaultError::HandoverNotPrepared,
             VaultError::HandoverTooLarge,
+            VaultError::PickedFileNotRead,
             VaultError::PassphraseControlCharacter,
             VaultError::LastVisibleProfile,
             VaultError::ImportBatchLimit,

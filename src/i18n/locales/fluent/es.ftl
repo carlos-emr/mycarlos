@@ -3201,6 +3201,8 @@ native-error-54 = Los registros de esta persona no se pudieron preparar para ent
 
 native-error-55 = Los registros de esta persona son demasiado grandes para un solo archivo de entrega, así que no se guardó nada. Nada de lo que escribió lo causó. Entregue menos documentos: si incluye el historial, inténtelo sin él, o mueva algunos documentos a otra persona y entregue a cada persona por separado.
 
+native-error-56 = myCarlos no pudo leer uno de los archivos que eligió, así que no se agregó nada. Si el archivo está en una carpeta en la nube, como OneDrive, conéctese a internet o abra el archivo una vez en este equipo y vuelva a intentarlo.
+
 hiddenPeople-title = Personas ocultas
 
 hiddenPeople-body = Las personas que ocultó no aparecen en la biblioteca, la búsqueda ni el asistente de IA. No se elimina nada: siguen en esta bóveda y en sus copias de seguridad. Cualquiera que conozca su frase de contraseña puede recuperarlas.

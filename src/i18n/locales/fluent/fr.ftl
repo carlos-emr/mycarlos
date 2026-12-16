@@ -3201,6 +3201,8 @@ native-error-54 = Les dossiers de cette personne n'ont pas pu être préparés p
 
 native-error-55 = Les dossiers de cette personne sont trop volumineux pour un seul fichier de transmission, donc rien n'a été enregistré. Rien de ce que vous avez saisi n'en est la cause. Transmettez moins de documents : si l'historique est inclus, réessayez sans lui, ou déplacez certains documents vers une autre personne et transmettez chaque personne séparément.
 
+native-error-56 = myCarlos n'a pas pu lire l'un des fichiers que vous avez choisis, donc rien n'a été ajouté. Si le fichier se trouve dans un dossier infonuagique comme OneDrive, connectez-vous à Internet ou ouvrez le fichier une fois sur cet ordinateur, puis réessayez.
+
 hiddenPeople-title = Personnes masquées
 
 hiddenPeople-body = Les personnes que vous avez masquées sont absentes de la bibliothèque, de la recherche et de l'assistant IA. Rien n'est supprimé : elles restent dans ce coffre et dans vos sauvegardes. Toute personne qui connaît votre phrase secrète peut les rétablir.
