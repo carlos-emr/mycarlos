@@ -628,7 +628,8 @@ fn keep_only(
             drop_box(moov, base, *at, child, plan)?;
             continue;
         }
-        let may_repeat = matches!(&child.kind, b"sbgp" | b"sgpd");
+        // The boxes ISO 14496-12 lets a sample table hold several of.
+        let may_repeat = matches!(&child.kind, b"sbgp" | b"sgpd" | b"saiz" | b"saio" | b"subs");
         if !may_repeat
             && boxes[..index]
                 .iter()
@@ -2625,5 +2626,167 @@ pub(crate) mod tests {
         let mut long = bx(b"avc1", &[1_u8; 78]);
         long[..4].copy_from_slice(&200_u32.to_be_bytes());
         assert_eq!(refusal(&entry_of(long)), Refusal::Damaged);
+    }
+
+    /// Pins the lists of kept boxes both ways, on a tree shaped like a phone's file: every box a
+    /// player needs is the same bytes after the clean and the file needs no edit, and the two
+    /// QuickTime boxes left off the lists on purpose (`tapt`, `elng`) go. Trimming a list, or
+    /// adding to one, fails here before it reaches someone's video.
+    #[test]
+    fn every_box_a_player_needs_in_a_phone_shaped_file_is_kept_byte_for_byte() {
+        // The sample entries with the boxes inside them, which nothing here filters.
+        let mut coded = [0_u8; 78];
+        coded[24..26].copy_from_slice(&1920_u16.to_be_bytes());
+        coded[26..28].copy_from_slice(&1080_u16.to_be_bytes());
+        let inside_picture = [
+            bx(b"avcC", b"FAKE-avcC-bytes."),
+            bx(b"colr", b"nclxFAKE-colr..."),
+            bx(b"pasp", &be(&[1, 1])),
+            bx(b"btrt", &be(&[0, 1, 1])),
+        ];
+        let picture_entry = bx(
+            b"avc1",
+            &[&coded[..], &inside_picture.concat()[..]].concat(),
+        );
+        let esds = full(b"esds", 0, b"FAKE-esds-bytes.");
+        let sound_entry = bx(b"mp4a", &[&[0_u8; 28][..], &esds[..]].concat());
+        let stsd_of = |entry: &[u8]| full(b"stsd", 0, &[&be(&[1])[..], entry].concat());
+        // The timing and grouping tables beside the ones the clean-up reads; the sample groups
+        // come twice, as a file with two kinds of group has them.
+        let timing = [
+            full(b"stts", 0, &be(&[1, 1, 3000])),
+            full(b"ctts", 0, &be(&[1, 1, 1000])),
+            full(b"cslg", 0, &be(&[0, 0, 1000, 0, 3000])),
+            full(b"stss", 0, &be(&[1, 1])),
+            full(b"sdtp", 0, &[0x20]),
+            full(b"sbgp", 0, b"rollFAKE-group-1"),
+            full(b"sgpd", 1, b"rollFAKE-descr-1"),
+            full(b"sbgp", 0, b"syncFAKE-group-2"),
+            full(b"sgpd", 1, b"syncFAKE-descr-2"),
+        ];
+        let elst = bx(b"edts", &full(b"elst", 0, &be(&[1, 3000, 0, 0x0001_0000])));
+        let mdhd = full(b"mdhd", 0, &be(&[0, 0, 30000, 3000, 0x55c4_0000]));
+        let track_of = |kind: &[u8; 4],
+                        header: Vec<u8>,
+                        entry: &[u8],
+                        more_tables: &[u8],
+                        chunk: (u64, u32),
+                        trak_more: &[u8],
+                        mdia_more: &[u8]| {
+            let stbl = [&stsd_of(entry)[..], more_tables, &tables(chunk)[..]].concat();
+            let minf = [&header[..], &dref(true)[..], &bx(b"stbl", &stbl)[..]].concat();
+            let mdia = [
+                &mdhd[..],
+                &hdlr(kind)[..],
+                &bx(b"minf", &minf)[..],
+                mdia_more,
+            ]
+            .concat();
+            let parts = [
+                &tkhd(1920, 1080)[..],
+                &elst[..],
+                &bx(b"mdia", &mdia)[..],
+                trak_more,
+            ]
+            .concat();
+            bx(b"trak", &parts)
+        };
+        let vmhd = full(b"vmhd", 1, &[0_u8; 8]);
+        let smhd = full(b"smhd", 0, &[0_u8; 4]);
+        let file_with = |trak_more: &[u8], mdia_more: &[u8]| {
+            movie(&[
+                track_of(
+                    b"vide",
+                    vmhd.clone(),
+                    &picture_entry,
+                    &timing.concat(),
+                    (40, 8),
+                    trak_more,
+                    mdia_more,
+                ),
+                track_of(
+                    b"soun",
+                    smhd.clone(),
+                    &sound_entry,
+                    &timing[0],
+                    (60, 8),
+                    &[],
+                    &[],
+                ),
+            ])
+        };
+
+        // As a phone writes it: nothing to do, and the clean copy is the file.
+        let file = file_with(&[], &[]);
+        let plan = analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP).unwrap();
+        assert!(plan.is_clean());
+        assert!(plan.has_audio);
+        assert_eq!(cleaned(&file), file);
+
+        // With the two boxes the lists leave off, one under the track and one under its media:
+        // they go, and every other box is the bytes it was.
+        let tapt = bx(b"tapt", b"FAKE-aperture-box");
+        let elng = full(b"elng", 0, b"en-CA\0");
+        let file = file_with(&tapt, &elng);
+        let out = cleaned(&file);
+        assert!(!has(&out, b"tapt") && !has(&out, b"FAKE-aperture-box"));
+        assert!(!has(&out, b"elng") && !has(&out, b"en-CA"));
+        let kept: Vec<&[u8]> = [
+            &picture_entry[..],
+            &sound_entry[..],
+            &elst[..],
+            &mdhd[..],
+            &vmhd[..],
+            &smhd[..],
+        ]
+        .into_iter()
+        .chain(timing.iter().map(|one| &one[..]))
+        .chain(inside_picture.iter().map(|one| &one[..]))
+        .chain([&esds[..]])
+        .collect();
+        for one in kept {
+            assert!(
+                has(&file, one) && has(&out, one),
+                "{}",
+                String::from_utf8_lossy(&one[4..8])
+            );
+        }
+        // Only the two boxes changed: every other byte is where it was.
+        let changed = out.iter().zip(&file).filter(|(a, b)| a != b).count();
+        let expected = (4 + tapt.len() - 8) + (4 + elng.len() - 8);
+        assert!(
+            changed <= expected && changed > 0,
+            "{changed} of {expected}"
+        );
+        assert!(analyse(&out[..], MAX_VIDEO_BYTES_DESKTOP)
+            .unwrap()
+            .is_clean());
+    }
+
+    #[test]
+    fn the_boxes_a_sample_table_may_hold_several_of_are_not_taken_for_duplicates() {
+        let several = [
+            full(b"sbgp", 0, b"FAKE-1"),
+            full(b"sbgp", 0, b"FAKE-2"),
+            full(b"sgpd", 0, b"FAKE-1"),
+            full(b"sgpd", 0, b"FAKE-2"),
+            full(b"saiz", 0, b"FAKE-1"),
+            full(b"saiz", 0, b"FAKE-2"),
+            full(b"saio", 0, b"FAKE-1"),
+            full(b"saio", 0, b"FAKE-2"),
+            full(b"subs", 0, b"FAKE-1"),
+            full(b"subs", 0, b"FAKE-2"),
+        ]
+        .concat();
+        let file = movie(&[picture_and(&[], &[], &[], &several)]);
+        assert!(analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP)
+            .unwrap()
+            .is_clean());
+        // The control: a table that may come once only is still refused when it comes twice.
+        let twice = [several, full(b"stts", 0, &[]), full(b"stts", 0, &[])].concat();
+        assert_eq!(
+            refusal(&movie(&[picture_and(&[], &[], &[], &twice)])),
+            Refusal::Damaged
+        );
     }
 }
