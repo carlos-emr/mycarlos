@@ -426,6 +426,9 @@ mod tests {
             ("characters", "1000"),
             ("tokens", "250"),
             ("cost", "US$0.01"),
+            // The date to unlock by (#726).
+            ("day", "25"),
+            ("month", "m12"),
         ];
         for locale in UiLocale::ALL {
             for id in MessageId::ALL {

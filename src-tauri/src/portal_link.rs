@@ -527,6 +527,19 @@ pub fn normalize_portal(input: &str) -> Result<String, LinkError> {
     Ok(canonical)
 }
 
+/// The portal's address as a document's details show it (#707): the host in its ASCII form, so an
+/// internationalised look-alike shows as `xn--…` and never as letters that imitate another
+/// address, then `:port` when the port is not 443. `None` for a base that does not parse (stored
+/// bases were all normalized at linking, so it does not happen).
+pub fn display_host(portal_base: &str) -> Option<String> {
+    let url = Url::parse(portal_base).ok()?;
+    let host = url.host_str()?;
+    Some(match url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.to_owned(),
+    })
+}
+
 pub fn normalize_code(input: &str) -> Result<Zeroizing<String>, LinkError> {
     if input.len() > 80 || !input.is_ascii() {
         return Err(LinkError::InvalidCode);
@@ -772,6 +785,34 @@ mod tests {
 
     fn vectors() -> serde_json::Value {
         serde_json::from_str(include_str!("../tests/fixtures/delivery-contract.json")).unwrap()
+    }
+
+    #[test]
+    fn display_host_shows_an_ascii_host_and_only_a_port_that_is_not_443() {
+        assert_eq!(
+            display_host("https://portal.fake-clinic.example").as_deref(),
+            Some("portal.fake-clinic.example")
+        );
+        assert_eq!(
+            display_host("https://portal.fake-clinic.example:443/mycarlos").as_deref(),
+            Some("portal.fake-clinic.example")
+        );
+        assert_eq!(
+            display_host("https://portal.fake-clinic.example:8443/mycarlos").as_deref(),
+            Some("portal.fake-clinic.example:8443")
+        );
+        // A look-alike written with other letters shows as the ASCII it really is.
+        assert_eq!(
+            display_host("https://cl\u{ed}nic.fake.example").as_deref(),
+            Some("xn--clnic-0sa.fake.example")
+        );
+        // Every stored base was normalized at linking, and it shows the same.
+        let stored = normalize_portal("https://cl\u{ed}nic.fake.example/").unwrap();
+        assert_eq!(
+            display_host(&stored).as_deref(),
+            Some("xn--clnic-0sa.fake.example")
+        );
+        assert_eq!(display_host("not an address"), None);
     }
 
     #[test]

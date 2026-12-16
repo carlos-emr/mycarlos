@@ -69,7 +69,7 @@ export function IphoneDocumentReader({
           </button>
         </header>
         <p id="iphone-reader-source">
-          <RecordSource record={record} />
+          <RecordSource record={record} showPortal />
         </p>
         {error ? (
           <p role="alert">{error}</p>

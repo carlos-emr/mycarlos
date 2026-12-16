@@ -1081,7 +1081,10 @@ pub(crate) mod desktop {
                 tray_text(locale, MessageId::NativeTrayQuit),
                 // The tooltip is the waiting sentence while a document waits (#230).
                 if crate::tray_poller::waiting_now() {
-                    crate::tray_poller::waiting_notice_text(locale)
+                    crate::tray_poller::waiting_notice_text(
+                        locale,
+                        crate::tray_poller::unlock_by_now(),
+                    )
                 } else {
                     tray_text(locale, MessageId::NativeTrayTooltip)
                 },
@@ -1170,7 +1173,7 @@ pub(crate) mod desktop {
 
         fn set_waiting(&self, waiting: bool, locale: Option<UiLocale>) {
             let tooltip = if waiting {
-                crate::tray_poller::waiting_notice_text(locale)
+                crate::tray_poller::waiting_notice_text(locale, crate::tray_poller::unlock_by_now())
             } else {
                 tray_text(locale, MessageId::NativeTrayTooltip)
             };

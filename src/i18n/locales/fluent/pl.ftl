@@ -344,8 +344,6 @@ interface-oldBackups-yourOldKitCouldStillOpenBackups = Stary zestaw nadal może 
 
 interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative = Stary zestaw nadal może otwierać wcześniej zapisane kopie zapasowe, ale na razie proszę je zachować: w tym sejfie nie można zapisać nowej kopii zapasowej, dopóki nie zostaną wykonane zalecenia z komunikatu „Wprowadzanie zmian jest wstrzymane” w bibliotece. Następnie proszę zapisać nową kopię zapasową w sekcji Bezpieczeństwo i usunąć starsze.
 
-interface-person-records = Dokumenty osoby { $name }
-
 interface-photo-checkYourComputersCameraPrivacySettingsAnd = Proszę sprawdzić ustawienia prywatności aparatu na urządzeniu i zezwolić myCarlos na jego używanie.
 
 interface-photo-inSystemSettingsOpenPrivacySecurityThen = W Ustawieniach systemowych proszę otworzyć Prywatność i ochrona, następnie Aparat i włączyć myCarlos.
@@ -2078,6 +2076,10 @@ library-source-clinic = Z { $clinic }
 
 library-source-manualImport = Import ręczny
 
+library-portalAddress = Adres portalu
+
+library-source-portal = Adres portalu: { $host }
+
 library-status-keyRevoked = Klucz podpisu unieważniony przez klinikę
 
 library-status-unverified = Nie zweryfikowano
@@ -2773,6 +2775,22 @@ native-tray-tooltip = myCarlos
 
 native-cameraScanUsage = myCarlos otwiera aparat tylko po dotknięciu Zeskanuj kod QR, aby odczytać kod QR ze strony Połącz myCarlos w portalu pacjenta. Nic nie jest zapisywane ani wysyłane.
 native-tray-waiting = Czeka nowy dokument. Odblokuj myCarlos, aby go zobaczyć.
+native-tray-waitingBy = Czeka nowy dokument. Odblokuj myCarlos do { $date }, aby go otrzymać.
+native-tray-date =
+    { $month ->
+        [m1] { $day } sty
+        [m2] { $day } lut
+        [m3] { $day } mar
+        [m4] { $day } kwi
+        [m5] { $day } maj
+        [m6] { $day } cze
+        [m7] { $day } lip
+        [m8] { $day } sie
+        [m9] { $day } wrz
+        [m10] { $day } paź
+        [m11] { $day } lis
+       *[m12] { $day } gru
+    }
 
 ai-summary-again = Podsumuj ponownie
 
@@ -3271,6 +3289,8 @@ native-error-52 = Plik został zapisany, ale potem nie dało się go sprawdzić,
 native-error-53 = Hasło zawiera podział wiersza lub tabulator. Usuń go (wklejanie często dodaje taki znak na końcu) i spróbuj ponownie.
 
 native-error-54 = Nie udało się przygotować dokumentów tej osoby do przekazania, więc nic nie zapisano. Nie spowodowało tego nic, co wpisano. Spróbuj ponownie, a jeśli to się powtarza, zgłoś to.
+
+native-error-55 = Dokumenty tej osoby są zbyt duże na jeden plik do przekazania, więc nic nie zapisano. Nie spowodowało tego nic, co wpisano. Przekaż mniej dokumentów: jeśli dołączono historię, spróbuj bez niej albo przenieś część dokumentów do innej osoby i przekaż każdą osobę osobno.
 
 hiddenPeople-title = Ukryte osoby
 

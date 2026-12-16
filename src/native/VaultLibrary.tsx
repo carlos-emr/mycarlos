@@ -34,7 +34,8 @@ import {
   AddFileDialog,
   type AddFileChoice,
 } from "./AddFileDialog";
-import { LibrarySidebar, personFolderName } from "./LibrarySidebar";
+import { LibrarySidebar } from "./LibrarySidebar";
+import { personFolderName, topLevelName } from "./personFolderName";
 import { sharedAddedText } from "./receivedNotice";
 import {
   useCallback,
@@ -118,6 +119,7 @@ import { useVaultDragDrop, type DragItem } from "./useVaultDragDrop";
 import { folderPath, folderSubtree, recordPath } from "./folderTree";
 import { ANNOUNCE_DELAY_MS } from "./announce";
 import { useLibraryFocus } from "./useLibraryFocus";
+import { useSearchHintCut } from "./searchHint";
 import { useMediaMatch } from "./smallWindow";
 import type { UnfinishedRecoveryKey } from "./unfinishedRecoveryKey";
 import {
@@ -680,7 +682,6 @@ export function VaultLibrary({
   // inside the box, so its words go above the box, where they can wrap. In em, so the reader's
   // text size counts.
   const narrowForHint = useMediaMatch("(max-width: 22em)");
-  const hintAbove = inShared && narrowForHint;
   const profile =
     people.find((candidate) => candidate.id === profileId) ?? people[0];
   const folders = useMemo(
@@ -1286,6 +1287,8 @@ export function VaultLibrary({
   // gone by then (the banner that offered the setup, the Create screen), focus
   // would be left on nothing: put it on the page's heading.
   const pageHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  // The element, not a ref object: the box is a new one each time the search row comes back.
+  const [searchBox, setSearchBox] = useState<HTMLLabelElement | null>(null);
   // The list's scroll region and the search row that sticks to its top (styles.css, "fits the
   // window"): the region's scroll-padding is the row's height, so that a row focused from below
   // (Shift+Tab, an arrow) is not left under the sticky row (WCAG 2.2, 2.4.11), at any text size.
@@ -2061,7 +2064,7 @@ export function VaultLibrary({
               count: item.ids.length,
               where: folderId
                 ? (folderNameById.get(folderId) ?? "")
-                : translateNow("sidebar.myRecords"),
+                : topLevelName(profileId, people),
             }),
           ),
         );
@@ -2092,7 +2095,7 @@ export function VaultLibrary({
               name: folder.name,
               where: folderId
                 ? (folderNameById.get(folderId) ?? "")
-                : translateNow("sidebar.myRecords"),
+                : topLevelName(profileId, people),
             }),
           ),
         );
@@ -2479,12 +2482,8 @@ export function VaultLibrary({
       if (afterMove && outcome.moved.length > 0) await afterMove();
       await refresh();
       const said = () => {
-        const theirs =
-          people.length > 1
-            ? translateNow("interface.person.records", {
-                name: profileName(toProfileId),
-              })
-            : translateNow("sidebar.myRecords");
+        // Each person's top level by the sidebar's name for it (#713).
+        const theirs = topLevelName(toProfileId, people);
         const where = folder
           ? translateNow("interface.notice.whereFolder", {
               person: theirs,
@@ -2493,9 +2492,7 @@ export function VaultLibrary({
           : theirs;
         const source = inShared
           ? translateNow("interface.LibrarySidebar.sharedWithMe")
-          : translateNow("interface.person.records", {
-              name: profileName(profileId),
-            });
+          : topLevelName(profileId, people);
         return [
           outcome.moved.length === 1
             ? translateNow("interface.notice.movedNamed", {
@@ -2801,7 +2798,7 @@ export function VaultLibrary({
                 value={folderDestinationId}
                 onChange={(event) => setFolderDestinationId(event.target.value)}
               >
-                <option value="">{translateNow("sidebar.myRecords")}</option>
+                <option value="">{topLevelName(profileId, people)}</option>
                 {folderDestinations.map((folder) => (
                   <option value={folder.id} key={folder.id}>
                     {folder.name}
@@ -2865,6 +2862,11 @@ export function VaultLibrary({
     : currentFolder
       ? translateNow("interface.VaultLibrary.searchThisFolderAndItsSubfolders")
       : translateNow("interface.search.all", { location: rootLocationTitle });
+  // #732: where the box is too narrow for the hint (large text, App zoom, a long name), its words
+  // go above the box, where they can wrap, instead of being cut off inside it. Shared with me on a
+  // narrow window keeps #723's rule as well.
+  const hintCut = useSearchHintCut(searchBox, searchLabel);
+  const hintAbove = hintCut || (inShared && narrowForHint);
 
   return (
     <div
@@ -3349,6 +3351,7 @@ export function VaultLibrary({
                     has room; otherwise it goes under the box (#84 large text). */}
                   <div className="library-search-row" ref={searchRowRef}>
                     <label
+                      ref={setSearchBox}
                       className={
                         hintAbove ? "search search-words-above" : "search"
                       }
@@ -3533,7 +3536,7 @@ export function VaultLibrary({
                             }
                           >
                             <option value="">
-                              {translateNow("sidebar.myRecords")}
+                              {topLevelName(profileId, people)}
                             </option>
                             {folders.map((folder) => (
                               <option value={folder.id} key={folder.id}>
@@ -4191,6 +4194,7 @@ export function VaultLibrary({
                 record={activeRecord}
                 suggestion={renderSuggestion(activeRecord)}
                 folders={folders}
+                topLevelLabel={topLevelName(activeRecord.profileId, people)}
                 moveTargets={
                   inShared || people.length > 1 ? moveTargets : undefined
                 }
@@ -4374,7 +4378,7 @@ export function VaultLibrary({
                     .filter(Boolean)
                     .join(", ") ||
                   (people.some((person) => person.id === readerRecord.profileId)
-                    ? translateNow("sidebar.myRecords")
+                    ? topLevelName(readerRecord.profileId, people)
                     : translateNow("interface.LibrarySidebar.sharedWithMe"))
                 }
                 onSaveCopy={() => {

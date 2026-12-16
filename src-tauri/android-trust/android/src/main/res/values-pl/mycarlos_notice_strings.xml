@@ -2,4 +2,5 @@
 <resources>
     <!-- The same words as the Fluent message native-tray-waiting (a test keeps them equal). -->
     <string name="mycarlos_notice_waiting">Czeka nowy dokument. Odblokuj myCarlos, aby go zobaczyć.</string>
+    <string name="mycarlos_notice_waiting_by">Czeka nowy dokument. Odblokuj myCarlos do %1$s, aby go otrzymać.</string>
 </resources>

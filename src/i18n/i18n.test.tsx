@@ -434,7 +434,7 @@ describe("Chinese script negotiation", () => {
     );
     const hostile = "FAKE <script>{label}</script> {$min}";
     expect(
-      translate("en", "interface.person.records", { name: hostile }),
+      translate("en", "interface.hidden.restore", { name: hostile }),
     ).toContain(hostile);
   });
   it("keeps default dates independent of every UI language", () => {
@@ -452,7 +452,7 @@ describe("human isolation and printed kit metadata", () => {
   it("isolates hostile RTL arguments without altering their contents", () => {
     const name = "FAKE אבג <b>{name}</b>";
     for (const locale of LOCALES) {
-      const result = translate(locale, "interface.person.records", { name });
+      const result = translate(locale, "interface.hidden.restore", { name });
       expect(result).toContain(`\u2068${name}\u2069`);
     }
   });
