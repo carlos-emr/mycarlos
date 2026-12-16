@@ -418,3 +418,94 @@ fn should_drop_a_saved_receipt_only_when_the_portal_says_its_delivery_is_not_fou
         }
     }
 }
+
+/// A download the portal refuses is that delivery's alone (#124): it is said once for the clinic
+/// and the clinic's next delivery is still fetched.
+#[test]
+fn should_say_a_refused_download_once_and_still_fetch_the_next_delivery() {
+    let (_temp, store, _, _) = setup(false);
+    let (link, outer, sealed, _) = fixture_package();
+    add_link(&store, &link);
+    let first = another(&outer);
+    let second = another(&outer);
+    let next = another(&outer);
+    let (result, asked) = check_with(&store, &link, |_, path| {
+        if is_listing(path) {
+            page(&[first.clone(), second.clone(), next.clone()], None, "3")
+        } else if path.ends_with(&next.delivery_id) {
+            reply(200, &sealed)
+        } else {
+            reply(403, br#"{"code":"delivery_refused"}"#)
+        }
+    });
+    assert_eq!(asked.len(), 4, "{asked:?}");
+    assert!(asked[3].ends_with(&next.delivery_id), "{asked:?}");
+    // Two refused downloads, one line for the clinic, and not as a removed device.
+    let said = issues(&result);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, link.id);
+    assert_ne!(said[0].1, "portal_device_removed");
+    // The next one was downloaded and checked (and, past its pickup window, refused).
+    assert_eq!((result.added, result.refused), (0, 1));
+}
+
+/// A device the portal removed can fetch nothing more (#128): the clinic's check ends at that
+/// download, the later deliveries are not asked for, and it is said as a removed device.
+#[test]
+fn should_end_a_clinics_check_at_a_download_that_says_the_device_was_removed() {
+    let (_temp, store, _, _) = setup(false);
+    let (link, outer, sealed, _) = fixture_package();
+    add_link(&store, &link);
+    let first = another(&outer);
+    let later = another(&outer);
+    let (result, asked) = check_with(&store, &link, |_, path| {
+        if is_listing(path) {
+            page(&[first.clone(), later.clone()], None, "2")
+        } else if path.ends_with(&first.delivery_id) {
+            reply(403, br#"{"code":"device_removed"}"#)
+        } else {
+            reply(200, &sealed)
+        }
+    });
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(asked[1].ends_with(&first.delivery_id), "{asked:?}");
+    assert_eq!(issues(&result), vec![(link.id, "portal_device_removed")]);
+    assert_eq!((result.added, result.refused), (0, 0));
+    assert!(store.snapshot().unwrap().records.is_empty());
+}
+
+/// A portal that cannot be reached for three downloads in a row ends that clinic's check: the
+/// fourth delivery is not asked for, and it is said once.
+#[test]
+fn should_stop_a_clinics_downloads_after_three_that_could_not_reach_the_portal() {
+    let (_temp, store, _, _) = setup(false);
+    let (link, outer, _, _) = fixture_package();
+    add_link(&store, &link);
+    let listed: Vec<wire::Outer> = (0..4).map(|_| another(&outer)).collect();
+    let downloads = Mutex::new(Vec::new());
+    let result = crate::portal_pickup::check_using(
+        &store,
+        store.portal_link_ticket(),
+        &Script::new(vec![], vec![]),
+        |l, _, path, _, _, _, _| {
+            if l.id != link.id {
+                return Ok(empty_page());
+            }
+            if is_listing(path) {
+                return Ok(page(&listed, None, "4"));
+            }
+            downloads.lock().unwrap().push(path.to_owned());
+            Err(portal_link::LinkError::Network)
+        },
+    )
+    .unwrap();
+    let downloads = downloads.into_inner().unwrap();
+    assert_eq!(downloads.len(), 3, "{downloads:?}");
+    for (asked, outer) in downloads.iter().zip(&listed) {
+        assert!(asked.ends_with(&outer.delivery_id), "{downloads:?}");
+    }
+    let said = issues(&result);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, link.id);
+    assert_eq!((result.added, result.refused), (0, 0));
+}
