@@ -640,3 +640,68 @@ describe("the microphone test's speaker", () => {
     expect(moved).toBe(1);
   });
 });
+
+// Ends the code above did not reach (microphoneTest.ts l.201, l.231 and l.284-286): the recorder
+// refusing to start, and the patient's stop landing while the clip is read or while the output is
+// still starting. A stop is the end: nothing is decoded or played after it.
+describe("the microphone test stopped part-way, or refused at the start", () => {
+  const flush = async () => {
+    for (let turn = 0; turn < 30; turn++) await Promise.resolve();
+  };
+
+  it("starts nothing, and closes the output it opened, when the recorder will not start", () => {
+    vi.stubGlobal(
+      "MediaRecorder",
+      class extends FakeRecorder {
+        start(): void {
+          throw new Error("FAKE refused");
+        }
+      },
+    );
+    const { test } = begin();
+    expect(test).toBeNull();
+    expect(events.phases).toEqual([]);
+    expect(events.done).toEqual([]);
+    expect(context.close).toHaveBeenCalledOnce();
+  });
+
+  it("decodes nothing when it is stopped while the clip is being read", async () => {
+    let read!: (bytes: ArrayBuffer) => void;
+    vi.spyOn(Blob.prototype, "arrayBuffer").mockImplementation(
+      () => new Promise((done) => (read = done)),
+    );
+    const { test, recorder } = begin();
+    recorder.give("heard");
+    recorder.stop();
+    expect(read).toBeDefined();
+    test!.stop();
+    read(new ArrayBuffer(4));
+    await flush();
+    expect(context.decodeAudioData).not.toHaveBeenCalled();
+    expect(events.phases).toEqual(["recording"]);
+    expect(events.done).toEqual([true]);
+  });
+
+  it("plays nothing when it is stopped while the output is still starting", async () => {
+    vi.stubGlobal(
+      "AudioContext",
+      class extends FakeContext {
+        resume = vi.fn(() => new Promise<void>(() => {}));
+      },
+    );
+    vi.spyOn(Blob.prototype, "arrayBuffer").mockResolvedValue(
+      new ArrayBuffer(4),
+    );
+    const { test, recorder } = begin();
+    recorder.give("heard");
+    recorder.stop();
+    await flush();
+    expect(context.decodeAudioData).toHaveBeenCalledOnce();
+    test!.stop();
+    vi.advanceTimersByTime(MICROPHONE_RESUME_WAIT_MS);
+    await flush();
+    expect(context.createBufferSource).not.toHaveBeenCalled();
+    expect(events.phases).toEqual(["recording"]);
+    expect(events.done).toEqual([true]);
+  });
+});

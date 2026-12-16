@@ -1223,6 +1223,30 @@ describe("the reader's toolbar (#489)", () => {
       expect(fireEvent.keyDown(pages(), { key })).toBe(true);
   });
 
+  // DocumentReader.tsx l.256, 930, 942 and 962, which the test above does not reach.
+  it("goes back a page with Page Up, and leaves a key with no page to go to, or typed in the page box, to the system", async () => {
+    const user = userEvent.setup();
+    renderReader(pagesOf(5));
+    await screen.findByRole("img", { name: humanText("Page 1 of 5") });
+    const close = button("Close");
+    const box = screen.getByRole("textbox", { name: humanText("Page") });
+    // On the first page, Home and Page Up have nowhere to go: not taken.
+    for (const key of ["Home", "PageUp"])
+      expect(fireEvent.keyDown(close, { key }), key).toBe(true);
+    expect(fireEvent.keyDown(close, { key: "PageDown" })).toBe(false);
+    await vi.waitFor(() => expect(box).toHaveValue("2"));
+    expect(fireEvent.keyDown(close, { key: "PageUp" })).toBe(false);
+    await vi.waitFor(() => expect(box).toHaveValue("1"));
+    // In the page box a page key is the box's own, not a page turn.
+    expect(fireEvent.keyDown(box, { key: "PageDown" })).toBe(true);
+    // An empty box and Enter go nowhere: the page in view stays.
+    await user.click(box);
+    await user.clear(box);
+    await user.keyboard("{Enter}");
+    expect(box).toHaveValue("1");
+    expect(topPage()).toBe(0);
+  });
+
   it("lets the keys scroll the page's text before going to the next page", async () => {
     const user = userEvent.setup();
     const lines = (index: number) =>
