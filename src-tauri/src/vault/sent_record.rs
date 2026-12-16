@@ -442,6 +442,8 @@ pub(crate) struct SentChange {
     pub portal_says: Option<SendStatus>,
     pub attempt: bool,
     pub portal_cancel_done: bool,
+    /// The message ends cancelled with a cancel owed to the portal (one it refused mid-upload).
+    pub owe_portal_cancel: bool,
 }
 
 /// A patient-added PDF read for sending: its bytes and what the envelope says of it.
@@ -630,6 +632,13 @@ impl VaultStore {
             if change.portal_cancel_done {
                 message.portal_cancel_pending = false;
             }
+            if change.owe_portal_cancel {
+                // Only a cancelled message owes the portal a cancel (the record's own rule).
+                if message.status != SendStatus::Cancelled {
+                    return Err(VaultError::Invalid);
+                }
+                message.portal_cancel_pending = true;
+            }
             Ok(message.clone())
         })
     }
@@ -755,8 +764,10 @@ impl VaultStore {
     }
 
     /// Reads a PDF the patient added themselves, to send it: a document in reach, not hidden, not
-    /// a clinic's (no delivery, nothing carried), a PDF by its stored type and by its first bytes,
-    /// and at most `max_bytes`. The bytes are kept in zeroizing memory.
+    /// a clinic's (no delivery, nothing carried), named as a PDF (or stored as one), and at most
+    /// `max_bytes`. Its bytes must start with `%PDF-` at offset 0: stricter than PDF readers,
+    /// which allow other bytes before it within the first 1 KiB, so the clinic gets a file that
+    /// is plainly a PDF. The bytes are kept in zeroizing memory.
     pub(crate) fn read_patient_pdf(
         &self,
         record_id: Uuid,

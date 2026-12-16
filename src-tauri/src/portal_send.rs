@@ -284,6 +284,28 @@ fn refused(response: &ApiResponse) -> SendProblem {
     }
 }
 
+/// The portal's answer to an upload step that is neither a success nor the closed window. A busy
+/// portal, a server error or a removed device is tried again; the message's own time running out
+/// settles it as expired (the portal set it so and freed the request); any other answer is the
+/// portal refusing the message, which a retry would only repeat (a `recipient_mismatch` from a
+/// stale link included). The app then owes the portal a cancel, so the request is not left
+/// reserved and the stored parts go.
+fn refusal_step(response: &ApiResponse) -> Step {
+    match (response.status, code(response).as_deref()) {
+        (422, Some("expired")) => Step::Settled(SendStatus::Expired, None),
+        (403, Some("recipient_mismatch")) => portal_refused(),
+        (403 | 429 | 500..=599, _) => Step::Retry(refused(response)),
+        _ => portal_refused(),
+    }
+}
+
+fn portal_refused() -> Step {
+    Step::Settled(SendStatus::Cancelled, Some(PORTAL_REFUSED.to_owned()))
+}
+
+/// The reason kept for a message the portal refused mid-upload.
+const PORTAL_REFUSED: &str = "portal_refused";
+
 fn ids(link: &StoredLink) -> Option<LinkIds<'_>> {
     link.clinic.as_ref().map(|clinic| LinkIds {
         clinic_id: &clinic.clinic_id,
@@ -980,11 +1002,23 @@ fn upload(
         }
         Ok(Step::Settled(status, reason)) => {
             finish(None);
-            change(status, reason.as_deref(), false)?;
-            let problem = if status == SendStatus::Cancelled {
-                SendProblem::WindowClosed
-            } else {
-                SendProblem::Refused
+            let refused_by_portal = reason.as_deref() == Some(PORTAL_REFUSED);
+            store.change_sent_message(
+                message_id,
+                SentChange {
+                    status: Some((status, reason.clone())),
+                    // The portal does not cancel a message it refused mid-upload: it stays
+                    // queued there and keeps the request reserved. The next refresh cancels it.
+                    owe_portal_cancel: refused_by_portal,
+                    ..SentChange::default()
+                },
+                session,
+                now_ms,
+            )?;
+            let problem = match status {
+                SendStatus::Expired => SendProblem::RequestClosed,
+                SendStatus::Cancelled if !refused_by_portal => SendProblem::WindowClosed,
+                _ => SendProblem::Refused,
             };
             Ok(reply(status, Some(problem)))
         }
@@ -1040,15 +1074,9 @@ fn upload_steps(
     match created.status {
         200 | 201 => {}
         404 | 410 => return Ok(window_closed()),
-        403 | 429 | 500..=599 => return Ok(Step::Retry(refused(&created))),
         // Any other refusal of the create is the portal's, never the clinic's: the message was
         // not sent (a 422 names a check of the outer record, not a clinic refusal reason).
-        _ => {
-            return Ok(Step::Settled(
-                SendStatus::Cancelled,
-                Some("portal_refused".into()),
-            ))
-        }
+        _ => return Ok(refusal_step(&created)),
     }
 
     // What the portal already holds (a resume): skip the parts whose hash matches.
@@ -1079,13 +1107,7 @@ fn upload_steps(
         match call("PUT", path, bytes.to_vec(), Some(sha)) {
             Ok(response) if response.status == 200 => Ok(None),
             Ok(response) if response.status == 404 => Ok(Some(window_closed())),
-            Ok(response) if matches!(response.status, 403 | 429 | 500..=599) => {
-                Ok(Some(Step::Retry(refused(&response))))
-            }
-            Ok(_) => Ok(Some(Step::Settled(
-                SendStatus::Cancelled,
-                Some("portal_refused".into()),
-            ))),
+            Ok(response) => Ok(Some(refusal_step(&response))),
             Err(error) => Ok(Some(failed(error))),
         }
     };
@@ -1126,8 +1148,7 @@ fn upload_steps(
         (200, _) => Step::Done,
         (404, _) => window_closed(),
         (409, Some("cancelled")) => window_closed(),
-        (403, _) | (429, _) | (500..=599, _) => Step::Retry(refused(&completed)),
-        _ => Step::Settled(SendStatus::Cancelled, Some("portal_refused".into())),
+        _ => refusal_step(&completed),
     })
 }
 

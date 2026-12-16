@@ -203,6 +203,10 @@ struct Portal {
     drop_chunk: Option<u64>,
     /// An answer to `complete` other than 200.
     complete_answer: Option<(u16, serde_json::Value)>,
+    /// An answer to the create other than 201, on every attempt.
+    create_answer: Option<(u16, serde_json::Value)>,
+    /// An answer to one chunk's put other than 200 (the chunk is not stored).
+    chunk_answer: Option<(u64, u16, serde_json::Value)>,
     calls: Vec<(String, String)>,
     /// What the vault held when the create arrived.
     kept_at_create: Option<Vec<SendStatus>>,
@@ -252,6 +256,9 @@ impl Portal {
                         .map(|m| m.status)
                         .collect(),
                 );
+                if let Some((status, body)) = self.create_answer.clone() {
+                    return answer(status, body);
+                }
                 match &self.outer {
                     Some(kept) if *kept != call.body => {
                         answer(409, serde_json::json!({"code": "send_conflict"}))
@@ -281,6 +288,11 @@ impl Portal {
                 if self.drop_chunk == Some(n) {
                     self.drop_chunk = None;
                     return Err(LinkError::Network);
+                }
+                if let Some((at, status, body)) = self.chunk_answer.clone() {
+                    if at == n {
+                        return answer(status, body);
+                    }
                 }
                 self.chunks.insert(n, call.body);
                 answer(200, serde_json::json!({"stored": true}))
@@ -780,6 +792,93 @@ fn the_one_closed_window_answer_ends_the_message_as_cancelled() {
     assert_eq!(reply.problem, Some(SendProblem::WindowClosed));
     assert_eq!(f.only_message().reason.as_deref(), Some("window_closed"));
     assert_eq!(f.store.with_send_slot(|slot| slot.live_message()), None);
+}
+
+/// The next look cancels a message the portal refused mid-upload, so the clinic's request is not
+/// left reserved and its stored parts go; after that it asks nothing more about it.
+fn the_next_look_cancels_it_at_the_portal(f: &Fixture) {
+    let kept = f.only_message();
+    assert_eq!(kept.status, SendStatus::Cancelled);
+    assert_eq!(kept.reason.as_deref(), Some("portal_refused"));
+    assert!(kept.portal_cancel_pending);
+    let cancel = format!("/api/mycarlos/sends/{}/cancel", kept.message_id);
+    f.portal().calls.clear();
+    f.refresh();
+    assert!(f
+        .portal()
+        .calls
+        .contains(&("POST".to_owned(), cancel.clone())));
+    assert_eq!(f.portal().state, "cancelled");
+    assert!(f.portal().chunks.is_empty());
+    assert!(!f.only_message().portal_cancel_pending);
+    assert_eq!(f.only_message().status, SendStatus::Cancelled);
+    f.portal().calls.clear();
+    f.refresh();
+    assert!(!f.portal().calls.iter().any(|(_, path)| *path == cancel));
+}
+
+#[test]
+fn a_part_the_portal_refuses_ends_the_message_and_the_next_look_cancels_it() {
+    let f = Fixture::new();
+    let record = f.import_pdf("FAKE.pdf", fake_pdf(4 * 1024 * 1024 + 300_000));
+    f.portal().chunk_answer = Some((1, 409, serde_json::json!({"code": "chunk_conflict"})));
+    let reply = f.send(record);
+    assert_eq!(reply.status, Some(SendStatus::Cancelled));
+    // Said as the portal's refusal, not as a request that closed.
+    assert_eq!(reply.problem, Some(SendProblem::Refused));
+    assert_eq!(f.store.with_send_slot(|slot| slot.live_message()), None);
+    assert_eq!(f.portal().chunks.len(), 1);
+    the_next_look_cancels_it_at_the_portal(&f);
+}
+
+#[test]
+fn a_complete_the_portal_refuses_ends_the_message_and_the_next_look_cancels_it() {
+    let f = Fixture::new();
+    let record = f.import_pdf("FAKE.pdf", fake_pdf(2_000));
+    f.portal().complete_answer = Some((422, serde_json::json!({"code": "chain_mismatch"})));
+    let reply = f.send(record);
+    assert_eq!(reply.status, Some(SendStatus::Cancelled));
+    assert_eq!(reply.problem, Some(SendProblem::Refused));
+    the_next_look_cancels_it_at_the_portal(&f);
+}
+
+#[test]
+fn a_message_whose_time_ran_out_at_the_portal_ends_as_expired_with_no_cancel_owed() {
+    let f = Fixture::new();
+    let record = f.import_pdf("FAKE.pdf", fake_pdf(4 * 1024 * 1024 + 300_000));
+    f.portal().chunk_answer = Some((1, 422, serde_json::json!({"code": "expired"})));
+    let reply = f.send(record);
+    assert_eq!(reply.status, Some(SendStatus::Expired));
+    assert_eq!(reply.problem, Some(SendProblem::RequestClosed));
+    let kept = f.only_message();
+    assert_eq!(kept.status, SendStatus::Expired);
+    assert!(!kept.portal_cancel_pending);
+    f.portal().calls.clear();
+    f.refresh();
+    assert!(!f
+        .portal()
+        .calls
+        .iter()
+        .any(|(_, path)| path.ends_with("/cancel")));
+}
+
+#[test]
+fn a_create_refused_for_a_stale_link_ends_the_message_rather_than_waiting_to_resume() {
+    let f = Fixture::new();
+    let record = f.import_pdf("FAKE.pdf", fake_pdf(2_000));
+    f.portal().create_answer = Some((403, serde_json::json!({"code": "recipient_mismatch"})));
+    let reply = f.send(record);
+    assert_eq!(reply.status, Some(SendStatus::Cancelled));
+    assert_eq!(reply.problem, Some(SendProblem::Refused));
+    // Nothing parked: the slot is free for another send.
+    assert_eq!(f.store.with_send_slot(|slot| slot.live_message()), None);
+    // A removed device is still told apart, and may be tried again.
+    let g = Fixture::new();
+    let record = g.import_pdf("FAKE.pdf", fake_pdf(2_000));
+    g.portal().create_answer = Some((403, serde_json::json!({"code": "device_removed"})));
+    let reply = g.send(record);
+    assert_eq!(reply.problem, Some(SendProblem::DeviceRemoved));
+    assert_eq!(reply.status, Some(SendStatus::Sending));
 }
 
 #[test]
