@@ -20524,4 +20524,74 @@ mod vault_command_tests {
         // Only a document still in Shared with me gets a hint; this one is filed already.
         assert!(ok(shared_identity(&fixture, document)).is_none());
     }
+
+    /// The erase-by-username dialog's words (#489), which its command (given the app) shows.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[test]
+    fn a_set_aside_by_username_names_the_vault_as_typed_and_the_folder_of_every_vault() {
+        let folder = std::path::Path::new("/home/FAKE/.local/share/ca.carlos.mycarlos/vault-home");
+        let warning = set_aside_named_warning_in(folder, "FAKE Zorvana", UiLocale::En).unwrap();
+        assert!(
+            warning.contains("\u{2068}FAKE Zorvana\u{2069}"),
+            "{warning}"
+        );
+        assert!(
+            warning.contains(&format!("\u{2068}{}\u{2069}", folder.display())),
+            "{warning}"
+        );
+        let plain = warning.replace(['\u{2068}', '\u{2069}'], "");
+        assert!(plain.contains(SET_ASIDE_KEPT), "{warning}");
+    }
+
+    fn prepare_export(
+        fixture: &Fixture,
+        profile_id: Uuid,
+        passphrase: Option<&str>,
+    ) -> CommandResult<ProfileExportPrepared> {
+        tauri::async_runtime::block_on(vault_profile_export_prepare(
+            fixture.app.state(),
+            fixture.app.state(),
+            ProfileExportPrepareRequest {
+                profile_id,
+                include_history: false,
+                passphrase: passphrase.map(str::to_owned),
+            },
+        ))
+    }
+
+    fn export_is_kept(fixture: &Fixture, export_id: Uuid) -> bool {
+        fixture
+            .picks
+            .profile_exports
+            .peek_within(export_id, fixture.picks.session(), TEXT_TICKET_TTL)
+            .is_some()
+    }
+
+    #[test]
+    fn a_person_export_without_a_passphrase_is_given_a_key_shown_once_and_kept_for_saving() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        import(&fixture, zorvana, "FAKE letter.pdf");
+        let prepared = ok(prepare_export(&fixture, zorvana, None));
+        assert!(prepared
+            .generated_key
+            .as_deref()
+            .is_some_and(|key| !key.is_empty()));
+        assert_eq!(prepared.summary.documents, 1);
+        assert!(export_is_kept(&fixture, prepared.export_id));
+    }
+
+    #[test]
+    fn the_vaults_own_passphrase_is_refused_for_a_person_export() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        assert_eq!(
+            code(prepare_export(&fixture, zorvana, Some(PASSPHRASE))),
+            Some("weak_passphrase")
+        );
+        // A passphrase of its own is taken, and no key is made for it.
+        let prepared = ok(prepare_export(&fixture, zorvana, Some(NEW_PASSPHRASE)));
+        assert!(prepared.generated_key.is_none());
+        assert!(export_is_kept(&fixture, prepared.export_id));
+    }
 }
