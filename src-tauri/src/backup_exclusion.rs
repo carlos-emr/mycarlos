@@ -234,6 +234,22 @@ mod tests {
         );
     }
 
+    /// What creating, unlocking and recovering a vault actually call (`ensure`), before and after
+    /// start-up remembers the data folder (`configure`): off iOS neither refuses, and the folder is
+    /// not made or touched. The only test that sets the folder; off iOS that changes nothing for
+    /// the other tests in this binary, which call `ensure` through the vault commands.
+    #[test]
+    fn ensure_accepts_before_and_after_the_data_folder_is_configured_off_ios() {
+        let temp = tempfile::tempdir().unwrap();
+        let data_home = temp.path().join("FAKE-data-home");
+        // Nothing configured yet: no other test calls `configure`.
+        assert!(ensure().is_ok());
+        assert!(configure(data_home.clone()).is_ok());
+        assert!(ensure().is_ok());
+        #[cfg(not(target_os = "ios"))]
+        assert!(!data_home.exists(), "only iOS makes the folder");
+    }
+
     #[test]
     fn nothing_changes_off_ios() {
         let temp = tempfile::tempdir().unwrap();
