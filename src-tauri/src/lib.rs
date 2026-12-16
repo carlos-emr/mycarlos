@@ -19930,3 +19930,107 @@ mod extraction_acceptance_tests;
 // The demo letters' route, first half (manual, ignored): real FAKE PDFs through the document-text command.
 #[cfg(all(test, target_os = "linux"))]
 mod demo_pdf_route_tests;
+
+/// The document-text command's refusals, which come before anything is decrypted or any helper is
+/// started: so they run without the PDF helper.
+#[cfg(test)]
+mod document_text_refusal_tests {
+    use super::*;
+
+    struct Fixture {
+        _temp: tempfile::TempDir,
+        app: tauri::App<tauri::test::MockRuntime>,
+        store: Arc<VaultStore>,
+        pdf: Uuid,
+        not_pdf: Uuid,
+    }
+
+    /// A mock app over an unlocked FAKE vault holding a PDF and a text file.
+    fn fixture() -> Fixture {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Arc::new(VaultStore::new(temp.path().join("FAKE-vault")));
+        store
+            .create("river-azimuth-cobalt-sparrow-934", "FAKE Zorvana", 1)
+            .unwrap();
+        let profile = store.snapshot().unwrap().profiles[0].id;
+        let source = |name: &str, bytes: &[u8]| vault::ImportSource {
+            display_name: name.to_owned(),
+            reader: Box::new(std::io::Cursor::new(bytes.to_vec())),
+        };
+        let imported = store
+            .import(
+                profile,
+                vec![],
+                vec![
+                    source("FAKE letter.pdf", b"%PDF-1.7 FAKE letter"),
+                    source("FAKE notes.txt", b"FAKE notes, not a PDF"),
+                ],
+                2,
+            )
+            .unwrap()
+            .imported;
+        let app = tauri::test::mock_builder()
+            .manage(StoreHandle::single(Arc::clone(&store)))
+            .manage(Arc::new(PendingPicks::default()))
+            .build(production_context())
+            .unwrap();
+        Fixture {
+            _temp: temp,
+            app,
+            store,
+            pdf: imported[0],
+            not_pdf: imported[1],
+        }
+    }
+
+    /// The command's error code, or `None` when it answered.
+    fn refused(
+        fixture: &Fixture,
+        record_id: Uuid,
+        password: Option<String>,
+    ) -> Option<&'static str> {
+        tauri::async_runtime::block_on(vault_document_text(
+            fixture.app.state(),
+            fixture.app.state(),
+            DocumentTextRequest {
+                record_id,
+                read_id: Uuid::new_v4(),
+                password,
+            },
+        ))
+        .err()
+        .map(|error| error.code)
+    }
+
+    #[test]
+    fn a_document_password_past_the_limit_is_refused_before_the_record_is_looked_up() {
+        let fixture = fixture();
+        let too_long = || Some("x".repeat(pdf_unlock::MAX_PASSWORD_BYTES + 1));
+        // Before the lookup: an unknown record with that password is "invalid", not "not found".
+        assert_eq!(
+            refused(&fixture, Uuid::new_v4(), too_long()),
+            Some("invalid")
+        );
+        assert_eq!(refused(&fixture, fixture.pdf, too_long()), Some("invalid"));
+    }
+
+    #[test]
+    fn an_unknown_document_is_not_found() {
+        let fixture = fixture();
+        assert_eq!(refused(&fixture, Uuid::new_v4(), None), Some("not_found"));
+    }
+
+    #[test]
+    fn a_text_file_is_not_a_pdf() {
+        let fixture = fixture();
+        assert_eq!(refused(&fixture, fixture.not_pdf, None), Some("not_pdf"));
+    }
+
+    #[test]
+    fn a_hidden_document_is_not_found_whatever_it_is() {
+        let fixture = fixture();
+        fixture.store.hide_record(fixture.not_pdf, 3).unwrap();
+        // Hidden is checked first: the hidden text file is not found, not "not a PDF".
+        assert_eq!(refused(&fixture, fixture.not_pdf, None), Some("not_found"));
+    }
+}
