@@ -867,7 +867,8 @@ mod tests {
         let a = clinic("FAKE clinic key A", "kidA", KeyStatus::Active);
         let inbox_public = [9_u8; 32];
         let good = sign_clinic(&a, Domain::InboxKey, &statement(&inbox_public, 2, "active"));
-        assert!(verify_inbox_key(&good, &[a.pinned.clone()], NOW, LINK.clinic_id, None).is_ok());
+        let pinned = [a.pinned.clone()];
+        assert!(verify_inbox_key(&good, &pinned, NOW, LINK.clinic_id, None).is_ok());
         let mut revoked = a.pinned.clone();
         revoked.status = KeyStatus::Revoked;
         assert_eq!(
