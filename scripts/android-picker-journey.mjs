@@ -44,6 +44,10 @@ try {
   await expect(page.locator(".auto-lock-value")).toHaveText(/1\u2069? minute$/);
   await button("Continue").click();
   const passphrase = randomUUID();
+  // The device opens vaults by username and passphrase (#716): the first vault
+  // is given one here, and the unlock screen asks for it again.
+  const vaultName = `FAKE-picker-vault-${randomUUID().slice(0, 8)}`;
+  await page.getByLabel("Vault username", { exact: true }).fill(vaultName);
   await page
     .getByLabel("Whose records will you keep here?")
     .fill("FAKE Android");
@@ -56,6 +60,7 @@ try {
   const lockHeading = page.getByRole("heading", { name: "Unlock your vault" });
   await expect(lockHeading).toBeVisible({ timeout: 30_000 });
   assert.equal(await vaultStatus(), "locked");
+  await page.getByLabel("Vault username", { exact: true }).fill(vaultName);
   await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
   await button("Unlock").click();
   // Unlock reports how the interrupted setup ended before offering another key.
@@ -317,6 +322,7 @@ try {
       console.log("PASS Home with the picker open returned to a locked vault");
       // A locked vault lists nothing, so it is opened again with this run's synthetic passphrase
       // and what it holds is counted: the cancelled pick must have added no record.
+      await page.getByLabel("Vault username", { exact: true }).fill(vaultName);
       await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
       await button("Unlock").click();
       await expect(row).toBeVisible({ timeout: 30_000 });
