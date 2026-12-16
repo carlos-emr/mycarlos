@@ -199,3 +199,22 @@ fn the_objects_are_counted_across_documents_not_the_documents() {
         Err(PackageError::TooLarge)
     );
 }
+
+/// The tests above take each limit from the code, so they hold the shape of every edge (the limit
+/// is accepted, one more is refused) whatever the number is. The numbers themselves are pinned
+/// here, once: a package made on one device is checked on another, so a device with a lower limit
+/// refuses what one with a higher limit wrote. Changing one is a change to the handover format,
+/// and this test is where that has to be said.
+#[test]
+fn the_limits_are_the_numbers_the_handover_format_was_written_with() {
+    assert_eq!(MAX_FOLDERS_PER_RECORD, 1_000);
+    assert_eq!(MAX_AI_ANSWERS_PER_RECORD, 256);
+    assert_eq!(MAX_FIELD_CHARS, 240);
+    assert_eq!(MAX_RECORD_NAME_LEN, 240);
+    assert_eq!(MAX_PREVIOUS_NAMES, 64);
+    assert_eq!(MAX_HISTORY_ENTRIES, 2_000);
+    assert_eq!(MAX_OBJECT_BYTES, 1 << 40);
+    assert_eq!(MAX_CARRIED_BYTES, 256 * 1024);
+    assert_eq!(MAX_PACKAGE_OBJECTS, 100_000);
+    assert_eq!(MAX_PACKAGE_RECORDS, 100_000);
+}

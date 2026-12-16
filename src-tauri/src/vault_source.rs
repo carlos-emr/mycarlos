@@ -436,6 +436,162 @@ mod tests {
         assert!(handle.status().is_ok());
     }
 
+    fn single_vault() -> (tempfile::TempDir, Arc<VaultStore>, StoreHandle) {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Arc::new(VaultStore::new(temp.path().join("vault")));
+        let handle = StoreHandle::single(Arc::clone(&store));
+        (temp, store, handle)
+    }
+
+    /// A device with one vault has no names: only the empty name is its vault, however the
+    /// emptiness is typed, and any other name is nobody's.
+    #[test]
+    fn given_a_single_vault_when_a_name_is_asked_for_then_only_no_name_is_the_vault() {
+        let (_temp, store, handle) = single_vault();
+        for no_name in ["", "   ", "\t\n", "\u{200b}"] {
+            let (slot, named) = handle
+                .named(no_name)
+                .unwrap_or_else(|| panic!("{no_name:?} is no name"));
+            assert_eq!(slot, SlotId::Main, "{no_name:?}");
+            assert!(Arc::ptr_eq(named.arc(), &store), "{no_name:?}");
+        }
+        for name in ["Sam", " sam ", "0"] {
+            assert!(handle.named(name).is_none(), "{name:?}");
+        }
+    }
+
+    /// With a name typed, a single vault refuses before it tries anything: the answer is the one a
+    /// wrong passphrase gets, the vault's folder is not touched, and no work is stopped.
+    #[test]
+    fn given_a_single_vault_when_it_is_unlocked_by_a_name_then_it_refuses_without_trying() {
+        let (temp, _store, handle) = single_vault();
+        let mut stopped = 0;
+        let refused = handle.unlock_named("Sam", "FAKE passphrase", || stopped += 1);
+        assert!(matches!(refused, Err(VaultError::WrongPassphrase)));
+        assert_eq!(stopped, 0);
+        assert!(!temp.path().join("vault").exists());
+    }
+
+    /// A recovery key that is not a key is said first, with or without a name, and nothing is
+    /// stopped or written for it.
+    #[test]
+    fn given_a_single_vault_when_a_mistyped_recovery_key_is_given_then_the_key_is_refused_first() {
+        let (temp, _store, handle) = single_vault();
+        let expected = std::mem::discriminant(
+            &crate::vault::decode_recovery_key("not a recovery key").unwrap_err(),
+        );
+        for name in ["", "Sam"] {
+            let mut stopped = 0;
+            let refused = handle
+                .recover_named(name, "not a recovery key", "FAKE new passphrase", || {
+                    stopped += 1
+                })
+                .map(|_| ())
+                .unwrap_err();
+            assert_eq!(std::mem::discriminant(&refused), expected, "{name:?}");
+            assert!(!matches!(refused, VaultError::WrongRecoveryKey), "{name:?}");
+            assert_eq!(stopped, 0, "{name:?}");
+        }
+        assert!(!temp.path().join("vault").exists());
+    }
+
+    /// What only a device with several vaults can do, a single vault refuses or answers with
+    /// nothing: no vault is added or created by name, none is found, none is registered, and it
+    /// says it has none hidden and has made none.
+    #[test]
+    fn given_a_single_vault_when_more_vaults_are_asked_of_it_then_it_has_none_and_adds_none() {
+        let (temp, _store, handle) = single_vault();
+        assert!(!handle.may_hold_unlisted());
+        assert!(!handle.unlisted_vault_exists());
+        assert_eq!(handle.vaults_made(), 0);
+
+        // A search finds nothing and never asks the throttle or tells it anything.
+        let (mut asked, mut told) = (0, 0);
+        let found = handle.find_unlisted_vaults(
+            "FAKE passphrase",
+            || {
+                asked += 1;
+                Ok(())
+            },
+            |_| told += 1,
+        );
+        assert_eq!(found.ok(), Some(crate::vault_slots::FoundVaults::default()));
+        assert_eq!((asked, told), (0, 0));
+
+        assert!(matches!(
+            handle.register_found(&[(SlotId::Main, "Sam".to_owned())]),
+            Err(VaultError::Invalid)
+        ));
+        assert!(matches!(
+            handle.register_found(&[]),
+            Err(VaultError::Invalid)
+        ));
+        // Adding a vault is refused before the person is asked to confirm and before work stops.
+        let (mut confirmed, mut stopped) = (0, 0);
+        let added = handle.add_vault_confirmed(
+            || {
+                confirmed += 1;
+                true
+            },
+            "Sam",
+            "FAKE passphrase",
+            "FAKE person",
+            1,
+            || stopped += 1,
+        );
+        assert!(matches!(added, Err(VaultError::Invalid)));
+        assert_eq!((confirmed, stopped), (0, 0));
+        assert!(matches!(
+            handle.create_named("Sam", "FAKE passphrase", "FAKE person", 1),
+            Err(VaultError::Invalid)
+        ));
+        assert!(!temp.path().join("vault").exists());
+    }
+
+    /// A first name is checked by the name rules alone on a single vault: a name that can be a
+    /// vault's name passes, and no name, or one past the length a name may have, does not.
+    #[test]
+    fn given_a_single_vault_when_a_first_name_is_checked_then_only_the_name_rules_decide() {
+        let (_temp, _store, handle) = single_vault();
+        assert!(handle.check_first_name("Sam").is_ok());
+        assert!(handle.check_first_name("  Sam  Lee ").is_ok());
+        for refused in ["", "   ", "\u{200b}"] {
+            assert!(
+                matches!(handle.check_first_name(refused), Err(VaultError::Invalid)),
+                "{refused:?}"
+            );
+        }
+        let too_long = "a".repeat(100_000);
+        assert!(matches!(
+            handle.check_first_name(&too_long),
+            Err(VaultError::Invalid)
+        ));
+    }
+
+    /// A restore on a single vault runs the restore once, with a commit step that always agrees,
+    /// and passes its answer on; the vault's folder for set-aside vaults is the store's own.
+    #[test]
+    fn given_a_single_vault_when_a_backup_is_restored_then_the_restore_runs_once_and_its_answer_is_kept(
+    ) {
+        let (_temp, store, handle) = single_vault();
+        let mut runs = 0;
+        let done = handle.restore_named("Sam", true, |before_commit| {
+            runs += 1;
+            before_commit()
+        });
+        assert!(done.is_ok());
+        assert_eq!(runs, 1);
+        let failed = handle.restore_named("", false, |_| Err(VaultError::BackupUnreadable));
+        assert!(matches!(failed, Err(VaultError::BackupUnreadable)));
+        assert_eq!(handle.vaults_folder(), store.set_aside_folder());
+
+        // Returning to the default vault is nothing to do: no work is stopped for it.
+        let mut stopped = 0;
+        handle.return_to_default(|| stopped += 1);
+        assert_eq!(stopped, 0);
+        assert!(Arc::ptr_eq(handle.arc(), &store));
+    }
+
     /// A source with two stores that can change which is current, to see the handle follow it. It is
     /// shared with the test through an `Arc`, which is how a slot-aware source will be switched.
     struct Two {
