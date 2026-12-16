@@ -20594,4 +20594,130 @@ mod vault_command_tests {
         assert!(prepared.generated_key.is_none());
         assert!(export_is_kept(&fixture, prepared.export_id));
     }
+
+    #[test]
+    fn a_person_is_made_with_the_details_given() {
+        let fixture = fixture(true);
+        let neralis = ok(tauri::async_runtime::block_on(vault_create_profile(
+            fixture.app.state(),
+            NameRequest {
+                display_name: "FAKE Neralis".to_owned(),
+                details: vault::ProfileDetails {
+                    full_name: Some("FAKE Neralis Ostrowe".to_owned()),
+                    birth_date: None,
+                    previous_full_names: None,
+                },
+                today: None,
+            },
+        )));
+        let snapshot = fixture.store.snapshot().unwrap();
+        let profile = snapshot.profiles.iter().find(|p| p.id == neralis).unwrap();
+        assert_eq!(profile.display_name, "FAKE Neralis");
+        assert_eq!(profile.full_name.as_deref(), Some("FAKE Neralis Ostrowe"));
+    }
+
+    fn create_folder(
+        fixture: &Fixture,
+        profile_id: Uuid,
+        parent_id: Option<Uuid>,
+        name: &str,
+    ) -> Uuid {
+        ok(tauri::async_runtime::block_on(vault_create_folder(
+            fixture.app.state(),
+            FolderRequest {
+                profile_id,
+                parent_id,
+                name: name.to_owned(),
+            },
+        )))
+    }
+
+    fn folder(fixture: &Fixture, folder_id: Uuid) -> vault::VaultFolder {
+        let snapshot = fixture.store.snapshot().unwrap();
+        snapshot
+            .folders
+            .into_iter()
+            .find(|folder| folder.id == folder_id)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_folder_is_made_inside_the_folder_given() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        let letters = create_folder(&fixture, zorvana, None, "FAKE Letters");
+        let older = create_folder(&fixture, zorvana, Some(letters), "FAKE Older");
+        let made = folder(&fixture, older);
+        assert_eq!((made.profile_id, made.parent_id), (zorvana, Some(letters)));
+        assert_eq!(made.name, "FAKE Older");
+    }
+
+    #[test]
+    fn a_folder_is_renamed_and_moved_by_its_update() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        let letters = create_folder(&fixture, zorvana, None, "FAKE Letters");
+        let older = create_folder(&fixture, zorvana, Some(letters), "FAKE Older");
+        ok(tauri::async_runtime::block_on(vault_update_folder(
+            fixture.app.state(),
+            UpdateFolderRequest {
+                folder_id: older,
+                parent_id: None,
+                name: "FAKE Archive".to_owned(),
+            },
+        )));
+        let moved = folder(&fixture, older);
+        assert_eq!(
+            (moved.parent_id, moved.name.as_str()),
+            (None, "FAKE Archive")
+        );
+    }
+
+    #[test]
+    fn renaming_a_person_ends_every_read_text_and_renames_them() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        let document = import(&fixture, zorvana, "FAKE letter.pdf");
+        let text = read_text(&fixture, document);
+        ok(tauri::async_runtime::block_on(vault_rename_profile(
+            fixture.app.state(),
+            fixture.app.state(),
+            RenameProfileRequest {
+                profile_id: zorvana,
+                display_name: "FAKE Neralis".to_owned(),
+            },
+        )));
+        // The AI helper's re-check reads the name: a text read before it is not saved.
+        assert!(fixture.picks.peek_text(text, document).is_err());
+        assert_eq!(person(&fixture, "FAKE Neralis"), zorvana);
+    }
+
+    #[test]
+    fn hiding_a_folder_forgets_the_read_text_of_the_documents_that_leave_with_it_only() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        let letters = create_folder(&fixture, zorvana, None, "FAKE Letters");
+        let filed = fixture
+            .store
+            .import(
+                zorvana,
+                vec![letters],
+                vec![vault::ImportSource {
+                    display_name: "FAKE letter.pdf".to_owned(),
+                    reader: Box::new(std::io::Cursor::new(b"%PDF-1.7 FAKE filed".to_vec())),
+                }],
+                2,
+            )
+            .unwrap()
+            .imported[0];
+        let loose = import(&fixture, zorvana, "FAKE results.pdf");
+        let (filed_text, loose_text) = (read_text(&fixture, filed), read_text(&fixture, loose));
+        ok(tauri::async_runtime::block_on(vault_hide_folder(
+            fixture.app.state(),
+            fixture.app.state(),
+            FolderIdRequest { folder_id: letters },
+        )));
+        assert!(fixture.picks.peek_text(filed_text, filed).is_err());
+        assert!(fixture.picks.peek_text(loose_text, loose).is_ok());
+    }
 }
