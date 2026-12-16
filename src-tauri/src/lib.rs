@@ -20761,3 +20761,236 @@ mod vault_command_tests {
         assert!(fixture.picks.peek_text(loose_text, loose).is_ok());
     }
 }
+
+/// The two commands of "Find my other vaults" (#357 4c-2), against a scripted source of vaults:
+/// what the search command hands the source and the device counter, and what it answers; what the
+/// naming command forwards, and what it refuses before forwarding anything.
+#[cfg(test)]
+mod found_vault_command_tests {
+    use super::*;
+    use crate::throttle::{Attempt, Outcome};
+    use crate::vault_registry::SlotId;
+    use crate::vault_slots::{FindError, FoundVaults};
+    use std::sync::Mutex;
+
+    const FARM: &str = "6f1c1f9e-3b0a-4c39-9a51-2d4c8e7b1a20";
+
+    /// What the scripted source does when it is searched.
+    enum Search {
+        /// One counted try, settled with `outcome`, then these slots and counts.
+        Finds(Vec<SlotId>, usize, usize, Outcome),
+        /// No try: the search fails with a storage error.
+        Fails,
+    }
+
+    struct Script {
+        store: Arc<VaultStore>,
+        search: Search,
+        passphrases: Mutex<Vec<String>>,
+        named: Mutex<Vec<Vec<(SlotId, String)>>>,
+    }
+
+    struct Scripted(Arc<Script>);
+
+    impl vault_source::VaultSource for Scripted {
+        fn current(&self) -> &Arc<VaultStore> {
+            &self.0.store
+        }
+
+        fn all(&self) -> Vec<Arc<VaultStore>> {
+            vec![Arc::clone(&self.0.store)]
+        }
+
+        fn find_unlisted_vaults(
+            &self,
+            passphrase: &str,
+            before_try: &mut dyn FnMut() -> Result<(), u64>,
+            after_try: &mut dyn FnMut(Outcome),
+        ) -> Result<FoundVaults, FindError> {
+            self.0
+                .passphrases
+                .lock()
+                .unwrap()
+                .push(passphrase.to_owned());
+            match &self.0.search {
+                Search::Finds(found, not_opened, empty, outcome) => {
+                    before_try().map_err(|left| FindError::Wait {
+                        left,
+                        found: FoundVaults::default(),
+                    })?;
+                    after_try(*outcome);
+                    Ok(FoundVaults {
+                        found: found.clone(),
+                        not_opened: *not_opened,
+                        empty: *empty,
+                    })
+                }
+                Search::Fails => Err(FindError::Vault(VaultError::Storage)),
+            }
+        }
+
+        fn register_found(&self, named: &[(SlotId, String)]) -> Result<(), VaultError> {
+            self.0.named.lock().unwrap().push(named.to_vec());
+            Ok(())
+        }
+    }
+
+    fn ok<T>(result: CommandResult<T>) -> T {
+        result.unwrap_or_else(|error| panic!("refused: {}", error.code))
+    }
+
+    fn refused<T>(result: CommandResult<T>) -> PublicError {
+        match result {
+            Ok(_) => panic!("not refused"),
+            Err(error) => error,
+        }
+    }
+
+    /// A mock app whose vaults are the script's, and a device counter with `wrong` wrong tries.
+    fn scripted_app(
+        temp: &tempfile::TempDir,
+        search: Search,
+        wrong: u32,
+    ) -> (
+        tauri::App<tauri::test::MockRuntime>,
+        Arc<Script>,
+        Arc<AttemptThrottle>,
+    ) {
+        let script = Arc::new(Script {
+            store: Arc::new(VaultStore::new(temp.path().join("FAKE-vault"))),
+            search,
+            passphrases: Mutex::new(Vec::new()),
+            named: Mutex::new(Vec::new()),
+        });
+        let throttle = Arc::new(AttemptThrottle::new(None));
+        for _ in 0..wrong {
+            throttle.failed(Attempt::Unlock, now_ms());
+        }
+        let app = tauri::test::mock_builder()
+            .manage(StoreHandle::new(Scripted(Arc::clone(&script))))
+            .manage(Arc::clone(&throttle))
+            .build(production_context())
+            .unwrap();
+        (app, script, throttle)
+    }
+
+    fn search(app: &tauri::App<tauri::test::MockRuntime>) -> CommandResult<FoundVaultsReply> {
+        tauri::async_runtime::block_on(vault_find_other_vaults(
+            app.state(),
+            app.state(),
+            FindVaultsRequest {
+                passphrase: "FAKE-search-passphrase".to_owned(),
+            },
+        ))
+    }
+
+    fn name(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        vaults: &[(&str, &str)],
+    ) -> CommandResult<()> {
+        tauri::async_runtime::block_on(vault_name_found_vaults(
+            app.state(),
+            NameFoundRequest {
+                vaults: vaults
+                    .iter()
+                    .map(|(id, name)| NamedFoundVault {
+                        id: (*id).to_owned(),
+                        name: (*name).to_owned(),
+                    })
+                    .collect(),
+            },
+        ))
+    }
+
+    #[test]
+    fn a_search_answers_the_ids_and_counts_it_found_and_a_vault_it_opens_keeps_the_guesses() {
+        let temp = tempfile::tempdir().unwrap();
+        let farm = SlotId::parse(FARM).unwrap();
+        // One wrong try short of a wait; the search's own try opens a vault.
+        let found = Search::Finds(vec![SlotId::Main, farm], 2, 1, Outcome::Right);
+        let (app, script, throttle) = scripted_app(&temp, found, throttle::FREE_TRIES - 1);
+        let reply = ok(search(&app));
+        assert_eq!(reply.found, ["main", FARM]);
+        assert_eq!((reply.not_opened, reply.empty), (2, 1));
+        assert_eq!(
+            *script.passphrases.lock().unwrap(),
+            ["FAKE-search-passphrase"]
+        );
+        // Opening one of several vaults says nothing of the guesses at the others: the count is
+        // as it was, so the next wrong try earns the wait (a cleared count would not).
+        assert_eq!(throttle.wait(Attempt::Unlock, now_ms()), None);
+        throttle.failed(Attempt::Unlock, now_ms());
+        assert!(throttle.wait(Attempt::Unlock, now_ms()).is_some());
+    }
+
+    #[test]
+    fn a_search_that_opens_nothing_stays_counted_as_a_wrong_try() {
+        let temp = tempfile::tempdir().unwrap();
+        let nothing = Search::Finds(vec![], 1, 0, Outcome::Wrong);
+        let (app, _script, throttle) = scripted_app(&temp, nothing, throttle::FREE_TRIES - 1);
+        let reply = ok(search(&app));
+        assert!(reply.found.is_empty());
+        assert_eq!((reply.not_opened, reply.empty), (1, 0));
+        // The search's try was the last free one: the next must wait.
+        assert!(throttle.wait(Attempt::Unlock, now_ms()).is_some());
+    }
+
+    #[test]
+    fn a_search_the_counter_holds_off_is_a_wait_and_a_failed_one_is_the_vault_s_error() {
+        let temp = tempfile::tempdir().unwrap();
+        let held = Search::Finds(vec![SlotId::Main], 0, 0, Outcome::Right);
+        let (app, script, throttle) = scripted_app(&temp, held, throttle::FREE_TRIES);
+        let left = throttle.wait(Attempt::Unlock, now_ms()).unwrap();
+        let error = refused(search(&app));
+        assert_eq!(error.code, "too_many_attempts");
+        let retry = error.retry_after_ms.unwrap();
+        assert!(retry > 0 && retry <= left, "{retry} of {left}");
+        assert_eq!(script.passphrases.lock().unwrap().len(), 1);
+
+        let temp = tempfile::tempdir().unwrap();
+        let (app, _script, _throttle) = scripted_app(&temp, Search::Fails, 0);
+        let error = refused(search(&app));
+        assert_eq!(error.code, PublicError::from(VaultError::Storage).code);
+        assert_eq!(error.retry_after_ms, None);
+    }
+
+    #[test]
+    fn naming_found_vaults_forwards_each_id_with_its_name_in_order() {
+        let temp = tempfile::tempdir().unwrap();
+        let (app, script, _throttle) = scripted_app(&temp, Search::Fails, 0);
+        ok(name(&app, &[(FARM, "FAKE Farm"), ("main", "FAKE Home")]));
+        assert_eq!(
+            *script.named.lock().unwrap(),
+            [vec![
+                (SlotId::parse(FARM).unwrap(), "FAKE Farm".to_owned()),
+                (SlotId::Main, "FAKE Home".to_owned()),
+            ]]
+        );
+    }
+
+    #[test]
+    fn naming_refuses_a_misspelt_id_or_more_than_64_vaults_before_forwarding_any() {
+        let temp = tempfile::tempdir().unwrap();
+        let (app, script, _throttle) = scripted_app(&temp, Search::Fails, 0);
+        let invalid = PublicError::from(VaultError::Invalid).code;
+        // Each slot has one spelling: no capitals, no braces, nothing that is not a slot.
+        for misspelt in [
+            "MAIN".to_owned(),
+            FARM.to_uppercase(),
+            format!("{{{FARM}}}"),
+            "FAKE".to_owned(),
+        ] {
+            let error = name(
+                &app,
+                &[("main", "FAKE Home"), (misspelt.as_str(), "FAKE Farm")],
+            );
+            assert_eq!(refused(error).code, invalid, "{misspelt}");
+        }
+        let many: Vec<(&str, &str)> = vec![("main", "FAKE Home"); 65];
+        assert_eq!(refused(name(&app, &many)).code, invalid);
+        assert!(script.named.lock().unwrap().is_empty());
+        // 64 is the most at once, and goes through.
+        ok(name(&app, &many[..64]));
+        assert_eq!(script.named.lock().unwrap()[0].len(), 64);
+    }
+}
