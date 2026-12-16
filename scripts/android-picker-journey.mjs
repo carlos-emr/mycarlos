@@ -24,16 +24,18 @@ try {
   const page = await (await device.webView({ pkg: app })).page();
   page.setDefaultTimeout(30_000);
   const button = (name) => page.getByRole("button", { name, exact: true });
-  // The system picker opens from Add file › Import file (#489 replaced the
-  // toolbar's New button with the Add file chooser), as tests/support/menus.ts
-  // opens it in the browser specs.
-  const openPicker = async () => {
+  // The system picker and the camera open from the Add file chooser (#489
+  // replaced the toolbar's New and Take a photo buttons with it): the visible
+  // Add file button, then the choice in its dialog, as chooseAdd in
+  // tests/support/menus.ts does in the browser specs.
+  const chooseAdd = async (choice) => {
     await button("Add file").locator("visible=true").first().click();
     await page
       .getByRole("dialog", { name: "Add file", exact: true })
-      .getByRole("button", { name: "Import file", exact: true })
+      .getByRole("button", { name: choice, exact: true })
       .click();
   };
+  const openPicker = () => chooseAdd("Import file");
   const vaultStatus = () =>
     page.evaluate(() => window.__TAURI_INTERNALS__.invoke("vault_status"));
   const native = (selector) => ({ pkg: documentsUi, ...selector });
@@ -202,8 +204,11 @@ try {
     // The camera's permission question is Android's own window over the app, held like a picker:
     // answering it is not leaving either. Where the emulator shows no question, that is said and
     // the rest of the journey runs.
-    await button("Take a photo").click();
-    await button("Use the camera").click();
+    await chooseAdd("Take photo");
+    await page
+      .getByRole("dialog", { name: "Take a photo", exact: true })
+      .getByRole("button", { name: "Use the camera", exact: true })
+      .click();
     const allow = {
       pkg: "com.android.permissioncontroller",
       res: "com.android.permissioncontroller:id/permission_allow_foreground_only_button",
