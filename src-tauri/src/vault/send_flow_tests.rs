@@ -35,7 +35,6 @@ const PASSWORD: &str = "harbor-lantern-violet-meadow-582";
 const NOW: u64 = 1_792_450_800;
 const NOW_MS: u64 = NOW * 1000;
 const REF: &str = "Rq0123456789AbCdEfGhIj";
-const KID: &str = "kidFAKEsend";
 
 fn seed(text: &str) -> [u8; 32] {
     Sha256::digest(text.as_bytes()).into()
@@ -61,6 +60,8 @@ impl hpke::rand_core::TryCryptoRng for OsRng {}
 /// The FAKE clinic: its signing key (pinned on the link) and its inbox key pair.
 struct Clinic {
     signing: SigningKey,
+    /// The signing key's id as a stored link requires it: the SHA-256 of its SPKI DER.
+    kid: String,
     inbox_secret: <K as Kem>::PrivateKey,
     inbox_public: [u8; 32],
 }
@@ -69,8 +70,11 @@ impl Clinic {
     fn new() -> Self {
         let inbox_secret = <K as Kem>::PrivateKey::from_bytes(&seed("FAKE clinic inbox")).unwrap();
         let public = <K as Kem>::sk_to_pk(&inbox_secret);
+        let signing = SigningKey::from_slice(&seed("FAKE clinic send key")).unwrap();
+        let der = signing.verifying_key().to_public_key_der().unwrap();
         Self {
-            signing: SigningKey::from_slice(&seed("FAKE clinic send key")).unwrap(),
+            kid: URL_SAFE_NO_PAD.encode(Sha256::digest(der.as_bytes())),
+            signing,
             inbox_public: public.to_bytes().into(),
             inbox_secret,
         }
@@ -79,7 +83,7 @@ impl Clinic {
     fn pinned(&self) -> ClinicKey {
         let der = self.signing.verifying_key().to_public_key_der().unwrap();
         ClinicKey {
-            kid: KID.into(),
+            kid: self.kid.clone(),
             spki: URL_SAFE_NO_PAD.encode(der.as_bytes()),
             status: KeyStatus::Active,
         }
@@ -107,7 +111,7 @@ impl Clinic {
                 ("not_before", Value::from(NOW - 86_400)),
                 ("public_key", Value::from(b64u(public).as_str())),
                 ("serial", Value::from(serial)),
-                ("signer_kid", Value::from(KID)),
+                ("signer_kid", Value::from(self.kid.as_str())),
                 ("status", Value::from("active")),
                 ("typ", Value::from("mycarlos-send-inbox-key")),
                 ("v", Value::from(1_u64)),
@@ -124,7 +128,7 @@ impl Clinic {
                 ("clinic_id", Value::from(clinic.clinic_id.as_str())),
                 ("created_at", Value::from(NOW - 86_400)),
                 ("expires_at", Value::from(NOW + 6 * 86_400)),
-                ("kid", Value::from(KID)),
+                ("kid", Value::from(self.kid.as_str())),
                 ("max_bytes", Value::from(max_bytes)),
                 ("max_files", Value::from(1_u64)),
                 ("need", Value::from("FAKE: your home blood pressure log.")),
@@ -165,7 +169,7 @@ impl Clinic {
                 ("chain_head", Value::from(message.chain_head.as_str())),
                 ("clinic_id", Value::from(clinic.clinic_id.as_str())),
                 ("device_key_id", Value::from(clinic.device_key_id.as_str())),
-                ("kid", Value::from(KID)),
+                ("kid", Value::from(self.kid.as_str())),
                 (
                     "message_id",
                     Value::from(message.message_id.to_string().as_str()),
@@ -346,13 +350,15 @@ impl Fixture {
                 Ok(())
             })
             .unwrap();
-        let mut portal = Portal::default();
-        portal.capabilities = Some(capabilities(Some(clinic.statement(5)), true));
-        portal.requests = vec![request_item(
-            REF,
-            "open",
-            clinic.sealed_request(&link, REF, 20 * 1024 * 1024),
-        )];
+        let portal = Portal {
+            capabilities: Some(capabilities(Some(clinic.statement(5)), true)),
+            requests: vec![request_item(
+                REF,
+                "open",
+                clinic.sealed_request(&link, REF, 20 * 1024 * 1024),
+            )],
+            ..Portal::default()
+        };
         Self {
             _temp: temp,
             store,
@@ -572,8 +578,9 @@ fn a_request_is_answered_with_one_pdf_the_clinic_opens_and_it_is_kept_before_any
     assert_eq!(kept.status, SendStatus::Received);
     assert_eq!(kept.attachments[0].record_id, Some(record));
     assert_eq!(kept.attachments[0].chunk_count, 2);
-    // A path separator and a bidi control are not carried into the clinic's file name.
-    assert_eq!(kept.attachments[0].name, "FAKE-BP log-march.pdf");
+    // The record's own name, as import cleaned it: no folder, no bidi control, no colon.
+    // (`a_file_name_is_cleaned_for_the_envelope` checks the send's own cleaning.)
+    assert_eq!(kept.attachments[0].name, "BP log_march.pdf");
 
     let (envelope, plain) = open_as_clinic(&f);
     assert_eq!(plain, pdf);
@@ -849,4 +856,14 @@ fn a_file_name_is_cleaned_for_the_envelope() {
     // Composed to NFC.
     assert_eq!(name("Cafe\u{301}.pdf"), "Caf\u{e9}.pdf");
     assert_eq!(name(&"a".repeat(300)).chars().count(), 120);
+    // A path separator and a bidi control are not carried into the clinic's file name.
+    assert_eq!(
+        name("FAKE/BP log:\u{202e}march.pdf"),
+        "FAKE-BP log-march.pdf"
+    );
+    assert_eq!(name("..\\FAKE.pdf"), "..-FAKE.pdf");
+    assert_eq!(name("  FAKE.pdf \n"), "FAKE.pdf");
+    // Nothing usable left.
+    assert_eq!(name(" \u{202e} "), "document.pdf");
+    assert_eq!(name(".."), "document.pdf");
 }

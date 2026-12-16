@@ -1432,7 +1432,8 @@ mod tests {
         f.store.unhide_record(pdf).unwrap();
         assert!(f.store.read_patient_pdf(pdf, 1 << 20).is_ok());
         // A file not named as a PDF is neither offered nor read, whatever its bytes.
-        let note = import(&f, "FAKE note.txt", b"%PDF-1.7\nFAKE body\n%%EOF\n");
+        // (Other bytes than the PDF's: an import skips a duplicate.)
+        let note = import(&f, "FAKE note.txt", b"%PDF-1.7\nFAKE note body\n%%EOF\n");
         assert!(!f
             .store
             .sendable_pdfs(None)
