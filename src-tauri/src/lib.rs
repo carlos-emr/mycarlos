@@ -20536,6 +20536,36 @@ mod vault_command_tests {
         assert!(vault::decode_recovery_key(&shown.0).is_ok());
     }
 
+    #[test]
+    fn a_recovery_key_being_set_up_has_a_label_until_it_is_cancelled() {
+        let fixture = fixture(true);
+        let label =
+            || tauri::async_runtime::block_on(vault_recovery_key_label(fixture.app.state()));
+        let invalid = Some(PublicError::from(VaultError::Invalid).code);
+        // None is being set up: there is no label to print.
+        assert_eq!(code(label()), invalid);
+        ok(tauri::async_runtime::block_on(vault_recovery_key_begin(
+            fixture.app.state(),
+            fixture.app.state(),
+            PassphraseRequest {
+                passphrase: PASSPHRASE.to_owned(),
+            },
+        )));
+        assert!(!ok(label()).is_empty());
+        ok(tauri::async_runtime::block_on(vault_recovery_key_cancel(
+            fixture.app.state(),
+        )));
+        assert_eq!(code(label()), invalid);
+        // Cancelling with none being set up, or with the vault locked, is not an error.
+        ok(tauri::async_runtime::block_on(vault_recovery_key_cancel(
+            fixture.app.state(),
+        )));
+        fixture.store.lock();
+        ok(tauri::async_runtime::block_on(vault_recovery_key_cancel(
+            fixture.app.state(),
+        )));
+    }
+
     /// The identity hint for a document: computers only (a phone answers none before reading).
     #[cfg(desktop)]
     fn shared_identity(
