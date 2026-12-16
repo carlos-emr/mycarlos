@@ -77,6 +77,8 @@ mod hidden_folders_tests;
 #[cfg(test)]
 mod hidden_profiles_tests;
 #[cfg(test)]
+mod manifest_write_tests;
+#[cfg(test)]
 mod new_marker_tests;
 #[cfg_attr(not(test), allow(dead_code))]
 mod profile_export;

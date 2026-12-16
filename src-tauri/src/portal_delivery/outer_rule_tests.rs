@@ -25,6 +25,9 @@ fn good() -> Outer {
     }
 }
 
+/// One way to break a good outer record.
+type Change = Box<dyn FnOnce(&mut Outer)>;
+
 fn with(change: impl FnOnce(&mut Outer)) -> Result<(), Refusal> {
     let mut outer = good();
     change(&mut outer);
@@ -61,7 +64,7 @@ fn an_outer_record_of_another_version_or_suite_is_unsupported_not_a_bad_package(
 
 #[test]
 fn each_field_of_an_outer_record_is_refused_on_its_own() {
-    let bad: Vec<(&str, Box<dyn FnOnce(&mut Outer)>)> = vec![
+    let bad: Vec<(&str, Change)> = vec![
         (
             "delivery id",
             Box::new(|o| o.delivery_id = "not-a-uuid".into()),
