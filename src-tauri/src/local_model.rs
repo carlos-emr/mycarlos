@@ -3307,6 +3307,11 @@ mod tests {
                 Ok(()) => true,
                 // ERROR_PRIVILEGE_NOT_HELD
                 Err(error) if error.raw_os_error() == Some(1314) => {
+                    // A passing test prints nothing, so in CI a skip must not look like a pass.
+                    assert!(
+                        std::env::var_os("CI").is_none(),
+                        "CI must be able to make a link to a file"
+                    );
                     eprintln!("NOT CHECKED: this user may not make a link to a file");
                     false
                 }

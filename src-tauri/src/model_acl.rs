@@ -166,6 +166,10 @@ const SHARE_ALL: u32 = 1 | 2 | 4;
 /// FILE_SHARE_READ and FILE_SHARE_WRITE, not FILE_SHARE_DELETE: while the folder is held it
 /// cannot be deleted or renamed, so nothing else can be put at its path.
 const SHARE_BUT_KEEP_IN_PLACE: u32 = 1 | 2;
+/// FILE_LIST_DIRECTORY. Windows applies the sharing above only to a handle that may read, write
+/// or delete: one opened for the access list alone holds nothing in place (the rename test
+/// showed it), so the folder is opened to be listed as well.
+const LIST_FOLDER: u32 = 0x0001;
 /// FILE_FLAG_BACKUP_SEMANTICS (needed to open a folder) and FILE_FLAG_OPEN_REPARSE_POINT (a
 /// junction at the end of the path is opened as itself).
 const FOLDER_AS_ITSELF: u32 = 0x0200_0000 | 0x0020_0000;
@@ -177,7 +181,7 @@ const REPARSE_POINT: u32 = 0x0400;
 fn open_folder(dir: &Path) -> std::io::Result<std::fs::File> {
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
     let folder = std::fs::OpenOptions::new()
-        .access_mode(READ_AND_WRITE_ACCESS_LIST)
+        .access_mode(READ_AND_WRITE_ACCESS_LIST | LIST_FOLDER)
         .share_mode(SHARE_BUT_KEEP_IN_PLACE)
         .custom_flags(FOLDER_AS_ITSELF)
         .open(dir)?;
@@ -306,6 +310,11 @@ mod tests {
             Ok(()) => {}
             // ERROR_PRIVILEGE_NOT_HELD
             Err(error) if error.raw_os_error() == Some(1314) => {
+                // A passing test prints nothing, so in CI a skip must not look like a pass.
+                assert!(
+                    std::env::var_os("CI").is_none(),
+                    "CI must be able to make a link to a file"
+                );
                 eprintln!("NOT CHECKED: this user may not make a link to a file");
                 return;
             }
