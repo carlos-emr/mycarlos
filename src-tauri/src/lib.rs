@@ -20907,6 +20907,74 @@ mod vault_command_tests {
     }
 
     #[test]
+    fn saved_ai_answers_are_listed_newest_first_and_read_back_as_text_only() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        let letter = import(&fixture, zorvana, "FAKE letter.pdf");
+        let input = |term: Option<&str>| vault::AiResultInput {
+            tool: if term.is_some() {
+                vault::AiTool::Explain
+            } else {
+                vault::AiTool::Summary
+            },
+            lang: "en".to_owned(),
+            term: term.map(str::to_owned),
+            model_name: "FAKE model".to_owned(),
+            model_sha256: "ab".repeat(32),
+        };
+        let older = fixture
+            .store
+            .save_ai_result(letter, input(None), b"{\"FAKE\":\"older\"}", 10)
+            .unwrap();
+        let newer = fixture
+            .store
+            .save_ai_result(
+                letter,
+                input(Some("FAKE term")),
+                b"{\"FAKE\":\"newer\"}",
+                20,
+            )
+            .unwrap();
+        // Bytes that are not text: kept by the vault, but never shown as an answer.
+        let broken = fixture
+            .store
+            .save_ai_result(letter, input(Some("FAKE other")), &[0xff, 0xfe, 0xfd], 5)
+            .unwrap();
+        let list = |record_id: Uuid| {
+            tauri::async_runtime::block_on(vault_ai_results(
+                fixture.app.state(),
+                RecordIdRequest { record_id },
+            ))
+        };
+        let read = |record_id: Uuid, result_id: Uuid| {
+            tauri::async_runtime::block_on(vault_ai_result_read(
+                fixture.app.state(),
+                AiResultRequest {
+                    record_id,
+                    result_id,
+                },
+            ))
+        };
+        assert_eq!(
+            ok(list(letter)).iter().map(|r| r.id).collect::<Vec<_>>(),
+            vec![newer.id, older.id, broken.id]
+        );
+        assert_eq!(ok(read(letter, older.id)), "{\"FAKE\":\"older\"}");
+        assert_eq!(ok(read(letter, newer.id)), "{\"FAKE\":\"newer\"}");
+        assert_eq!(
+            code(read(letter, broken.id)),
+            Some(PublicError::from(VaultError::Corrupt).code)
+        );
+        let not_found = Some(PublicError::from(VaultError::NotFound).code);
+        assert_eq!(code(read(letter, Uuid::new_v4())), not_found);
+        assert_eq!(code(list(Uuid::new_v4())), not_found);
+        fixture.store.lock();
+        let locked = Some(PublicError::from(VaultError::Locked).code);
+        assert_eq!(code(list(letter)), locked);
+        assert_eq!(code(read(letter, older.id)), locked);
+    }
+
+    #[test]
     fn the_backup_size_grows_with_what_the_vault_holds_and_has_no_video_in_it() {
         let fixture = fixture(true);
         let size = || {
