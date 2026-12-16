@@ -2693,6 +2693,7 @@ timeMachine-summary = Desativado, a menos que você ative: seu cofre fica fora d
 timeMachine-help = Seu cofre é criptografado, mas um backup do Time Machine ainda o copiaria para o disco de backup, onde fica enquanto esse disco o guardar. Com esta opção ativada, o Time Machine faz backup da pasta do myCarlos junto com o resto do seu Mac, e restaurar o Mac traz o seu cofre de volta. Com ela desativada, só um backup do myCarlos faz isso. Em ambos os casos, você pode fazer um backup criptografado do myCarlos.
 timeMachine-error = Não foi possível alterar esta configuração. Ela continua como estava.
 timeMachine-excludeFailed = O myCarlos não conseguiu manter seu cofre fora do Time Machine. Enquanto não conseguir, seu cofre não abre. Tente de novo ou ative esta opção.
+timeMachine-leftOut = O myCarlos não conseguiu incluir seu cofre no Time Machine, então ele continua fora dos backups do Time Machine. O myCarlos tenta de novo sempre que é iniciado. Até lá, mantenha seu backup do myCarlos em dia.
 preferences-moreTimeMachine = Saiba mais sobre o Time Machine
 native-tray-open = Abrir o myCarlos
 native-tray-quit = Sair do myCarlos

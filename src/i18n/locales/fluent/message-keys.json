@@ -1211,6 +1211,7 @@
   "timeMachine.help",
   "timeMachine.error",
   "timeMachine.excludeFailed",
+  "timeMachine.leftOut",
   "native.tray.open",
   "native.tray.quit",
   "native.tray.tooltip",

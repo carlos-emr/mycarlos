@@ -2425,6 +2425,7 @@ timeMachine-summary = 除非您打开，否则保持关闭：您的保险库不�
 timeMachine-help = 您的保险库已加密，但 Time Machine 备份仍会把它复制到备份磁盘上，只要该磁盘保留它，它就一直在那里。打开此选项后，Time Machine 会把 myCarlos 的文件夹与 Mac 上的其他内容一起备份，恢复 Mac 时也会找回您的保险库。关闭时，只有 myCarlos 备份能做到这一点。无论哪种情况，您都可以制作加密的 myCarlos 备份。
 timeMachine-error = 无法更改此设置，它保持原样。
 timeMachine-excludeFailed = myCarlos 无法让您的保险库不进入 Time Machine。在做到之前，您的保险库不会打开。请重试，或打开此选项。
+timeMachine-leftOut = myCarlos 无法将您的保险库纳入 Time Machine，因此它仍不在 Time Machine 备份中。myCarlos 每次启动时都会重试。在此之前，请保持您的 myCarlos 备份为最新。
 preferences-moreTimeMachine = 关于 Time Machine 的更多说明
 native-tray-open = 打开 myCarlos
 native-tray-quit = 退出 myCarlos

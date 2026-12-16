@@ -2693,6 +2693,7 @@ timeMachine-summary = Desactivado salvo que lo active: su bóveda queda fuera de
 timeMachine-help = Su bóveda está cifrada, pero una copia de seguridad de Time Machine la copiaría igualmente al disco de copias de seguridad, donde se conserva mientras ese disco la conserve. Con esta opción activada, Time Machine copia la carpeta de myCarlos con el resto de su Mac, y al restaurar su Mac recupera su bóveda. Con ella desactivada, solo lo hace una copia de seguridad de myCarlos. En ambos casos, puede hacer una copia de seguridad cifrada de myCarlos.
 timeMachine-error = No se pudo cambiar este ajuste. Sigue como estaba.
 timeMachine-excludeFailed = myCarlos no pudo mantener su bóveda fuera de Time Machine. Hasta que pueda, su bóveda no se abre. Inténtelo de nuevo o active esta opción.
+timeMachine-leftOut = myCarlos no pudo incluir su bóveda en Time Machine, así que sigue fuera de las copias de seguridad de Time Machine. myCarlos lo vuelve a intentar cada vez que se inicia. Mientras tanto, mantenga al día su copia de seguridad de myCarlos.
 preferences-moreTimeMachine = Más información sobre Time Machine
 native-tray-open = Abrir myCarlos
 native-tray-quit = Salir de myCarlos

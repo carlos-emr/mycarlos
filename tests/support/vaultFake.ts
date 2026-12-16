@@ -201,8 +201,10 @@ export interface FakeVaultSetup {
    * icon cannot be made. Default: no such mode. */
   background?: "available" | "noIcon";
   /** A Mac, with its Time Machine choice as it starts (#696); "excludeFails" starts on, and turning
-   * it off keeps off but reports that the exclusion could not be set. Default: not a Mac. */
-  timeMachine?: "off" | "on" | "excludeFails";
+   * it off keeps off but reports that the exclusion could not be set; "includeFails" starts off,
+   * and turning it on is kept but the folder stays excluded (native reports `leftOut`). Default:
+   * not a Mac. */
+  timeMachine?: "off" | "on" | "excludeFails" | "includeFails";
   /** The number of videos the vault holds, as the backup's size answer tells it (#359): above
    * zero the encrypted backup offers "Leave videos out". The fake holds no video file. */
   backupVideos?: number;
@@ -1527,6 +1529,9 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             return {
               supported: setup.timeMachine != null,
               included: setup.timeMachine != null && state.timeMachineIncluded,
+              leftOut:
+                setup.timeMachine === "includeFails" &&
+                state.timeMachineIncluded,
             };
           case "backup_set_time_machine":
             if (setup.timeMachine == null) throw new Error("FAKE: not a Mac");

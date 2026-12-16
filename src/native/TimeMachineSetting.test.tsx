@@ -3,7 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocaleOverride } from "../i18n";
 import { humanText } from "../test/humanText";
-import { TimeMachineSetting, useTimeMachineStatus } from "./TimeMachineSetting";
+import {
+  outOfTimeMachine,
+  TimeMachineSetting,
+  useTimeMachineStatus,
+} from "./TimeMachineSetting";
 
 const native = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: native.invoke }));
@@ -92,6 +96,69 @@ describe("Include in Time Machine (a Mac, #696)", () => {
       "This setting could not be changed. It stays as it was.",
     );
     expect(await box()).not.toBeChecked();
+  });
+
+  it("keeps on, and says the vault is still left out, when native could not include the folder", async () => {
+    native.invoke
+      .mockResolvedValueOnce({
+        supported: true,
+        included: false,
+        leftOut: false,
+      })
+      .mockResolvedValueOnce({
+        supported: true,
+        included: true,
+        leftOut: true,
+      });
+    const user = userEvent.setup();
+    render(<TimeMachineSetting />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(await box());
+    expect(await screen.findByRole("alert")).toHaveHumanTextContent(
+      "so it is still left out of Time Machine backups",
+    );
+    expect(await box()).toBeChecked();
+  });
+
+  it("says so on opening, too, when a start could not include the folder", async () => {
+    native.invoke.mockResolvedValueOnce({
+      supported: true,
+      included: true,
+      leftOut: true,
+    });
+    render(<TimeMachineSetting />);
+    expect(await box()).toBeChecked();
+    expect(await screen.findByRole("alert")).toHaveHumanTextContent(
+      "myCarlos could not include your vault in Time Machine",
+    );
+  });
+
+  it("says nothing when on and included", async () => {
+    // Control for the two above: the warning comes from leftOut, not from being on.
+    native.invoke.mockResolvedValueOnce({
+      supported: true,
+      included: true,
+      leftOut: false,
+    });
+    render(<TimeMachineSetting />);
+    expect(await box()).toBeChecked();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("counts a Mac as out of Time Machine when off, or on but left out", () => {
+    expect(
+      outOfTimeMachine({ supported: true, included: false, leftOut: false }),
+    ).toBe(true);
+    expect(
+      outOfTimeMachine({ supported: true, included: true, leftOut: true }),
+    ).toBe(true);
+    expect(
+      outOfTimeMachine({ supported: true, included: true, leftOut: false }),
+    ).toBe(false);
+    expect(
+      outOfTimeMachine({ supported: false, included: false, leftOut: false }),
+    ).toBe(false);
+    expect(outOfTimeMachine(null)).toBe(false);
   });
 
   it("shows off, and that the vault stays closed, when the exclusion could not be set", async () => {

@@ -101,7 +101,7 @@ import { RecordingRecovery } from "./RecordingRecovery";
 import { isNoSpace, videoRecordingAvailable } from "./video";
 import { namedAsPdf, photoName } from "./photo";
 import { BackupReminderNote, type BackupDevice } from "./BackupReminderNote";
-import { useTimeMachineStatus } from "./TimeMachineSetting";
+import { outOfTimeMachine, useTimeMachineStatus } from "./TimeMachineSetting";
 import {
   dayOf,
   dayStartMs,
@@ -981,7 +981,8 @@ export function VaultLibrary({
         Date.now(),
       );
   // A Mac's Time Machine choice (#696), asked only while a reminder is due on a computer: while
-  // the choice is off, the reminder says so more firmly.
+  // the vault is out of Time Machine (the choice is off, or on but including it failed), the
+  // reminder says so more firmly.
   const timeMachine = useTimeMachineStatus(
     backupReminder !== null &&
       cameraPlatform !== "ios" &&
@@ -1001,7 +1002,7 @@ export function VaultLibrary({
       ? "ios"
       : cameraPlatform === "android"
         ? "android"
-        : timeMachine?.supported && !timeMachine.included
+        : outOfTimeMachine(timeMachine)
           ? "mac"
           : "computer";
   const sharedRecords = useMemo(

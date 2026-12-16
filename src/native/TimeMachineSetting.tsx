@@ -3,8 +3,21 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { MoreAbout } from "./MoreAbout";
 
-/** What native says of the Time Machine choice: only a Mac has one (`supported`). */
-export type TimeMachineStatus = { supported: boolean; included: boolean };
+/**
+ * What native says of the Time Machine choice: only a Mac has one (`supported`). `leftOut`: the
+ * patient chose to include the vault, but the folder is still excluded (native read the flag back),
+ * so Time Machine does not have it yet.
+ */
+export type TimeMachineStatus = {
+  supported: boolean;
+  included: boolean;
+  leftOut: boolean;
+};
+
+/** Whether a Mac's vault is kept out of Time Machine, by choice or because including it failed. */
+export function outOfTimeMachine(status: TimeMachineStatus | null): boolean {
+  return Boolean(status?.supported && (!status.included || status.leftOut));
+}
 
 /**
  * The choice as native has it, or null until known, while `enabled` (and in a browser, where
@@ -124,6 +137,10 @@ export function TimeMachineSetting() {
           <span>{t("timeMachine.include")}</span>
         </label>
         {failed && <p role="alert">{t(failed)}</p>}
+        {/* On, but the folder is still excluded: the switch alone would say Time Machine has it. */}
+        {!failed && status.included && status.leftOut && (
+          <p role="alert">{t("timeMachine.leftOut")}</p>
+        )}
       </div>
     </section>
   );

@@ -2776,6 +2776,7 @@ timeMachine-summary = Wyłączone, dopóki tego nie włączysz: Twój sejf nie t
 timeMachine-help = Twój sejf jest zaszyfrowany, ale kopia zapasowa Time Machine i tak skopiowałaby go na dysk kopii zapasowych, gdzie pozostaje tak długo, jak ten dysk go przechowuje. Po włączeniu Time Machine tworzy kopię folderu myCarlos razem z resztą komputera Mac, a przywrócenie komputera Mac przywraca też sejf. Po wyłączeniu robi to tylko kopia zapasowa myCarlos. W obu przypadkach możesz zrobić zaszyfrowaną kopię zapasową myCarlos.
 timeMachine-error = Nie udało się zmienić tego ustawienia. Pozostaje bez zmian.
 timeMachine-excludeFailed = myCarlos nie może utrzymać Twojego sejfu poza Time Machine. Dopóki to się nie uda, sejf się nie otworzy. Spróbuj ponownie albo włącz tę opcję.
+timeMachine-leftOut = myCarlos nie może dołączyć Twojego sejfu do Time Machine, więc sejf nadal jest pomijany w kopiach zapasowych Time Machine. myCarlos próbuje ponownie przy każdym uruchomieniu. Do tego czasu dbaj o aktualną kopię zapasową myCarlos.
 preferences-moreTimeMachine = Więcej o Time Machine
 native-tray-open = Otwórz myCarlos
 native-tray-quit = Zakończ myCarlos

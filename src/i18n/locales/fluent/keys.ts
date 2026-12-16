@@ -1212,6 +1212,7 @@ export const MESSAGE_KEYS = [
   "timeMachine.help",
   "timeMachine.error",
   "timeMachine.excludeFailed",
+  "timeMachine.leftOut",
   "native.tray.open",
   "native.tray.quit",
   "native.tray.tooltip",
@@ -3171,6 +3172,7 @@ const FLUENT_IDS_BY_KEY = {
   "timeMachine.help": "timeMachine-help",
   "timeMachine.error": "timeMachine-error",
   "timeMachine.excludeFailed": "timeMachine-excludeFailed",
+  "timeMachine.leftOut": "timeMachine-leftOut",
   "native.tray.open": "native-tray-open",
   "native.tray.quit": "native-tray-quit",
   "native.tray.tooltip": "native-tray-tooltip",
@@ -5108,6 +5110,7 @@ export interface MessageArgsByKey {
   "timeMachine.help": undefined;
   "timeMachine.error": undefined;
   "timeMachine.excludeFailed": undefined;
+  "timeMachine.leftOut": undefined;
   "native.tray.open": undefined;
   "native.tray.quit": undefined;
   "native.tray.tooltip": undefined;

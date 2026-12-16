@@ -52,6 +52,23 @@ test("a Mac's Time Machine choice is off by default, says why, and turns on", as
   expect(await fakeCalls(page, "backup_set_time_machine")).toEqual([
     { enabled: true },
   ]);
+  // Included for real: nothing to warn about.
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("turning it on when the folder stays excluded keeps the choice and says the vault is still left out", async ({
+  page,
+}) => {
+  await fakeVaultWith(page, { start: "unlocked", timeMachine: "includeFails" });
+  await openPreferences(page);
+  await expect(box(page)).not.toBeChecked();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await box(page).check();
+  await expect(box(page)).toBeChecked();
+  await expect(page.getByRole("alert")).toHaveText(en("timeMachine.leftOut"));
+  expect(await fakeCalls(page, "backup_set_time_machine")).toEqual([
+    { enabled: true },
+  ]);
 });
 
 test("turning it off when the exclusion cannot be set shows off and says the vault stays closed", async ({

@@ -2669,6 +2669,8 @@ timeMachine-help = Your vault is encrypted, but a Time Machine backup would stil
 timeMachine-error = This setting could not be changed. It stays as it was.
 # Turning it off was kept, but the exclusion could not be set: the vault stays closed until it can be.
 timeMachine-excludeFailed = myCarlos could not keep your vault out of Time Machine. Until it can, your vault does not open. Try again, or turn this on.
+# On, but the folder is still excluded (the exclusion could not be removed or read back): the switch must not say Time Machine has it.
+timeMachine-leftOut = myCarlos could not include your vault in Time Machine, so it is still left out of Time Machine backups. myCarlos tries again each time it starts. Until then, keep your myCarlos backup up to date.
 preferences-moreTimeMachine = More about Time Machine
 native-tray-open = Open myCarlos
 native-tray-quit = Quit myCarlos

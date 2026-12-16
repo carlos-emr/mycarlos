@@ -2693,6 +2693,7 @@ timeMachine-summary = Désactivé sauf si vous l’activez : votre coffre est te
 timeMachine-help = Votre coffre est chiffré, mais une sauvegarde Time Machine le copierait tout de même sur le disque de sauvegarde, où il reste aussi longtemps que ce disque le conserve. Avec ce choix activé, Time Machine sauvegarde le dossier de myCarlos avec le reste de votre Mac, et la restauration de votre Mac récupère votre coffre. Désactivé, seule une sauvegarde myCarlos le fait. Dans les deux cas, vous pouvez faire une sauvegarde myCarlos chiffrée.
 timeMachine-error = Ce réglage n’a pas pu être modifié. Il reste tel qu’il était.
 timeMachine-excludeFailed = myCarlos n’a pas pu tenir votre coffre à l’écart de Time Machine. Tant que ce n’est pas possible, votre coffre ne s’ouvre pas. Réessayez, ou activez ce choix.
+timeMachine-leftOut = myCarlos n’a pas pu inclure votre coffre dans Time Machine : il reste donc exclu des sauvegardes Time Machine. myCarlos réessaie à chaque démarrage. D’ici là, gardez votre sauvegarde myCarlos à jour.
 preferences-moreTimeMachine = En savoir plus sur Time Machine
 native-tray-open = Ouvrir myCarlos
 native-tray-quit = Quitter myCarlos
