@@ -1,2 +1,3 @@
 /* Generated from src/i18n/locales/fluent by scripts/generate-ios-push-strings.mjs. Do not edit. */
-"NSCameraUsageDescription" = "myCarlos n’ouvre l’appareil photo que lorsque vous touchez Scanner le code QR, pour lire le code QR de la page Associer myCarlos de votre portail patient. Rien n’est enregistré ni envoyé.";
+"NSCameraUsageDescription" = "myCarlos n’utilise l’appareil photo que lorsque vous touchez Prendre une photo ou Enregistrer une vidéo, pour enregistrer une photo ou une vidéo d’un document de santé. Les photos et les vidéos restent verrouillées dans myCarlos.";
+"NSMicrophoneUsageDescription" = "myCarlos n’utilise le micro que lorsque vous touchez Enregistrer une vidéo, pour enregistrer le son de la vidéo. Les vidéos restent verrouillées dans myCarlos.";

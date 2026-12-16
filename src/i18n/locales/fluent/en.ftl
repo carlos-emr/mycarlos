@@ -2681,7 +2681,8 @@ native-tray-date =
         [m11] Nov { $day }
        *[m12] Dec { $day }
     }
-native-cameraScanUsage = myCarlos opens the camera only when you tap Scan the QR code, to read the QR code on your patient portal's Link myCarlos page. Nothing is saved or sent.
+native-cameraUsage = myCarlos uses the camera only when you tap Take photo or Record video, to save a photo or a video of a health document. Photos and videos stay locked in myCarlos.
+native-microphoneUsage = myCarlos uses the microphone only when you tap Record video, to record sound with the video. Videos stay locked in myCarlos.
 
 ai-summary-again = Summarize again
 

@@ -2773,7 +2773,8 @@ native-tray-open = Otwórz myCarlos
 native-tray-quit = Zakończ myCarlos
 native-tray-tooltip = myCarlos
 
-native-cameraScanUsage = myCarlos otwiera aparat tylko po dotknięciu Zeskanuj kod QR, aby odczytać kod QR ze strony Połącz myCarlos w portalu pacjenta. Nic nie jest zapisywane ani wysyłane.
+native-cameraUsage = myCarlos używa aparatu tylko po dotknięciu Zrób zdjęcie lub Nagraj film, aby zapisać zdjęcie lub film dokumentu dotyczącego zdrowia. Zdjęcia i filmy pozostają zabezpieczone w myCarlos.
+native-microphoneUsage = myCarlos używa mikrofonu tylko po dotknięciu Nagraj film, aby nagrać dźwięk do filmu. Filmy pozostają zabezpieczone w myCarlos.
 native-tray-waiting = Czeka nowy dokument. Odblokuj myCarlos, aby go zobaczyć.
 native-tray-waitingBy = Czeka nowy dokument. Odblokuj myCarlos do { $date }, aby go otrzymać.
 native-tray-date =

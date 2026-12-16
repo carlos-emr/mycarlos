@@ -1,2 +1,3 @@
 /* Generated from src/i18n/locales/fluent by scripts/generate-ios-push-strings.mjs. Do not edit. */
-"NSCameraUsageDescription" = "只有在您點按「掃描 QR 碼」時，myCarlos 才會開啟相機，用來讀取病患入口網站「連結 myCarlos」頁面上的 QR 碼。不會儲存或傳送任何內容。";
+"NSCameraUsageDescription" = "只有在您點按「拍攝相片」或「錄製影片」時，myCarlos 才會使用相機，用來儲存健康文件的相片或影片。相片和影片會鎖在 myCarlos 中。";
+"NSMicrophoneUsageDescription" = "只有在您點按「錄製影片」時，myCarlos 才會使用麥克風，用來錄製影片的聲音。影片會鎖在 myCarlos 中。";

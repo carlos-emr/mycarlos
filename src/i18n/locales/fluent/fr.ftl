@@ -2690,7 +2690,8 @@ native-tray-open = Ouvrir myCarlos
 native-tray-quit = Quitter myCarlos
 native-tray-tooltip = myCarlos
 
-native-cameraScanUsage = myCarlos n’ouvre l’appareil photo que lorsque vous touchez Scanner le code QR, pour lire le code QR de la page Associer myCarlos de votre portail patient. Rien n’est enregistré ni envoyé.
+native-cameraUsage = myCarlos n’utilise l’appareil photo que lorsque vous touchez Prendre une photo ou Enregistrer une vidéo, pour enregistrer une photo ou une vidéo d’un document de santé. Les photos et les vidéos restent verrouillées dans myCarlos.
+native-microphoneUsage = myCarlos n’utilise le micro que lorsque vous touchez Enregistrer une vidéo, pour enregistrer le son de la vidéo. Les vidéos restent verrouillées dans myCarlos.
 native-tray-waiting = Un nouveau document est en attente. Déverrouillez myCarlos pour le voir.
 native-tray-waitingBy = Un nouveau document est en attente. Déverrouillez myCarlos au plus tard le { $date } pour le recevoir.
 native-tray-date =
