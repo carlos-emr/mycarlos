@@ -111,6 +111,35 @@ describe("RecordingRecovery", () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
+  // RecordingRecovery.tsx l.54, which the cases above do not reach: a press inside the question
+  // stays with it. The page behind (the library, which a press on it can act on) does not see it,
+  // and the question is not answered or put off by it; a press on the backdrop still reaches the
+  // page.
+  it("keeps a press inside the question from the page behind it", () => {
+    const page = vi.fn();
+    const onAnswer = vi.fn();
+    const onLater = vi.fn();
+    render(
+      <div onMouseDown={page}>
+        <RecordingRecovery
+          recording={recording()}
+          busy={false}
+          onAnswer={onAnswer}
+          onLater={onLater}
+        />
+      </div>,
+    );
+    const question = screen.getByRole("alertdialog");
+    fireEvent.mouseDown(question);
+    fireEvent.mouseDown(screen.getByRole("button", { name: "Keep the video" }));
+    expect(page).not.toHaveBeenCalled();
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(onLater).not.toHaveBeenCalled();
+    expect(question).toBeVisible();
+    fireEvent.mouseDown(question.parentElement!);
+    expect(page).toHaveBeenCalledOnce();
+  });
+
   it("says paused when it was paused", () => {
     open(recording({ paused: true }));
     expect(
