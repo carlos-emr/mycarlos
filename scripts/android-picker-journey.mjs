@@ -374,7 +374,14 @@ try {
           inNudge: false,
           releasedBy: null,
           releasedAt: null,
+          shownAt: null,
         };
+        // When the page is in front again: the page's own fallback for a pick that never answers
+        // counts from here, so the lock below is timed from here too.
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible" && state.shownAt === null)
+            state.shownAt = Date.now();
+        });
         const dispatch = window.dispatchEvent;
         state.release = (by) => {
           if (state.releasedBy) return;
@@ -426,10 +433,23 @@ try {
             otherCalls: state.otherCalls,
             releasedBy: state.releasedBy,
             heldForMs: state.releasedAt && state.releasedAt - state.armedAt,
+            // Read once the lock screen shows, so this is no less than the time the lock took
+            // after the page came back in front. Null when the page saw no return to the front.
+            sinceShownMs: state.shownAt && Date.now() - state.shownAt,
           };
         });
       const endHold = () =>
         page.evaluate(() => window.__journeyHeldAnswers.release("journey"));
+      // How each pick ended, in the app's own fixed words on the device's log (they do not pass
+      // through the held answers): "cancelled" is the picker's answer reaching the page,
+      // "unanswered" is the page giving up on its own after 5 seconds in front.
+      const pickEndings = async () =>
+        (await device.shell("logcat -d -s MyCarlosPicker"))
+          .toString()
+          .split("\n")
+          .map((line) => /page settled the pick: (.+?)\s*$/.exec(line)?.[1])
+          .filter(Boolean);
+      const endingsBefore = (await pickEndings()).length;
       await device.input.press("Home");
       await expect
         .poll(async () => (await foreground())?.packageName ?? "", {
@@ -445,8 +465,10 @@ try {
         .toMatch(/^(?:ca\.carlos\.mycarlos|[\w.]+\.documentsui)$/);
       if (back.packageName !== app) {
         await endHold();
-        console.log(
-          "PENDING Home restored the system picker; the held answer could not be tried",
+        // Unlike the step above, this one is evidence only when it ran: a run that could not try
+        // it must not read as a pass.
+        assert.fail(
+          "Home restored the system picker; the held answer could not be tried",
         );
       } else {
         let seen;
@@ -466,8 +488,22 @@ try {
           "only the activity's event may have let the answers through",
         );
         assert.equal(await vaultStatus(), "locked");
+        // The lock must have come from the picker's answer arriving, not from the page giving up
+        // on the pick by itself (which also locks, 5 seconds after the page is back in front).
+        const endings = (await pickEndings()).slice(endingsBefore);
+        console.log("HELD pick ended as:", JSON.stringify(endings));
+        assert.deepEqual(
+          endings,
+          ["cancelled"],
+          "the held pick must end once, by its answer arriving, not by the page giving up",
+        );
+        if (seen.sinceShownMs !== null)
+          assert.ok(
+            seen.sinceShownMs < 5_000,
+            `the lock must come before the page would give up on the pick by itself (${seen.sinceShownMs} ms after the page came back)`,
+          );
         console.log(
-          `PASS Home with the picker's answer held back locked the vault once the activity's event let it through (${seen.heldForMs} ms after the hold began)`,
+          `PASS Home with the picker's answer held back locked the vault once the activity's event let it through (${seen.heldForMs} ms after the hold began; the pick ended as "cancelled"; lock seen ${seen.sinceShownMs ?? "an unmeasured time"} ms after the page came back)`,
         );
         await page
           .getByLabel("Vault username", { exact: true })
