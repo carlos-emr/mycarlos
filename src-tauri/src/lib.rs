@@ -20899,6 +20899,80 @@ mod vault_command_tests {
         assert_eq!(moved(vault::MAX_FOLDER_ASSIGNMENTS + 1), invalid);
         assert_eq!(moved(vault::MAX_FOLDER_ASSIGNMENTS), locked);
     }
+
+    #[test]
+    fn the_vault_says_whether_it_is_there_and_open_and_shows_nothing_while_locked() {
+        let absent = fixture(false);
+        let status = |fixture: &Fixture| {
+            ok(tauri::async_runtime::block_on(vault_status(
+                fixture.app.state(),
+            )))
+        };
+        assert!(matches!(status(&absent), VaultStatus::Absent));
+
+        let fixture = fixture(true);
+        assert!(matches!(status(&fixture), VaultStatus::Unlocked));
+        let snapshot = ok(tauri::async_runtime::block_on(vault_snapshot(
+            fixture.app.state(),
+        )));
+        assert!(snapshot
+            .profiles
+            .iter()
+            .any(|p| p.display_name == "FAKE Zorvana"));
+        let history = ok(tauri::async_runtime::block_on(vault_history(
+            fixture.app.state(),
+        )));
+        assert!(history.complete && !history.entries.is_empty());
+
+        fixture.store.lock();
+        assert!(matches!(status(&fixture), VaultStatus::Locked));
+        let locked = PublicError::from(VaultError::Locked).code;
+        assert_eq!(
+            code(tauri::async_runtime::block_on(vault_snapshot(
+                fixture.app.state()
+            ))),
+            Some(locked)
+        );
+        // A locked vault's history is not "unverified": it is locked.
+        assert_eq!(
+            code(tauri::async_runtime::block_on(vault_history(
+                fixture.app.state()
+            ))),
+            Some(locked)
+        );
+    }
+
+    #[test]
+    fn passphrase_rules_are_judged_only_before_a_vault_is_made() {
+        let rules = |fixture: &Fixture, passphrase: &str, name: &str| {
+            tauri::async_runtime::block_on(vault_passphrase_rules(
+                fixture.app.state(),
+                PassphraseRulesRequest {
+                    passphrase: passphrase.to_owned(),
+                    initial_profile_name: name.to_owned(),
+                },
+            ))
+        };
+        let absent = fixture(false);
+        let good = ok(rules(&absent, PASSPHRASE, "FAKE Zorvana"));
+        assert!(good.long_enough && good.not_a_name && good.hard_to_guess);
+        let short = ok(rules(&absent, "abc", "FAKE Zorvana"));
+        assert!(!short.long_enough);
+        // A first person's name past any name's length is refused before it is judged.
+        assert_eq!(
+            code(rules(&absent, PASSPHRASE, &"x".repeat(481))),
+            Some(PublicError::from(VaultError::Invalid).code)
+        );
+        assert!(ok(rules(&absent, PASSPHRASE, &"x".repeat(480))).long_enough);
+        // Nothing was written by asking.
+        assert!(matches!(absent.store.status(), Ok(VaultStatus::Absent)));
+
+        let made = fixture(true);
+        assert_eq!(
+            code(rules(&made, PASSPHRASE, "FAKE Zorvana")),
+            Some(PublicError::from(VaultError::AlreadyExists).code)
+        );
+    }
 }
 
 /// The two commands of "Find my other vaults" (#357 4c-2), against a scripted source of vaults:
