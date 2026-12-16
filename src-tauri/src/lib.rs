@@ -19166,6 +19166,38 @@ mod locked_pdf_command_tests {
         ));
     }
 
+    /// A hidden document answers no per-document command (#240 made the page view refuse one).
+    /// Today the lock check and the unlock find it in the snapshot and read it through
+    /// `read_for_view`, which checks only reach: the unlock would import a visible unlocked copy
+    /// of the hidden document and rename the hidden original. Ignored until #763.
+    #[test]
+    #[ignore = "#763: vault_is_locked_pdf and vault_unlock_pdf still read a hidden document, and the unlock adds a visible copy of it"]
+    fn a_hidden_locked_pdf_is_not_found_and_not_unlocked() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, _, _, locked) = stored(&temp, "FAKE Letter.pdf", fixture("text-aes256.pdf"));
+        store.hide_record(locked, 4).unwrap();
+        let helper_ran = std::cell::Cell::new(false);
+        assert!(matches!(
+            is_locked_pdf(&store, locked),
+            Err(VaultError::NotFound)
+        ));
+        assert!(matches!(
+            unlock_pdf(&store, locked, DOCUMENT_PASSWORD, |pdf, password| {
+                helper_ran.set(true);
+                in_process(pdf, password)
+            }),
+            Err(VaultError::NotFound)
+        ));
+        assert!(
+            !helper_ran.get(),
+            "a hidden document is never given to the helper"
+        );
+        let snapshot = store.snapshot().unwrap();
+        assert_eq!(snapshot.records.len(), 1);
+        assert_eq!(snapshot.records[0].display_name, "FAKE Letter.pdf");
+        assert!(snapshot.records[0].hidden.is_some());
+    }
+
     #[test]
     fn a_locked_file_in_shared_with_me_is_unlocked_there() {
         let temp = tempfile::tempdir().unwrap();
