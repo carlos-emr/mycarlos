@@ -19166,6 +19166,38 @@ mod locked_pdf_command_tests {
         ));
     }
 
+    /// A hidden document answers no per-document command (#240 made the page view refuse one).
+    /// Today the lock check and the unlock find it in the snapshot and read it through
+    /// `read_for_view`, which checks only reach: the unlock would import a visible unlocked copy
+    /// of the hidden document and rename the hidden original. Ignored until #763.
+    #[test]
+    #[ignore = "#763: vault_is_locked_pdf and vault_unlock_pdf still read a hidden document, and the unlock adds a visible copy of it"]
+    fn a_hidden_locked_pdf_is_not_found_and_not_unlocked() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, _, _, locked) = stored(&temp, "FAKE Letter.pdf", fixture("text-aes256.pdf"));
+        store.hide_record(locked, 4).unwrap();
+        let helper_ran = std::cell::Cell::new(false);
+        assert!(matches!(
+            is_locked_pdf(&store, locked),
+            Err(VaultError::NotFound)
+        ));
+        assert!(matches!(
+            unlock_pdf(&store, locked, DOCUMENT_PASSWORD, |pdf, password| {
+                helper_ran.set(true);
+                in_process(pdf, password)
+            }),
+            Err(VaultError::NotFound)
+        ));
+        assert!(
+            !helper_ran.get(),
+            "a hidden document is never given to the helper"
+        );
+        let snapshot = store.snapshot().unwrap();
+        assert_eq!(snapshot.records.len(), 1);
+        assert_eq!(snapshot.records[0].display_name, "FAKE Letter.pdf");
+        assert!(snapshot.records[0].hidden.is_some());
+    }
+
     #[test]
     fn a_locked_file_in_shared_with_me_is_unlocked_there() {
         let temp = tempfile::tempdir().unwrap();
@@ -20129,6 +20161,20 @@ mod document_text_refusal_tests {
             Some("not_found")
         );
     }
+
+    /// A hidden document answers no per-document command, as a page view of one does not (#240).
+    /// Today the boxes command has no such check, and `read_for_view` checks only reach, so a
+    /// hidden document is decrypted and sent to the PDF helper: this test is ignored until #763.
+    #[test]
+    #[ignore = "#763: vault_page_boxes still computes boxes for a hidden document (#240 covered vault_view_page only)"]
+    fn boxes_on_a_hidden_document_are_not_found() {
+        let fixture = fixture();
+        fixture.store.hide_record(fixture.pdf, 3).unwrap();
+        assert_eq!(
+            boxes_refused(&fixture, fixture.pdf, "FAKE".to_owned(), None),
+            Some("not_found")
+        );
+    }
 }
 
 /// The commands that make, open and change a vault, and that hide what is in it, through the
@@ -20405,6 +20451,9 @@ mod vault_command_tests {
     /// Two documents, then the second one's file is lost and the vault opened again: it opens
     /// read-only, with that document unavailable. Returns (the healthy one, the lost one).
     fn vault_with_a_lost_file(fixture: &Fixture) -> (Uuid, Uuid) {
+        // The objects folder also holds the history's segments, and an import adds to the
+        // history: the lost document is made large, so its file is the one new file that size.
+        const LOST_BYTES: usize = 256 * 1024;
         let zorvana = person(fixture, "FAKE Zorvana");
         let objects = fixture._temp.path().join("FAKE-vault").join("objects");
         let files = || -> std::collections::HashSet<std::ffi::OsString> {
@@ -20415,9 +20464,30 @@ mod vault_command_tests {
         };
         let healthy = import(fixture, zorvana, "FAKE results.pdf");
         let before = files();
-        let lost = import(fixture, zorvana, "FAKE letter.pdf");
-        let added: Vec<_> = files().difference(&before).cloned().collect();
-        assert_eq!(added.len(), 1, "one file per document");
+        let mut letter = b"%PDF-1.7 FAKE letter ".to_vec();
+        letter.resize(LOST_BYTES, b'x');
+        let lost = fixture
+            .store
+            .import(
+                zorvana,
+                vec![],
+                vec![vault::ImportSource {
+                    display_name: "FAKE letter.pdf".to_owned(),
+                    reader: Box::new(std::io::Cursor::new(letter)),
+                }],
+                2,
+            )
+            .unwrap()
+            .imported[0];
+        let added: Vec<_> = files()
+            .difference(&before)
+            .filter(|name| {
+                let size = std::fs::metadata(objects.join(name)).unwrap().len();
+                size >= LOST_BYTES as u64
+            })
+            .cloned()
+            .collect();
+        assert_eq!(added.len(), 1, "one new file holds the large document");
         fixture.store.lock();
         std::fs::remove_file(objects.join(&added[0])).unwrap();
         fixture.store.unlock(PASSPHRASE).unwrap();

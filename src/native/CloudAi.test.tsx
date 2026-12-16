@@ -634,6 +634,28 @@ describe("with the cloud AI flag on", () => {
       expect(screen.queryByText("FAKE late answer")).toBeNull();
     });
 
+    // CloudSendStep.tsx l.63-67, which the cases above do not reach: the step goes away (the
+    // preview is closed, or the reader with it) while the answer is awaited.
+    it("cancels the exchange when the step is closed while waiting, and only then", async () => {
+      const user = userEvent.setup();
+      const { bridge, calls } = fakeBridge([home], true);
+      bridge.send = vi.fn(() => new Promise<CloudSendAnswer>(() => {}));
+      const view = render(<Step bridge={bridge} />);
+      await user.click(
+        await screen.findByRole("button", { name: "Send to my AI provider…" }),
+      );
+      expect(await screen.findByText(/Waiting for Anthropic…/)).toBeVisible();
+      expect(calls.cancel).toEqual([]);
+      view.unmount();
+      expect(calls.cancel).toEqual(["exchange-1"]);
+      // Closed with nothing in flight: nothing to cancel.
+      const idle = fakeBridge([home], true);
+      const second = render(<Step bridge={idle.bridge} />);
+      await screen.findByRole("button", { name: "Send to my AI provider…" });
+      second.unmount();
+      expect(idle.calls.cancel).toEqual([]);
+    });
+
     it("a re-check refusal from the native side sends nothing and says so", async () => {
       const user = userEvent.setup();
       const { bridge, calls } = fakeBridge([home], true);
