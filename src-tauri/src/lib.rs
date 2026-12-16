@@ -20083,4 +20083,50 @@ mod document_text_refusal_tests {
         fixture.store.hide_record(fixture.pdf, 3).unwrap();
         assert_eq!(view_refused(&fixture, fixture.pdf, None), Some("not_found"));
     }
+
+    /// The page-boxes command's error code for a span of page 0, or `None` when it answered.
+    fn boxes_refused(
+        fixture: &Fixture,
+        record_id: Uuid,
+        quoted: String,
+        password: Option<String>,
+    ) -> Option<&'static str> {
+        tauri::async_runtime::block_on(vault_page_boxes(
+            fixture.app.state(),
+            PageBoxesRequest {
+                record_id,
+                page: 0,
+                start: 0,
+                end: 5,
+                quoted,
+                password,
+            },
+        ))
+        .err()
+        .map(|error| error.code)
+    }
+
+    #[test]
+    fn a_boxes_request_with_a_quote_or_password_past_its_limit_is_refused_before_the_lookup() {
+        let fixture = fixture();
+        let long_quote = "x".repeat(page_boxes::MAX_SPAN_TEXT_BYTES + 1);
+        let long_password = Some("x".repeat(pdf_unlock::MAX_PASSWORD_BYTES + 1));
+        assert_eq!(
+            boxes_refused(&fixture, Uuid::new_v4(), long_quote, None),
+            Some("invalid")
+        );
+        assert_eq!(
+            boxes_refused(&fixture, Uuid::new_v4(), "FAKE".to_owned(), long_password),
+            Some("invalid")
+        );
+    }
+
+    #[test]
+    fn boxes_on_an_unknown_document_are_not_found() {
+        let fixture = fixture();
+        assert_eq!(
+            boxes_refused(&fixture, Uuid::new_v4(), "FAKE".to_owned(), None),
+            Some("not_found")
+        );
+    }
 }
