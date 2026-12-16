@@ -121,4 +121,47 @@ describe("the AI helper notice", () => {
     await user.click(screen.getByRole("button", { name: humanText("Close") }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  // AiHelperNotice.tsx l.64-79, which the cases above do not reach: the device's choice to skip
+  // the automatic notice before the AI is used. The box shows the choice as it is and hands each
+  // change on; the notice itself stays open, and it is not shown where it was not asked for.
+  it("shows the device's choice to skip the automatic notice, and hands on each change", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <AiHelperNotice
+        action="close"
+        onThisDevice
+        automaticNotice={{ skip: false, onChange }}
+        onClose={onClose}
+      />,
+    );
+    const box = screen.getByRole("checkbox", {
+      name: humanText("Don't show this again"),
+    });
+    expect(box).not.toBeChecked();
+    expect(box).toHaveAccessibleDescription(
+      /Skip automatic notices before using AI on this device/,
+    );
+    await user.click(box);
+    expect(onChange).toHaveBeenLastCalledWith(true);
+    // The box shows the choice that is kept, not the press: until the device keeps it, unticked.
+    expect(box).not.toBeChecked();
+    rerender(
+      <AiHelperNotice
+        action="close"
+        onThisDevice
+        automaticNotice={{ skip: true, onChange }}
+        onClose={onClose}
+      />,
+    );
+    expect(box).toBeChecked();
+    await user.click(box);
+    expect(onChange).toHaveBeenLastCalledWith(false);
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(onClose).not.toHaveBeenCalled();
+    rerender(<AiHelperNotice action="close" onThisDevice onClose={onClose} />);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
 });
