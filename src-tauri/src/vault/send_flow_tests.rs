@@ -987,12 +987,15 @@ fn a_filed_acknowledgement_from_a_key_the_clinic_has_since_revoked_is_not_used()
     assert!(after.acks.is_empty());
     assert!(after.unverified_ack_at_ms.is_some());
 
-    // The clinic acknowledges again with its current key: filed.
+    // The clinic acknowledges again with its current key: filed, and nothing left saying an
+    // answer could not be checked.
     f.portal().ack = Some(current.ack(&f.link, &kept, "filed"));
-    f.refresh();
+    let list = f.refresh();
     let filed = f.only_message();
     assert_eq!(filed.status, SendStatus::Filed);
     assert_eq!(filed.acks.len(), 1);
+    assert_eq!(filed.unverified_ack_at_ms, None);
+    assert!(!list.messages[0].unverified_ack);
 }
 
 #[test]

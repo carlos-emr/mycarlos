@@ -8,7 +8,8 @@
 //!   come from them alone. A clinic state (`collected`, `filed`, `refused` after collection,
 //!   `recalled`) is only ever set from an acknowledgement whose signature verified against the
 //!   link's pinned keys; that acknowledgement is kept here, as received, as proof. One that did not
-//!   verify changes nothing and is only marked as seen (`unverified_ack_at_ms`).
+//!   verify changes nothing and is only marked as seen (`unverified_ack_at_ms`), until a verified
+//!   `filed` clears that mark.
 //! - **Interrupted, never resumed.** The content key is never stored. A lock, a restart or a crash
 //!   ends a send that was under way: the next look at the sent record marks it `cancelled` with the
 //!   reason `interrupted` ("not sent: interrupted") and asks the portal to cancel what it holds.
@@ -615,6 +616,11 @@ impl VaultStore {
             if let Some(ack) = change.ack {
                 if !compact(&ack) {
                     return Err(VaultError::Invalid);
+                }
+                // A verified "filed" settles the message: an earlier answer that could not be
+                // checked no longer matters, so the patient sees plain "Filed" (owner, 16 Dec).
+                if message.status == SendStatus::Filed {
+                    message.unverified_ack_at_ms = None;
                 }
                 if !message.acks.contains(&ack) && message.acks.len() < MAX_ACKS {
                     message.acks.push(ack);
