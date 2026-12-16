@@ -524,6 +524,10 @@ mod tests {
     }
 
     fn statement(public: &[u8; 32], serial: u64, status: &str) -> Value {
+        statement_signed_by(public, serial, status, "kidA")
+    }
+
+    fn statement_signed_by(public: &[u8; 32], serial: u64, status: &str, signer: &str) -> Value {
         Value::object([
             ("clinic_id", LINK.clinic_id.into()),
             ("kid", inbox_key_kid(public).as_str().into()),
@@ -531,7 +535,7 @@ mod tests {
             ("not_before", (NOW - 86_400).into()),
             ("public_key", b64u(public).as_str().into()),
             ("serial", serial.into()),
-            ("signer_kid", "kidA".into()),
+            ("signer_kid", signer.into()),
             ("status", status.into()),
             ("typ", "mycarlos-send-inbox-key".into()),
             ("v", 1.into()),
@@ -761,6 +765,155 @@ mod tests {
             verify_ack(&unscanned, &pinned, id, head, LINK).unwrap_err(),
             "scan_mismatch"
         );
+    }
+
+    /// Each of the five bindings on its own: a real ack, by the right key, that differs from this
+    /// message in one of them only, is another message's (or another device's) ack.
+    #[test]
+    fn an_acknowledgement_for_another_chain_clinic_recipient_or_device_is_not_this_messages() {
+        let a = clinic("FAKE clinic key A", "kidA", KeyStatus::Active);
+        let pinned = [a.pinned.clone()];
+        let head = "904f3376ecede72a9c11ee45d9c61cbab1e8a136af3f2473b3caa3367db4d5a4";
+        let id = "5b0f6f0a-1c3d-4e8a-9a41-0d1e2f3a4b5c";
+        let filed = sign_clinic(
+            &a,
+            Domain::Ack,
+            &ack("filed", Value::Null, "clean".into(), "kidA"),
+        );
+        assert!(verify_ack(&filed, &pinned, id, head, LINK).is_ok());
+        let other_head = "0000000000000000000000000000000000000000000000000000000000000001";
+        let cases: [(&str, &str, LinkIds<'_>); 4] = [
+            ("chain_head", other_head, LINK),
+            (
+                "clinic_id",
+                head,
+                LinkIds {
+                    clinic_id: "clinic-FAKE0002",
+                    ..LINK
+                },
+            ),
+            (
+                "recipient_id",
+                head,
+                LinkIds {
+                    recipient_id: "rcp-FAKE0002bbbbbbbbbbbb",
+                    ..LINK
+                },
+            ),
+            (
+                "device_key_id",
+                head,
+                LinkIds {
+                    device_key_id: "FAKEotherdevicekeyidFAKEotherdevicekeyid00000",
+                    ..LINK
+                },
+            ),
+        ];
+        for (binding, expected_head, link) in cases {
+            assert_eq!(
+                verify_ack(&filed, &pinned, id, expected_head, link).unwrap_err(),
+                "not_this_message",
+                "{binding}"
+            );
+        }
+    }
+
+    /// The signer must name itself, in an ack (`kid`) as in an inbox key statement
+    /// (`signer_kid`): a valid signature by one pinned key under another pinned key's name is
+    /// refused.
+    #[test]
+    fn an_ack_or_inbox_key_signed_by_one_pinned_key_under_anothers_name_is_refused() {
+        let a = clinic("FAKE clinic key A", "kidA", KeyStatus::Active);
+        let b = clinic("FAKE clinic key B", "kidB", KeyStatus::Active);
+        let pinned = [a.pinned.clone(), b.pinned.clone()];
+        let head = "904f3376ecede72a9c11ee45d9c61cbab1e8a136af3f2473b3caa3367db4d5a4";
+        let id = "5b0f6f0a-1c3d-4e8a-9a41-0d1e2f3a4b5c";
+        let named_b = sign_clinic(
+            &a,
+            Domain::Ack,
+            &ack("filed", Value::Null, "clean".into(), "kidB"),
+        );
+        assert_eq!(
+            verify_ack(&named_b, &pinned, id, head, LINK).unwrap_err(),
+            "kid_mismatch"
+        );
+
+        let inbox_public = [9_u8; 32];
+        let honest = sign_clinic(&a, Domain::InboxKey, &statement(&inbox_public, 2, "active"));
+        assert!(verify_inbox_key(&honest, &pinned, NOW, LINK.clinic_id, None).is_ok());
+        let statement_b = statement_signed_by(&inbox_public, 2, "active", "kidB");
+        let misnamed = sign_clinic(&a, Domain::InboxKey, &statement_b);
+        assert_eq!(
+            verify_inbox_key(&misnamed, &pinned, NOW, LINK.clinic_id, None).unwrap_err(),
+            "kid_mismatch"
+        );
+    }
+
+    /// An inbox key statement counts only when an ACTIVE pinned key signed it: once the clinic
+    /// revokes that key, nothing more is sealed to the inbox key it vouched for.
+    #[test]
+    fn an_inbox_key_signed_by_a_revoked_clinic_key_is_refused() {
+        let a = clinic("FAKE clinic key A", "kidA", KeyStatus::Active);
+        let inbox_public = [9_u8; 32];
+        let good = sign_clinic(&a, Domain::InboxKey, &statement(&inbox_public, 2, "active"));
+        assert!(verify_inbox_key(&good, &[a.pinned.clone()], NOW, LINK.clinic_id, None).is_ok());
+        let mut revoked = a.pinned.clone();
+        revoked.status = KeyStatus::Revoked;
+        assert_eq!(
+            verify_inbox_key(&good, &[revoked], NOW, LINK.clinic_id, None).unwrap_err(),
+            "bad_signature"
+        );
+    }
+
+    /// The signature is checked before a byte of the payload is parsed (check order, step 2 before
+    /// 3): bytes that are not JSON under a signature no pinned key made are `bad_signature`, and
+    /// only under a pinned key's signature do they reach the parser (`not_json`).
+    #[test]
+    fn a_wrong_signature_over_bytes_that_are_not_json_is_a_bad_signature_not_bad_json() {
+        let a = clinic("FAKE clinic key A", "kidA", KeyStatus::Active);
+        let pinned = [a.pinned.clone()];
+        let garbage = b"FAKE: not JSON at all {";
+        let sign_raw = |by: &Clinic| {
+            let signature: Signature = by.key.sign(&signing_input(Domain::Ack, garbage));
+            format!("{}.{}", b64u(garbage), b64u(&signature.to_bytes()))
+        };
+        let portal = clinic("FAKE portal key", "kidA", KeyStatus::Active);
+        assert_eq!(
+            verify_ack(&sign_raw(&portal), &pinned, "x", "y", LINK).unwrap_err(),
+            "bad_signature"
+        );
+        assert_eq!(
+            verify_ack(&sign_raw(&a), &pinned, "x", "y", LINK).unwrap_err(),
+            "not_json"
+        );
+    }
+
+    /// Each object's size ceiling comes before its signature (check order, step 1): an oversized
+    /// payload is refused as `object_too_large` without any key being tried, and one byte under
+    /// the ceiling it goes on to the signature.
+    #[test]
+    fn an_oversized_request_ack_or_inbox_key_is_too_large_before_its_signature_is_checked() {
+        let a = clinic("FAKE clinic key A", "kidA", KeyStatus::Active);
+        let pinned = [a.pinned.clone()];
+        let unsigned = |size: usize| format!("{}.{}", b64u(&vec![b'x'; size]), b64u(&[1_u8; 64]));
+        type Check<'a> = &'a dyn Fn(&str) -> String;
+        let request: Check<'_> =
+            &|compact| verify_request(compact, REF, &pinned, NOW, LINK, &PHASE1).unwrap_err();
+        let ack: Check<'_> = &|compact| verify_ack(compact, &pinned, "x", "y", LINK).unwrap_err();
+        let inbox: Check<'_> =
+            &|compact| verify_inbox_key(compact, &pinned, NOW, LINK.clinic_id, None).unwrap_err();
+        for (name, max, check) in [
+            ("request", super::super::REQUEST_MAX_BYTES, request),
+            ("ack", super::super::ACK_MAX_BYTES, ack),
+            (
+                "inbox key",
+                super::super::INBOX_KEY_STATEMENT_MAX_BYTES,
+                inbox,
+            ),
+        ] {
+            assert_eq!(check(&unsigned(max + 1)), "object_too_large", "{name}");
+            assert_eq!(check(&unsigned(max)), "bad_signature", "{name}");
+        }
     }
 
     #[test]
