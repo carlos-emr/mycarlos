@@ -20405,8 +20405,10 @@ mod vault_command_tests {
     /// Two documents, then the second one's file is lost and the vault opened again: it opens
     /// read-only, with that document unavailable. Returns (the healthy one, the lost one).
     fn vault_with_a_lost_file(fixture: &Fixture) -> (Uuid, Uuid) {
-        // The objects folder also holds the history's segments, and an import adds to the
-        // history: the lost document is made large, so its file is the one new file that size.
+        // The objects folder also holds the history's segments (64 KiB each), and an import adds
+        // to the history; a PDF also keeps its raw original as a second object. So no count of
+        // new files is assumed: the lost document is made large, every new file at least that
+        // size is its own, and all of them are removed. What is checked is the outcome.
         const LOST_BYTES: usize = 256 * 1024;
         let zorvana = person(fixture, "FAKE Zorvana");
         let objects = fixture._temp.path().join("FAKE-vault").join("objects");
@@ -20441,11 +20443,24 @@ mod vault_command_tests {
             })
             .cloned()
             .collect();
-        assert_eq!(added.len(), 1, "one new file holds the large document");
+        assert!(!added.is_empty(), "the large document's files are found");
         fixture.store.lock();
-        std::fs::remove_file(objects.join(&added[0])).unwrap();
+        for name in &added {
+            std::fs::remove_file(objects.join(name)).unwrap();
+        }
         fixture.store.unlock(PASSPHRASE).unwrap();
-        assert!(fixture.store.snapshot().unwrap().recovery.is_some());
+        let snapshot = fixture.store.snapshot().unwrap();
+        assert!(snapshot.recovery.is_some());
+        let available = |id: Uuid| {
+            snapshot
+                .records
+                .iter()
+                .find(|record| record.id == id)
+                .unwrap()
+                .available
+        };
+        assert!(!available(lost), "the lost document is unavailable");
+        assert!(available(healthy), "the other document is untouched");
         (healthy, lost)
     }
 
