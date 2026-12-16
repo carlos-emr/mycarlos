@@ -20405,6 +20405,12 @@ mod vault_command_tests {
     /// Two documents, then the second one's file is lost and the vault opened again: it opens
     /// read-only, with that document unavailable. Returns (the healthy one, the lost one).
     fn vault_with_a_lost_file(fixture: &Fixture) -> (Uuid, Uuid) {
+        // The objects folder also holds the history's segments, and an import adds to the
+        // history; a PDF also keeps its raw original as a second object. So no count of new files
+        // is assumed: the lost document is made four times the largest segment's plaintext, every
+        // new file at least that size is its own (its object and its kept original), and all of
+        // them are removed. What is checked is the outcome.
+        const LOST_BYTES: usize = 4 * history::SEGMENT_PLAINTEXT_BYTES;
         let zorvana = person(fixture, "FAKE Zorvana");
         let objects = fixture._temp.path().join("FAKE-vault").join("objects");
         let files = || -> std::collections::HashSet<std::ffi::OsString> {
@@ -20415,13 +20421,47 @@ mod vault_command_tests {
         };
         let healthy = import(fixture, zorvana, "FAKE results.pdf");
         let before = files();
-        let lost = import(fixture, zorvana, "FAKE letter.pdf");
-        let added: Vec<_> = files().difference(&before).cloned().collect();
-        assert_eq!(added.len(), 1, "one file per document");
+        let mut letter = b"%PDF-1.7 FAKE letter ".to_vec();
+        letter.resize(LOST_BYTES, b'x');
+        let lost = fixture
+            .store
+            .import(
+                zorvana,
+                vec![],
+                vec![vault::ImportSource {
+                    display_name: "FAKE letter.pdf".to_owned(),
+                    reader: Box::new(std::io::Cursor::new(letter)),
+                }],
+                2,
+            )
+            .unwrap()
+            .imported[0];
+        let added: Vec<_> = files()
+            .difference(&before)
+            .filter(|name| {
+                let size = std::fs::metadata(objects.join(name)).unwrap().len();
+                size >= LOST_BYTES as u64
+            })
+            .cloned()
+            .collect();
+        assert!(!added.is_empty(), "the large document's files are found");
         fixture.store.lock();
-        std::fs::remove_file(objects.join(&added[0])).unwrap();
+        for name in &added {
+            std::fs::remove_file(objects.join(name)).unwrap();
+        }
         fixture.store.unlock(PASSPHRASE).unwrap();
-        assert!(fixture.store.snapshot().unwrap().recovery.is_some());
+        let snapshot = fixture.store.snapshot().unwrap();
+        assert!(snapshot.recovery.is_some());
+        let available = |id: Uuid| {
+            snapshot
+                .records
+                .iter()
+                .find(|record| record.id == id)
+                .unwrap()
+                .available
+        };
+        assert!(!available(lost), "the lost document is unavailable");
+        assert!(available(healthy), "the other document is untouched");
         (healthy, lost)
     }
 

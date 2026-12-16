@@ -568,6 +568,29 @@ mod tests {
         ));
     }
 
+    /// An erase by username on a single vault is the erase it always was: it needs the answer the
+    /// dialog was shown for, sets that vault aside whatever name was typed, and a stale answer
+    /// leaves the vault where it is.
+    #[test]
+    fn given_a_single_vault_when_an_erase_is_confirmed_then_only_the_shown_vault_is_set_aside() {
+        let (temp, store, handle) = single_vault();
+        let root = temp.path().join("vault");
+        store
+            .create("river-azimuth-cobalt-sparrow-934", "FAKE Sam", 1)
+            .unwrap();
+        store.lock();
+        let (shown, _) = store.reset_target().unwrap();
+        let mut stale = shown;
+        stale[0] ^= 1;
+        assert!(matches!(
+            handle.set_aside_named("Sam", stale),
+            Err(VaultError::Invalid)
+        ));
+        assert!(root.exists());
+        handle.set_aside_named("Sam", shown).unwrap();
+        assert!(!root.exists());
+    }
+
     /// A restore on a single vault runs the restore once, with a commit step that always agrees,
     /// and passes its answer on; the vault's folder for set-aside vaults is the store's own.
     #[test]
