@@ -481,11 +481,10 @@ impl VaultStore {
     pub fn ai_results(&self, record_id: Uuid) -> Result<Vec<AiResultInfo>, VaultError> {
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
+        // A hidden document's answers are not listed (#763).
         let record = unlocked
             .manifest
-            .records
-            .iter()
-            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+            .readable_record(record_id)
             .ok_or(VaultError::NotFound)?;
         let mut results: Vec<AiResultInfo> = record
             .ai_results
@@ -502,11 +501,10 @@ impl VaultStore {
     pub fn read_ai_result(&self, record_id: Uuid, result_id: Uuid) -> Result<Vec<u8>, VaultError> {
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
+        // Nor are they read (#763).
         let record = unlocked
             .manifest
-            .records
-            .iter()
-            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+            .readable_record(record_id)
             .ok_or(VaultError::NotFound)?;
         let stored = record
             .ai_results

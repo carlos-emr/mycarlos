@@ -1016,12 +1016,15 @@ impl Manifest {
                     .any(|folder_id| self.folder_in_reach(*folder_id)))
     }
 
-    /// The document `record_id` if its bytes may be read for a per-document command: in reach
-    /// and not hidden on its own or as damaged (#763). A hidden document gives no answer to any
-    /// such command (a view, a photo, a lock check, an unlock, page boxes, text, a saved copy):
-    /// it is not found, as an unknown one is. Unhiding and listing hidden documents do not read
-    /// bytes, and backups and set-asides copy objects without this lookup.
-    fn readable_record(&self, record_id: Uuid) -> Option<&StoredRecord> {
+    /// The document `record_id` if a per-document command may answer about it: in reach and not
+    /// hidden on its own or as damaged (#763). **Anything that returns a document's bytes or data
+    /// looks the document up here**: its view, photo, lock check and unlock, page boxes, text, a
+    /// saved copy and its name, video playback, its kept AI answers, the identifiers it is
+    /// checked against, and whether the camera made it. A hidden document is not found by any of
+    /// them, as an unknown one is. Unhiding, the hidden lists and moving a document to another
+    /// person act on it without answering about its contents, so they still ask
+    /// `record_in_reach`; backups and set-asides copy objects without this lookup.
+    pub(crate) fn readable_record(&self, record_id: Uuid) -> Option<&StoredRecord> {
         self.records.iter().find(|record| {
             record.id == record_id && record.hidden.is_none() && self.record_in_reach(record)
         })
@@ -5011,15 +5014,10 @@ impl VaultStore {
         {
             let guard = self.session();
             let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
-            let record = unlocked
+            unlocked
                 .manifest
-                .records
-                .iter()
-                .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+                .readable_record(record_id)
                 .ok_or(VaultError::NotFound)?;
-            if record.hidden.is_some() {
-                return Err(VaultError::NotFound);
-            }
         }
         let id = Uuid::new_v4();
         let _in_flight = ExportInFlight::new(id);
@@ -5117,9 +5115,7 @@ impl VaultStore {
         }
         known.names.extend(former_names);
         let record = manifest
-            .records
-            .iter()
-            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+            .readable_record(record_id)
             .ok_or(VaultError::NotFound)?;
         if let Some(delivery) = record
             .delivery

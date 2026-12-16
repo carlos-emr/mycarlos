@@ -20118,13 +20118,22 @@ mod hidden_document_command_tests {
         };
         // Another test's hide or page view may stop this request first ("cancelled"): that is no
         // answer either, so ask again until the document itself is the reason.
-        let mut answer = ask();
-        for _ in 0..20 {
-            if answer != Some("cancelled") {
-                break;
+        let answer = || {
+            let mut answer = ask();
+            for _ in 0..20 {
+                if answer != Some("cancelled") {
+                    break;
+                }
+                answer = ask();
             }
-            answer = ask();
-        }
-        assert_eq!(answer, Some("not_found"));
+            answer
+        };
+        assert_eq!(answer(), Some("not_found"));
+        // The control: unhidden, the same document is looked up and read again. (The helper this
+        // test binary starts gives no boxes, but the answer is no longer "not found".)
+        store.unhide_record(pdf).unwrap();
+        let unhidden = answer();
+        assert_ne!(unhidden, Some("not_found"));
+        assert_ne!(unhidden, Some("cancelled"));
     }
 }

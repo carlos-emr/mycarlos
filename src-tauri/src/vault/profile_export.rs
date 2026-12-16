@@ -923,6 +923,12 @@ mod tests {
         let (key, _) = generate_package_key();
         let written = export(&v, WITH_HISTORY, &key).unwrap();
         let report = written.report.clone();
+        // The vault's state is as it was: an export changes nothing. (Checked before the unhide
+        // below, which does change it.)
+        assert_eq!(
+            v.store.session().as_ref().unwrap().manifest.generation,
+            report.generation
+        );
         assert_eq!(report.documents, 3);
         assert_eq!(report.hidden, 1);
         assert_eq!(report.folders, 2);
@@ -940,7 +946,9 @@ mod tests {
         assert_eq!(manifest.profile.display_name, "FAKE Child");
         let decrypted: Vec<u8> = objects.iter().flatten().copied().collect();
         assert!(!contains(&decrypted, PARENT_MARKER));
-        // Each document is the vault's bytes, in the manifest's order.
+        // Each document is the vault's bytes, in the manifest's order. A hidden document is read
+        // by no command (#763), so the one the patient hid is unhidden to read what was packed.
+        v.store.unhide_record(v.child_records[2]).unwrap();
         let mut expected = Vec::new();
         for id in &v.child_records {
             let mut out = Vec::new();
@@ -968,11 +976,6 @@ mod tests {
         for id in v.child_records.iter().chain([&v.child, &v.parent]) {
             assert!(!text.contains(&id.to_string()));
         }
-        // And the vault's state is as it was: an export changes nothing.
-        assert_eq!(
-            v.store.session().as_ref().unwrap().manifest.generation,
-            report.generation
-        );
     }
 
     #[test]
