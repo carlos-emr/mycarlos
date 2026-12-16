@@ -129,12 +129,37 @@ test("the unlock form sends nothing while the vault's name is being composed, th
   ).toBeVisible();
   await countCompositions(page);
   const cdp = await page.context().newCDPSession(page);
+  // The passphrase first, so that a form sent too early would reach the vault, not stop at a
+  // missing passphrase.
+  await page
+    .getByLabel(en("passphrase.label"), { exact: true })
+    .fill(FAKE_PASSPHRASE);
   const name = page.getByLabel(en("unlock.vaultName"), { exact: true });
   await name.click();
 
   await composing(cdp, "ｍ");
   await composing(cdp, "ｍａｉ");
   await expect(name).toHaveValue("ｍａｉ");
+  // The Enter that confirms a composition: as WebKit (the Mac's and iPhone's webview) gives it to
+  // the page, key "Enter" with key code 229 while composing. It must not send the form.
+  await cdp.send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown",
+    key: "Enter",
+    code: "Enter",
+    windowsVirtualKeyCode: 229,
+    nativeVirtualKeyCode: 229,
+  });
+  await cdp.send("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: "Enter",
+    code: "Enter",
+    windowsVirtualKeyCode: 229,
+    nativeVirtualKeyCode: 229,
+  });
+  // Let any submit it set off run before looking.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => setTimeout(done))),
+  );
   // Nothing has been asked of the vault while the name is unfinished.
   expect(
     (await fakeCalls(page, "vault_unlock")).length +
@@ -144,9 +169,6 @@ test("the unlock form sends nothing while the vault's name is being composed, th
   expect(await compositions(page)).toEqual({ start: 1, end: 1 });
   await expect(name).toHaveValue("Main");
 
-  await page
-    .getByLabel(en("passphrase.label"), { exact: true })
-    .fill(FAKE_PASSPHRASE);
   await page.getByRole("button", { name: en("unlock.submit") }).click();
   await expect(myRecords(page)).toBeVisible();
   await expect(documentButton(page, "FAKE Document 300.pdf")).toBeVisible();
