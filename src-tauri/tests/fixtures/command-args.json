@@ -251,6 +251,19 @@
       },
       "raw": false
     },
+    "backup_set_time_machine": {
+      "arguments": {
+        "enabled": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "raw": false
+    },
+    "backup_time_machine_status": {
+      "arguments": {},
+      "raw": false
+    },
     "cloud_ai_enabled": {
       "arguments": {},
       "raw": false
