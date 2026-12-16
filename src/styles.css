@@ -420,6 +420,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  /* As in a dialog (below): boxes one under the other stay 24px apart (#70). */
+  min-height: 28px;
   font-weight: 600;
 }
 .vault-card .restore-choice input {
@@ -4437,6 +4439,9 @@ p {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* Two choices one under the other keep their boxes 24px apart (WCAG 2.5.8, #70): with one
+     line of text each, the rows were only a line high. */
+  min-height: 28px;
   font-weight: 600;
 }
 .recovery-key-body .restore-choice input {

@@ -589,6 +589,30 @@ closes dialogs), and
 key events are read out. Problems they find are listed with `test.fail` and an issue number. They
 are not a screen reader: the steps below still apply.
 
+A third, `tests/accessibility-sweep.spec.ts` (#70), goes screen by screen with a large synthetic
+vault (three people, folders, 120 documents, files shared in, a linked clinic): first setup, unlock,
+the library, a document's details, the reader, Shared with me, Security with Connected clinics,
+Preferences, the AI helper's settings and the handover dialog. On each it checks:
+
+- **Keyboard.** Tab and Shift+Tab go all the way round, every control is a stop, each stop is on
+  screen and shows its focus, and a dialog takes the focus, keeps it and gives it back on Escape.
+- **What a screen reader is given.** Chromium's accessibility tree is saved with the test's output
+  (`<screen>.aria.yml`, in the `test-results` folder CI keeps). Every control has a name, nothing
+  is focusable without a role, a dialog is modal and named, and a message is in a live region.
+- **axe**, WCAG 2.0, 2.1 and 2.2 A and AA (target size included), at 100%, at app zoom 200% and in
+  dark mode.
+
+It runs in the desktop project only. What it finds and is not yet fixed would be listed in the
+spec's `KNOWN` (empty today); anything else fails. Found so far:
+
+| Where | What | State |
+| --- | --- | --- |
+| Reader | Shift+Tab from the page box went nowhere, so the reader could not be walked backwards | Fixed (`useModalFocus.ts`) |
+| Handover dialog at 200% | The two "How the file is locked" choices were less than 24px apart (target size) | Fixed (`styles.css`) |
+| Sidebar, every screen that shows it | A person's name of four lines ran over the row below it and covered the next person's button | Fixed by #734 (the rows no longer shrink); the sweep is clean without a known entry |
+
+No real screen reader runs in it: NVDA, VoiceOver, Narrator and TalkBack are the steps below.
+
 | Platform | Screen reader | Turn it on and off | Move / activate |
 | --- | --- | --- | --- |
 | Windows | Narrator (built in) | Ctrl + Windows + Enter | Tab / Enter or Space |
