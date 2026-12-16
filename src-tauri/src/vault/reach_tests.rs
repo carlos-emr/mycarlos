@@ -445,7 +445,7 @@ const REACH_WITHOUT_ANSWERING: &[(&str, &str)] = &[
     ),
     (
         "move_to_profile",
-        "a write: re-keys a document for another person and answers nothing about it",
+        "a write: re-keys a document for another person and returns no data from it",
     ),
     (
         "record_copy_saved_in_session",
