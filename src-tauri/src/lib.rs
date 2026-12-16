@@ -20822,8 +20822,8 @@ mod vault_command_tests {
     fn restoring_a_person_or_a_folder_brings_back_that_one_only() {
         let fixture = fixture(true);
         let zorvana = person(&fixture, "FAKE Zorvana");
-        let quillon = person(&fixture, "FAKE Quillon");
-        let ostrava = person(&fixture, "FAKE Ostrava");
+        let quillon = fixture.store.create_profile("FAKE Quillon", 2).unwrap();
+        let ostrava = fixture.store.create_profile("FAKE Ostrava", 2).unwrap();
         let letters = create_folder(&fixture, zorvana, None, "FAKE Letters");
         let scans = create_folder(&fixture, zorvana, None, "FAKE Scans");
         fixture.store.hide_profile(quillon, 2).unwrap();
@@ -20889,7 +20889,7 @@ mod vault_command_tests {
     fn a_document_moves_to_the_person_and_folders_given() {
         let fixture = fixture(true);
         let zorvana = person(&fixture, "FAKE Zorvana");
-        let quillon = person(&fixture, "FAKE Quillon");
+        let quillon = fixture.store.create_profile("FAKE Quillon", 2).unwrap();
         let theirs = create_folder(&fixture, quillon, None, "FAKE Letters");
         let letter = import(&fixture, zorvana, "FAKE letter.pdf");
         let moved = ok(tauri::async_runtime::block_on(vault_move_to_person(
@@ -20972,6 +20972,32 @@ mod vault_command_tests {
         let locked = Some(PublicError::from(VaultError::Locked).code);
         assert_eq!(code(list(letter)), locked);
         assert_eq!(code(read(letter, older.id)), locked);
+    }
+
+    #[test]
+    fn a_document_s_known_details_name_the_vault_s_people_and_need_it_open() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        fixture.store.create_profile("FAKE Quillon", 2).unwrap();
+        let letter = import(&fixture, zorvana, "FAKE letter.pdf");
+        let known = |record_id: Uuid| {
+            tauri::async_runtime::block_on(vault_record_known_details(
+                fixture.app.state(),
+                RecordIdRequest { record_id },
+            ))
+        };
+        let names = ok(known(letter)).names;
+        assert!(names.iter().any(|name| name == "FAKE Zorvana"));
+        assert!(names.iter().any(|name| name == "FAKE Quillon"));
+        assert_eq!(
+            code(known(Uuid::new_v4())),
+            Some(PublicError::from(VaultError::NotFound).code)
+        );
+        fixture.store.lock();
+        assert_eq!(
+            code(known(letter)),
+            Some(PublicError::from(VaultError::Locked).code)
+        );
     }
 
     #[test]
