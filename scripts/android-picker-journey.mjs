@@ -352,8 +352,8 @@ try {
       // native side can hold an answer until the page's next call to it; when that happened here,
       // Home left the vault open for 30 seconds. It happens only now and then, so this step makes
       // it happen: every native answer is kept from the page until the page starts a call while it
-      // handles the activity's "a result came back" event. Nothing else lets the answers through,
-      // so the lock below can only come by that event. The hold is this journey's, put in through
+      // handles the activity's "a result came back" event, and only once an answer is in fact held.
+      // Nothing else lets the answers through, so the lock below can only come by that event. The hold is this journey's, put in through
       // the debugger: the app has no such switch. It stands at the page's edge, not inside the
       // native event loop.
       await button("Set up later")
@@ -370,6 +370,7 @@ try {
           held: [],
           heldCount: 0,
           nudges: 0,
+          emptyNudgeCalls: 0,
           otherCalls: 0,
           inNudge: false,
           releasedBy: null,
@@ -404,9 +405,14 @@ try {
         // A call the page starts registers where its answer goes: seen here, with whether the
         // page is handling the activity's event.
         table.set = function (id, callback) {
-          if (state.inNudge)
+          if (!state.inNudge) state.otherCalls += 1;
+          // The activity's event lets the answers through only once one is held. When the native
+          // side is itself still keeping the picker's answer (the fault, happening by itself), the
+          // first such call finds nothing held: the hold then stays, takes that call's own answer
+          // and the picker's answer it brings with it, and the activity's next event lets them go.
+          else if (state.heldCount > 0)
             void Promise.resolve().then(() => state.release("nudge"));
-          else state.otherCalls += 1;
+          else state.emptyNudgeCalls += 1;
           return Map.prototype.set.call(this, id, callback);
         };
         window.dispatchEvent = function (event) {
@@ -430,6 +436,9 @@ try {
           return {
             held: state.heldCount,
             nudges: state.nudges,
+            // Calls the page made for the activity's event while nothing was held yet: above zero
+            // means the native side was keeping the picker's answer back by itself in this run.
+            emptyNudgeCalls: state.emptyNudgeCalls,
             otherCalls: state.otherCalls,
             releasedBy: state.releasedBy,
             heldForMs: state.releasedAt && state.releasedAt - state.armedAt,
