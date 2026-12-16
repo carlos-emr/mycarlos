@@ -2058,10 +2058,10 @@ pub(crate) mod active {
             assert_eq!(bodies.lock().unwrap().len(), DOCUMENTS as usize);
             // The file remembers that they were said, not which they were.
             let on_disk = fs::read_to_string(runtime.ledger_path()).unwrap();
-            assert_eq!(
-                saved(runtime.ledger_path()).events.len(),
-                DOCUMENTS as usize
-            );
+            let remembered = saved(runtime.ledger_path()).events.len();
+            assert_eq!(remembered, DOCUMENTS as usize);
+            // Fewer than the file can remember: past that, the oldest would be said again.
+            assert!(remembered < MAX_EVENTS, "{remembered}");
             for n in [1, 150, DOCUMENTS] {
                 assert!(!on_disk.contains(&format!("4000-8000-{n:012x}")), "{n}");
                 assert!(
