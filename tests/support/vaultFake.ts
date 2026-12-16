@@ -224,6 +224,12 @@ export interface FakeVaultSetup {
   approval?: {
     status: "pending" | "refused" | "expired" | "cancelled";
     canRestart?: boolean;
+    /** What the clinic view's read-only status checks find, one entry for each check and the last
+     * for every check after it (#194): "pending" is the request still waiting, "accepted" is the
+     * clinic's verified approval, saved on the link, and "removed" is the device taken off the
+     * portal account, which native saves on the link and answers with the issue
+     * `portal_device_removed`. Default: every check finds the request still waiting. */
+    checks?: ("pending" | "accepted" | "removed")[];
   };
   /** An iPhone with notices for a closed myCarlos available: the setting is shown, off, and `state` says
    * why notices are not coming once it is on (the iPhone push setting). Default: not an iPhone. */
@@ -433,6 +439,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         approvalStatus: string | null;
         approvalReason?: string | null;
         approvalCanRestart?: boolean;
+        clinicRemoved?: boolean;
         refusedDeliveries?: number;
         hasDocuments?: boolean;
         noticesEnrolled?: boolean;
@@ -505,6 +512,8 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
         /** Documents locked with their own password, by record id. */
         documentPasswords: Record<string, string>;
         checks: number;
+        /** Status checks of an approval request answered so far (`approval.checks`). */
+        approvalChecks: number;
         nextRecordId: number;
         nextPickId: number;
         picks: Record<
@@ -930,6 +939,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           pendingKey: null,
           documentPasswords,
           checks: 0,
+          approvalChecks: 0,
           background: { keepRunning: false, startAtLogin: false },
           snapshot,
           calls: [],
@@ -2208,11 +2218,28 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
               (candidate) => candidate.id === args.linkId,
             );
             if (!found) throw refuse("not_found", "native.error.18");
+            // #194: what this check finds, when the spec says (`approval.checks`). Native saves
+            // an approval or a removal on the link before it answers, so the fake does too.
+            const outcomes = setup.approval?.checks ?? [];
+            const outcome =
+              outcomes[Math.min(state.approvalChecks, outcomes.length - 1)];
+            state.approvalChecks += 1;
+            if (outcome === "accepted") {
+              found.approvalStatus = "accepted";
+              found.clinicApproved = true;
+            }
+            if (outcome === "removed") found.clinicRemoved = true;
             return {
               capture: captured().capture,
               link: copy(found),
-              expiresInMs: 10 * 60_000,
-              issue: null,
+              expiresInMs:
+                outcome === undefined || outcome === "pending"
+                  ? 10 * 60_000
+                  : null,
+              issue:
+                outcome === "removed"
+                  ? { code: "portal_device_removed", message: "FAKE outcome" }
+                  : null,
               recovery: false,
             };
           }
