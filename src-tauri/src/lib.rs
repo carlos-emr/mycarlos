@@ -20400,4 +20400,81 @@ mod vault_command_tests {
         );
         assert!(fixture.picks.peek_text(text, theirs).is_ok());
     }
+
+    #[allow(clippy::disallowed_methods)] // A simulated lost file, in a FAKE test vault.
+    /// Two documents, then the second one's file is lost and the vault opened again: it opens
+    /// read-only, with that document unavailable. Returns (the healthy one, the lost one).
+    fn vault_with_a_lost_file(fixture: &Fixture) -> (Uuid, Uuid) {
+        let zorvana = person(fixture, "FAKE Zorvana");
+        let objects = fixture._temp.path().join("FAKE-vault").join("objects");
+        let files = || -> std::collections::HashSet<std::ffi::OsString> {
+            std::fs::read_dir(&objects)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name())
+                .collect()
+        };
+        let healthy = import(fixture, zorvana, "FAKE results.pdf");
+        let before = files();
+        let lost = import(fixture, zorvana, "FAKE letter.pdf");
+        let added: Vec<_> = files().difference(&before).cloned().collect();
+        assert_eq!(added.len(), 1, "one file per document");
+        fixture.store.lock();
+        std::fs::remove_file(objects.join(&added[0])).unwrap();
+        fixture.store.unlock(PASSPHRASE).unwrap();
+        assert!(fixture.store.snapshot().unwrap().recovery.is_some());
+        (healthy, lost)
+    }
+
+    #[test]
+    fn hiding_the_damaged_documents_forgets_their_read_text_only() {
+        let fixture = fixture(true);
+        let (healthy, lost) = vault_with_a_lost_file(&fixture);
+        let (lost_text, healthy_text) = (read_text(&fixture, lost), read_text(&fixture, healthy));
+        let hidden = ok(tauri::async_runtime::block_on(
+            vault_hide_unavailable_records(
+                fixture.app.state(),
+                fixture.app.state(),
+                HideUnavailableRequest {
+                    confirmed: vec![lost],
+                    hidden_people_documents: 0,
+                    hidden_folder_documents: 0,
+                },
+            ),
+        ));
+        assert_eq!(hidden, vec![lost]);
+        assert!(fixture.picks.peek_text(lost_text, lost).is_err());
+        assert!(fixture.picks.peek_text(healthy_text, healthy).is_ok());
+        assert!(fixture.store.snapshot().unwrap().recovery.is_none());
+    }
+
+    #[test]
+    fn changing_a_persons_details_ends_every_read_text_and_keeps_the_details() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        let document = import(&fixture, zorvana, "FAKE letter.pdf");
+        let text = read_text(&fixture, document);
+        ok(tauri::async_runtime::block_on(
+            vault_update_profile_details(
+                fixture.app.state(),
+                fixture.app.state(),
+                ProfileDetailsRequest {
+                    profile_id: zorvana,
+                    details: vault::ProfileDetails {
+                        full_name: Some("FAKE Zorvana Quillfeather".to_owned()),
+                        birth_date: None,
+                        previous_full_names: None,
+                    },
+                    today: vault::utc_date_text(now_ms()),
+                },
+            ),
+        ));
+        // The AI helper's re-check reads the details: a text read before them is not saved.
+        assert!(fixture.picks.peek_text(text, document).is_err());
+        let snapshot = fixture.store.snapshot().unwrap();
+        let profile = snapshot.profiles.iter().find(|p| p.id == zorvana).unwrap();
+        assert_eq!(
+            profile.full_name.as_deref(),
+            Some("FAKE Zorvana Quillfeather")
+        );
+    }
 }
