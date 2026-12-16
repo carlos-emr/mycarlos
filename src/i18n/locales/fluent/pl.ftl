@@ -2076,6 +2076,10 @@ library-source-clinic = Z { $clinic }
 
 library-source-manualImport = Import ręczny
 
+library-portalAddress = Adres portalu
+
+library-source-portal = Adres portalu: { $host }
+
 library-status-keyRevoked = Klucz podpisu unieważniony przez klinikę
 
 library-status-unverified = Nie zweryfikowano
@@ -2769,7 +2773,8 @@ native-tray-open = Otwórz myCarlos
 native-tray-quit = Zakończ myCarlos
 native-tray-tooltip = myCarlos
 
-native-cameraScanUsage = myCarlos otwiera aparat tylko po dotknięciu Zeskanuj kod QR, aby odczytać kod QR ze strony Połącz myCarlos w portalu pacjenta. Nic nie jest zapisywane ani wysyłane.
+native-cameraUsage = myCarlos używa aparatu tylko po dotknięciu Zrób zdjęcie lub Nagraj film, aby zapisać zdjęcie lub film dokumentu dotyczącego zdrowia. Zdjęcia i filmy pozostają zabezpieczone w myCarlos.
+native-microphoneUsage = myCarlos używa mikrofonu tylko po dotknięciu Nagraj film, aby nagrać dźwięk do filmu. Filmy pozostają zabezpieczone w myCarlos.
 native-tray-waiting = Czeka nowy dokument. Odblokuj myCarlos, aby go zobaczyć.
 native-tray-waitingBy = Czeka nowy dokument. Odblokuj myCarlos do { $date }, aby go otrzymać.
 native-tray-date =
@@ -3081,8 +3086,6 @@ handover-export-caution = Kopiowane są dokumenty zdrowotne. List może wymienia
 
 handover-export-person = Czyje dokumenty
 
-handover-export-history = Dołącz historię tych dokumentów (kiedy dodano, zmieniono nazwę lub przeniesiono)
-
 handover-export-keyKind-legend = Jak zablokowany jest plik
 
 handover-export-keyKind-generated = Klucz tworzony przez myCarlos (zalecane)
@@ -3286,7 +3289,9 @@ native-error-53 = Hasło zawiera podział wiersza lub tabulator. Usuń go (wklej
 
 native-error-54 = Nie udało się przygotować dokumentów tej osoby do przekazania, więc nic nie zapisano. Nie spowodowało tego nic, co wpisano. Spróbuj ponownie, a jeśli to się powtarza, zgłoś to.
 
-native-error-55 = Dokumenty tej osoby są zbyt duże na jeden plik do przekazania, więc nic nie zapisano. Nie spowodowało tego nic, co wpisano. Przekaż mniej dokumentów: jeśli dołączono historię, spróbuj bez niej albo przenieś część dokumentów do innej osoby i przekaż każdą osobę osobno.
+native-error-55 = Dokumenty tej osoby są zbyt duże na jeden plik do przekazania, więc nic nie zapisano. Nie spowodowało tego nic, co wpisano. Przekaż mniej dokumentów: przenieś część dokumentów do innej osoby i przekaż każdą osobę osobno.
+
+native-error-56 = myCarlos nie mógł odczytać jednego z wybranych plików, więc nic nie dodano. Jeśli plik jest w folderze w chmurze, na przykład OneDrive, połącz się z internetem albo otwórz plik raz na tym komputerze, a potem spróbuj ponownie.
 
 hiddenPeople-title = Ukryte osoby
 

@@ -1,5 +1,16 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- The periodic check's one notice (#643). Declared here, asked for at run time only when the patient
          turns the setting on (Android 13 and later); nothing asks at install or at start. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- WorkManager's foreground service (#422). WorkManager declares it, and the permission it needs, for
+         workers that call setForeground() or are expedited; the notice check does neither (NoticeScheduler:
+         one periodic request and one plain one-off request), so neither is used. Removed here, beside the
+         dependency that brings them, so the store build declares no foreground service and Google Play asks
+         for no foreground-service declaration. A worker that ever needs one must remove these two lines and
+         declare the service's type (src-tauri/android-permissions.json says what Play is told). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
+    <application>
+        <service android:name="androidx.work.impl.foreground.SystemForegroundService" tools:node="remove" />
+    </application>
 </manifest>

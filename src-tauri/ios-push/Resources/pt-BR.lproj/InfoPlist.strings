@@ -1,2 +1,3 @@
 /* Generated from src/i18n/locales/fluent by scripts/generate-ios-push-strings.mjs. Do not edit. */
-"NSCameraUsageDescription" = "O myCarlos abre a câmera apenas quando você toca em Ler o QR code, para ler o QR code da página Vincular myCarlos do portal do paciente. Nada é salvo ou enviado.";
+"NSCameraUsageDescription" = "O myCarlos usa a câmera apenas quando você toca em Tire uma foto ou Gravar um vídeo, para salvar uma foto ou um vídeo de um documento de saúde. As fotos e os vídeos ficam protegidos no myCarlos.";
+"NSMicrophoneUsageDescription" = "O myCarlos usa o microfone apenas quando você toca em Gravar um vídeo, para gravar o som do vídeo. Os vídeos ficam protegidos no myCarlos.";

@@ -20,6 +20,7 @@ import {
 } from "react";
 import App from "./App";
 import { armHomeKey, onHomeKeyNotice, takeHomeKey } from "./androidHomeKey";
+import { onActivityResultNotice, settleUnansweredPick } from "./unansweredPick";
 import {
   boxesWithControlCharacters,
   createVaultBridge,
@@ -783,6 +784,16 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
       }
     }
   }, []);
+  // Android says a picker (or camera) result came back (unansweredPick.ts). While a picker is still
+  // owed its answer, one status call wakes the native side so an answer held there is delivered; the
+  // status itself is not used, and it is not activity (it does not postpone the automatic lock).
+  useEffect(
+    () =>
+      onActivityResultNotice(() => {
+        if (pickersOpenRef.current > 0) bridge.status().catch(() => undefined);
+      }),
+    [bridge],
+  );
   // Only the current answer in this unlocked session can hold its deadline.
   // Establish ownership before invoking the bridge: its started event can be
   // delivered synchronously by an implementation of the bridge.
@@ -968,12 +979,30 @@ function NativeVault({ bridge }: { bridge: VaultBridge }) {
           documentCheckSessionRef.current = sessionRef.current;
           return bridge.checkDocuments!();
         }),
-      pickImportFiles: (profileId, folderIds) =>
-        track(bridge.pickImportFiles(profileId, folderIds)),
+      // An import pick the picker never answers is settled as nothing picked, inside `track`, so
+      // the picker counts as closed again for the lock too (#706, src/unansweredPick.ts).
+      pickImportFiles: (profileId, folderIds, onLate) =>
+        track(
+          settleUnansweredPick(
+            bridge.pickImportFiles(profileId, folderIds),
+            null,
+            (pickId) => {
+              if (pickId) onLate?.(pickId);
+            },
+          ),
+        ),
       pickImportAny:
         bridge.pickImportAny &&
-        ((profileId, folderIds) =>
-          track(bridge.pickImportAny!(profileId, folderIds))),
+        ((profileId, folderIds, onLate) =>
+          track(
+            settleUnansweredPick(
+              bridge.pickImportAny!(profileId, folderIds),
+              null,
+              (picked) => {
+                if (picked) onLate?.(picked);
+              },
+            ),
+          )),
       pickImportVideo:
         bridge.pickImportVideo &&
         ((profileId, folderIds) =>

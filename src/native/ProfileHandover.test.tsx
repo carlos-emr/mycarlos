@@ -96,7 +96,7 @@ async function toKeyStep(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("handing a person's records over", () => {
-  it("asks for the person, the history and how the file is locked, and sends what was chosen", async () => {
+  it("asks for the person and how the file is locked, offers no choice about the history, and always sends it", async () => {
     const user = userEvent.setup();
     const { bridge } = renderExport();
     expect(
@@ -106,13 +106,14 @@ describe("handing a person's records over", () => {
       screen.getByRole("combobox", { name: en("handover.export.person") }),
       "p2",
     );
-    await user.click(
-      screen.getByRole("checkbox", { name: en("handover.export.history") }),
-    );
+    // The control for "no checkbox": the form's other controls are found by role.
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByText(/history/i)).toBeNull();
     await toKeyStep(user);
     expect(bridge.prepareProfileExport).toHaveBeenCalledExactlyOnceWith({
       profileId: "p2",
-      includeHistory: false,
+      includeHistory: true,
     });
   });
 

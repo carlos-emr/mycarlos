@@ -3,7 +3,7 @@
 - **Covers:** what the App Store needs from the app (privacy manifest, push entitlement, export compliance, backups, TestFlight) and the decisions still open.
 - **For:** whoever prepares an iOS release, and the owner.
 - **Source of truth:** `src-tauri/ios/`, `src-tauri/Info.ios.plist`, `scripts/configure-ios-privacy.mjs`, `scripts/check-ios-privacy.mjs`; where this page and the source differ, the source wins.
-- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+- **Last verified** against `main` at `19e7839c1b`, 15 December 2026: links, file paths and commands.
 
 (claude assist) What the App Store needs from the app itself, and where each piece lives. **Everything marked
 "draft for the owner" is a decision that is theirs (or a lawyer's), not a fact.**
@@ -15,6 +15,35 @@
 | Out of iCloud and computer backups | `src-tauri/src/backup_exclusion.rs`, called at start                                     | unit tests; a device check (below)  |
 | The manifest reaches the built app | `scripts/configure-ios-privacy.mjs`                                                      | `check-ios-privacy.mjs --app X.app` |
 | Push environment                   | `scripts/configure-ios-privacy.mjs` (one entitlements file per configuration)            | `--app X.app --build` (below)       |
+| Camera and microphone prompts      | `src-tauri/Info.ios.plist`, `src-tauri/ios-push/strings.json` and the Fluent messages    | `npm run check:purpose-strings`     |
+| Build number (`CFBundleVersion`)   | `scripts/ios-build-number.mjs`                                                           | `ios-build-number.mjs --check`      |
+
+All of these, and the Android ones, run together in `npm run release:check` ([RELEASE.md](RELEASE.md#the-release-check)).
+
+## Camera and microphone prompts (#422)
+
+An iPhone opens the camera only from **Take photo** and **Record video**, and the microphone only from
+**Record video**: the **Scan the QR code** button is Android only (`QR_SCAN_PLATFORMS` in `src/native/photo.ts`),
+because the iPhone scanner is not in this build. Until #422 the iPhone's camera prompt described only the QR scan,
+the one camera use the iPhone does not have, and not the photo it saves, which App Review refuses (guideline
+5.1.1). The prompts now say, in all seven languages: "myCarlos uses the camera only when you tap Take photo or
+Record video, to save a photo or a video of a health document. Photos and videos stay locked in myCarlos." and
+"myCarlos uses the microphone only when you tap Record video, to record sound with the video. Videos stay locked
+in myCarlos." (Fluent `native-cameraUsage` and `native-microphoneUsage`; the microphone prompt was English only
+before). `scripts/check-purpose-strings.mjs` reads what the iPhone offers from the code and fails when a prompt's
+`uses` in `strings.json` differ from it, when a language's words do not name each of those buttons by its own
+label (or name a button the iPhone lacks), or when `Info.ios.plist`'s English is not the English message. When
+the iPhone scanner lands, adding `"ios"` to `QR_SCAN_PLATFORMS` makes the check fail until the camera prompt
+names Scan the QR code in every language. The translations are drafts for a fluent reader to confirm.
+
+## Build number (#422)
+
+`CFBundleVersion` is the same whole number as the Android versionCode (`major * 10,000,000 + minor * 100,000 +
+patch * 1,000 + build`, `MYCARLOS_BUILD_NUMBER` for re-uploads of one version), so one counter numbers both stores'
+uploads. Set it with `tauri ios build --config "$(node scripts/ios-build-number.mjs --config)"`. **Not** with
+`--build-number N`: the Tauri CLI (2.11) appends that number to the version, giving `0.1.0.N`, four integers,
+which App Store Connect refuses (ITMS-90060). `node scripts/ios-build-number.mjs --check X.app [--expect N]` checks
+a built app.
 
 ## Privacy manifest (draft for the owner)
 
@@ -23,7 +52,7 @@ clinic portal stays on iPhone, so the manifest says a **device identifier** (the
 clinic's portal keeps for the linked device) is collected, **linked to the user, not used for tracking**, for
 the purpose **App Functionality**. `scripts/check-ios-privacy.mjs` pins exactly that (`COLLECTED_DATA`): a
 second type, another purpose, a changed linked or tracking flag, or dropping it is refused until the script,
-this file and the store answers (`mycarlos-store-forms-draft-20261124.md`) are changed together. The App
+this file and the store answers (`mycarlos-store-forms-draft-20261215.md`) are changed together. The App
 Privacy label is therefore **no longer "Data Not Collected"**. **What the portal receives beyond the declared type (a decision for the owner and counsel; the pinned list is
 not a complete account).** The privacy notice draft (`PRIVACY_NOTICE_DRAFT.md`, "What leaves your device") says the clinic's portal
 also learns: the **device's name** (typed by the person), **delivery and receipt events**, the **times and how
@@ -101,7 +130,7 @@ implemented in Rust crates, none proprietary):
   approved classification, is added to the Info.plist. (A claimed exemption would change the value to `false`; that
   and the classification are for counsel: US EAR 5D992 mass-market is the usual route, and Canadian rules
   apply.) France needs a declaration when non-OS encryption is distributed there. See
-  `mycarlos-store-forms-draft-20261124.md` section 3.2.
+  `mycarlos-store-forms-draft-20261215.md` section 3.2.
 
 ## Out of iCloud and computer backups
 
@@ -155,14 +184,15 @@ audit row and an entry in the test's list when they merge after this.)
 
 ## TestFlight workflow (draft for the owner: a patch, not applied)
 
-`mycarlos-422-5-ios-release-workflow-20261124.patch` (a workflow patch held for the repository owner: a new file
-under `.github/`, so the owner's to apply) adds `mycarlos-ios-release.yml`: a signed archive for TestFlight. It starts **only by hand**
+`mycarlos-422-5-ios-release-workflow-20261215.patch` (a workflow patch held for the repository owner: a new file
+under `.github/`, so the owner's to apply; it replaces the 24 November one, which set the build number with
+`--build-number` and so would have made an upload App Store Connect refuses) adds `mycarlos-ios-release.yml`: a signed archive for TestFlight. It starts **only by hand**
 (`workflow_dispatch`): no `pull_request`, `pull_request_target` or push trigger, so a fork's code can never reach
 the secrets. It runs in the **`ios-release` environment** (create it with required reviewers and "deployment
 branches: main only"; the job also refuses any other ref), reads the repository with `contents: read` only,
 pins every action by SHA like the other workflows, selects and **requires Xcode 26** (Apple needs the iOS 26
-SDK since 28 April 2026), builds with `tauri ios build --export-method app-store-connect --build-number N`,
-re-runs the privacy check on the built app, keeps the IPA as an artifact, and uploads to TestFlight only if
+SDK since 28 April 2026), builds with `tauri ios build --export-method app-store-connect` and the build number
+from `scripts/ios-build-number.mjs` (above), runs `npm run release:check -- --release` on the built app and IPA, keeps the IPA as an artifact, and uploads to TestFlight only if
 the `upload` input is ticked. Its keychain and profile are removed at the end.
 
 **The secrets the owner must create, as secrets of the `ios-release` environment (not of the repository):**

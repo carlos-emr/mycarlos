@@ -1,2 +1,3 @@
 /* Generated from src/i18n/locales/fluent by scripts/generate-ios-push-strings.mjs. Do not edit. */
-"NSCameraUsageDescription" = "myCarlos otwiera aparat tylko po dotknięciu Zeskanuj kod QR, aby odczytać kod QR ze strony Połącz myCarlos w portalu pacjenta. Nic nie jest zapisywane ani wysyłane.";
+"NSCameraUsageDescription" = "myCarlos używa aparatu tylko po dotknięciu Zrób zdjęcie lub Nagraj film, aby zapisać zdjęcie lub film dokumentu dotyczącego zdrowia. Zdjęcia i filmy pozostają zabezpieczone w myCarlos.";
+"NSMicrophoneUsageDescription" = "myCarlos używa mikrofonu tylko po dotknięciu Nagraj film, aby nagrać dźwięk do filmu. Filmy pozostają zabezpieczone w myCarlos.";

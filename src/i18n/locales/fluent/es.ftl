@@ -2035,6 +2035,10 @@ library-source-clinic = De { $clinic }
 
 library-source-manualImport = Importación manual
 
+library-portalAddress = Dirección del portal
+
+library-source-portal = Dirección del portal: { $host }
+
 library-status-keyRevoked = Clave de firma revocada por la clínica
 
 library-status-unverified = No verificado
@@ -2686,7 +2690,8 @@ native-tray-open = Abrir myCarlos
 native-tray-quit = Salir de myCarlos
 native-tray-tooltip = myCarlos
 
-native-cameraScanUsage = myCarlos abre la cámara solo cuando toca Escanear el código QR, para leer el código QR de la página Vincular myCarlos de su portal de pacientes. No se guarda ni se envía nada.
+native-cameraUsage = myCarlos usa la cámara solo cuando toca Tomar una foto o Grabar un video, para guardar una foto o un video de un documento de salud. Las fotos y los videos permanecen bloqueados en myCarlos.
+native-microphoneUsage = myCarlos usa el micrófono solo cuando toca Grabar un video, para grabar el sonido del video. Los videos permanecen bloqueados en myCarlos.
 native-tray-waiting = Hay un documento nuevo esperando. Desbloquee myCarlos para verlo.
 native-tray-waitingBy = Hay un documento nuevo esperando. Desbloquee myCarlos a más tardar el { $date } para recibirlo.
 native-tray-date =
@@ -2997,8 +3002,6 @@ handover-export-caution = Esto copia registros de salud. Una carta puede nombrar
 
 handover-export-person = De quién son los registros
 
-handover-export-history = Incluir el historial de estos documentos (cuándo se añadieron, renombraron o movieron)
-
 handover-export-keyKind-legend = Cómo se protege el archivo
 
 handover-export-keyKind-generated = Una clave que crea myCarlos (recomendado)
@@ -3195,7 +3198,9 @@ native-error-53 = La frase de contraseña contiene un salto de línea o un tabul
 
 native-error-54 = Los registros de esta persona no se pudieron preparar para entregarlos, así que no se guardó nada. Nada de lo que escribió lo causó. Inténtelo de nuevo y, si sigue ocurriendo, infórmelo.
 
-native-error-55 = Los registros de esta persona son demasiado grandes para un solo archivo de entrega, así que no se guardó nada. Nada de lo que escribió lo causó. Entregue menos documentos: si incluye el historial, inténtelo sin él, o mueva algunos documentos a otra persona y entregue a cada persona por separado.
+native-error-55 = Los registros de esta persona son demasiado grandes para un solo archivo de entrega, así que no se guardó nada. Nada de lo que escribió lo causó. Entregue menos documentos: mueva algunos documentos a otra persona y entregue a cada persona por separado.
+
+native-error-56 = myCarlos no pudo leer uno de los archivos que eligió, así que no se agregó nada. Si el archivo está en una carpeta en la nube, como OneDrive, conéctese a internet o abra el archivo una vez en este equipo y vuelva a intentarlo.
 
 hiddenPeople-title = Personas ocultas
 

@@ -711,7 +711,9 @@ package `@tauri-apps/plugin-barcode-scanner` is MIT OR Apache-2.0). On iOS it us
 `AVCaptureMetadataOutput`, which runs on the device, with no third-party package; the Swift sources import
 `AVFoundation`, `UIKit`, `WebKit` and Tauri's own package. Its Rust crate is compiled only for mobile
 (`#![cfg(mobile)]`) and has no Rust-side scan call, so the page drives it. The iOS usage text
-(`NSCameraUsageDescription`) is localized in all seven languages. **Not yet added to this repository:** the
+(`NSCameraUsageDescription`) is localized in all seven languages; since #422 it names only Take photo and Record
+video, so adding the iPhone scanner means adding `"ios"` to `QR_SCAN_PLATFORMS` (`src/native/photo.ts`), and
+`npm run check:purpose-strings` then fails until the prompt names Scan the QR code too. **Not yet added to this repository:** the
 crate and the npm package are not in `Cargo.lock` or `package-lock.json` yet. The release on the plugins
 workspace's `v2` branch needs `tauri` 2.13 and Rust 1.94; this repository has `tauri` 2.11.5 and Rust 1.98, so
 the crate release that matches 2.11 has to be found and checked on crates.io before it is added

@@ -139,17 +139,13 @@ describe("handing a person's records over: choosing", () => {
     vi.restoreAllMocks();
   });
 
-  it("opens on the choice, with the first person, the history included and a generated key", () => {
+  it("opens on the choice, with the first person, no choice about the history and a generated key", () => {
     setup();
     const dialog = screen.getByRole("dialog", {
       name: en("handover.export.title"),
     });
     expect(within(dialog).getByRole("combobox")).toHaveValue(AVERY.id);
-    expect(
-      within(dialog).getByRole("checkbox", {
-        name: en("handover.export.history"),
-      }),
-    ).toBeChecked();
+    expect(within(dialog).queryByRole("checkbox")).toBeNull();
     expect(
       within(dialog).getByRole("radio", {
         name: en("handover.export.keyKind.generated"),
@@ -192,15 +188,12 @@ describe("handing a person's records over: choosing", () => {
         target: { value: "FAKE correct horse battery" },
       },
     );
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: en("handover.export.history") }),
-    );
     expect(button("handover.export.continue")).toBeEnabled();
     fireEvent.click(button("handover.export.continue"));
     await heading("handover.export.saveTitle");
     expect(h.prepareProfileExport).toHaveBeenCalledWith({
       profileId: BLAIR.id,
-      includeHistory: false,
+      includeHistory: true,
       passphrase: "FAKE correct horse battery",
     });
     // A passphrase the patient typed has no key to write down and no unfinished handover.

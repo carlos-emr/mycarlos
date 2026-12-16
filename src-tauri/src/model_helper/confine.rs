@@ -226,7 +226,8 @@ fn seccomp(stage: Stage) -> io::Result<()> {
 /// the AppContainer, and makes sure a crash ends it at once without a report or a dump.
 #[cfg(windows)]
 pub(super) fn before_load(_model: &ModelFile) -> io::Result<()> {
-    no_crash_reports();
+    // AI-06: shared with the PDF helper (#694).
+    crate::pdf_unlock::no_crash_reports();
     crate::pdf_unlock::check_confined()
 }
 
@@ -236,36 +237,6 @@ pub(super) fn before_load(_model: &ModelFile) -> io::Result<()> {
 #[cfg(windows)]
 pub(super) fn after_load(_model: &ModelFile) -> io::Result<()> {
     Ok(())
-}
-
-/// AI-06: no Windows Error Reporting dialog, report or dump for this process. An exception
-/// nothing handles ends it on the spot, and abort() reports nothing.
-#[cfg(windows)]
-fn no_crash_reports() {
-    use windows::Win32::System::Diagnostics::Debug::{
-        SetErrorMode, SetUnhandledExceptionFilter, EXCEPTION_POINTERS, SEM_FAILCRITICALERRORS,
-        SEM_NOGPFAULTERRORBOX, SEM_NOOPENFILEERRORBOX,
-    };
-    use windows::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
-    extern "C" {
-        fn _set_abort_behavior(flags: u32, mask: u32) -> u32;
-    }
-    const WRITE_ABORT_MSG: u32 = 1;
-    const CALL_REPORTFAULT: u32 = 2;
-    unsafe extern "system" fn end_now(_: *const EXCEPTION_POINTERS) -> i32 {
-        // SAFETY: ends this process; nothing runs after.
-        unsafe {
-            let _ = TerminateProcess(GetCurrentProcess(), 0xC0DE);
-        }
-        0
-    }
-    // SAFETY: process-wide settings with constant arguments, and a handler that only ends the
-    // process.
-    unsafe {
-        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
-        SetUnhandledExceptionFilter(Some(end_now));
-        _set_abort_behavior(0, WRITE_ABORT_MSG | CALL_REPORTFAULT);
-    }
 }
 
 // --- Probes (test builds only) --------------------------------------------------------------

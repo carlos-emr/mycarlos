@@ -124,10 +124,18 @@ export const nameIsShared = (name: string) => SHARED_NAMES.has(sharedKey(name));
 
 // Search compares text in one form whatever the device's locale: with a
 // Turkish default locale, toLocaleLowerCase() turns "I" into a dotless "ı",
-// so "imaging" would not find "Imaging". NFC makes an accent typed as a
-// separate mark match the same letter typed precomposed.
+// so "imaging" would not find "Imaging". NFKC, like NFC, makes an accent typed
+// as a separate mark match the same letter typed precomposed; it also reads
+// full-width letters, digits and spaces (as a Chinese or Japanese keyboard
+// types them) as their plain forms, and every run of white space counts as one
+// space, as in the Shared-with-me check above (#763). NFKC also reads "x²" as
+// "x2" and "ﬁ" as "fi": wider matches, which suit a search. Only the compared
+// key changes; names are shown as they are.
 export const searchKey = (value: string) =>
-  value.normalize("NFC").toLowerCase();
+  value
+    .normalize("NFKC")
+    .replace(/[\s\u0085]+/gu, " ")
+    .toLowerCase();
 
 export interface ClinicChoice {
   id: string;

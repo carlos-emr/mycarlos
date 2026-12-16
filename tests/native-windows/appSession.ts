@@ -96,6 +96,8 @@ async function freePort(): Promise<number> {
 export async function openInstalledApp(
   playwright: PlaywrightWorkerArgs["playwright"],
   testInfo: TestInfo,
+  /** Command-line arguments, as "Open with" starts the app with a file's path (#23). */
+  args: string[] = [],
 ): Promise<AppSession> {
   // The pre-launch checks of safety.ts (Windows, an absolute WebView profile). Whether the account
   // itself must be disposable is decided after launch, once the app says if it uses the test home.
@@ -133,7 +135,7 @@ export async function openInstalledApp(
       ? // Two fake cameras, so a journey can switch between them.
         " --use-fake-device-for-media-stream=device-count=2 --use-fake-ui-for-media-stream"
       : "";
-  const app = spawn(executable, [], {
+  const app = spawn(executable, args, {
     shell: false,
     stdio: "ignore",
     env: {

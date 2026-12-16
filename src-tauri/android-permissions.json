@@ -1,0 +1,96 @@
+{
+  "_about": "Every permission and hardware feature the Android app's MERGED manifest may declare, where it comes from, what uses it, and the DRAFT answer for Google Play's forms (for the owner to confirm; not legal advice). scripts/check-store-permissions.mjs fails a built APK or AAB that declares anything not listed here, that lacks anything listed (a stale line), or that declares anything under `removed`; so a new library or plugin that brings a permission is caught before upload, and the store forms are rewritten with it. #422.",
+  "permissions": [
+    {
+      "name": "android.permission.CAMERA",
+      "from": "scripts/configure-android-security.mjs (the web view's camera) and the QR scanner plugin (src-tauri/android-scanner)",
+      "use": "Take photo, Record video and Scan the QR code, each only from the patient's tap; asked at run time.",
+      "play": "Runtime permission; no Play declaration form. Draft text for the listing and the Data safety form: used only when the patient chooses to take a photo or record a video of a document, or to scan their portal's link QR code; the picture is kept only in the encrypted vault on the device, and a scanned code is not kept."
+    },
+    {
+      "name": "android.permission.RECORD_AUDIO",
+      "from": "scripts/configure-android-security.mjs",
+      "use": "Record video: the video's sound, only from the patient's tap; asked at run time.",
+      "play": "Runtime permission; no Play declaration form. Draft text: used only when the patient chooses Record video, to record sound with the video; the photo dialog never asks for sound."
+    },
+    {
+      "name": "android.permission.MODIFY_AUDIO_SETTINGS",
+      "from": "scripts/configure-android-security.mjs",
+      "use": "Record video: Android's web view needs it beside RECORD_AUDIO to capture sound.",
+      "play": "Normal permission, granted at install; nothing to declare."
+    },
+    {
+      "name": "android.permission.INTERNET",
+      "from": "the Tauri Android template",
+      "use": "The patient's own clinic portal (linking, document pickup, the notice check).",
+      "play": "Normal permission; nothing to declare. The Data safety form describes what the portal receives."
+    },
+    {
+      "name": "android.permission.POST_NOTIFICATIONS",
+      "from": "the android-trust plugin (src-tauri/android-trust)",
+      "use": "The 'documents waiting' notice (#643); asked only when the patient turns notices on.",
+      "play": "Runtime permission; no Play declaration form."
+    },
+    {
+      "name": "android.permission.WAKE_LOCK",
+      "from": "WorkManager (androidx.work), the hourly notice check",
+      "use": "Keeps the device awake for the length of one check.",
+      "play": "Normal permission; nothing to declare."
+    },
+    {
+      "name": "android.permission.ACCESS_NETWORK_STATE",
+      "from": "WorkManager (androidx.work)",
+      "use": "The notice check waits for a network connection (NetworkType.CONNECTED).",
+      "play": "Normal permission; nothing to declare."
+    },
+    {
+      "name": "android.permission.RECEIVE_BOOT_COMPLETED",
+      "from": "WorkManager (androidx.work)",
+      "use": "Puts the hourly notice check back after the phone restarts, when notices are on.",
+      "play": "Normal permission; nothing to declare."
+    },
+    {
+      "name": "ca.carlos.mycarlos.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+      "from": "AndroidX core (the app's own signature permission)",
+      "use": "Lets only this app send to its own run-time broadcast receivers.",
+      "play": "Signature permission defined by the app itself; nothing to declare."
+    }
+  ],
+  "features": [
+    {
+      "name": "android.hardware.camera",
+      "from": "scripts/configure-android-security.mjs",
+      "required": false
+    },
+    {
+      "name": "android.hardware.camera.autofocus",
+      "from": "scripts/configure-android-security.mjs",
+      "required": false
+    },
+    {
+      "name": "android.hardware.camera.any",
+      "from": "the QR scanner plugin",
+      "required": false
+    },
+    {
+      "name": "android.hardware.microphone",
+      "from": "scripts/configure-android-security.mjs",
+      "required": false
+    },
+    {
+      "name": "android.software.leanback",
+      "from": "the Tauri Android template",
+      "required": false
+    }
+  ],
+  "removed": [
+    {
+      "permission": "android.permission.FOREGROUND_SERVICE",
+      "why": "WorkManager declares it for foreground or expedited workers; the notice worker is neither. Removed in src-tauri/android-trust/android/src/main/AndroidManifest.xml, so Play asks for no foreground-service declaration."
+    },
+    {
+      "service": "androidx.work.impl.foreground.SystemForegroundService",
+      "why": "WorkManager's foreground service, removed with its permission (above)."
+    }
+  ]
+}
