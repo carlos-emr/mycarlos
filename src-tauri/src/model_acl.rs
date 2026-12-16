@@ -291,6 +291,54 @@ mod tests {
         assert!(access_list(&file).contains(&sid));
     }
 
+    /// A link in the models folder to a file outside it is left alone: the folder's own files
+    /// are granted, and the file the link names keeps the access list it had.
+    #[test]
+    fn a_link_in_the_folder_is_skipped_and_what_it_names_gets_no_grant() {
+        let dir = tempfile::tempdir().unwrap();
+        let models = dir.path().join("models");
+        std::fs::create_dir(&models).unwrap();
+        let own = models.join("FAKE-own.gguf");
+        std::fs::write(&own, b"FAKE").unwrap();
+        let outside = dir.path().join("FAKE-outside.txt");
+        std::fs::write(&outside, b"FAKE outside").unwrap();
+        match std::os::windows::fs::symlink_file(&outside, models.join("FAKE-link.gguf")) {
+            Ok(()) => {}
+            // ERROR_PRIVILEGE_NOT_HELD
+            Err(error) if error.raw_os_error() == Some(1314) => {
+                eprintln!("NOT CHECKED: this user may not make a link to a file");
+                return;
+            }
+            Err(error) => panic!("{error}"),
+        }
+        let sid = container_sid_text();
+        assert!(grant_read(&models, APP_CONTAINER));
+        // The control: the folder's own file was reached by the same pass.
+        assert!(access_list(&own).contains(&sid));
+        assert!(
+            !access_list(&outside).contains(&sid),
+            "{}",
+            access_list(&outside)
+        );
+    }
+
+    /// While the folder is held for the grant it cannot be renamed, so nothing else can be put
+    /// at its path between the check and the listing of its entries.
+    #[test]
+    fn the_folder_cannot_be_renamed_while_it_is_held_for_the_grant() {
+        let dir = tempfile::tempdir().unwrap();
+        let models = dir.path().join("models");
+        let moved = dir.path().join("FAKE-moved");
+        std::fs::create_dir(&models).unwrap();
+        let held = open_folder(&models).unwrap();
+        assert!(std::fs::rename(&models, &moved).is_err());
+        assert!(models.is_dir());
+        // The control: let go, the same rename goes through.
+        drop(held);
+        std::fs::rename(&models, &moved).unwrap();
+        assert!(moved.is_dir());
+    }
+
     /// What `icacls` says of `path`: its access list as text.
     fn access_list(path: &Path) -> String {
         let out = std::process::Command::new("icacls")
