@@ -25,17 +25,23 @@ test.beforeEach(({}, testInfo) => {
   test.setTimeout(240_000);
 });
 
-/** Where focus is, measured against the list region and the list's own controls in page order. */
+/**
+ * Where focus is, measured against the scrolling region and the rows' own controls in page order.
+ * The region also holds the search row, which sticks to its top: a row focused from below must
+ * scroll to just under it, not behind it (WCAG 2.4.11), which the `covered` check sees.
+ */
 async function focusInList(page: Page) {
   return page.evaluate(() => {
     const list = document.querySelector<HTMLElement>(".library-list-scroll")!;
     const focused = document.activeElement as HTMLElement | null;
     const controls = Array.from(
-      list.querySelectorAll<HTMLElement>("button, a[href], input, select"),
+      list.querySelectorAll<HTMLElement>(
+        "article button, article a[href], article input, article select",
+      ),
     ).filter(
       (element) => element.tabIndex >= 0 && !element.matches(":disabled"),
     );
-    if (!focused || !list.contains(focused))
+    if (!focused || !controls.includes(focused))
       return {
         inList: false,
         index: -1,
@@ -79,7 +85,8 @@ test("a 2,000-document library: Tab and Shift+Tab go through the rows in order, 
     list.getByRole("button", { name: "FAKE Document 2000.pdf", exact: true }),
   ).toHaveCount(1);
 
-  // From the search field, Tab reaches the list within a few presses (the toolbar sits between).
+  // From the search field, Tab reaches the first row within a few presses (the search row's
+  // other controls sit between).
   await page.getByRole("searchbox").first().focus();
   let at = await focusInList(page);
   for (let press = 0; press < 20 && !at.inList; press++) {
@@ -116,7 +123,7 @@ test("a 2,000-document library: Tab and Shift+Tab go through the rows in order, 
   }
   expect(problems, "a 2,000-document list from the keyboard").toEqual([]);
 
-  // A screen reader reads a name for every one of the list's 6,000 controls.
+  // A screen reader reads a name for every control in the region: over 6,000 of them.
   await expectEveryControlNamed(list, "a 2,000-document library");
   await expectOnlyFakedCommands(page);
 });
