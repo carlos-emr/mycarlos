@@ -396,6 +396,20 @@ impl PackageManifest {
         ids
     }
 
+    /// The two limits only the writer met before (#739): the manifest's JSON, with the ids the
+    /// package gets, fits the largest manifest class, and so does the digests entry for this many
+    /// objects. [`Self::validate`] bounds the counts, but a person inside every count can still be
+    /// over these, so an export checks them while building its manifest, before a passphrase is
+    /// typed or anything is written. The writer checks both again.
+    pub(crate) fn check_size_classes(&self) -> Result<(), PackageError> {
+        manifest_class(digests_upper_bound(self.objects().len())).ok_or(PackageError::TooLarge)?;
+        let json = Zeroizing::new(
+            serde_json::to_vec(&self.with_fresh_ids()).map_err(|_| PackageError::Invalid)?,
+        );
+        manifest_class(json.len()).ok_or(PackageError::TooLarge)?;
+        Ok(())
+    }
+
     /// The rules every package manifest must meet, on writing and on reading:
     /// the counts and sizes are bounded, the names are names, ids are unique,
     /// every folder has a parent that exists and the tree has no cycle and is

@@ -318,8 +318,6 @@ interface-oldBackups-yourOldKitCouldStillOpenBackups = Your old kit could still 
 
 interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative = Your old kit could still open backups saved before now, but keep them for now: this vault cannot save a new backup until you have done what the "Changes are paused" notice in the library says. Then save a new backup in Security, and delete the older ones.
 
-interface-person-records = { $name }'s records
-
 interface-photo-checkYourComputersCameraPrivacySettingsAnd = Check your device's camera privacy settings and let myCarlos use the camera.
 
 interface-photo-inSystemSettingsOpenPrivacySecurityThen = In System Settings, open Privacy & Security, then Camera, and turn on myCarlos.
@@ -2010,6 +2008,10 @@ library-source-clinic = From { $clinic }
 
 library-source-manualImport = Manual import
 
+library-portalAddress = Portal address
+
+library-source-portal = Portal address: { $host }
+
 library-status-keyRevoked = Signature key revoked by the clinic
 
 library-status-unverified = Unverified
@@ -2663,7 +2665,24 @@ native-tray-quit = Quit myCarlos
 native-tray-tooltip = myCarlos
 
 native-tray-waiting = A new document is waiting. Unlock myCarlos to see it.
-native-cameraScanUsage = myCarlos opens the camera only when you tap Scan the QR code, to read the QR code on your patient portal's Link myCarlos page. Nothing is saved or sent.
+native-tray-waitingBy = A new document is waiting. Unlock myCarlos by { $date } to receive it.
+native-tray-date =
+    { $month ->
+        [m1] Jan { $day }
+        [m2] Feb { $day }
+        [m3] Mar { $day }
+        [m4] Apr { $day }
+        [m5] May { $day }
+        [m6] Jun { $day }
+        [m7] Jul { $day }
+        [m8] Aug { $day }
+        [m9] Sep { $day }
+        [m10] Oct { $day }
+        [m11] Nov { $day }
+       *[m12] Dec { $day }
+    }
+native-cameraUsage = myCarlos uses the camera only when you tap Take photo or Record video, to save a photo or a video of a health document. Photos and videos stay locked in myCarlos.
+native-microphoneUsage = myCarlos uses the microphone only when you tap Record video, to record sound with the video. Videos stay locked in myCarlos.
 
 ai-summary-again = Summarize again
 
@@ -2957,8 +2976,6 @@ handover-export-caution = This copies health records. A letter may name other pe
 
 handover-export-person = Whose records
 
-handover-export-history = Include the history of these documents (when they were added, renamed or moved)
-
 handover-export-keyKind-legend = How the file is locked
 
 handover-export-keyKind-generated = A key myCarlos makes (recommended)
@@ -3154,6 +3171,10 @@ native-error-52 = The file was written but could not be checked afterwards, so i
 native-error-53 = The passphrase contains a line break or a tab. Remove it (a paste often adds one at the end) and try again.
 
 native-error-54 = This person's records could not be made ready to hand over, so nothing was saved. Nothing you typed caused this. Try again, and if it keeps happening, report it.
+
+native-error-55 = This person's records are too large for one handover file, so nothing was saved. Nothing you typed caused this. Hand over fewer documents: move some documents to another person and hand each person over on their own.
+
+native-error-56 = myCarlos couldn't read one of the files you chose, so nothing was added. If the file is kept in a cloud folder such as OneDrive, connect to the internet or open the file once on this computer, then try again.
 
 hiddenPeople-title = Hidden people
 

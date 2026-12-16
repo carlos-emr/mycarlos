@@ -39,6 +39,10 @@ export function useModalFocus(
     const available = (element: HTMLElement) =>
       !element.matches(":disabled") &&
       !element.closest('[hidden], [inert], [aria-hidden="true"]') &&
+      // Inside a closed <details> only its summary takes the focus. The rest still has a box
+      // to measure, so without this a closed section at the end of a dialog became the "last"
+      // control, and Shift+Tab from the first went nowhere (the reader's page box, #70).
+      !element.closest("details:not([open]) > :not(summary)") &&
       element.getClientRects().length > 0 &&
       getComputedStyle(element).visibility === "visible";
     const focusable = () => {

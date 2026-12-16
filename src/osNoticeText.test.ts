@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { LOCALES } from "./i18n";
+import { dayAndMonth } from "./native/VaultAuth";
 
 // Everything the app can put outside its own window (a system notification, the tray icon's
 // menu and tooltip) is a fixed sentence from the message catalogue: no name, document, clinic or
-// file, and no parameter that could carry one. This reads the catalogue in every language and the
+// file, and no parameter that could carry one. The one exception is the date to unlock by (#726). This reads the catalogue in every language and the
 // native sources, so that a new text of this kind, or one given a parameter, has to be reviewed
 // here before it ships.
 //
@@ -32,6 +33,8 @@ const OS_KEYS = [
   "native-tray-tooltip",
   "native-tray-waiting",
 ];
+/** The two that carry the date to unlock by (#726), the one thing an OS text may vary with. */
+const DATED_KEYS = ["native-tray-date", "native-tray-waitingBy"];
 
 /** A catalogue's messages: key to its whole value (continuation lines joined). */
 function messagesOf(source: string): Map<string, string> {
@@ -109,8 +112,31 @@ describe("the text the operating system shows for myCarlos", () => {
     const found = [...english.keys()]
       .filter((key) => /^native-(notice|tray)-/.test(key))
       .sort();
-    expect(found).toEqual(OS_KEYS);
+    expect(found).toEqual([...OS_KEYS, ...DATED_KEYS].sort());
   });
+
+  it.each(LOCALES)(
+    "%s: the dated sentence varies by the date and nothing else, worded as the screen words it",
+    (locale) => {
+      const messages = byLocale(locale);
+      const sentence = messages.get("native-tray-waitingBy")!;
+      expect(sentence.match(/\{[^}]*\}/g)).toEqual(["{ $date }"]);
+      expect(sentence.trim()).not.toContain("\n");
+      // The date: the month picks one of twelve fixed forms around the day's number.
+      const date = messages.get("native-tray-date")!;
+      expect(
+        new Set([...date.matchAll(/\$(\w+)/g)].map((match) => match[1])),
+      ).toEqual(new Set(["day", "month"]));
+      const two = (value: number) => String(value).padStart(2, "0");
+      for (let month = 1; month <= 12; month += 1) {
+        const form = new RegExp(`\\[m${month}\\] (.+)$`, "m").exec(date)![1];
+        for (const day of [1, 25])
+          expect(form.replace("{ $day }", String(day))).toBe(
+            dayAndMonth(`2026-${two(month)}-${two(day)}`, locale),
+          );
+      }
+    },
+  );
 
   it.each(LOCALES)(
     "%s: each is one fixed sentence, with no placeholder, no selector and no line break",
@@ -141,10 +167,12 @@ describe("the text the operating system shows for myCarlos", () => {
     expect([...used].sort()).toEqual([
       "NativeNoticeArrival",
       "NativeNoticeTest",
+      "NativeTrayDate",
       "NativeTrayOpen",
       "NativeTrayQuit",
       "NativeTrayTooltip",
       "NativeTrayWaiting",
+      "NativeTrayWaitingBy",
     ]);
   });
 
@@ -182,7 +210,8 @@ describe("the text the operating system shows for myCarlos", () => {
           /\bnotify\.show\(([^;]+)\);/g,
         ))
           shows.push(match[1].trim());
-    expect(shows).toEqual(["&waiting_notice_text(locale)"]);
+    // `by` is a calendar date by type (#726), so nothing but a day can be worded from it.
+    expect(shows).toEqual(["&waiting_notice_text(locale, by)"]);
     // And `body` is built from the two catalogue helpers, not from arrival data.
     const runtime = productionOf(
       nativeSources["/src-tauri/src/document_notification_runtime.rs"],
@@ -248,7 +277,11 @@ describe("the text the operating system shows for myCarlos", () => {
     ].map((match) => match[1].trim());
     expect(definitions).toEqual(["self.words(locale)", "self.words(locale)"]);
     expect(tray).toMatch(
-      /let tooltip = if waiting \{\s*crate::tray_poller::waiting_notice_text\(locale\)\s*\} else \{\s*tray_text\(locale, MessageId::NativeTrayTooltip\)\s*\};/,
+      /let tooltip = if waiting \{\s*crate::tray_poller::waiting_notice_text\(locale, crate::tray_poller::unlock_by_now\(\)\)\s*\} else \{\s*tray_text\(locale, MessageId::NativeTrayTooltip\)\s*\};/,
+    );
+    // The waiting sentence's date is the poller's own, at both places that word it here.
+    expect(body).toMatch(
+      /waiting_notice_text\(\s*locale,\s*crate::tray_poller::unlock_by_now\(\),?\s*\)/,
     );
   });
 
@@ -296,10 +329,12 @@ describe("the text the operating system shows for myCarlos", () => {
     // No "NativeSetAsideTitle": every set-aside names its vault now (#722), so the native code
     // asks only for the named title. The id and its text stay in the catalogue.
     "NativeSetAsideWarning",
+    "NativeTrayDate",
     "NativeTrayOpen",
     "NativeTrayQuit",
     "NativeTrayTooltip",
     "NativeTrayWaiting",
+    "NativeTrayWaitingBy",
     "NativeVaultKeep",
   ];
   /** The only native messages that take a parameter, and which: counts and a sentence of the
@@ -335,6 +370,9 @@ describe("the text the operating system shows for myCarlos", () => {
     ],
     "native-cloud-send-title": ["provider"],
     "native-setAside-warning": ["kept", "removal"],
+    // The date to unlock by (#726): a day and a month of the patient's calendar, nothing else.
+    "native-tray-date": ["day", "month"],
+    "native-tray-waitingBy": ["date"],
     // A restore or an erase by vault username (#489): `name` is the username as the patient
     // typed it on the unlock screen, so that the confirmation says which vault it acts on.
     "native-restoreNamed-title": ["name"],

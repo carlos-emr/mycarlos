@@ -5,6 +5,7 @@ import { Icon } from "../Icon";
 import type { PatientProfile, VaultFolder, VaultRecord } from "../vault";
 import type { VaultDragDrop } from "./useVaultDragDrop";
 import { SpokenCount } from "./SpokenCount";
+import { personFolderName } from "./personFolderName";
 
 interface LibrarySidebarProps {
   /** The people whose records the vault keeps, each a top-level folder
@@ -72,13 +73,8 @@ function folderTree(folders: VaultFolder[]) {
   return tree;
 }
 
-/** The name a person's top-level folder shows: with one person, "My
- * records", as before; with several, the person's name. */
-export const personFolderName = (
-  person: PatientProfile,
-  people: PatientProfile[],
-) =>
-  people.length > 1 ? person.displayName : translateNow("sidebar.myRecords");
+// The name a person's top-level folder shows lives in one place, so every view says the same.
+export { personFolderName } from "./personFolderName";
 
 /** Up to two initials of a name, for the badge beside it (the name itself is always shown too). */
 export const initialsOf = (name: string) =>
@@ -214,9 +210,7 @@ export function LibrarySidebar({
                 data-initials={initialsOf(person.displayName)}
               />
               <span className="native-nav-name">
-                {several
-                  ? person.displayName
-                  : translateNow("sidebar.myRecords")}
+                {personFolderName(person, people)}
               </span>
               <SpokenCount count={counts.loose.get(person.id) ?? 0} />
             </button>

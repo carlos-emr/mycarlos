@@ -33,6 +33,8 @@ tauri-build = { version = "2", features = [] }
 argon2 = { version = "0.5", features = ["zeroize"] }
 atomicwrites = "0.4"
 base64 = "0.22"
+# The patient's own calendar day for "unlock by" (#726). Already in the tree; no new crate.
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 chacha20poly1305 = { version = "0.10", features = ["std"] }
 # CMS and X.509 parsing for the "Verified" check of signed PDFs (#55). This
 # format stack stays pinned on DER 0.7; see DEPENDENCY_REVIEW.md.
@@ -244,6 +246,15 @@ required-features = ["ai-helper-stub"]
 name = "native_dialog_macos"
 path = "tests/native_dialog_macos.rs"
 harness = false
+
+# Tests only (#7): a small Cloud Files sync provider that makes a real cloud file to import, and
+# the control code that sets a reparse tag. The same locked crate as above, with more features.
+[target.'cfg(windows)'.dev-dependencies]
+windows = { version = "=0.61.3", features = [
+    "Win32_Storage_CloudFilters",
+    "Win32_System_CorrelationVector",
+    "Win32_System_IO",
+] }
 
 # Only the platform event harness needs event construction and run-loop dates.
 [target.'cfg(target_os = "macos")'.dev-dependencies]

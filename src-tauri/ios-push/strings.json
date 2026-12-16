@@ -16,12 +16,19 @@
       "variables": []
     }
   ],
-  "_aboutInfoPlist": "The words of iOS permission prompts, written to each language's InfoPlist.strings (iOS reads the Info.plist usage descriptions from there). The English text is also in src-tauri/Info.ios.plist. #639: the camera is opened only from the Scan the QR code button.",
+  "_aboutInfoPlist": "The words of iOS permission prompts, written to each language's InfoPlist.strings (iOS reads the Info.plist usage descriptions from there). The English text is also in src-tauri/Info.ios.plist. On an iPhone the camera opens only from Take photo and Record video, and the microphone only from Record video (the Scan the QR code button is Android only, #639). `uses` names the buttons each prompt describes; scripts/check-purpose-strings.mjs fails when they differ from what the iPhone offers, or when a language's words do not name those buttons.",
   "infoPlist": [
     {
       "key": "NSCameraUsageDescription",
-      "fluent": "native-cameraScanUsage",
-      "variables": []
+      "fluent": "native-cameraUsage",
+      "variables": [],
+      "uses": ["photo", "video"]
+    },
+    {
+      "key": "NSMicrophoneUsageDescription",
+      "fluent": "native-microphoneUsage",
+      "variables": [],
+      "uses": ["video"]
     }
   ]
 }

@@ -469,8 +469,6 @@ interface-oldBackups-yourOldKitCouldStillOpenBackups = 舊套件仍可開啟先�
 
 interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative = 舊套件仍可開啟先前儲存的備份，但請暫時保留這些備份；此保險庫必須先依照紀錄庫中「變更作業已暫停」通知的說明處理，才能儲存新備份。之後請在「安全性」中儲存新備份，再刪除較舊的備份。
 
-interface-person-records = { $name } 的紀錄
-
 interface-photo-checkYourComputersCameraPrivacySettingsAnd = 請檢查裝置的相機隱私權設定，並允許 myCarlos 使用相機。
 
 interface-photo-inSystemSettingsOpenPrivacySecurityThen = 在「系統設定」中，開啟「隱私權與安全性」>「相機」，然後允許 myCarlos 使用相機。
@@ -1838,6 +1836,10 @@ library-source-clinic = 來自 { $clinic }
 
 library-source-manualImport = 手動匯入
 
+library-portalAddress = 入口網站網址
+
+library-source-portal = 入口網站網址：{ $host }
+
 library-status-keyRevoked = 診所已撤銷 簽署金鑰
 
 library-status-unverified = 未驗證
@@ -2420,8 +2422,25 @@ native-tray-open = 開啟 myCarlos
 native-tray-quit = 結束 myCarlos
 native-tray-tooltip = myCarlos
 
-native-cameraScanUsage = 只有在您點按「掃描 QR 碼」時，myCarlos 才會開啟相機，用來讀取病患入口網站「連結 myCarlos」頁面上的 QR 碼。不會儲存或傳送任何內容。
+native-cameraUsage = 只有在您點按「拍攝相片」或「錄製影片」時，myCarlos 才會使用相機，用來儲存健康文件的相片或影片。相片和影片會鎖在 myCarlos 中。
+native-microphoneUsage = 只有在您點按「錄製影片」時，myCarlos 才會使用麥克風，用來錄製影片的聲音。影片會鎖在 myCarlos 中。
 native-tray-waiting = 有一份新文件正在等待。請解鎖 myCarlos 查看。
+native-tray-waitingBy = 有一份新文件正在等待。請最遲於{ $date }解鎖 myCarlos 接收。
+native-tray-date =
+    { $month ->
+        [m1] 1月{ $day }日
+        [m2] 2月{ $day }日
+        [m3] 3月{ $day }日
+        [m4] 4月{ $day }日
+        [m5] 5月{ $day }日
+        [m6] 6月{ $day }日
+        [m7] 7月{ $day }日
+        [m8] 8月{ $day }日
+        [m9] 9月{ $day }日
+        [m10] 10月{ $day }日
+        [m11] 11月{ $day }日
+       *[m12] 12月{ $day }日
+    }
 
 ai-summary-again = 重新產生摘要
 
@@ -2712,8 +2731,6 @@ handover-export-caution = 這會複製健康記錄。信件中可能提到其他
 
 handover-export-person = 誰的記錄
 
-handover-export-history = 包含這些文件的歷史記錄（新增、重新命名或移動的時間）
-
 handover-export-keyKind-legend = 檔案如何上鎖
 
 handover-export-keyKind-generated = 由 myCarlos 產生的金鑰（建議）
@@ -2881,6 +2898,10 @@ native-error-52 = 檔案已寫入，但之後無法通過檢查，因此沒有�
 native-error-53 = 密碼短語中含有換行字元或定位字元。請刪除它（貼上時常會在結尾多出一個），然後重試。
 
 native-error-54 = 無法準備移交此人的記錄，因此沒有儲存任何內容。這不是由您輸入的內容造成的。請重試；如果仍然發生，請回報此問題。
+
+native-error-55 = 此人的記錄對一個移交檔案來說太大，因此沒有儲存任何內容。這不是由您輸入的內容造成的。請減少移交的文件：將部分文件移到另一個人名下，再分別移交每個人。
+
+native-error-56 = myCarlos 無法讀取您選擇的其中一個檔案，因此沒有加入任何內容。如果該檔案存放在 OneDrive 等雲端資料夾中，請連上網際網路，或先在這部電腦上開啟該檔案一次，然後再試一次。
 
 hiddenPeople-title = 已隱藏的人
 

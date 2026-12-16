@@ -231,6 +231,12 @@
   color: var(--ink-soft);
   line-height: 1.55;
 }
+/* Something is waiting for this patient: set apart from the explanation above it (#726). */
+.vault-card > p.native-received-waiting {
+  margin-top: 14px;
+  color: var(--ink);
+  font-weight: 600;
+}
 .vault-card form {
   display: grid;
   gap: 12px;
@@ -414,6 +420,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  /* As in a dialog (below): boxes one under the other stay 24px apart (#70). */
+  min-height: 28px;
   font-weight: 600;
 }
 .vault-card .restore-choice input {
@@ -735,8 +743,13 @@ p {
 .sidebar .side-nav {
   flex: 1 1 auto;
 }
+/* #734: the list scrolls in its own space, so a row never shrinks below its wrapped name. A flex
+   item's min-height replaces its usual floor (its content), so without flex-shrink: 0 a full list
+   squeezes each row to 44px and a long name spills onto the rows below. (Above the rule, not in
+   it: an issue number reads as a colour to the theme check.) */
 .sidebar .side-nav button {
   min-height: 44px;
+  flex-shrink: 0;
 }
 .side-settings {
   display: flex;
@@ -2159,6 +2172,15 @@ p {
 }
 .record-metadata .record-source {
   justify-content: flex-end;
+}
+/* The portal's address (#707) is shown whole and wraps anywhere, after the status: a long host
+   never pushes "Verified" out of view, and nothing of it is cut away. It keeps the line's own
+   colour: a muted grey is unreadable on the reader's dark header. */
+.record-portal,
+.record-portal-address {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 /* In Details, the status and source go under the Source label when the status's longest word
    does not fit beside it (a phone at 200% text). */
@@ -4417,6 +4439,9 @@ p {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* Two choices one under the other keep their boxes 24px apart (WCAG 2.5.8, #70): with one
+     line of text each, the rows were only a line high. */
+  min-height: 28px;
   font-weight: 600;
 }
 .recovery-key-body .restore-choice input {
@@ -5304,8 +5329,13 @@ p {
   align-items: end;
   gap: 8px;
 }
+/* #732: where the row has no room for the choice and Move side by side (a phone, large text), the
+   choice takes the whole row and Move goes under it, so the place it shows is not cut short. */
+.native-dialog-move {
+  flex-wrap: wrap;
+}
 .native-dialog-move label {
-  flex: 1;
+  flex: 1 1 16em;
   min-width: 0;
 }
 .native-dialog-move select {

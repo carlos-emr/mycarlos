@@ -3,8 +3,10 @@
 - **Covers:** installing an evaluation build and trying it by hand on every platform, and reporting what you find.
 - **For:** testers, without building anything (a real iPhone needs a build on a Mac).
 - **Source of truth:** `.github/workflows/mycarlos.yml` (the builds) and the app itself; automated tests are in [docs/TESTING-DEV.md](docs/TESTING-DEV.md); where this page and the source differ, the source wins.
-- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands. Item 13 and the
-  Windows installer check (Open with and Send to) re-checked against `main` at `19e7839c1b9`, 15 December 2026.
+- **Last verified** against `main` at `d55b4777e6a`, 15 December 2026: links, and "Importing from
+  OneDrive on Windows" in full. Item 13 and the Windows installer check (Open with and Send to)
+  re-checked against `main` at `19e7839c1b9`, 15 December 2026. Before that, at `929765984d0`,
+  8 December 2026: links, file paths and commands.
 
 This guide is for anyone who wants to install an evaluation build and try it, without building
 anything. Every change to `main` publishes installable builds for Windows, macOS, Android and the
@@ -614,6 +616,30 @@ closes dialogs), and
 key events are read out. Problems they find are listed with `test.fail` and an issue number. They
 are not a screen reader: the steps below still apply.
 
+A third, `tests/accessibility-sweep.spec.ts` (#70), goes screen by screen with a large synthetic
+vault (three people, folders, 120 documents, files shared in, a linked clinic): first setup, unlock,
+the library, a document's details, the reader, Shared with me, Security with Connected clinics,
+Preferences, the AI helper's settings and the handover dialog. On each it checks:
+
+- **Keyboard.** Tab and Shift+Tab go all the way round, every control is a stop, each stop is on
+  screen and shows its focus, and a dialog takes the focus, keeps it and gives it back on Escape.
+- **What a screen reader is given.** Chromium's accessibility tree is saved with the test's output
+  (`<screen>.aria.yml`, in the `test-results` folder CI keeps). Every control has a name, nothing
+  is focusable without a role, a dialog is modal and named, and a message is in a live region.
+- **axe**, WCAG 2.0, 2.1 and 2.2 A and AA (target size included), at 100%, at app zoom 200% and in
+  dark mode.
+
+It runs in the desktop project only. What it finds and is not yet fixed would be listed in the
+spec's `KNOWN` (empty today); anything else fails. Found so far:
+
+| Where | What | State |
+| --- | --- | --- |
+| Reader | Shift+Tab from the page box went nowhere, so the reader could not be walked backwards | Fixed (`useModalFocus.ts`) |
+| Handover dialog at 200% | The two "How the file is locked" choices were less than 24px apart (target size) | Fixed (`styles.css`) |
+| Sidebar, every screen that shows it | A person's name of four lines ran over the row below it and covered the next person's button | Fixed by #734 (the rows no longer shrink); the sweep is clean without a known entry |
+
+No real screen reader runs in it: NVDA, VoiceOver, Narrator and TalkBack are the steps below.
+
 | Platform | Screen reader | Turn it on and off | Move / activate |
 | --- | --- | --- | --- |
 | Windows | Narrator (built in) | Ctrl + Windows + Enter | Tab / Enter or Space |
@@ -874,6 +900,29 @@ system's authorities only.
 ## Linking a phone to a test portal on your computer
 
 Moved to [docs/TESTING-DEV.md](docs/TESTING-DEV.md#linking-a-phone-to-a-test-portal-on-your-computer).
+
+## Importing from OneDrive on Windows (#7)
+
+Needs a Windows computer signed in to OneDrive, with **Files On-Demand** on (OneDrive → Settings →
+Sync and backup → Advanced settings). Use made-up PDFs only.
+
+1. Put two made-up PDFs in your OneDrive folder (or in **Documents**, if OneDrive backs it up) and
+   wait for the green tick on both.
+2. Right-click the first and choose **Free up space**. Its icon becomes a cloud: the file is no
+   longer on this computer. Leave the second as it is (green tick).
+3. In myCarlos, **Add file**, and pick the second one (downloaded). It is imported and opens with
+   **Read**.
+4. **Add file** again and pick the first one (cloud icon). OneDrive downloads it, which can take a
+   moment, and it is imported and opens with **Read**. Its icon in File Explorer is now a tick.
+5. Choose **Free up space** on a third made-up PDF, turn the computer's network off, and try to
+   import it. It cannot be downloaded: myCarlos says it couldn't read one of the files you
+   chose and adds nothing (it does not say to check the drive that holds myCarlos). Turn the
+   network back on.
+6. The same opening is used for a backup file and a handover file. If you keep a backup in
+   OneDrive, choose **Free up space** on it and start a restore from it: it is downloaded and read.
+
+Report anything else: "Check the requested information and try again" for a file with a tick or a
+cloud, a long wait with no progress, or a document that imports empty.
 
 ## Password-protected PDFs
 

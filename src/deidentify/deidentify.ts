@@ -4386,7 +4386,13 @@ for (const [index, rule] of RULES.entries()) {
     FOLD_HAZARDS.push(
       `rule ${index} (${rule.kind}, ${rule.pattern.source.slice(0, 60)}…): ${hazard}`,
     );
-  rule.pattern = new RegExp(fold(rule.pattern.source), rule.pattern.flags);
+  // A rule with a group also reports where the group lies ("d"): see `groupOffset`.
+  rule.pattern = new RegExp(
+    fold(rule.pattern.source),
+    rule.group && !rule.pattern.flags.includes("d")
+      ? `${rule.pattern.flags}d`
+      : rule.pattern.flags,
+  );
 }
 for (const form of DATE_FORMS) {
   for (const hazard of foldHazardsIn(form.pattern))
@@ -4566,6 +4572,24 @@ function kinName(candidate: string): string {
   const last = words[count - 1];
   return candidate.slice(0, (last.index ?? 0) + last[0].length);
 }
+/**
+ * Where the rule's group starts inside its match.
+ *
+ * The group's text can also stand earlier in the match, in the label itself: "Pat" in
+ * "Patient: Pat", "Ref" in "Ref: Ref-2041". Searching the match for the text then finds the label,
+ * and the finding was placed on the label: the label lost its letters, the checks that read the
+ * text around the value read the wrong place, and an address value was left in the text (#713).
+ * So the place is the one the pattern itself reports (its "d" flag, set where the rules are
+ * folded). The search is only what is left if a pattern ever reports none.
+ */
+function groupOffset(
+  rule: Rule,
+  match: RegExpMatchArray,
+  detail: string,
+): number {
+  const place = rule.group ? match.indices?.[rule.group] : undefined;
+  return place ? place[0] - (match.index ?? 0) : match[0].indexOf(detail);
+}
 function ruleFindings(text: string, options: DeidentifyOptions): Finding[] {
   const found: Finding[] = [];
   for (const rule of RULES) {
@@ -4577,7 +4601,7 @@ function ruleFindings(text: string, options: DeidentifyOptions): Finding[] {
       if (rule.upperPrefix && !/^[A-Z]{1,5}[ \t]/u.test(detail)) continue;
       if (rule.notLowerCaseMay && /(?<![\p{L}])may(?![\p{L}])/u.test(detail))
         continue;
-      const offset = rule.group ? match[0].indexOf(detail) : 0;
+      const offset = rule.group ? groupOffset(rule, match, detail) : 0;
       const start = match.index + offset;
       // A label's value may run past the detail into trailing punctuation,
       // and a French clinic's name into connecting words.
@@ -4725,14 +4749,18 @@ function ruleFindings(text: string, options: DeidentifyOptions): Finding[] {
           }))
       )
         continue;
-      // A bare "Nombre:" or "Nome:" is also French and Portuguese for "number":
-      // only a first and a last name after it ("Nombre : Deux comprimés").
+      // A bare "Nombre:" or "Nome:" is also French and Portuguese for "number": one word after
+      // it is a count when the counted thing follows on the line ("Nombre : Deux comprimés").
+      // One word with nothing after it is a name ("Nombre: Zed"), and so is one that is the
+      // label's own first letters ("Nombre: Nom comprimés"): neither is left in the text.
       if (
         rule.kind === "name" &&
         /^(?:Nombre|Nome|NOMBRE|NOME)[ \t]*[:\-–—][ \t]*$/u.test(
           match[0].slice(0, offset),
         ) &&
-        trimmed.split(/[ \t]+/).length < 2
+        trimmed.split(/[ \t]+/).length < 2 &&
+        /^[ \t]+\p{Ll}/u.test(text.slice(start + trimmed.length)) &&
+        !match[0].slice(0, offset).includes(trimmed)
       )
         continue;
       if (

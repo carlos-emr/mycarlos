@@ -4,4 +4,6 @@
     <string name="mycarlos_notice_title" translatable="false">myCarlos</string>
     <!-- The same words as the Fluent message native-tray-waiting (a test keeps them equal). -->
     <string name="mycarlos_notice_waiting">A new document is waiting. Unlock myCarlos to see it.</string>
+    <!-- The same words as native-tray-waitingBy, %1$s the date (the same test). -->
+    <string name="mycarlos_notice_waiting_by">A new document is waiting. Unlock myCarlos by %1$s to receive it.</string>
 </resources>

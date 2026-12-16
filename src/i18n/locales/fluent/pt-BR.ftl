@@ -331,8 +331,6 @@ interface-oldBackups-yourOldKitCouldStillOpenBackups = Seu kit antigo ainda pode
 
 interface-oldBackups-yourOldKitCouldStillOpenBackupsAlternative = Seu kit antigo ainda pode abrir cópias de segurança salvas antes de agora, mas guarde-as por enquanto: este cofre não pode salvar uma nova cópia de segurança até você seguir o aviso “As alterações estão pausadas” na biblioteca. Depois, salve uma nova cópia de segurança na seção Segurança e exclua as anteriores.
 
-interface-person-records = Documentos de { $name }
-
 interface-photo-checkYourComputersCameraPrivacySettingsAnd = Verifique as configurações de privacidade da câmera do dispositivo e permita que o myCarlos use a câmera.
 
 interface-photo-inSystemSettingsOpenPrivacySecurityThen = Nos Ajustes do Sistema, abra Privacidade e Segurança, depois Câmera, e ative o myCarlos.
@@ -2037,6 +2035,10 @@ library-source-clinic = De { $clinic }
 
 library-source-manualImport = Importação manual
 
+library-portalAddress = Endereço do portal
+
+library-source-portal = Endereço do portal: { $host }
+
 library-status-keyRevoked = Chave de assinatura revogada pela clínica
 
 library-status-unverified = Não verificado
@@ -2688,8 +2690,25 @@ native-tray-open = Abrir o myCarlos
 native-tray-quit = Sair do myCarlos
 native-tray-tooltip = myCarlos
 
-native-cameraScanUsage = O myCarlos abre a câmera apenas quando você toca em Ler o QR code, para ler o QR code da página Vincular myCarlos do portal do paciente. Nada é salvo ou enviado.
+native-cameraUsage = O myCarlos usa a câmera apenas quando você toca em Tire uma foto ou Gravar um vídeo, para salvar uma foto ou um vídeo de um documento de saúde. As fotos e os vídeos ficam protegidos no myCarlos.
+native-microphoneUsage = O myCarlos usa o microfone apenas quando você toca em Gravar um vídeo, para gravar o som do vídeo. Os vídeos ficam protegidos no myCarlos.
 native-tray-waiting = Há um novo documento esperando. Desbloqueie o myCarlos para vê-lo.
+native-tray-waitingBy = Há um novo documento esperando. Desbloqueie o myCarlos até { $date } para recebê-lo.
+native-tray-date =
+    { $month ->
+        [m1] { $day } de jan.
+        [m2] { $day } de fev.
+        [m3] { $day } de mar.
+        [m4] { $day } de abr.
+        [m5] { $day } de mai.
+        [m6] { $day } de jun.
+        [m7] { $day } de jul.
+        [m8] { $day } de ago.
+        [m9] { $day } de set.
+        [m10] { $day } de out.
+        [m11] { $day } de nov.
+       *[m12] { $day } de dez.
+    }
 
 ai-summary-again = Resumir de novo
 
@@ -2983,8 +3002,6 @@ handover-export-caution = Isto copia registros de saúde. Uma carta pode citar o
 
 handover-export-person = De quem são os registros
 
-handover-export-history = Incluir o histórico destes documentos (quando foram adicionados, renomeados ou movidos)
-
 handover-export-keyKind-legend = Como o arquivo é protegido
 
 handover-export-keyKind-generated = Uma chave criada pelo myCarlos (recomendado)
@@ -3180,6 +3197,10 @@ native-error-52 = O arquivo foi gravado, mas depois não pôde ser verificado, e
 native-error-53 = A frase secreta contém uma quebra de linha ou uma tabulação. Remova-a (ao colar, é comum que uma seja adicionada no final) e tente novamente.
 
 native-error-54 = Não foi possível preparar os registros desta pessoa para a entrega, então nada foi salvo. Nada do que você digitou causou isso. Tente novamente e, se continuar acontecendo, informe o problema.
+
+native-error-55 = Os registros desta pessoa são grandes demais para um único arquivo de entrega, então nada foi salvo. Nada do que você digitou causou isso. Entregue menos documentos: mova alguns documentos para outra pessoa e entregue cada pessoa separadamente.
+
+native-error-56 = O myCarlos não conseguiu ler um dos arquivos que você escolheu, então nada foi adicionado. Se o arquivo fica em uma pasta na nuvem, como o OneDrive, conecte-se à internet ou abra o arquivo uma vez neste computador e tente novamente.
 
 hiddenPeople-title = Pessoas ocultas
 
