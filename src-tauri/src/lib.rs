@@ -10365,6 +10365,9 @@ async fn vault_reset(
         return Err(VaultError::NotFound.into());
     };
     let (expected, reset_id) = checked?;
+    // Whether the vault to set aside is the one the screen is on: the files waiting to be filed
+    // were offered to that one, not to another vault named from its lock screen.
+    let on_screen = Arc::ptr_eq(vaults.arc(), store.arc());
     // Capture the known Keychain entries before the operation, but only erase them after the
     // vault we confirmed was actually set aside.
     #[cfg(target_os = "ios")]
@@ -10384,14 +10387,18 @@ async fn vault_reset(
             .unwrap_or(Err(VaultError::Storage))?;
     }
     stop_work_for_lock(&picks);
-    // The files the operating system offered the app belong to the session they came in (#683):
-    // a set-aside ends it, so they go, and do not follow the owner into the vault opened or set
-    // up next. Then the screen starts on the default vault, as it does after a lock (#357).
+    // The files the operating system offered the app wait for the vault the screen is on (#683):
+    // when that is the vault set aside, they go, and do not follow the owner into the vault opened
+    // or set up next. Setting aside another vault, named from this one's lock screen, leaves them.
+    // Then the screen starts on the default vault, as it does after a lock (#357); if that moves
+    // it, the waiting files go as on any move.
     {
         let picks = Arc::clone(picks.inner());
         let received = Arc::clone(received.inner());
         let _ = tauri::async_runtime::spawn_blocking(move || {
-            received.clear();
+            if on_screen {
+                received.clear();
+            }
             vaults.return_to_default(|| stop_work_for_switch(&picks, &received));
         })
         .await;
@@ -11496,9 +11503,10 @@ mod tests {
         assert!(body[erase..].contains("stop_work_for_lock(&picks);"));
     }
 
-    /// #683: the files shared to the app and waiting to be filed belong to the session a
-    /// set-aside ends. They are dropped once the vault is gone, never before (a declined or failed
-    /// set-aside keeps them), and the screen goes back to the default vault as after a lock.
+    /// #683: the files shared to the app and waiting to be filed wait for the vault on screen. They
+    /// are dropped when that vault is set aside, once it is gone and never before (a declined or
+    /// failed set-aside keeps them), and not when another vault is. The screen goes back to the
+    /// default vault as after a lock.
     #[test]
     fn a_set_aside_drops_the_files_waiting_to_be_filed_once_the_vault_is_gone() {
         let body = command_body("vault_reset");
@@ -11507,9 +11515,16 @@ mod tests {
             .expect("the step that ends the session");
         assert!(!body[..erase].contains("received.clear()"));
         assert!(!body[..erase].contains("return_to_default("));
+        // Only when the vault set aside is the one the screen is on: the files waiting were offered
+        // to that vault, and setting aside another one from its lock screen must not lose them.
         let dropped = body[erase..]
-            .find("received.clear();")
-            .expect("the waiting files are dropped");
+            .find("if on_screen {\n                received.clear();\n            }")
+            .expect("the waiting files are dropped with the vault on screen only");
+        assert_eq!(body.matches("received.clear()").count(), 1);
+        let which = body
+            .find("let on_screen = Arc::ptr_eq(vaults.arc(), store.arc());")
+            .expect("which vault is on screen is read");
+        assert!(which < erase, "read before the vault goes");
         let moved = body[erase..]
             .find("vaults.return_to_default(|| stop_work_for_switch(&picks, &received));")
             .expect("the screen returns to the default vault");
