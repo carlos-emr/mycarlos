@@ -59,6 +59,30 @@ describe("answers kept with the document", () => {
     expect(parseKeptSummary(JSON.stringify(withoutPages))).toBeNull();
   });
 
+  // kept.ts l.57 and l.64, which the case above does not reach: a sentence that is not an object,
+  // and a source that is neither null nor an object. Each makes the whole answer absent, so a
+  // damaged kept summary is never shown with a sentence or a place guessed at. Without the l.57
+  // check a null sentence throws rather than reading as absent. The l.64 check is a belt to the
+  // number check after it (a string or number source has no page, start or end either), so
+  // without it the source half still passes: it pins the outcome, not that line.
+  it("reads nothing from a kept summary whose sentence or source is not an object", () => {
+    const withSentence = (sentence: unknown) =>
+      parseKeptSummary(
+        JSON.stringify({
+          ...summary,
+          sentences: [summary.sentences[0], sentence],
+        }),
+      );
+    expect(withSentence(summary.sentences[1])).toEqual(summary);
+    for (const sentence of ["FAKE two.", 2, null, true])
+      expect(withSentence(sentence), JSON.stringify(sentence)).toBeNull();
+    for (const source of ["page 1", 7, true])
+      expect(
+        withSentence({ text: "FAKE two.", quote: "FAKE two", source }),
+        JSON.stringify(source),
+      ).toBeNull();
+  });
+
   it("reads a parent-valid 64 KiB legacy summary without applying new admission reserves", () => {
     const legacy: SummaryResult = {
       ...summary,
