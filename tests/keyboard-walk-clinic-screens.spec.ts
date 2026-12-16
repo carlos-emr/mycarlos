@@ -12,8 +12,12 @@ import { fakeVaultWith, myRecords } from "./support/vaultFake";
 // (Connected clinics). On each, Tab reaches every control in page order, each shows its focus and
 // is not hidden, and Tab and Shift+Tab go all the way round (walk() in support/a11y.ts); the
 // screen-reader smoke check reads names, headings and the words that lead each name. Each screen
-// is reached from the keyboard, and the library holds many FAKE clinic documents. English only.
-// The native side is faked.
+// is reached from the keyboard. English only. The native side is faked.
+//
+// How many documents: enough that the list scrolls and the new list has a second page, and few
+// enough for one Tab round. Each document is two Tab stops (its Select tick and its name), and
+// walk() gives up after 150 presses, so a walk over hundreds of documents is not a walk of the
+// screen but of the list. Long lists are checked in keyboard-walk-long-library.spec.ts.
 
 test.beforeEach(({}, testInfo) => {
   test.skip(
@@ -24,8 +28,10 @@ test.beforeEach(({}, testInfo) => {
   test.setTimeout(240_000);
 });
 
-const NEW = 40;
-const SEEN = 160;
+const NEW = 25;
+const SEEN = 15;
+/** A Notifications list shows this many a page (NOTIFICATIONS_PAGE_SIZE). */
+const PAGE = 20;
 
 const en = (
   key: Parameters<typeof translate>[1],
@@ -81,7 +87,7 @@ test("the Notifications page, with new clinic documents waiting, works from the 
     page
       .getByRole("region", { name: "New from your clinic" })
       .getByRole("listitem"),
-  ).toHaveCount(NEW);
+  ).toHaveCount(PAGE);
   await walk(page, "Notifications");
   await screenReaderSmoke(page, "Notifications");
   await expectOnlyFakedCommands(page);
