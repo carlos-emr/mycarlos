@@ -1457,12 +1457,20 @@ mod tests {
         // The vault's own labels, never the package's; nothing verified without a link.
         assert!(mine.iter().all(|r| r.source_label == MANUAL_IMPORT_LABEL));
         assert!(mine.iter().all(|r| r.verified_clinic_name.is_none()));
-        // The AI answer came with its document.
+        // The AI answer came with its document (a visible one). A hidden document's answers are
+        // not listed (#763).
         let answers: usize = mine
             .iter()
+            .filter(|r| r.hidden.is_none())
             .map(|r| target.ai_results(r.id).unwrap().len())
             .sum();
         assert_eq!(answers, 1);
+        for hidden in mine.iter().filter(|r| r.hidden.is_some()) {
+            assert!(matches!(
+                target.ai_results(hidden.id),
+                Err(VaultError::NotFound)
+            ));
+        }
         // The old history is on the profile, on this vault's record ids, and says so.
         let guard = target.session();
         let kept = guard

@@ -19376,6 +19376,12 @@ mod locked_pdf_command_tests {
             (readable.profile_id, readable.folder_ids.clone()),
             (profile, vec![folder])
         );
+        // The hidden original is kept but read by no command (#763) until it is unhidden.
+        assert!(matches!(
+            recovered.export(locked, std::io::sink()),
+            Err(VaultError::NotFound)
+        ));
+        recovered.unhide_record(locked).unwrap();
         assert_eq!(exported(&recovered, locked), original);
         assert_eq!(exported(&recovered, copy), copy_bytes);
         let events = vault::history_events_for_test(&recovered); // Also verifies its pinned chain.
