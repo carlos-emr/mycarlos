@@ -19,7 +19,7 @@ use windows::Win32::Security::Authorization::{
 };
 use windows::Win32::Security::Isolation::DeriveAppContainerSidFromAppContainerName;
 use windows::Win32::Security::{
-    FreeSid, ACL, DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+    FreeSid, ACE_FLAGS, ACL, DACL_SECURITY_INFORMATION, NO_INHERITANCE, PSECURITY_DESCRIPTOR, PSID,
     SUB_CONTAINERS_AND_OBJECTS_INHERIT,
 };
 use windows::Win32::Storage::FileSystem::{FILE_GENERIC_EXECUTE, FILE_GENERIC_READ};
@@ -62,20 +62,58 @@ impl Drop for Local {
 /// path (#681): a junction put where the folder should be is refused, so the helper's read
 /// access cannot be sent to whatever folder a junction names, and the folder cannot be swapped
 /// between the read of its access and the write.
+///
+/// The files already in the folder are then given the same read access one by one, each opened
+/// as itself and checked from its handle: access set on a handle is not relied on to reach the
+/// files that were there before it, and a model put in the folder by an earlier version must
+/// stay readable. A link among them is left alone. The folder is held open meanwhile without
+/// letting it be deleted or renamed, so the path still names the folder that was checked while
+/// its entries are listed and opened.
 pub(crate) fn grant_read(dir: &Path, container: &str) -> bool {
     let wide_name: Vec<u16> = container.encode_utf16().chain([0]).collect();
     let Ok(folder) = open_folder(dir) else {
         return false;
     };
-    let handle = HANDLE(folder.as_raw_handle());
-    // SAFETY: every pointer below is to a buffer or struct that outlives its
-    // call; the SID and the allocated security blocks are freed by their
-    // guards; the new ACL is built from the old one, so nothing is lost.
-    unsafe {
+    // SAFETY: the name is a NUL-terminated buffer that outlives the call; the SID is freed by
+    // its guard.
+    let sid = unsafe {
         let Ok(sid) = DeriveAppContainerSidFromAppContainerName(PCWSTR(wide_name.as_ptr())) else {
             return false;
         };
-        let sid = Sid(sid);
+        Sid(sid)
+    };
+    if !grant_on(&folder, &sid, SUB_CONTAINERS_AND_OBJECTS_INHERIT) {
+        return false;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    for entry in entries {
+        let Ok(entry) = entry else {
+            return false;
+        };
+        match open_plain_file(&entry.path()) {
+            Ok(Some(file)) => {
+                if !grant_on(&file, &sid, NO_INHERITANCE) {
+                    return false;
+                }
+            }
+            // A folder, a link, or a file gone since it was listed: nothing to grant.
+            Ok(None) => {}
+            Err(_) => return false,
+        }
+    }
+    true
+}
+
+/// Adds a read ACE for `sid` to the access list of what `file` holds, read from and written to
+/// the handle. `inheritance` says whether what is made inside it later gets the ACE too.
+fn grant_on(file: &std::fs::File, sid: &Sid, inheritance: ACE_FLAGS) -> bool {
+    let handle = HANDLE(file.as_raw_handle());
+    // SAFETY: every pointer below is to a buffer or struct that outlives its
+    // call; the allocated security blocks are freed by their guards; the new
+    // ACL is built from the old one, so nothing is lost.
+    unsafe {
         let mut old_acl: *mut ACL = std::ptr::null_mut();
         let mut descriptor = PSECURITY_DESCRIPTOR::default();
         if GetSecurityInfo(
@@ -95,7 +133,7 @@ pub(crate) fn grant_read(dir: &Path, container: &str) -> bool {
         let access = EXPLICIT_ACCESS_W {
             grfAccessPermissions: FILE_GENERIC_READ.0 | FILE_GENERIC_EXECUTE.0,
             grfAccessMode: GRANT_ACCESS,
-            grfInheritance: SUB_CONTAINERS_AND_OBJECTS_INHERIT,
+            grfInheritance: inheritance,
             Trustee: TRUSTEE_W {
                 pMultipleTrustee: std::ptr::null_mut(),
                 MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
@@ -123,8 +161,11 @@ pub(crate) fn grant_read(dir: &Path, container: &str) -> bool {
 
 /// READ_CONTROL and WRITE_DAC: to read the folder's access list and to write it.
 const READ_AND_WRITE_ACCESS_LIST: u32 = 0x0002_0000 | 0x0004_0000;
-/// FILE_SHARE_READ, FILE_SHARE_WRITE and FILE_SHARE_DELETE: the folder stays usable meanwhile.
+/// FILE_SHARE_READ, FILE_SHARE_WRITE and FILE_SHARE_DELETE: a file stays usable meanwhile.
 const SHARE_ALL: u32 = 1 | 2 | 4;
+/// FILE_SHARE_READ and FILE_SHARE_WRITE, not FILE_SHARE_DELETE: while the folder is held it
+/// cannot be deleted or renamed, so nothing else can be put at its path.
+const SHARE_BUT_KEEP_IN_PLACE: u32 = 1 | 2;
 /// FILE_FLAG_BACKUP_SEMANTICS (needed to open a folder) and FILE_FLAG_OPEN_REPARSE_POINT (a
 /// junction at the end of the path is opened as itself).
 const FOLDER_AS_ITSELF: u32 = 0x0200_0000 | 0x0020_0000;
@@ -137,7 +178,7 @@ fn open_folder(dir: &Path) -> std::io::Result<std::fs::File> {
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
     let folder = std::fs::OpenOptions::new()
         .access_mode(READ_AND_WRITE_ACCESS_LIST)
-        .share_mode(SHARE_ALL)
+        .share_mode(SHARE_BUT_KEEP_IN_PLACE)
         .custom_flags(FOLDER_AS_ITSELF)
         .open(dir)?;
     let metadata = folder.metadata()?;
@@ -145,6 +186,27 @@ fn open_folder(dir: &Path) -> std::io::Result<std::fs::File> {
         return Err(std::io::Error::from(std::io::ErrorKind::InvalidData));
     }
     Ok(folder)
+}
+
+/// Opens what is at `path` as itself to read and write its access list. `None` when it is not a
+/// plain file (a folder or a link, checked from the handle) or is no longer there.
+fn open_plain_file(path: &Path) -> std::io::Result<Option<std::fs::File>> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    let opened = std::fs::OpenOptions::new()
+        .access_mode(READ_AND_WRITE_ACCESS_LIST)
+        .share_mode(SHARE_ALL)
+        .custom_flags(FOLDER_AS_ITSELF)
+        .open(path);
+    let file = match opened {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.file_attributes() & REPARSE_POINT != 0 {
+        return Ok(None);
+    }
+    Ok(Some(file))
 }
 
 #[cfg(test)]
@@ -187,6 +249,46 @@ mod tests {
             .unwrap();
         let listing = String::from_utf8_lossy(&out.stdout);
         assert!(listing.contains(&sid), "{listing}");
+    }
+
+    /// The helper container's SID as `icacls` prints it.
+    fn container_sid_text() -> String {
+        let wide: Vec<u16> = APP_CONTAINER.encode_utf16().chain([0]).collect();
+        // SAFETY: valid NUL-terminated name; both allocations are freed below.
+        unsafe {
+            let sid = DeriveAppContainerSidFromAppContainerName(PCWSTR(wide.as_ptr())).unwrap();
+            let mut text = PWSTR::null();
+            windows::Win32::Security::Authorization::ConvertSidToStringSidW(sid, &mut text)
+                .unwrap();
+            let s = text.to_string().unwrap();
+            let _ = LocalFree(Some(HLOCAL(text.0.cast())));
+            FreeSid(sid);
+            s
+        }
+    }
+
+    /// A model that was in the folder before the grant (put there by an earlier version, or the
+    /// grant run again at start) is readable by the helper too: the access set on the folder's
+    /// handle is not relied on to reach files that were already there.
+    #[test]
+    fn a_file_already_in_the_folder_is_readable_by_the_helper_after_the_grant() {
+        let dir = tempfile::tempdir().unwrap();
+        let models = dir.path().join("models");
+        std::fs::create_dir(&models).unwrap();
+        let file = models.join("FAKE-earlier.gguf");
+        std::fs::write(&file, b"FAKE model bytes").unwrap();
+        let inner = models.join("FAKE-folder");
+        std::fs::create_dir(&inner).unwrap();
+        let sid = container_sid_text();
+        // The control: before the grant the file's access list does not name the container.
+        assert!(!access_list(&file).contains(&sid), "{}", access_list(&file));
+
+        assert!(grant_read(&models, APP_CONTAINER));
+        assert!(access_list(&file).contains(&sid), "{}", access_list(&file));
+        // The file is still the owner's to read and replace, and a second grant is as good.
+        assert_eq!(std::fs::read(&file).unwrap(), b"FAKE model bytes");
+        assert!(grant_read(&models, APP_CONTAINER));
+        assert!(access_list(&file).contains(&sid));
     }
 
     /// What `icacls` says of `path`: its access list as text.
