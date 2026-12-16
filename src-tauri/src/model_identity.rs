@@ -15,6 +15,15 @@
 //!   it), which the helper compares with the file it finds at the path before the model
 //!   runtime reads it ([`open_same`]), and keeps open until it exits.
 //!
+//! What this closes and what it leaves. Closed: a junction or link on the path cannot send the
+//! helper to another file (none is left in the path it gets), the folders above the file cannot
+//! be renamed or replaced while either handle is held, and the file cannot be written, renamed
+//! or deleted. Left: the model runtime still opens the file by that path itself, a moment after
+//! the helper's check, and nothing here ties that open to the handle. With the folders held in
+//! place no way to change what the path means in that moment is known, but it is the hold that
+//! is relied on, not a proof. Closing it fully needs a runtime that loads from an open handle,
+//! which it does not offer on Windows.
+//!
 //! Linux needs none of this: the helper gets a sealed memory file by descriptor, not a path.
 
 #[cfg(windows)]
