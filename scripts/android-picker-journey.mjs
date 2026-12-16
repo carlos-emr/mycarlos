@@ -24,6 +24,18 @@ try {
   const page = await (await device.webView({ pkg: app })).page();
   page.setDefaultTimeout(30_000);
   const button = (name) => page.getByRole("button", { name, exact: true });
+  // The system picker and the camera open from the Add file chooser (#489
+  // replaced the toolbar's New and Take a photo buttons with it): the visible
+  // Add file button, then the choice in its dialog, as chooseAdd in
+  // tests/support/menus.ts does in the browser specs.
+  const chooseAdd = async (choice) => {
+    await button("Add file").locator("visible=true").first().click();
+    await page
+      .getByRole("dialog", { name: "Add file", exact: true })
+      .getByRole("button", { name: choice, exact: true })
+      .click();
+  };
+  const openPicker = () => chooseAdd("Import file");
   const vaultStatus = () =>
     page.evaluate(() => window.__TAURI_INTERNALS__.invoke("vault_status"));
   const native = (selector) => ({ pkg: documentsUi, ...selector });
@@ -44,6 +56,10 @@ try {
   await expect(page.locator(".auto-lock-value")).toHaveText(/1\u2069? minute$/);
   await button("Continue").click();
   const passphrase = randomUUID();
+  // The device opens vaults by username and passphrase (#716): the first vault
+  // is given one here, and the unlock screen asks for it again.
+  const vaultName = `FAKE-picker-vault-${randomUUID().slice(0, 8)}`;
+  await page.getByLabel("Vault username", { exact: true }).fill(vaultName);
   await page
     .getByLabel("Whose records will you keep here?")
     .fill("FAKE Android");
@@ -56,6 +72,7 @@ try {
   const lockHeading = page.getByRole("heading", { name: "Unlock your vault" });
   await expect(lockHeading).toBeVisible({ timeout: 30_000 });
   assert.equal(await vaultStatus(), "locked");
+  await page.getByLabel("Vault username", { exact: true }).fill(vaultName);
   await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
   await button("Unlock").click();
   // Unlock reports how the interrupted setup ended before offering another key.
@@ -82,7 +99,7 @@ try {
     await device.shell(
       `am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://${directory}/${source}`,
     );
-    await button("New").click();
+    await openPicker();
     await downloads();
     const document = native({ text: source });
     await device.wait(document);
@@ -146,7 +163,7 @@ try {
         exact: true,
       },
     );
-    await button("New").click();
+    await openPicker();
     await device.wait(native({ desc: "Show roots" }));
     await expect
       .poll(
@@ -187,8 +204,11 @@ try {
     // The camera's permission question is Android's own window over the app, held like a picker:
     // answering it is not leaving either. Where the emulator shows no question, that is said and
     // the rest of the journey runs.
-    await button("Take a photo").click();
-    await button("Use the camera").click();
+    await chooseAdd("Take photo");
+    await page
+      .getByRole("dialog", { name: "Take a photo", exact: true })
+      .getByRole("button", { name: "Use the camera", exact: true })
+      .click();
     const allow = {
       pkg: "com.android.permissioncontroller",
       res: "com.android.permissioncontroller:id/permission_allow_foreground_only_button",
@@ -235,7 +255,7 @@ try {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    await button("New").click();
+    await openPicker();
     await device.wait(native({ desc: "Show roots" }));
     await device.input.press("Home");
     await expect
@@ -317,6 +337,7 @@ try {
       console.log("PASS Home with the picker open returned to a locked vault");
       // A locked vault lists nothing, so it is opened again with this run's synthetic passphrase
       // and what it holds is counted: the cancelled pick must have added no record.
+      await page.getByLabel("Vault username", { exact: true }).fill(vaultName);
       await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
       await button("Unlock").click();
       await expect(row).toBeVisible({ timeout: 30_000 });
@@ -327,6 +348,185 @@ try {
       );
       console.log("PASS unlocked again, the vault holds no new record");
 
+      // The same Home press with the picker's answer held back from the page (#706). The app's
+      // native side can hold an answer until the page's next call to it; when that happened here,
+      // Home left the vault open for 30 seconds. It happens only now and then, so this step makes
+      // it happen: every native answer is kept from the page until the page starts a call while it
+      // handles the activity's "a result came back" event, and only once an answer is in fact held.
+      // Nothing else lets the answers through, so the lock below can only come by that event. The hold is this journey's, put in through
+      // the debugger: the app has no such switch. It stands at the page's edge, not inside the
+      // native event loop.
+      await button("Set up later")
+        .click({ timeout: 15_000 })
+        .catch(() => {});
+      await openPicker();
+      await device.wait(native({ desc: "Show roots" }));
+      await page.evaluate(() => {
+        const table = window.__TAURI_INTERNALS__?.callbacks;
+        if (!(table instanceof Map))
+          throw new Error("the page's table of native answers is not there");
+        const state = {
+          armedAt: Date.now(),
+          held: [],
+          heldCount: 0,
+          nudges: 0,
+          emptyNudgeCalls: 0,
+          otherCalls: 0,
+          inNudge: false,
+          releasedBy: null,
+          releasedAt: null,
+          shownAt: null,
+        };
+        // When the page is in front again: the page's own fallback for a pick that never answers
+        // counts from here, so the lock below is timed from here too.
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible" && state.shownAt === null)
+            state.shownAt = Date.now();
+        });
+        const dispatch = window.dispatchEvent;
+        state.release = (by) => {
+          if (state.releasedBy) return;
+          state.releasedBy = by;
+          state.releasedAt = Date.now();
+          delete table.get;
+          delete table.set;
+          delete window.dispatchEvent;
+          for (const deliver of state.held.splice(0)) deliver();
+        };
+        // An answer on its way to the page is kept instead.
+        table.get = function (id) {
+          const real = Map.prototype.get.call(this, id);
+          if (!real) return real;
+          return (data) => {
+            state.heldCount += 1;
+            state.held.push(() => real(data));
+          };
+        };
+        // A call the page starts registers where its answer goes: seen here, with whether the
+        // page is handling the activity's event.
+        table.set = function (id, callback) {
+          if (!state.inNudge) state.otherCalls += 1;
+          // The activity's event lets the answers through only once one is held. When the native
+          // side is itself still keeping the picker's answer (the fault, happening by itself), the
+          // first such call finds nothing held: the hold then stays, takes that call's own answer
+          // and the picker's answer it brings with it, and the activity's next event lets them go.
+          else if (state.heldCount > 0)
+            void Promise.resolve().then(() => state.release("nudge"));
+          else state.emptyNudgeCalls += 1;
+          return Map.prototype.set.call(this, id, callback);
+        };
+        window.dispatchEvent = function (event) {
+          const nudge = event?.type === "mycarlos-activity-result";
+          if (nudge) {
+            state.nudges += 1;
+            state.inNudge = true;
+          }
+          try {
+            return dispatch.call(this, event);
+          } finally {
+            if (nudge) state.inNudge = false;
+          }
+        };
+        window.__journeyHeldAnswers = state;
+      });
+      // While the hold stands this journey asks the native side nothing: its own answer would be held.
+      const heldAnswers = () =>
+        page.evaluate(() => {
+          const state = window.__journeyHeldAnswers;
+          return {
+            held: state.heldCount,
+            nudges: state.nudges,
+            // Calls the page made for the activity's event while nothing was held yet: above zero
+            // means the native side was keeping the picker's answer back by itself in this run.
+            emptyNudgeCalls: state.emptyNudgeCalls,
+            otherCalls: state.otherCalls,
+            releasedBy: state.releasedBy,
+            heldForMs: state.releasedAt && state.releasedAt - state.armedAt,
+            // Read once the lock screen shows, so this is no less than the time the lock took
+            // after the page came back in front. Null when the page saw no return to the front.
+            sinceShownMs: state.shownAt && Date.now() - state.shownAt,
+          };
+        });
+      const endHold = () =>
+        page.evaluate(() => window.__journeyHeldAnswers.release("journey"));
+      // How each pick ended, in the app's own fixed words on the device's log (they do not pass
+      // through the held answers): "cancelled" is the picker's answer reaching the page,
+      // "unanswered" is the page giving up on its own after 5 seconds in front.
+      const pickEndings = async () =>
+        (await device.shell("logcat -d -s MyCarlosPicker"))
+          .toString()
+          .split("\n")
+          .map((line) => /page settled the pick: (.+?)\s*$/.exec(line)?.[1])
+          .filter(Boolean);
+      const endingsBefore = (await pickEndings()).length;
+      await device.input.press("Home");
+      await expect
+        .poll(async () => (await foreground())?.packageName ?? "", {
+          timeout: 20_000,
+        })
+        .toMatch(/launcher/i);
+      console.log(await launchFromHome(device, original.component));
+      let back;
+      await expect
+        .poll(async () => (back = await foreground())?.packageName ?? "", {
+          timeout: 20_000,
+        })
+        .toMatch(/^(?:ca\.carlos\.mycarlos|[\w.]+\.documentsui)$/);
+      if (back.packageName !== app) {
+        await endHold();
+        // Unlike the step above, this one is evidence only when it ran: a run that could not try
+        // it must not read as a pass.
+        assert.fail(
+          "Home restored the system picker; the held answer could not be tried",
+        );
+      } else {
+        let seen;
+        try {
+          await expect(lockHeading).toBeVisible({ timeout: 30_000 });
+        } finally {
+          seen = await heldAnswers().catch(() => undefined);
+          console.log("HELD observation:", JSON.stringify(seen ?? null));
+          // Whatever happened, the steps after this one get their answers again.
+          await endHold().catch(() => {});
+        }
+        assert.ok(seen, "the hold must still be readable");
+        assert.ok(seen.held >= 1, "an answer must have been held back");
+        assert.equal(
+          seen.releasedBy,
+          "nudge",
+          "only the activity's event may have let the answers through",
+        );
+        assert.equal(await vaultStatus(), "locked");
+        // The lock must have come from the picker's answer arriving, not from the page giving up
+        // on the pick by itself (which also locks, 5 seconds after the page is back in front).
+        const endings = (await pickEndings()).slice(endingsBefore);
+        console.log("HELD pick ended as:", JSON.stringify(endings));
+        assert.deepEqual(
+          endings,
+          ["cancelled"],
+          "the held pick must end once, by its answer arriving, not by the page giving up",
+        );
+        if (seen.sinceShownMs !== null)
+          assert.ok(
+            seen.sinceShownMs < 5_000,
+            `the lock must come before the page would give up on the pick by itself (${seen.sinceShownMs} ms after the page came back)`,
+          );
+        console.log(
+          `PASS Home with the picker's answer held back locked the vault once the activity's event let it through (${seen.heldForMs} ms after the hold began; the pick ended as "cancelled"; lock seen ${seen.sinceShownMs ?? "an unmeasured time"} ms after the page came back)`,
+        );
+        await page
+          .getByLabel("Vault username", { exact: true })
+          .fill(vaultName);
+        await page.getByLabel("Passphrase", { exact: true }).fill(passphrase);
+        await button("Unlock").click();
+        await expect(row).toBeVisible({ timeout: 30_000 });
+        assert.equal(
+          await recordCount(),
+          recordsBefore,
+          "The cancelled pick must add no record",
+        );
+      }
+
       // The recent-apps key with the picker open: recorded, not asserted. The notice keeps only the
       // Home button's reason, and what this key leaves is not yet known.
       // Being a record only, a step that cannot be driven is reported and does not fail the run.
@@ -335,7 +535,7 @@ try {
         await button("Set up later")
           .click({ timeout: 15_000 })
           .catch(() => {});
-        await button("New").click();
+        await openPicker();
         await device.wait(native({ desc: "Show roots" }));
         await device.input.press("AppSwitch");
         await delay(3_000);
