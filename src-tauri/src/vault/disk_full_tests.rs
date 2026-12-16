@@ -76,6 +76,9 @@ impl Fillers {
         fill_into(&self.0, dir, headroom);
     }
 
+    // The fillers are this test's own `filler-*` files beside the vault home, never a vault file, so
+    // they are not removed through remove_owned_file (#71), which only names the vault's own files.
+    #[allow(clippy::disallowed_methods)]
     fn release(&self) {
         for path in self.0.borrow_mut().drain(..) {
             let _ = fs::remove_file(path);
