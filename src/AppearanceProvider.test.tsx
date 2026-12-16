@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Appearance, AppearanceState } from "./appearance";
@@ -35,9 +36,19 @@ function fakeAppearance() {
   return { appearance, listeners };
 }
 
-/** Reads the mode through the context, as the settings screens do. */
+const NOT_SUBSCRIBED = () => () => {};
+const NO_STATE = () => null;
+
+/** Reads the mode through the context and listens to it itself, as the settings screens do
+ * (AppearanceSetting's `useSyncExternalStore`): the provider re-renders on a change, but the
+ * element it holds is the same one, so a reader that did not listen would not. */
 function Mode() {
-  return <p>{useAppearance()?.snapshot().mode ?? "no appearance"}</p>;
+  const appearance = useAppearance();
+  const state = useSyncExternalStore(
+    appearance?.subscribe ?? NOT_SUBSCRIBED,
+    appearance?.snapshot ?? NO_STATE,
+  );
+  return <p>{state?.mode ?? "no appearance"}</p>;
 }
 
 describe("AppearanceProvider", () => {
@@ -64,20 +75,21 @@ describe("AppearanceProvider", () => {
     const stop = vi.fn();
     vi.mocked(startNativeAppearance).mockClear().mockReturnValue(stop);
     const { appearance, listeners } = fakeAppearance();
+    // What it holds does not listen, so every listener is the provider's own.
     const { rerender, unmount } = render(
       <AppearanceProvider appearance={appearance}>
-        <Mode />
+        <p>FAKE content</p>
       </AppearanceProvider>,
     );
     expect(startNativeAppearance).toHaveBeenCalledTimes(1);
     expect(startNativeAppearance).toHaveBeenCalledWith(appearance);
-    expect(listeners.size).toBeGreaterThan(0);
+    expect(listeners.size).toBe(1);
 
     // A change of state is not a new appearance: the native side is not started again.
     act(() => appearance.set("light"));
     rerender(
       <AppearanceProvider appearance={appearance}>
-        <Mode />
+        <p>FAKE content</p>
       </AppearanceProvider>,
     );
     expect(startNativeAppearance).toHaveBeenCalledTimes(1);
