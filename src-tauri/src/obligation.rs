@@ -321,6 +321,31 @@ mod tests {
         );
     }
 
+    /// "can’t" typed with a curly apostrophe is one word, as with a straight one, so it is not the
+    /// hedge "can"; and the Polish "ł" folds to "l" with the accents, as the scorer's list expects.
+    #[test]
+    fn a_curly_apostrophe_and_the_polish_l_fold_as_the_hedge_list_says() {
+        assert_eq!(hedge_in("You can't stop the tablets"), None);
+        assert_eq!(hedge_in("You can\u{2019}t stop the tablets"), None);
+        // The same line with the word on its own is the hedge.
+        assert_eq!(hedge_in("You can stop the tablets"), Some("can".to_owned()));
+        assert_eq!(
+            words("Mo\u{17C}na \u{141}\u{F3}d\u{17A}: can\u{2019}t"),
+            ["mozna", "lodz", "can't"]
+        );
+        assert_eq!(
+            hedge_in("Mo\u{17C}na odstawi\u{107}"),
+            Some("mozna".to_owned())
+        );
+    }
+
+    /// The names the report gives the two findings: a recorded run is read by these.
+    #[test]
+    fn each_kind_has_its_own_check_name() {
+        assert_eq!(Kind::Hedged.check(), "obligation-hedged");
+        assert_eq!(Kind::Unsourced.check(), "obligation-unsourced");
+    }
+
     /// Evaluation only, no model: reads a recorded run (`MYCARLOS_OBLIGATION_IN`, the JSON lines of
     /// `a_real_model_evaluation_run`) and writes the sentences this check flags
     /// (`MYCARLOS_OBLIGATION_OUT`, tab separated: doc, sentence, kind, hedge, text, quote). The
