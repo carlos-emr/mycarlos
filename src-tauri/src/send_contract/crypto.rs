@@ -187,8 +187,17 @@ pub(crate) fn verify_inbox_key(
         .and_then(b64url_decode)
         .and_then(|raw| <[u8; 32]>::try_from(raw).ok())
         .ok_or_else(|| "bad_public_key".to_owned())?;
-    // A key that HPKE cannot seal to (all zero, a low-order point) is no inbox key.
-    <K as Kem>::PublicKey::from_bytes(&public).map_err(|_| "bad_public_key".to_owned())?;
+    // A key that HPKE cannot seal to (all zero, a low-order point) is no inbox key. HPKE's X25519
+    // takes any 32 bytes as a key and refuses only when it seals, on an all-zero shared secret.
+    // Every X25519 secret is a multiple of the cofactor once clamped, so a low-order point gives
+    // that all-zero secret whoever the sender is: one trial agreement tells us now.
+    let trial = x25519_dalek::StaticSecret::from([1_u8; 32]);
+    if !trial
+        .diffie_hellman(&x25519_dalek::PublicKey::from(public))
+        .was_contributory()
+    {
+        return Err("bad_public_key".to_owned());
+    }
     Ok((public, value))
 }
 

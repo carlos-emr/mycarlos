@@ -89,12 +89,6 @@ impl Value {
             }
         }
     }
-
-    pub(crate) fn remove(&mut self, key: &str) {
-        if let Value::Obj(fields) = self {
-            fields.retain(|(k, _)| k != key);
-        }
-    }
 }
 
 impl From<&str> for Value {
