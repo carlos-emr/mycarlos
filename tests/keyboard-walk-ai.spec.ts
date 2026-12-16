@@ -13,7 +13,12 @@ import {
   type FakeAiSetup,
 } from "./support/aiFake";
 import { translate } from "./support/fluent";
-import { fakeVaultWith, myRecords, openDetails } from "./support/vaultFake";
+import {
+  FAKE_PAGE_COUNT,
+  fakeVaultWith,
+  myRecords,
+  openDetails,
+} from "./support/vaultFake";
 
 // Keyboard only (#70), the AI helper. ai-helper-accessibility.spec.ts reads each state's names
 // and runs axe over it, and walks the reader once it holds a summary; this walks the rest with
@@ -76,9 +81,26 @@ async function openReader(page: Page) {
       exact: true,
     }),
   );
-  const reader = page.getByRole("dialog", { name: LETTER, exact: true });
+  // The details share the document's name: the reader is the dialog that shows a page.
+  const reader = page
+    .getByRole("dialog", { name: LETTER, exact: true })
+    .filter({
+      has: page.getByRole("img", {
+        name: en("interface.reader.where", { page: 1, total: FAKE_PAGE_COUNT }),
+        exact: true,
+      }),
+    });
   await expect(reader).toBeVisible();
   return reader;
+}
+
+/** Walks one dialog, whichever dialogs are on the page: walk() takes a CSS scope. */
+async function walkDialog(page: Page, dialog: Locator, where: string) {
+  await dialog.evaluate((element) =>
+    element.setAttribute("data-walk-here", ""),
+  );
+  await walk(page, where, "[data-walk-here]");
+  await dialog.evaluate((element) => element.removeAttribute("data-walk-here"));
 }
 
 const summary = (reader: Locator) =>
@@ -158,7 +180,7 @@ test("in the reader, the notice, a failed run and no model to use work from the 
   await press(go);
   await expect(notice).toBeHidden();
   await expect(reader.getByRole("alert")).toBeVisible();
-  await walk(page, "the reader, the run failed", '[role="dialog"]');
+  await walkDialog(page, reader, "the reader, the run failed");
   await press(
     reader.getByRole("button", { name: en("reader.close"), exact: true }),
   );
@@ -174,6 +196,6 @@ test("in the reader, the notice, a failed run and no model to use work from the 
       exact: true,
     }),
   ).toBeVisible();
-  await walk(page, "the reader, no model to use", '[role="dialog"]');
+  await walkDialog(page, reader, "the reader, no model to use");
   await expectOnlyFakedCommands(page);
 });
