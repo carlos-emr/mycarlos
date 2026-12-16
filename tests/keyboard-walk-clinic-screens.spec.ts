@@ -15,7 +15,7 @@ import { fakeVaultWith, myRecords } from "./support/vaultFake";
 // is reached from the keyboard. English only. The native side is faked.
 //
 // How many documents: enough that the list scrolls and the new list has a second page, and few
-// enough for one Tab round. Each document is two Tab stops (its Select tick and its name), and
+// enough for one Tab round. Each document is three Tab stops (Select, its name, Details), and
 // walk() gives up after 150 presses, so a walk over hundreds of documents is not a walk of the
 // screen but of the list. Long lists are checked in keyboard-walk-long-library.spec.ts.
 
@@ -28,8 +28,8 @@ test.beforeEach(({}, testInfo) => {
   test.setTimeout(240_000);
 });
 
-const NEW = 25;
-const SEEN = 15;
+const NEW = 22;
+const SEEN = 4;
 /** A Notifications list shows this many a page (NOTIFICATIONS_PAGE_SIZE). */
 const PAGE = 20;
 
