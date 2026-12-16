@@ -20977,6 +20977,7 @@ mod found_vault_command_tests {
         for misspelt in [
             "MAIN".to_owned(),
             FARM.to_uppercase(),
+            FARM.replace('-', ""),
             format!("{{{FARM}}}"),
             "FAKE".to_owned(),
         ] {
