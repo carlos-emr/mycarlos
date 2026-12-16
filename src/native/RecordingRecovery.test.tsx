@@ -112,9 +112,10 @@ describe("RecordingRecovery", () => {
   });
 
   // RecordingRecovery.tsx l.54, which the cases above do not reach: a press inside the question
-  // stays with it. The page behind (the library, which a press on it can act on) does not see it,
-  // and the question is not answered or put off by it; a press on the backdrop still reaches the
-  // page.
+  // stays with it, and the question is not answered or put off by it; a press on the backdrop
+  // still goes on. This is the dialogs' shared guard (their backdrops close on a press, so one
+  // inside must not reach them). In the library today nothing behind this question listens for a
+  // press; the guard keeps it that way if it is ever shown inside something that does.
   it("keeps a press inside the question from the page behind it", () => {
     const page = vi.fn();
     const onAnswer = vi.fn();
