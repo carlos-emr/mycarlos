@@ -109,6 +109,12 @@ class PdfReaderPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.reject("bad document")
             return
         }
+        // Earlier documents left draws stuck in pdfium (each holds a thread and its page until it
+        // ends, if ever): no more readers while they last.
+        if (!PdfReaderDialog.stuckDraws.allowAnotherReader()) {
+            invoke.reject("cannot show the document")
+            return
+        }
         activity.runOnUiThread {
             // Checked on the UI thread, where a reader is shown and dismissed.
             val duplicate: ParcelFileDescriptor
@@ -144,7 +150,8 @@ class PdfReaderPlugin(private val activity: Activity) : Plugin(activity) {
                         synchronized(lock) {
                             if (current === reader) current = null
                         }
-                        if (reason == "failed") invoke.reject("cannot show the document")
+                        // "timeout": a page draw ran past the time limit (PdfReaderDialog.stuck).
+                        if (reason == "failed" || reason == "timeout") invoke.reject("cannot show the document")
                         else invoke.resolve()
                     },
                 )
