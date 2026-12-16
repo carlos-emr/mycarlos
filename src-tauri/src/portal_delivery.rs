@@ -965,4 +965,6 @@ pub fn head_bytes(head: &str) -> Option<[u8; 32]> {
 }
 
 #[cfg(test)]
+mod outer_rule_tests;
+#[cfg(test)]
 mod refusal_tests;
