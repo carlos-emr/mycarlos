@@ -74,7 +74,9 @@ test("Shared with me, with a linked clinic's documents, works from the keyboard 
       { exact: true },
     ),
   ).toBeVisible();
-  await byKeyboard(page, /^Shared with me/);
+  // Not anchored: with new files the name is "Shared with me, 3 new", each part in Fluent's
+  // isolation marks, so it starts with U+2068, not the word.
+  await byKeyboard(page, /Shared with me/);
   await expect(
     page.getByRole("heading", { level: 1, name: "Shared with me" }),
   ).toBeVisible();
