@@ -2018,6 +2018,91 @@ pub(crate) mod active {
             }
         }
 
+        /// The `n`th FAKE delivery of one clinic link: its own delivery and record.
+        fn arrival_numbered(runtime: &Runtime, link: u128, n: u128) {
+            runtime.arrived(
+                Uuid::from_u128(1),
+                Uuid::from_u128(link),
+                &"A".repeat(43),
+                &format!("00000000-0000-4000-8000-{n:012x}"),
+                Uuid::from_u128(0x1000 + n),
+                || true,
+            );
+        }
+
+        /// Hundreds of documents waiting at once (#194): each is said with the one sentence, which
+        /// carries no number and nothing of the document, and the saved file names none of them.
+        #[test]
+        fn hundreds_of_arrivals_are_each_said_once_with_the_one_sentence_and_nothing_of_theirs() {
+            const DOCUMENTS: u128 = 300;
+            let temp = tempfile::tempdir().unwrap();
+            let (runtime, bodies) = test_runtime(temp.path(), Permission::Allowed, false);
+            runtime.set_enabled(true).ok().unwrap();
+            for n in 1..=DOCUMENTS {
+                // Two clinics, so that the clinic is not what tells them apart either.
+                arrival_numbered(&runtime, 2 + n % 2, n);
+            }
+            let sentence = UiLocale::default()
+                .text(crate::ui_text_ids::MessageId::NativeNoticeArrival)
+                .unwrap();
+            {
+                let bodies = bodies.lock().unwrap();
+                assert_eq!(bodies.len(), DOCUMENTS as usize);
+                assert!(bodies.iter().all(|body| *body == sentence));
+            }
+            assert!(!sentence.chars().any(|c| c.is_ascii_digit()), "{sentence}");
+            // Checking again finds the same documents: nothing is said twice.
+            for n in 1..=DOCUMENTS {
+                arrival_numbered(&runtime, 2 + n % 2, n);
+            }
+            assert_eq!(bodies.lock().unwrap().len(), DOCUMENTS as usize);
+            // The file remembers that they were said, not which they were.
+            let on_disk = fs::read_to_string(runtime.ledger_path()).unwrap();
+            assert_eq!(
+                saved(runtime.ledger_path()).events.len(),
+                DOCUMENTS as usize
+            );
+            for n in [1, 150, DOCUMENTS] {
+                assert!(!on_disk.contains(&format!("4000-8000-{n:012x}")), "{n}");
+                assert!(
+                    !on_disk.contains(&Uuid::from_u128(0x1000 + n).to_string()),
+                    "{n}"
+                );
+            }
+            assert!(!on_disk.contains(&"A".repeat(43)));
+        }
+
+        /// An arrival whose identity is not whole (no vault, clinic or record, a device key of the
+        /// wrong shape, a delivery that is not an ID) is no arrival: nothing is said or saved.
+        #[test]
+        fn an_arrival_without_a_whole_identity_is_neither_said_nor_remembered() {
+            let temp = tempfile::tempdir().unwrap();
+            let (runtime, bodies) = test_runtime(temp.path(), Permission::Allowed, false);
+            runtime.set_enabled(true).ok().unwrap();
+            let id = Uuid::from_u128;
+            let device = "A".repeat(43);
+            let delivery = "00000000-0000-4000-8000-000000000003";
+            let with_plus = format!("{}+", "A".repeat(42));
+            let cases: [(Uuid, Uuid, &str, &str, Uuid); 7] = [
+                (Uuid::nil(), id(2), &device, delivery, id(4)),
+                (id(1), Uuid::nil(), &device, delivery, id(4)),
+                (id(1), id(2), &device, delivery, Uuid::nil()),
+                (id(1), id(2), &device[..42], delivery, id(4)),
+                (id(1), id(2), &with_plus, delivery, id(4)),
+                (id(1), id(2), &device, "", id(4)),
+                (id(1), id(2), &device, "not-a-delivery", id(4)),
+            ];
+            for (n, (vault, link, device, delivery, record)) in cases.into_iter().enumerate() {
+                runtime.arrived(vault, link, device, delivery, record, || true);
+                assert!(bodies.lock().unwrap().is_empty(), "case {n}");
+                assert!(saved(runtime.ledger_path()).events.is_empty(), "case {n}");
+            }
+            // The same call with every part whole is an arrival.
+            runtime.arrived(id(1), id(2), &device, delivery, id(4), || true);
+            assert_eq!(bodies.lock().unwrap().len(), 1);
+            assert_eq!(saved(runtime.ledger_path()).events.len(), 1);
+        }
+
         #[test]
         fn notice_is_worded_in_the_language_the_app_last_reported() {
             let temp = tempfile::tempdir().unwrap();
