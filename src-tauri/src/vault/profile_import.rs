@@ -122,16 +122,13 @@ struct Staged {
 }
 
 impl VaultStore {
-    /// Refuses before any work when no vault is unlocked here (or, for an import, when it is in
-    /// recovery mode): opening a passphrase package costs an Argon2id derivation, which a locked
-    /// vault must not pay for, nor let be tried through (#695). Checked again, under the session
-    /// lock, after the package is open: the vault may lock in between.
-    fn require_open_session(&self, to_import: bool) -> Result<(), VaultError> {
-        let guard = self.session();
-        let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
-        if to_import && unlocked.recovery.is_some() {
-            return Err(VaultError::RecoveryMode);
-        }
+    /// Refuses before any work when no vault is unlocked here: opening a passphrase package costs
+    /// an Argon2id derivation, which a locked vault must not pay for, nor let be tried through
+    /// (#695). Checked again, under the session lock, after the package is open: the vault may
+    /// lock in between. Recovery mode is not refused here but only after the open, so a wrong key
+    /// is still answered as a wrong key whatever the mode.
+    fn require_open_session(&self) -> Result<(), VaultError> {
+        self.session().as_ref().ok_or(VaultError::Locked)?;
         Ok(())
     }
 
@@ -157,7 +154,7 @@ impl VaultStore {
         today: &str,
         now_ms: u64,
     ) -> Result<ImportPreview, VaultError> {
-        self.require_open_session(false)?;
+        self.require_open_session()?;
         let mut reader = self.open_package(source, secret)?;
         reader.verify_tail()?;
         let guard = self.session();
@@ -178,7 +175,7 @@ impl VaultStore {
         today: &str,
         now_ms: u64,
     ) -> Result<ImportResult, VaultError> {
-        self.require_open_session(true)?;
+        self.require_open_session()?;
         let mut reader = self.open_package(source, secret)?;
         reader.verify_tail()?;
         let mut guard = self.session();
