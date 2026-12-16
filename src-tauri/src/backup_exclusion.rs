@@ -238,8 +238,9 @@ mod tests {
     /// start-up remembers the data folder (`configure`): off iOS neither refuses, and the folder is
     /// not made or touched. The only test that sets the folder; off iOS that changes nothing for
     /// the other tests in this binary, which call `ensure` through the vault commands. The folder
-    /// stays set after this test's temporary directory is deleted: on iOS every later `ensure` in
-    /// the binary would make it again, which is harmless there, and no iOS job runs these tests.
+    /// stays set after this test's temporary directory is deleted: where `ensure` makes the folder
+    /// (iOS, and a Mac once #696 is in), a later `ensure` in the binary makes it again under the
+    /// system's temporary folder, which is harmless; no iOS job runs these tests.
     #[test]
     fn ensure_accepts_before_and_after_the_data_folder_is_configured_off_ios() {
         let temp = tempfile::tempdir().unwrap();
@@ -248,8 +249,10 @@ mod tests {
         assert!(ensure().is_ok());
         assert!(configure(data_home.clone()).is_ok());
         assert!(ensure().is_ok());
-        #[cfg(not(target_os = "ios"))]
-        assert!(!data_home.exists(), "only iOS makes the folder");
+        // As `nothing_changes_off_ios` will say once the Mac's Time Machine choice (#696) is in:
+        // a Mac makes the folder too.
+        #[cfg(not(any(target_os = "ios", target_os = "macos")))]
+        assert!(!data_home.exists(), "only iOS and a Mac make the folder");
     }
 
     #[test]
