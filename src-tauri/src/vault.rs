@@ -82,6 +82,8 @@ mod hidden_folders_tests;
 #[cfg(test)]
 mod hidden_profiles_tests;
 #[cfg(test)]
+mod hidden_records_tests;
+#[cfg(test)]
 mod new_marker_tests;
 #[cfg_attr(not(test), allow(dead_code))]
 mod profile_export;
@@ -1012,6 +1014,20 @@ impl Manifest {
                     .folder_ids
                     .iter()
                     .any(|folder_id| self.folder_in_reach(*folder_id)))
+    }
+
+    /// The document `record_id` if a per-document command may answer about it: in reach and not
+    /// hidden on its own or as damaged (#763). **Anything that returns a document's bytes or data
+    /// looks the document up here**: its view, photo, lock check and unlock, page boxes, text, a
+    /// saved copy and its name, video playback, its kept AI answers, the identifiers it is
+    /// checked against, and whether the camera made it. A hidden document is not found by any of
+    /// them, as an unknown one is. Unhiding, the hidden lists and moving a document to another
+    /// person act on it without answering about its contents, so they still ask
+    /// `record_in_reach`; backups and set-asides copy objects without this lookup.
+    pub(crate) fn readable_record(&self, record_id: Uuid) -> Option<&StoredRecord> {
+        self.records.iter().find(|record| {
+            record.id == record_id && record.hidden.is_none() && self.record_in_reach(record)
+        })
     }
 
     /// `record_in_reach` for a caller that filters many documents: `folders_in_reach` is the
@@ -2142,6 +2158,39 @@ impl VaultStore {
             crate::cloud_ai::on_lock();
             guard
         })
+    }
+
+    /// Drops what this run of the app remembered about the vault that was here (#683): a new
+    /// vault set up in its place starts with none of it. The linked devices found gone, how far
+    /// each clinic code request got, and the list of camera-made records; the approval polling
+    /// progress went with `invalidate_collection_cache`. Ids and counts, never a document.
+    /// Called with the session held, as every reader of these takes them. Not the push inbox:
+    /// `admit_push_token` takes it before the session, and the tokens it has seen belong to the
+    /// device, not to a vault.
+    fn forget_run_state(&self) {
+        self.gone_links
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        self.approval_codes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        *self
+            .camera_made
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
+
+    /// `Locked` unless a session is open. For commands that change a setting of the device and
+    /// touch nothing in the vault (#679): the renderer only offers them while unlocked, and the
+    /// native side holds them to that (THREAT_MODEL.md IPC-01).
+    pub(crate) fn require_unlocked(&self) -> Result<(), VaultError> {
+        if self.session().is_some() {
+            Ok(())
+        } else {
+            Err(VaultError::Locked)
+        }
     }
 
     /// Whether the vault is unlocked, without waiting: `None` while another call holds the
@@ -4805,9 +4854,7 @@ impl VaultStore {
     ) -> Result<(), VaultError> {
         let record = unlocked
             .manifest
-            .records
-            .iter()
-            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+            .readable_record(record_id)
             .ok_or(VaultError::NotFound)?;
         let original = prefer_original
             .then_some(record.original_pdf.as_ref())
@@ -4851,9 +4898,7 @@ impl VaultStore {
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
         let record = unlocked
             .manifest
-            .records
-            .iter()
-            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+            .readable_record(record_id)
             .ok_or(VaultError::NotFound)?;
         // The name is asked for just before a save picker opens. Refuse here, as
         // `export` will, so nobody chooses a destination for a lost object.
@@ -5002,15 +5047,10 @@ impl VaultStore {
         {
             let guard = self.session();
             let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
-            let record = unlocked
+            unlocked
                 .manifest
-                .records
-                .iter()
-                .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+                .readable_record(record_id)
                 .ok_or(VaultError::NotFound)?;
-            if record.hidden.is_some() {
-                return Err(VaultError::NotFound);
-            }
         }
         let id = Uuid::new_v4();
         let _in_flight = ExportInFlight::new(id);
@@ -5108,9 +5148,7 @@ impl VaultStore {
         }
         known.names.extend(former_names);
         let record = manifest
-            .records
-            .iter()
-            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+            .readable_record(record_id)
             .ok_or(VaultError::NotFound)?;
         if let Some(delivery) = record
             .delivery
@@ -6322,6 +6360,7 @@ impl VaultStore {
         self.idle.disarm();
         // How that vault's last session ended is nothing to the next one's.
         self.forget_last_session();
+        self.forget_run_state();
         let resumed = confirmed.is_none() && finish_pending_resets(&self.root)?;
         if !self.root.exists() {
             return if resumed {
@@ -14495,6 +14534,57 @@ mod tests {
         assert_eq!(set_aside_folders(&root).len(), 1);
         store.unlock(PASSWORD).unwrap();
         assert_eq!(store.snapshot().unwrap().records.len(), 2);
+    }
+
+    /// #683: a new vault set up where one was set aside starts with nothing this run remembered
+    /// about the old one. A lock keeps it (the control): it is the same vault afterwards.
+    #[test]
+    fn a_reset_forgets_what_this_run_remembered_about_the_vault_and_a_lock_does_not() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = VaultStore::new(temp.path().join("vault"));
+        store.create(PASSWORD, "Jamie", 1).unwrap();
+        let link = Uuid::new_v4();
+        let request = Uuid::new_v4();
+        let remember = || {
+            store.gone_links.lock().unwrap().insert(link);
+            store
+                .approval_codes
+                .lock()
+                .unwrap()
+                .insert(request, Default::default());
+        };
+        let remembered = || {
+            (
+                store.link_gone(link),
+                store.approval_codes.lock().unwrap().contains_key(&request),
+            )
+        };
+        remember();
+        store.lock();
+        assert_eq!(remembered(), (true, true));
+        store.unlock(PASSWORD).unwrap();
+        // Set aside while open, and again from the unlock screen.
+        store.reset().unwrap();
+        assert_eq!(remembered(), (false, false));
+        store.create(PASSWORD, "Jamie", 1).unwrap();
+        remember();
+        store.lock();
+        store.reset().unwrap();
+        assert_eq!(remembered(), (false, false));
+    }
+
+    /// #679: what the device-setting commands ask first.
+    #[test]
+    fn require_unlocked_is_locked_without_a_session() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = VaultStore::new(temp.path().join("vault"));
+        assert!(matches!(store.require_unlocked(), Err(VaultError::Locked)));
+        store.create(PASSWORD, "Jamie", 1).unwrap();
+        assert!(store.require_unlocked().is_ok());
+        store.lock();
+        assert!(matches!(store.require_unlocked(), Err(VaultError::Locked)));
+        store.unlock(PASSWORD).unwrap();
+        assert!(store.require_unlocked().is_ok());
     }
 
     #[test]

@@ -2730,9 +2730,12 @@ struct ModelIndexRequest {
 /// outside the vault. Returns the status of the model now in use.
 #[tauri::command]
 async fn ai_model_use(
+    store: State<'_, StoreHandle>,
     models: State<'_, Arc<local_model::Store>>,
     request: ModelIndexRequest,
 ) -> Result<local_model::ModelStatus, ModelFailure> {
+    let store = store.pin();
+    require_unlocked(store.arc()).await?;
     let models = Arc::clone(models.inner());
     tauri::async_runtime::spawn_blocking(move || {
         models.use_model(request.index)?;
@@ -2793,6 +2796,19 @@ impl From<local_model::ModelError> for ModelFailure {
                 local_model::ModelError::Unsupported(reason) => Some(reason),
                 _ => None,
             },
+        }
+    }
+}
+
+/// A model command refused for the vault's state (#679): `locked`, or as a storage failure.
+impl From<VaultError> for ModelFailure {
+    fn from(error: VaultError) -> Self {
+        match error {
+            VaultError::Locked => Self {
+                code: "locked",
+                reason: None,
+            },
+            _ => local_model::ModelError::Storage.into(),
         }
     }
 }
@@ -3030,6 +3046,7 @@ async fn ai_model_download(
     request: Option<ModelIndexRequest>,
 ) -> CommandResult<ModelAddOutcome> {
     let store = store.pin();
+    require_unlocked(store.arc()).await?;
     let index = request.map_or(0, |request| request.index);
     use tauri::Emitter;
     let _open = ActivityHold::new(store.idle());
@@ -3092,9 +3109,12 @@ fn ai_model_add_cancel(models: State<'_, Arc<local_model::Store>>) {
 /// one in use, In use moves to another installed model, or to none.
 #[tauri::command]
 async fn ai_model_remove(
+    store: State<'_, StoreHandle>,
     models: State<'_, Arc<local_model::Store>>,
     request: Option<ModelIndexRequest>,
 ) -> Result<local_model::ModelStatus, ModelFailure> {
+    let store = store.pin();
+    require_unlocked(store.arc()).await?;
     let models = Arc::clone(models.inner());
     tauri::async_runtime::spawn_blocking(move || {
         models.remove(request.map(|request| request.index))?;
@@ -4153,7 +4173,12 @@ async fn android_notices_status() -> CommandResult<android_notices::Status> {
 /// Turns the Android notices check on or off. The phone's notification permission is asked for only
 /// when it is turned on, never before; a refusal turns the switch off again and the status says why.
 #[tauri::command]
-async fn android_notices_set(enabled: bool) -> CommandResult<android_notices::Status> {
+async fn android_notices_set(
+    store: State<'_, StoreHandle>,
+    enabled: bool,
+) -> CommandResult<android_notices::Status> {
+    let store = store.pin();
+    require_unlocked(store.arc()).await?;
     tauri::async_runtime::spawn_blocking(move || android_notices().set(enabled))
         .await
         .map_err(|_| PublicError::from(VaultError::Storage))?
@@ -4222,6 +4247,7 @@ async fn background_set_keep_running(
     enabled: bool,
 ) -> CommandResult<desktop_background::Status> {
     let store = store.pin();
+    require_unlocked(store.arc()).await?;
     #[cfg(desktop)]
     {
         let background = background_state(&app)?;
@@ -4245,8 +4271,11 @@ async fn background_set_keep_running(
 #[tauri::command]
 async fn background_set_start_at_login(
     app: tauri::AppHandle,
+    store: State<'_, StoreHandle>,
     enabled: bool,
 ) -> CommandResult<desktop_background::Status> {
+    let store = store.pin();
+    require_unlocked(store.arc()).await?;
     #[cfg(desktop)]
     {
         let background = background_state(&app)?;
@@ -4639,6 +4668,18 @@ fn vault_set_auto_lock(store: State<'_, StoreHandle>, request: AutoLockRequest) 
     store
         .idle()
         .set_delay_minutes(request.minutes, Instant::now());
+}
+
+/// `Locked` unless the vault is unlocked (#679). For the commands that change a setting of this
+/// device and touch nothing in the vault: the screens that offer them exist only while unlocked,
+/// and the native side holds them to that too (THREAT_MODEL.md IPC-01). Asked on the blocking
+/// pool: an unlock under way holds the session for seconds.
+/// `every_device_setting_command_asks_for_an_unlocked_vault_first` lists them.
+async fn require_unlocked(store: &Arc<VaultStore>) -> Result<(), VaultError> {
+    let store = Arc::clone(store);
+    tauri::async_runtime::spawn_blocking(move || store.require_unlocked())
+        .await
+        .map_err(|_| VaultError::Storage)?
 }
 
 /// Runs a vault operation on the blocking thread pool.
@@ -5133,6 +5174,7 @@ async fn vault_set_notifications(
     enabled: bool,
 ) -> CommandResult<document_notification_runtime::Status> {
     let store = store.pin();
+    require_unlocked(store.arc()).await?;
     let store = Arc::clone(store.arc());
     let status = tauri::async_runtime::spawn_blocking({
         let store = Arc::clone(&store);
@@ -5281,6 +5323,7 @@ async fn vault_set_automatic_document_checks(
     store: tauri::State<'_, StoreHandle>,
 ) -> CommandResult<document_notification_runtime::Status> {
     let store = store.pin();
+    require_unlocked(store.arc()).await?;
     let store = Arc::clone(store.arc());
     tauri::async_runtime::spawn_blocking(move || store.set_automatic_checks(enabled))
         .await
@@ -6084,8 +6127,18 @@ struct ProfileExportPrepared {
     export_id: Uuid,
     /// The generated key as it is shown (7 groups of 4), once; none when the patient typed a
     /// passphrase of their own. It is not stored in the vault: lost, the person exports again.
-    generated_key: Option<String>,
+    generated_key: Option<ShownPackageKey>,
     summary: ProfileExportSummary,
+}
+
+/// A generated handover key on its way to the renderer, wiped from native memory once it has
+/// been serialized, as [`ShownRecoveryKey`] is (#695). (The serialized response is Tauri's to free.)
+struct ShownPackageKey(Zeroizing<String>);
+
+impl Serialize for ShownPackageKey {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
 }
 
 /// A pick made earlier, asked for by its id (the handover export's save step).
@@ -6139,7 +6192,7 @@ async fn vault_profile_export_prepare(
         }
         None => {
             let (key, text) = vault::generate_package_key();
-            (ProfileExportSecret::Key(key), Some((*text).clone()))
+            (ProfileExportSecret::Key(key), Some(ShownPackageKey(text)))
         }
     };
     let report = run_blocking(store.arc(), move |store| {
@@ -6389,23 +6442,22 @@ enum ProfileImportSecretValue {
 impl ProfileImportSecretValue {
     /// The key or the passphrase a patient typed for a handover file: exactly one.
     fn parse(key: Option<String>, passphrase: Option<String>) -> Result<Self, PublicError> {
+        // Wrapped before anything is decided, so that a refusal (both given, or neither) wipes
+        // them too (#695).
+        let key = key.map(Zeroizing::new);
+        let passphrase = passphrase.map(Zeroizing::new);
         match (key, passphrase) {
-            (Some(text), None) => {
-                let text = Zeroizing::new(text);
-                vault::parse_package_key(&text)
-                    .map(Self::Key)
-                    .map_err(|error| {
-                        let mut public = PublicError::from(VaultError::Invalid);
-                        public.code = match error {
-                            vault::PackageError::RecoveryKeyEntered => {
-                                "package_key_is_recovery_key"
-                            }
-                            _ => "package_key_typo",
-                        };
-                        public
-                    })
-            }
-            (None, Some(passphrase)) => Ok(Self::Passphrase(Zeroizing::new(passphrase))),
+            (Some(text), None) => vault::parse_package_key(&text)
+                .map(Self::Key)
+                .map_err(|error| {
+                    let mut public = PublicError::from(VaultError::Invalid);
+                    public.code = match error {
+                        vault::PackageError::RecoveryKeyEntered => "package_key_is_recovery_key",
+                        _ => "package_key_typo",
+                    };
+                    public
+                }),
+            (None, Some(passphrase)) => Ok(Self::Passphrase(passphrase)),
             _ => Err(VaultError::Invalid.into()),
         }
     }
@@ -6427,6 +6479,14 @@ struct ProfileImportInspectRequest {
     key: Option<String>,
     #[serde(default)]
     passphrase: Option<String>,
+}
+
+// Wiped however the command ends, a pick that is gone included (#695).
+impl Drop for ProfileImportInspectRequest {
+    fn drop(&mut self) {
+        self.key.zeroize();
+        self.passphrase.zeroize();
+    }
 }
 
 /// A person this vault already holds, from the same file or the same documents.
@@ -6480,34 +6540,45 @@ async fn vault_profile_import_inspect(
     app: tauri::AppHandle,
     store: State<'_, StoreHandle>,
     picks: State<'_, Arc<PendingPicks>>,
-    request: ProfileImportInspectRequest,
+    throttle: State<'_, Arc<AttemptThrottle>>,
+    mut request: ProfileImportInspectRequest,
 ) -> CommandResult<ProfileImportPreview> {
     let store = store.pin();
     let source = picks
         .profile_imports
         .peek_within(request.pick_id, picks.session(), TEXT_TICKET_TTL)
         .ok_or(VaultError::NotFound)?;
-    let secret = ProfileImportSecretValue::parse(request.key, request.passphrase)?;
-    run_blocking(store.arc(), move |store| {
-        let file = open_profile_import_source(&app, source)?;
-        let preview =
-            store.inspect_profile_package(file, secret.as_secret(), &request.today, now_ms())?;
-        Ok(ProfileImportPreview {
-            exported_at_ms: preview.exported_at_ms,
-            display_name: preview.display_name,
-            full_name: preview.full_name,
-            birth_date: preview.birth_date,
-            previous_full_names: preview.previous_full_names,
-            previous_names_too_many: preview.previous_names_too_many,
-            documents: preview.documents,
-            hidden: preview.hidden,
-            folders: preview.folders,
-            ai_answers: preview.ai_answers,
-            with_clinic_evidence: preview.with_clinic_evidence,
-            history_entries: preview.history_entries,
-            plaintext_bytes: preview.plaintext_bytes,
-            already_here: preview.already_here.map(ProfileAlreadyHere::from),
+    let secret = ProfileImportSecretValue::parse(request.key.take(), request.passphrase.take())?;
+    // The pick stays for the import, so the same file could be tried again and again: each try
+    // is counted as a backup's secret is, in its own count (#695).
+    let holds = Holds::of(&store);
+    tried(throttle.inner(), Attempt::Handover, holds, async move {
+        run_blocking(store.arc(), move |store| {
+            let file = open_profile_import_source(&app, source)?;
+            let preview = store.inspect_profile_package(
+                file,
+                secret.as_secret(),
+                &request.today,
+                now_ms(),
+            )?;
+            Ok(ProfileImportPreview {
+                exported_at_ms: preview.exported_at_ms,
+                display_name: preview.display_name,
+                full_name: preview.full_name,
+                birth_date: preview.birth_date,
+                previous_full_names: preview.previous_full_names,
+                previous_names_too_many: preview.previous_names_too_many,
+                documents: preview.documents,
+                hidden: preview.hidden,
+                folders: preview.folders,
+                ai_answers: preview.ai_answers,
+                with_clinic_evidence: preview.with_clinic_evidence,
+                history_entries: preview.history_entries,
+                plaintext_bytes: preview.plaintext_bytes,
+                already_here: preview.already_here.map(ProfileAlreadyHere::from),
+            })
         })
+        .await
     })
     .await
 }
@@ -6527,6 +6598,14 @@ struct ProfileImportRequest {
     /// Make the person although this vault already has them.
     #[serde(default)]
     allow_duplicate: bool,
+}
+
+// Wiped however the command ends (#695).
+impl Drop for ProfileImportRequest {
+    fn drop(&mut self) {
+        self.key.zeroize();
+        self.passphrase.zeroize();
+    }
 }
 
 /// What an import did, in counts that name no document, and the receipt code the source can
@@ -6556,60 +6635,68 @@ async fn vault_profile_import(
     app: tauri::AppHandle,
     store: State<'_, StoreHandle>,
     picks: State<'_, Arc<PendingPicks>>,
-    request: ProfileImportRequest,
+    throttle: State<'_, Arc<AttemptThrottle>>,
+    mut request: ProfileImportRequest,
 ) -> CommandResult<ProfileImportOutcome> {
     let store = store.pin();
     // The secret is read first: a key that is mistyped is told so with the pick still there to
     // try again, and the pick is spent only by a try that goes ahead. The patient may have been
     // a while at the preview, so it keeps as long as the preparation of an export does.
-    let secret = ProfileImportSecretValue::parse(request.key, request.passphrase)?;
-    let source = picks
-        .profile_imports
-        .take_within(request.pick_id, picks.session(), TEXT_TICKET_TTL)
-        .ok_or(VaultError::NotFound)?;
+    let secret = ProfileImportSecretValue::parse(request.key.take(), request.passphrase.take())?;
     let options = vault::ImportOptions {
-        display_name: request.display_name,
+        display_name: request.display_name.take(),
         allow_duplicate: request.allow_duplicate,
     };
-    run_blocking(store.arc(), move |store| {
-        let file = open_profile_import_source(&app, source)?;
-        let result = store.import_profile_package(
-            file,
-            secret.as_secret(),
-            &options,
-            &request.today,
-            now_ms(),
-        )?;
-        Ok(match result {
-            vault::ImportResult::Imported(done) => ProfileImportOutcome {
-                status: "imported",
-                profile_id: Some(done.profile_id),
-                documents: done.documents,
-                folders: done.folders,
-                hidden: done.hidden,
-                ai_answers: done.ai_answers,
-                ai_answers_dropped: done.ai_answers_dropped,
-                evidence_kept: done.evidence_kept,
-                evidence_dropped: done.evidence_dropped,
-                history_entries: done.history_entries,
-                receipt_code: Some(done.receipt_code),
-                already_here: None,
-            },
-            vault::ImportResult::AlreadyHere(found) => ProfileImportOutcome {
-                status: "alreadyHere",
-                profile_id: None,
-                documents: 0,
-                folders: 0,
-                hidden: 0,
-                ai_answers: 0,
-                ai_answers_dropped: 0,
-                evidence_kept: 0,
-                evidence_dropped: 0,
-                history_entries: 0,
-                receipt_code: None,
-                already_here: Some(found.into()),
-            },
+    // Counted as the inspect is, in the handover count (#695). The pick is taken inside, so a
+    // try refused to wait does not spend it.
+    let picks = Arc::clone(picks.inner());
+    let holds = Holds::of(&store);
+    tried(throttle.inner(), Attempt::Handover, holds, async move {
+        let source = picks
+            .profile_imports
+            .take_within(request.pick_id, picks.session(), TEXT_TICKET_TTL)
+            .ok_or(VaultError::NotFound)?;
+        run_blocking(store.arc(), move |store| {
+            let file = open_profile_import_source(&app, source)?;
+            let result = store.import_profile_package(
+                file,
+                secret.as_secret(),
+                &options,
+                &request.today,
+                now_ms(),
+            )?;
+            Ok(match result {
+                vault::ImportResult::Imported(done) => ProfileImportOutcome {
+                    status: "imported",
+                    profile_id: Some(done.profile_id),
+                    documents: done.documents,
+                    folders: done.folders,
+                    hidden: done.hidden,
+                    ai_answers: done.ai_answers,
+                    ai_answers_dropped: done.ai_answers_dropped,
+                    evidence_kept: done.evidence_kept,
+                    evidence_dropped: done.evidence_dropped,
+                    history_entries: done.history_entries,
+                    receipt_code: Some(done.receipt_code),
+                    already_here: None,
+                },
+                vault::ImportResult::AlreadyHere(found) => ProfileImportOutcome {
+                    status: "alreadyHere",
+                    profile_id: None,
+                    documents: 0,
+                    folders: 0,
+                    hidden: 0,
+                    ai_answers: 0,
+                    ai_answers_dropped: 0,
+                    evidence_kept: 0,
+                    evidence_dropped: 0,
+                    history_entries: 0,
+                    receipt_code: None,
+                    already_here: Some(found.into()),
+                },
+            })
         })
+        .await
     })
     .await
 }
@@ -10329,11 +10416,14 @@ async fn vault_reset(
     app: tauri::AppHandle,
     store: State<'_, StoreHandle>,
     picks: State<'_, Arc<PendingPicks>>,
+    received: State<'_, Arc<ReceivedFiles>>,
     throttle: State<'_, Arc<AttemptThrottle>>,
     request: ResetRequest,
     locale: Option<UiLocale>,
 ) -> CommandResult<bool> {
     let store = store.pin();
+    // The screen's own handle: `store` is the named vault's from the confirmation on.
+    let vaults = store.clone();
     let locale = locale.unwrap_or_default();
     if !locale.reset_phrase_matches(&request.confirmation)? {
         return Err(PublicError::from(VaultError::Invalid));
@@ -10377,12 +10467,23 @@ async fn vault_reset(
         return Err(VaultError::NotFound.into());
     };
     let (expected, reset_id) = checked?;
+    // Whether the vault to set aside is the one the screen is on: the files waiting to be filed
+    // were offered to that one, not to another vault named from its lock screen. Asked of the
+    // screen as it is now, after the dialog, not of the vault this command began on: the screen
+    // may have moved to the named vault meanwhile. If it moves after this line, the move itself
+    // clears the queue, so what is left of the window can only clear too much, never too little.
+    let on_screen = Arc::ptr_eq(vaults.following().arc(), store.arc());
     // Capture the known Keychain entries before the operation, but only erase them after the
     // vault we confirmed was actually set aside.
     #[cfg(target_os = "ios")]
     let ids = store.iphone_destination_ids().unwrap_or_default();
     #[cfg(target_os = "ios")]
     let open_vault = store.open_vault_id();
+    // A set-aside ends the session if one is open, so it stops what a lock stops (#683): the
+    // screen only offers it while locked, and the native side does not rely on that. Before the
+    // session goes, and again once it has, for what began meanwhile.
+    cancel_native_pdf(&app);
+    stop_work_for_lock(&picks);
     {
         let target = store.clone();
         let name = zeroize::Zeroizing::new(name.to_owned());
@@ -10390,8 +10491,24 @@ async fn vault_reset(
             .await
             .unwrap_or(Err(VaultError::Storage))?;
     }
-    picks.clear();
-    cloud_ai_on_lock();
+    stop_work_for_lock(&picks);
+    // The files the operating system offered the app wait for the vault the screen is on (#683):
+    // when that is the vault set aside, they go, and do not follow the owner into the vault opened
+    // or set up next. Setting aside another vault, named from this one's lock screen, leaves them.
+    // Then the screen starts on the default vault, as it does after a lock (#357); if that moves
+    // it, the waiting files go as on any move.
+    {
+        let picks = Arc::clone(picks.inner());
+        let received = Arc::clone(received.inner());
+        let _ = tauri::async_runtime::spawn_blocking(move || {
+            if on_screen {
+                received.clear();
+            }
+            vaults.return_to_default(|| stop_work_for_switch(&picks, &received));
+        })
+        .await;
+    }
+    cancel_native_pdf(&app);
     #[cfg(target_os = "ios")]
     {
         let memory = ios_push_native::KeychainMemory(app.clone());
@@ -11441,6 +11558,8 @@ mod tests {
                 "vault_add_vault",
                 "tauri::async_runtime::spawn_blocking(move || {",
             ),
+            // A set-aside ends an open session too (#683).
+            ("vault_reset", "target.set_aside_named(&name, expected)"),
         ] {
             let start = code
                 .find(&format!("\nasync fn {command}("))
@@ -11458,6 +11577,110 @@ mod tests {
                 after_step[awaited..].contains("cancel_native_pdf(&"),
                 "{command} must cancel the native reader again once the lock has run"
             );
+        }
+    }
+
+    /// The body of command `name` in this file's code, without its tests and comment lines.
+    fn command_body(name: &str) -> String {
+        let source = include_str!("lib.rs");
+        let production = source.split("\n#[cfg(test)]\nmod tests {").next().unwrap();
+        let code: String = production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .map(|line| format!("{line}\n"))
+            .collect();
+        let start = code
+            .find(&format!("\nasync fn {name}("))
+            .unwrap_or_else(|| panic!("{name} is defined"));
+        let rest = &code[start + 1..];
+        rest[..rest.find("\n}\n").expect("the end of the command")].to_owned()
+    }
+
+    /// #683: setting a vault aside ends its session if one is open, so it stops what a lock
+    /// stops (the model helper with its text, a page being drawn, a text being read), before the
+    /// session goes and again after. `stop_work_for_lock` is that one list.
+    #[test]
+    fn a_set_aside_stops_the_work_a_lock_stops_before_and_after_the_session_goes() {
+        let body = command_body("vault_reset");
+        let erase = body
+            .find("target.set_aside_named(&name, expected)")
+            .expect("the step that ends the session");
+        assert!(body[..erase].contains("stop_work_for_lock(&picks);"));
+        assert!(body[..erase].contains("cancel_native_pdf(&app);"));
+        assert!(body[erase..].contains("stop_work_for_lock(&picks);"));
+    }
+
+    /// #683: the files shared to the app and waiting to be filed wait for the vault on screen. They
+    /// are dropped when that vault is set aside, once it is gone and never before (a declined or
+    /// failed set-aside keeps them), and not when another vault is. The screen goes back to the
+    /// default vault as after a lock.
+    #[test]
+    fn a_set_aside_drops_the_files_waiting_to_be_filed_once_the_vault_is_gone() {
+        let body = command_body("vault_reset");
+        let erase = body
+            .find("target.set_aside_named(&name, expected)")
+            .expect("the step that ends the session");
+        assert!(!body[..erase].contains("received.clear()"));
+        assert!(!body[..erase].contains("return_to_default("));
+        // Only when the vault set aside is the one the screen is on: the files waiting were offered
+        // to that vault, and setting aside another one from its lock screen must not lose them.
+        let dropped = body[erase..]
+            .find("if on_screen {\n                received.clear();\n            }")
+            .expect("the waiting files are dropped with the vault on screen only");
+        assert_eq!(body.matches("received.clear()").count(), 1);
+        let which = body
+            .find("let on_screen = Arc::ptr_eq(vaults.following().arc(), store.arc());")
+            .expect("which vault is on screen is read, of the screen as it is then");
+        assert!(which < erase, "read before the vault goes");
+        // After the dialog: the screen may have moved to the named vault while it was open.
+        assert!(body.find("confirmed_natively(").expect("the dialog") < which);
+        let moved = body[erase..]
+            .find("vaults.return_to_default(|| stop_work_for_switch(&picks, &received));")
+            .expect("the screen returns to the default vault");
+        assert!(dropped < moved);
+        // The handle that moves the screen is the screen's own, taken before `store` is the
+        // named vault's.
+        let own = body.find("let vaults = store.clone();").expect("vaults");
+        assert!(own < body.find("let Some((store, checked)) = target").unwrap());
+    }
+
+    /// #679: a command that changes a setting of this device asks for an unlocked vault before
+    /// anything else, though it touches nothing in the vault. The screens that offer these exist
+    /// only while unlocked; the native side holds them to it (THREAT_MODEL.md IPC-01). A new
+    /// command of this kind belongs in this list.
+    #[test]
+    fn every_device_setting_command_asks_for_an_unlocked_vault_first() {
+        for command in [
+            "ai_model_use",
+            "ai_model_download",
+            "ai_model_remove",
+            "android_notices_set",
+            "background_set_keep_running",
+            "background_set_start_at_login",
+            "vault_set_notifications",
+            "vault_set_automatic_document_checks",
+        ] {
+            let body = command_body(command);
+            let check = body
+                .find("require_unlocked(store.")
+                .unwrap_or_else(|| panic!("{command} asks for an unlocked vault"));
+            assert!(
+                body[check..].starts_with("require_unlocked(store.arc()).await?;")
+                    || body[check..].starts_with("require_unlocked(store.pin().arc()).await?;"),
+                "{command}: a refusal ends the command"
+            );
+            // Nothing is started, changed or reserved before it.
+            for early in [
+                "spawn_blocking",
+                "ActivityHold",
+                "background_state(",
+                "active.run(",
+            ] {
+                assert!(
+                    !body[..check].contains(early),
+                    "{command}: {early} comes before the check"
+                );
+            }
         }
     }
 
@@ -12576,6 +12799,17 @@ mod tests {
             (
                 "async fn vault_restore(",
                 "Attempt::Backup",
+                "Holds::of(&store)",
+            ),
+            // A handover file's key or passphrase (#695).
+            (
+                "async fn vault_profile_import_inspect(",
+                "Attempt::Handover",
+                "Holds::of(&store)",
+            ),
+            (
+                "async fn vault_profile_import(",
+                "Attempt::Handover",
                 "Holds::of(&store)",
             ),
         ] {
@@ -19356,6 +19590,36 @@ mod locked_pdf_command_tests {
         ));
     }
 
+    /// A hidden document answers no per-document command (#763): the lock check does not say
+    /// whether it is locked, and the unlock never gives it to the helper, so no visible unlocked
+    /// copy of it is added and the hidden original keeps its name.
+    #[test]
+    fn a_hidden_locked_pdf_is_not_found_and_not_unlocked() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, _, _, locked) = stored(&temp, "FAKE Letter.pdf", fixture("text-aes256.pdf"));
+        store.hide_record(locked, 4).unwrap();
+        let helper_ran = std::cell::Cell::new(false);
+        assert!(matches!(
+            is_locked_pdf(&store, locked),
+            Err(VaultError::NotFound)
+        ));
+        assert!(matches!(
+            unlock_pdf(&store, locked, DOCUMENT_PASSWORD, |pdf, password| {
+                helper_ran.set(true);
+                in_process(pdf, password)
+            }),
+            Err(VaultError::NotFound)
+        ));
+        assert!(
+            !helper_ran.get(),
+            "a hidden document is never given to the helper"
+        );
+        let snapshot = store.snapshot().unwrap();
+        assert_eq!(snapshot.records.len(), 1);
+        assert_eq!(snapshot.records[0].display_name, "FAKE Letter.pdf");
+        assert!(snapshot.records[0].hidden.is_some());
+    }
+
     #[test]
     fn a_locked_file_in_shared_with_me_is_unlocked_there() {
         let temp = tempfile::tempdir().unwrap();
@@ -19433,6 +19697,12 @@ mod locked_pdf_command_tests {
             (readable.profile_id, readable.folder_ids.clone()),
             (profile, vec![folder])
         );
+        // The hidden original is kept but read by no command (#763) until it is unhidden.
+        assert!(matches!(
+            recovered.export(locked, std::io::sink()),
+            Err(VaultError::NotFound)
+        ));
+        recovered.unhide_record(locked).unwrap();
         assert_eq!(exported(&recovered, locked), original);
         assert_eq!(exported(&recovered, copy), copy_bytes);
         let events = vault::history_events_for_test(&recovered); // Also verifies its pinned chain.
@@ -20126,3 +20396,71 @@ mod extraction_acceptance_tests;
 // The demo letters' route, first half (manual, ignored): real FAKE PDFs through the document-text command.
 #[cfg(all(test, target_os = "linux"))]
 mod demo_pdf_route_tests;
+
+/// A hidden document answers no per-document command (#763), here through a command that read it
+/// before the shared read refused hidden documents: where a quote sits on a page.
+#[cfg(test)]
+mod hidden_document_command_tests {
+    use super::*;
+
+    #[test]
+    fn page_boxes_on_a_hidden_document_are_not_found() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Arc::new(VaultStore::new(temp.path().join("FAKE-vault")));
+        store
+            .create("river-azimuth-cobalt-sparrow-934", "FAKE Zorvana", 1)
+            .unwrap();
+        let profile = store.snapshot().unwrap().profiles[0].id;
+        let pdf = store
+            .import(
+                profile,
+                vec![],
+                vec![vault::ImportSource {
+                    display_name: "FAKE letter.pdf".to_owned(),
+                    reader: Box::new(std::io::Cursor::new(b"%PDF-1.7 FAKE letter".to_vec())),
+                }],
+                2,
+            )
+            .unwrap()
+            .imported[0];
+        store.hide_record(pdf, 3).unwrap();
+        let app = tauri::test::mock_builder()
+            .manage(StoreHandle::single(Arc::clone(&store)))
+            .build(production_context())
+            .unwrap();
+        let ask = || {
+            tauri::async_runtime::block_on(vault_page_boxes(
+                app.state(),
+                PageBoxesRequest {
+                    record_id: pdf,
+                    page: 0,
+                    start: 0,
+                    end: 5,
+                    quoted: "FAKE".to_owned(),
+                    password: None,
+                },
+            ))
+            .err()
+            .map(|error| error.code)
+        };
+        // Another test's hide or page view may stop this request first ("cancelled"): that is no
+        // answer either, so ask again until the document itself is the reason.
+        let answer = || {
+            let mut answer = ask();
+            for _ in 0..20 {
+                if answer != Some("cancelled") {
+                    break;
+                }
+                answer = ask();
+            }
+            answer
+        };
+        assert_eq!(answer(), Some("not_found"));
+        // The control: unhidden, the same document is looked up and read again. (The helper this
+        // test binary starts gives no boxes, but the answer is no longer "not found".)
+        store.unhide_record(pdf).unwrap();
+        let unhidden = answer();
+        assert_ne!(unhidden, Some("not_found"));
+        assert_ne!(unhidden, Some("cancelled"));
+    }
+}
