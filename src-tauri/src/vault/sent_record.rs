@@ -501,7 +501,8 @@ impl VaultStore {
         })
     }
 
-    /// A kept message, for the send code (never for the page).
+    /// A kept message, for the tests (the send code and the page read the whole list).
+    #[cfg(test)]
     pub(crate) fn sent_message(&self, message_id: Uuid) -> Result<SentMessage, VaultError> {
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
@@ -772,7 +773,7 @@ impl VaultStore {
         if record.hidden.is_some() || !patient_added(record) {
             return Err(VaultError::Invalid);
         }
-        if record.media_type != "application/pdf" {
+        if !named_as_pdf(record) {
             return Err(VaultError::NotPdf);
         }
         // The caller checks the size against the clinic's limit first and says why; this is the
@@ -809,7 +810,7 @@ impl VaultStore {
                 manifest.record_in_reach_given(&folders, r)
                     && r.hidden.is_none()
                     && patient_added(r)
-                    && r.media_type == "application/pdf"
+                    && named_as_pdf(r)
                     && profile_id.is_none_or(|p| r.profile_id == p)
                     && !unlocked.unavailable.contains(&r.id)
             })
@@ -835,6 +836,18 @@ impl VaultStore {
 /// a clinic-signed copy, a later slice.
 fn patient_added(record: &StoredRecord) -> bool {
     record.delivery.is_none() && record.carried.is_none()
+}
+
+/// A patient's own file is offered as a PDF by its name, as the library shows it: a manual import
+/// keeps every file as `application/octet-stream`. Its bytes are checked for `%PDF-` when it is
+/// read for sending (`read_patient_pdf`).
+fn named_as_pdf(record: &StoredRecord) -> bool {
+    record.media_type == "application/pdf"
+        || record
+            .display_name
+            .trim()
+            .to_ascii_lowercase()
+            .ends_with(".pdf")
 }
 
 /// A document the picker may offer.
@@ -1418,6 +1431,18 @@ mod tests {
             .any(|p| p.record_id == pdf));
         f.store.unhide_record(pdf).unwrap();
         assert!(f.store.read_patient_pdf(pdf, 1 << 20).is_ok());
+        // A file not named as a PDF is neither offered nor read, whatever its bytes.
+        let note = import(&f, "FAKE note.txt", b"%PDF-1.7\nFAKE body\n%%EOF\n");
+        assert!(!f
+            .store
+            .sendable_pdfs(None)
+            .unwrap()
+            .iter()
+            .any(|p| p.record_id == note));
+        assert_eq!(
+            f.store.read_patient_pdf(note, 1 << 20).err(),
+            Some(VaultError::NotPdf)
+        );
     }
 
     #[test]

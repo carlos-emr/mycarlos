@@ -137,13 +137,13 @@ mod portal_client;
 mod portal_delivery;
 mod portal_link;
 mod portal_pickup;
+mod portal_send;
 mod process_flags;
 mod reading_aid;
 mod received;
 mod route_picker;
 mod sealed_inbox;
 mod send_contract;
-mod portal_send;
 #[allow(dead_code)] // Production authenticated clinic linking remains a later step (#55).
 mod signed_pdf;
 mod signed_pdf_helper;

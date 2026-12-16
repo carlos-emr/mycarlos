@@ -13,7 +13,7 @@ use crate::send_contract::{
     json::{self, b64u, Value},
     Domain, KEY_SEAL_INFO, REQUEST_SEAL_INFO,
 };
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use chacha20poly1305::{
     aead::{Aead, KeyInit, Payload},
     ChaCha20Poly1305 as Aead20, Key, Nonce,
@@ -183,7 +183,7 @@ impl Clinic {
 }
 
 /// The FAKE link's clinic id (the accepted-link fixture's).
-const LINK_CLINIC: &str = "clinic-FAKE0001";
+const LINK_CLINIC: &str = "FAKE-m3-clinic";
 
 /// What the FAKE portal holds and how it answers.
 #[derive(Default)]

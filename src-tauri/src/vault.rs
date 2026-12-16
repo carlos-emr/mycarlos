@@ -100,9 +100,9 @@ mod recording;
 // A video the patient picks from their own files: checked, cleaned and sealed.
 mod picked_video;
 // What the patient sent to a clinic (#282, format 22): portal_send.rs and the send commands use it.
-pub(crate) mod sent_record;
 #[cfg(test)]
 mod send_flow_tests;
+pub(crate) mod sent_record;
 
 use ai_results::StoredAiResult;
 pub use ai_results::{check_answer as check_ai_answer, AiResultInfo, AiResultInput, AiTool};
@@ -597,6 +597,16 @@ pub enum VaultError {
     RestoreUnfinished,
     #[error("the file is not a JPEG photo within the size limits")]
     NotPhoto,
+}
+
+/// Tests only: two refusals are equal when they print the same, data included, so a test can
+/// `assert_eq!` a refusal. Production code has no `==` here, as some variants carry errors that
+/// have none.
+#[cfg(test)]
+impl PartialEq for VaultError {
+    fn eq(&self, other: &Self) -> bool {
+        format!("{self:?}") == format!("{other:?}")
+    }
 }
 
 impl From<io::Error> for VaultError {

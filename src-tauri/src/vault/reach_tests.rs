@@ -392,6 +392,8 @@ const ENTRY_POINTS: &[(&str, Reach)] = &[
     // restored only when its person and every folder above it are in reach.
     ("hide_folder", Reach::Asks("folder_in_reach")),
     ("restore_folder", Reach::Asks("folder_parent_in_reach")),
+    // Sending to a clinic (#282): the picked PDF must be in reach to be read for sending.
+    ("read_patient_pdf", Reach::Asks("record_in_reach")),
 ];
 
 /// Functions that take such an id and are not entry points: the helpers themselves.
