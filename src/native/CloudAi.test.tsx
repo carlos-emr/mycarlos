@@ -240,6 +240,202 @@ describe("with the cloud AI flag on", () => {
       );
       expect(await screen.findByText("No key saved.")).toBeVisible();
     });
+
+    it("says each other answer of a key test in its own words", async () => {
+      const user = userEvent.setup();
+      const { bridge } = fakeBridge([home], true);
+      render(<CloudAiSetting bridge={bridge} />);
+      await screen.findByText(/Home laptop/);
+      for (const [outcome, words] of [
+        ["busy", "The service is busy. Try again later."],
+        ["unreachable", "The service could not be reached."],
+        // An answer this screen does not know (a newer native side) is not taken for a good one.
+        ["somethingNew", "The test gave an answer that was not expected."],
+      ] as const) {
+        bridge.testKey = vi.fn(async () => outcome as CloudKeyTest);
+        await user.click(screen.getByRole("button", { name: "Test this key" }));
+        expect(await screen.findByRole("status")).toHaveTextContent(words);
+      }
+    });
+
+    it("a key test that fails clears its running line and says so in an alert", async () => {
+      const user = userEvent.setup();
+      const { bridge } = fakeBridge([home], true);
+      bridge.testKey = vi.fn(async () => {
+        throw new Error("FAKE native failure");
+      });
+      render(<CloudAiSetting bridge={bridge} />);
+      await user.click(
+        await screen.findByRole("button", { name: "Test this key" }),
+      );
+      expect(await screen.findByRole("alert")).toBeVisible();
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(
+        screen.getByRole("button", { name: "Test this key" }),
+      ).toBeEnabled();
+    });
+
+    it("removing one of two keys keeps cloud AI on; removing the last turns it off", async () => {
+      const user = userEvent.setup();
+      const work: CloudKeyInfo = { ...home, id: "key-2", label: "Work" };
+      const { bridge } = fakeBridge([home, work], true);
+      render(<CloudAiSetting bridge={bridge} />);
+      const remove = async (label: string) => {
+        const row = (await screen.findByText(new RegExp(label))).closest("li");
+        await user.click(
+          within(row as HTMLElement).getByRole("button", {
+            name: "Remove key",
+          }),
+        );
+        await user.click(
+          within(screen.getByRole("alertdialog")).getByRole("button", {
+            name: "Remove key",
+          }),
+        );
+        await waitFor(() =>
+          expect(screen.queryByText(new RegExp(label))).toBeNull(),
+        );
+      };
+      await remove("Home laptop");
+      expect(
+        screen.getByRole("button", { name: "Turn off cloud AI" }),
+      ).toBeVisible();
+      await remove("Work");
+      expect(
+        await screen.findByRole("button", {
+          name: "Turn on cloud AI for this vault",
+        }),
+      ).toBeVisible();
+      expect(screen.getByText("No key saved.")).toBeVisible();
+    });
+
+    it("a removal that fails keeps the key listed, says so, and frees the buttons", async () => {
+      const user = userEvent.setup();
+      const { bridge } = fakeBridge([home], true);
+      bridge.removeKey = vi.fn(async () => {
+        throw new Error("FAKE native failure");
+      });
+      render(<CloudAiSetting bridge={bridge} />);
+      await user.click(
+        await screen.findByRole("button", { name: "Remove key" }),
+      );
+      await user.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", {
+          name: "Remove key",
+        }),
+      );
+      expect(await screen.findByRole("alert")).toBeVisible();
+      expect(screen.getByText(/Home laptop/)).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: "Turn off cloud AI" }),
+      ).toBeVisible();
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Remove key" }),
+        ).toBeEnabled(),
+      );
+    });
+
+    it("offers Add key up to four keys and not past them", async () => {
+      const keys = (count: number) =>
+        Array.from({ length: count }, (_, index) => ({
+          ...home,
+          id: `key-${index + 1}`,
+          label: `FAKE key ${index + 1}`,
+        }));
+      const three = render(
+        <CloudAiSetting bridge={fakeBridge(keys(3), true).bridge} />,
+      );
+      await screen.findByText(/FAKE key 3/);
+      expect(screen.getByRole("button", { name: "Add key" })).toBeEnabled();
+      three.unmount();
+      render(<CloudAiSetting bridge={fakeBridge(keys(4), true).bridge} />);
+      await screen.findByText(/FAKE key 4/);
+      expect(screen.getByRole("button", { name: "Add key" })).toBeDisabled();
+    });
+
+    it("closes the add dialog on Cancel and adds nothing", async () => {
+      const user = userEvent.setup();
+      const { bridge } = fakeBridge([], true);
+      render(<CloudAiSetting bridge={bridge} />);
+      await user.click(await screen.findByRole("button", { name: "Add key" }));
+      const dialog = screen.getByRole("dialog");
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(bridge.addKey).not.toHaveBeenCalled();
+      expect(screen.getByText("No key saved.")).toBeVisible();
+    });
+
+    it("a switch that fails stays as it was and says so", async () => {
+      const user = userEvent.setup();
+      const { bridge } = fakeBridge();
+      bridge.setEnabled = vi.fn(async () => {
+        throw new Error("FAKE native failure");
+      });
+      render(<CloudAiSetting bridge={bridge} />);
+      await user.click(
+        await screen.findByRole("checkbox", { name: "I understand this" }),
+      );
+      const turnOn = screen.getByRole("button", {
+        name: "Turn on cloud AI for this vault",
+      });
+      await user.click(turnOn);
+      expect(await screen.findByRole("alert")).toBeVisible();
+      expect(turnOn).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Add key" })).toBeDisabled();
+    });
+
+    it("says so when the setting cannot be read at all", async () => {
+      const { bridge } = fakeBridge();
+      bridge.listKeys = vi.fn(async () => {
+        throw new Error("FAKE native failure");
+      });
+      render(<CloudAiSetting bridge={bridge} />);
+      expect(await screen.findByRole("alert")).toBeVisible();
+      // Nothing was read, so neither "No key saved." nor a key is claimed.
+      expect(screen.queryByText("No key saved.")).toBeNull();
+    });
+
+    // Skipped: a bug, listed in the myCarlos test-bundle umbrella issue. Every failure in this
+    // setting says cloudAi-err-generic, "The key could not be saved.", which is wrong for all but
+    // adding a key: a failed key test, removal, switch or first read saves nothing. Unskip when
+    // each failure has words of its own.
+    it.skip("words a failed key test, removal, switch or read as what failed, not as a save", async () => {
+      const user = userEvent.setup();
+      const saved = "The key could not be saved.";
+      const failing = () =>
+        vi.fn(async () => {
+          throw new Error("FAKE native failure");
+        });
+
+      const tested = fakeBridge([home], true).bridge;
+      tested.testKey = failing();
+      const one = render(<CloudAiSetting bridge={tested} />);
+      await user.click(
+        await screen.findByRole("button", { name: "Test this key" }),
+      );
+      expect(await screen.findByRole("alert")).not.toHaveTextContent(saved);
+      one.unmount();
+
+      const removed = fakeBridge([home], true).bridge;
+      removed.removeKey = failing();
+      const two = render(<CloudAiSetting bridge={removed} />);
+      await user.click(
+        await screen.findByRole("button", { name: "Remove key" }),
+      );
+      await user.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", {
+          name: "Remove key",
+        }),
+      );
+      expect(await screen.findByRole("alert")).not.toHaveTextContent(saved);
+      two.unmount();
+
+      const unread = fakeBridge().bridge;
+      unread.listKeys = failing();
+      render(<CloudAiSetting bridge={unread} />);
+      expect(await screen.findByRole("alert")).not.toHaveTextContent(saved);
+    });
   });
 
   describe("the send step in the preview", () => {
