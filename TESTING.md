@@ -4,8 +4,9 @@
 - **For:** testers, without building anything (a real iPhone needs a build on a Mac).
 - **Source of truth:** `.github/workflows/mycarlos.yml` (the builds) and the app itself; automated tests are in [docs/TESTING-DEV.md](docs/TESTING-DEV.md); where this page and the source differ, the source wins.
 - **Last verified** against `main` at `d55b4777e6a`, 15 December 2026: links, and "Importing from
-  OneDrive on Windows" in full. Before that, at `929765984d0`, 8 December 2026: links, file paths
-  and commands.
+  OneDrive on Windows" in full. Item 13 and the Windows installer check (Open with and Send to)
+  re-checked against `main` at `19e7839c1b9`, 15 December 2026. Before that, at `929765984d0`,
+  8 December 2026: links, file paths and commands.
 
 This guide is for anyone who wants to install an evaluation build and try it, without building
 anything. Every change to `main` publishes installable builds for Windows, macOS, Android and the
@@ -375,9 +376,9 @@ On every platform:
     does. If you stay away longer than that, the vault may instead lock as you return and leave the
     document out; after you unlock, the app says "The transfer did not finish." Either way nothing
     from the vault is shown meanwhile.
-13. **Shared with me.** With myCarlos closed, open a FAKE PDF with it (on Windows, use the
-    command-line forwarding check below; installer **Open with** and **Send to** registration
-    remains pending in #53; on a Mac, use Finder's **Open With** where available). The lock screen says one
+13. **Shared with me.** With myCarlos closed, open a FAKE PDF with it (on Windows, right-click it
+    and choose **Open with > myCarlos**, or **Send to > myCarlos**: see the Windows installer check
+    below; on a Mac, use Finder's **Open With** where available). The lock screen says one
     shared file is waiting, without its name. Unlock: the sidebar shows **Shared with me** with
     "1 new", and the app says the file was added. With one person in the vault it sits among
     their folders; with several, above them, outside everyone's records. Open it: the "new" goes,
@@ -432,8 +433,34 @@ or `\\?\GLOBALROOT\x` on the command line (it is ignored).
 Also record startup/exit races, a second arrival during an import, an unreadable-file
 retry, and password-protected PDF helper operation. Record the exact build and results;
 browser mocks and cross-compilation do not establish these Windows outcomes. This checks
-the executable handoff only; Explorer/Outlook menus, installer registration/uninstall,
-unchanged default PDF handling and Windows 11 Share remain separate acceptance work.
+the executable handoff only; the installer's menus are checked next.
+
+**Windows installer: Open with and Send to (#23; on a real Windows PC).** The installer offers
+myCarlos as an extra app for PDFs and never makes it the default PDF viewer
+(`src-tauri/windows/hooks.nsh`). CI installs it and starts it through Windows's shell on a Windows
+runner (`tests/native-windows/open-with-send-to.spec.ts`), then, after every other Windows test,
+uninstalls and reinstalls it (`tests/native-windows/uninstall-reinstall.spec.ts`). It cannot open
+Explorer's menus or Outlook. Note the PC's default PDF app first.
+
+- Install the evaluation build. Double-click a FAKE PDF: it still opens in the default PDF app.
+  **Settings > Apps > Default apps** still names that app for `.pdf`.
+- Right-click a FAKE PDF in Explorer: **Open with** lists **myCarlos Evaluation** (on Windows 11,
+  under **Open with > Choose another app** if it is not in the short list). Choose it, without
+  ticking "Always": myCarlos starts (or comes to the front) and the file waits as in item 13.
+- Select three FAKE files, two PDFs and a text file renamed `.pdf`, and choose **Send to >
+  myCarlos Evaluation** (Windows 11: **Show more options** first). Do it once unlocked (each file
+  asks; the text file is named as not added) and once locked (the lock screen names nothing; after
+  unlocking, the two PDFs are offered and the text file is not).
+- From Outlook (classic and new) and a webmail page, save a FAKE PDF attachment, then use Open with
+  or Send to on the saved file: Outlook's own attachment menu does not list myCarlos.
+- Uninstall from **Settings > Apps**: **Open with** no longer lists myCarlos, **Send to** has no
+  myCarlos entry, and the default PDF app is the same as before. In `regedit`,
+  `HKEY_CURRENT_USER\Software\Classes\ca.carlos.mycarlos.pdf` is gone and
+  `HKEY_CURRENT_USER\Software\Classes\.pdf\OpenWithProgids` no longer names it.
+- Record the Windows version and build, and the default PDF app.
+
+The Windows 11 **Share** window is separate work: it lists only apps with package identity (#23,
+section 1.4, path 2).
 
 On Android, also check the items in [issue #4](https://github.com/carlos-emr/mycarlos/issues/4):
 

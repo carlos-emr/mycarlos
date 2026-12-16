@@ -11,6 +11,19 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   workers: 1,
   retries: 0,
+  projects: [
+    {
+      name: "installed-app",
+      testIgnore: "**/uninstall-reinstall.spec.ts",
+    },
+    // It uninstalls the app the job installed (and installs it again), so it runs after every
+    // other spec, never between them (#23).
+    {
+      name: "uninstall-reinstall",
+      testMatch: "**/uninstall-reinstall.spec.ts",
+      dependencies: ["installed-app"],
+    },
+  ],
   reporter: [
     ["list"],
     [

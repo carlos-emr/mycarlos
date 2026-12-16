@@ -819,6 +819,51 @@ mod tests {
         );
     }
 
+    /// What Explorer starts myCarlos with (#23): "Open with" runs the ProgID's command
+    /// `"<exe>" "%1"`, one file per start; "Send to" starts the shortcut's program with every
+    /// selected file. Each path is one argument, spaces and non-ASCII included. Windows's own idea
+    /// of an absolute path decides: a drive-relative `C:FAKE.pdf` and a rooted `\FAKE.pdf` depend
+    /// on the app's working directory and current drive, which the patient did not choose.
+    #[cfg(windows)]
+    #[test]
+    fn keeps_the_paths_explorer_passes_and_drops_the_rest_on_windows() {
+        let exe = OsString::from(
+            r"C:\Users\FAKE\AppData\Local\myCarlos Evaluation\mycarlos-tauri-poc.exe",
+        );
+        let open_with = r"C:\Users\FAKE\Downloads\FAKE José 结果 (1).pdf";
+        assert_eq!(
+            accept_command_line([exe.clone(), OsString::from(open_with)]),
+            (1, vec![ReceivedSource::Path(PathBuf::from(open_with))])
+        );
+        let send_to = [
+            r"C:\Users\FAKE\Documents\FAKE first.pdf",
+            r"\\fake-server\share\FAKE second.pdf",
+            r"\\?\C:\Users\FAKE\Documents\FAKE third.pdf",
+            r"\\?\UNC\fake-server\share\FAKE fourth.pdf",
+        ];
+        let (offered, kept) =
+            accept_command_line(std::iter::once(exe.clone()).chain(send_to.map(OsString::from)));
+        assert_eq!(offered, 4);
+        assert_eq!(
+            kept,
+            send_to.map(|path| ReceivedSource::Path(PathBuf::from(path)))
+        );
+        for dropped in [
+            r"C:FAKE.pdf",
+            r"\FAKE.pdf",
+            r"FAKE.pdf",
+            r"..\FAKE.pdf",
+            r"\\.\pipe\FAKE.pdf",
+            r"\\?\GLOBALROOT\Device\FAKE\a.pdf",
+        ] {
+            assert_eq!(
+                accept_command_line([exe.clone(), OsString::from(dropped)]),
+                (1, Vec::new()),
+                "{dropped}"
+            );
+        }
+    }
+
     #[test]
     fn startup_and_early_forwarded_argv_share_filtering_and_arrival_order() {
         let first = std::env::temp_dir().join("FAKE José 结果.pdf");
