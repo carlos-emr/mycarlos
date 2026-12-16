@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import axe from "axe-core";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { setLocaleOverride } from "../i18n";
 import { humanText } from "../test/humanText";
 import type { PendingRecording } from "../vault";
@@ -109,6 +109,45 @@ describe("RecordingRecovery", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ask me later" }));
     expect(onLater).toHaveBeenCalledTimes(2);
     expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  // RecordingRecovery.tsx l.54, which the cases above do not reach: a press inside the question
+  // stays with it, and the question is not answered or put off by it; a press on the backdrop
+  // still goes on. This is the dialogs' shared guard (their backdrops close on a press, so one
+  // inside must not reach them). In the library no press handler in the React tree is behind this
+  // question; the document-level one a menu adds while open (MenuButton) is, and the guard keeps a
+  // press inside from it too.
+  it("keeps a press inside the question from the page behind it", () => {
+    const page = vi.fn();
+    // A listener on the document, as a menu's "a press outside closes it" is (MenuButton).
+    const documentPress = vi.fn();
+    document.addEventListener("mousedown", documentPress);
+    onTestFinished(() =>
+      document.removeEventListener("mousedown", documentPress),
+    );
+    const onAnswer = vi.fn();
+    const onLater = vi.fn();
+    render(
+      <div onMouseDown={page}>
+        <RecordingRecovery
+          recording={recording()}
+          busy={false}
+          onAnswer={onAnswer}
+          onLater={onLater}
+        />
+      </div>,
+    );
+    const question = screen.getByRole("alertdialog");
+    fireEvent.mouseDown(question);
+    fireEvent.mouseDown(screen.getByRole("button", { name: "Keep the video" }));
+    expect(page).not.toHaveBeenCalled();
+    expect(documentPress).not.toHaveBeenCalled();
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(onLater).not.toHaveBeenCalled();
+    expect(question).toBeVisible();
+    fireEvent.mouseDown(question.parentElement!);
+    expect(page).toHaveBeenCalledOnce();
+    expect(documentPress).toHaveBeenCalledOnce();
   });
 
   it("says paused when it was paused", () => {
