@@ -439,6 +439,19 @@ test("a built app is checked for its push environment against the kind of build"
       (await check("production", ["--build", "nightly"])).join(),
       /--build must be debug or release/,
     );
+    // CI's unsigned simulator app: no entitlements are read, and a file given for it is refused.
+    assert.deepEqual(await run(["--app", app, "--build", "simulator"]), []);
+    assert.match(
+      (await check("development", ["--build", "simulator"])).join(),
+      /--entitlements is for a signed build/,
+    );
+    // The simulator kind still checks the manifest at the bundle root.
+    await rm(join(app, "PrivacyInfo.xcprivacy"));
+    assert.match(
+      (await run(["--app", app, "--build", "simulator"])).join(),
+      /PrivacyInfo\.xcprivacy is not at the bundle root/,
+    );
+    await writeFile(join(app, "PrivacyInfo.xcprivacy"), await manifest());
     // No way to read the signed entitlements (no file, and not macOS): refused, never assumed.
     await rm(signed);
     assert.match(

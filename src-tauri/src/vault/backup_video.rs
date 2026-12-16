@@ -484,6 +484,9 @@ mod tests {
         store.backup_planned(&mut bytes, 9, &plan).unwrap();
         assert_eq!(&bytes[..16], &BACKUP_MAGIC[..16]);
         let other = restored(bytes, temp.path()).unwrap();
+        // No command reads a hidden video (#763): unhidden on both sides, the bytes are the same.
+        other.unhide_record(video).unwrap();
+        store.unhide_record(video).unwrap();
         assert_eq!(read_all(&other, video), read_all(&store, video));
     }
 
@@ -624,6 +627,9 @@ mod tests {
             .find(|r| r.id == video)
             .unwrap();
         assert!(record.available);
+        // No command reads a hidden video (#763): unhidden on both sides, the bytes are the same.
+        other.unhide_record(video).unwrap();
+        store.unhide_record(video).unwrap();
         assert_eq!(read_all(&other, video), read_all(&store, video));
     }
 
@@ -688,9 +694,13 @@ mod tests {
         assert_eq!(said[0].record_id, Some(video));
         // The Hidden list can say why the file is missing: the latest event is it.
         assert_eq!(restored.left_out_records().unwrap(), [video]);
-        // Its details ask whether it is a video to play: no, and no error, though
-        // its camera event is still in the history and its file is not here.
-        assert!(!crate::is_video(&restored, video).unwrap());
+        // It is hidden, so asking whether it is a video to play is "not found", as for every
+        // hidden record (#763): the library asks only for an available record and takes a
+        // refusal as "not a video", though its camera event is still in the history.
+        assert!(matches!(
+            crate::is_video(&restored, video),
+            Err(VaultError::NotFound)
+        ));
         // The vault the backup was made from left nothing out, and the whole
         // backup's restore did not either.
         assert!(store.left_out_records().unwrap().is_empty());

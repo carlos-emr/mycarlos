@@ -17,6 +17,7 @@ import type {
   ArrivedWhileHidden,
   BackupSize,
   HiddenFolder,
+  ImportPick,
   PatientProfile,
   PendingRecording,
   PersonDetails,
@@ -1728,36 +1729,54 @@ export function VaultLibrary({
     markOpened(recordId);
   };
 
-  const importFiles = (inFolder?: string | null) =>
+  // `late` is a pick the page had already settled as unanswered (#706, src/unansweredPick.ts) that
+  // brought files after all: they are added as if the picker had answered in time, to the person
+  // and folder it was opened for, and no picker opens again.
+  const importFiles = (
+    inFolder?: string | null,
+    late?: { folderIds: string[]; picked: ImportPick },
+  ) =>
     run(async () => {
       // From another section (the Add menu is always there), the files go to the person's top
       // level, which is then shown.
       const folderId = inFolder === undefined ? currentFolderId : inFolder;
-      const folderIds = folderId ? [folderId] : [];
+      const folderIds = late?.folderIds ?? (folderId ? [folderId] : []);
+      const lateImport = (picked: ImportPick) => {
+        if (mountedRef.current)
+          void importFiles(inFolder, { folderIds, picked });
+      };
       // Where a video can be added, one picker takes documents, pictures and videos; a video that
       // is the whole pick goes to the video import (its progress and Cancel are that import's
       // own), anything else keeps the document path.
       let pickId: string | null;
       if (
-        addVideo &&
-        bridge.pickImportAny &&
-        importCanTakeVideo(cameraPlatform, addVideo, bridge) &&
-        // A video is being added: a second video could not be taken (one at a time), so the picker
-        // that may hand one over is not opened. Documents and pictures can still be added.
-        !addVideo.working
+        late ||
+        (addVideo &&
+          bridge.pickImportAny &&
+          importCanTakeVideo(cameraPlatform, addVideo, bridge) &&
+          // A video is being added: a second video could not be taken (one at a time), so the
+          // picker that may hand one over is not opened. Documents and pictures can still be added.
+          !addVideo.working)
       ) {
-        const picked = await bridge.pickImportAny(profileId, folderIds);
+        const picked =
+          late?.picked ??
+          (await bridge.pickImportAny!(profileId, folderIds, lateImport));
         if (picked?.kind === "videoAlone") {
           setNotice(message("interface.AddVideo.videoAlone"));
           return;
         }
         if (picked?.kind === "video") {
-          void addVideo.addPicked(picked.pickId, profileId, folderIds);
+          // A late video (#706) that arrives while another video is being added is let go by the
+          // video import's one-at-a-time guard, with no notice: nothing is added twice. Rare, as
+          // the picker that can hand over a video is not opened while one is being added.
+          void addVideo?.addPicked(picked.pickId, profileId, folderIds);
           return;
         }
         pickId = picked?.pickId ?? null;
       } else {
-        pickId = await bridge.pickImportFiles(profileId, folderIds);
+        pickId = await bridge.pickImportFiles(profileId, folderIds, (late) =>
+          lateImport({ kind: "documents", pickId: late }),
+        );
       }
       if (!pickId) {
         setNotice(

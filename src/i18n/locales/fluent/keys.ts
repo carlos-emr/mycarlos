@@ -1212,7 +1212,8 @@ export const MESSAGE_KEYS = [
   "native.tray.waiting",
   "native.tray.waitingBy",
   "native.tray.date",
-  "native.cameraScanUsage",
+  "native.cameraUsage",
+  "native.microphoneUsage",
   "personDetails.previousTitle",
   "personDetails.previousHelp",
   "personDetails.previousEntry",
@@ -1407,7 +1408,6 @@ export const MESSAGE_KEYS = [
   "handover.export.about",
   "handover.export.caution",
   "handover.export.person",
-  "handover.export.history",
   "handover.export.keyKind.legend",
   "handover.export.keyKind.generated",
   "handover.export.keyKind.passphrase",
@@ -1493,6 +1493,7 @@ export const MESSAGE_KEYS = [
   "native.error.53",
   "native.error.54",
   "native.error.55",
+  "native.error.56",
   "hiddenPeople.title",
   "hiddenPeople.body",
   "hiddenPeople.list",
@@ -3163,7 +3164,8 @@ const FLUENT_IDS_BY_KEY = {
   "native.tray.waiting": "native-tray-waiting",
   "native.tray.waitingBy": "native-tray-waitingBy",
   "native.tray.date": "native-tray-date",
-  "native.cameraScanUsage": "native-cameraScanUsage",
+  "native.cameraUsage": "native-cameraUsage",
+  "native.microphoneUsage": "native-microphoneUsage",
   "personDetails.previousTitle": "personDetails-previousTitle",
   "personDetails.previousHelp": "personDetails-previousHelp",
   "personDetails.previousEntry": "personDetails-previousEntry",
@@ -3422,7 +3424,6 @@ const FLUENT_IDS_BY_KEY = {
   "handover.export.about": "handover-export-about",
   "handover.export.caution": "handover-export-caution",
   "handover.export.person": "handover-export-person",
-  "handover.export.history": "handover-export-history",
   "handover.export.keyKind.legend": "handover-export-keyKind-legend",
   "handover.export.keyKind.generated": "handover-export-keyKind-generated",
   "handover.export.keyKind.passphrase": "handover-export-keyKind-passphrase",
@@ -3509,6 +3510,7 @@ const FLUENT_IDS_BY_KEY = {
   "native.error.53": "native-error-53",
   "native.error.54": "native-error-54",
   "native.error.55": "native-error-55",
+  "native.error.56": "native-error-56",
   "hiddenPeople.title": "hiddenPeople-title",
   "hiddenPeople.body": "hiddenPeople-body",
   "hiddenPeople.list": "hiddenPeople-list",
@@ -5092,7 +5094,8 @@ export interface MessageArgsByKey {
   "native.tray.waiting": undefined;
   "native.tray.waitingBy": { date: FluentArgument };
   "native.tray.date": { day: FluentArgument; month: FluentArgument };
-  "native.cameraScanUsage": undefined;
+  "native.cameraUsage": undefined;
+  "native.microphoneUsage": undefined;
   "personDetails.previousTitle": undefined;
   "personDetails.previousHelp": undefined;
   "personDetails.previousEntry": { number: FluentArgument };
@@ -5293,7 +5296,6 @@ export interface MessageArgsByKey {
   "handover.export.about": undefined;
   "handover.export.caution": undefined;
   "handover.export.person": undefined;
-  "handover.export.history": undefined;
   "handover.export.keyKind.legend": undefined;
   "handover.export.keyKind.generated": undefined;
   "handover.export.keyKind.passphrase": undefined;
@@ -5382,6 +5384,7 @@ export interface MessageArgsByKey {
   "native.error.53": undefined;
   "native.error.54": undefined;
   "native.error.55": undefined;
+  "native.error.56": undefined;
   "hiddenPeople.title": undefined;
   "hiddenPeople.body": undefined;
   "hiddenPeople.list": undefined;

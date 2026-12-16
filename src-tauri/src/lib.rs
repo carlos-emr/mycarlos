@@ -636,6 +636,12 @@ impl From<VaultError> for PublicText {
                 code: "handover_too_large",
                 message_key: "native.error.55",
             },
+            // A picked file that could not be opened or read: said of the file, not of the drive
+            // that holds the vault (#7).
+            VaultError::PickedFileNotRead => Self {
+                code: "picked_file_not_read",
+                message_key: "native.error.56",
+            },
             // A line break or tab inside a typed passphrase (a paste can add one the field hides).
             VaultError::PassphraseControlCharacter => Self {
                 code: "passphrase_control_character",
@@ -6349,7 +6355,7 @@ fn open_profile_import_source(
     source: tauri_plugin_fs::FilePath,
 ) -> Result<std::io::BufReader<std::fs::File>, VaultError> {
     if let Ok(path) = source.clone().into_path() {
-        return vault::open_regular_read(&path)
+        return vault::open_picked_read(&path)
             .map(std::io::BufReader::new)
             .map_err(|_| VaultError::Invalid);
     }
@@ -6703,7 +6709,7 @@ fn open_restore_source(
         // As for imports: a regular file, opened without following a link or
         // waiting on a pipe or device.
         return Ok(Box::new(std::io::BufReader::new(
-            vault::open_regular_read(&path).map_err(|_| VaultError::BackupNotOpened)?,
+            vault::open_picked_read(&path).map_err(|_| VaultError::BackupNotOpened)?,
         )));
     }
     let mut options = OpenOptions::new();
@@ -7598,8 +7604,12 @@ fn open_source_reader(
     #[cfg(desktop)]
     {
         if let Ok(local_path) = path.clone().into_path() {
-            let file = vault::open_regular_read(&local_path).map_err(import_source_error)?;
-            return Ok(Box::new(file));
+            // A file in a cloud drive's folder (OneDrive) is downloaded if need be; a link is
+            // still refused (#7).
+            let file = vault::open_picked_read(&local_path).map_err(picked_source_error)?;
+            // A cloud file that cannot be downloaded (offline) fails at its first read, not at
+            // the open: that read error is the file's too.
+            return Ok(Box::new(vault::PickedReader(file)));
         }
     }
     let mut options = OpenOptions::new();
@@ -7671,6 +7681,18 @@ fn import_source_error(error: io::Error) -> VaultError {
     }
 }
 
+/// [`import_source_error`] for a file the patient picked on a computer: it is outside the vault,
+/// so no failure to open it says anything about the vault's own drive. What is not "gone" or "not
+/// a regular file" is that file not being read (a cloud drive's file that could not be downloaded,
+/// a permission refused), never a storage error (#7).
+#[cfg(any(desktop, test))]
+fn picked_source_error(error: io::Error) -> VaultError {
+    match import_source_error(error) {
+        VaultError::Storage => VaultError::PickedFileNotRead,
+        other => other,
+    }
+}
+
 /// What the renderer may see of the files received from other apps.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -7720,9 +7742,12 @@ fn sort_received_open(
     match opened {
         Ok(source) => Ok(ReceivedOpen::Source(source)),
         Err(VaultError::NotPdf) => Ok(ReceivedOpen::NotPdf),
-        Err(VaultError::NotFound | VaultError::Invalid | VaultError::Storage) => {
-            Ok(ReceivedOpen::Unreadable)
-        }
+        Err(
+            VaultError::NotFound
+            | VaultError::Invalid
+            | VaultError::Storage
+            | VaultError::PickedFileNotRead,
+        ) => Ok(ReceivedOpen::Unreadable),
         Err(error) => Err(error),
     }
 }
@@ -11735,9 +11760,9 @@ mod tests {
     #[test]
     fn a_picked_file_that_is_gone_is_not_a_storage_error() {
         let dir = tempfile::tempdir().unwrap();
-        let missing = vault::open_regular_read(&dir.path().join("moved.pdf")).unwrap_err();
+        let missing = vault::open_picked_read(&dir.path().join("moved.pdf")).unwrap_err();
         assert!(matches!(import_source_error(missing), VaultError::NotFound));
-        let directory = vault::open_regular_read(dir.path()).unwrap_err();
+        let directory = vault::open_picked_read(dir.path()).unwrap_err();
         assert!(matches!(
             import_source_error(directory),
             VaultError::Invalid
@@ -11746,6 +11771,58 @@ mod tests {
             import_source_error(io::Error::other("device error")),
             VaultError::Storage
         ));
+    }
+    /// #7: a picked file is outside the vault, so a failure to open or read it (a OneDrive file
+    /// that cannot be downloaded while offline) is said of that file, never of the vault's drive.
+    #[test]
+    fn a_picked_file_that_cannot_be_read_is_not_a_storage_error() {
+        use std::io::Read as _;
+        let dir = tempfile::tempdir().unwrap();
+        let missing = vault::open_picked_read(&dir.path().join("moved.pdf")).unwrap_err();
+        assert!(matches!(picked_source_error(missing), VaultError::NotFound));
+        let directory = vault::open_picked_read(dir.path()).unwrap_err();
+        assert!(matches!(
+            picked_source_error(directory),
+            VaultError::Invalid
+        ));
+        // The open itself failed for another reason.
+        assert!(matches!(
+            picked_source_error(io::Error::other("the cloud file provider is not running")),
+            VaultError::PickedFileNotRead
+        ));
+        // The open worked and the first read failed, as for a cloud file while offline.
+        struct Offline;
+        impl std::io::Read for Offline {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::other("the cloud operation was unsuccessful"))
+            }
+        }
+        let failed = vault::PickedReader(Offline)
+            .read(&mut [0_u8; 8])
+            .unwrap_err();
+        assert!(matches!(
+            VaultError::from(failed),
+            VaultError::PickedFileNotRead
+        ));
+        let shown = PublicError::from(VaultError::PickedFileNotRead);
+        assert_eq!(shown.code, "picked_file_not_read");
+        assert_eq!(shown.message_key, "native.error.56");
+        // The same failure without the picked-file reader is still the vault's.
+        assert!(matches!(
+            VaultError::from(io::Error::other("the cloud operation was unsuccessful")),
+            VaultError::Storage
+        ));
+        // A read that was only interrupted is passed on for the caller to retry.
+        struct Interrupted;
+        impl std::io::Read for Interrupted {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::Interrupted.into())
+            }
+        }
+        let again = vault::PickedReader(Interrupted)
+            .read(&mut [0_u8; 8])
+            .unwrap_err();
+        assert_eq!(again.kind(), io::ErrorKind::Interrupted);
     }
     #[test]
     fn a_backup_that_could_not_read_the_vault_asks_nothing_to_be_checked() {
@@ -15978,7 +16055,7 @@ mod tests {
         symlink(&target, &link).unwrap();
 
         assert_eq!(
-            vault::open_regular_read(&link).unwrap_err().kind(),
+            vault::open_picked_read(&link).unwrap_err().kind(),
             io::ErrorKind::InvalidData
         );
     }
@@ -16020,9 +16097,8 @@ mod tests {
         }
         // Stored videos play from the app's own scheme and nowhere else (#359).
         for csp in [production_csp, security["devCsp"].as_str().unwrap()] {
-            assert!(
-                csp.contains("media-src 'self' mycarlos-video: http://mycarlos-video.localhost;")
-            );
+            assert!(csp.contains("media-src 'self' mycarlos-video:;"));
+            assert!(csp.contains("connect-src ") && csp.contains(" ipc:"));
             let connect = csp
                 .split(';')
                 .find(|d| d.trim_start().starts_with("connect-src"))
@@ -16031,6 +16107,33 @@ mod tests {
                 !connect.contains("mycarlos-video"),
                 "scripts may not fetch videos"
             );
+            // #690: Linux, macOS and iOS reach IPC and videos through the schemes themselves. There
+            // `http://ipc.localhost` is not the app: it is whatever listens on this machine's port 80.
+            assert!(!csp.contains("localhost"), "{csp}");
+        }
+        // Windows and Android show the schemes as `http://<scheme>.localhost` (the webview's
+        // custom-protocol workaround), so only their overlays add those two origins, and nothing else.
+        let with_http_origins = |csp: &str| {
+            csp.replacen("ipc:", "ipc: http://ipc.localhost", 1)
+                .replacen(
+                    "mycarlos-video:",
+                    "mycarlos-video: http://mycarlos-video.localhost",
+                    1,
+                )
+        };
+        for overlay in [
+            include_str!("../tauri.windows.conf.json"),
+            include_str!("../tauri.android.conf.json"),
+        ] {
+            let overlay: serde_json::Value = serde_json::from_str(overlay).unwrap();
+            let added = &overlay["app"]["security"];
+            for policy in ["csp", "devCsp"] {
+                assert_eq!(
+                    added[policy].as_str().unwrap(),
+                    with_http_origins(security[policy].as_str().unwrap()),
+                    "{policy}"
+                );
+            }
         }
         assert!(security["devCsp"].as_str().unwrap().contains("ws://*:1421"));
         assert_eq!(security["freezePrototype"], true);
@@ -19400,6 +19503,36 @@ mod locked_pdf_command_tests {
         ));
     }
 
+    /// A hidden document answers no per-document command (#763): the lock check does not say
+    /// whether it is locked, and the unlock never gives it to the helper, so no visible unlocked
+    /// copy of it is added and the hidden original keeps its name.
+    #[test]
+    fn a_hidden_locked_pdf_is_not_found_and_not_unlocked() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, _, _, locked) = stored(&temp, "FAKE Letter.pdf", fixture("text-aes256.pdf"));
+        store.hide_record(locked, 4).unwrap();
+        let helper_ran = std::cell::Cell::new(false);
+        assert!(matches!(
+            is_locked_pdf(&store, locked),
+            Err(VaultError::NotFound)
+        ));
+        assert!(matches!(
+            unlock_pdf(&store, locked, DOCUMENT_PASSWORD, |pdf, password| {
+                helper_ran.set(true);
+                in_process(pdf, password)
+            }),
+            Err(VaultError::NotFound)
+        ));
+        assert!(
+            !helper_ran.get(),
+            "a hidden document is never given to the helper"
+        );
+        let snapshot = store.snapshot().unwrap();
+        assert_eq!(snapshot.records.len(), 1);
+        assert_eq!(snapshot.records[0].display_name, "FAKE Letter.pdf");
+        assert!(snapshot.records[0].hidden.is_some());
+    }
+
     #[test]
     fn a_locked_file_in_shared_with_me_is_unlocked_there() {
         let temp = tempfile::tempdir().unwrap();
@@ -19477,6 +19610,12 @@ mod locked_pdf_command_tests {
             (readable.profile_id, readable.folder_ids.clone()),
             (profile, vec![folder])
         );
+        // The hidden original is kept but read by no command (#763) until it is unhidden.
+        assert!(matches!(
+            recovered.export(locked, std::io::sink()),
+            Err(VaultError::NotFound)
+        ));
+        recovered.unhide_record(locked).unwrap();
         assert_eq!(exported(&recovered, locked), original);
         assert_eq!(exported(&recovered, copy), copy_bytes);
         let events = vault::history_events_for_test(&recovered); // Also verifies its pinned chain.
@@ -19603,6 +19742,11 @@ mod native_localization_tests {
                 "handover_too_large",
                 "native.error.55",
             ),
+            (
+                VaultError::PickedFileNotRead,
+                "picked_file_not_read",
+                "native.error.56",
+            ),
         ] {
             let value = serde_json::to_value(PublicError::from(error)).unwrap();
             assert_eq!(value["code"], code);
@@ -19665,6 +19809,7 @@ mod native_localization_tests {
             VaultError::PackageNotVerified,
             VaultError::HandoverNotPrepared,
             VaultError::HandoverTooLarge,
+            VaultError::PickedFileNotRead,
             VaultError::PassphraseControlCharacter,
             VaultError::LastVisibleProfile,
             VaultError::ImportBatchLimit,
@@ -20164,3 +20309,71 @@ mod extraction_acceptance_tests;
 // The demo letters' route, first half (manual, ignored): real FAKE PDFs through the document-text command.
 #[cfg(all(test, target_os = "linux"))]
 mod demo_pdf_route_tests;
+
+/// A hidden document answers no per-document command (#763), here through a command that read it
+/// before the shared read refused hidden documents: where a quote sits on a page.
+#[cfg(test)]
+mod hidden_document_command_tests {
+    use super::*;
+
+    #[test]
+    fn page_boxes_on_a_hidden_document_are_not_found() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Arc::new(VaultStore::new(temp.path().join("FAKE-vault")));
+        store
+            .create("river-azimuth-cobalt-sparrow-934", "FAKE Zorvana", 1)
+            .unwrap();
+        let profile = store.snapshot().unwrap().profiles[0].id;
+        let pdf = store
+            .import(
+                profile,
+                vec![],
+                vec![vault::ImportSource {
+                    display_name: "FAKE letter.pdf".to_owned(),
+                    reader: Box::new(std::io::Cursor::new(b"%PDF-1.7 FAKE letter".to_vec())),
+                }],
+                2,
+            )
+            .unwrap()
+            .imported[0];
+        store.hide_record(pdf, 3).unwrap();
+        let app = tauri::test::mock_builder()
+            .manage(StoreHandle::single(Arc::clone(&store)))
+            .build(production_context())
+            .unwrap();
+        let ask = || {
+            tauri::async_runtime::block_on(vault_page_boxes(
+                app.state(),
+                PageBoxesRequest {
+                    record_id: pdf,
+                    page: 0,
+                    start: 0,
+                    end: 5,
+                    quoted: "FAKE".to_owned(),
+                    password: None,
+                },
+            ))
+            .err()
+            .map(|error| error.code)
+        };
+        // Another test's hide or page view may stop this request first ("cancelled"): that is no
+        // answer either, so ask again until the document itself is the reason.
+        let answer = || {
+            let mut answer = ask();
+            for _ in 0..20 {
+                if answer != Some("cancelled") {
+                    break;
+                }
+                answer = ask();
+            }
+            answer
+        };
+        assert_eq!(answer(), Some("not_found"));
+        // The control: unhidden, the same document is looked up and read again. (The helper this
+        // test binary starts gives no boxes, but the answer is no longer "not found".)
+        store.unhide_record(pdf).unwrap();
+        let unhidden = answer();
+        assert_ne!(unhidden, Some("not_found"));
+        assert_ne!(unhidden, Some("cancelled"));
+    }
+}

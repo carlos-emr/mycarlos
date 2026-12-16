@@ -2690,7 +2690,8 @@ native-tray-open = Ouvrir myCarlos
 native-tray-quit = Quitter myCarlos
 native-tray-tooltip = myCarlos
 
-native-cameraScanUsage = myCarlos n’ouvre l’appareil photo que lorsque vous touchez Scanner le code QR, pour lire le code QR de la page Associer myCarlos de votre portail patient. Rien n’est enregistré ni envoyé.
+native-cameraUsage = myCarlos n’utilise l’appareil photo que lorsque vous touchez Prendre une photo ou Enregistrer une vidéo, pour enregistrer une photo ou une vidéo d’un document de santé. Les photos et les vidéos restent verrouillées dans myCarlos.
+native-microphoneUsage = myCarlos n’utilise le micro que lorsque vous touchez Enregistrer une vidéo, pour enregistrer le son de la vidéo. Les vidéos restent verrouillées dans myCarlos.
 native-tray-waiting = Un nouveau document est en attente. Déverrouillez myCarlos pour le voir.
 native-tray-waitingBy = Un nouveau document est en attente. Déverrouillez myCarlos au plus tard le { $date } pour le recevoir.
 native-tray-date =
@@ -3001,8 +3002,6 @@ handover-export-caution = Cela copie des dossiers de santé. Une lettre peut nom
 
 handover-export-person = De qui sont les dossiers
 
-handover-export-history = Inclure l'historique de ces documents (quand ils ont été ajoutés, renommés ou déplacés)
-
 handover-export-keyKind-legend = Comment le fichier est verrouillé
 
 handover-export-keyKind-generated = Une clé créée par myCarlos (recommandé)
@@ -3199,7 +3198,9 @@ native-error-53 = La phrase secrète contient un saut de ligne ou une tabulation
 
 native-error-54 = Les dossiers de cette personne n'ont pas pu être préparés pour être transmis, donc rien n'a été enregistré. Rien de ce que vous avez saisi n'en est la cause. Réessayez et, si cela se reproduit, signalez-le.
 
-native-error-55 = Les dossiers de cette personne sont trop volumineux pour un seul fichier de transmission, donc rien n'a été enregistré. Rien de ce que vous avez saisi n'en est la cause. Transmettez moins de documents : si l'historique est inclus, réessayez sans lui, ou déplacez certains documents vers une autre personne et transmettez chaque personne séparément.
+native-error-55 = Les dossiers de cette personne sont trop volumineux pour un seul fichier de transmission, donc rien n'a été enregistré. Rien de ce que vous avez saisi n'en est la cause. Transmettez moins de documents : déplacez certains documents vers une autre personne et transmettez chaque personne séparément.
+
+native-error-56 = myCarlos n'a pas pu lire l'un des fichiers que vous avez choisis, donc rien n'a été ajouté. Si le fichier se trouve dans un dossier infonuagique comme OneDrive, connectez-vous à Internet ou ouvrez le fichier une fois sur cet ordinateur, puis réessayez.
 
 hiddenPeople-title = Personnes masquées
 

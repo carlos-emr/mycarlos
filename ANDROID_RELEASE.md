@@ -3,7 +3,7 @@
 - **Covers:** the settings Google Play checks for a release (SDK levels, 16 KB pages, the bundle and its version code) and the Play and direct-APK route.
 - **For:** whoever prepares an Android release.
 - **Source of truth:** `src-tauri/tauri.android.conf.json`, `scripts/configure-android-security.mjs`, `scripts/check-android-release-settings.mjs`; where this page and the source differ, the source wins.
-- **Last verified** against `main` at `929765984d0`, 8 December 2026: links, file paths and commands.
+- **Last verified** against `main` at `19e7839c1b`, 15 December 2026: links, file paths and commands.
 
 (claude assist) The numbers Google Play checks for a release, and where each is pinned. This file grows
 with the release work: page alignment and the signed bundle are added by their own changes.
@@ -26,8 +26,8 @@ declared; this change only writes it down in one place that the generated projec
 change `MIN_SDK` in the script, the three places above and `PRODUCT_DECISIONS.md` together.
 
 Run locally: `npm run check:android-release` (source files) and `npm run test:android-release-settings`.
-The CI steps are in the patch `mycarlos-422-1-android-pins-workflow-20261124.patch` (a change under
-`.github/` is the owner's to apply).
+The CI steps are in the patch `mycarlos-422-2-android-checks-20261215.patch` (a change under
+`.github/` is the owner's to apply; the patch series is listed in [RELEASE.md](RELEASE.md#the-release-check)).
 
 ## 16 KB memory pages
 
@@ -54,8 +54,9 @@ It refuses an archive in which it finds no 64-bit library, so a changed folder l
 by checking nothing. The tests build small ELF files and zips; the script's reading was also compared
 with `readelf` on a real library.
 
-CI: the step after `tauri android build` is in the patch
-`mycarlos-422-2-android-16kb-workflow-20261124.patch` (apply it after the first one). If a library ever
+CI: the step after `tauri android build` is in the same patch, `mycarlos-422-2-android-checks-20261215.patch`
+(`npm run release:check -- --android` on the built APK). The APK CI built from `main` at `19e7839c1b` passes: every
+64-bit library has 16 KB `PT_LOAD` alignment and is stored at a 16 KB offset. If a library ever
 fails, the fix is the NDK (r28 or newer, pinned above) or, for a prebuilt library, a rebuilt one; a
 linker flag (`-Wl,-z,max-page-size=16384`) is the fallback, and is not set today because the pinned NDK
 already does it.
@@ -95,6 +96,24 @@ and Tauri needs a semver string for Android. The version code therefore assumes 
 wrapped; if myCarlos ever adopts one, change the scheme deliberately here and in
 `scripts/android-version-code.mjs` before the first upload, because a version code can never go down.
 Symbol and mapping upload (native debug symbols, R8 mapping) is for later: it needs the Play Console app.
+
+## Permissions and the store forms
+
+(claude assist) `src-tauri/android-permissions.json` lists every permission and hardware feature the app's
+**merged** manifest may declare: where each comes from, what uses it, and the draft answer for Google Play's
+forms (the owner's to confirm). A library can add a permission without any line of ours changing, so
+`scripts/check-store-permissions.mjs` checks the built app (`npm run release:check -- --android app.apk`, or
+`npm run check:store-permissions -- --android app.aab`): anything declared and not listed, anything listed and not
+declared (a stale line in the forms), a required feature the list says is optional, and anything under `removed`
+that is still declared, each fail. `--source` checks the list against our own manifests and configure scripts.
+
+The list as of #422: `CAMERA`, `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `INTERNET`, `POST_NOTIFICATIONS`, and
+WorkManager's `WAKE_LOCK`, `ACCESS_NETWORK_STATE` and `RECEIVE_BOOT_COMPLETED` for the hourly notice check, plus
+the app's own signature permission; every hardware feature is optional. **Removed:** WorkManager also declares
+`FOREGROUND_SERVICE` and its `SystemForegroundService`, for workers that call `setForeground()` or are expedited.
+The notice worker does neither, so `src-tauri/android-trust/android/src/main/AndroidManifest.xml` removes both in
+the manifest merge, and Play asks for no foreground-service declaration. The APK CI built from `main` at
+`19e7839c1b` still declared them; the check fails on it.
 
 ## Google Play and the direct APK download (decided by the owner, 24 Nov 2026)
 

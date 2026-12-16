@@ -1474,23 +1474,6 @@ mod tests {
             .collect();
         assert_eq!(mine.len(), 3);
         assert_eq!(mine.iter().filter(|r| r.hidden.is_some()).count(), 1);
-        // Every document is the source's bytes, readable here; the parent's are not here.
-        let mut contents = Vec::new();
-        for record in &mine {
-            let mut out = Vec::new();
-            target.export(record.id, &mut out).unwrap();
-            contents.push(out);
-        }
-        let mut wanted = Vec::new();
-        for id in &source.records {
-            let mut out = Vec::new();
-            source.store.export(*id, &mut out).unwrap();
-            wanted.push(out);
-        }
-        assert_eq!(contents, wanted);
-        assert!(contents
-            .iter()
-            .all(|c| !c.windows(PARENT_MARKER.len()).any(|w| w == PARENT_MARKER)));
         // Ids are this vault's: none of the source's.
         for id in &source.records {
             assert!(mine.iter().all(|r| r.id != *id));
@@ -1498,12 +1481,20 @@ mod tests {
         // The vault's own labels, never the package's; nothing verified without a link.
         assert!(mine.iter().all(|r| r.source_label == MANUAL_IMPORT_LABEL));
         assert!(mine.iter().all(|r| r.verified_clinic_name.is_none()));
-        // The AI answer came with its document.
+        // The AI answer came with its document (a visible one). A hidden document's answers are
+        // not listed (#763).
         let answers: usize = mine
             .iter()
+            .filter(|r| r.hidden.is_none())
             .map(|r| target.ai_results(r.id).unwrap().len())
             .sum();
         assert_eq!(answers, 1);
+        for hidden in mine.iter().filter(|r| r.hidden.is_some()) {
+            assert!(matches!(
+                target.ai_results(hidden.id),
+                Err(VaultError::NotFound)
+            ));
+        }
         // The old history is on the profile, on this vault's record ids, and says so.
         let guard = target.session();
         let kept = guard
@@ -1533,6 +1524,29 @@ mod tests {
         target.lock();
         target.unlock(TARGET_PASSWORD).unwrap();
         assert_eq!(target.snapshot().unwrap().records.len(), 3);
+        // Every document is the source's bytes, readable here; the parent's are not here. A hidden
+        // document is read by no command (#763), so the hidden one is unhidden on both sides
+        // first: last, so that the history and state checks above see the import alone.
+        for record in mine.iter().filter(|r| r.hidden.is_some()) {
+            target.unhide_record(record.id).unwrap();
+        }
+        unhide_all(&source.store);
+        let mut contents = Vec::new();
+        for record in &mine {
+            let mut out = Vec::new();
+            target.export(record.id, &mut out).unwrap();
+            contents.push(out);
+        }
+        let mut wanted = Vec::new();
+        for id in &source.records {
+            let mut out = Vec::new();
+            source.store.export(*id, &mut out).unwrap();
+            wanted.push(out);
+        }
+        assert_eq!(contents, wanted);
+        assert!(contents
+            .iter()
+            .all(|c| !c.windows(PARENT_MARKER.len()).any(|w| w == PARENT_MARKER)));
     }
 
     #[test]
@@ -2287,6 +2301,22 @@ mod tests {
 
     // --- A process killed part way (the recovery matrix's abrupt-termination harness) --------
 
+    /// Unhides every hidden document. No command reads a hidden document (#763), and these tests
+    /// compare every document's bytes once the state they check is settled.
+    fn unhide_all(store: &VaultStore) {
+        let hidden: Vec<Uuid> = store
+            .snapshot()
+            .unwrap()
+            .records
+            .iter()
+            .filter(|record| record.hidden.is_some())
+            .map(|record| record.id)
+            .collect();
+        for id in hidden {
+            store.unhide_record(id).unwrap();
+        }
+    }
+
     fn run_import_child(root: &Path, package: &Path, key_text: &str, boundary: &str) {
         let status = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
@@ -2343,6 +2373,8 @@ mod tests {
         let files = tempfile::tempdir().unwrap();
         let package = files.path().join("handover.mycarlosprofile");
         fs::write(&package, &bytes).unwrap();
+        // The package is made: the source's hidden document is unhidden to read what it holds.
+        unhide_all(&source.store);
         let mut wanted = Vec::new();
         for id in &source.records {
             let mut out = Vec::new();
@@ -2406,6 +2438,13 @@ mod tests {
                 .filter(|r| r.profile_id == person.id)
                 .collect();
             assert_eq!(mine.len(), 3, "{boundary}");
+            // Every document and answer reads back, and the same file is recognised.
+            assert!(target.verify_for_backup().is_ok(), "{boundary}");
+            let again = take(&target, &bytes, &key, &options()).unwrap();
+            assert!(matches!(again, ImportResult::AlreadyHere(_)), "{boundary}");
+            // Each document is the source's bytes: the hidden one unhidden first, as no command
+            // reads a hidden document (#763).
+            unhide_all(&target);
             let mut contents = Vec::new();
             for record in &mine {
                 let mut out = Vec::new();
@@ -2413,10 +2452,6 @@ mod tests {
                 contents.push(out);
             }
             assert_eq!(contents, wanted, "{boundary}");
-            // Every document and answer reads back, and the same file is recognised.
-            assert!(target.verify_for_backup().is_ok(), "{boundary}");
-            let again = take(&target, &bytes, &key, &options()).unwrap();
-            assert!(matches!(again, ImportResult::AlreadyHere(_)), "{boundary}");
         }
     }
 

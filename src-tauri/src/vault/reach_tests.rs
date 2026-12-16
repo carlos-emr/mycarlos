@@ -346,8 +346,14 @@ const ENTRY_POINTS: &[(&str, Reach)] = &[
     ("read_for_view", Reach::Delegates("read_record")),
     ("read_for_suggestion", Reach::Delegates("read_record")),
     ("read_record", Reach::Delegates("read_record_in_session")),
-    ("read_record_in_session", Reach::Asks("record_in_reach")),
-    ("export_name", Reach::Asks("record_in_reach")),
+    // A document's bytes, and its name before a save, come only from `readable_record`: in reach
+    // AND not hidden on its own (#763).
+    (
+        "read_record_in_session",
+        Reach::Delegates("readable_record"),
+    ),
+    ("export_name", Reach::Delegates("readable_record")),
+    ("readable_record", Reach::Asks("record_in_reach")),
     ("export_atomic", Reach::Delegates("export")),
     (
         "export_to_provider",
@@ -365,34 +371,140 @@ const ENTRY_POINTS: &[(&str, Reach)] = &[
         "record_copy_saved_in_session",
         Reach::Asks("record_in_reach"),
     ),
-    ("export_text_atomic", Reach::Asks("record_in_reach")),
-    ("known_identifiers", Reach::Asks("record_in_reach")),
+    ("export_text_atomic", Reach::Delegates("readable_record")),
+    ("known_identifiers", Reach::Delegates("readable_record")),
     ("hide_record", Reach::Delegates("set_hidden")),
     ("unhide_record", Reach::Delegates("set_hidden")),
     ("set_hidden", Reach::Asks("record_in_reach")),
-    ("playback_open", Reach::Asks("record_in_reach")),
+    ("playback_open", Reach::Delegates("readable_record")),
     (
         "notify_local_arrival",
         Reach::Delegates("notify_local_arrival_controlled"),
     ),
     (
         "notify_local_arrival_controlled",
-        Reach::Asks("record_in_reach"),
+        Reach::Delegates("readable_record"),
     ),
     (
         "take_arrived_for_hidden",
         Reach::Exempt("takes a record id out of an in-memory set; it opens no record"),
     ),
     ("save_ai_result", Reach::Asks("record_in_reach")),
-    ("ai_results", Reach::Asks("record_in_reach")),
-    ("read_ai_result", Reach::Asks("record_in_reach")),
+    ("ai_results", Reach::Delegates("readable_record")),
+    ("read_ai_result", Reach::Delegates("readable_record")),
     ("recording_start", Reach::Asks("validate_folder_ids")),
-    ("added_with_camera", Reach::Asks("record_in_reach")),
+    ("added_with_camera", Reach::Delegates("readable_record")),
     // Hiding a folder (#574 PR B): the folder must be in reach to be hidden; a hidden one is
     // restored only when its person and every folder above it are in reach.
     ("hide_folder", Reach::Asks("folder_in_reach")),
     ("restore_folder", Reach::Asks("folder_parent_in_reach")),
 ];
+
+/// Every function that answers about one document: its bytes, its name before a save, its
+/// playback, its kept AI answers, the identifiers it is checked against, whether the camera made
+/// it, or a notice about its arrival. Each must reach `readable_record` through its delegations,
+/// so that a document hidden on its own answers none of them (#763). A new such function goes
+/// here; one that asks `record_in_reach` alone fails
+/// `every_function_answering_about_a_document_looks_it_up_with_readable_record`.
+const DOCUMENT_ANSWERS: &[&str] = &[
+    "export",
+    "read_for_view",
+    "read_for_suggestion",
+    "read_record",
+    "read_record_in_session",
+    "export_name",
+    "export_atomic",
+    "export_to_provider",
+    "export_text_atomic",
+    "known_identifiers",
+    "playback_open",
+    "notify_local_arrival",
+    "notify_local_arrival_controlled",
+    "ai_results",
+    "read_ai_result",
+    "added_with_camera",
+];
+
+/// The registered functions that still ask `record_in_reach` alone, and why each answers nothing
+/// about a document's contents, so a document's own hidden flag is not theirs to refuse with
+/// "not found" (#763). A new function asking `record_in_reach` alone fails
+/// `every_function_answering_about_a_document_looks_it_up_with_readable_record` until it is
+/// here, or in `DOCUMENT_ANSWERS` and delegating to `readable_record`.
+const REACH_WITHOUT_ANSWERING: &[(&str, &str)] = &[
+    (
+        "readable_record",
+        "the lookup itself: in reach, then not hidden",
+    ),
+    (
+        "rename_record",
+        "a write: renames a document and answers nothing about it",
+    ),
+    (
+        "assign_folders_batch",
+        "a write: files documents into folders",
+    ),
+    (
+        "move_to_profile",
+        "a write: re-keys a document for another person and answers nothing about it",
+    ),
+    (
+        "record_copy_saved_in_session",
+        "a history entry written after a save that `export_name` and the read already refused",
+    ),
+    (
+        "set_hidden",
+        "hiding and unhiding must find a document that is hidden",
+    ),
+    (
+        "save_ai_result",
+        "a write that refuses a hidden document itself",
+    ),
+];
+
+#[test]
+fn every_function_answering_about_a_document_looks_it_up_with_readable_record() {
+    // 1. Each function that answers about a document reaches `readable_record`.
+    for name in DOCUMENT_ANSWERS {
+        let mut at: &str = name;
+        for _ in 0..ENTRY_POINTS.len() {
+            let how = ENTRY_POINTS
+                .iter()
+                .find(|(entry, _)| *entry == at)
+                .map(|(_, how)| how)
+                .unwrap_or_else(|| panic!("`{at}` (reached from `{name}`) is not registered"));
+            match how {
+                Reach::Delegates(next) if *next == "readable_record" => break,
+                Reach::Delegates(next) => at = next,
+                _ => panic!(
+                    "`{name}` answers about a document but reaches `{at}`, which does not \
+                     delegate to `readable_record` (#763)"
+                ),
+            }
+        }
+    }
+    // 2. Nothing else asks `record_in_reach` alone without saying why it answers nothing.
+    for (name, how) in ENTRY_POINTS {
+        if matches!(how, Reach::Asks(helper) if *helper == "record_in_reach") {
+            assert!(
+                REACH_WITHOUT_ANSWERING
+                    .iter()
+                    .any(|(listed, reason)| listed == name && !reason.is_empty()),
+                "`{name}` asks `record_in_reach` alone: if it answers about a document, look it \
+                 up with `readable_record` and list it in DOCUMENT_ANSWERS; if not, say why in \
+                 REACH_WITHOUT_ANSWERING (#763)"
+            );
+        }
+    }
+    for (name, _) in REACH_WITHOUT_ANSWERING {
+        assert!(
+            ENTRY_POINTS
+                .iter()
+                .any(|(entry, how)| entry == name
+                    && matches!(how, Reach::Asks(helper) if *helper == "record_in_reach")),
+            "`{name}` is listed in REACH_WITHOUT_ANSWERING but no longer asks `record_in_reach` alone"
+        );
+    }
+}
 
 /// Functions that take such an id and are not entry points: the helpers themselves.
 const NOT_ENTRY_POINTS: &[&str] = &[

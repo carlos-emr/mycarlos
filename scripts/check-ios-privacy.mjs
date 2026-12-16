@@ -13,6 +13,11 @@
 //   ... --entitlements FILE                            read the entitlements from FILE (`codesign -d
 //                                                      --entitlements :- X.app`) instead of asking
 //                                                      `codesign`, which only exists on macOS
+//   node scripts/check-ios-privacy.mjs --app X.app --build simulator
+//                                                      CI's unsigned simulator app (`--no-sign`): the
+//                                                      manifest and the export key as above, and no
+//                                                      entitlements, as an unsigned app has none and
+//                                                      is never uploaded (--entitlements is refused)
 //
 // Apple refuses an upload whose code reaches a required-reason API with no declared reason
 // (ITMS-91053) and, with no `ITSAppUsesNonExemptEncryption`, asks the export questions again at
@@ -356,6 +361,13 @@ export async function run(argv, root = ROOT) {
         problems.push(
           "pass --build debug or --build release with --app: the push environment depends on it",
         );
+      } else if (build === "simulator") {
+        // An unsigned simulator build has no entitlements to read; a file given for it would be
+        // checked against nothing, so it is refused rather than ignored.
+        if (file !== undefined)
+          problems.push(
+            "--entitlements is for a signed build: a simulator build is unsigned (use --build debug or release)",
+          );
       } else if (!(build in APS_ENVIRONMENT)) {
         problems.push(`--build must be debug or release, not ${build}`);
       } else {

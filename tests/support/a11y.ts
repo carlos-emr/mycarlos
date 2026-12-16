@@ -674,8 +674,7 @@ export async function walk(page: Page, where: string, scope = "body") {
 }
 
 /** The walk itself: the stops' names, and what is wrong (see walk()). */
-export async function tabRound(page: Page, scope = "body") {
-  const limit = 150;
+export async function tabRound(page: Page, scope = "body", limit = 150) {
   // Tab goes on from the last place focus was, so the walk starts from a
   // marker at the top of the page that Tab itself never stops at.
   await page.evaluate(() => {

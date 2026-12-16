@@ -1484,12 +1484,10 @@ impl VaultStore {
     pub fn added_with_camera(&self, record_id: Uuid) -> Result<bool, VaultError> {
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
-        // A hidden person's record is not there to ask about (#360).
+        // A hidden record, or a hidden person's, is not there to ask about (#360, #763).
         let record = unlocked
             .manifest
-            .records
-            .iter()
-            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+            .readable_record(record_id)
             .ok_or(VaultError::NotFound)?;
         if !object_required(record)
             && object_presence_name(&self.root, &record.object_name) != ObjectPresence::Present
