@@ -251,6 +251,16 @@ impl StoreHandle {
         }
     }
 
+    /// A handle that follows the screen again, from one that may be pinned: for the rare step of a
+    /// command that asks which vault the screen is on NOW, after a dialog during which it may have
+    /// moved, and not which one it was on when the command began.
+    pub(crate) fn following(&self) -> Self {
+        Self {
+            source: Arc::clone(&self.source),
+            pinned: None,
+        }
+    }
+
     /// See [`VaultSource::return_to_default`]. Goes to the source even on a pinned handle: it is
     /// about where the screen goes, not about the store this command acts on.
     pub(crate) fn return_to_default(&self, mut stop_work: impl FnMut()) {
@@ -473,6 +483,30 @@ mod tests {
         assert!(Arc::ptr_eq(&*handle, &second));
         assert!(Arc::ptr_eq(&*shared, &second));
         assert_eq!(handle.all().len(), 2);
+    }
+
+    /// What `vault_reset` asks after its dialog: the command began on the first vault, the screen
+    /// moved to the second meanwhile, and "is the vault to erase the one on screen?" must be
+    /// answered for the second. The pinned handle alone would answer for the first.
+    #[test]
+    fn given_a_pinned_handle_when_the_source_switches_then_following_sees_the_new_store() {
+        let temp = tempfile::tempdir().unwrap();
+        let first = Arc::new(VaultStore::new(temp.path().join("one")));
+        let second = Arc::new(VaultStore::new(temp.path().join("two")));
+        let two = Arc::new(Two {
+            stores: [Arc::clone(&first), Arc::clone(&second)],
+            current: std::sync::atomic::AtomicUsize::new(0),
+        });
+        let handle = StoreHandle::from_source(Arc::new(SharedTwo(Arc::clone(&two))));
+        let pinned = handle.pin();
+        assert!(Arc::ptr_eq(pinned.following().arc(), &first));
+        two.current.store(1, std::sync::atomic::Ordering::Release);
+        // The control: the pin still holds the vault the command began on.
+        assert!(Arc::ptr_eq(pinned.arc(), &first));
+        assert!(Arc::ptr_eq(pinned.following().arc(), &second));
+        // And it is no pin of its own: it goes on following.
+        two.current.store(0, std::sync::atomic::Ordering::Release);
+        assert!(Arc::ptr_eq(pinned.following().arc(), &first));
     }
 
     #[test]

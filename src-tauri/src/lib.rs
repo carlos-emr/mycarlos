@@ -10366,8 +10366,11 @@ async fn vault_reset(
     };
     let (expected, reset_id) = checked?;
     // Whether the vault to set aside is the one the screen is on: the files waiting to be filed
-    // were offered to that one, not to another vault named from its lock screen.
-    let on_screen = Arc::ptr_eq(vaults.arc(), store.arc());
+    // were offered to that one, not to another vault named from its lock screen. Asked of the
+    // screen as it is now, after the dialog, not of the vault this command began on: the screen
+    // may have moved to the named vault meanwhile. If it moves after this line, the move itself
+    // clears the queue, so what is left of the window can only clear too much, never too little.
+    let on_screen = Arc::ptr_eq(vaults.following().arc(), store.arc());
     // Capture the known Keychain entries before the operation, but only erase them after the
     // vault we confirmed was actually set aside.
     #[cfg(target_os = "ios")]
@@ -11522,9 +11525,11 @@ mod tests {
             .expect("the waiting files are dropped with the vault on screen only");
         assert_eq!(body.matches("received.clear()").count(), 1);
         let which = body
-            .find("let on_screen = Arc::ptr_eq(vaults.arc(), store.arc());")
-            .expect("which vault is on screen is read");
+            .find("let on_screen = Arc::ptr_eq(vaults.following().arc(), store.arc());")
+            .expect("which vault is on screen is read, of the screen as it is then");
         assert!(which < erase, "read before the vault goes");
+        // After the dialog: the screen may have moved to the named vault while it was open.
+        assert!(body.find("confirmed_natively(").expect("the dialog") < which);
         let moved = body[erase..]
             .find("vaults.return_to_default(|| stop_work_for_switch(&picks, &received));")
             .expect("the screen returns to the default vault");
