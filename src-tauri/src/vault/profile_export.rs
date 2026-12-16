@@ -97,7 +97,9 @@ impl VaultStore {
         let context = Self::name_words(profile);
         let mut writer = {
             // The package key is derived here from a typed passphrase: one derivation at a time,
-            // as an unlock (#695).
+            // as an unlock (#695). The session lock is already held, where an unlock reserves
+            // first; that is safe because the reservation never waits: while another derivation
+            // runs, this export answers Busy instead of blocking.
             let _work = self.start_kdf_work()?;
             PackageWriter::create(sink, secret, &context)?
         };
@@ -396,6 +398,7 @@ impl VaultStore {
         file.sync_all()?;
         terminate_at_test_boundary("export.before-verify");
         fail_at_test_boundary("export.before-verify")?;
+        run_at_test_boundary("export.before-verify");
         file.seek(io::SeekFrom::Start(0))?;
         let still_open = || !self.cancel_io.load(Ordering::Acquire);
         let reader = {
@@ -1800,6 +1803,71 @@ mod tests {
             .store
             .check_package_passphrase(v.child, "tiger-lamp-orbit-quartz-mellow-7391");
         assert!(matches!(result, Err(VaultError::Busy)));
+    }
+
+    /// Creating a package is a key derivation: while another runs, the export asks to wait and
+    /// writes nothing (#695). A generated key, so that the package's own guard is the only one on
+    /// the way (a typed passphrase's vault check would answer Busy first).
+    #[test]
+    fn a_package_export_waits_while_another_key_derivation_runs() {
+        let v = vault();
+        let (key, _) = generate_package_key();
+        let other = v.store.hold_kdf_work_for_test();
+        assert!(matches!(
+            export(&v, WITH_HISTORY, &key),
+            Err(VaultError::Busy)
+        ));
+        let out = tempfile::tempdir().unwrap();
+        let destination = out.path().join("handover.mycarlosprofile");
+        let result = v.store.export_profile_atomic(
+            v.child,
+            WITH_HISTORY,
+            PackageSecret::Key(&key),
+            &destination,
+            100,
+        );
+        assert!(matches!(result, Err(VaultError::Busy)));
+        assert!(
+            files_in(out.path()).is_empty(),
+            "no file and no temporary one"
+        );
+        drop(other);
+        assert!(export(&v, WITH_HISTORY, &key).is_ok());
+    }
+
+    /// Reading a saved package back opens it with its key, a second derivation: one that starts
+    /// after the write and before the read-back makes the export wait, and nothing is left or
+    /// noted (#695).
+    #[test]
+    fn a_saved_package_waits_to_be_read_back_while_another_key_derivation_runs() {
+        let v = vault();
+        let child = v.child;
+        let store = std::sync::Arc::new(v.store);
+        let holder = std::sync::Arc::clone(&store);
+        AT_TEST_BOUNDARY.with(|slot| {
+            *slot.borrow_mut() = Some((
+                "export.before-verify",
+                // Held for the rest of this store's life: it is this test's own.
+                Box::new(move || std::mem::forget(holder.hold_kdf_work_for_test())),
+            ));
+        });
+        let out = tempfile::tempdir().unwrap();
+        let destination = out.path().join("handover.mycarlosprofile");
+        let (key, _) = generate_package_key();
+        let before = store.history_entries().unwrap().len();
+        let result = store.export_profile_atomic(
+            child,
+            WITH_HISTORY,
+            PackageSecret::Key(&key),
+            &destination,
+            100,
+        );
+        assert!(matches!(result, Err(VaultError::Busy)));
+        assert!(
+            files_in(out.path()).is_empty(),
+            "no file and no temporary one"
+        );
+        assert_eq!(store.history_entries().unwrap().len(), before);
     }
 
     #[test]
