@@ -19931,8 +19931,8 @@ mod extraction_acceptance_tests;
 #[cfg(all(test, target_os = "linux"))]
 mod demo_pdf_route_tests;
 
-/// The document-text command's refusals, which come before anything is decrypted or any helper is
-/// started: so they run without the PDF helper.
+/// The document-text and page-view commands' refusals, which come before anything is decrypted or
+/// any helper is started: so they run without the PDF helper.
 #[cfg(test)]
 mod document_text_refusal_tests {
     use super::*;
@@ -20032,5 +20032,55 @@ mod document_text_refusal_tests {
         fixture.store.hide_record(fixture.not_pdf, 3).unwrap();
         // Hidden is checked first: the hidden text file is not found, not "not a PDF".
         assert_eq!(refused(&fixture, fixture.not_pdf, None), Some("not_found"));
+    }
+
+    /// The page-view command's error code for page 0, or `None` when it answered.
+    fn view_refused(
+        fixture: &Fixture,
+        record_id: Uuid,
+        password: Option<String>,
+    ) -> Option<&'static str> {
+        tauri::async_runtime::block_on(vault_view_page(
+            fixture.app.state(),
+            fixture.app.state(),
+            ViewPageRequest {
+                record_id,
+                page: 0,
+                width: 800,
+                password,
+            },
+        ))
+        .err()
+        .map(|error| error.code)
+    }
+
+    #[test]
+    fn a_page_view_password_past_the_limit_is_refused_before_the_record_is_looked_up() {
+        let fixture = fixture();
+        let too_long = || Some("x".repeat(pdf_unlock::MAX_PASSWORD_BYTES + 1));
+        assert_eq!(
+            view_refused(&fixture, Uuid::new_v4(), too_long()),
+            Some("invalid")
+        );
+        assert_eq!(
+            view_refused(&fixture, fixture.pdf, too_long()),
+            Some("invalid")
+        );
+    }
+
+    #[test]
+    fn a_page_of_an_unknown_document_is_not_found() {
+        let fixture = fixture();
+        assert_eq!(
+            view_refused(&fixture, Uuid::new_v4(), None),
+            Some("not_found")
+        );
+    }
+
+    #[test]
+    fn a_page_of_a_hidden_document_is_not_found() {
+        let fixture = fixture();
+        fixture.store.hide_record(fixture.pdf, 3).unwrap();
+        assert_eq!(view_refused(&fixture, fixture.pdf, None), Some("not_found"));
     }
 }
