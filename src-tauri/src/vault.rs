@@ -25399,3 +25399,6 @@ mod collection_cycle_tests;
 
 #[cfg(test)]
 mod restore_verify_tests;
+
+#[cfg(all(test, unix))]
+mod disk_full_tests;
