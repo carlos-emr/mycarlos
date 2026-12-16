@@ -42,4 +42,18 @@ describe("a document's text (#72 part B)", () => {
     expect(toJoined(text, { page: 1, start: 0, end: 1 })).toBeNull();
     expect(toJoined(text, { page: 2, start: 0, end: 11 })).toBeNull();
   });
+
+  // documentText.ts l.87, which the cases above do not reach: a document none of whose pages gave
+  // text (all empty or failed). Even the one range its empty joined text allows has no page.
+  it("finds no page for a range of a document with no page read", () => {
+    const none: DocumentText = {
+      ...text,
+      pages: [],
+      ...joinPages([]),
+      emptyPages: [0, 2],
+      failedPages: [1],
+    };
+    expect(none.joined).toBe("");
+    expect(toPageSpan(none, 0, 0)).toBeNull();
+  });
 });
