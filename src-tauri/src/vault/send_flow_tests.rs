@@ -205,6 +205,8 @@ struct Portal {
     complete_answer: Option<(u16, serde_json::Value)>,
     /// An answer to the create other than 201, on every attempt.
     create_answer: Option<(u16, serde_json::Value)>,
+    /// An answer to a cancel other than the portal's own.
+    cancel_answer: Option<(u16, serde_json::Value)>,
     /// An answer to one chunk's put other than 200 (the chunk is not stored).
     chunk_answer: Option<(u64, u16, serde_json::Value)>,
     calls: Vec<(String, String)>,
@@ -321,6 +323,9 @@ impl Portal {
                 answer(200, serde_json::json!({"state": "received"}))
             }
             ("POST", ["sends", _, "cancel"]) => {
+                if let Some((status, body)) = self.cancel_answer.clone() {
+                    return answer(status, body);
+                }
                 if self.outer.is_none() {
                     return not_found();
                 }
@@ -872,6 +877,19 @@ fn a_create_refused_for_a_stale_link_ends_the_message_rather_than_waiting_to_res
     assert_eq!(reply.problem, Some(SendProblem::Refused));
     // Nothing parked: the slot is free for another send.
     assert_eq!(f.store.with_send_slot(|slot| slot.live_message()), None);
+    // The owed cancel gets the same answer, as every route does for a stale link: it is settled
+    // once, not asked again on every look.
+    assert!(f.only_message().portal_cancel_pending);
+    f.portal().cancel_answer = Some((403, serde_json::json!({"code": "recipient_mismatch"})));
+    f.refresh();
+    assert!(!f.only_message().portal_cancel_pending);
+    f.portal().calls.clear();
+    f.refresh();
+    assert!(!f
+        .portal()
+        .calls
+        .iter()
+        .any(|(_, path)| path.ends_with("/cancel")));
     // A removed device is still told apart, and may be tried again.
     let g = Fixture::new();
     let record = g.import_pdf("FAKE.pdf", fake_pdf(2_000));

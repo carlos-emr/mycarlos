@@ -1184,9 +1184,15 @@ pub(crate) fn refresh(
             .call(link, call, &cancelled)
             .ok()
             .is_some_and(|response| {
+                // A stale link (403 `recipient_mismatch`) can never cancel: the portal checks the
+                // recipient on every device route, cancel included. Asking again on every look
+                // would change nothing; the portal frees the reservation when it lapses.
                 matches!(
                     (response.status, code(&response).as_deref()),
-                    (200, _) | (404, _) | (409, Some("use_recall" | "cancelled" | "gone"))
+                    (200, _)
+                        | (404, _)
+                        | (409, Some("use_recall" | "cancelled" | "gone"))
+                        | (403, Some("recipient_mismatch"))
                 )
             });
         if settled {
