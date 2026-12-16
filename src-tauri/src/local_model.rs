@@ -2170,6 +2170,65 @@ mod tests {
         }
     }
 
+    /// What the AI runtime is handed at a start (`RuntimeSource`): the model in use, checked again,
+    /// with its card. Where this computer cannot run the helper (a Mac today), every start is
+    /// refused as unsupported before the store is read, whatever is installed.
+    #[test]
+    fn the_runtime_is_given_the_model_in_use_checked_again_with_its_card() {
+        use crate::model_runtime::{ModelSource, Unavailable};
+        let here_unsupported = unsupported(&Here.machine()).is_some();
+        let or_unsupported = |reason| {
+            if here_unsupported {
+                Unavailable::Unsupported
+            } else {
+                reason
+            }
+        };
+        let (temp, a, b, store) = two(true);
+        let store = Arc::new(store);
+        let runtime = RuntimeSource(Arc::clone(&store));
+        // Nothing installed: no size, no card, and the start is told why.
+        assert_eq!(runtime.installed_size(), None);
+        assert!(runtime.card().is_none());
+        assert_eq!(
+            runtime.verified().err(),
+            Some(or_unsupported(Unavailable::NotInstalled))
+        );
+
+        store.add(&source(&temp, &a), &good(), |_, _| {}).unwrap();
+        store.add(&source(&temp, &b), &good(), |_, _| {}).unwrap();
+        store.use_model(1).unwrap();
+        let card = a_card(8192);
+        store.remember_card(store.catalog[1].sha256, &card);
+        // The second model is in use: its size and its card, not the first one's.
+        assert_eq!(runtime.installed_size(), Some(b.len() as u64));
+        assert_eq!(runtime.card(), Some(card.clone()));
+        match runtime.verified() {
+            Ok(mut verified) => {
+                assert!(!here_unsupported);
+                assert_eq!(verified.info.sha256, store.catalog[1].sha256);
+                assert_eq!(verified.size_bytes, b.len() as u64);
+                assert_eq!(verified.card, Some(card));
+                let mut bytes = vec![];
+                verified.file.read_to_end(&mut bytes).unwrap();
+                assert_eq!(bytes, b);
+            }
+            Err(reason) => {
+                assert!(here_unsupported, "refused: {reason:?}");
+                assert_eq!(reason, Unavailable::Unsupported);
+            }
+        }
+
+        // Changed on disk: refused as damaged, never handed over.
+        let mut changed = b.clone();
+        changed[0] ^= 1;
+        fs::write(store.dir.join("b.gguf"), changed).unwrap();
+        assert_eq!(
+            runtime.verified().err(),
+            Some(or_unsupported(Unavailable::Damaged))
+        );
+    }
+
     #[test]
     fn a_saved_card_comes_back_for_this_build_and_is_replaced_by_a_newer_one() {
         let (_temp, _bytes, store) = setup(1 << 20);

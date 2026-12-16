@@ -737,6 +737,26 @@ mod tests {
     }
 
     #[test]
+    fn keys_that_cannot_be_read_ask_no_portal_and_announce_nothing() {
+        let (temp, keys) = keys(1);
+        let path = temp.path().join(crate::notice_key::FILE_NAME);
+        let sealed = std::fs::read(&path).unwrap();
+        let portal = Script::new(&[Reply::Waiting, Reply::Waiting]);
+        let mut poller = Poller::new();
+        // The keys' file damaged (here, cut short): it cannot be opened, so no Portal is asked.
+        std::fs::write(&path, &sealed[..sealed.len() / 2]).unwrap();
+        assert!(keys.entries().is_err());
+        let tick = poller.tick(Duration::ZERO, IN_TRAY, &keys, &portal, &mut no_jitter);
+        assert_eq!(tick, Tick::default());
+        assert!(portal.asked.borrow().is_empty() && !poller.waiting());
+        // Whole again, the same poller asks and announces.
+        std::fs::write(path, sealed).unwrap();
+        let tick = poller.tick(SECOND, IN_TRAY, &keys, &portal, &mut no_jitter);
+        assert!(tick.announce && tick.asked == 1);
+        assert_eq!(*portal.asked.borrow(), [uuid(10)]);
+    }
+
+    #[test]
     fn nothing_waiting_announces_nothing() {
         let (_temp, keys) = keys(1);
         let portal = Script::new(&[Reply::Nothing]);
