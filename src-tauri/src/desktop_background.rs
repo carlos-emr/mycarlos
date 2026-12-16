@@ -1418,6 +1418,67 @@ mod tests {
         assert!(!lifecycle.unlock_refused(lifecycle.opening_epoch()));
     }
 
+    /// With no minimize under way there is nothing to restore, show or finish, and a window that
+    /// is already minimized does not start a second lock.
+    #[test]
+    fn nothing_is_restored_or_finished_without_a_minimize_and_a_minimized_window_locks_once() {
+        let mut lifecycle = LockLifecycle::default();
+        assert_eq!(lifecycle.restoring(), MinimizeRestore::None);
+        assert_eq!(lifecycle.prepare_child_show(), MinimizeRestore::None);
+        assert_eq!(lifecycle.worker_completed(), MinimizeAck::Stale);
+        assert!(!lifecycle.unlock_refused(lifecycle.opening_epoch()));
+
+        let (generation, start_worker) = lifecycle.minimized().unwrap();
+        assert!(start_worker);
+        assert_eq!(lifecycle.minimized(), None);
+        // Still the first minimize's lock: its acknowledgement is not stale.
+        assert_eq!(
+            lifecycle.renderer_acknowledged(generation),
+            MinimizeAck::KeepHidden
+        );
+    }
+
+    /// A lock that finished while the window was still minimized shows nothing then; the restore
+    /// that comes later finds the page ready, once.
+    #[test]
+    fn a_lock_finished_while_minimized_leaves_the_later_restore_ready_once() {
+        let mut lifecycle = LockLifecycle::default();
+        let (generation, _) = lifecycle.minimized().unwrap();
+        assert_eq!(
+            lifecycle.renderer_acknowledged(generation),
+            MinimizeAck::KeepHidden
+        );
+        assert_eq!(lifecycle.worker_completed(), MinimizeAck::KeepHidden);
+
+        assert_eq!(lifecycle.restoring(), MinimizeRestore::Ready);
+        assert_eq!(lifecycle.restoring(), MinimizeRestore::None);
+        assert_eq!(lifecycle.prepare_child_show(), MinimizeRestore::None);
+        assert!(!lifecycle.unlock_refused(lifecycle.opening_epoch()));
+    }
+
+    /// Showing the page while its lock is still under way waits for that lock, in either order
+    /// of the two things that finish it.
+    #[test]
+    fn showing_the_page_during_a_minimize_lock_waits_for_the_worker_and_the_page() {
+        let mut lifecycle = LockLifecycle::default();
+        let (generation, _) = lifecycle.minimized().unwrap();
+        assert_eq!(
+            lifecycle.prepare_child_show(),
+            MinimizeRestore::WaitingForAck(generation)
+        );
+        assert_eq!(lifecycle.worker_completed(), MinimizeAck::KeepHidden);
+        assert_eq!(
+            lifecycle.renderer_acknowledged(generation),
+            MinimizeAck::ShowRestoredWindow
+        );
+        // Shown: nothing is left to show or to acknowledge.
+        assert_eq!(lifecycle.prepare_child_show(), MinimizeRestore::None);
+        assert_eq!(
+            lifecycle.renderer_acknowledged(generation),
+            MinimizeAck::Stale
+        );
+    }
+
     #[test]
     fn work_runs_inline_when_no_thread_can_be_made_and_once_when_one_can() {
         let ran = Arc::new(AtomicUsize::new(0));
