@@ -1212,7 +1212,12 @@ mod tests {
             store.root.join("objects").join(&name).is_file(),
             "unlock must not quarantine a referenced answer"
         );
-        assert_eq!(store.read_ai_result(id, info.id).unwrap(), b"{\"t\":1}");
+        // Kept, but a hidden document's answers are not read (#763).
+        assert!(matches!(
+            store.read_ai_result(id, info.id),
+            Err(VaultError::NotFound)
+        ));
+        // Backed up while the document is hidden; read once it is unhidden.
         let mut backup = Vec::new();
         store.backup(&mut backup, 12).unwrap();
         let restored = VaultStore::new(temp.path().join("restored"));
@@ -1224,6 +1229,8 @@ mod tests {
             )
             .unwrap();
         restored.unlock(PASSWORD).unwrap();
+        assert!(matches!(restored.ai_results(id), Err(VaultError::NotFound)));
+        restored.unhide_record(id).unwrap();
         assert_eq!(restored.ai_results(id).unwrap(), vec![info.clone()]);
         assert_eq!(restored.read_ai_result(id, info.id).unwrap(), b"{\"t\":1}");
         assert_eq!(

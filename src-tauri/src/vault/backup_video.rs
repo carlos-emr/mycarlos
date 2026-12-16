@@ -484,6 +484,9 @@ mod tests {
         store.backup_planned(&mut bytes, 9, &plan).unwrap();
         assert_eq!(&bytes[..16], &BACKUP_MAGIC[..16]);
         let other = restored(bytes, temp.path()).unwrap();
+        // No command reads a hidden video (#763): unhidden on both sides, the bytes are the same.
+        other.unhide_record(video).unwrap();
+        store.unhide_record(video).unwrap();
         assert_eq!(read_all(&other, video), read_all(&store, video));
     }
 
@@ -624,6 +627,9 @@ mod tests {
             .find(|r| r.id == video)
             .unwrap();
         assert!(record.available);
+        // No command reads a hidden video (#763): unhidden on both sides, the bytes are the same.
+        other.unhide_record(video).unwrap();
+        store.unhide_record(video).unwrap();
         assert_eq!(read_all(&other, video), read_all(&store, video));
     }
 
