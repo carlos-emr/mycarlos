@@ -716,6 +716,7 @@ fn error_of_package(error: PackageError) -> VaultError {
         PackageError::WeakPassphrase => VaultError::WeakPassphrase,
         PackageError::PassphraseControlCharacter => VaultError::PassphraseControlCharacter,
         PackageError::Storage => VaultError::Storage,
+        PackageError::SourceNotRead => VaultError::PickedFileNotRead,
         // A key (or passphrase) that does not open the package: said as the vault says it.
         PackageError::WrongKey => VaultError::WrongPassphrase,
         PackageError::NewerFormat => VaultError::NewerFormat,

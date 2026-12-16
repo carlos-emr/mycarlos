@@ -120,9 +120,19 @@ pub(crate) fn is_picked_file_not_read(error: &io::Error) -> bool {
 /// Reads a picked file. A cloud drive's file opens before it is downloaded, so being offline shows
 /// only at the first read; that error is the file's, whatever kind the system gives it. Its kind
 /// is kept, and an interrupted read is passed on as it is for the caller to retry.
-// Only a computer opens a picked file by its path (`open_source_reader`).
-#[cfg_attr(not(any(desktop, test)), allow(dead_code))]
+///
+/// Every picked file that is read goes through it: a document to import (`open_source_reader`), a
+/// handover file (`open_profile_import_source`) and a backup to restore (`open_restore_source`).
 pub(crate) struct PickedReader<R>(pub(crate) R);
+
+/// A handover file is read out of order. A seek that fails is the picked file's too.
+impl<R: io::Seek> io::Seek for PickedReader<R> {
+    fn seek(&mut self, to: io::SeekFrom) -> io::Result<u64> {
+        self.0
+            .seek(to)
+            .map_err(|error| io::Error::new(error.kind(), PickedFileNotRead))
+    }
+}
 
 impl<R: io::Read> io::Read for PickedReader<R> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
