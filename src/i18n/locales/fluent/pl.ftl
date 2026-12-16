@@ -2769,6 +2769,15 @@ background-startAtLoginHelp = myCarlos uruchamia się po zalogowaniu się na tym
 background-paused = Gdy sejf jest zablokowany, myCarlos nie może sprawdzać nowych dokumentów z przychodni. Odblokuj go, aby sprawdzić.
 background-unavailable = Ikona w tle nie jest dostępna na tym komputerze. myCarlos zamyka się całkowicie po zamknięciu jego okna.
 background-error = Nie udało się zmienić tego ustawienia. Pozostaje bez zmian.
+
+timeMachine-title = Time Machine
+timeMachine-include = Dołącz mój sejf do kopii zapasowych Time Machine
+timeMachine-summary = Wyłączone, dopóki tego nie włączysz: Twój sejf nie trafia do kopii zapasowych Time Machine tego komputera Mac, a Twoją kopią jest zapisana przez Ciebie zaszyfrowana kopia zapasowa myCarlos.
+timeMachine-help = Twój sejf jest zaszyfrowany, ale kopia zapasowa Time Machine i tak skopiowałaby go na dysk kopii zapasowych, gdzie pozostaje tak długo, jak ten dysk go przechowuje. Po włączeniu Time Machine tworzy kopię folderu myCarlos razem z resztą komputera Mac, a przywrócenie komputera Mac przywraca też sejf. Po wyłączeniu robi to tylko kopia zapasowa myCarlos. W obu przypadkach możesz zrobić zaszyfrowaną kopię zapasową myCarlos.
+timeMachine-error = Nie udało się zmienić tego ustawienia. Pozostaje bez zmian.
+timeMachine-excludeFailed = myCarlos nie może utrzymać Twojego sejfu poza Time Machine. Dopóki to się nie uda, sejf się nie otworzy. Spróbuj ponownie albo włącz tę opcję.
+timeMachine-leftOut = myCarlos nie może dołączyć Twojego sejfu do Time Machine, więc sejf nadal jest pomijany w kopiach zapasowych Time Machine. myCarlos próbuje ponownie przy każdym uruchomieniu. Do tego czasu dbaj o aktualną kopię zapasową myCarlos.
+preferences-moreTimeMachine = Więcej o Time Machine
 native-tray-open = Otwórz myCarlos
 native-tray-quit = Zakończ myCarlos
 native-tray-tooltip = myCarlos
@@ -3062,6 +3071,8 @@ backupReminder-ios = Na iPhonie lub iPadzie Twój sejf nie jest częścią iClou
 backupReminder-android = Na telefonie lub tablecie z Androidem Twój sejf nie jest częścią kopii zapasowych samego urządzenia. Jeśli zgubisz lub wymienisz to urządzenie bez kopii zapasowej myCarlos, stracisz sejf.
 
 backupReminder-computer = Twój sejf jest przechowywany tylko na tym komputerze. Jeśli ten komputer zostanie zgubiony, wymieniony lub zresetowany bez kopii zapasowej myCarlos, a Twoje własne kopie zapasowe komputera nie obejmują folderu myCarlos, stracisz sejf.
+
+backupReminder-mac = Na tym komputerze Mac Twój sejf nie jest częścią kopii zapasowych Time Machine. Jeśli ten komputer Mac zostanie zgubiony, wymieniony lub zresetowany, tylko kopia zapasowa myCarlos pozwoli odzyskać sejf: bez niej go stracisz. Sejf możesz dołączyć do Time Machine w Preferencjach.
 
 backupReminder-make = Zrób zaszyfrowaną kopię zapasową
 

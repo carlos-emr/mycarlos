@@ -201,6 +201,9 @@ export async function fakeVault(
                 trayReady: false,
                 pausedWhileLocked: false,
               };
+            // Not a Mac: no Time Machine choice (#696).
+            case "backup_time_machine_status":
+              return { supported: false, included: false };
             case "vault_notification_status":
               return {
                 supported: false,

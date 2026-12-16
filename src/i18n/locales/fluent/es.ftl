@@ -2686,6 +2686,15 @@ background-startAtLoginHelp = myCarlos se inicia cuando inicia sesión en este e
 background-paused = Mientras la bóveda está bloqueada, myCarlos no puede buscar documentos nuevos de la clínica. Desbloquéela para buscar.
 background-unavailable = Un icono en segundo plano no está disponible en este equipo. myCarlos se cierra por completo al cerrar su ventana.
 background-error = No se pudo cambiar este ajuste. Sigue como estaba.
+
+timeMachine-title = Time Machine
+timeMachine-include = Incluir mi bóveda en las copias de seguridad de Time Machine
+timeMachine-summary = Desactivado salvo que lo active: su bóveda queda fuera de las copias de seguridad de Time Machine de este Mac, y la copia de seguridad cifrada de myCarlos que guarde es su copia.
+timeMachine-help = Su bóveda está cifrada, pero una copia de seguridad de Time Machine la copiaría igualmente al disco de copias de seguridad, donde se conserva mientras ese disco la conserve. Con esta opción activada, Time Machine copia la carpeta de myCarlos con el resto de su Mac, y al restaurar su Mac recupera su bóveda. Con ella desactivada, solo lo hace una copia de seguridad de myCarlos. En ambos casos, puede hacer una copia de seguridad cifrada de myCarlos.
+timeMachine-error = No se pudo cambiar este ajuste. Sigue como estaba.
+timeMachine-excludeFailed = myCarlos no pudo mantener su bóveda fuera de Time Machine. Hasta que pueda, su bóveda no se abre. Inténtelo de nuevo o active esta opción.
+timeMachine-leftOut = myCarlos no pudo incluir su bóveda en Time Machine, así que sigue fuera de las copias de seguridad de Time Machine. myCarlos lo vuelve a intentar cada vez que se inicia. Mientras tanto, mantenga al día su copia de seguridad de myCarlos.
+preferences-moreTimeMachine = Más información sobre Time Machine
 native-tray-open = Abrir myCarlos
 native-tray-quit = Salir de myCarlos
 native-tray-tooltip = myCarlos
@@ -2978,6 +2987,8 @@ backupReminder-ios = En un iPhone o iPad, su bóveda no forma parte de iCloud ni
 backupReminder-android = En un teléfono o tableta Android, su bóveda no forma parte de las copias de seguridad del propio dispositivo. Si pierde o cambia este dispositivo sin una copia de seguridad de myCarlos, pierde su bóveda.
 
 backupReminder-computer = Su bóveda se guarda solo en este ordenador. Si este ordenador se pierde, se cambia o se restablece sin una copia de seguridad de myCarlos, y las copias de seguridad de su propio ordenador no incluyen la carpeta de myCarlos, pierde su bóveda.
+
+backupReminder-mac = En este Mac, su bóveda no forma parte de las copias de seguridad de Time Machine. Si este Mac se pierde, se cambia o se restablece, solo una copia de seguridad de myCarlos recupera su bóveda: sin ella, la pierde. Puede incluir su bóveda en Time Machine en Preferencias.
 
 backupReminder-make = Hacer una copia de seguridad cifrada
 

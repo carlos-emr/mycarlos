@@ -1206,6 +1206,13 @@ export const MESSAGE_KEYS = [
   "background.paused",
   "background.unavailable",
   "background.error",
+  "timeMachine.title",
+  "timeMachine.include",
+  "timeMachine.summary",
+  "timeMachine.help",
+  "timeMachine.error",
+  "timeMachine.excludeFailed",
+  "timeMachine.leftOut",
   "native.tray.open",
   "native.tray.quit",
   "native.tray.tooltip",
@@ -1390,6 +1397,7 @@ export const MESSAGE_KEYS = [
   "backupReminder.ios",
   "backupReminder.android",
   "backupReminder.computer",
+  "backupReminder.mac",
   "backupReminder.make",
   "backupReminder.notNow",
   "backupReminder.postponed",
@@ -1581,6 +1589,7 @@ export const MESSAGE_KEYS = [
   "notificationsPage.pageOf",
   "preferences.moreAutomatic",
   "preferences.moreBackground",
+  "preferences.moreTimeMachine",
   "interface.AddMenu.addFile",
   "interface.AddMenu.takePhoto",
   "interface.AddMenu.recordVideo",
@@ -3158,6 +3167,13 @@ const FLUENT_IDS_BY_KEY = {
   "background.paused": "background-paused",
   "background.unavailable": "background-unavailable",
   "background.error": "background-error",
+  "timeMachine.title": "timeMachine-title",
+  "timeMachine.include": "timeMachine-include",
+  "timeMachine.summary": "timeMachine-summary",
+  "timeMachine.help": "timeMachine-help",
+  "timeMachine.error": "timeMachine-error",
+  "timeMachine.excludeFailed": "timeMachine-excludeFailed",
+  "timeMachine.leftOut": "timeMachine-leftOut",
   "native.tray.open": "native-tray-open",
   "native.tray.quit": "native-tray-quit",
   "native.tray.tooltip": "native-tray-tooltip",
@@ -3400,6 +3416,7 @@ const FLUENT_IDS_BY_KEY = {
   "backupReminder.ios": "backupReminder-ios",
   "backupReminder.android": "backupReminder-android",
   "backupReminder.computer": "backupReminder-computer",
+  "backupReminder.mac": "backupReminder-mac",
   "backupReminder.make": "backupReminder-make",
   "backupReminder.notNow": "backupReminder-notNow",
   "backupReminder.postponed": "backupReminder-postponed",
@@ -3598,6 +3615,7 @@ const FLUENT_IDS_BY_KEY = {
   "notificationsPage.pageOf": "notificationsPage-pageOf",
   "preferences.moreAutomatic": "preferences-moreAutomatic",
   "preferences.moreBackground": "preferences-moreBackground",
+  "preferences.moreTimeMachine": "preferences-moreTimeMachine",
   "interface.AddMenu.addFile": "interface-AddMenu-addFile",
   "interface.AddMenu.takePhoto": "interface-AddMenu-takePhoto",
   "interface.AddMenu.recordVideo": "interface-AddMenu-recordVideo",
@@ -5088,6 +5106,13 @@ export interface MessageArgsByKey {
   "background.paused": undefined;
   "background.unavailable": undefined;
   "background.error": undefined;
+  "timeMachine.title": undefined;
+  "timeMachine.include": undefined;
+  "timeMachine.summary": undefined;
+  "timeMachine.help": undefined;
+  "timeMachine.error": undefined;
+  "timeMachine.excludeFailed": undefined;
+  "timeMachine.leftOut": undefined;
   "native.tray.open": undefined;
   "native.tray.quit": undefined;
   "native.tray.tooltip": undefined;
@@ -5278,6 +5303,7 @@ export interface MessageArgsByKey {
   "backupReminder.ios": undefined;
   "backupReminder.android": undefined;
   "backupReminder.computer": undefined;
+  "backupReminder.mac": undefined;
   "backupReminder.make": undefined;
   "backupReminder.notNow": undefined;
   "backupReminder.postponed": { days: FluentArgument };
@@ -5475,6 +5501,7 @@ export interface MessageArgsByKey {
   "notificationsPage.pageOf": { page: FluentArgument; pages: FluentArgument };
   "preferences.moreAutomatic": undefined;
   "preferences.moreBackground": undefined;
+  "preferences.moreTimeMachine": undefined;
   "interface.AddMenu.addFile": undefined;
   "interface.AddMenu.takePhoto": undefined;
   "interface.AddMenu.recordVideo": undefined;

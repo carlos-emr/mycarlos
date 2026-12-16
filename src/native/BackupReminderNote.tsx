@@ -1,8 +1,12 @@
 import { useI18n } from "../i18n";
 import { dayStartMs, type BackupReminder } from "./backupReminder";
 
-/** Which words say what a lost device loses: a computer, an iPhone or iPad, or an Android device. */
-export type BackupDevice = "computer" | "ios" | "android";
+/**
+ * Which words say what a lost device loses: a computer, an iPhone or iPad, an Android device, or a
+ * Mac whose vault is kept out of Time Machine (the Preferences choice is off; #696), told more
+ * firmly because the patient's usual backup does not hold it.
+ */
+export type BackupDevice = "computer" | "mac" | "ios" | "android";
 
 /**
  * A dismissible note in the library: make a myCarlos encrypted backup (the vault is kept out of the
@@ -51,7 +55,9 @@ export function BackupReminderNote({
             ? "backupReminder.ios"
             : device === "android"
               ? "backupReminder.android"
-              : "backupReminder.computer",
+              : device === "mac"
+                ? "backupReminder.mac"
+                : "backupReminder.computer",
         )}
       </p>
       <button

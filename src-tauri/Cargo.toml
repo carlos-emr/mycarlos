@@ -153,7 +153,8 @@ windows = { version = "=0.61.3", features = [
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "=0.6.4"
 block2 = "=0.6.2"
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSNotification"] }
+# NSURL, NSError and NSValue (NSNumber): the data folder's Time Machine exclusion (#696).
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSNotification", "NSURL", "NSError", "NSValue"] }
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "block2", "NSAlert", "NSApplication", "NSButton", "NSControl", "NSEvent", "NSResponder", "NSView", "NSWindow"] }
 # The sound outputs of a Mac and the microphone test's playback on the one the patient chose
 # (src/audio_output.rs, #636 follow-up): WKWebView has no AudioContext.setSinkId. macOS only, so no

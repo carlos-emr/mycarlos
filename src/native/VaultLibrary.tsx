@@ -102,6 +102,7 @@ import { RecordingRecovery } from "./RecordingRecovery";
 import { isNoSpace, videoRecordingAvailable } from "./video";
 import { namedAsPdf, photoName } from "./photo";
 import { BackupReminderNote, type BackupDevice } from "./BackupReminderNote";
+import { outOfTimeMachine, useTimeMachineStatus } from "./TimeMachineSetting";
 import {
   dayOf,
   dayStartMs,
@@ -980,6 +981,14 @@ export function VaultLibrary({
         snapshot.backupReminder ?? {},
         Date.now(),
       );
+  // A Mac's Time Machine choice (#696), asked only while a reminder is due on a computer: while
+  // the vault is out of Time Machine (the choice is off, or on but including it failed), the
+  // reminder says so more firmly.
+  const timeMachine = useTimeMachineStatus(
+    backupReminder !== null &&
+      cameraPlatform !== "ios" &&
+      cameraPlatform !== "android",
+  );
   // The recovery key is one more thing that waits (the warning used to sit above the list).
   const recoveryKeyMissing = !readOnly && !snapshot.recoveryKeySetAtMs;
   // The number on the Notifications bell: the reminders plus the new clinic documents.
@@ -994,7 +1003,9 @@ export function VaultLibrary({
       ? "ios"
       : cameraPlatform === "android"
         ? "android"
-        : "computer";
+        : outOfTimeMachine(timeMachine)
+          ? "mac"
+          : "computer";
   const sharedRecords = useMemo(
     () =>
       snapshot.records.filter(

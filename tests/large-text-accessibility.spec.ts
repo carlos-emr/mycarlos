@@ -283,6 +283,9 @@ async function mockNativeVault(page: Page, status: "absent" | "locked") {
             trayReady: false,
             pausedWhileLocked: false,
           };
+        // Not a Mac: no Time Machine choice (#696).
+        if (command === "backup_time_machine_status")
+          return { supported: false, included: false };
         if (command === "vault_notification_status")
           return {
             supported: false,

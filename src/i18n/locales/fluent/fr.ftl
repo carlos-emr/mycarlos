@@ -2686,6 +2686,15 @@ background-startAtLoginHelp = myCarlos démarre lorsque vous ouvrez votre sessio
 background-paused = Tant que votre coffre est verrouillé, myCarlos ne peut pas vérifier les nouveaux documents de la clinique. Déverrouillez-le pour vérifier.
 background-unavailable = Une icône d’arrière-plan n’est pas disponible sur cet ordinateur. myCarlos se ferme complètement lorsque vous fermez sa fenêtre.
 background-error = Ce réglage n’a pas pu être modifié. Il reste tel qu’il était.
+
+timeMachine-title = Time Machine
+timeMachine-include = Inclure mon coffre dans les sauvegardes Time Machine
+timeMachine-summary = Désactivé sauf si vous l’activez : votre coffre est tenu à l’écart des sauvegardes Time Machine de ce Mac, et la sauvegarde myCarlos chiffrée que vous enregistrez est votre copie.
+timeMachine-help = Votre coffre est chiffré, mais une sauvegarde Time Machine le copierait tout de même sur le disque de sauvegarde, où il reste aussi longtemps que ce disque le conserve. Avec ce choix activé, Time Machine sauvegarde le dossier de myCarlos avec le reste de votre Mac, et la restauration de votre Mac récupère votre coffre. Désactivé, seule une sauvegarde myCarlos le fait. Dans les deux cas, vous pouvez faire une sauvegarde myCarlos chiffrée.
+timeMachine-error = Ce réglage n’a pas pu être modifié. Il reste tel qu’il était.
+timeMachine-excludeFailed = myCarlos n’a pas pu tenir votre coffre à l’écart de Time Machine. Tant que ce n’est pas possible, votre coffre ne s’ouvre pas. Réessayez, ou activez ce choix.
+timeMachine-leftOut = myCarlos n’a pas pu inclure votre coffre dans Time Machine : il reste donc exclu des sauvegardes Time Machine. myCarlos réessaie à chaque démarrage. D’ici là, gardez votre sauvegarde myCarlos à jour.
+preferences-moreTimeMachine = En savoir plus sur Time Machine
 native-tray-open = Ouvrir myCarlos
 native-tray-quit = Quitter myCarlos
 native-tray-tooltip = myCarlos
@@ -2978,6 +2987,8 @@ backupReminder-ios = Sur un iPhone ou un iPad, votre coffre ne fait partie ni d�
 backupReminder-android = Sur un téléphone ou une tablette Android, votre coffre ne fait pas partie des sauvegardes de l’appareil lui-même. Si vous perdez ou remplacez cet appareil sans sauvegarde myCarlos, vous perdez votre coffre.
 
 backupReminder-computer = Votre coffre n’est conservé que sur cet ordinateur. Si cet ordinateur est perdu, remplacé ou réinitialisé sans sauvegarde myCarlos, et que vos propres sauvegardes d’ordinateur n’incluent pas le dossier de myCarlos, vous perdez votre coffre.
+
+backupReminder-mac = Sur ce Mac, votre coffre ne fait pas partie des sauvegardes Time Machine. Si ce Mac est perdu, remplacé ou réinitialisé, seule une sauvegarde myCarlos permet de récupérer votre coffre : sans elle, vous le perdez. Vous pouvez inclure votre coffre dans Time Machine dans les Préférences.
 
 backupReminder-make = Faire une sauvegarde chiffrée
 

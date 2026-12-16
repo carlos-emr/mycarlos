@@ -4,6 +4,7 @@ import { AppearanceSetting } from "./AppearanceSetting";
 import { useI18n } from "../i18n";
 import { NotificationSetting } from "./NotificationSetting";
 import { BackgroundSetting } from "./BackgroundSetting";
+import { TimeMachineSetting } from "./TimeMachineSetting";
 import { IphonePushSetting } from "./IphonePushSetting";
 import { AndroidNoticesSetting } from "./AndroidNoticesSetting";
 
@@ -43,6 +44,7 @@ export function PreferencesSettings({
         <IphonePushSetting />
         <AndroidNoticesSetting />
         <BackgroundSetting />
+        <TimeMachineSetting />
         {onOpenNotices && (
           <section className="setting-row">
             <div>

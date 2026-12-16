@@ -102,6 +102,9 @@ async function fakeVault(page: Page, locale: string) {
           return;
         // The tray's waiting sentence is asked for at unlock (#230): none here.
         if (command === "tray_waiting_status") return false;
+        // Not a Mac: no Time Machine choice, so the reminder is a computer's (#696).
+        if (command === "backup_time_machine_status")
+          return { supported: false, included: false };
         // Video (#359): nothing waiting to be finished, and no document
         // starts as an MP4 does.
         if (command === "vault_video_pending")

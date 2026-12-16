@@ -200,6 +200,11 @@ export interface FakeVaultSetup {
   /** A computer that can keep myCarlos running in the background (the tray icon), or one whose
    * icon cannot be made. Default: no such mode. */
   background?: "available" | "noIcon";
+  /** A Mac, with its Time Machine choice as it starts (#696); "excludeFails" starts on, and turning
+   * it off keeps off but reports that the exclusion could not be set; "includeFails" starts off,
+   * and turning it on is kept but the folder stays excluded (native reports `leftOut`). Default:
+   * not a Mac. */
+  timeMachine?: "off" | "on" | "excludeFails" | "includeFails";
   /** The number of videos the vault holds, as the backup's size answer tells it (#359): above
    * zero the encrypted backup offers "Leave videos out". The fake holds no video file. */
   backupVideos?: number;
@@ -489,6 +494,8 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       type State = {
         /** The background mode's two choices, both off until chosen. */
         background: { keepRunning: boolean; startAtLogin: boolean };
+        /** A Mac's Time Machine choice (#696). */
+        timeMachineIncluded: boolean;
         captureEpoch: string;
         captureSequence: number;
         status: string;
@@ -931,6 +938,8 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
           documentPasswords,
           checks: 0,
           background: { keepRunning: false, startAtLogin: false },
+          timeMachineIncluded:
+            setup.timeMachine === "on" || setup.timeMachine === "excludeFails",
           snapshot,
           calls: [],
           unexpected: [],
@@ -1514,6 +1523,25 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             return answer("background_status", {});
           case "background_report_locale":
             return null;
+          // A Mac's Time Machine choice (#696): faked natively, so what is asserted is what the
+          // screen asks and shows.
+          case "backup_time_machine_status":
+            return {
+              supported: setup.timeMachine != null,
+              included: setup.timeMachine != null && state.timeMachineIncluded,
+              leftOut:
+                setup.timeMachine === "includeFails" &&
+                state.timeMachineIncluded,
+            };
+          case "backup_set_time_machine":
+            if (setup.timeMachine == null) throw new Error("FAKE: not a Mac");
+            state.timeMachineIncluded = Boolean(args.enabled);
+            if (setup.timeMachine === "excludeFails" && !args.enabled)
+              throw refuse(
+                "backup_exclusion_failed",
+                "native.backupExclusionFailed",
+              );
+            return answer("backup_time_machine_status", {});
           case "tray_waiting_status":
             return {
               waiting: Boolean(setup.trayWaiting),
@@ -2891,6 +2919,7 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
       lockedPdf: setup.lockedPdf ?? false,
       readingAid: setup.readingAid ?? false,
       background: setup.background ?? null,
+      timeMachine: setup.timeMachine ?? null,
       trayWaiting: setup.trayWaiting ?? null,
       backupVideos: setup.backupVideos ?? 0,
       documentPassword: FAKE_DOCUMENT_PASSWORD,
