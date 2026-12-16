@@ -19269,6 +19269,36 @@ mod locked_pdf_command_tests {
         ));
     }
 
+    /// A hidden document answers no per-document command (#763): the lock check does not say
+    /// whether it is locked, and the unlock never gives it to the helper, so no visible unlocked
+    /// copy of it is added and the hidden original keeps its name.
+    #[test]
+    fn a_hidden_locked_pdf_is_not_found_and_not_unlocked() {
+        let temp = tempfile::tempdir().unwrap();
+        let (store, _, _, locked) = stored(&temp, "FAKE Letter.pdf", fixture("text-aes256.pdf"));
+        store.hide_record(locked, 4).unwrap();
+        let helper_ran = std::cell::Cell::new(false);
+        assert!(matches!(
+            is_locked_pdf(&store, locked),
+            Err(VaultError::NotFound)
+        ));
+        assert!(matches!(
+            unlock_pdf(&store, locked, DOCUMENT_PASSWORD, |pdf, password| {
+                helper_ran.set(true);
+                in_process(pdf, password)
+            }),
+            Err(VaultError::NotFound)
+        ));
+        assert!(
+            !helper_ran.get(),
+            "a hidden document is never given to the helper"
+        );
+        let snapshot = store.snapshot().unwrap();
+        assert_eq!(snapshot.records.len(), 1);
+        assert_eq!(snapshot.records[0].display_name, "FAKE Letter.pdf");
+        assert!(snapshot.records[0].hidden.is_some());
+    }
+
     #[test]
     fn a_locked_file_in_shared_with_me_is_unlocked_there() {
         let temp = tempfile::tempdir().unwrap();
@@ -20039,3 +20069,62 @@ mod extraction_acceptance_tests;
 // The demo letters' route, first half (manual, ignored): real FAKE PDFs through the document-text command.
 #[cfg(all(test, target_os = "linux"))]
 mod demo_pdf_route_tests;
+
+/// A hidden document answers no per-document command (#763), here through a command that read it
+/// before the shared read refused hidden documents: where a quote sits on a page.
+#[cfg(test)]
+mod hidden_document_command_tests {
+    use super::*;
+
+    #[test]
+    fn page_boxes_on_a_hidden_document_are_not_found() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = Arc::new(VaultStore::new(temp.path().join("FAKE-vault")));
+        store
+            .create("river-azimuth-cobalt-sparrow-934", "FAKE Zorvana", 1)
+            .unwrap();
+        let profile = store.snapshot().unwrap().profiles[0].id;
+        let pdf = store
+            .import(
+                profile,
+                vec![],
+                vec![vault::ImportSource {
+                    display_name: "FAKE letter.pdf".to_owned(),
+                    reader: Box::new(std::io::Cursor::new(b"%PDF-1.7 FAKE letter".to_vec())),
+                }],
+                2,
+            )
+            .unwrap()
+            .imported[0];
+        store.hide_record(pdf, 3).unwrap();
+        let app = tauri::test::mock_builder()
+            .manage(StoreHandle::single(Arc::clone(&store)))
+            .build(production_context())
+            .unwrap();
+        let ask = || {
+            tauri::async_runtime::block_on(vault_page_boxes(
+                app.state(),
+                PageBoxesRequest {
+                    record_id: pdf,
+                    page: 0,
+                    start: 0,
+                    end: 5,
+                    quoted: "FAKE".to_owned(),
+                    password: None,
+                },
+            ))
+            .err()
+            .map(|error| error.code)
+        };
+        // Another test's hide or page view may stop this request first ("cancelled"): that is no
+        // answer either, so ask again until the document itself is the reason.
+        let mut answer = ask();
+        for _ in 0..20 {
+            if answer != Some("cancelled") {
+                break;
+            }
+            answer = ask();
+        }
+        assert_eq!(answer, Some("not_found"));
+    }
+}

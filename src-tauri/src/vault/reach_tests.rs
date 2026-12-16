@@ -346,8 +346,14 @@ const ENTRY_POINTS: &[(&str, Reach)] = &[
     ("read_for_view", Reach::Delegates("read_record")),
     ("read_for_suggestion", Reach::Delegates("read_record")),
     ("read_record", Reach::Delegates("read_record_in_session")),
-    ("read_record_in_session", Reach::Asks("record_in_reach")),
-    ("export_name", Reach::Asks("record_in_reach")),
+    // A document's bytes, and its name before a save, come only from `readable_record`: in reach
+    // AND not hidden on its own (#763).
+    (
+        "read_record_in_session",
+        Reach::Delegates("readable_record"),
+    ),
+    ("export_name", Reach::Delegates("readable_record")),
+    ("readable_record", Reach::Asks("record_in_reach")),
     ("export_atomic", Reach::Delegates("export")),
     (
         "export_to_provider",

@@ -82,6 +82,8 @@ mod hidden_folders_tests;
 #[cfg(test)]
 mod hidden_profiles_tests;
 #[cfg(test)]
+mod hidden_records_tests;
+#[cfg(test)]
 mod new_marker_tests;
 #[cfg_attr(not(test), allow(dead_code))]
 mod profile_export;
@@ -1012,6 +1014,17 @@ impl Manifest {
                     .folder_ids
                     .iter()
                     .any(|folder_id| self.folder_in_reach(*folder_id)))
+    }
+
+    /// The document `record_id` if its bytes may be read for a per-document command: in reach
+    /// and not hidden on its own or as damaged (#763). A hidden document gives no answer to any
+    /// such command (a view, a photo, a lock check, an unlock, page boxes, text, a saved copy):
+    /// it is not found, as an unknown one is. Unhiding and listing hidden documents do not read
+    /// bytes, and backups and set-asides copy objects without this lookup.
+    fn readable_record(&self, record_id: Uuid) -> Option<&StoredRecord> {
+        self.records.iter().find(|record| {
+            record.id == record_id && record.hidden.is_none() && self.record_in_reach(record)
+        })
     }
 
     /// `record_in_reach` for a caller that filters many documents: `folders_in_reach` is the
@@ -4805,9 +4818,7 @@ impl VaultStore {
     ) -> Result<(), VaultError> {
         let record = unlocked
             .manifest
-            .records
-            .iter()
-            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+            .readable_record(record_id)
             .ok_or(VaultError::NotFound)?;
         let original = prefer_original
             .then_some(record.original_pdf.as_ref())
@@ -4851,9 +4862,7 @@ impl VaultStore {
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
         let record = unlocked
             .manifest
-            .records
-            .iter()
-            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+            .readable_record(record_id)
             .ok_or(VaultError::NotFound)?;
         // The name is asked for just before a save picker opens. Refuse here, as
         // `export` will, so nobody chooses a destination for a lost object.
