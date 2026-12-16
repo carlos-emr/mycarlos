@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -191,8 +191,9 @@ describe("Notices when myCarlos is closed (Android)", () => {
       ),
     ).toBeVisible();
     expect(checkbox).toBeChecked();
-    // Two focuses while asked owe one read, not two.
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Two focuses while asked owe one read, not two. The owed read is issued as the change settles,
+    // with no timer, so any further read would be in once the pending promises are flushed.
+    await act(async () => {});
     expect(reads()).toBe(2);
   });
 
