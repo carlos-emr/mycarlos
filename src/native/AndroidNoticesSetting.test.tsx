@@ -157,6 +157,60 @@ describe("Notices when myCarlos is closed (Android)", () => {
     expect(checkbox).not.toBeChecked();
   });
 
+  it("waits out a focus that comes while the phone is asked, then reads the status once", async () => {
+    // Turning it on asks the phone's permission, which takes the app out of the foreground and back:
+    // that `focus` must not read the status under the change's own answer. It is read once after.
+    const user = userEvent.setup();
+    let answer: (value: AndroidNoticesStatus) => void = () => {};
+    const statuses = [off, { ...off, enabled: true, state: "systemOff" }];
+    native.invoke.mockImplementation((command: string) => {
+      if (command === "android_notices_set")
+        return new Promise((resolve) => {
+          answer = resolve;
+        });
+      return Promise.resolve(statuses.shift() ?? off);
+    });
+    const reads = () =>
+      native.invoke.mock.calls.filter(
+        ([command]) => command === "android_notices_status",
+      ).length;
+    render(<AndroidNoticesSetting />);
+    const checkbox = await box();
+    await user.click(checkbox);
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(new Event("focus"));
+    expect(reads()).toBe(1);
+
+    answer({ ...off, enabled: true });
+    await waitFor(() => expect(reads()).toBe(2));
+    expect(
+      await screen.findByText(
+        humanText(
+          /Notices are turned off for myCarlos in your phone’s Settings/,
+        ),
+      ),
+    ).toBeVisible();
+    expect(checkbox).toBeChecked();
+    // Two focuses while asked owe one read, not two.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(reads()).toBe(2);
+  });
+
+  it("reads the status again when the window comes back into focus", async () => {
+    // The patient may have changed the phone's Settings and come back.
+    native.invoke
+      .mockResolvedValueOnce(off)
+      .mockResolvedValueOnce({ ...off, state: "unavailable" });
+    render(<AndroidNoticesSetting />);
+    await box();
+    window.dispatchEvent(new Event("focus"));
+    expect(
+      await screen.findByText(
+        humanText(/Checking in the background is not available on this phone/),
+      ),
+    ).toBeVisible();
+  });
+
   it("shows Check now only where native says this is a test build", async () => {
     native.invoke.mockResolvedValue(off);
     const { unmount } = render(<AndroidNoticesSetting />);
