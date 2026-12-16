@@ -21208,3 +21208,70 @@ mod found_vault_command_tests {
         assert_eq!(script.named.lock().unwrap()[0].len(), 64);
     }
 }
+
+/// The AI model settings' commands, on the app's own catalogue with no model file on disk: what
+/// the settings list, the limits they show beside each row, the status, and a choice of model
+/// that cannot be made.
+#[cfg(test)]
+mod model_command_tests {
+    use super::*;
+    use local_model::Hardware as _;
+
+    fn app(temp: &tempfile::TempDir) -> tauri::App<tauri::test::MockRuntime> {
+        tauri::test::mock_builder()
+            .manage(Arc::new(local_model::Store::new(
+                temp.path().join("models"),
+                local_model::CATALOG,
+            )))
+            .build(production_context())
+            .unwrap()
+    }
+
+    fn chosen(app: &tauri::App<tauri::test::MockRuntime>, index: usize) -> &'static str {
+        match tauri::async_runtime::block_on(ai_model_use(app.state(), ModelIndexRequest { index }))
+        {
+            Ok(_) => panic!("model {index} was chosen"),
+            Err(failure) => failure.code,
+        }
+    }
+
+    #[test]
+    fn with_no_model_on_disk_every_listed_model_is_a_row_to_download_with_its_limits() {
+        let temp = tempfile::tempdir().unwrap();
+        let app = app(&temp);
+        let listed = ai_model_catalog();
+        assert!(!listed.is_empty() && listed.iter().all(|model| model.listed));
+        let rows = ai_models(app.state());
+        assert_eq!(rows.len(), listed.len());
+        for row in &rows {
+            assert!(matches!(row.state, local_model::RowState::NotDownloaded));
+            assert!(!row.in_use && !row.added_by_you);
+            assert_eq!(
+                local_model::CATALOG[row.index].file_name,
+                row.model.file_name
+            );
+        }
+        // One limits entry per row, in the same order, none confirmed without a card.
+        let limits = ai_model_limits(app.state());
+        assert_eq!(
+            limits.iter().map(|l| l.index).collect::<Vec<_>>(),
+            rows.iter().map(|r| r.index).collect::<Vec<_>>()
+        );
+        assert!(limits.iter().all(|l| !l.confirmed));
+    }
+
+    #[test]
+    fn with_no_model_on_disk_the_status_says_so_and_no_model_can_be_chosen() {
+        let temp = tempfile::tempdir().unwrap();
+        let app = app(&temp);
+        let status = ai_model_status(app.state());
+        match local_model::unsupported(&local_model::Here.machine()) {
+            Some(reason) => assert_eq!(status, local_model::ModelStatus::Unsupported { reason }),
+            None => assert_eq!(status, local_model::ModelStatus::NotInstalled),
+        }
+        assert_eq!(chosen(&app, 0), "notInstalled");
+        assert_eq!(chosen(&app, local_model::CATALOG.len()), "notListed");
+        // Still nothing in use.
+        assert!(ai_models(app.state()).iter().all(|row| !row.in_use));
+    }
+}
