@@ -396,7 +396,7 @@ describe("with the cloud AI flag on", () => {
       expect(screen.queryByText("No key saved.")).toBeNull();
     });
 
-    // Skipped: a bug, listed in the myCarlos test-bundle umbrella issue. Every failure in this
+    // Skipped: a bug, listed in #763 (the test bundle's findings). Every failure in this
     // setting says cloudAi-err-generic, "The key could not be saved.", which is wrong for all but
     // adding a key: a failed key test, removal, switch or first read saves nothing. Unskip when
     // each failure has words of its own.
