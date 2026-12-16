@@ -3331,7 +3331,7 @@ mod tests {
 
         let outside = temp.path().join("FAKE-outside.txt");
         fs::write(&outside, b"FAKE bytes of another file").unwrap();
-        fs::remove_file(&part).unwrap();
+        remove_model_file(&part).unwrap();
         if !file_link(&part, &outside) {
             return;
         }
@@ -3360,7 +3360,7 @@ mod tests {
 
         let outside = temp.path().join("FAKE-outside.bin");
         fs::write(&outside, &bytes[..16]).unwrap();
-        fs::remove_file(&part).unwrap();
+        remove_model_file(&part).unwrap();
         if !file_link(&part, &outside) {
             return;
         }
