@@ -1918,6 +1918,33 @@ fn read_lines(output: Box<dyn Read + Send>, sender: &mpsc::Sender<std::io::Resul
     }
 }
 
+/// `request` as one line of JSON and its newline, in a buffer wiped when it is dropped. The
+/// length is measured first, so the buffer is allocated once at its final size and never grows:
+/// growing would move the text and leave the old copy unwiped. Copies outside this buffer (the
+/// caller's `request`, the pipe, the helper) are not this function's to wipe.
+fn request_line(request: &serde_json::Value) -> Result<zeroize::Zeroizing<Vec<u8>>, RunnerError> {
+    /// Counts what would be written, and keeps none of it.
+    struct Measure(usize);
+    impl Write for Measure {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0 += bytes.len();
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let protocol = |error: serde_json::Error| RunnerError::Protocol(error.to_string());
+    let mut size = Measure(0);
+    serde_json::to_writer(&mut size, request).map_err(protocol)?;
+    let mut line = zeroize::Zeroizing::new(Vec::with_capacity(size.0 + 1));
+    let capacity = line.capacity();
+    serde_json::to_writer(&mut *line, request).map_err(protocol)?;
+    line.push(b'\n');
+    debug_assert_eq!(line.capacity(), capacity, "the request line grew");
+    Ok(line)
+}
+
 /// Writes the request and waits for its answer, looking at the ticket every
 /// `CANCEL_POLL`. Progress lines on the way (see the contract above) go to `progress`, checked;
 /// they change neither the time limit nor the cancel.
@@ -1930,10 +1957,7 @@ fn exchange(
     progress: Option<(&mut ProgressCheck, &mut dyn FnMut(Progress))>,
 ) -> Result<Answer, RunnerError> {
     // The request holds the document's text: wiped when this returns.
-    let mut line = zeroize::Zeroizing::new(
-        serde_json::to_string(request).map_err(|error| RunnerError::Protocol(error.to_string()))?,
-    );
-    line.push('\n');
+    let line = request_line(request)?;
     let Sidecar {
         process,
         input,
@@ -1949,10 +1973,7 @@ fn exchange(
     let write_error: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     std::thread::scope(|scope| {
         let writer = scope.spawn(|| {
-            if let Err(error) = input
-                .write_all(line.as_bytes())
-                .and_then(|()| input.flush())
-            {
+            if let Err(error) = input.write_all(&line).and_then(|()| input.flush()) {
                 let _ = write_error.set(error.to_string());
             }
         });
@@ -2125,6 +2146,20 @@ fn reads_as_heading(line: &str, next: Option<&str>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The request line is the request's JSON and a newline, built in one buffer of its final
+    /// size: text that escaping makes longer (quotes, control characters, a backslash) included.
+    /// The function's own check (debug builds) fails if the buffer ever grew.
+    #[test]
+    fn the_request_line_is_the_json_and_a_newline_in_a_buffer_that_never_grew() {
+        let request = serde_json::json!({
+            "id": 7,
+            "text": "FAKE \"quoted\" line\nwith a tab\t, a backslash \\ and \u{1} é. ".repeat(4096),
+        });
+        let line = request_line(&request).unwrap();
+        let expected = serde_json::to_string(&request).unwrap() + "\n";
+        assert_eq!(line.as_slice(), expected.as_bytes());
+    }
 
     /// A card as a Qwen3.5 4B-like model's helper sends it (model limits). FAKE.
     fn card_json(context_made: u32) -> serde_json::Value {

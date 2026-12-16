@@ -95,18 +95,21 @@ fn the_sandbox_lets_the_helper_read_its_own_limits_and_nothing_else_of_limits() 
     let runner = stub(0);
     runner.start().unwrap();
     let probe = |what: String| runner.probe(&what).unwrap();
-    // The control: reading its own limit works, so the calls below are refused for what they
-    // ask, not because the system call is gone.
-    assert_eq!(probe("limits:read".to_owned()), "allowed");
-    // Another process of the same user: this test.
-    assert_eq!(
+    // All three are asked before any is checked, so a failure shows every answer, and a gap in
+    // one rule shows as that one answer only.
+    let answers = (
+        // The control: reading its own limit works, so the calls below are refused for what
+        // they ask, not because the system call is gone.
+        probe("limits:read".to_owned()),
+        // Another process of the same user: this test (the pid rule).
         probe(format!("limits:read-of:{}", std::process::id())),
-        "denied"
+        // A new limit through a pointer whose low 32 bits are zero (the 64-bit pointer rule;
+        // "unmapped" would mean the probe could not make such a pointer, and proves nothing).
+        probe("limits:set-high".to_owned()),
     );
-    // A new limit through a pointer whose low 32 bits are zero ("unmapped" would mean the
-    // probe could not make such a pointer, and proves nothing).
-    assert_eq!(probe("limits:set-high".to_owned()), "denied");
     runner.stop();
+    let answers = (answers.0.as_str(), answers.1.as_str(), answers.2.as_str());
+    assert_eq!(answers, ("allowed", "denied", "denied"));
 }
 
 #[test]
