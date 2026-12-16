@@ -201,8 +201,12 @@ pub(crate) fn verify_inbox_key(
     Ok((public, value))
 }
 
-/// An acknowledgement the app may believe: signed by a pinned clinic key (one revoked since may
-/// still have signed it earlier) that it names, inside the rules, and about this message.
+/// An acknowledgement the app may believe: signed by an ACTIVE pinned clinic key that it names,
+/// inside the rules, and about this message. A revoked key's ack is refused (`bad_signature`),
+/// whatever its `at` says: the device does not know when the key was revoked, and a revoked key
+/// may be in a thief's hands, who could otherwise mark any message "filed". An honest ack that
+/// arrives after its key was revoked is then shown as unverified, never as success; the same rule
+/// as a delivered document's "Verified" (THREAT_MODEL DEL-08).
 pub(crate) fn verify_ack(
     compact: &str,
     keys: &[ClinicKey],
@@ -211,7 +215,7 @@ pub(crate) fn verify_ack(
     link: LinkIds<'_>,
 ) -> Result<Value, String> {
     let (value, signer) =
-        verify_clinic_signed(compact, Domain::Ack, keys, false, super::ACK_MAX_BYTES)?;
+        verify_clinic_signed(compact, Domain::Ack, keys, true, super::ACK_MAX_BYTES)?;
     check_ack(&value)?;
     names_signer(&value, "kid", &signer)?;
     let is = |name: &str, expected: &str| value.get(name).and_then(Value::as_str) == Some(expected);
@@ -721,7 +725,7 @@ mod tests {
 
     #[test]
     fn an_acknowledgement_counts_only_when_signed_by_the_clinic_about_this_message() {
-        let a = clinic("FAKE clinic key A", "kidA", KeyStatus::Revoked);
+        let a = clinic("FAKE clinic key A", "kidA", KeyStatus::Active);
         let pinned = [a.pinned.clone()];
         let head = "904f3376ecede72a9c11ee45d9c61cbab1e8a136af3f2473b3caa3367db4d5a4";
         let id = "5b0f6f0a-1c3d-4e8a-9a41-0d1e2f3a4b5c";
@@ -730,8 +734,15 @@ mod tests {
             Domain::Ack,
             &ack("filed", Value::Null, "clean".into(), "kidA"),
         );
-        // Signed before the key was revoked: still the clinic's word about this message.
         assert!(verify_ack(&filed, &pinned, id, head, LINK).is_ok());
+        // The same ack once the clinic has revoked that key: refused. When it was signed is not
+        // known, and a revoked key may be a stolen one.
+        let mut revoked = a.pinned.clone();
+        revoked.status = KeyStatus::Revoked;
+        assert_eq!(
+            verify_ack(&filed, &[revoked], id, head, LINK).unwrap_err(),
+            "bad_signature"
+        );
         // The portal's own "filed": not signed by a pinned key.
         let portal = clinic("FAKE portal key", "kidA", KeyStatus::Active);
         let forged = sign_clinic(
