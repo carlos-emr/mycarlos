@@ -20477,4 +20477,51 @@ mod vault_command_tests {
             Some("FAKE Zorvana Quillfeather")
         );
     }
+
+    #[test]
+    fn a_recovery_key_is_shown_for_the_right_passphrase_only() {
+        let fixture = fixture(true);
+        let begin = |passphrase: &str| {
+            tauri::async_runtime::block_on(vault_recovery_key_begin(
+                fixture.app.state(),
+                fixture.app.state(),
+                PassphraseRequest {
+                    passphrase: passphrase.to_owned(),
+                },
+            ))
+        };
+        assert_eq!(code(begin(WRONG_PASSPHRASE)), Some("wrong_passphrase"));
+        let shown = ok(begin(PASSPHRASE));
+        // The key the patient writes down is one the vault can read back.
+        assert!(vault::decode_recovery_key(&shown.0).is_ok());
+    }
+
+    /// The identity hint for a document: computers only (a phone answers none before reading).
+    #[cfg(desktop)]
+    fn shared_identity(
+        fixture: &Fixture,
+        record_id: Uuid,
+    ) -> CommandResult<Option<document_identity::FoundIdentity>> {
+        tauri::async_runtime::block_on(vault_shared_identity(fixture.app.state(), record_id))
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn an_identity_hint_for_an_unknown_document_is_not_found() {
+        let fixture = fixture(true);
+        assert_eq!(
+            code(shared_identity(&fixture, Uuid::new_v4())),
+            Some("not_found")
+        );
+    }
+
+    #[cfg(desktop)]
+    #[test]
+    fn a_persons_own_document_gets_no_identity_hint_and_is_not_read() {
+        let fixture = fixture(true);
+        let zorvana = person(&fixture, "FAKE Zorvana");
+        let document = import(&fixture, zorvana, "FAKE letter.pdf");
+        // Only a document still in Shared with me gets a hint; this one is filed already.
+        assert!(ok(shared_identity(&fixture, document)).is_none());
+    }
 }
