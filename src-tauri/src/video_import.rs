@@ -5,11 +5,13 @@
 //! 1. [`analyse`] walks the file once, in order, and decides. It reads the top-level boxes, buffers
 //!    the one `moov` (at most [`MAX_MOOV`]) and checks it: an allowed `ftyp` brand, exactly one H.264
 //!    video track and at most one AAC audio track, every track's data inside this very file (no
-//!    reference to an outside one), the picture no larger than [`MAX_SIDE`], and a file that is not
-//!    fragmented. It also makes a [`Plan`]: the edits that remove the places and devices the file
-//!    names (the `udta` and `meta` boxes, `uuid` and unknown boxes, and every track that is not the
-//!    picture or the sound, such as a phone's location track) and zero the bytes those tracks keep in
-//!    `mdat`.
+//!    reference to an outside one), the picture no larger than [`MAX_SIDE`] (as shown and as
+//!    coded), no box that comes twice where a player reads one, and a file that is not fragmented.
+//!    It also makes a [`Plan`]: the edits that remove the places and devices the file names. Under
+//!    the movie, a kept track, its media and its sample tables only the boxes a player needs stay;
+//!    `udta`, `meta`, `uuid` and unknown boxes go at every one of those levels, and so does every
+//!    track that is not the picture or the sound, such as a phone's location track, with the bytes
+//!    it keeps in `mdat`. What a `free` box holds is zeroed while there is room for it.
 //! 2. [`Cleaner`] reads the file again and applies the plan as it goes. Every edit keeps the length
 //!    and the position of every byte (a box is renamed `free` and its content zeroed; nothing moves),
 //!    so the offsets inside `moov` stay right and nothing is buffered beyond one read.
@@ -108,6 +110,10 @@ pub struct Plan {
     kept_unknown: bool,
     /// Where each `mdat`'s payload is (start, end).
     mdat: Vec<(u64, u64)>,
+    /// What is inside boxes that are `free` already (start, length): zeroed while the whole stays
+    /// within `MAX_ZEROED` and clear of what is kept, and left as it is past that. An encoder may
+    /// reserve a large `free` box, so one that cannot be zeroed does not refuse the file.
+    spare: Vec<(u64, u64)>,
     /// How many edits were added.
     edits: usize,
     /// The file has a sound track.
@@ -147,6 +153,15 @@ impl Plan {
         Ok(())
     }
 
+    /// What a box that is `free` already holds, to be zeroed if there is room for it (`spare`).
+    fn zero_spare(&mut self, start: u64, length: u64) -> Result<(), Refusal> {
+        if length > 0 {
+            self.edit()?;
+            self.spare.push((start, length));
+        }
+        Ok(())
+    }
+
     /// Sorts, merges, bounds and checks the edits against the file: what a removed track's samples
     /// say must be inside the media data, and nothing a kept track keeps may be zeroed.
     fn finish(&mut self) -> Result<(), Refusal> {
@@ -168,24 +183,7 @@ impl Plan {
         }
         self.types.sort_unstable();
         self.types.dedup();
-        self.zero.sort_unstable();
-        let mut merged: Vec<(u64, u64)> = Vec::with_capacity(self.zero.len());
-        for &(start, length) in &self.zero {
-            let end = start.checked_add(length).ok_or(Refusal::Damaged)?;
-            if let Some(last) = merged.last_mut() {
-                let last_end = last.0 + last.1;
-                if start <= last_end {
-                    last.1 = last_end.max(end) - last.0;
-                    continue;
-                }
-            }
-            merged.push((start, length));
-        }
-        let total: u64 = merged.iter().map(|range| range.1).sum();
-        if total > MAX_ZEROED {
-            return Err(Refusal::Damaged);
-        }
-        // No edit may touch a byte a kept track keeps.
+        // What the kept tracks keep, as (start, end), sorted and merged.
         self.kept.sort_unstable();
         let mut kept: Vec<(u64, u64)> = Vec::with_capacity(self.kept.len());
         for &(start, length) in &self.kept {
@@ -198,16 +196,59 @@ impl Plan {
             }
             kept.push((start, end));
         }
-        for &(start, length) in &merged {
-            let end = start + length;
+        let touches_kept = |start: u64, end: u64| {
             let index = kept.partition_point(|range| range.0 < end);
-            if index > 0 && kept[index - 1].1 > start {
+            index > 0 && kept[index - 1].1 > start
+        };
+        self.zero.sort_unstable();
+        let mut merged = merged_ranges(&self.zero)?;
+        let mut total: u64 = merged.iter().map(|range| range.1).sum();
+        if total > MAX_ZEROED {
+            return Err(Refusal::Damaged);
+        }
+        // What `free` boxes hold goes too, while there is room and no kept track keeps its bytes
+        // there. Past that it stays: it is not a reason to refuse the file.
+        self.spare.sort_unstable();
+        let mut more = false;
+        for &(start, length) in &self.spare {
+            let end = start.checked_add(length).ok_or(Refusal::Damaged)?;
+            if length > MAX_ZEROED - total || touches_kept(start, end) {
+                continue;
+            }
+            total += length;
+            self.zero.push((start, length));
+            more = true;
+        }
+        if more {
+            self.zero.sort_unstable();
+            merged = merged_ranges(&self.zero)?;
+        }
+        // No edit may touch a byte a kept track keeps.
+        for &(start, length) in &merged {
+            if touches_kept(start, start + length) {
                 return Err(Refusal::Damaged);
             }
         }
         self.zero = merged;
         Ok(())
     }
+}
+
+/// Sorted ranges (start, length) as the fewest ranges that cover the same bytes.
+fn merged_ranges(sorted: &[(u64, u64)]) -> Result<Vec<(u64, u64)>, Refusal> {
+    let mut merged: Vec<(u64, u64)> = Vec::with_capacity(sorted.len());
+    for &(start, length) in sorted {
+        let end = start.checked_add(length).ok_or(Refusal::Damaged)?;
+        if let Some(last) = merged.last_mut() {
+            let last_end = last.0 + last.1;
+            if start <= last_end {
+                last.1 = last_end.max(end) - last.0;
+                continue;
+            }
+        }
+        merged.push((start, length));
+    }
+    Ok(merged)
 }
 
 /// One box header read from a slice: the size (the whole box), the type and the header's length.
@@ -299,18 +340,27 @@ fn read_all_or_end(reader: &mut impl Read, buf: &mut [u8]) -> Result<bool, Refus
 }
 
 /// Reads and discards `count` bytes; the reader must have them.
-fn skip(reader: &mut impl Read, mut count: u64) -> Result<(), Refusal> {
+fn skip(reader: &mut impl Read, count: u64) -> Result<(), Refusal> {
+    skip_zero(reader, count).map(|_| ())
+}
+
+/// Reads and discards `count` bytes; the reader must have them. Says whether every one was zero.
+fn skip_zero(reader: &mut impl Read, mut count: u64) -> Result<bool, Refusal> {
     let mut scratch = [0_u8; 64 * 1024];
+    let mut zero = true;
     while count > 0 {
         let take = count.min(scratch.len() as u64) as usize;
         match reader.read(&mut scratch[..take]) {
             Ok(0) => return Err(Refusal::Damaged),
-            Ok(n) => count -= n as u64,
+            Ok(n) => {
+                zero = zero && scratch[..n].iter().all(|byte| *byte == 0);
+                count -= n as u64;
+            }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
             Err(_) => return Err(Refusal::Damaged),
         }
     }
-    Ok(())
+    Ok(zero)
 }
 
 /// Reads to the end, counting; used for a last box that says it runs to the end of the file.
@@ -416,7 +466,13 @@ pub fn analyse(reader: impl Read, max_bytes: u64) -> Result<Plan, Refusal> {
                 seen_mdat = true;
                 plan.mdat.push((pos + header, pos + size));
             }
-            b"free" | b"skip" | b"wide" => skip(&mut reader, payload)?,
+            // Room an encoder left, or a box an editor freed without wiping it: what it holds is
+            // zeroed if there is room for that, and a box already empty needs nothing (#756).
+            b"free" | b"skip" | b"wide" => {
+                if !skip_zero(&mut reader, payload)? && payload <= MAX_ZEROED {
+                    plan.zero_spare(pos + header, payload)?;
+                }
+            }
             // A fragmented file's boxes: not an ordinary video.
             b"moof" | b"mfra" | b"sidx" | b"styp" => return Err(Refusal::Fragmented),
             // Anything else at the top (a `meta`, a `uuid` with a place or an XMP packet, a `PICT`):
@@ -470,8 +526,8 @@ fn check_brand(body: &[u8]) -> Result<(), Refusal> {
 fn inspect_moov(moov: &[u8], base: u64, plan: &mut Plan) -> Result<(), Refusal> {
     let mut budget = Budget(MAX_BOXES);
     let mut found = Found::default();
+    let mut headers = 0_usize;
     for (at, child) in children(moov, 0, moov.len(), &mut budget)? {
-        let start = base + at as u64;
         match &child.kind {
             b"trak" => {
                 found.tracks += 1;
@@ -480,12 +536,20 @@ fn inspect_moov(moov: &[u8], base: u64, plan: &mut Plan) -> Result<(), Refusal> 
                 }
                 inspect_trak(moov, at, &child, base, plan, &mut found, &mut budget)?;
             }
-            // Where, with what and when: the places and devices the file names.
-            b"udta" | b"meta" | b"uuid" => plan.free_box(start, child.size, child.header)?,
+            // The movie's own header: one, as players differ in which of two they would read.
+            b"mvhd" => {
+                headers += 1;
+                if headers > 1 {
+                    return Err(Refusal::Damaged);
+                }
+            }
+            b"iods" => {}
             // A fragmented movie, or one we cannot read without unpacking it.
             b"mvex" => return Err(Refusal::Fragmented),
             b"cmov" | b"rmra" => return Err(Refusal::External),
-            _ => {}
+            // Where, with what and when: the places and devices the file names (`udta`, `meta`,
+            // `uuid`, `meco`), and any other box a player does not need (#756).
+            _ => drop_box(moov, base, at, &child, plan)?,
         }
     }
     if found.video == 0 {
@@ -504,8 +568,77 @@ fn payload_of(buf: &[u8], at: usize, header: &Header) -> Option<(usize, usize)> 
     (start <= end && end <= buf.len()).then_some((start, end))
 }
 
-fn first<'a>(found: &'a [(usize, Header)], kind: &[u8; 4]) -> Option<&'a (usize, Header)> {
-    found.iter().find(|(_, header)| &header.kind == kind)
+/// The one box of this kind among `found`, or none. Two are refused: players differ in which of
+/// them they read, so the one checked here might not be the one played (#756).
+fn only<'a>(
+    found: &'a [(usize, Header)],
+    kind: &[u8; 4],
+) -> Result<Option<&'a (usize, Header)>, Refusal> {
+    let mut of_kind = found.iter().filter(|(_, header)| &header.kind == kind);
+    let one = of_kind.next();
+    if of_kind.next().is_some() {
+        return Err(Refusal::Damaged);
+    }
+    Ok(one)
+}
+
+/// The boxes a player needs under a kept track, at each level. Everything else there is removed:
+/// a `udta`, `meta`, `uuid` or `meco` can sit at any of these levels, and so can a box this does
+/// not know (#756). Extend a list only for a box a player needs.
+const TRAK_KEPT: &[&[u8; 4]] = &[b"tkhd", b"mdia", b"edts", b"tref"];
+const MDIA_KEPT: &[&[u8; 4]] = &[b"mdhd", b"hdlr", b"minf"];
+/// `hdlr` here is QuickTime's data handler, which its own players expect.
+const MINF_KEPT: &[&[u8; 4]] = &[b"vmhd", b"smhd", b"dinf", b"stbl", b"hdlr"];
+const STBL_KEPT: &[&[u8; 4]] = &[
+    b"stsd", b"stts", b"ctts", b"cslg", b"stss", b"stps", b"stsc", b"stsz", b"stz2", b"stco",
+    b"co64", b"sdtp", b"stsh", b"subs", b"saiz", b"saio", b"sbgp", b"sgpd",
+];
+
+/// Removes a box a player does not need: renamed `free` and zeroed. One that is `free` already
+/// keeps its name, and what it holds is zeroed if there is room for that.
+fn drop_box(
+    moov: &[u8],
+    base: u64,
+    at: usize,
+    child: &Header,
+    plan: &mut Plan,
+) -> Result<(), Refusal> {
+    let start = base + at as u64;
+    if matches!(&child.kind, b"free" | b"skip" | b"wide") {
+        let (from, to) = payload_of(moov, at, child).ok_or(Refusal::Damaged)?;
+        if moov[from..to].iter().any(|byte| *byte != 0) {
+            plan.zero_spare(start + child.header, child.size - child.header)?;
+        }
+        return Ok(());
+    }
+    plan.free_box(start, child.size, child.header)
+}
+
+/// Keeps the `needed` boxes among `boxes` and removes the rest. A needed box that comes twice is
+/// refused, but for the sample groups, which may repeat.
+fn keep_only(
+    moov: &[u8],
+    base: u64,
+    boxes: &[(usize, Header)],
+    needed: &[&[u8; 4]],
+    plan: &mut Plan,
+) -> Result<(), Refusal> {
+    for (index, (at, child)) in boxes.iter().enumerate() {
+        if !needed.iter().any(|kind| **kind == child.kind) {
+            drop_box(moov, base, *at, child, plan)?;
+            continue;
+        }
+        // The boxes ISO 14496-12 lets a sample table hold several of.
+        let may_repeat = matches!(&child.kind, b"sbgp" | b"sgpd" | b"saiz" | b"saio" | b"subs");
+        if !may_repeat
+            && boxes[..index]
+                .iter()
+                .any(|(_, earlier)| earlier.kind == child.kind)
+        {
+            return Err(Refusal::Damaged);
+        }
+    }
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -521,10 +654,10 @@ fn inspect_trak(
     let (start, end) = payload_of(moov, at, trak).ok_or(Refusal::Damaged)?;
     let parts = children(moov, start, end, budget)?;
     // What the track is, from its handler.
-    let mdia = first(&parts, b"mdia").ok_or(Refusal::Damaged)?;
+    let mdia = only(&parts, b"mdia")?.ok_or(Refusal::Damaged)?;
     let (mdia_start, mdia_end) = payload_of(moov, mdia.0, &mdia.1).ok_or(Refusal::Damaged)?;
     let media = children(moov, mdia_start, mdia_end, budget)?;
-    let hdlr = first(&media, b"hdlr").ok_or(Refusal::Damaged)?;
+    let hdlr = only(&media, b"hdlr")?.ok_or(Refusal::Damaged)?;
     let (h_start, h_end) = payload_of(moov, hdlr.0, &hdlr.1).ok_or(Refusal::Damaged)?;
     // version and flags, the old component type, then the handler type.
     let handler: [u8; 4] = moov
@@ -535,11 +668,11 @@ fn inspect_trak(
     let checked = match &handler {
         b"vide" => {
             found.video += 1;
-            check_picture_track(moov, &parts, &media, plan, budget)
+            check_picture_track(moov, base, &parts, &media, plan, budget)
         }
         b"soun" => {
             found.audio += 1;
-            check_sound_track(moov, &media, plan, budget)
+            check_sound_track(moov, base, &media, plan, budget)
         }
         // Anything else (a phone's location or motion track, a timecode, subtitles): removed, with the
         // bytes it keeps in `mdat`.
@@ -549,14 +682,11 @@ fn inspect_trak(
         }
     };
     checked?;
-    // A kept track's own `udta`, `meta` and `uuid` go too, as the movie's do (a removed track is
-    // gone whole).
+    // A kept track keeps only what a player needs, at each level down to the sample tables: its
+    // `udta`, `meta` and `uuid` go, as the movie's do (a removed track is gone whole).
     if matches!(&handler, b"vide" | b"soun") {
-        for (child_at, child) in &parts {
-            if matches!(&child.kind, b"udta" | b"meta" | b"uuid") {
-                plan.free_box(base + *child_at as u64, child.size, child.header)?;
-            }
-        }
+        keep_only(moov, base, &parts, TRAK_KEPT, plan)?;
+        keep_only(moov, base, &media, MDIA_KEPT, plan)?;
     }
     Ok(())
 }
@@ -564,23 +694,44 @@ fn inspect_trak(
 /// The boxes found inside one parent: where each starts, and its header.
 type Boxes = Vec<(usize, Header)>;
 
+/// What is in the track's `minf` and in its `stbl`; `None` when it has no `minf`, or no `stbl` in
+/// it. Two of either, or boxes that do not add up, are refused.
 fn minf_children(
     moov: &[u8],
     media: &[(usize, Header)],
     budget: &mut Budget,
-) -> Result<(Boxes, Boxes), Refusal> {
-    let minf = first(media, b"minf").ok_or(Refusal::Damaged)?;
+) -> Result<Option<(Boxes, Boxes)>, Refusal> {
+    let Some(minf) = only(media, b"minf")? else {
+        return Ok(None);
+    };
     let (m_start, m_end) = payload_of(moov, minf.0, &minf.1).ok_or(Refusal::Damaged)?;
     let parts = children(moov, m_start, m_end, budget)?;
-    let stbl = first(&parts, b"stbl").ok_or(Refusal::Damaged)?;
+    let Some(stbl) = only(&parts, b"stbl")? else {
+        return Ok(None);
+    };
     let (s_start, s_end) = payload_of(moov, stbl.0, &stbl.1).ok_or(Refusal::Damaged)?;
     let table = children(moov, s_start, s_end, budget)?;
-    Ok((parts, table))
+    Ok(Some((parts, table)))
 }
 
-/// The first sample description's type, and that it is the only one.
-fn sample_entry(moov: &[u8], table: &[(usize, Header)]) -> Result<[u8; 4], Refusal> {
-    let stsd = first(table, b"stsd").ok_or(Refusal::Damaged)?;
+/// A kept track's `minf` and `stbl`, each left with only what a player needs.
+fn kept_minf_children(
+    moov: &[u8],
+    base: u64,
+    media: &[(usize, Header)],
+    plan: &mut Plan,
+    budget: &mut Budget,
+) -> Result<(Boxes, Boxes), Refusal> {
+    let (minf, table) = minf_children(moov, media, budget)?.ok_or(Refusal::Damaged)?;
+    keep_only(moov, base, &minf, MINF_KEPT, plan)?;
+    keep_only(moov, base, &table, STBL_KEPT, plan)?;
+    Ok((minf, table))
+}
+
+/// The one sample description, whole (its size, its type, then what the type says), and that it
+/// is the only one.
+fn sample_entry<'a>(moov: &'a [u8], table: &[(usize, Header)]) -> Result<&'a [u8], Refusal> {
+    let stsd = only(table, b"stsd")?.ok_or(Refusal::Damaged)?;
     let (start, end) = payload_of(moov, stsd.0, &stsd.1).ok_or(Refusal::Damaged)?;
     // version and flags, the entry count, then the first entry: its size and its type.
     let body = moov.get(start..end).ok_or(Refusal::Damaged)?;
@@ -591,32 +742,63 @@ fn sample_entry(moov: &[u8], table: &[(usize, Header)]) -> Result<[u8; 4], Refus
     if count != 1 {
         return Err(Refusal::TooManyTracks);
     }
-    body[12..16].try_into().map_err(|_| Refusal::Damaged)
+    let size = u32::from_be_bytes(body[8..12].try_into().map_err(|_| Refusal::Damaged)?) as usize;
+    if size < 8 {
+        return Err(Refusal::Damaged);
+    }
+    body.get(8..)
+        .and_then(|rest| rest.get(..size))
+        .ok_or(Refusal::Damaged)
 }
 
 /// Every data reference of the track is "in this file": the flag bit of each `url ` or `urn `.
+/// The list must be whole (as many entries as it says), and an address left in an entry that says
+/// "in this file" is zeroed.
 fn check_self_contained(
     moov: &[u8],
+    base: u64,
     parts: &[(usize, Header)],
+    plan: &mut Plan,
     budget: &mut Budget,
 ) -> Result<(), Refusal> {
-    let Some(dinf) = first(parts, b"dinf") else {
+    let Some(dinf) = only(parts, b"dinf")? else {
         return Ok(());
     };
     let (d_start, d_end) = payload_of(moov, dinf.0, &dinf.1).ok_or(Refusal::Damaged)?;
     let inside = children(moov, d_start, d_end, budget)?;
-    let Some(dref) = first(&inside, b"dref") else {
+    let Some(dref) = only(&inside, b"dref")? else {
         return Ok(());
     };
     let (r_start, r_end) = payload_of(moov, dref.0, &dref.1).ok_or(Refusal::Damaged)?;
-    // version and flags, the entry count, then the entries.
+    // version and flags, the entry count, then the entries. A list too short to say how many it
+    // has would otherwise read as one with none (#756).
+    if r_end - r_start < 8 {
+        return Err(Refusal::Damaged);
+    }
+    let count = u32::from_be_bytes(
+        moov[r_start + 4..r_start + 8]
+            .try_into()
+            .map_err(|_| Refusal::Damaged)?,
+    );
     let entries = children(moov, r_start + 8, r_end, budget)?;
+    if entries.len() as u64 != u64::from(count) {
+        return Err(Refusal::Damaged);
+    }
     for (entry_at, entry) in entries {
-        let flags = moov
-            .get(entry_at + entry.header as usize..entry_at + entry.header as usize + 4)
-            .ok_or(Refusal::Damaged)?;
-        if flags[3] & 1 == 0 {
+        // The flags are read from the entry itself, never from the box after a short one.
+        let flags_at = entry_at + entry.header as usize;
+        let entry_end = entry_at + entry.size as usize;
+        if flags_at + 4 > entry_end {
+            return Err(Refusal::Damaged);
+        }
+        if moov[flags_at + 3] & 1 == 0 {
             return Err(Refusal::External);
+        }
+        let address = &moov[flags_at + 4..entry_end];
+        if address.iter().any(|byte| *byte != 0) {
+            plan.edit()?;
+            plan.zero
+                .push((base + flags_at as u64 + 4, address.len() as u64));
         }
     }
     Ok(())
@@ -624,20 +806,34 @@ fn check_self_contained(
 
 fn check_picture_track(
     moov: &[u8],
+    base: u64,
     parts: &[(usize, Header)],
     media: &[(usize, Header)],
     plan: &mut Plan,
     budget: &mut Budget,
 ) -> Result<(), Refusal> {
-    let (minf, table) = minf_children(moov, media, budget)?;
-    check_self_contained(moov, &minf, budget)?;
-    match &sample_entry(moov, &table)? {
+    let (minf, table) = kept_minf_children(moov, base, media, plan, budget)?;
+    check_self_contained(moov, base, &minf, plan, budget)?;
+    let entry = sample_entry(moov, &table)?;
+    match &entry[4..8] {
         b"avc1" | b"avc3" => {}
         b"hvc1" | b"hev1" | b"dvh1" | b"dvhe" => return Err(Refusal::Hevc),
         _ => return Err(Refusal::VideoCodec),
     }
+    // The size the picture is coded at, from the sample entry: a decoder sets itself up from
+    // this, whatever the track header says the picture is shown at (#756). Two 16-bit numbers
+    // after the entry's header, its data reference and 16 bytes that say nothing.
+    let coded = entry.get(32..36).ok_or(Refusal::Damaged)?;
+    let coded_width = u32::from(u16::from_be_bytes([coded[0], coded[1]]));
+    let coded_height = u32::from(u16::from_be_bytes([coded[2], coded[3]]));
+    if coded_width == 0 || coded_height == 0 {
+        return Err(Refusal::Damaged);
+    }
+    if coded_width > MAX_SIDE || coded_height > MAX_SIDE {
+        return Err(Refusal::TooBig);
+    }
     // The picture's size, from the track header: 16.16 fixed point.
-    let tkhd = first(parts, b"tkhd").ok_or(Refusal::Damaged)?;
+    let tkhd = only(parts, b"tkhd")?.ok_or(Refusal::Damaged)?;
     let (t_start, t_end) = payload_of(moov, tkhd.0, &tkhd.1).ok_or(Refusal::Damaged)?;
     let version = *moov.get(t_start).ok_or(Refusal::Damaged)?;
     let size_at = t_start + if version == 1 { 36 } else { 24 } + 52;
@@ -674,13 +870,14 @@ fn keep_samples(
 
 fn check_sound_track(
     moov: &[u8],
+    base: u64,
     media: &[(usize, Header)],
     plan: &mut Plan,
     budget: &mut Budget,
 ) -> Result<(), Refusal> {
-    let (minf, table) = minf_children(moov, media, budget)?;
-    check_self_contained(moov, &minf, budget)?;
-    match &sample_entry(moov, &table)? {
+    let (minf, table) = kept_minf_children(moov, base, media, plan, budget)?;
+    check_self_contained(moov, base, &minf, plan, budget)?;
+    match &sample_entry(moov, &table)?[4..8] {
         b"mp4a" => {}
         _ => return Err(Refusal::AudioCodec),
     }
@@ -694,10 +891,10 @@ fn zero_samples(
     plan: &mut Plan,
     budget: &mut Budget,
 ) -> Result<(), Refusal> {
-    // A track with no sample table keeps nothing. An error here is swallowed on purpose, even one
-    // that is the budget running out: the budget stays spent, so the next box or chunk of the file
-    // that asks for it is refused, and the file as a whole still fails.
-    let Ok((_, table)) = minf_children(moov, media, budget) else {
+    // A track with no sample table keeps nothing. One whose `minf` or `stbl` comes twice, or does
+    // not add up, is refused: which of the two a player reads is not known, so neither is where
+    // its samples are (#756).
+    let Some((_, table)) = minf_children(moov, media, budget)? else {
         return Ok(());
     };
     // A track that has a sample table but not one this reads (sizes in a compact `stz2`, or no
@@ -720,7 +917,7 @@ fn sample_ranges(
     budget: &mut Budget,
 ) -> Result<Option<Vec<(u64, u64)>>, Refusal> {
     let body_of = |kind: &[u8; 4]| -> Result<Option<&[u8]>, Refusal> {
-        match first(table, kind) {
+        match only(table, kind)? {
             Some((at, header)) => {
                 let (s, e) = payload_of(moov, *at, header).ok_or(Refusal::Damaged)?;
                 Ok(moov.get(s..e))
@@ -728,12 +925,18 @@ fn sample_ranges(
             None => Ok(None),
         }
     };
-    let (Some(stsz), Some(stsc)) = (body_of(b"stsz")?, body_of(b"stsc")?) else {
+    let (stsz, stsc) = (body_of(b"stsz")?, body_of(b"stsc")?);
+    let (stco, co64) = (body_of(b"stco")?, body_of(b"co64")?);
+    // Two tables that say the same thing in two forms: a player may read the other one (#756).
+    if (stsz.is_some() && body_of(b"stz2")?.is_some()) || (stco.is_some() && co64.is_some()) {
+        return Err(Refusal::Damaged);
+    }
+    let (Some(stsz), Some(stsc)) = (stsz, stsc) else {
         return Ok(None);
     };
-    let offsets: Vec<u64> = if let Some(stco) = body_of(b"stco")? {
+    let offsets: Vec<u64> = if let Some(stco) = stco {
         read_offsets(stco, 4)?
-    } else if let Some(co64) = body_of(b"co64")? {
+    } else if let Some(co64) = co64 {
         read_offsets(co64, 8)?
     } else {
         return Ok(None);
@@ -946,7 +1149,15 @@ pub(crate) mod tests {
     }
 
     fn stsd(entry: &[u8; 4]) -> Vec<u8> {
-        let entry_box = bx(entry, &[0_u8; 78]);
+        stsd_coded(entry, 1920, 1080)
+    }
+
+    /// A sample description whose one entry says the picture is coded at this size.
+    fn stsd_coded(entry: &[u8; 4], width: u16, height: u16) -> Vec<u8> {
+        let mut payload = [0_u8; 78];
+        payload[24..26].copy_from_slice(&width.to_be_bytes());
+        payload[26..28].copy_from_slice(&height.to_be_bytes());
+        let entry_box = bx(entry, &payload);
         let mut body = 1_u32.to_be_bytes().to_vec();
         body.extend_from_slice(&entry_box);
         full(b"stsd", 0, &body)
@@ -2111,5 +2322,471 @@ pub(crate) mod tests {
         assert_eq!(&out[60..72], &[0_u8; 12][..]);
         assert_eq!(out[72], 1);
         assert_eq!(out[59], 1);
+    }
+
+    // The rest of #692 (#756). Every file below is made here, of FAKE bytes: no camera wrote one.
+
+    /// A picture track with more boxes at the end of each level: the track, its `mdia`, its
+    /// `minf` and its `stbl`. With none it is `picture()`.
+    fn picture_and(
+        trak_more: &[u8],
+        mdia_more: &[u8],
+        minf_more: &[u8],
+        stbl_more: &[u8],
+    ) -> Vec<u8> {
+        let stbl = [&stbl_of(b"avc1", &tables((40, 8)))[..], stbl_more].concat();
+        let minf = [&dref(true)[..], &bx(b"stbl", &stbl)[..], minf_more].concat();
+        let mdia = [&hdlr(b"vide")[..], &bx(b"minf", &minf)[..], mdia_more].concat();
+        let parts = [&tkhd(1920, 1080)[..], &bx(b"mdia", &mdia)[..], trak_more].concat();
+        bx(b"trak", &parts)
+    }
+
+    /// A data reference list as written: what it says it holds, then its entries.
+    fn dref_of(count: u32, entries: &[u8]) -> Vec<u8> {
+        full(b"dref", 0, &[&be(&[count])[..], entries].concat())
+    }
+
+    #[test]
+    fn a_place_kept_below_the_track_is_removed_at_every_level_and_the_video_still_reads() {
+        // The control: the same track with nothing added needs no change.
+        let plain = movie(&[picture_and(&[], &[], &[], &[])]);
+        assert_eq!(plain, movie(&[picture()]));
+        assert!(analyse(&plain[..], MAX_VIDEO_BYTES_DESKTOP)
+            .unwrap()
+            .is_clean());
+
+        let marks: [&[u8]; 5] = [
+            b"FAKE-PLACE-MOVIE",
+            b"FAKE-PLACE-TRACK",
+            b"FAKE-PLACE-MEDIA",
+            b"FAKE-PLACE-MINF.",
+            b"FAKE-PLACE-TABLE",
+        ];
+        let track = picture_and(
+            // A box nobody knows, an `udta`, a `uuid` and a `meta`, one level down each time.
+            &bx(b"Xtra", marks[1]),
+            &bx(b"udta", marks[2]),
+            &bx(b"uuid", marks[3]),
+            &full(b"meta", 0, marks[4]),
+        );
+        let file = movie(&[track, bx(b"meco", marks[0])]);
+        for mark in marks {
+            assert!(has(&file, mark));
+        }
+        let out = cleaned(&file);
+        for mark in marks {
+            assert!(!has(&out, mark), "{}", String::from_utf8_lossy(mark));
+        }
+        for gone in [b"Xtra", b"udta", b"uuid", b"meta", b"meco"] {
+            assert!(!has(&out, gone), "{}", String::from_utf8_lossy(gone));
+        }
+        // What a player needs is where it was, and the picture's own bytes are untouched.
+        for kept in [
+            b"tkhd", b"hdlr", b"dref", b"stsd", b"stsz", b"stsc", b"stco",
+        ] {
+            assert!(has(&out, kept), "{}", String::from_utf8_lossy(kept));
+        }
+        assert_eq!(&out[28..92], &[1_u8; 64][..]);
+        // The result reads as the same picture, with nothing more to do.
+        let again = analyse(&out[..], MAX_VIDEO_BYTES_DESKTOP).unwrap();
+        assert!(again.is_clean());
+        assert_eq!((again.width, again.height), (1920, 1080));
+    }
+
+    #[test]
+    fn what_a_free_box_holds_is_zeroed_and_one_too_large_to_zero_does_not_refuse_the_file() {
+        // The control: `free` boxes that hold nothing but zeros need no change.
+        let mut empty = movie(&[picture(), bx(b"free", &[0_u8; 16])]);
+        empty.extend(bx(b"free", &[0_u8; 16]));
+        empty.extend(bx(b"skip", &[]));
+        assert!(analyse(&empty[..], MAX_VIDEO_BYTES_DESKTOP)
+            .unwrap()
+            .is_clean());
+
+        let marks: [&[u8]; 3] = [
+            b"FAKE-FREE-MOVIE.",
+            b"FAKE-FREE-TOP...",
+            b"FAKE-SKIP-TOP...",
+        ];
+        let mut file = movie(&[picture(), bx(b"free", marks[0])]);
+        file.extend(bx(b"free", marks[1]));
+        file.extend(bx(b"skip", marks[2]));
+        let plan = analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP).unwrap();
+        // Nothing is renamed: the boxes are what they were, emptied.
+        assert!(plan.types.is_empty());
+        let out = cleaned(&file);
+        for mark in marks {
+            assert!(!has(&out, mark), "{}", String::from_utf8_lossy(mark));
+        }
+        assert!(has(&out, b"skip") && has(&out, b"free"));
+        assert_eq!(&out[28..92], &[1_u8; 64][..]);
+        assert!(analyse(&out[..], MAX_VIDEO_BYTES_DESKTOP)
+            .unwrap()
+            .is_clean());
+
+        // An encoder's reserve too large to zero stays as it is, and the file is taken; the small
+        // box beside it is still zeroed.
+        let mut large = file.clone();
+        let reserve_at = large.len();
+        large.extend(bx(b"free", &vec![9_u8; MAX_ZEROED as usize + 1]));
+        let out = cleaned(&large);
+        assert!(!has(&out[..reserve_at], marks[1]));
+        assert!(out[reserve_at + 8..].iter().all(|byte| *byte == 9));
+    }
+
+    #[test]
+    fn a_box_that_comes_twice_where_one_is_read_is_refused() {
+        let outside = dref_of(1, &full(b"url ", 0, b"file:///FAKE/other.mov\0"));
+        let inside = dref_of(1, &full(b"url ", 1, &[]));
+        let two_lists = bx(b"dinf", &[inside.clone(), outside.clone()].concat());
+        let stbl = stbl_of(b"avc1", &tables((40, 8)));
+        let other_format = stsd(b"hvc1");
+        let sizes = full(b"stsz", 0, &be(&[0, 1, 8]));
+        let compact_sizes = full(b"stz2", 0, &be(&[8, 1, 8]));
+        let offsets = full(b"stco", 0, &be(&[1, 60]));
+        let long_offsets = full(b"co64", 0, &be(&[1, 0, 60]));
+        let minf = minf_of(Some(dref(true)), &stbl);
+        let cases: [(&str, Vec<u8>); 12] = [
+            (
+                "a second list of data references, naming another file",
+                track(
+                    b"vide",
+                    tkhd(1920, 1080),
+                    Some(minf_of(Some(two_lists), &stbl)),
+                    &[],
+                ),
+            ),
+            (
+                "a second box of data references",
+                picture_and(&[], &[], &bx(b"dinf", &outside), &[]),
+            ),
+            (
+                "a second sample description",
+                picture_and(&[], &[], &[], &other_format),
+            ),
+            (
+                "a second sample table",
+                picture_and(&[], &[], &bx(b"stbl", &stbl), &[]),
+            ),
+            (
+                "a second media information box",
+                picture_and(&[], &bx(b"minf", &minf), &[], &[]),
+            ),
+            (
+                "a second handler",
+                picture_and(&[], &hdlr(b"meta"), &[], &[]),
+            ),
+            (
+                "a second media box",
+                picture_and(&bx(b"mdia", &hdlr(b"meta")), &[], &[], &[]),
+            ),
+            (
+                "a second track header",
+                picture_and(&tkhd(320, 240), &[], &[], &[]),
+            ),
+            (
+                "a second table of sizes",
+                picture_and(&[], &[], &[], &sizes),
+            ),
+            (
+                "sizes in both forms",
+                picture_and(&[], &[], &[], &compact_sizes),
+            ),
+            (
+                "a second table of offsets",
+                picture_and(&[], &[], &[], &offsets),
+            ),
+            (
+                "offsets in both forms",
+                picture_and(&[], &[], &[], &long_offsets),
+            ),
+        ];
+        // The control: the track these are made from, with nothing added, is taken.
+        assert!(analyse(
+            &movie(&[picture_and(&[], &[], &[], &[])])[..],
+            MAX_VIDEO_BYTES_DESKTOP
+        )
+        .is_ok());
+        for (what, track) in cases {
+            assert_eq!(refusal(&movie(&[track])), Refusal::Damaged, "{what}");
+        }
+        // A second movie header.
+        let second_header = full(b"mvhd", 0, &[0_u8; 96]);
+        assert_eq!(
+            refusal(&movie(&[picture(), second_header])),
+            Refusal::Damaged
+        );
+    }
+
+    #[test]
+    fn a_removed_track_with_two_sample_tables_is_refused_not_half_cleaned() {
+        // The control: one table, and the track's sample is zeroed.
+        let one = movie(&[picture(), meta_with(&tables((60, 8)))]);
+        assert_eq!(&cleaned(&one)[60..68], &[0_u8; 8][..]);
+        // Two `stbl`, then two `minf`: the second says the samples are somewhere else, and which
+        // one a player reads is not known.
+        let first = stbl_of(b"mebx", &tables((60, 8)));
+        let second = stbl_of(b"mebx", &tables((76, 8)));
+        let two_tables = [dref(true), bx(b"stbl", &first), bx(b"stbl", &second)].concat();
+        let track_of =
+            |mdia: Vec<u8>| bx(b"trak", &[tkhd(1920, 1080), bx(b"mdia", &mdia)].concat());
+        let tables_twice = track_of([hdlr(b"meta"), bx(b"minf", &two_tables)].concat());
+        assert_eq!(
+            refusal(&movie(&[picture(), tables_twice])),
+            Refusal::Damaged
+        );
+        let minf_twice = track_of(
+            [
+                hdlr(b"meta"),
+                bx(b"minf", &minf_of(Some(dref(true)), &first)),
+                bx(b"minf", &minf_of(Some(dref(true)), &second)),
+            ]
+            .concat(),
+        );
+        assert_eq!(refusal(&movie(&[picture(), minf_twice])), Refusal::Damaged);
+    }
+
+    #[test]
+    fn a_list_of_data_references_must_be_whole_and_an_address_left_in_it_is_zeroed() {
+        let with_list = |list: Vec<u8>| {
+            let stbl = stbl_of(b"avc1", &tables((40, 8)));
+            movie(&[track(
+                b"vide",
+                tkhd(1920, 1080),
+                Some(minf_of(Some(bx(b"dinf", &list)), &stbl)),
+                &[],
+            )])
+        };
+        let own = full(b"url ", 1, &[]);
+        // The control: one entry, as it says, in this file.
+        assert!(
+            analyse(&with_list(dref_of(1, &own))[..], MAX_VIDEO_BYTES_DESKTOP)
+                .unwrap()
+                .is_clean()
+        );
+        let cases: [(&str, Vec<u8>); 4] = [
+            ("too short to say how many", full(b"dref", 0, &[])),
+            ("says two, holds one", dref_of(2, &own)),
+            (
+                "says one, holds two",
+                dref_of(1, &[own.clone(), own.clone()].concat()),
+            ),
+            (
+                "an entry too short for its flags",
+                dref_of(1, &bx(b"url ", &[])),
+            ),
+        ];
+        for (what, list) in cases {
+            assert_eq!(refusal(&with_list(list)), Refusal::Damaged, "{what}");
+        }
+        // An entry that says "in this file" and still carries an address: the address goes.
+        let address = b"file:///FAKE/Volumes/clinic/clip.mov";
+        let file = with_list(dref_of(1, &full(b"url ", 1, address)));
+        assert!(has(&file, address));
+        let out = cleaned(&file);
+        assert!(!has(&out, b"FAKE/Volumes"));
+        assert!(has(&out, b"url "));
+        assert!(analyse(&out[..], MAX_VIDEO_BYTES_DESKTOP)
+            .unwrap()
+            .is_clean());
+    }
+
+    #[test]
+    fn the_size_the_picture_is_coded_at_is_checked_as_well_as_the_size_it_is_shown_at() {
+        let coded = |width: u16, height: u16| {
+            let stbl = [stsd_coded(b"avc1", width, height), tables((40, 8))].concat();
+            // The track header says 320 x 240 whatever the sample entry says.
+            movie(&[track(
+                b"vide",
+                tkhd(320, 240),
+                Some(minf_of(Some(dref(true)), &stbl)),
+                &[],
+            )])
+        };
+        // The controls: an honest entry, and one at the limit.
+        for (width, height) in [(320, 240), (MAX_SIDE as u16, MAX_SIDE as u16)] {
+            let plan = analyse(&coded(width, height)[..], MAX_VIDEO_BYTES_DESKTOP).unwrap();
+            assert_eq!((plan.width, plan.height), (320, 240));
+        }
+        for (width, height) in [(MAX_SIDE as u16 + 1, 240), (320, MAX_SIDE as u16 + 1)] {
+            assert_eq!(refusal(&coded(width, height)), Refusal::TooBig);
+        }
+        for (width, height) in [(0, 240), (320, 0)] {
+            assert_eq!(refusal(&coded(width, height)), Refusal::Damaged);
+        }
+        // An entry that ends before its size, and one that says it is longer than its box.
+        let entry_of = |entry: Vec<u8>| {
+            let stsd = full(b"stsd", 0, &[be(&[1]), entry].concat());
+            movie(&[picture_with(&[stsd, tables((40, 8))].concat())])
+        };
+        assert_eq!(
+            refusal(&entry_of(bx(b"avc1", &[0_u8; 20]))),
+            Refusal::Damaged
+        );
+        let mut long = bx(b"avc1", &[1_u8; 78]);
+        long[..4].copy_from_slice(&200_u32.to_be_bytes());
+        assert_eq!(refusal(&entry_of(long)), Refusal::Damaged);
+    }
+
+    /// Pins the lists of kept boxes both ways, on a tree shaped like a phone's file: every box a
+    /// player needs is the same bytes after the clean and the file needs no edit, and the two
+    /// QuickTime boxes left off the lists on purpose (`tapt`, `elng`) go. Trimming a list, or
+    /// adding to one, fails here before it reaches someone's video.
+    #[test]
+    fn every_box_a_player_needs_in_a_phone_shaped_file_is_kept_byte_for_byte() {
+        // The sample entries with the boxes inside them, which nothing here filters.
+        let mut coded = [0_u8; 78];
+        coded[24..26].copy_from_slice(&1920_u16.to_be_bytes());
+        coded[26..28].copy_from_slice(&1080_u16.to_be_bytes());
+        let inside_picture = [
+            bx(b"avcC", b"FAKE-avcC-bytes."),
+            bx(b"colr", b"nclxFAKE-colr..."),
+            bx(b"pasp", &be(&[1, 1])),
+            bx(b"btrt", &be(&[0, 1, 1])),
+        ];
+        let picture_entry = bx(
+            b"avc1",
+            &[&coded[..], &inside_picture.concat()[..]].concat(),
+        );
+        let esds = full(b"esds", 0, b"FAKE-esds-bytes.");
+        let sound_entry = bx(b"mp4a", &[&[0_u8; 28][..], &esds[..]].concat());
+        let stsd_of = |entry: &[u8]| full(b"stsd", 0, &[&be(&[1])[..], entry].concat());
+        // The timing and grouping tables beside the ones the clean-up reads; the sample groups
+        // come twice, as a file with two kinds of group has them.
+        let timing = [
+            full(b"stts", 0, &be(&[1, 1, 3000])),
+            full(b"ctts", 0, &be(&[1, 1, 1000])),
+            full(b"cslg", 0, &be(&[0, 0, 1000, 0, 3000])),
+            full(b"stss", 0, &be(&[1, 1])),
+            full(b"sdtp", 0, &[0x20]),
+            full(b"sbgp", 0, b"rollFAKE-group-1"),
+            full(b"sgpd", 1, b"rollFAKE-descr-1"),
+            full(b"sbgp", 0, b"syncFAKE-group-2"),
+            full(b"sgpd", 1, b"syncFAKE-descr-2"),
+        ];
+        let elst = bx(b"edts", &full(b"elst", 0, &be(&[1, 3000, 0, 0x0001_0000])));
+        let mdhd = full(b"mdhd", 0, &be(&[0, 0, 30000, 3000, 0x55c4_0000]));
+        let track_of = |kind: &[u8; 4],
+                        header: Vec<u8>,
+                        entry: &[u8],
+                        more_tables: &[u8],
+                        chunk: (u64, u32),
+                        trak_more: &[u8],
+                        mdia_more: &[u8]| {
+            let stbl = [&stsd_of(entry)[..], more_tables, &tables(chunk)[..]].concat();
+            let minf = [&header[..], &dref(true)[..], &bx(b"stbl", &stbl)[..]].concat();
+            let mdia = [
+                &mdhd[..],
+                &hdlr(kind)[..],
+                &bx(b"minf", &minf)[..],
+                mdia_more,
+            ]
+            .concat();
+            let parts = [
+                &tkhd(1920, 1080)[..],
+                &elst[..],
+                &bx(b"mdia", &mdia)[..],
+                trak_more,
+            ]
+            .concat();
+            bx(b"trak", &parts)
+        };
+        let vmhd = full(b"vmhd", 1, &[0_u8; 8]);
+        let smhd = full(b"smhd", 0, &[0_u8; 4]);
+        let file_with = |trak_more: &[u8], mdia_more: &[u8]| {
+            movie(&[
+                track_of(
+                    b"vide",
+                    vmhd.clone(),
+                    &picture_entry,
+                    &timing.concat(),
+                    (40, 8),
+                    trak_more,
+                    mdia_more,
+                ),
+                track_of(
+                    b"soun",
+                    smhd.clone(),
+                    &sound_entry,
+                    &timing[0],
+                    (60, 8),
+                    &[],
+                    &[],
+                ),
+            ])
+        };
+
+        // As a phone writes it: nothing to do, and the clean copy is the file.
+        let file = file_with(&[], &[]);
+        let plan = analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP).unwrap();
+        assert!(plan.is_clean());
+        assert!(plan.has_audio);
+        assert_eq!(cleaned(&file), file);
+
+        // With the two boxes the lists leave off, one under the track and one under its media:
+        // they go, and every other box is the bytes it was.
+        let tapt = bx(b"tapt", b"FAKE-aperture-box");
+        let elng = full(b"elng", 0, b"en-CA\0");
+        let file = file_with(&tapt, &elng);
+        let out = cleaned(&file);
+        assert!(!has(&out, b"tapt") && !has(&out, b"FAKE-aperture-box"));
+        assert!(!has(&out, b"elng") && !has(&out, b"en-CA"));
+        let kept: Vec<&[u8]> = [
+            &picture_entry[..],
+            &sound_entry[..],
+            &elst[..],
+            &mdhd[..],
+            &vmhd[..],
+            &smhd[..],
+        ]
+        .into_iter()
+        .chain(timing.iter().map(|one| &one[..]))
+        .chain(inside_picture.iter().map(|one| &one[..]))
+        .chain([&esds[..]])
+        .collect();
+        for one in kept {
+            assert!(
+                has(&file, one) && has(&out, one),
+                "{}",
+                String::from_utf8_lossy(&one[4..8])
+            );
+        }
+        // Only the two boxes changed: every other byte is where it was.
+        let changed = out.iter().zip(&file).filter(|(a, b)| a != b).count();
+        let expected = (4 + tapt.len() - 8) + (4 + elng.len() - 8);
+        assert!(
+            changed <= expected && changed > 0,
+            "{changed} of {expected}"
+        );
+        assert!(analyse(&out[..], MAX_VIDEO_BYTES_DESKTOP)
+            .unwrap()
+            .is_clean());
+    }
+
+    #[test]
+    fn the_boxes_a_sample_table_may_hold_several_of_are_not_taken_for_duplicates() {
+        let several = [
+            full(b"sbgp", 0, b"FAKE-1"),
+            full(b"sbgp", 0, b"FAKE-2"),
+            full(b"sgpd", 0, b"FAKE-1"),
+            full(b"sgpd", 0, b"FAKE-2"),
+            full(b"saiz", 0, b"FAKE-1"),
+            full(b"saiz", 0, b"FAKE-2"),
+            full(b"saio", 0, b"FAKE-1"),
+            full(b"saio", 0, b"FAKE-2"),
+            full(b"subs", 0, b"FAKE-1"),
+            full(b"subs", 0, b"FAKE-2"),
+        ]
+        .concat();
+        let file = movie(&[picture_and(&[], &[], &[], &several)]);
+        assert!(analyse(&file[..], MAX_VIDEO_BYTES_DESKTOP)
+            .unwrap()
+            .is_clean());
+        // The control: a table that may come once only is still refused when it comes twice.
+        let twice = [several, full(b"stts", 0, &[]), full(b"stts", 0, &[])].concat();
+        assert_eq!(
+            refusal(&movie(&[picture_and(&[], &[], &[], &twice)])),
+            Refusal::Damaged
+        );
     }
 }
