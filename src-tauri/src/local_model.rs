@@ -493,7 +493,7 @@ impl Store {
         {
             return false;
         }
-        let written = File::create(&part).and_then(|mut file| {
+        let written = create_plain(&part).and_then(|mut file| {
             file.write_all(&bytes)?;
             file.sync_all()
         });
@@ -615,7 +615,7 @@ impl Store {
         {
             return;
         }
-        let written = File::create(&part).and_then(|mut file| {
+        let written = create_plain(&part).and_then(|mut file| {
             file.write_all(&bytes)?;
             file.sync_all()
         });
@@ -645,7 +645,7 @@ impl Store {
         let path = self.choice_path();
         let part = path.with_extension("json.part");
         let bytes = serde_json::to_vec(choice).map_err(|_| ModelError::Storage)?;
-        let mut file = File::create(&part).map_err(|_| ModelError::Storage)?;
+        let mut file = create_plain(&part).map_err(|_| ModelError::Storage)?;
         file.write_all(&bytes)
             .and_then(|()| file.sync_all())
             .map_err(|_| ModelError::Storage)?;
@@ -1308,18 +1308,62 @@ impl Store {
     }
 }
 
+/// Makes `options` open the end of the path as itself: a link there is not followed (#681). On
+/// Unix a pipe put there cannot hang the open either.
+fn as_itself(options: &mut OpenOptions) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_FLAG_OPEN_REPARSE_POINT
+        options.custom_flags(0x0020_0000);
+    }
+}
+
+/// Whether what was opened is a plain file, asked of the handle and not of the path: the path
+/// can be changed after any look at it.
+fn is_plain(file: &File) -> bool {
+    let Ok(metadata) = file.metadata() else {
+        return false;
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        // FILE_ATTRIBUTE_REPARSE_POINT
+        if metadata.file_attributes() & 0x0400 != 0 {
+            return false;
+        }
+    }
+    metadata.is_file()
+}
+
+/// Opens the file at `path` to write it from its start, making it if it is not there. A link
+/// where the file should be is refused and what it names is left as it was (#681): the file is
+/// emptied only after the handle is known to be a plain file.
+fn create_plain(path: &Path) -> std::io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.write(true).create(true);
+    as_itself(&mut options);
+    let file = options.open(path)?;
+    if !is_plain(&file) {
+        return Err(std::io::Error::from(std::io::ErrorKind::InvalidData));
+    }
+    file.set_len(0)?;
+    Ok(file)
+}
+
 /// Opens the installed file for a use. Windows: shared for reading only, so
 /// that no other program can write to it while it is held open.
 fn open_for_use(path: &Path) -> std::io::Result<File> {
     #[cfg(windows)]
     {
-        use std::os::windows::fs::OpenOptionsExt;
-        let meta = fs::symlink_metadata(path)?;
-        if !meta.is_file() {
-            return Err(std::io::Error::from(std::io::ErrorKind::InvalidData));
-        }
-        // FILE_SHARE_READ
-        OpenOptions::new().read(true).share_mode(1).open(path)
+        // The end of the path is opened as itself and checked from the handle (#681): a link
+        // put there after a look at the path would otherwise be followed.
+        crate::model_identity::open_held(path)
     }
     #[cfg(not(windows))]
     {
@@ -1537,11 +1581,15 @@ fn copy_checked(
     progress(have, model.size_bytes);
     let mut output = if have > 0 {
         // Resuming: hash what is already there, from its start, then append.
-        let mut kept = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(part)
-            .map_err(|_| ModelError::Storage)?;
+        // The look at this path that found `have` bytes was a network round trip ago: what is
+        // opened now is opened as itself and checked from the handle (#681).
+        let mut options = OpenOptions::new();
+        options.read(true).write(true);
+        as_itself(&mut options);
+        let mut kept = options.open(part).map_err(|_| ModelError::Storage)?;
+        if !is_plain(&kept) {
+            return Err(ModelError::Storage);
+        }
         if kept.metadata().map_err(|_| ModelError::Storage)?.len() != have {
             return Err(ModelError::Storage);
         }
@@ -3243,5 +3291,89 @@ mod tests {
                 serde_json::json!({ "contextTokens": 8192, "documentTokens": 6510 })
             );
         }
+    }
+
+    /// Makes `link` a link to the file `target`. `false` where this user may not make one
+    /// (Windows without the privilege for it): the caller then has nothing to check.
+    fn file_link(link: &Path, target: &Path) -> bool {
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(target, link).unwrap();
+            true
+        }
+        #[cfg(windows)]
+        {
+            match std::os::windows::fs::symlink_file(target, link) {
+                Ok(()) => true,
+                // ERROR_PRIVILEGE_NOT_HELD
+                Err(error) if error.raw_os_error() == Some(1314) => {
+                    // A passing test prints nothing, so in CI a skip must not look like a pass.
+                    assert!(
+                        std::env::var_os("CI").is_none(),
+                        "CI must be able to make a link to a file"
+                    );
+                    eprintln!("NOT CHECKED: this user may not make a link to a file");
+                    false
+                }
+                Err(error) => panic!("{error}"),
+            }
+        }
+    }
+
+    /// A link where a `.part` file is about to be written (#681): refused, and the file it names
+    /// keeps its bytes. Opened the ordinary way, that file was emptied and written through the link.
+    #[test]
+    fn a_link_where_a_part_file_would_be_written_is_refused_and_what_it_names_is_untouched() {
+        let temp = tempfile::tempdir().unwrap();
+        // The controls: a new file is made, and one already there is written from its start.
+        let part = temp.path().join("choice.json.part");
+        create_plain(&part)
+            .unwrap()
+            .write_all(b"FAKE first")
+            .unwrap();
+        create_plain(&part).unwrap().write_all(b"FAKE").unwrap();
+        assert_eq!(fs::read(&part).unwrap(), b"FAKE");
+
+        let outside = temp.path().join("FAKE-outside.txt");
+        fs::write(&outside, b"FAKE bytes of another file").unwrap();
+        remove_model_file(&part).unwrap();
+        if !file_link(&part, &outside) {
+            return;
+        }
+        assert!(create_plain(&part).is_err());
+        assert_eq!(fs::read(&outside).unwrap(), b"FAKE bytes of another file");
+        assert!(fs::symlink_metadata(&part)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+    }
+
+    /// The same for a download taken up again: the `.part` is opened as itself, so a link put
+    /// there since it was looked at is not appended through.
+    #[test]
+    fn a_link_where_a_cut_short_download_was_is_not_appended_through() {
+        let temp = tempfile::tempdir().unwrap();
+        let (bytes, list) = fake(64);
+        let model = &list[0];
+        let cancel = AtomicBool::new(false);
+        // The control: a real `.part` holding the first 16 bytes is finished from the rest.
+        let part = temp.path().join("fake.gguf.part");
+        fs::write(&part, &bytes[..16]).unwrap();
+        let mut rest = &bytes[16..];
+        assert!(copy_checked(&mut rest, &part, model, &cancel, 16, &mut |_, _| {}).is_ok());
+        assert_eq!(fs::read(&part).unwrap(), bytes);
+
+        let outside = temp.path().join("FAKE-outside.bin");
+        fs::write(&outside, &bytes[..16]).unwrap();
+        remove_model_file(&part).unwrap();
+        if !file_link(&part, &outside) {
+            return;
+        }
+        let mut rest = &bytes[16..];
+        assert!(matches!(
+            copy_checked(&mut rest, &part, model, &cancel, 16, &mut |_, _| {}),
+            Err(ModelError::Storage)
+        ));
+        assert_eq!(fs::read(&outside).unwrap(), &bytes[..16]);
     }
 }

@@ -106,6 +106,7 @@ mod summary_progress;
 #[cfg_attr(mobile, allow(dead_code))]
 mod model_download;
 mod model_helper;
+mod model_identity;
 mod model_limits;
 mod model_runtime;
 mod video_scheme;
