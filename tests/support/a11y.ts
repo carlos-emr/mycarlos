@@ -315,6 +315,11 @@ export async function fakeVault(
               return;
             case "vault_check_documents":
               return { added: 0, refused: 0, issues: [], receiptsPending: 0 };
+            // Sending to a clinic (#282): no clinic offers it, nothing was sent.
+            case "vault_send_clinics":
+              return [];
+            case "vault_sent_messages":
+              return { messages: [], pruned: 0 };
             case "vault_hide_record":
             case "vault_unhide_record":
               for (const record of snapshot.records)

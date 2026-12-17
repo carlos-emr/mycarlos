@@ -8205,6 +8205,13 @@ describe("durable vault UI", () => {
     scanLinkQr: "allowed",
     stopCheckingPortalLink: "write",
     removeIncompletePortalLinks: "write",
+    // Sending to a clinic (#282): asking keeps the clinic's inbox key mark, sending keeps the
+    // message, and the sent list marks interrupted sends. Picking a file only reads.
+    sendClinics: "write",
+    sendablePdfs: "allowed",
+    sendToClinic: "write",
+    resumeSend: "write",
+    sentMessages: "write",
     connectPortal: "write",
     // Removes a link that has delivered nothing: a change to the vault (main's #476 added it).
     removePortalLink: "write",
@@ -8864,6 +8871,9 @@ describe("durable vault UI", () => {
     "VaultApp.tsx notice.setAsideNamed": "unmounted",
     "native/AiModelSetting.tsx ai.model.accepted": "unmounted",
     "native/FileUnder.tsx fileUnder.clinicWords": "unmounted",
+    // The send review (#282): inside the library's Shared with me, which the lock removes.
+    "native/send/ClinicRequests.tsx interface.send.file": "unmounted",
+    "native/send/ClinicRequests.tsx interface.send.to": "unmounted",
     "native/FileUnder.tsx fileUnder.confirm": "unmounted",
     "native/FileUnder.tsx fileUnder.saveDetails": "unmounted",
     "native/FileUnder.tsx fileUnder.saveDetailsOnly": "unmounted",

@@ -529,3 +529,25 @@ Stated limits: removing details is never perfect (AI-01); an AI service the pati
 to knows who they are, whatever was removed (AI-09); a local model can be wrong, and slow on an
 ordinary computer (AI-05, AI-07); and because the model list is built into the app, a new or
 updated model needs an app update, which reaches only patients who update (MASVS CODE-2).
+
+## Sending to a clinic (#282, slice 1: one requested PDF)
+
+The contract is the portal's `docs/architecture/mycarlos-send.md` (`mycarlos-send/1`); its threat
+table (S-1 onwards) is the reference. What this app does about each threat it can act on
+(`src-tauri/src/send_contract.rs`, `portal_send.rs`, `vault/sent_record.rs`):
+
+| Threat | Mitigation in the app | Test |
+|---|---|---|
+| A dishonest portal makes up a request ("your clinic asks you to send …") or changes its words | Only a request that opens with this device's key and verifies against the link's pinned clinic keys, under its own signing domain, is shown; the others are only counted | `send_flow_tests`: a request moved to another ref or signed by an unpinned key is never shown |
+| A dishonest portal swaps the clinic's inbox key, or replays an older one | The inbox key statement must verify against the pinned keys; its serial and revoked kids are kept in the vault and never go back | `send_flow_tests`: an unpinned signer and an older serial are refused, nothing is sent; the mark survives a lock |
+| The content key outlives the send | A fresh key per message, in memory only, dropped once the parts are sealed; the send slot holds sealed bytes only and is emptied by a lock after the session ticket moves | `send_flow_tests`: after a lock nothing can resume |
+| A lock, restart or crash leaves a half-sent message at the portal | The next look marks it "not sent: interrupted" and asks the portal to cancel it, until it answers | `send_flow_tests`: the lock case cancels at the portal and asks nothing more |
+| A clinic key the clinic has revoked (perhaps stolen) signs acknowledgements, so any message can be shown as received, collected or filed | Only an ACTIVE pinned key's acknowledgement, request or inbox key statement counts. A revoked key's acknowledgement is refused whatever its `at` says, because the device does not know when the key was revoked; an honest acknowledgement that arrives after its key was revoked is then shown as unverified, never as success (the same rule as a delivered document's Verified, DEL-08). Every acknowledgement must also name its signing key and match this message's id, chain head, clinic, recipient and device | `send_contract::crypto`: the revoked-key ack and inbox key cases, the signer-name cases and the five binding cases |
+| A dishonest portal claims the clinic has it | Only an acknowledgement signed by a pinned clinic key about this message's chain moves a clinic state; one that does not verify is shown as unverified; after a signed `collected` the portal's own word is only noted | `send_flow_tests`: the unverified, filed and portal-claim cases |
+| The app sends what the contract refuses | The envelope and outer record are checked with the contract's own checks before anything leaves | `seal` in `portal_send.rs`; the shared vectors in `send_contract` |
+| A file name carries a path, a control or a bidi override to the clinic | The name is NFC, path characters become `-`, refused characters are dropped, at most 120 characters | `a_file_name_is_cleaned_for_the_envelope` |
+| The page learns a file, a key or a portal answer | The renderer sees ids, names, sizes and states only; the native side reads, seals and sends | the bridge contract tests |
+
+Residual risks: the portal learns that this device answered a request, when, and the sizes (the
+contract's metadata); the clinic's own system, not the app, scans the file and decides what is
+filed. A typed message, more files, decline, recall and clinic-signed copies are later slices.

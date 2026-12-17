@@ -1728,6 +1728,12 @@ interface-history-event-folderHidden = 資料夾已隱藏
 
 interface-history-event-folderRestored = 資料夾已還原
 
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendQueued = 已準備傳給診所的訊息
+
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendStateChanged = 傳給診所的訊息：狀態已變更
+
 interface-history-event-readingAidFiled = 已儲存閱讀輔助
 
 interface-history-event-recoveryKeySet = 復原金鑰已設定
@@ -3241,3 +3247,89 @@ cloudAi-keyTestBusy = 服務忙碌中，請稍後再試。
 cloudAi-keyTestUnexpected = 測試傳回了非預期的結果。
 cloudAi-keyTestUnreachable = 無法連線到服務。
 notification-android-newDocument = myCarlos 中有一份新文件。
+
+## DRAFT: agent translation of the sending texts (#282), not reviewed (15 Dec 2026).
+
+interface-send-heading = 診所的請求
+interface-send-asks = { $provider } 請求：
+interface-send-why = 原因：{ $why }
+interface-send-until = 開放至 { $date }
+interface-send-oneFile = 一份您自己新增的 PDF，最大 { $size }
+interface-send-closed = 此請求已關閉。
+interface-send-unreadable = 有 { $count } 個請求無法確認來自您的診所，因此不顯示。
+interface-send-sendFile = 傳送檔案
+interface-send-sendFileNamed = 傳送檔案，{ $need }
+interface-send-pickHeading = 選擇一份您新增的 PDF
+interface-send-pickNone = 沒有您自己新增的 PDF。請先將檔案新增到保險庫，然後再回來。
+interface-send-pickTooLarge = 對此請求來說太大
+interface-send-back = 返回
+interface-send-reviewHeading = 傳送前請檢查
+interface-send-to = 傳給：{ $clinic }
+interface-send-askedBy = 請求人：{ $provider }
+interface-send-file = 檔案：{ $name }
+interface-send-fileType = 類型：PDF
+interface-send-fileSize = 大小：{ $size }
+interface-send-emergency = 此功能不適用於緊急情況。如果您現在需要協助，請撥打 911 或前往最近的急診室。診所可能幾天後才會閱讀。
+interface-send-send = 傳送
+interface-send-sending = 正在傳送…
+interface-send-tryAgain = 重試
+interface-send-checkAgain = 再次檢查
+interface-send-sentHeading = 您傳送的內容
+interface-send-pruned = 有 { $count } 則較早的訊息已不再列出。
+interface-send-unverifiedAck = 收到一則無法確認來自您診所的回覆。該回覆未被採用。
+interface-send-portalSays =
+    { $status ->
+        [refused] 入口網站表示未被接受，但診所系統尚未確認。
+       *[other] 入口網站表示時間已過，但診所系統尚未確認。
+    }
+interface-send-noAnswer = 診所系統沒有回應。請詢問診所。
+interface-send-status =
+    { $status ->
+        [queued] 已保存在此裝置上。尚未傳送任何內容。
+        [sending] 正在傳送。上傳尚未完成。
+        [received] 診所入口網站表示已收到全部內容。診所系統尚未取走。
+        [collected] 診所系統已取走並檢查。
+        [filed] 正在診所等待審閱。尚未進入您的病歷。
+        [expired] 在診所系統取走之前時間已過。
+        [recalled] 診所在其進入您的病歷之前將其移除。
+       *[other] 未傳送。
+    }
+interface-send-cancelled =
+    { $reason ->
+        [interrupted] 未傳送：已中斷。如仍需要，請重新傳送。
+        [link_removed] 未傳送：與此診所的連結已被移除。
+        [window_closed] 未傳送：請求在完成前已關閉。
+        [portal_refused] 未傳送：診所入口網站未接受。
+       *[other] 未傳送。上傳已停止，未保留任何內容。
+    }
+interface-send-refused =
+    { $reason ->
+        [too_large] 診所未接受：檔案太大。
+        [type_not_allowed] 診所未接受：不接受此類檔案。
+        [active_content] 診所未接受：檔案包含可執行的內容。
+        [scan_rejected] 診所未接受：病毒檢查在檔案中發現了問題。
+        [scan_unavailable] 診所未接受：病毒檢查未能及時進行。
+        [chain_mismatch] 診所未接受：傳輸途中已損壞。
+        [hash_mismatch] 診所未接受：傳輸途中已損壞。
+        [expired] 診所未接受：時間已過。
+        [request_closed] 診所未接受：請求已關閉。
+        [request_limit_exceeded] 診所未接受：超出了請求允許的範圍。
+        [none] 入口網站表示未被接受。
+       *[other] 診所因技術原因未接受。
+    }
+interface-send-problem =
+    { $problem ->
+        [notAccepting] 此診所目前不接受訊息。
+        [keyUnverified] 無法檢查診所的金鑰，因此未傳送任何內容。
+        [unreachable] 無法連線至診所入口網站。請重試。
+        [deviceRemoved] 診所已從您的入口網站帳戶中移除此裝置。
+        [requestClosed] 此請求已關閉。
+        [fileTooLarge] 檔案對此請求來說太大。
+        [notPdf] 此檔案不是 PDF。
+        [busy] 另一則訊息正在傳送。請等待其完成。
+        [refused] 診所入口網站未接受。
+        [windowClosed] 訊息完成前請求已關閉。未保留任何內容。
+        [interrupted] 傳送已中斷。未傳送任何內容；您可以重新傳送。
+       *[other] 無法傳送至此診所。
+    }
+interface-send-sent = 已傳送。診所入口網站已收到。

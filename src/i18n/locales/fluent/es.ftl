@@ -1912,6 +1912,12 @@ interface-history-event-folderHidden = Carpeta oculta
 
 interface-history-event-folderRestored = Carpeta restaurada
 
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendQueued = Mensaje a una clínica preparado
+
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendStateChanged = Mensaje a una clínica: cambió el estado
+
 interface-history-event-readingAidFiled = Ayuda de lectura guardada
 
 interface-history-event-recoveryKeySet = Clave de recuperación configurada
@@ -3588,3 +3594,97 @@ cloudAi-keyTestBusy = El servicio está ocupado. Inténtelo más tarde.
 cloudAi-keyTestUnexpected = La prueba dio una respuesta inesperada.
 cloudAi-keyTestUnreachable = No se pudo conectar con el servicio.
 notification-android-newDocument = Hay un documento nuevo en myCarlos.
+
+## DRAFT: agent translation of the sending texts (#282), not reviewed (15 Dec 2026).
+
+interface-send-heading = Solicitudes de su clínica
+interface-send-asks = { $provider } solicita:
+interface-send-why = Motivo: { $why }
+interface-send-until = Abierta hasta el { $date }
+interface-send-oneFile = Un PDF que usted mismo agregó, de hasta { $size }
+interface-send-closed = Esta solicitud está cerrada.
+interface-send-unreadable =
+    { $count ->
+        [one] No se pudo comprobar que una solicitud fuera de su clínica, así que no se muestra.
+       *[other] No se pudo comprobar que { $count } solicitudes fueran de su clínica, así que no se muestran.
+    }
+interface-send-sendFile = Enviar un archivo
+interface-send-sendFileNamed = Enviar un archivo, { $need }
+interface-send-pickHeading = Elija un PDF que usted agregó
+interface-send-pickNone = No hay ningún PDF que usted mismo haya agregado. Agregue primero el archivo a su bóveda y luego vuelva.
+interface-send-pickTooLarge = Demasiado grande para esta solicitud
+interface-send-back = Volver
+interface-send-reviewHeading = Revise antes de enviar
+interface-send-to = Para: { $clinic }
+interface-send-askedBy = Solicitado por: { $provider }
+interface-send-file = Archivo: { $name }
+interface-send-fileType = Tipo: PDF
+interface-send-fileSize = Tamaño: { $size }
+interface-send-emergency = Esto no es para emergencias. Si necesita ayuda ahora, llame al 911 o vaya al servicio de urgencias más cercano. Es posible que la clínica no lea esto en algunos días.
+interface-send-send = Enviar
+interface-send-sending = Enviando…
+interface-send-tryAgain = Intentar de nuevo
+interface-send-checkAgain = Comprobar de nuevo
+interface-send-sentHeading = Lo que envió
+interface-send-pruned =
+    { $count ->
+        [one] Un mensaje más antiguo ya no aparece en la lista.
+       *[other] { $count } mensajes más antiguos ya no aparecen en la lista.
+    }
+interface-send-unverifiedAck = Llegó una respuesta que no se pudo comprobar como de su clínica. No se usó.
+interface-send-portalSays =
+    { $status ->
+        [refused] El portal dice que no fue aceptado, pero el sistema de la clínica no lo ha confirmado.
+       *[other] El portal dice que se acabó el plazo, pero el sistema de la clínica no lo ha confirmado.
+    }
+interface-send-noAnswer = No hay respuesta del sistema de la clínica. Consulte con la clínica.
+interface-send-status =
+    { $status ->
+        [queued] Guardado en este dispositivo. Todavía no se ha enviado nada.
+        [sending] Enviando. La carga no ha terminado.
+        [received] El portal de la clínica dice que lo tiene completo. El sistema de la clínica aún no lo ha recogido.
+        [collected] El sistema de la clínica lo recogió y lo comprobó.
+        [filed] En espera de revisión en la clínica. Todavía no está en su expediente.
+        [expired] Se acabó el plazo antes de que el sistema de la clínica lo recogiera.
+        [recalled] La clínica lo retiró antes de que entrara en su expediente.
+       *[other] No enviado.
+    }
+interface-send-cancelled =
+    { $reason ->
+        [interrupted] No enviado: se interrumpió. Envíelo de nuevo si todavía lo necesita.
+        [link_removed] No enviado: se eliminó el vínculo con esta clínica.
+        [window_closed] No enviado: la solicitud se cerró antes de terminar.
+        [portal_refused] No enviado: el portal de la clínica no lo aceptó.
+       *[other] No enviado. La carga se detuvo y no se guardó nada.
+    }
+interface-send-refused =
+    { $reason ->
+        [too_large] No aceptado por la clínica: el archivo es demasiado grande.
+        [type_not_allowed] No aceptado por la clínica: este tipo de archivo no se acepta.
+        [active_content] No aceptado por la clínica: el archivo contiene algo que se puede ejecutar.
+        [scan_rejected] No aceptado por la clínica: el análisis antivirus encontró algo en el archivo.
+        [scan_unavailable] No aceptado por la clínica: el análisis antivirus no estuvo disponible a tiempo.
+        [chain_mismatch] No aceptado por la clínica: se dañó por el camino.
+        [hash_mismatch] No aceptado por la clínica: se dañó por el camino.
+        [expired] No aceptado por la clínica: se acabó el plazo.
+        [request_closed] No aceptado por la clínica: la solicitud ya estaba cerrada.
+        [request_limit_exceeded] No aceptado por la clínica: superaba lo que permitía la solicitud.
+        [none] El portal dice que no fue aceptado.
+       *[other] No aceptado por la clínica, por un motivo técnico.
+    }
+interface-send-problem =
+    { $problem ->
+        [notAccepting] Esta clínica no acepta mensajes en este momento.
+        [keyUnverified] No se pudo comprobar la clave de la clínica, así que no se envió nada.
+        [unreachable] No se pudo contactar con el portal de la clínica. Inténtelo de nuevo.
+        [deviceRemoved] La clínica quitó este dispositivo de su cuenta del portal.
+        [requestClosed] Esta solicitud está cerrada.
+        [fileTooLarge] El archivo es demasiado grande para esta solicitud.
+        [notPdf] Este archivo no es un PDF.
+        [busy] Se está enviando otro mensaje. Espere a que termine.
+        [refused] El portal de la clínica no lo aceptó.
+        [windowClosed] La solicitud se cerró antes de terminar el mensaje. No se guardó nada.
+        [interrupted] El envío se interrumpió. No se envió nada; puede enviarlo de nuevo.
+       *[other] El envío a esta clínica no está disponible.
+    }
+interface-send-sent = Enviado. El portal de la clínica lo tiene.

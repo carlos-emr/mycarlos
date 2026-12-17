@@ -52,6 +52,27 @@ const CASES: [string, (bridge: Bridge) => unknown, string, unknown?][] = [
     "vault_forget_refused_deliveries",
     { linkId: "FAKE-link" },
   ],
+  ["sendClinics", (b) => b.sendClinics(), "vault_send_clinics"],
+  ["sendablePdfs", (b) => b.sendablePdfs(), "vault_sendable_pdfs"],
+  [
+    "sendToClinic",
+    (b) => b.sendToClinic("FAKE-link", "FAKE0123456789abcdefgh", "FAKE-record"),
+    "vault_send_to_clinic",
+    {
+      request: {
+        linkId: "FAKE-link",
+        requestRef: "FAKE0123456789abcdefgh",
+        recordId: "FAKE-record",
+      },
+    },
+  ],
+  [
+    "resumeSend",
+    (b) => b.resumeSend("FAKE-message"),
+    "vault_resume_send",
+    { messageId: "FAKE-message" },
+  ],
+  ["sentMessages", (b) => b.sentMessages(), "vault_sent_messages"],
   [
     "requestDeviceApproval",
     (b) => b.requestDeviceApproval("FAKE-link"),

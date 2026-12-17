@@ -140,6 +140,13 @@ pub enum HistoryEvent {
     FolderHidden,
     /// A hidden folder was restored (#574).
     FolderRestored,
+    /// A message to a clinic was kept in the sent record before anything was sent (#282, format
+    /// 22): the message id, the link, the person and, for a vault file, its record id. Never the
+    /// patient's text, a file name or the clinic's words.
+    SendQueued,
+    /// A sent message changed state (#282): the message id and link, `how` the contract's state,
+    /// `detail` the reason code of a refusal or cancel. Ids and states only.
+    SendStateChanged,
 }
 
 /// A folder as it was named at the time of the event.
@@ -217,6 +224,9 @@ pub struct HistoryEntry {
     /// `MAX_DETAIL_CHARS`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// For a sent message's event (#282, format 22).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<Uuid>,
     /// The hash of the entry before this one.
     pub prev: String,
 }
@@ -248,6 +258,7 @@ impl HistoryEntry {
             delivery_id: None,
             ciphertext_sha256: None,
             detail: None,
+            message_id: None,
             prev: String::new(),
         }
     }

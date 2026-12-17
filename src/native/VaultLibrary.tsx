@@ -77,6 +77,7 @@ import { PreferencesSettings } from "./PreferencesSettings";
 import { OpenSourceNotices } from "./OpenSourceNotices";
 import { AiSettings } from "./AiSettings";
 import { PortalDocuments } from "./PortalDocuments";
+import { ClinicRequests } from "./send/ClinicRequests";
 import type { PollApproval, PortalWaits } from "./useApprovalPolling";
 import { SecuritySettings, speedTestShownByBuild } from "./SecuritySettings";
 import { useEvaluationBuild } from "./buildType";
@@ -3511,6 +3512,19 @@ export function VaultLibrary({
                         );
                       }}
                       onMarkAllSeen={() => void markAllSeen()}
+                    />
+                  )}
+
+                  {/* Requests from a clinic (#282): shows nothing until a linked clinic offers
+                      sending or something was sent. */}
+                  {inShared && (
+                    <ClinicRequests
+                      bridge={bridge}
+                      linked={(snapshot.portalLinks ?? []).some(
+                        (link) => link.clinicApproved && !link.incomplete,
+                      )}
+                      readOnly={readOnly}
+                      busy={busy}
                     />
                   )}
 

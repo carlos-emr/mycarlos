@@ -1888,6 +1888,10 @@ interface-history-event-folderHidden = Folder hidden
 
 interface-history-event-folderRestored = Folder restored
 
+interface-history-event-sendQueued = Message to a clinic prepared
+
+interface-history-event-sendStateChanged = Message to a clinic: status changed
+
 interface-history-event-readingAidFiled = Reading aid saved
 
 interface-history-event-recoveryKeySet = Recovery key set up
@@ -3562,3 +3566,100 @@ cloudAi-keyTestBusy = The service is busy. Try again later.
 cloudAi-keyTestUnexpected = The test gave an answer that was not expected.
 cloudAi-keyTestUnreachable = The service could not be reached.
 notification-android-newDocument = A new document is available in myCarlos.
+
+## Sending a file to a clinic that asked for it (#282). The words of a request are the clinic's own.
+
+interface-send-heading = Requests from your clinic
+interface-send-asks = { $provider } asks for:
+interface-send-why = Why: { $why }
+interface-send-until = Open until { $date }
+interface-send-oneFile = One PDF you added yourself, up to { $size }
+interface-send-closed = This request is closed.
+interface-send-unreadable =
+    { $count ->
+        [one] One request could not be checked as your clinic's, so it is not shown.
+       *[other] { $count } requests could not be checked as your clinic's, so they are not shown.
+    }
+interface-send-sendFile = Send a file
+# The accessible name of a request's Send button: the visible words first, then what is asked for.
+interface-send-sendFileNamed = Send a file, { $need }
+interface-send-pickHeading = Choose a PDF you added
+interface-send-pickNone = There is no PDF you added yourself. Add the file to your vault first, then come back.
+interface-send-pickTooLarge = Too large for this request
+interface-send-back = Back
+interface-send-reviewHeading = Check before you send
+interface-send-to = To: { $clinic }
+interface-send-askedBy = Asked by: { $provider }
+interface-send-file = File: { $name }
+interface-send-fileType = Type: PDF
+interface-send-fileSize = Size: { $size }
+# Decision 10 of the send contract: this exact notice, before every send.
+interface-send-emergency = This is not for emergencies. If you need help now, call 911 or go to the nearest emergency department. The clinic may not read this for some days.
+interface-send-send = Send
+interface-send-sending = Sending…
+interface-send-tryAgain = Try again
+interface-send-checkAgain = Check again
+interface-send-sentHeading = What you sent
+interface-send-pruned =
+    { $count ->
+        [one] One older message is no longer listed.
+       *[other] { $count } older messages are no longer listed.
+    }
+interface-send-unverifiedAck = An answer arrived that could not be checked as your clinic's. It was not used.
+interface-send-portalSays =
+    { $status ->
+        [refused] The portal says it was not accepted, but the clinic's system has not said so.
+       *[other] The portal says the time ran out, but the clinic's system has not said so.
+    }
+interface-send-noAnswer = No answer from the clinic's system. Ask the clinic.
+# What each state of a sent message means. Never "read", "seen" or "reviewed".
+interface-send-status =
+    { $status ->
+        [queued] Kept on this device. Nothing has been sent yet.
+        [sending] Sending. The upload is not finished.
+        [received] The clinic's portal says it has all of it. The clinic's system has not collected it yet.
+        [collected] The clinic's system collected and checked it.
+        [filed] Waiting for review at the clinic. It is not in your chart yet.
+        [expired] The time ran out before the clinic's system collected it.
+        [recalled] The clinic removed it before it went into your chart.
+       *[other] Not sent.
+    }
+interface-send-cancelled =
+    { $reason ->
+        [interrupted] Not sent: it was interrupted. Send it again if you still need to.
+        [link_removed] Not sent: the link to this clinic was removed.
+        [window_closed] Not sent: the request closed before it was finished.
+        [portal_refused] Not sent: the clinic's portal did not take it.
+       *[other] Not sent. The upload was stopped and nothing was kept.
+    }
+interface-send-refused =
+    { $reason ->
+        [too_large] Not accepted by the clinic: the file is too large.
+        [type_not_allowed] Not accepted by the clinic: this kind of file is not accepted.
+        [active_content] Not accepted by the clinic: the file contains something that can run.
+        [scan_rejected] Not accepted by the clinic: the virus check found something in the file.
+        [scan_unavailable] Not accepted by the clinic: the virus check was not available in time.
+        [chain_mismatch] Not accepted by the clinic: it was damaged on the way.
+        [hash_mismatch] Not accepted by the clinic: it was damaged on the way.
+        [expired] Not accepted by the clinic: the time ran out.
+        [request_closed] Not accepted by the clinic: the request was already closed.
+        [request_limit_exceeded] Not accepted by the clinic: it was more than the request allowed.
+        [none] The portal says it was not accepted.
+       *[other] Not accepted by the clinic, for a technical reason.
+    }
+interface-send-problem =
+    { $problem ->
+        [notAccepting] This clinic is not accepting messages now.
+        [keyUnverified] The clinic's key could not be checked, so nothing was sent.
+        [unreachable] The clinic's portal could not be reached. Try again.
+        [deviceRemoved] The clinic removed this device from your portal account.
+        [requestClosed] This request is closed.
+        [fileTooLarge] The file is too large for this request.
+        [notPdf] This file is not a PDF.
+        [busy] Another message is being sent. Wait for it to finish.
+        [refused] The clinic's portal did not take it.
+        [windowClosed] The request closed before the message was finished. Nothing was kept.
+        [interrupted] The send was interrupted. Nothing was sent; you can send it again.
+       *[other] Sending to this clinic is not available.
+    }
+interface-send-sent = Sent. The clinic's portal has it.

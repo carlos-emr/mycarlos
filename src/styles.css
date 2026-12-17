@@ -7200,6 +7200,74 @@ button:disabled,
   gap: 8px;
   margin-inline-start: auto;
 }
+/* Requests from a clinic and what was sent (#282). Long clinic words and file names wrap. */
+.send-panel {
+  margin-bottom: 12px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.send-panel h2,
+.send-panel h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+  font-weight: 800;
+}
+.send-panel p {
+  margin: 0 0 6px;
+}
+.send-panel ul {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+.send-notice:empty {
+  display: none;
+}
+.send-problem {
+  color: var(--ink-soft);
+}
+.send-card,
+.send-sent-item {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--teal-line);
+  border-radius: var(--radius-sm);
+  background: var(--teal-soft);
+}
+.send-card-need,
+.send-sent-file,
+.send-file-name {
+  font-weight: 700;
+}
+.send-files li {
+  margin-bottom: 8px;
+}
+.send-file {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  width: 100%;
+  text-align: start;
+}
+.send-emergency {
+  padding: 10px 12px;
+  border: 1px solid var(--warning-line);
+  border-radius: var(--radius-sm);
+  background: var(--amber-soft);
+  color: var(--warning-ink);
+  font-weight: 700;
+}
+.send-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .new-tag {
   display: inline-block;
   margin-inline-start: 8px;

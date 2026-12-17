@@ -106,6 +106,10 @@ mod playback;
 mod recording;
 // A video the patient picks from their own files: checked, cleaned and sealed.
 mod picked_video;
+// What the patient sent to a clinic (#282, format 22): portal_send.rs and the send commands use it.
+#[cfg(test)]
+mod send_flow_tests;
+pub(crate) mod sent_record;
 
 use ai_results::StoredAiResult;
 pub use ai_results::{check_answer as check_ai_answer, AiResultInfo, AiResultInput, AiTool};
@@ -193,7 +197,15 @@ const MANIFEST_FORMAT_LINK_STATE: u32 = 20;
 /// Remembered cloud consent and the four cloud send/consent history events (#624).
 /// Both slots must be upgraded before an older reader could encounter one of those events.
 const MANIFEST_FORMAT_CLOUD_SEND: u32 = 21;
-const VAULT_FORMAT: u32 = MANIFEST_FORMAT_CLOUD_SEND;
+/// Format 22 (provisional, #282): the sent record (`sentRecord`: what the patient sent to a clinic,
+/// and each link's inbox key high-water mark) and the history events `sendQueued` and
+/// `sendStateChanged`. **Its number is taken at merge, with no gap** (VAULT_FORMAT.md, "Format numbers
+/// are taken at merge"): 21 is the cloud send's (#624, merged), so this is the next free number; it
+/// becomes a later one if another bump merges first. An older build refuses the vault as newer, so
+/// none drops the record or reads the events as a corrupt history. A renumber changes this line, the
+/// section in VAULT_FORMAT.md and the tests that name it (they use the constant).
+const MANIFEST_FORMAT_SENT_RECORD: u32 = 22;
+const VAULT_FORMAT: u32 = MANIFEST_FORMAT_SENT_RECORD;
 /// At most this many entries of a person's old history are kept on an imported profile.
 const MAX_IMPORTED_HISTORY: usize = 2_000;
 /// And at most this many across every imported profile of a vault, so that handing over many
@@ -599,6 +611,16 @@ pub enum VaultError {
     NotPhoto,
 }
 
+/// Tests only: two refusals are equal when they print the same, data included, so a test can
+/// `assert_eq!` a refusal. Production code has no `==` here, as some variants carry errors that
+/// have none.
+#[cfg(test)]
+impl PartialEq for VaultError {
+    fn eq(&self, other: &Self) -> bool {
+        format!("{self:?}") == format!("{other:?}")
+    }
+}
+
 impl From<io::Error> for VaultError {
     fn from(error: io::Error) -> Self {
         if error
@@ -980,6 +1002,10 @@ struct Manifest {
     /// Every send still asks for its own native confirmation.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     cloud_ai_consent: bool,
+    /// What the patient sent to a clinic, and each link's inbox key high-water mark (#282).
+    /// Format 22 only (sent_record.rs).
+    #[serde(default, skip_serializing_if = "sent_record::SentRecord::is_empty")]
+    sent_record: sent_record::SentRecord,
 }
 
 impl Manifest {
@@ -1771,6 +1797,10 @@ pub struct VaultStore {
     /// Push notice tokens this run has handled, and whether one still waits for a check
     /// (remote_notices.rs). In memory only, and holds no link or clinic.
     push_inbox: Mutex<crate::document_push::PushInbox>,
+    /// The send to a clinic this run is uploading or may resume (#282, portal_send.rs): sealed
+    /// bytes only, never a content key. A lock empties it, after the session ticket moves, so an
+    /// upload that ends after a lock cannot put its bytes back.
+    send_slot: Mutex<crate::portal_send::SendSlot>,
 }
 
 impl VaultStore {
@@ -1801,6 +1831,7 @@ impl VaultStore {
             free_space: Mutex::new(Box::new(crate::disk_space::free_bytes)),
             camera_made: Mutex::new(None),
             push_inbox: Mutex::new(Default::default()),
+            send_slot: Mutex::new(Default::default()),
         }
     }
 
@@ -2352,6 +2383,7 @@ impl VaultStore {
                 refused_deliveries: Vec::new(),
                 cloud_ai_keys: Vec::new(),
                 cloud_ai_consent: false,
+                sent_record: Default::default(),
             };
             // The history's first entry (#71), in the stage like the rest. A
             // vault made after this run set one aside names where it went.
@@ -2766,6 +2798,13 @@ impl VaultStore {
         self.invalidate_collection_cache();
         self.portal_session.fetch_add(1, Ordering::AcqRel);
         run_at_test_boundary("portal.lock-after-ticket");
+        // After the ticket moved: a send parked for resuming belongs to the old session and can
+        // never resume, and an upload that ends now sees the new ticket and does not park again.
+        // Its sealed bytes go; it never had its content key here (portal_send.rs).
+        *self
+            .send_slot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Default::default();
         self.cancel_io.store(true, Ordering::Release);
         let locked = {
             let mut guard = self.session();
@@ -3472,6 +3511,18 @@ impl VaultStore {
     /// one-use code is transient: only the pending private seeds are persisted.
     pub fn portal_link_ticket(&self) -> u64 {
         self.portal_session.load(Ordering::Acquire)
+    }
+
+    /// Reads or changes the send slot (#282, portal_send.rs) under its own lock. Never called
+    /// with the session lock held by the closure's caller in a way that waits on it.
+    pub(crate) fn with_send_slot<T>(
+        &self,
+        f: impl FnOnce(&mut crate::portal_send::SendSlot) -> T,
+    ) -> T {
+        f(&mut self
+            .send_slot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()))
     }
 
     pub fn link_portal(
@@ -7642,6 +7693,9 @@ fn validate_readable_manifest(manifest: &Manifest, vault_id: Uuid) -> Result<(),
     {
         return Err(VaultError::Corrupt);
     }
+    // Checked on every read: the record is new in format 22, so no earlier evaluation build
+    // wrote one at an older number, and one found there is damage.
+    sent_record::validate_sent_record(manifest)?;
 
     let mut profile_ids = HashSet::new();
     for profile in &manifest.profiles {
@@ -13997,6 +14051,7 @@ mod tests {
             refused_deliveries: Vec::new(),
             cloud_ai_keys: Vec::new(),
             cloud_ai_consent: false,
+            sent_record: Default::default(),
         };
         (vault_id, manifest)
     }
@@ -20128,6 +20183,7 @@ mod tests {
             refused_deliveries: Vec::new(),
             cloud_ai_keys: Vec::new(),
             cloud_ai_consent: false,
+            sent_record: Default::default(),
         }
     }
 

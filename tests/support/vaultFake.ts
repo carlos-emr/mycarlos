@@ -2271,6 +2271,11 @@ export async function fakeVaultWith(page: Page, setup: FakeVaultSetup) {
             found.refusedDeliveries = 0;
             return;
           }
+          // Sending to a clinic (#282): no clinic offers it, nothing was sent.
+          case "vault_send_clinics":
+            return [];
+          case "vault_sent_messages":
+            return { messages: [], pruned: 0 };
           case "vault_check_documents":
             state.checks += 1;
             if (state.checks > 1)

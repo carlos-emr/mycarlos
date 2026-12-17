@@ -288,6 +288,99 @@ pub(crate) fn api(
     max: usize,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<ApiResponse, LinkError> {
+    device_api(
+        link,
+        method,
+        suffix,
+        body,
+        anchor,
+        max,
+        cancelled,
+        DeviceBody {
+            content_type: "application/json",
+            limit: 32768,
+            chunk_sha256: None,
+        },
+    )
+}
+
+/// The largest sealed chunk the send contract allows: 4 MiB of plaintext and its tag.
+const SEND_CHUNK_SEALED_MAX: usize = 4 * 1024 * 1024 + 16;
+/// The largest sealed envelope (`mycarlos-send/1`, "The envelope").
+const SEND_ENVELOPE_SEALED_MAX: usize = 256 * 1024;
+/// The largest outer record.
+const SEND_OUTER_MAX: usize = 16 * 1024;
+
+/// A device-asserted request to the send routes (#282, `mycarlos-send/1`): the capabilities, the
+/// upload requests, and a send's create, parts, state, complete and cancel. Only those routes, and
+/// only each one's own body size: a sealed chunk (with `X-Chunk-SHA256`) or envelope as
+/// octet-stream, anything else as JSON of at most an outer record's size.
+pub(crate) fn send_api(
+    link: &crate::portal_link::StoredLink,
+    method: &str,
+    suffix: &str,
+    body: Vec<u8>,
+    chunk_sha256: Option<&str>,
+    max: usize,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<ApiResponse, LinkError> {
+    let path = suffix.split('?').next().unwrap_or_default();
+    let segments: Vec<&str> = path.split('/').collect();
+    // ["", "api", "mycarlos", ...]
+    let tail = segments.get(3..).unwrap_or_default();
+    let (content_type, limit) = match (method, tail) {
+        ("GET", ["send-capabilities"] | ["upload-requests"] | ["sends", _]) => {
+            ("application/json", 0)
+        }
+        ("POST", ["sends"]) => ("application/json", SEND_OUTER_MAX),
+        ("POST", ["sends", _, "complete" | "cancel"] | ["upload-requests", _, "decline"]) => {
+            ("application/json", 0)
+        }
+        ("PUT", ["sends", _, "envelope"]) => ("application/octet-stream", SEND_ENVELOPE_SEALED_MAX),
+        ("PUT", ["sends", _, "attachments", _, "chunks", _]) => {
+            ("application/octet-stream", SEND_CHUNK_SEALED_MAX)
+        }
+        _ => return Err(LinkError::InvalidResponse),
+    };
+    if !matches!(segments.get(..3), Some(["", "api", "mycarlos"])) {
+        return Err(LinkError::InvalidResponse);
+    }
+    device_api(
+        link,
+        method,
+        suffix,
+        body,
+        None,
+        max,
+        cancelled,
+        DeviceBody {
+            content_type,
+            limit,
+            chunk_sha256,
+        },
+    )
+}
+
+/// How a device request's body is sent.
+struct DeviceBody<'a> {
+    content_type: &'a str,
+    /// The most bytes the body may have.
+    limit: usize,
+    /// A sealed part's SHA-256, hex, for `X-Chunk-SHA256`.
+    chunk_sha256: Option<&'a str>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn device_api(
+    link: &crate::portal_link::StoredLink,
+    method: &str,
+    suffix: &str,
+    body: Vec<u8>,
+    anchor: Option<&str>,
+    max: usize,
+    cancelled: &dyn Fn() -> bool,
+    how: DeviceBody<'_>,
+) -> Result<ApiResponse, LinkError> {
     if cancelled() {
         return Err(LinkError::Cancelled);
     }
@@ -297,7 +390,13 @@ pub(crate) fn api(
         use sha2::{Digest, Sha256};
         // All callers construct a fixed /api/mycarlos/ route, never a returned
         // download address. The saved portal base is the sole destination.
-        if !suffix.starts_with("/api/mycarlos/") || suffix.contains('#') || body.len() > 32768 {
+        if !suffix.starts_with("/api/mycarlos/") || suffix.contains('#') || body.len() > how.limit {
+            return Err(LinkError::InvalidResponse);
+        }
+        if how
+            .chunk_sha256
+            .is_some_and(|hex| hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
             return Err(LinkError::InvalidResponse);
         }
         let endpoint = tauri::Url::parse(&format!("{}{}", link.portal_base, suffix))
@@ -339,10 +438,15 @@ pub(crate) fn api(
         })
         .map_err(|_| LinkError::InvalidResponse)?;
         let assertion = link.keys.sign(&payload);
+        let mut headers = vec![("X-MyCarlos-Device-Assertion", assertion.as_str())];
+        if let Some(hex) = how.chunk_sha256 {
+            headers.push(("X-Chunk-SHA256", hex));
+        }
         send_signed(
             endpoint,
             method,
-            &[("X-MyCarlos-Device-Assertion", &assertion)],
+            how.content_type,
+            &headers,
             body,
             max,
             cancelled,
@@ -371,6 +475,7 @@ pub(crate) fn waiting_api(
     send_signed(
         request.endpoint,
         request.method,
+        "application/json",
         &headers,
         request.body,
         request.max_reply,
@@ -477,6 +582,7 @@ const MAX_WAITING_REPLY: usize = 512;
 fn send_signed(
     endpoint: tauri::Url,
     method: &str,
+    content_type: &str,
     headers: &[(&str, &str)],
     body: Vec<u8>,
     max: usize,
@@ -487,10 +593,13 @@ fn send_signed(
         let method = reqwest::Method::from_bytes(method.as_bytes())
             .map_err(|_| LinkError::InvalidResponse)?;
         let exchange = async {
+            // A large upload (a sealed 4 MiB chunk) gets the time a slow but steady link needs
+            // for its body too, as a large reply does; every other request is unchanged (its
+            // body is at most 32 KiB, inside the 30 s base).
             let mut request = client
                 .request(method, endpoint)
-                .timeout(request_timeout(max))
-                .header("Content-Type", "application/json");
+                .timeout(request_timeout(max.max(body.len())))
+                .header("Content-Type", content_type);
             for (name, value) in headers {
                 request = request.header(*name, *value);
             }

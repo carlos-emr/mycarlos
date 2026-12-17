@@ -93,6 +93,24 @@ impl PrivateKeys {
         )
     }
 
+    /// The device's compact signature over a `mycarlos-send/1` object (#282): Ed25519 over
+    /// `frame(domain, payload)`, never the payload alone, so it cannot pass for a request
+    /// assertion or the reverse.
+    pub(crate) fn sign_send(&self, domain: crate::send_contract::Domain, payload: &[u8]) -> String {
+        crate::send_contract::crypto::sign_device(domain, payload, &self.ed25519)
+    }
+
+    /// Opens this device's copy of a clinic's upload request (#282), with the request's own seal
+    /// and binding. Returns the compact signed request, still to be verified.
+    pub(crate) fn open_send_request(
+        &self,
+        sealed: &[u8],
+        request_ref: &str,
+        link: crate::send_contract::crypto::LinkIds<'_>,
+    ) -> Result<String, String> {
+        crate::send_contract::crypto::open_request_copy(sealed, &self.x25519, request_ref, link)
+    }
+
     pub(crate) fn open_seal(&self, sealed: &[u8], aad: &[u8]) -> Result<Zeroizing<Vec<u8>>, ()> {
         use hpke::{
             aead::ChaCha20Poly1305, kdf::HkdfSha256, kem::X25519HkdfSha256, Deserializable, Kem,
