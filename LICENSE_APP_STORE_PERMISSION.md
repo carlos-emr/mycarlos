@@ -3,7 +3,11 @@
 An additional permission under section 7 of the GNU Affero General Public License, version 3,
 granted for myCarlos.
 
-Copyright holder: Ben Heerema
+Copyright holder: [NONPROFIT NAME PENDING], the nonprofit being set up to hold myCarlos's copyright.
+
+> **Not yet in effect.** The nonprofit is still being formed. This permission is granted only once
+> it holds the copyright in myCarlos and its legal name replaces the placeholder above. Until then
+> myCarlos is under the AGPL alone.
 
 myCarlos is licensed under the GNU Affero General Public License, version 3 or (at your option)
 any later version (the "AGPL"), whose text is in [LICENSE](LICENSE). The following additional

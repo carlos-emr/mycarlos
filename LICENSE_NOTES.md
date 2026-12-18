@@ -7,10 +7,11 @@
 
 myCarlos is licensed under the **GNU Affero General Public License, version 3 or (at your option)
 any later version** (`AGPL-3.0-or-later`): the licence whose text this repository's `LICENSE` file
-held from its first commit. Its copyright holder grants one additional permission under the
+held from its first commit. Its copyright holder is to grant one additional permission under the
 licence's section 7, for app stores: see [below](#app-stores-the-additional-permission).
 
-Copyright holder: Ben Heerema.
+Copyright holder: [NONPROFIT NAME PENDING], a nonprofit being set up to hold myCarlos's copyright. myCarlos was
+written under contract; its author does not hold the copyright.
 
 | Where | What it says |
 | --- | --- |
@@ -67,8 +68,8 @@ step, D201).
 
 ## Code from CARLOS
 
-The application was written in the CARLOS repository by its author, Ben Heerema, who relicensed it
-on 2026-09-29, and declared there `GPL-2.0-or-later`. Copies already published under that licence
+The application was written in the CARLOS repository by Ben Heerema, under contract, and was
+relicensed on 2026-09-29, and declared there `GPL-2.0-or-later`. Copies already published under that licence
 (in CARLOS, and in this repository before this change) remain available under it. Code by anyone else is not known to be in it, but it has not
 been checked line by line. Any that is would keep its own terms: under GPL-2.0-or-later it can be
 taken under version 3 and combined with the AGPL, which section 13 of the AGPL and of GPL version 3
@@ -92,7 +93,7 @@ restrictions that version 3 of the GPL and AGPL do not allow (their sections 10 
 under these licences have been withdrawn from Apple's App Store over this. A copyright holder can
 grant an additional permission under section 7 that allows it.
 
-**The permission.** Ben Heerema, the copyright holder of myCarlos, grants one, in
+**The permission.** The copyright holder of myCarlos, [NONPROFIT NAME PENDING], is to grant one, in
 [LICENSE_APP_STORE_PERMISSION.md](LICENSE_APP_STORE_PERMISSION.md): executable versions may be
 conveyed through the Apple App Store, Google Play, the Microsoft Store or another store even where
 its terms add such restrictions, as long as everything else the AGPL requires is done; above all,
@@ -127,14 +128,18 @@ holders say they will not pursue a violation that arises only from the App Store
 promise not to enforce rather than a licence term, so myCarlos follows Signal's form.
 
 **Who can grant it.** Only the holders of the copyright in the code it covers. Ben Heerema wrote
-the application, in the CARLOS repository and then here, and holds its copyright. The only commit
+the application, in the CARLOS repository and then here, under contract; its copyright is to be
+held by [NONPROFIT NAME PENDING], a nonprofit still being formed, and the permission takes effect only when the
+nonprofit holds it and is named. Whether that needs a written assignment, or the contract already
+provides for it, is for a lawyer to confirm. The only commit
 in this repository by another person is the repository's initial commit, by Michael Yingbull (the
 `LICENSE` text and two lines of `README.md`). Git also names two other authors, neither of them a
 person or a third party:
 
 - "Claude": 27 commits (26 and 27 November 2026) were made with Claude Code, an AI coding tool,
-  working at Ben Heerema's direction in his own sessions. They are part of his work, as is the
-  rest of the code he wrote with that tool's help.
+  working at Ben Heerema's direction in his own sessions, as part of the contracted work. To the
+  extent they are protected by copyright, they are part of that work, as is the rest of the code
+  written with that tool's help.
 - "GitHub": only as the committer, never the author, of merges made on GitHub's website.
 
 Code by anyone else is not known to be in it (see [Code from CARLOS](#code-from-carlos)); any that
@@ -155,11 +160,12 @@ offer: the app's "Get the source code" entry and the source address for that ver
   moved here with that declaration, and the GPL version 2 text in a `COPYING` file.
 - This repository started with a `LICENSE` file holding the AGPL version 3 text. Until this change
   the application was not declared to be under it.
-- The application's author relicensed it `AGPL-3.0-or-later` on 2026-09-29. `LICENSE` holds the
+- The application was relicensed `AGPL-3.0-or-later` on 2026-09-29. `LICENSE` holds the
   same text as at the start, and `COPYING`, which held the GPL version 2 text for the earlier
   declaration, is gone.
-- On 2026-12-15 the copyright holder granted the additional permission for app stores
-  (`LICENSE_APP_STORE_PERMISSION.md`, issue #24).
+- On 2026-12-15 the additional permission for app stores was drafted
+  (`LICENSE_APP_STORE_PERMISSION.md`, issue #24). It takes effect when the nonprofit that is to
+  hold the copyright exists, holds it, and is named there.
 
 This file records what the project declares. It is not legal advice.
 
