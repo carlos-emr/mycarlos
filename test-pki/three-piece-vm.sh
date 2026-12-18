@@ -33,7 +33,8 @@ setup() {
   [ -s "$HOME/ca.pem" ] || die "no ~/ca.pem: run three-piece-computer.sh setup --vm on your computer"
   [ -f "$CONF" ] || sudo test -f "$CONF" || die "no $CONF: install the carlos-emr package first"
   command -v carlos-ctl >/dev/null || die "carlos-ctl is missing: install the carlos-emr package first"
-  grep -q 'patient_portal.mycarlos.mode=demo' "$HOME/carlos-portal.properties" || die "~/carlos-portal.properties is not the FAKE test file"
+  [ "$(grep -E '^[[:space:]]*patient_portal\.mycarlos\.mode[[:space:]]*=' "$HOME/carlos-portal.properties")" = "patient_portal.mycarlos.mode=demo" ] \
+    || die "~/carlos-portal.properties is not the FAKE test file (it must set patient_portal.mycarlos.mode=demo, once)"
 
   say "CARLOS settings"
   sudo cp -p "$CONF" "$CONF.before-three-piece"
@@ -50,7 +51,7 @@ while kept and not kept[-1].strip():
 open(conf, "w").write("\n".join(kept + [""] + new_lines) + "\n")
 print(f"{len(keys)} settings written; the previous file is {conf}.before-three-piece")
 PY
-  rm -f "$HOME/carlos-portal.properties"
+  chmod 600 "$HOME/carlos-portal.properties"   # kept, so setup can run again; it holds test secrets
 
   say "Trust the FAKE test root"
   sudo cp "$HOME/ca.pem" "$CA_DIR/fake-mycarlos-test-root.crt"
@@ -67,8 +68,10 @@ else
   PDFPASS=$(openssl rand -hex 24)
   rm -f pdf-signing.p12
   keytool -genkeypair -alias carlos-pdf-signing -keyalg EC -groupname secp256r1 -sigalg SHA256withECDSA -validity 365 -dname "CN=FAKE Test Clinic document signing, O=FAKE Test Clinic" -storetype PKCS12 -keystore pdf-signing.p12 -storepass "$PDFPASS"
-  sed -i "/^pdf\.signing\./d" carlos.properties
-  printf "%s\n" "pdf.signing.enabled=true" "pdf.signing.keystore.path='"$CONF_DIR"'/pdf-signing.p12" "pdf.signing.keystore.type=PKCS12" "pdf.signing.keystore.password=$PDFPASS" "pdf.signing.key.alias=carlos-pdf-signing" "pdf.signing.document_id.secret=$(openssl rand -base64 32)" >> carlos.properties
+  # Replace only the keystore settings; an existing document ID secret is kept (documents already sent use it).
+  sed -i -E "/^pdf\.signing\.(enabled|keystore\.path|keystore\.type|keystore\.password|key\.alias)=/d" carlos.properties
+  printf "%s\n" "pdf.signing.enabled=true" "pdf.signing.keystore.path='"$CONF_DIR"'/pdf-signing.p12" "pdf.signing.keystore.type=PKCS12" "pdf.signing.keystore.password=$PDFPASS" "pdf.signing.key.alias=carlos-pdf-signing" >> carlos.properties
+  grep -q "^pdf.signing.document_id.secret=" carlos.properties || echo "pdf.signing.document_id.secret=$(openssl rand -base64 32)" >> carlos.properties
   echo "made the signing key"
 fi
 if [ -s mycarlos-delivery.keyring ]; then
@@ -105,6 +108,8 @@ PY
   sudo carlos-ctl db -e "$sql"
   printf '%s\n' "$kid" | sudo tee "$marker" > /dev/null
   echo "registered for clinic $CLINIC_ID"
+  echo "If this VM was rebuilt and the portal still has the old VM's key, the portal refuses this one (key_missing):"
+  echo "stop the portal, delete ~/carlos-three/portal.db on your computer, start the portal, and link the device again."
   fi
 
   say "Mail catcher and CARLOS's LOCAL email sender"
@@ -128,19 +133,23 @@ NEXT
 
 mail() {
   python3 -c 'import aiosmtpd' 2>/dev/null || die "the mail catcher is not installed: run setup first"
-  mkdir -p "$HOME/fake-mail"
+  mkdir -p "$HOME/fake-mail/cur" "$HOME/fake-mail/new" "$HOME/fake-mail/tmp"   # a Maildir needs all three
   echo "Mail catcher on 127.0.0.1:$MAIL_PORT; messages land in ~/fake-mail. Stop it with Ctrl+C."
   exec python3 -m aiosmtpd -n -l "127.0.0.1:$MAIL_PORT" -c aiosmtpd.handlers.Mailbox "$HOME/fake-mail"
 }
 
 check() {
-  local ok=1 code
-  code=$(curl -sS -o /dev/null -w '%{http_code}' https://localhost:8455/health 2>/dev/null) || code=""
+  local ok=1 code err errfile
+  errfile=$(mktemp)
+  code=$(curl -sS -o /dev/null -w '%{http_code}' https://localhost:8455/health 2>"$errfile") || code=""
+  err=$(cat "$errfile"); rm -f "$errfile"
   case "$code" in
     200) echo "OK   the portal answers through the tunnel (https://localhost:8455/health 200)" ;;
-    "") ok=0; if curl -sS -o /dev/null https://localhost:8455/health 2>&1 | grep -qi certificate; then
-          echo "FAIL the portal's certificate is not trusted: run setup again (the FAKE test root)"
-        else echo "FAIL cannot reach the portal: start the portal and the tunnel on your computer"; fi ;;
+    ""|000) ok=0
+        case "$err" in
+          *[Cc]ertificate*|*SSL*) echo "FAIL the portal's certificate is not trusted: run setup again (the FAKE test root)" ;;
+          *) echo "FAIL cannot reach the portal: start the portal and the tunnel on your computer" ;;
+        esac ;;
     *) ok=0; echo "FAIL the portal answered $code" ;;
   esac
   for k in patient_portal.enabled patient_portal.clinic_id patient_portal.certificate.pins pdf.signing.enabled \

@@ -51,13 +51,20 @@ setup() {
   mkdir -p "$DIR" && chmod 700 "$DIR"
   cd "$DIR"
   umask 077
+  local new_cert=0
   if [ $force = 1 ] || [ ! -s tls/server.key ]; then
     "$HERE/issue-portal-test-cert.sh" --out "$DIR/tls" localhost
+    new_cert=1
   else
     echo "kept the existing test certificate in $DIR/tls"
   fi
   if [ $force = 0 ] && [ -s portal.env ] && [ -s carlos-portal.properties ]; then
     echo "kept the existing portal.env and carlos-portal.properties (use --force for new secrets)"
+    if [ $new_cert = 1 ]; then
+      # A new certificate has a new key, so CARLOS's pin must follow it; every other secret stays.
+      sed -i.bak "s|^patient_portal\.certificate\.pins=.*|patient_portal.certificate.pins=$(pin)|" carlos-portal.properties && rm -f carlos-portal.properties.bak
+      echo "new test certificate: updated the pin in carlos-portal.properties (run the VM setup again)"
+    fi
   else
     [ $force = 1 ] && rm -f staff.pem key-publish.pem device-approval-sync.pem delivery-sync.pem
     for k in staff key-publish device-approval-sync delivery-sync; do
