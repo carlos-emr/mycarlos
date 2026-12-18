@@ -61,5 +61,7 @@ Where this repository came from (it was imported from CARLOS on 14 September 202
 ## Licence
 
 myCarlos is free software under the GNU Affero General Public License, version 3 or (at your option) any later
-version (`AGPL-3.0-or-later`); see [LICENSE](LICENSE) and [LICENSE_NOTES.md](LICENSE_NOTES.md). Third-party
+version (`AGPL-3.0-or-later`), with an additional permission for app stores
+([LICENSE_APP_STORE_PERMISSION.md](LICENSE_APP_STORE_PERMISSION.md)); see [LICENSE](LICENSE) and
+[LICENSE_NOTES.md](LICENSE_NOTES.md). Third-party
 notices: [NOTICES.md](NOTICES.md). [UPSTREAM_NOTICE.md](UPSTREAM_NOTICE.md) is kept from the CARLOS repository.

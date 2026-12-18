@@ -377,7 +377,7 @@ The Playwright smoke test captures the same route at desktop and Pixel 7 viewpor
       approves the device. Portal/EMR enforcement and independent email delivery remain separate gates.
 - [ ] Complete accessibility, privacy, PHIPA/PIPEDA, and clinical-safety review.
 - [ ] Add signing, notarization, app-store packaging, updater security, and release operations,
-      with the app-store licence review in [`LICENSE_NOTES.md`](../LICENSE_NOTES.md) and the licence
+      with a lawyer's reading of the app-store permission in [`LICENSE_NOTES.md`](../LICENSE_NOTES.md) and the licence
       texts (the app's and its dependencies') shipped with the downloads, which they are not yet.
 - [ ] Resolve all high/critical shipped-runtime findings; Linux remains under evaluation pending review of the
       documented `glib` backport and device/release validation.

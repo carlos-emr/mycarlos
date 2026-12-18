@@ -203,5 +203,9 @@ full native tests when changing these patches.
 
 ## Licence
 
-Contributions are accepted under the project's licence, `AGPL-3.0-or-later`; see
-[LICENSE_NOTES.md](LICENSE_NOTES.md).
+Contributions are accepted under the project's licence, `AGPL-3.0-or-later`, together with its
+additional permission for app stores ([LICENSE_APP_STORE_PERMISSION.md](LICENSE_APP_STORE_PERMISSION.md)).
+By opening a pull request you agree that your contribution may be used and passed on under those same
+terms, the permission included, and that you have the right to offer it on them. Do not contribute code
+you cannot offer on those terms (code copied from a GPL-only project, for example). See
+[LICENSE_NOTES.md](LICENSE_NOTES.md) for why the permission exists and who holds the copyright.
