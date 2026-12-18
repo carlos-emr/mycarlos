@@ -57,6 +57,25 @@ describe("BackupReminderNote", () => {
     expect(note()).not.toHaveHumanTextContent("not in the computer");
   });
 
+  it("on a Mac kept out of Time Machine says so firmly, and where to change it", () => {
+    render(
+      <BackupReminderNote
+        reminder={{ kind: "never" }}
+        device="mac"
+        busy={false}
+        onMake={vi.fn()}
+        onNotNow={vi.fn()}
+      />,
+    );
+    expect(note()).toHaveHumanTextContent("not part of Time Machine backups");
+    expect(note()).toHaveHumanTextContent(
+      "only a myCarlos backup brings your vault back: without one, you lose it",
+    );
+    expect(note()).toHaveHumanTextContent("in Preferences");
+    // Not the general computer wording, which leaves it to the patient's own backups.
+    expect(note()).not.toHaveHumanTextContent("your own computer backups");
+  });
+
   it("says why: the date of an old backup, and how many documents were added (singular and plural)", () => {
     const { rerender } = render(
       <BackupReminderNote

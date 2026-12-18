@@ -391,13 +391,11 @@ impl VaultStore {
         // session first, then the tokens).
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
-        // A hidden person's video is not played by its id any more than it is listed (#360): the
-        // answer is the one a record the vault does not have gets.
+        // A hidden video, or a hidden person's, is not played by its id any more than it is listed
+        // (#360, #763): the answer is the one a record the vault does not have gets.
         let record = unlocked
             .manifest
-            .records
-            .iter()
-            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+            .readable_record(record_id)
             .ok_or(VaultError::NotFound)?;
         if unlocked.unavailable.contains(&record.id) {
             return Err(VaultError::Corrupt);

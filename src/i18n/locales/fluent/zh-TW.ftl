@@ -1728,6 +1728,12 @@ interface-history-event-folderHidden = 資料夾已隱藏
 
 interface-history-event-folderRestored = 資料夾已還原
 
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendQueued = 已準備傳給診所的訊息
+
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendStateChanged = 傳給診所的訊息：狀態已變更
+
 interface-history-event-readingAidFiled = 已儲存閱讀輔助
 
 interface-history-event-recoveryKeySet = 復原金鑰已設定
@@ -2418,11 +2424,21 @@ background-startAtLoginHelp = 您登入此電腦時，myCarlos 會啟動。上�
 background-paused = 保險庫鎖定期間，myCarlos 無法檢查診所的新文件。解鎖後即可檢查。
 background-unavailable = 此電腦不支援背景圖示。關閉視窗時，myCarlos 會完全關閉。
 background-error = 無法變更此設定，它維持原樣。
+
+timeMachine-title = Time Machine
+timeMachine-include = 將我的保險庫納入 Time Machine 備份
+timeMachine-summary = 除非您開啟，否則維持關閉：您的保險庫不在這部 Mac 的 Time Machine 備份中，您儲存的加密 myCarlos 備份就是您的副本。
+timeMachine-help = 您的保險庫已加密，但 Time Machine 備份仍會將它複製到備份磁碟上，只要該磁碟保留它，它就一直在那裡。開啟此選項後，Time Machine 會將 myCarlos 的資料夾與 Mac 上的其他內容一起備份，回復 Mac 時也會找回您的保險庫。關閉時，只有 myCarlos 備份能做到這一點。無論哪種情況，您都可以製作加密的 myCarlos 備份。
+timeMachine-error = 無法變更此設定，它維持原樣。
+timeMachine-excludeFailed = myCarlos 無法讓您的保險庫不進入 Time Machine。在做到之前，您的保險庫不會開啟。請重試，或開啟此選項。
+timeMachine-leftOut = myCarlos 無法將您的保險庫納入 Time Machine，因此它仍不在 Time Machine 備份中。myCarlos 每次啟動時都會重試。在此之前，請讓您的 myCarlos 備份保持最新。
+preferences-moreTimeMachine = 關於 Time Machine 的更多說明
 native-tray-open = 開啟 myCarlos
 native-tray-quit = 結束 myCarlos
 native-tray-tooltip = myCarlos
 
-native-cameraScanUsage = 只有在您點按「掃描 QR 碼」時，myCarlos 才會開啟相機，用來讀取病患入口網站「連結 myCarlos」頁面上的 QR 碼。不會儲存或傳送任何內容。
+native-cameraUsage = 只有在您點按「拍攝相片」或「錄製影片」時，myCarlos 才會使用相機，用來儲存健康文件的相片或影片。相片和影片會鎖在 myCarlos 中。
+native-microphoneUsage = 只有在您點按「錄製影片」時，myCarlos 才會使用麥克風，用來錄製影片的聲音。影片會鎖在 myCarlos 中。
 native-tray-waiting = 有一份新文件正在等待。請解鎖 myCarlos 查看。
 native-tray-waitingBy = 有一份新文件正在等待。請最遲於{ $date }解鎖 myCarlos 接收。
 native-tray-date =
@@ -2707,6 +2723,8 @@ backupReminder-android = 在 Android 手機或平板上，您的保險庫不屬�
 
 backupReminder-computer = 您的保險庫只保存在這部電腦上。若這部電腦遺失、被更換或被重設，而沒有 myCarlos 備份，且您自己的電腦備份不包含 myCarlos 的資料夾，您將失去保險庫。
 
+backupReminder-mac = 在這部 Mac 上，您的保險庫不屬於 Time Machine 備份。若這部 Mac 遺失、被更換或被重設，只有 myCarlos 備份能找回您的保險庫：沒有它，您將失去保險庫。您可以在「偏好設定」中將保險庫納入 Time Machine。
+
 backupReminder-make = 製作加密備份
 
 backupReminder-notNow = 暫不
@@ -2729,8 +2747,6 @@ handover-export-about = 這會產生一個包含某人文件的檔案，帶有�
 handover-export-caution = 這會複製健康記錄。信件中可能提到其他人，例如父母或監護人，每份文件都會完整複製、不作編輯。請確認將開啟該檔案的人是正確的人，並且能夠閱讀它。
 
 handover-export-person = 誰的記錄
-
-handover-export-history = 包含這些文件的歷史記錄（新增、重新命名或移動的時間）
 
 handover-export-keyKind-legend = 檔案如何上鎖
 
@@ -2900,7 +2916,9 @@ native-error-53 = 密碼短語中含有換行字元或定位字元。請刪除�
 
 native-error-54 = 無法準備移交此人的記錄，因此沒有儲存任何內容。這不是由您輸入的內容造成的。請重試；如果仍然發生，請回報此問題。
 
-native-error-55 = 此人的記錄對一個移交檔案來說太大，因此沒有儲存任何內容。這不是由您輸入的內容造成的。請減少移交的文件：如果包含了歷史記錄，請不包含歷史記錄再試；或者將部分文件移到另一個人名下，再分別移交每個人。
+native-error-55 = 此人的記錄對一個移交檔案來說太大，因此沒有儲存任何內容。這不是由您輸入的內容造成的。請減少移交的文件：將部分文件移到另一個人名下，再分別移交每個人。
+
+native-error-56 = myCarlos 無法讀取您選擇的其中一個檔案，因此沒有加入任何內容。如果該檔案存放在 OneDrive 等雲端資料夾中，請連上網際網路，或先在這部電腦上開啟該檔案一次，然後再試一次。
 
 hiddenPeople-title = 已隱藏的人
 
@@ -3229,3 +3247,89 @@ cloudAi-keyTestBusy = 服務忙碌中，請稍後再試。
 cloudAi-keyTestUnexpected = 測試傳回了非預期的結果。
 cloudAi-keyTestUnreachable = 無法連線到服務。
 notification-android-newDocument = myCarlos 中有一份新文件。
+
+## DRAFT: agent translation of the sending texts (#282), not reviewed (15 Dec 2026).
+
+interface-send-heading = 診所的請求
+interface-send-asks = { $provider } 請求：
+interface-send-why = 原因：{ $why }
+interface-send-until = 開放至 { $date }
+interface-send-oneFile = 一份您自己新增的 PDF，最大 { $size }
+interface-send-closed = 此請求已關閉。
+interface-send-unreadable = 有 { $count } 個請求無法確認來自您的診所，因此不顯示。
+interface-send-sendFile = 傳送檔案
+interface-send-sendFileNamed = 傳送檔案，{ $need }
+interface-send-pickHeading = 選擇一份您新增的 PDF
+interface-send-pickNone = 沒有您自己新增的 PDF。請先將檔案新增到保險庫，然後再回來。
+interface-send-pickTooLarge = 對此請求來說太大
+interface-send-back = 返回
+interface-send-reviewHeading = 傳送前請檢查
+interface-send-to = 傳給：{ $clinic }
+interface-send-askedBy = 請求人：{ $provider }
+interface-send-file = 檔案：{ $name }
+interface-send-fileType = 類型：PDF
+interface-send-fileSize = 大小：{ $size }
+interface-send-emergency = 此功能不適用於緊急情況。如果您現在需要協助，請撥打 911 或前往最近的急診室。診所可能幾天後才會閱讀。
+interface-send-send = 傳送
+interface-send-sending = 正在傳送…
+interface-send-tryAgain = 重試
+interface-send-checkAgain = 再次檢查
+interface-send-sentHeading = 您傳送的內容
+interface-send-pruned = 有 { $count } 則較早的訊息已不再列出。
+interface-send-unverifiedAck = 收到一則無法確認來自您診所的回覆。該回覆未被採用。
+interface-send-portalSays =
+    { $status ->
+        [refused] 入口網站表示未被接受，但診所系統尚未確認。
+       *[other] 入口網站表示時間已過，但診所系統尚未確認。
+    }
+interface-send-noAnswer = 診所系統沒有回應。請詢問診所。
+interface-send-status =
+    { $status ->
+        [queued] 已保存在此裝置上。尚未傳送任何內容。
+        [sending] 正在傳送。上傳尚未完成。
+        [received] 診所入口網站表示已收到全部內容。診所系統尚未取走。
+        [collected] 診所系統已取走並檢查。
+        [filed] 正在診所等待審閱。尚未進入您的病歷。
+        [expired] 在診所系統取走之前時間已過。
+        [recalled] 診所在其進入您的病歷之前將其移除。
+       *[other] 未傳送。
+    }
+interface-send-cancelled =
+    { $reason ->
+        [interrupted] 未傳送：已中斷。如仍需要，請重新傳送。
+        [link_removed] 未傳送：與此診所的連結已被移除。
+        [window_closed] 未傳送：請求在完成前已關閉。
+        [portal_refused] 未傳送：診所入口網站未接受。
+       *[other] 未傳送。上傳已停止，未保留任何內容。
+    }
+interface-send-refused =
+    { $reason ->
+        [too_large] 診所未接受：檔案太大。
+        [type_not_allowed] 診所未接受：不接受此類檔案。
+        [active_content] 診所未接受：檔案包含可執行的內容。
+        [scan_rejected] 診所未接受：病毒檢查在檔案中發現了問題。
+        [scan_unavailable] 診所未接受：病毒檢查未能及時進行。
+        [chain_mismatch] 診所未接受：傳輸途中已損壞。
+        [hash_mismatch] 診所未接受：傳輸途中已損壞。
+        [expired] 診所未接受：時間已過。
+        [request_closed] 診所未接受：請求已關閉。
+        [request_limit_exceeded] 診所未接受：超出了請求允許的範圍。
+        [none] 入口網站表示未被接受。
+       *[other] 診所因技術原因未接受。
+    }
+interface-send-problem =
+    { $problem ->
+        [notAccepting] 此診所目前不接受訊息。
+        [keyUnverified] 無法檢查診所的金鑰，因此未傳送任何內容。
+        [unreachable] 無法連線至診所入口網站。請重試。
+        [deviceRemoved] 診所已從您的入口網站帳戶中移除此裝置。
+        [requestClosed] 此請求已關閉。
+        [fileTooLarge] 檔案對此請求來說太大。
+        [notPdf] 此檔案不是 PDF。
+        [busy] 另一則訊息正在傳送。請等待其完成。
+        [refused] 診所入口網站未接受。
+        [windowClosed] 訊息完成前請求已關閉。未保留任何內容。
+        [interrupted] 傳送已中斷。未傳送任何內容；您可以重新傳送。
+       *[other] 無法傳送至此診所。
+    }
+interface-send-sent = 已傳送。診所入口網站已收到。

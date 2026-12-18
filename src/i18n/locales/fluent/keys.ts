@@ -1206,13 +1206,21 @@ export const MESSAGE_KEYS = [
   "background.paused",
   "background.unavailable",
   "background.error",
+  "timeMachine.title",
+  "timeMachine.include",
+  "timeMachine.summary",
+  "timeMachine.help",
+  "timeMachine.error",
+  "timeMachine.excludeFailed",
+  "timeMachine.leftOut",
   "native.tray.open",
   "native.tray.quit",
   "native.tray.tooltip",
   "native.tray.waiting",
   "native.tray.waitingBy",
   "native.tray.date",
-  "native.cameraScanUsage",
+  "native.cameraUsage",
+  "native.microphoneUsage",
   "personDetails.previousTitle",
   "personDetails.previousHelp",
   "personDetails.previousEntry",
@@ -1389,6 +1397,7 @@ export const MESSAGE_KEYS = [
   "backupReminder.ios",
   "backupReminder.android",
   "backupReminder.computer",
+  "backupReminder.mac",
   "backupReminder.make",
   "backupReminder.notNow",
   "backupReminder.postponed",
@@ -1398,6 +1407,8 @@ export const MESSAGE_KEYS = [
   "interface.history.event.profileImported",
   "interface.history.event.folderHidden",
   "interface.history.event.folderRestored",
+  "interface.history.event.sendQueued",
+  "interface.history.event.sendStateChanged",
   "handover.section.title",
   "handover.section.body",
   "handover.export.button",
@@ -1407,7 +1418,6 @@ export const MESSAGE_KEYS = [
   "handover.export.about",
   "handover.export.caution",
   "handover.export.person",
-  "handover.export.history",
   "handover.export.keyKind.legend",
   "handover.export.keyKind.generated",
   "handover.export.keyKind.passphrase",
@@ -1493,6 +1503,7 @@ export const MESSAGE_KEYS = [
   "native.error.53",
   "native.error.54",
   "native.error.55",
+  "native.error.56",
   "hiddenPeople.title",
   "hiddenPeople.body",
   "hiddenPeople.list",
@@ -1580,6 +1591,7 @@ export const MESSAGE_KEYS = [
   "notificationsPage.pageOf",
   "preferences.moreAutomatic",
   "preferences.moreBackground",
+  "preferences.moreTimeMachine",
   "interface.AddMenu.addFile",
   "interface.AddMenu.takePhoto",
   "interface.AddMenu.recordVideo",
@@ -1715,6 +1727,40 @@ export const MESSAGE_KEYS = [
   "androidNotices.checkAsked",
   "androidNotices.checkFailed",
   "notification.android.newDocument",
+  "interface.send.heading",
+  "interface.send.asks",
+  "interface.send.why",
+  "interface.send.until",
+  "interface.send.oneFile",
+  "interface.send.closed",
+  "interface.send.unreadable",
+  "interface.send.sendFile",
+  "interface.send.sendFileNamed",
+  "interface.send.pickHeading",
+  "interface.send.pickNone",
+  "interface.send.pickTooLarge",
+  "interface.send.back",
+  "interface.send.reviewHeading",
+  "interface.send.to",
+  "interface.send.askedBy",
+  "interface.send.file",
+  "interface.send.fileType",
+  "interface.send.fileSize",
+  "interface.send.emergency",
+  "interface.send.send",
+  "interface.send.sending",
+  "interface.send.tryAgain",
+  "interface.send.checkAgain",
+  "interface.send.sentHeading",
+  "interface.send.pruned",
+  "interface.send.unverifiedAck",
+  "interface.send.portalSays",
+  "interface.send.noAnswer",
+  "interface.send.status",
+  "interface.send.cancelled",
+  "interface.send.refused",
+  "interface.send.problem",
+  "interface.send.sent",
 ] as const;
 
 export type MessageKey = (typeof MESSAGE_KEYS)[number];
@@ -3157,13 +3203,21 @@ const FLUENT_IDS_BY_KEY = {
   "background.paused": "background-paused",
   "background.unavailable": "background-unavailable",
   "background.error": "background-error",
+  "timeMachine.title": "timeMachine-title",
+  "timeMachine.include": "timeMachine-include",
+  "timeMachine.summary": "timeMachine-summary",
+  "timeMachine.help": "timeMachine-help",
+  "timeMachine.error": "timeMachine-error",
+  "timeMachine.excludeFailed": "timeMachine-excludeFailed",
+  "timeMachine.leftOut": "timeMachine-leftOut",
   "native.tray.open": "native-tray-open",
   "native.tray.quit": "native-tray-quit",
   "native.tray.tooltip": "native-tray-tooltip",
   "native.tray.waiting": "native-tray-waiting",
   "native.tray.waitingBy": "native-tray-waitingBy",
   "native.tray.date": "native-tray-date",
-  "native.cameraScanUsage": "native-cameraScanUsage",
+  "native.cameraUsage": "native-cameraUsage",
+  "native.microphoneUsage": "native-microphoneUsage",
   "personDetails.previousTitle": "personDetails-previousTitle",
   "personDetails.previousHelp": "personDetails-previousHelp",
   "personDetails.previousEntry": "personDetails-previousEntry",
@@ -3398,6 +3452,7 @@ const FLUENT_IDS_BY_KEY = {
   "backupReminder.ios": "backupReminder-ios",
   "backupReminder.android": "backupReminder-android",
   "backupReminder.computer": "backupReminder-computer",
+  "backupReminder.mac": "backupReminder-mac",
   "backupReminder.make": "backupReminder-make",
   "backupReminder.notNow": "backupReminder-notNow",
   "backupReminder.postponed": "backupReminder-postponed",
@@ -3413,6 +3468,9 @@ const FLUENT_IDS_BY_KEY = {
     "interface-history-event-folderHidden",
   "interface.history.event.folderRestored":
     "interface-history-event-folderRestored",
+  "interface.history.event.sendQueued": "interface-history-event-sendQueued",
+  "interface.history.event.sendStateChanged":
+    "interface-history-event-sendStateChanged",
   "handover.section.title": "handover-section-title",
   "handover.section.body": "handover-section-body",
   "handover.export.button": "handover-export-button",
@@ -3422,7 +3480,6 @@ const FLUENT_IDS_BY_KEY = {
   "handover.export.about": "handover-export-about",
   "handover.export.caution": "handover-export-caution",
   "handover.export.person": "handover-export-person",
-  "handover.export.history": "handover-export-history",
   "handover.export.keyKind.legend": "handover-export-keyKind-legend",
   "handover.export.keyKind.generated": "handover-export-keyKind-generated",
   "handover.export.keyKind.passphrase": "handover-export-keyKind-passphrase",
@@ -3509,6 +3566,7 @@ const FLUENT_IDS_BY_KEY = {
   "native.error.53": "native-error-53",
   "native.error.54": "native-error-54",
   "native.error.55": "native-error-55",
+  "native.error.56": "native-error-56",
   "hiddenPeople.title": "hiddenPeople-title",
   "hiddenPeople.body": "hiddenPeople-body",
   "hiddenPeople.list": "hiddenPeople-list",
@@ -3596,6 +3654,7 @@ const FLUENT_IDS_BY_KEY = {
   "notificationsPage.pageOf": "notificationsPage-pageOf",
   "preferences.moreAutomatic": "preferences-moreAutomatic",
   "preferences.moreBackground": "preferences-moreBackground",
+  "preferences.moreTimeMachine": "preferences-moreTimeMachine",
   "interface.AddMenu.addFile": "interface-AddMenu-addFile",
   "interface.AddMenu.takePhoto": "interface-AddMenu-takePhoto",
   "interface.AddMenu.recordVideo": "interface-AddMenu-recordVideo",
@@ -3734,6 +3793,40 @@ const FLUENT_IDS_BY_KEY = {
   "androidNotices.checkAsked": "androidNotices-checkAsked",
   "androidNotices.checkFailed": "androidNotices-checkFailed",
   "notification.android.newDocument": "notification-android-newDocument",
+  "interface.send.heading": "interface-send-heading",
+  "interface.send.asks": "interface-send-asks",
+  "interface.send.why": "interface-send-why",
+  "interface.send.until": "interface-send-until",
+  "interface.send.oneFile": "interface-send-oneFile",
+  "interface.send.closed": "interface-send-closed",
+  "interface.send.unreadable": "interface-send-unreadable",
+  "interface.send.sendFile": "interface-send-sendFile",
+  "interface.send.sendFileNamed": "interface-send-sendFileNamed",
+  "interface.send.pickHeading": "interface-send-pickHeading",
+  "interface.send.pickNone": "interface-send-pickNone",
+  "interface.send.pickTooLarge": "interface-send-pickTooLarge",
+  "interface.send.back": "interface-send-back",
+  "interface.send.reviewHeading": "interface-send-reviewHeading",
+  "interface.send.to": "interface-send-to",
+  "interface.send.askedBy": "interface-send-askedBy",
+  "interface.send.file": "interface-send-file",
+  "interface.send.fileType": "interface-send-fileType",
+  "interface.send.fileSize": "interface-send-fileSize",
+  "interface.send.emergency": "interface-send-emergency",
+  "interface.send.send": "interface-send-send",
+  "interface.send.sending": "interface-send-sending",
+  "interface.send.tryAgain": "interface-send-tryAgain",
+  "interface.send.checkAgain": "interface-send-checkAgain",
+  "interface.send.sentHeading": "interface-send-sentHeading",
+  "interface.send.pruned": "interface-send-pruned",
+  "interface.send.unverifiedAck": "interface-send-unverifiedAck",
+  "interface.send.portalSays": "interface-send-portalSays",
+  "interface.send.noAnswer": "interface-send-noAnswer",
+  "interface.send.status": "interface-send-status",
+  "interface.send.cancelled": "interface-send-cancelled",
+  "interface.send.refused": "interface-send-refused",
+  "interface.send.problem": "interface-send-problem",
+  "interface.send.sent": "interface-send-sent",
 } as const satisfies Record<MessageKey, string>;
 export const fluentId = (key: MessageKey) => FLUENT_IDS_BY_KEY[key];
 
@@ -5086,13 +5179,21 @@ export interface MessageArgsByKey {
   "background.paused": undefined;
   "background.unavailable": undefined;
   "background.error": undefined;
+  "timeMachine.title": undefined;
+  "timeMachine.include": undefined;
+  "timeMachine.summary": undefined;
+  "timeMachine.help": undefined;
+  "timeMachine.error": undefined;
+  "timeMachine.excludeFailed": undefined;
+  "timeMachine.leftOut": undefined;
   "native.tray.open": undefined;
   "native.tray.quit": undefined;
   "native.tray.tooltip": undefined;
   "native.tray.waiting": undefined;
   "native.tray.waitingBy": { date: FluentArgument };
   "native.tray.date": { day: FluentArgument; month: FluentArgument };
-  "native.cameraScanUsage": undefined;
+  "native.cameraUsage": undefined;
+  "native.microphoneUsage": undefined;
   "personDetails.previousTitle": undefined;
   "personDetails.previousHelp": undefined;
   "personDetails.previousEntry": { number: FluentArgument };
@@ -5275,6 +5376,7 @@ export interface MessageArgsByKey {
   "backupReminder.ios": undefined;
   "backupReminder.android": undefined;
   "backupReminder.computer": undefined;
+  "backupReminder.mac": undefined;
   "backupReminder.make": undefined;
   "backupReminder.notNow": undefined;
   "backupReminder.postponed": { days: FluentArgument };
@@ -5284,6 +5386,8 @@ export interface MessageArgsByKey {
   "interface.history.event.profileImported": undefined;
   "interface.history.event.folderHidden": undefined;
   "interface.history.event.folderRestored": undefined;
+  "interface.history.event.sendQueued": undefined;
+  "interface.history.event.sendStateChanged": undefined;
   "handover.section.title": undefined;
   "handover.section.body": undefined;
   "handover.export.button": undefined;
@@ -5293,7 +5397,6 @@ export interface MessageArgsByKey {
   "handover.export.about": undefined;
   "handover.export.caution": undefined;
   "handover.export.person": undefined;
-  "handover.export.history": undefined;
   "handover.export.keyKind.legend": undefined;
   "handover.export.keyKind.generated": undefined;
   "handover.export.keyKind.passphrase": undefined;
@@ -5382,6 +5485,7 @@ export interface MessageArgsByKey {
   "native.error.53": undefined;
   "native.error.54": undefined;
   "native.error.55": undefined;
+  "native.error.56": undefined;
   "hiddenPeople.title": undefined;
   "hiddenPeople.body": undefined;
   "hiddenPeople.list": undefined;
@@ -5472,6 +5576,7 @@ export interface MessageArgsByKey {
   "notificationsPage.pageOf": { page: FluentArgument; pages: FluentArgument };
   "preferences.moreAutomatic": undefined;
   "preferences.moreBackground": undefined;
+  "preferences.moreTimeMachine": undefined;
   "interface.AddMenu.addFile": undefined;
   "interface.AddMenu.takePhoto": undefined;
   "interface.AddMenu.recordVideo": undefined;
@@ -5614,6 +5719,40 @@ export interface MessageArgsByKey {
   "androidNotices.checkAsked": undefined;
   "androidNotices.checkFailed": undefined;
   "notification.android.newDocument": undefined;
+  "interface.send.heading": undefined;
+  "interface.send.asks": { provider: FluentArgument };
+  "interface.send.why": { why: FluentArgument };
+  "interface.send.until": { date: FluentArgument };
+  "interface.send.oneFile": { size: FluentArgument };
+  "interface.send.closed": undefined;
+  "interface.send.unreadable": { count: FluentArgument };
+  "interface.send.sendFile": undefined;
+  "interface.send.sendFileNamed": { need: FluentArgument };
+  "interface.send.pickHeading": undefined;
+  "interface.send.pickNone": undefined;
+  "interface.send.pickTooLarge": undefined;
+  "interface.send.back": undefined;
+  "interface.send.reviewHeading": undefined;
+  "interface.send.to": { clinic: FluentArgument };
+  "interface.send.askedBy": { provider: FluentArgument };
+  "interface.send.file": { name: FluentArgument };
+  "interface.send.fileType": undefined;
+  "interface.send.fileSize": { size: FluentArgument };
+  "interface.send.emergency": undefined;
+  "interface.send.send": undefined;
+  "interface.send.sending": undefined;
+  "interface.send.tryAgain": undefined;
+  "interface.send.checkAgain": undefined;
+  "interface.send.sentHeading": undefined;
+  "interface.send.pruned": { count: FluentArgument };
+  "interface.send.unverifiedAck": undefined;
+  "interface.send.portalSays": { status: FluentArgument };
+  "interface.send.noAnswer": undefined;
+  "interface.send.status": { status: FluentArgument };
+  "interface.send.cancelled": { reason: FluentArgument };
+  "interface.send.refused": { reason: FluentArgument };
+  "interface.send.problem": { problem: FluentArgument };
+  "interface.send.sent": undefined;
 }
 
 export type MessageArgs<K extends MessageKey> = MessageArgsByKey[K];

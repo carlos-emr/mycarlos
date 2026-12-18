@@ -67,6 +67,11 @@ use serde::{Deserialize, Serialize};
 /// The longest line the model may write; a longer one ends the exchange
 /// and the process.
 pub(crate) const MAX_LINE_BYTES: usize = 4 * 1024 * 1024;
+/// How many of the model's lines may wait unread (#691). The reader stops reading when this many
+/// wait, so a model that writes without being asked fills its own pipe and stops, and the app holds
+/// at most this many lines of it (16 MiB at `MAX_LINE_BYTES`). A request reads its lines as they come,
+/// so a well-behaved model never meets the bound.
+const LINE_QUEUE: usize = 4;
 /// The longest sentence or quote taken from an answer.
 pub(crate) const MAX_SENTENCE_CHARS: usize = 2_000;
 /// How much of a model's error text is kept.
@@ -806,6 +811,8 @@ const MAX_CARDS: usize = 16;
 pub(crate) const PAGE_SEPARATOR: &str = "\n\n";
 /// How often a waiting request looks at its ticket.
 const CANCEL_POLL: Duration = Duration::from_millis(50);
+/// How long the request's writer may still be finishing once its answer is in (#682).
+const WRITE_SETTLE: Duration = Duration::from_secs(2);
 
 impl Runner {
     pub(crate) fn new(config: RunnerConfig) -> Self {
@@ -1683,7 +1690,7 @@ fn spawn(config: &RunnerConfig, wanted: &dyn Fn() -> bool) -> Result<Sidecar, Ru
     crate::process_flags::hide_console(&mut command);
     command.args(&config.args);
     let (process, input, output) = start_process(command, config)?;
-    let (sender, lines) = mpsc::channel();
+    let (sender, lines) = mpsc::sync_channel(LINE_QUEUE);
     std::thread::spawn(move || read_lines(output, &sender));
     let mut sidecar = Sidecar {
         process,
@@ -1873,7 +1880,7 @@ fn bound(
 
 /// Feeds the model's output to the channel, one line at a time, each at
 /// most `MAX_LINE_BYTES`: a longer one is an error, and the end of reading.
-fn read_lines(output: Box<dyn Read + Send>, sender: &mpsc::Sender<std::io::Result<String>>) {
+fn read_lines(output: Box<dyn Read + Send>, sender: &mpsc::SyncSender<std::io::Result<String>>) {
     let mut reader = BufReader::new(output).take(0);
     let mut line = Vec::new();
     loop {
@@ -1900,7 +1907,8 @@ fn read_lines(output: Box<dyn Read + Send>, sender: &mpsc::Sender<std::io::Resul
                 line.pop();
             }
         }
-        let text = match String::from_utf8(line.clone()) {
+        // Taken, not copied: a 4 MiB line is held once, not twice (#691).
+        let text = match String::from_utf8(std::mem::take(&mut line)) {
             Ok(text) => text,
             Err(_) => {
                 let _ = sender.send(Err(std::io::Error::new(
@@ -1916,6 +1924,33 @@ fn read_lines(output: Box<dyn Read + Send>, sender: &mpsc::Sender<std::io::Resul
     }
 }
 
+/// `request` as one line of JSON and its newline, in a buffer wiped when it is dropped. The
+/// length is measured first, so the buffer is allocated once at its final size and never grows:
+/// growing would move the text and leave the old copy unwiped. Copies outside this buffer (the
+/// caller's `request`, the pipe, the helper) are not this function's to wipe.
+fn request_line(request: &serde_json::Value) -> Result<zeroize::Zeroizing<Vec<u8>>, RunnerError> {
+    /// Counts what would be written, and keeps none of it.
+    struct Measure(usize);
+    impl Write for Measure {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0 += bytes.len();
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let protocol = |error: serde_json::Error| RunnerError::Protocol(error.to_string());
+    let mut size = Measure(0);
+    serde_json::to_writer(&mut size, request).map_err(protocol)?;
+    let mut line = zeroize::Zeroizing::new(Vec::with_capacity(size.0 + 1));
+    let capacity = line.capacity();
+    serde_json::to_writer(&mut *line, request).map_err(protocol)?;
+    line.push(b'\n');
+    debug_assert_eq!(line.capacity(), capacity, "the request line grew");
+    Ok(line)
+}
+
 /// Writes the request and waits for its answer, looking at the ticket every
 /// `CANCEL_POLL`. Progress lines on the way (see the contract above) go to `progress`, checked;
 /// they change neither the time limit nor the cancel.
@@ -1925,26 +1960,91 @@ fn exchange(
     request: &serde_json::Value,
     timeout: Duration,
     id: u64,
+    progress: Option<(&mut ProgressCheck, &mut dyn FnMut(Progress))>,
+) -> Result<Answer, RunnerError> {
+    // The request line holds the document's text: this one buffer is wiped when this returns.
+    // The caller's `request` is not (see `request_line`).
+    let line = request_line(request)?;
+    let Sidecar {
+        process,
+        input,
+        lines,
+        ..
+    } = running;
+    // Between requests the model writes nothing (#691): every line answers the request in flight,
+    // and a request that ends any other way than with its answer stops the model. A line already
+    // waiting was written unasked, so the model is not to be trusted with this request: refused
+    // before any of it is written.
+    if lines.try_recv().is_ok() {
+        return Err(RunnerError::Protocol(
+            "wrote without being asked".to_owned(),
+        ));
+    }
+    let deadline = Instant::now() + timeout;
+    // Written on a thread of its own (#682). A request is larger than a pipe holds, so a helper
+    // that has stopped reading would block the write for ever, and the caller holds the runner's
+    // process lock: no lock, cancel or time limit could then stop the helper. This way the wait
+    // below sees a cancel or the limit while the write is still stuck, and ends the process,
+    // which is what frees the writer.
+    let write_error: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    std::thread::scope(|scope| {
+        let writer = scope.spawn(|| {
+            if let Err(error) = input.write_all(&line).and_then(|()| input.flush()) {
+                let _ = write_error.set(error.to_string());
+            }
+        });
+        let outcome = await_answer(lines, &write_error, current, deadline, id, progress);
+        let answered = matches!(outcome, Ok(_) | Err(RunnerError::Model(_)));
+        if answered {
+            // A helper that answered has read the request: the writer is a moment from done.
+            let until = Instant::now() + WRITE_SETTLE;
+            while !writer.is_finished() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+        if writer.is_finished() {
+            return outcome;
+        }
+        // Still writing to a helper that is not reading. Only its end frees the writer, and the
+        // scope waits for the writer.
+        process.stop();
+        if answered {
+            // An answer from a helper that never took the request is no answer to it.
+            return Err(RunnerError::Protocol(
+                "answered without reading the request".to_owned(),
+            ));
+        }
+        outcome
+    })
+}
+
+/// The wait of [`exchange`]: the answer to request `id`, a cancel, the time limit, or a failed
+/// write, whichever comes first.
+fn await_answer(
+    lines: &Receiver<std::io::Result<String>>,
+    write_error: &std::sync::OnceLock<String>,
+    current: impl Fn() -> bool,
+    deadline: Instant,
+    id: u64,
     mut progress: Option<(&mut ProgressCheck, &mut dyn FnMut(Progress))>,
 ) -> Result<Answer, RunnerError> {
-    let mut line =
-        serde_json::to_string(request).map_err(|error| RunnerError::Protocol(error.to_string()))?;
-    line.push('\n');
-    running
-        .input
-        .write_all(line.as_bytes())
-        .and_then(|()| running.input.flush())
-        .map_err(|error| RunnerError::Protocol(format!("cannot write: {error}")))?;
-    let deadline = Instant::now() + timeout;
+    let cannot_write = || {
+        write_error
+            .get()
+            .map(|error| RunnerError::Protocol(format!("cannot write: {error}")))
+    };
     loop {
         if !current() {
             return Err(RunnerError::Cancelled);
+        }
+        if let Some(error) = cannot_write() {
+            return Err(error);
         }
         let now = Instant::now();
         if now >= deadline {
             return Err(RunnerError::Timeout);
         }
-        match running.lines.recv_timeout(CANCEL_POLL.min(deadline - now)) {
+        match lines.recv_timeout(CANCEL_POLL.min(deadline - now)) {
             Ok(Ok(text)) => {
                 let line: serde_json::Value = serde_json::from_str(&text)
                     .map_err(|_| RunnerError::Protocol("answer not understood".to_owned()))?;
@@ -1953,8 +2053,10 @@ fn exchange(
                     let line: ProgressLine = serde_json::from_str(&text)
                         .map_err(|_| RunnerError::Protocol("progress not understood".to_owned()))?;
                     if line.id != id {
-                        // An earlier, abandoned request's: not this one's.
-                        continue;
+                        // No other request can be in flight (#691): one is asked at a time, and one
+                        // that is abandoned stops the model. Another id is a model not keeping to
+                        // the protocol, and reading on would let it write without end.
+                        return Err(RunnerError::Protocol("unexpected id".to_owned()));
                     }
                     let Some((check, report)) = progress.as_mut() else {
                         return Err(RunnerError::Protocol("progress not asked for".to_owned()));
@@ -1968,8 +2070,8 @@ fn exchange(
                     return Err(RunnerError::Protocol("empty answer".to_owned()));
                 }
                 if answer.id != id {
-                    // An answer to an earlier, abandoned request: not this one's.
-                    continue;
+                    // As for progress above (#691): no other request's answer can come.
+                    return Err(RunnerError::Protocol("unexpected id".to_owned()));
                 }
                 if let Some(error) = answer.error {
                     return Err(RunnerError::Model(cut(&error, MAX_ERROR_CHARS)));
@@ -1979,7 +2081,9 @@ fn exchange(
             Ok(Err(error)) => return Err(RunnerError::Protocol(format!("cannot read: {error}"))),
             Err(RecvTimeoutError::Timeout) => continue,
             Err(RecvTimeoutError::Disconnected) => {
-                return Err(RunnerError::Protocol("ended without answering".to_owned()))
+                return Err(cannot_write().unwrap_or_else(|| {
+                    RunnerError::Protocol("ended without answering".to_owned())
+                }))
             }
         }
     }
@@ -2060,6 +2164,20 @@ fn reads_as_heading(line: &str, next: Option<&str>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The request line is the request's JSON and a newline, built in one buffer of its final
+    /// size: text that escaping makes longer (quotes, control characters, a backslash) included.
+    /// The function's own check (debug builds) fails if the buffer ever grew.
+    #[test]
+    fn the_request_line_is_the_json_and_a_newline_in_a_buffer_that_never_grew() {
+        let request = serde_json::json!({
+            "id": 7,
+            "text": "FAKE \"quoted\" line\nwith a tab\t, a backslash \\ and \u{1} é. ".repeat(4096),
+        });
+        let line = request_line(&request).unwrap();
+        let expected = serde_json::to_string(&request).unwrap() + "\n";
+        assert_eq!(line.as_slice(), expected.as_bytes());
+    }
 
     /// A card as a Qwen3.5 4B-like model's helper sends it (model limits). FAKE.
     fn card_json(context_made: u32) -> serde_json::Value {
@@ -2933,13 +3051,57 @@ mod tests {
             Progress { stage, done, total }
         }
 
+        /// #691: one request is asked at a time and an abandoned one stops the model, so a line of
+        /// another request's id, progress or answer, is a model off the protocol: the request fails
+        /// and the model stops. It used to be skipped, so a model could write such lines without end.
+        #[test]
+        fn a_line_with_another_requests_id_fails_the_request_and_stops_the_model() {
+            // The control: the same model without the stray line answers.
+            let plain = Runner::new(config(&[], GIB));
+            plain.start(&Fixed(Some(8 * GIB))).unwrap();
+            assert!(plain.summarize(plain.ticket(), &request()).is_ok());
+            for flag in ["--progress-other", "--answer-other"] {
+                let runner = Runner::new(config(&[flag], GIB));
+                runner.start(&Fixed(Some(8 * GIB))).unwrap();
+                assert_eq!(
+                    runner.summarize(runner.ticket(), &request()),
+                    Err(RunnerError::Protocol("unexpected id".to_owned())),
+                    "{flag}"
+                );
+                assert!(!runner.is_running(), "{flag}");
+            }
+        }
+
+        /// #691: a model that writes while nobody asked is held to a few waiting lines (its writes
+        /// then stop on a full pipe, so the app's memory does not grow with them), and its next
+        /// request is refused and the model stopped.
+        #[test]
+        fn a_model_that_writes_unasked_is_held_up_then_refused_and_stopped() {
+            let dir = tempfile::tempdir().unwrap();
+            let done = dir.path().join("all-written");
+            let done_arg = done.to_str().unwrap().to_owned();
+            // 64 lines of 1 MiB: far more than LINE_QUEUE lines and a pipe's worth together.
+            let runner = Runner::new(config(&["--chatter", "64", &done_arg], GIB));
+            runner.start(&Fixed(Some(8 * GIB))).unwrap();
+            std::thread::sleep(Duration::from_secs(2));
+            // Held up: an unbounded queue would have taken all 64 by now, and the file would be there.
+            assert!(!done.exists(), "the model's unasked writes were all taken");
+            assert_eq!(
+                runner.summarize(runner.ticket(), &request()),
+                Err(RunnerError::Protocol(
+                    "wrote without being asked".to_owned()
+                ))
+            );
+            assert!(!runner.is_running());
+        }
+
         #[test]
         fn a_summarys_progress_comes_in_order_and_the_answer_is_the_same_without_it() {
             let plain = Runner::new(config(&[], GIB));
             plain.start(&Fixed(Some(8 * GIB))).unwrap();
             let without = plain.summarize(plain.ticket(), &request()).unwrap();
-            // Another request's progress line comes first: ignored, as its answer would be.
-            let runner = Runner::new(config(&["--progress", "--progress-other"], GIB));
+            // (Another request's line fails the request instead: see #691's tests below.)
+            let runner = Runner::new(config(&["--progress"], GIB));
             runner.start(&Fixed(Some(8 * GIB))).unwrap();
             let mut seen = Vec::new();
             let with = runner
@@ -3365,6 +3527,93 @@ mod tests {
             assert_eq!(helper_state(), (pid, 2));
             assert!(runner.is_running());
             runner.stop();
+        }
+
+        /// A request far larger than a pipe holds, to a helper that never reads it (#682): the
+        /// write cannot finish, and a lock must still end the request and the helper.
+        fn large_request() -> SummaryRequest {
+            SummaryRequest {
+                lang: "en".to_owned(),
+                pages: vec![Page {
+                    index: 0,
+                    // 256 KiB, the most one page may hold; a pipe holds 64 KiB.
+                    text: "FAKE sentence of a long letter. ".repeat(8 * 1024),
+                }],
+                max_sentences: 5,
+            }
+        }
+
+        #[test]
+        fn a_lock_stops_a_helper_that_never_reads_a_request_too_large_for_the_pipe() {
+            let runner = Arc::new(Runner::new(config(&["--deaf"], GIB)));
+            runner.start(&Fixed(Some(8 * GIB))).unwrap();
+            let ticket = runner.ticket();
+            let asked = {
+                let runner = runner.clone();
+                std::thread::spawn(move || runner.summarize(ticket, &large_request()))
+            };
+            // The write is stuck on the full pipe, then the vault locks (`on_lock`'s two calls).
+            std::thread::sleep(Duration::from_millis(500));
+            assert!(!asked.is_finished());
+            let locked_at = Instant::now();
+            runner.cancel_all();
+            runner.stop_without_waiting();
+            let outcome = asked.join().unwrap();
+            assert_eq!(outcome, Err(RunnerError::Cancelled));
+            assert!(locked_at.elapsed() < Duration::from_secs(5));
+            // Nothing holds the process lock any more, and the helper is gone.
+            runner.stop();
+            assert!(!runner.is_running());
+        }
+
+        #[test]
+        fn the_time_limit_stops_a_helper_that_never_reads_a_request_too_large_for_the_pipe() {
+            let runner = Runner::new(RunnerConfig {
+                answer_limit: AnswerLimit::fixed(Duration::from_millis(800)),
+                ..config(&["--deaf"], GIB)
+            });
+            runner.start(&Fixed(Some(8 * GIB))).unwrap();
+            let asked_at = Instant::now();
+            assert_eq!(
+                runner.summarize(runner.ticket(), &large_request()),
+                Err(RunnerError::Timeout)
+            );
+            assert!(asked_at.elapsed() < Duration::from_secs(5));
+            assert!(!runner.is_running());
+        }
+
+        #[test]
+        fn an_answer_from_a_helper_that_never_read_the_request_is_refused_and_the_helper_stopped() {
+            // The helper answers request 1 while the write of it is still stuck on the full pipe:
+            // it cannot have read the request, so its answer is not an answer to it.
+            let runner = Runner::new(config(&["--deaf-answers"], GIB));
+            runner.start(&Fixed(Some(8 * GIB))).unwrap();
+            let asked_at = Instant::now();
+            assert_eq!(
+                runner.summarize(runner.ticket(), &large_request()),
+                Err(RunnerError::Protocol(
+                    "answered without reading the request".to_owned()
+                ))
+            );
+            // The answer came at about 0.3 s, then the writer had WRITE_SETTLE to finish.
+            assert!(asked_at.elapsed() >= WRITE_SETTLE);
+            assert!(asked_at.elapsed() < WRITE_SETTLE + Duration::from_secs(5));
+            assert!(!runner.is_running());
+        }
+
+        #[test]
+        fn a_request_the_helper_cannot_be_sent_fails_at_once_and_the_helper_is_stopped() {
+            // The helper closed its input: the write fails, and nothing waits for an answer.
+            let runner = Runner::new(config(&["--closes-input"], GIB));
+            runner.start(&Fixed(Some(8 * GIB))).unwrap();
+            let asked_at = Instant::now();
+            let outcome = runner.summarize(runner.ticket(), &request());
+            assert!(
+                matches!(&outcome, Err(RunnerError::Protocol(message)) if message.starts_with("cannot write: ")),
+                "{outcome:?}"
+            );
+            assert!(asked_at.elapsed() < Duration::from_secs(5));
+            assert!(!runner.is_running());
         }
 
         #[test]

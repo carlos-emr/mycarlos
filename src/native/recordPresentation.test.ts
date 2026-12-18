@@ -167,6 +167,40 @@ describe("searchKey", () => {
   });
 });
 
+describe("searchKey, for text a keyboard types another way (#763)", () => {
+  it("reads full-width letters, digits and spaces as plain ones", () => {
+    // As a Chinese or Japanese keyboard in full-width mode types them.
+    expect(searchKey("ＦＡＫＥ　Ｄｏｃｕｍｅｎｔ　０４２")).toBe(
+      searchKey("FAKE Document 042"),
+    );
+    expect(searchKey("FAKE Document 042.pdf")).toContain(
+      searchKey("ＦＡＫＥ　Ｄｏｃｕｍｅｎｔ　０４２"),
+    );
+    // Half-width katakana is the same word as full-width.
+    expect(searchKey("ｶﾀｶﾅ")).toBe(searchKey("カタカナ"));
+  });
+
+  it("counts every run of white space as one space", () => {
+    const noBreak = String.fromCharCode(0xa0);
+    const ideographic = String.fromCharCode(0x3000);
+    expect(searchKey(`FAKE  Lab${noBreak}report`)).toBe(
+      searchKey("FAKE Lab report"),
+    );
+    expect(searchKey("FAKE Lab report")).toContain(
+      searchKey(`Lab${ideographic}report`),
+    );
+  });
+
+  it("finds a name written with a superscript, subscript or ligature by its plain letters", () => {
+    expect(searchKey("FAKE H₂O x² ﬁle")).toBe(searchKey("FAKE H2O x2 file"));
+  });
+
+  it("keeps letters that are different words apart", () => {
+    expect(searchKey("Résumé")).not.toBe(searchKey("Resume"));
+    expect(searchKey("字")).not.toBe(searchKey("子"));
+  });
+});
+
 describe("fileExtension", () => {
   // The same cases as `file_extension_matches_the_rename_dialog` in vault.rs.
   it.each([

@@ -10,9 +10,17 @@
 //! `com.apple.MobileBackup` = 1, which is what `URLResourceValues.isExcludedFromBackup` sets
 //! (Apple QA1719). A folder's flag covers everything inside it, files made later included, so
 //! one call on the app's data folder at start is enough. Android is handled by the manifest
-//! (`configure-android-security.mjs`); other systems have no such attribute and nothing is done.
+//! (`configure-android-security.mjs`); Windows and Linux have no such attribute and nothing is done.
+//!
+//! On a Mac the patient chooses (#696, Ben's decision): Settings > Preferences > "Include in Time
+//! Machine", off unless they turn it on, so by default the data folder is kept out of Time Machine
+//! as it is kept out of iCloud on iOS. The folder carries `NSURLIsExcludedFromBackupKey`, which
+//! Time Machine honours for the folder and all it holds. The choice is kept in the data folder
+//! (`time-machine-v1.json`); a missing or unreadable file reads as off. While it is off the
+//! exclusion is enforced as on iOS: a vault is not created or opened while it cannot be set.
 
 use crate::vault::VaultError;
+use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -47,8 +55,8 @@ fn ensure_using(attempt: impl FnOnce() -> io::Result<()>) -> Result<(), VaultErr
 #[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
 const IOS_EXCLUDE_ATTRIBUTE: &str = "com.apple.MobileBackup";
 
-/// Excludes `dir` (made if it is missing) and all it will hold from iOS backups. Nothing on any
-/// other platform.
+/// Excludes `dir` (made if it is missing) and all it will hold from iOS backups, and on a Mac from
+/// Time Machine unless the patient chose to include it. Nothing on any other platform.
 pub(crate) fn keep_out_of_device_backups(dir: &Path) -> io::Result<()> {
     #[cfg(target_os = "ios")]
     {
@@ -61,10 +69,213 @@ pub(crate) fn keep_out_of_device_backups(dir: &Path) -> io::Result<()> {
             Err(io::Error::other("the backup exclusion flag did not stick"))
         }
     }
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(target_os = "macos")]
+    {
+        std::fs::create_dir_all(dir)?;
+        ensure_on_mac_using(dir, time_machine_included(dir), apply_on_mac)
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "macos")))]
     {
         let _ = dir;
         Ok(())
+    }
+}
+
+// --- The Mac's choice (#696) -----------------------------------------------------------------
+
+/// The file, in the data folder, that holds the patient's Time Machine choice.
+const MAC_CHOICE_FILE: &str = "time-machine-v1.json";
+const MAC_CHOICE_VERSION: u32 = 1;
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MacChoiceFile {
+    version: u32,
+    included: bool,
+}
+
+/// What the Preferences row shows: whether there is a choice to make here (a Mac), the choice, and
+/// whether a folder the patient chose to include is still left out of Time Machine (`left_out`:
+/// its exclusion could not be removed, or could not be read back), so the switch never says more
+/// than is true.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TimeMachineStatus {
+    supported: bool,
+    included: bool,
+    left_out: bool,
+}
+
+/// Whether the patient chose to include the data folder in Time Machine. Off when the file is
+/// missing, damaged or of another version: the exclusion is the default.
+fn time_machine_included(dir: &Path) -> bool {
+    std::fs::read(dir.join(MAC_CHOICE_FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<MacChoiceFile>(&bytes).ok())
+        .is_some_and(|file| file.version == MAC_CHOICE_VERSION && file.included)
+}
+
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+fn save_time_machine_choice(dir: &Path, included: bool) -> io::Result<()> {
+    use atomicwrites::{AllowOverwrite, AtomicFile};
+    use std::io::Write;
+    let text = serde_json::to_vec(&MacChoiceFile {
+        version: MAC_CHOICE_VERSION,
+        included,
+    })
+    .map_err(io::Error::other)?;
+    std::fs::create_dir_all(dir)?;
+    AtomicFile::new(dir.join(MAC_CHOICE_FILE), AllowOverwrite)
+        .write(|file| file.write_all(&text))
+        .map_err(|error| io::Error::other(error.to_string()))
+}
+
+/// The choice as the Preferences row shows it. Off a Mac there is none to make.
+pub(crate) fn time_machine_status() -> TimeMachineStatus {
+    status_for(
+        cfg!(target_os = "macos"),
+        DATA_DIR.get().map(PathBuf::as_path),
+        folder_excluded,
+    )
+}
+
+/// Whether the folder carries the Time Machine exclusion now, as Foundation reads it back.
+#[cfg(target_os = "macos")]
+fn folder_excluded(dir: &Path) -> io::Result<bool> {
+    mac::is_excluded(dir)
+}
+
+/// Off a Mac there is no exclusion to read (and no choice: `status_for` never asks).
+#[cfg(not(target_os = "macos"))]
+fn folder_excluded(_dir: &Path) -> io::Result<bool> {
+    Ok(false)
+}
+
+/// The status from the saved choice and, when the choice is "include", the folder's flag read back
+/// with `excluded`. A flag that cannot be read counts as still left out: the switch must not say
+/// Time Machine has the vault when that is not known.
+fn status_for(
+    mac: bool,
+    dir: Option<&Path>,
+    excluded: impl Fn(&Path) -> io::Result<bool>,
+) -> TimeMachineStatus {
+    let Some(dir) = dir.filter(|_| mac) else {
+        return TimeMachineStatus {
+            supported: false,
+            included: false,
+            left_out: false,
+        };
+    };
+    let included = time_machine_included(dir);
+    TimeMachineStatus {
+        supported: true,
+        included,
+        left_out: included && excluded(dir).unwrap_or(true),
+    }
+}
+
+/// Saves the patient's choice and applies it to the data folder. A Mac only.
+pub(crate) fn set_time_machine(included: bool) -> Result<TimeMachineStatus, VaultError> {
+    #[cfg(target_os = "macos")]
+    {
+        let dir = DATA_DIR.get().ok_or(VaultError::Storage)?;
+        set_choice_using(dir, included, apply_on_mac)?;
+        Ok(time_machine_status())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = included;
+        Err(VaultError::Storage)
+    }
+}
+
+/// Saves `included`, then applies it with `apply`. Turning it on is kept even when the folder could
+/// not be put back into Time Machine: the status then reads the flag back and reports the folder as
+/// still left out (`left_out`), Preferences says so, and every start tries again (`ensure`).
+/// Turning it off is kept even when the exclusion could not be set: the vault then refuses to open
+/// (`ensure`) until it can be, as on iOS, and the refusal is reported here too.
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+fn set_choice_using(
+    dir: &Path,
+    included: bool,
+    apply: impl Fn(&Path, bool) -> io::Result<()>,
+) -> Result<(), VaultError> {
+    save_time_machine_choice(dir, included).map_err(|_| VaultError::Storage)?;
+    match apply(dir, included) {
+        Ok(()) => Ok(()),
+        // Reported through the status's `left_out`, which reads the flag itself.
+        Err(_) if included => Ok(()),
+        Err(_) => Err(VaultError::BackupExclusionFailed),
+    }
+}
+
+/// What `ensure` does on a Mac: a folder the patient chose to include that cannot be put back into
+/// Time Machine is not a reason to refuse the vault. It stays out of Time Machine, so it is only
+/// ever LESS backed up than chosen, never more, and Preferences says so (`left_out`). An exclusion
+/// that cannot be set is a reason to refuse.
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+fn ensure_on_mac_using(
+    dir: &Path,
+    included: bool,
+    apply: impl Fn(&Path, bool) -> io::Result<()>,
+) -> io::Result<()> {
+    match apply(dir, included) {
+        Err(_) if included => Ok(()),
+        other => other,
+    }
+}
+
+/// Sets the Time Machine exclusion of `dir` to the opposite of `included`, and reads it back: an
+/// exclusion that did not stick is reported, not assumed.
+#[cfg(target_os = "macos")]
+fn apply_on_mac(dir: &Path, included: bool) -> io::Result<()> {
+    let excluded = !included;
+    mac::set_excluded(dir, excluded)?;
+    if mac::is_excluded(dir)? == excluded {
+        Ok(())
+    } else {
+        Err(io::Error::other("the Time Machine exclusion did not stick"))
+    }
+}
+
+/// `NSURLIsExcludedFromBackupKey` on the folder's file URL (Foundation; what `tmutil addexclusion`
+/// sets without `-p`): Time Machine leaves the folder and everything in it out.
+#[cfg(target_os = "macos")]
+mod mac {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2_foundation::{NSNumber, NSString, NSURLIsExcludedFromBackupKey, NSURL};
+    use std::io;
+    use std::path::Path;
+
+    fn url(dir: &Path) -> io::Result<Retained<NSURL>> {
+        let path = dir
+            .to_str()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        Ok(NSURL::fileURLWithPath_isDirectory(
+            &NSString::from_str(path),
+            true,
+        ))
+    }
+
+    pub(super) fn set_excluded(dir: &Path, excluded: bool) -> io::Result<()> {
+        let url = url(dir)?;
+        let value = NSNumber::numberWithBool(excluded);
+        let value: &AnyObject = value.as_ref();
+        // SAFETY: the key's value is an NSNumber holding a BOOL, as Foundation documents it.
+        unsafe { url.setResourceValue_forKey_error(Some(value), NSURLIsExcludedFromBackupKey) }
+            .map_err(|error| io::Error::other(error.localizedDescription().to_string()))
+    }
+
+    pub(super) fn is_excluded(dir: &Path) -> io::Result<bool> {
+        let url = url(dir)?;
+        let mut value: Option<Retained<AnyObject>> = None;
+        // SAFETY: as above: the value read back is an NSNumber (or nothing), checked below.
+        unsafe { url.getResourceValue_forKey_error(&mut value, NSURLIsExcludedFromBackupKey) }
+            .map_err(|error| io::Error::other(error.localizedDescription().to_string()))?;
+        Ok(value
+            .and_then(|value| value.downcast::<NSNumber>().ok())
+            .is_some_and(|number| number.boolValue()))
     }
 }
 
@@ -172,7 +383,13 @@ mod tests {
     fn the_refusal_is_said_in_its_own_words() {
         let public = crate::PublicError::from(VaultError::BackupExclusionFailed);
         assert_eq!(public.code, "backup_exclusion_failed");
-        assert_eq!(public.message_key, "native.backupExclusionFailed");
+        // A Mac names Time Machine and the switch shown under it; the phone's words are iOS's.
+        let expected = if cfg!(target_os = "macos") {
+            "timeMachine.excludeFailed"
+        } else {
+            "native.backupExclusionFailed"
+        };
+        assert_eq!(public.message_key, expected);
         assert!(crate::ui_text_ids::MessageId::from_legacy_key(public.message_key).is_some());
     }
 
@@ -260,8 +477,169 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let missing = temp.path().join("not-made");
         keep_out_of_device_backups(&missing).unwrap();
-        #[cfg(not(target_os = "ios"))]
-        assert!(!missing.exists(), "only iOS makes the folder");
+        #[cfg(not(any(target_os = "ios", target_os = "macos")))]
+        assert!(!missing.exists(), "only iOS and a Mac make the folder");
+    }
+
+    // --- The Mac's choice (#696): the file and the rules run everywhere; Foundation only on a Mac.
+
+    #[test]
+    fn the_time_machine_choice_is_off_unless_saved_on() {
+        let temp = tempfile::tempdir().unwrap();
+        assert!(!time_machine_included(temp.path()), "no file: off");
+        save_time_machine_choice(temp.path(), true).unwrap();
+        assert!(time_machine_included(temp.path()));
+        save_time_machine_choice(temp.path(), false).unwrap();
+        assert!(!time_machine_included(temp.path()));
+        for damaged in [
+            &b"{"[..],
+            br#"{"version":2,"included":true}"#,
+            br#"{"version":1,"included":true,"more":1}"#,
+            br#"{"version":1,"included":"yes"}"#,
+        ] {
+            std::fs::write(temp.path().join(MAC_CHOICE_FILE), damaged).unwrap();
+            assert!(!time_machine_included(temp.path()), "damaged: off");
+        }
+    }
+
+    #[test]
+    fn only_a_mac_with_its_folder_set_has_the_choice() {
+        let temp = tempfile::tempdir().unwrap();
+        save_time_machine_choice(temp.path(), true).unwrap();
+        let back_in = |_: &Path| Ok(false);
+        let off_a_mac = status_for(false, Some(temp.path()), back_in);
+        assert!(!off_a_mac.supported && !off_a_mac.included && !off_a_mac.left_out);
+        let no_folder = status_for(true, None, back_in);
+        assert!(!no_folder.supported && !no_folder.included && !no_folder.left_out);
+        assert_eq!(
+            status_for(true, Some(temp.path()), back_in),
+            TimeMachineStatus {
+                supported: true,
+                included: true,
+                left_out: false
+            }
+        );
+        assert_eq!(
+            serde_json::to_value(status_for(true, Some(temp.path()), back_in)).unwrap(),
+            serde_json::json!({ "supported": true, "included": true, "leftOut": false })
+        );
+    }
+
+    #[test]
+    fn a_folder_chosen_in_but_still_excluded_is_reported_as_left_out() {
+        let temp = tempfile::tempdir().unwrap();
+        save_time_machine_choice(temp.path(), true).unwrap();
+        let still_out = status_for(true, Some(temp.path()), |_| Ok(true));
+        assert!(still_out.included && still_out.left_out);
+        // A flag that cannot be read is not taken as "Time Machine has it".
+        let unread = status_for(true, Some(temp.path()), |_| {
+            Err(io::Error::other("FAKE could not read"))
+        });
+        assert!(unread.included && unread.left_out);
+        // Off, the folder is meant to be out: nothing to warn about, and the flag is not read.
+        save_time_machine_choice(temp.path(), false).unwrap();
+        let off = status_for(true, Some(temp.path()), |_| -> io::Result<bool> {
+            panic!("the flag is read only when the choice is on")
+        });
+        assert!(!off.included && !off.left_out);
+    }
+
+    #[test]
+    fn turning_time_machine_on_that_fails_is_kept_and_reported_as_left_out() {
+        let temp = tempfile::tempdir().unwrap();
+        let failed = |_: &Path, _: bool| Err(io::Error::other("FAKE could not set"));
+        set_choice_using(temp.path(), true, failed).unwrap();
+        // The patient's choice is kept, so every start tries again; the status, which reads the
+        // flag back, says the folder is still left out until one succeeds.
+        assert!(time_machine_included(temp.path()));
+        assert!(status_for(true, Some(temp.path()), |_| Ok(true)).left_out);
+        set_choice_using(temp.path(), true, |_, _| Ok(())).unwrap();
+        assert!(time_machine_included(temp.path()));
+        assert!(!status_for(true, Some(temp.path()), |_| Ok(false)).left_out);
+    }
+
+    #[test]
+    fn turning_time_machine_off_is_kept_even_when_the_exclusion_fails() {
+        let temp = tempfile::tempdir().unwrap();
+        save_time_machine_choice(temp.path(), true).unwrap();
+        let failed = |_: &Path, _: bool| Err(io::Error::other("FAKE could not set"));
+        assert!(matches!(
+            set_choice_using(temp.path(), false, failed),
+            Err(VaultError::BackupExclusionFailed)
+        ));
+        // Off is what the patient chose: the vault now refuses until the exclusion can be set.
+        assert!(!time_machine_included(temp.path()));
+        let applied = std::cell::Cell::new(None);
+        set_choice_using(temp.path(), false, |_, included| {
+            applied.set(Some(included));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(applied.get(), Some(false));
+    }
+
+    #[test]
+    fn at_start_only_a_failed_exclusion_refuses() {
+        let temp = tempfile::tempdir().unwrap();
+        let failed = |_: &Path, _: bool| Err(io::Error::other("FAKE could not set"));
+        assert!(ensure_on_mac_using(temp.path(), false, failed).is_err());
+        assert!(ensure_on_mac_using(temp.path(), true, failed).is_ok());
+        assert!(ensure_on_mac_using(temp.path(), false, |_, _| Ok(())).is_ok());
+    }
+
+    /// The Foundation calls on a real Mac (the macOS CI job): "off" must EXCLUDE the folder and
+    /// "on" must include it again. Each call reads its own result back, so an inverted choice
+    /// would still report success; the folder's flag is read here, and by `tmutil isexcluded`,
+    /// what Time Machine itself goes by.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn on_a_mac_off_excludes_the_folder_from_time_machine_and_on_includes_it() {
+        // In the home folder: the system's temporary folders are left out of Time Machine by
+        // path, which tmutil would report whatever the folder's own flag says.
+        let home = std::env::var_os("HOME").expect("HOME is set");
+        let temp = tempfile::tempdir_in(home).unwrap();
+        let dir = temp.path().join("FAKE data");
+        let tmutil_says_excluded = || {
+            let output = std::process::Command::new("tmutil")
+                .arg("isexcluded")
+                .arg(&dir)
+                .output()
+                .expect("tmutil runs");
+            assert!(output.status.success(), "{output:?}");
+            let text = String::from_utf8_lossy(&output.stdout).into_owned();
+            match (text.contains("[Excluded]"), text.contains("[Included]")) {
+                (true, false) => true,
+                (false, true) => false,
+                _ => panic!("tmutil said: {text}"),
+            }
+        };
+
+        // No choice saved: the default, off, excludes it at start.
+        keep_out_of_device_backups(&dir).unwrap();
+        assert!(mac::is_excluded(&dir).unwrap());
+        assert!(tmutil_says_excluded());
+
+        set_choice_using(&dir, true, apply_on_mac).unwrap();
+        assert!(time_machine_included(&dir));
+        assert!(!mac::is_excluded(&dir).unwrap());
+        assert!(!tmutil_says_excluded());
+        // A start with the choice on leaves it included.
+        keep_out_of_device_backups(&dir).unwrap();
+        assert!(!mac::is_excluded(&dir).unwrap());
+        assert!(!status_for(true, Some(&dir), mac::is_excluded).left_out);
+        // Chosen in, but the folder is out again (as when the flag could not be removed): the
+        // status reads the real flag and says the vault is still left out; a start puts it back.
+        mac::set_excluded(&dir, true).unwrap();
+        assert!(tmutil_says_excluded());
+        assert!(status_for(true, Some(&dir), mac::is_excluded).left_out);
+        keep_out_of_device_backups(&dir).unwrap();
+        assert!(!status_for(true, Some(&dir), mac::is_excluded).left_out);
+        assert!(!tmutil_says_excluded());
+
+        set_choice_using(&dir, false, apply_on_mac).unwrap();
+        assert!(!time_machine_included(&dir));
+        assert!(mac::is_excluded(&dir).unwrap());
+        assert!(tmutil_says_excluded());
     }
 
     #[cfg(target_os = "linux")]
@@ -328,6 +706,56 @@ mod tests {
             selected < call && call < open,
             "exclude the selected folder before opening vaults"
         );
+    }
+
+    /// A share sealed while the vault is locked is written beside the vault: the sealer asks the
+    /// same guard first, so a start whose exclusion failed writes nothing there (#696).
+    #[test]
+    fn the_locked_sealer_writes_nothing_while_the_exclusion_fails() {
+        let source = include_str!("inbox_receipt.rs");
+        let seal = source
+            .find("fn seal(&self, sources: &[ReceivedSource])")
+            .expect("the sealer seals");
+        let body = &source[seal..];
+        let guard = body
+            .find("if crate::backup_exclusion::ensure().is_err() {\n            return None;")
+            .expect("the sealer checks the exclusion");
+        let folder = body
+            .find("InboxFolder::for_locked_vault(")
+            .expect("the sealer finds the inbox");
+        assert!(
+            guard < folder,
+            "the guard comes before the inbox is touched"
+        );
+    }
+
+    /// The commands are in the handler list, the app manifest and the capability, together.
+    #[test]
+    fn the_time_machine_commands_are_registered_everywhere() {
+        let lib = include_str!("lib.rs");
+        let build = include_str!("../build.rs");
+        let capability = include_str!("../capabilities/default.json");
+        for (command, permission) in [
+            (
+                "backup_time_machine_status",
+                "allow-backup-time-machine-status",
+            ),
+            ("backup_set_time_machine", "allow-backup-set-time-machine"),
+        ] {
+            assert!(lib.contains(&format!("async fn {command}(")), "{command}");
+            assert!(
+                lib.contains(&format!("            {command},\n")),
+                "{command} handled"
+            );
+            assert!(
+                build.contains(&format!("\"{command}\",")),
+                "{command} in build.rs"
+            );
+            assert!(
+                capability.contains(&format!("\"{permission}\"")),
+                "{permission}"
+            );
+        }
     }
 
     #[cfg(unix)]

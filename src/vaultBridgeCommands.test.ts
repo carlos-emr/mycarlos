@@ -147,6 +147,37 @@ describe("each bridge method invokes its native command with its arguments", () 
       "vault_portal_remove_incomplete_links",
       undefined,
     ],
+    ["sendClinics", (b) => b.sendClinics!(), "vault_send_clinics", undefined],
+    [
+      "sendablePdfs",
+      (b) => b.sendablePdfs!(),
+      "vault_sendable_pdfs",
+      undefined,
+    ],
+    [
+      "sendToClinic",
+      (b) => b.sendToClinic!("link-1", "Rq0123456789AbCdEfGhIj", "record-1"),
+      "vault_send_to_clinic",
+      {
+        request: {
+          linkId: "link-1",
+          requestRef: "Rq0123456789AbCdEfGhIj",
+          recordId: "record-1",
+        },
+      },
+    ],
+    [
+      "resumeSend",
+      (b) => b.resumeSend!("message-1"),
+      "vault_resume_send",
+      { messageId: "message-1" },
+    ],
+    [
+      "sentMessages",
+      (b) => b.sentMessages!(),
+      "vault_sent_messages",
+      undefined,
+    ],
     [
       "requestDeviceApproval",
       (b) => b.requestDeviceApproval("link-1"),

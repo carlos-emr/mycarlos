@@ -1728,6 +1728,12 @@ interface-history-event-folderHidden = 文件夹已隐藏
 
 interface-history-event-folderRestored = 文件夹已恢复
 
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendQueued = 已准备发给诊所的消息
+
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendStateChanged = 发给诊所的消息：状态已更改
+
 interface-history-event-readingAidFiled = 已保存阅读辅助
 
 interface-history-event-recoveryKeySet = 恢复密钥已设置
@@ -2418,11 +2424,21 @@ background-startAtLoginHelp = 您登录此电脑时，myCarlos 会启动。上�
 background-paused = 保险库锁定期间，myCarlos 无法检查诊所的新文档。解锁后即可检查。
 background-unavailable = 此电脑不支持后台图标。关闭窗口时，myCarlos 会完全关闭。
 background-error = 无法更改此设置，它保持原样。
+
+timeMachine-title = Time Machine
+timeMachine-include = 将我的保险库纳入 Time Machine 备份
+timeMachine-summary = 除非您打开，否则保持关闭：您的保险库不在这台 Mac 的 Time Machine 备份中，您保存的加密 myCarlos 备份就是您的副本。
+timeMachine-help = 您的保险库已加密，但 Time Machine 备份仍会把它复制到备份磁盘上，只要该磁盘保留它，它就一直在那里。打开此选项后，Time Machine 会把 myCarlos 的文件夹与 Mac 上的其他内容一起备份，恢复 Mac 时也会找回您的保险库。关闭时，只有 myCarlos 备份能做到这一点。无论哪种情况，您都可以制作加密的 myCarlos 备份。
+timeMachine-error = 无法更改此设置，它保持原样。
+timeMachine-excludeFailed = myCarlos 无法让您的保险库不进入 Time Machine。在做到之前，您的保险库不会打开。请重试，或打开此选项。
+timeMachine-leftOut = myCarlos 无法将您的保险库纳入 Time Machine，因此它仍不在 Time Machine 备份中。myCarlos 每次启动时都会重试。在此之前，请保持您的 myCarlos 备份为最新。
+preferences-moreTimeMachine = 关于 Time Machine 的更多说明
 native-tray-open = 打开 myCarlos
 native-tray-quit = 退出 myCarlos
 native-tray-tooltip = myCarlos
 
-native-cameraScanUsage = 只有在您点按“扫描二维码”时，myCarlos 才会打开相机，用来读取患者门户网站“关联 myCarlos”页面上的二维码。不会保存或发送任何内容。
+native-cameraUsage = 只有在您点按“拍摄相片”或“录制视频”时，myCarlos 才会使用相机，用来保存健康文档的相片或视频。相片和视频会锁在 myCarlos 中。
+native-microphoneUsage = 只有在您点按“录制视频”时，myCarlos 才会使用麦克风，用来录制视频的声音。视频会锁在 myCarlos 中。
 native-tray-waiting = 有一份新文档在等待。请解锁 myCarlos 查看。
 native-tray-waitingBy = 有一份新文档在等待。请最迟于{ $date }解锁 myCarlos 接收。
 native-tray-date =
@@ -2707,6 +2723,8 @@ backupReminder-android = 在 Android 手机或平板上，您的保险库不属�
 
 backupReminder-computer = 您的保险库只保存在这台电脑上。如果这台电脑丢失、被更换或被重置，而没有 myCarlos 备份，并且您自己的电脑备份不包含 myCarlos 的文件夹，您将失去保险库。
 
+backupReminder-mac = 在这台 Mac 上，您的保险库不属于 Time Machine 备份。如果这台 Mac 丢失、被更换或被重置，只有 myCarlos 备份能找回您的保险库：没有它，您将失去保险库。您可以在“偏好设置”中把保险库纳入 Time Machine。
+
 backupReminder-make = 制作加密备份
 
 backupReminder-notNow = 暂不
@@ -2729,8 +2747,6 @@ handover-export-about = 这会生成一个包含某人文档的文件，带有�
 handover-export-caution = 这会复制健康记录。信件中可能提到其他人，例如父母或监护人，每份文档都会完整复制、不作编辑。请确认将打开该文件的人是正确的人，并且能够阅读它。
 
 handover-export-person = 谁的记录
-
-handover-export-history = 包含这些文档的历史记录（添加、重命名或移动的时间）
 
 handover-export-keyKind-legend = 文件如何加锁
 
@@ -2900,7 +2916,9 @@ native-error-53 = 密码短语中含有换行符或制表符。请删除它（�
 
 native-error-54 = 无法准备移交此人的记录，因此没有保存任何内容。这不是由您输入的内容造成的。请重试；如果仍然发生，请报告此问题。
 
-native-error-55 = 此人的记录对一个移交文件来说太大，因此没有保存任何内容。这不是由您输入的内容造成的。请减少移交的文档：如果包含了历史记录，请不包含历史记录再试；或者将部分文档移到另一个人名下，再分别移交每个人。
+native-error-55 = 此人的记录对一个移交文件来说太大，因此没有保存任何内容。这不是由您输入的内容造成的。请减少移交的文档：将部分文档移到另一个人名下，再分别移交每个人。
+
+native-error-56 = myCarlos 无法读取您选择的其中一个文件，因此没有添加任何内容。如果该文件保存在 OneDrive 等云文件夹中，请连接互联网，或先在这台电脑上打开该文件一次，然后重试。
 
 hiddenPeople-title = 已隐藏的人
 
@@ -3229,3 +3247,89 @@ cloudAi-keyTestBusy = 服务繁忙，请稍后再试。
 cloudAi-keyTestUnexpected = 测试返回了意外的结果。
 cloudAi-keyTestUnreachable = 无法连接到服务。
 notification-android-newDocument = myCarlos 中有一份新文档。
+
+## DRAFT: agent translation of the sending texts (#282), not reviewed (15 Dec 2026).
+
+interface-send-heading = 诊所的请求
+interface-send-asks = { $provider } 请求：
+interface-send-why = 原因：{ $why }
+interface-send-until = 开放至 { $date }
+interface-send-oneFile = 一份您自己添加的 PDF，最大 { $size }
+interface-send-closed = 此请求已关闭。
+interface-send-unreadable = 有 { $count } 个请求无法确认来自您的诊所，因此不显示。
+interface-send-sendFile = 发送文件
+interface-send-sendFileNamed = 发送文件，{ $need }
+interface-send-pickHeading = 选择一份您添加的 PDF
+interface-send-pickNone = 没有您自己添加的 PDF。请先把文件添加到保险库，然后再回来。
+interface-send-pickTooLarge = 对此请求来说太大
+interface-send-back = 返回
+interface-send-reviewHeading = 发送前请检查
+interface-send-to = 发给：{ $clinic }
+interface-send-askedBy = 请求人：{ $provider }
+interface-send-file = 文件：{ $name }
+interface-send-fileType = 类型：PDF
+interface-send-fileSize = 大小：{ $size }
+interface-send-emergency = 此功能不用于紧急情况。如果您现在需要帮助，请拨打 911 或前往最近的急诊科。诊所可能几天后才会阅读。
+interface-send-send = 发送
+interface-send-sending = 正在发送…
+interface-send-tryAgain = 重试
+interface-send-checkAgain = 再次检查
+interface-send-sentHeading = 您发送的内容
+interface-send-pruned = 有 { $count } 条较早的消息已不再列出。
+interface-send-unverifiedAck = 收到一条无法确认来自您诊所的回复。该回复未被采用。
+interface-send-portalSays =
+    { $status ->
+        [refused] 门户表示未被接受，但诊所系统尚未确认。
+       *[other] 门户表示时间已过，但诊所系统尚未确认。
+    }
+interface-send-noAnswer = 诊所系统没有回应。请询问诊所。
+interface-send-status =
+    { $status ->
+        [queued] 已保存在此设备上。尚未发送任何内容。
+        [sending] 正在发送。上传尚未完成。
+        [received] 诊所门户表示已收到全部内容。诊所系统尚未取走。
+        [collected] 诊所系统已取走并检查。
+        [filed] 正在诊所等待审阅。尚未进入您的病历。
+        [expired] 在诊所系统取走之前时间已过。
+        [recalled] 诊所在其进入您的病历之前将其移除。
+       *[other] 未发送。
+    }
+interface-send-cancelled =
+    { $reason ->
+        [interrupted] 未发送：已中断。如仍需要，请重新发送。
+        [link_removed] 未发送：与此诊所的连接已被移除。
+        [window_closed] 未发送：请求在完成前已关闭。
+        [portal_refused] 未发送：诊所门户未接受。
+       *[other] 未发送。上传已停止，未保留任何内容。
+    }
+interface-send-refused =
+    { $reason ->
+        [too_large] 诊所未接受：文件太大。
+        [type_not_allowed] 诊所未接受：不接受此类文件。
+        [active_content] 诊所未接受：文件包含可运行的内容。
+        [scan_rejected] 诊所未接受：病毒检查在文件中发现了问题。
+        [scan_unavailable] 诊所未接受：病毒检查未能及时进行。
+        [chain_mismatch] 诊所未接受：传输途中已损坏。
+        [hash_mismatch] 诊所未接受：传输途中已损坏。
+        [expired] 诊所未接受：时间已过。
+        [request_closed] 诊所未接受：请求已关闭。
+        [request_limit_exceeded] 诊所未接受：超出了请求允许的范围。
+        [none] 门户表示未被接受。
+       *[other] 诊所因技术原因未接受。
+    }
+interface-send-problem =
+    { $problem ->
+        [notAccepting] 此诊所目前不接受消息。
+        [keyUnverified] 无法检查诊所的密钥，因此未发送任何内容。
+        [unreachable] 无法连接诊所门户。请重试。
+        [deviceRemoved] 诊所已从您的门户帐户中移除此设备。
+        [requestClosed] 此请求已关闭。
+        [fileTooLarge] 文件对此请求来说太大。
+        [notPdf] 此文件不是 PDF。
+        [busy] 另一条消息正在发送。请等待其完成。
+        [refused] 诊所门户未接受。
+        [windowClosed] 消息完成前请求已关闭。未保留任何内容。
+        [interrupted] 发送已中断。未发送任何内容；您可以重新发送。
+       *[other] 无法向此诊所发送。
+    }
+interface-send-sent = 已发送。诊所门户已收到。

@@ -17,6 +17,7 @@ import { join } from "node:path";
 import test from "node:test";
 import {
   addHomeKeyNotice,
+  addPickerTrace,
   configureAndroidSecurity,
   copyLauncherIcons,
   declareCamera,
@@ -62,6 +63,12 @@ test("Android backup exclusions are applied exactly once", async () => {
       (activity.match(/override fun onWebViewCreate/g) ?? []).length,
       1,
     );
+    // The picker trace (#706) is there once too, run with the web view.
+    assert.equal(
+      (activity.match(/override fun onActivityResult/g) ?? []).length,
+      1,
+    );
+    assert.match(activity, /\n {8}tracePickers\(webView\)\n/);
     const manifest = await readFile(manifestPath, "utf8");
     assert.equal(
       (manifest.match(/android:allowBackup="false"/g) ?? []).length,
@@ -780,5 +787,106 @@ test("the Home key notice stops the configuration when it cannot be placed or wo
         ),
       ),
     /already overrides onDestroy/,
+  );
+});
+
+test("the picker trace is added once, inside the class, and writes fixed words only (#706)", () => {
+  const once = addPickerTrace(addHomeKeyNotice(PATCHED_ACTIVITY()));
+  assert.equal(addPickerTrace(once), once);
+  // Started with the web view, under the name the page looks for.
+  assert.match(
+    once,
+    /super\.onWebViewCreate\(webView\)\n {8}tracePickers\(webView\)\n/,
+  );
+  assert.match(
+    once,
+    /addJavascriptInterface\(PickerTrace\(\), "MyCarlosPicker"\)/,
+  );
+  // Every activity result is written, then passed on to the plugin that asked for it.
+  assert.match(
+    once,
+    /override fun onActivityResult\(requestCode: Int, resultCode: Int, data: Intent\?\) \{[\s\S]*?Log\.i\("MyCarlosPicker", "activity result arrived: " \+ result \+ ", with data=" \+ \(data != null\)\)\s*super\.onActivityResult\(requestCode, resultCode, data\)/s,
+  );
+  // After the plugin has been told, the page is nudged a few times with an event that carries
+  // nothing, so an answer held on the native side is delivered (#706).
+  assert.match(
+    once,
+    /super\.onActivityResult\(requestCode, resultCode, data\)\n {8}nudgePageAfterActivityResult\(\)\n {4}\}/,
+  );
+  assert.match(once, /longArrayOf\(300L, 1500L, 4000L\)/);
+  assert.match(
+    once,
+    /if \(!isDestroyed\) \{\s*pickerPage\?\.evaluateJavascript\(\s*"window\.dispatchEvent\(new Event\(\\"mycarlos-activity-result\\"\)\)", null\s*\)/,
+  );
+  assert.match(
+    once,
+    /private fun tracePickers\(webView: WebView\) \{\n {8}pickerPage = webView\n/,
+  );
+  // Of the result only its kind and whether it carried something: never the data itself.
+  assert.doesNotMatch(once, /\bdata\??\./);
+  // The page's word is written only when it is one of the page's own fixed words.
+  const words = [
+    ...once.matchAll(
+      /"(picked|cancelled|unanswered|late pick|late cancel|late refusal)" ?(?:,|->)/g,
+    ),
+  ].map((match) => match[1]);
+  assert.deepEqual(words, [
+    "picked",
+    "cancelled",
+    "unanswered",
+    "late pick",
+    "late cancel",
+    "late refusal",
+  ]);
+  assert.match(
+    once,
+    /else -> "other"\s*\}\s*Log\.i\("MyCarlosPicker", "page settled the pick: " \+ said\)/,
+  );
+  // The page may call that one method only: the Home-key notice's two, the system bars' and this.
+  assert.equal(
+    (once.match(/@JavascriptInterface/g) ?? []).length,
+    (addHomeKeyNotice(PATCHED_ACTIVITY()).match(/@JavascriptInterface/g) ?? [])
+      .length + 1,
+  );
+  // Inside the class, before what is declared after it; each import once, as a whole line, also
+  // where only "…IntentFilter" was there before.
+  assert.ok(once.indexOf("PickerTrace") < once.indexOf("private fun later"));
+  const needed = [
+    "import android.content.Intent",
+    "import android.os.Handler",
+    "import android.os.Looper",
+    "import android.util.Log",
+    "import android.webkit.JavascriptInterface",
+    "import android.webkit.WebView",
+  ];
+  const onlyFilter = addPickerTrace(
+    PATCHED_ACTIVITY().replace(
+      "package ca.carlos.mycarlos\n",
+      "package ca.carlos.mycarlos\n\nimport android.content.IntentFilter\n",
+    ),
+  );
+  for (const source of [once, onlyFilter]) {
+    const lines = source.split("\n").map((line) => line.trim());
+    for (const line of needed) {
+      assert.equal(lines.filter((each) => each === line).length, 1, line);
+    }
+  }
+});
+
+test("the picker trace stops the configuration when it cannot be placed or would clash", () => {
+  assert.throws(
+    () =>
+      addPickerTrace("package a\nclass MainActivity : TauriActivity() {}\n"),
+    /onWebViewCreate not found/,
+  );
+  assert.throws(
+    () =>
+      addPickerTrace(
+        PATCHED_ACTIVITY().replace(
+          "val a = 1",
+          "override fun onActivityResult(a: Int, b: Int, c: Intent?) {}",
+        ),
+      ),
+    /already overrides onActivityResult/,
   );
 });

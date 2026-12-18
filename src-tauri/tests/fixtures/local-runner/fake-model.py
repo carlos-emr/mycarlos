@@ -32,6 +32,14 @@ file or opens a connection. Modes, by argument:
   --progress-line T writes line T, with ID replaced by the request's id, before the answer
   --progress-other  writes a valid progress line of another request's id first
   --progress-every S  writes a reading line every S seconds, forever (for the time limit)
+  --deaf            greets, then never reads its input (for the full-pipe lock test, #682)
+  --deaf-answers    greets, never reads its input, but answers request 1 (the first a runner
+                    sends) with a model error, as a helper that answers without reading would
+  --closes-input    closes its input, greets and waits: every write to it fails
+  --answer-other    writes a whole answer of another request's id first (#691)
+  --chatter N F     after greeting, writes N lines of 1 MiB unasked, then creates file F (only
+                    once all N are written, so F missing means the writes are held up), then
+                    reads as usual (#691)
 """
 import json
 import sys
@@ -55,9 +63,35 @@ if "--mute" in args:
     sys.exit(0)
 if "--greet-after" in args:
     time.sleep(float(args[args.index("--greet-after") + 1]))
+if "--closes-input" in args:
+    # Before the greeting: the runner sends nothing until it has one, so its first write
+    # always meets a closed pipe.
+    import os
+
+    os.close(0)
 
 print(json.dumps({"hello": "mycarlos-model/1",
                   "model": {"name": "FAKE model", "sha256": "0" * 64}}), flush=True)
+
+if "--deaf" in args:
+    time.sleep(3600)
+    sys.exit(0)
+if "--deaf-answers" in args:
+    # Late enough that the runner's write is already stuck on the full pipe.
+    time.sleep(0.3)
+    print(json.dumps({"id": 1, "error": "FAKE answer to a request it never read"}), flush=True)
+    time.sleep(3600)
+    sys.exit(0)
+if "--closes-input" in args:
+    time.sleep(3600)
+    sys.exit(0)
+if "--chatter" in args:
+    at = args.index("--chatter")
+    for n in range(int(args[at + 1])):
+        print(json.dumps({"id": 0, "progress": "reading", "done": n, "total": 1,
+                          "pad": "z" * (1024 * 1024)}), flush=True)
+    with open(args[at + 2], "w") as done:
+        done.write("all written")
 
 for line in sys.stdin:
     line = line.strip()
@@ -69,6 +103,9 @@ for line in sys.stdin:
     if "--progress-other" in args:
         print(json.dumps({"id": request["id"] + 1000, "progress": "reading", "done": 1,
                           "total": 1}), flush=True)
+    if "--answer-other" in args:
+        print(json.dumps({"id": request["id"] + 1000, "text": "FAKE answer to another request"}),
+              flush=True)
     if "--progress-every" in args:
         every = float(args[args.index("--progress-every") + 1])
         done = 0

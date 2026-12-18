@@ -122,6 +122,28 @@ struct Staged {
 }
 
 impl VaultStore {
+    /// Refuses before any work when no vault is unlocked here: opening a passphrase package costs
+    /// an Argon2id derivation, which a locked vault must not pay for, nor let be tried through
+    /// (#695). Checked again, under the session lock, after the package is open: the vault may
+    /// lock in between. Recovery mode is not refused here but only after the open, so a wrong key
+    /// is still answered as a wrong key whatever the mode.
+    fn require_open_session(&self) -> Result<(), VaultError> {
+        self.session().as_ref().ok_or(VaultError::Locked)?;
+        Ok(())
+    }
+
+    /// Opens a package with its secret, one key derivation at a time as an unlock is: while
+    /// another runs, `Busy` asks to wait (#695). The flag is held only for the open, which is
+    /// where the derivation is, and not while the vault's session lock is held.
+    fn open_package<R: Read + Seek>(
+        &self,
+        source: R,
+        secret: PackageSecret<'_>,
+    ) -> Result<PackageReader<R>, VaultError> {
+        let _work = self.start_kdf_work()?;
+        Ok(PackageReader::open(source, secret)?)
+    }
+
     /// Reads a package's header, manifest and end with its key and says what it holds and
     /// whether this vault has it. Refuses a package that is cut short, altered or extended,
     /// or from a newer myCarlos. Nothing is written and no document is read.
@@ -132,7 +154,8 @@ impl VaultStore {
         today: &str,
         now_ms: u64,
     ) -> Result<ImportPreview, VaultError> {
-        let mut reader = PackageReader::open(source, secret)?;
+        self.require_open_session()?;
+        let mut reader = self.open_package(source, secret)?;
         reader.verify_tail()?;
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
@@ -152,7 +175,8 @@ impl VaultStore {
         today: &str,
         now_ms: u64,
     ) -> Result<ImportResult, VaultError> {
-        let mut reader = PackageReader::open(source, secret)?;
+        self.require_open_session()?;
+        let mut reader = self.open_package(source, secret)?;
         reader.verify_tail()?;
         let mut guard = self.session();
         let unlocked = guard.as_mut().ok_or(VaultError::Locked)?;
@@ -1450,23 +1474,6 @@ mod tests {
             .collect();
         assert_eq!(mine.len(), 3);
         assert_eq!(mine.iter().filter(|r| r.hidden.is_some()).count(), 1);
-        // Every document is the source's bytes, readable here; the parent's are not here.
-        let mut contents = Vec::new();
-        for record in &mine {
-            let mut out = Vec::new();
-            target.export(record.id, &mut out).unwrap();
-            contents.push(out);
-        }
-        let mut wanted = Vec::new();
-        for id in &source.records {
-            let mut out = Vec::new();
-            source.store.export(*id, &mut out).unwrap();
-            wanted.push(out);
-        }
-        assert_eq!(contents, wanted);
-        assert!(contents
-            .iter()
-            .all(|c| !c.windows(PARENT_MARKER.len()).any(|w| w == PARENT_MARKER)));
         // Ids are this vault's: none of the source's.
         for id in &source.records {
             assert!(mine.iter().all(|r| r.id != *id));
@@ -1474,12 +1481,20 @@ mod tests {
         // The vault's own labels, never the package's; nothing verified without a link.
         assert!(mine.iter().all(|r| r.source_label == MANUAL_IMPORT_LABEL));
         assert!(mine.iter().all(|r| r.verified_clinic_name.is_none()));
-        // The AI answer came with its document.
+        // The AI answer came with its document (a visible one). A hidden document's answers are
+        // not listed (#763).
         let answers: usize = mine
             .iter()
+            .filter(|r| r.hidden.is_none())
             .map(|r| target.ai_results(r.id).unwrap().len())
             .sum();
         assert_eq!(answers, 1);
+        for hidden in mine.iter().filter(|r| r.hidden.is_some()) {
+            assert!(matches!(
+                target.ai_results(hidden.id),
+                Err(VaultError::NotFound)
+            ));
+        }
         // The old history is on the profile, on this vault's record ids, and says so.
         let guard = target.session();
         let kept = guard
@@ -1509,6 +1524,29 @@ mod tests {
         target.lock();
         target.unlock(TARGET_PASSWORD).unwrap();
         assert_eq!(target.snapshot().unwrap().records.len(), 3);
+        // Every document is the source's bytes, readable here; the parent's are not here. A hidden
+        // document is read by no command (#763), so the hidden one is unhidden on both sides
+        // first: last, so that the history and state checks above see the import alone.
+        for record in mine.iter().filter(|r| r.hidden.is_some()) {
+            target.unhide_record(record.id).unwrap();
+        }
+        unhide_all(&source.store);
+        let mut contents = Vec::new();
+        for record in &mine {
+            let mut out = Vec::new();
+            target.export(record.id, &mut out).unwrap();
+            contents.push(out);
+        }
+        let mut wanted = Vec::new();
+        for id in &source.records {
+            let mut out = Vec::new();
+            source.store.export(*id, &mut out).unwrap();
+            wanted.push(out);
+        }
+        assert_eq!(contents, wanted);
+        assert!(contents
+            .iter()
+            .all(|c| !c.windows(PARENT_MARKER.len()).any(|w| w == PARENT_MARKER)));
     }
 
     #[test]
@@ -2192,7 +2230,92 @@ mod tests {
         assert_eq!(object_files(&target), files_before);
     }
 
+    #[test]
+    fn a_locked_vault_refuses_before_the_package_is_opened() {
+        // Not a package at all: opening it would fail as damaged. A locked vault is refused
+        // first, so no key derivation is paid for or tried through it (#695).
+        let not_a_package = b"FAKE-NOT-A-PACKAGE".repeat(64);
+        let (key, _) = generate_package_key();
+        let (_temp, target) = target_vault();
+        target.lock();
+        assert!(matches!(
+            target.inspect_profile_package(
+                Cursor::new(not_a_package.clone()),
+                PackageSecret::Key(&key),
+                "1970-01-01",
+                200,
+            ),
+            Err(VaultError::Locked)
+        ));
+        assert!(matches!(
+            take(&target, &not_a_package, &key, &options()),
+            Err(VaultError::Locked)
+        ));
+    }
+
+    #[test]
+    fn a_package_waits_while_another_key_derivation_runs() {
+        let source = source_vault();
+        let (key, _) = generate_package_key();
+        let (bytes, _) = export_bytes(&source, &key);
+        let (_temp, target) = target_vault();
+        let files_before = object_files(&target);
+        {
+            // An unlock, a passphrase change or another package's open is deriving (#695).
+            let _running = target.hold_kdf_work_for_test();
+            assert!(matches!(
+                target.inspect_profile_package(
+                    Cursor::new(bytes.clone()),
+                    PackageSecret::Key(&key),
+                    "1970-01-01",
+                    200,
+                ),
+                Err(VaultError::Busy)
+            ));
+            assert!(matches!(
+                take(&target, &bytes, &key, &options()),
+                Err(VaultError::Busy)
+            ));
+            assert_eq!(object_files(&target), files_before);
+        }
+        // Once it has ended, the same package opens and imports.
+        assert!(matches!(
+            take(&target, &bytes, &key, &options()),
+            Ok(ImportResult::Imported(_))
+        ));
+    }
+
+    #[test]
+    fn the_open_holds_the_derivation_flag_only_while_it_derives() {
+        let source = source_vault();
+        let (key, _) = generate_package_key();
+        let (bytes, _) = export_bytes(&source, &key);
+        let (_temp, target) = target_vault();
+        let reader = target
+            .open_package(Cursor::new(bytes), PackageSecret::Key(&key))
+            .unwrap();
+        // Released once open: an unlock is not kept waiting for the rest of the import.
+        drop(target.hold_kdf_work_for_test());
+        drop(reader);
+    }
+
     // --- A process killed part way (the recovery matrix's abrupt-termination harness) --------
+
+    /// Unhides every hidden document. No command reads a hidden document (#763), and these tests
+    /// compare every document's bytes once the state they check is settled.
+    fn unhide_all(store: &VaultStore) {
+        let hidden: Vec<Uuid> = store
+            .snapshot()
+            .unwrap()
+            .records
+            .iter()
+            .filter(|record| record.hidden.is_some())
+            .map(|record| record.id)
+            .collect();
+        for id in hidden {
+            store.unhide_record(id).unwrap();
+        }
+    }
 
     fn run_import_child(root: &Path, package: &Path, key_text: &str, boundary: &str) {
         let status = std::process::Command::new(std::env::current_exe().unwrap())
@@ -2250,6 +2373,8 @@ mod tests {
         let files = tempfile::tempdir().unwrap();
         let package = files.path().join("handover.mycarlosprofile");
         fs::write(&package, &bytes).unwrap();
+        // The package is made: the source's hidden document is unhidden to read what it holds.
+        unhide_all(&source.store);
         let mut wanted = Vec::new();
         for id in &source.records {
             let mut out = Vec::new();
@@ -2313,6 +2438,13 @@ mod tests {
                 .filter(|r| r.profile_id == person.id)
                 .collect();
             assert_eq!(mine.len(), 3, "{boundary}");
+            // Every document and answer reads back, and the same file is recognised.
+            assert!(target.verify_for_backup().is_ok(), "{boundary}");
+            let again = take(&target, &bytes, &key, &options()).unwrap();
+            assert!(matches!(again, ImportResult::AlreadyHere(_)), "{boundary}");
+            // Each document is the source's bytes: the hidden one unhidden first, as no command
+            // reads a hidden document (#763).
+            unhide_all(&target);
             let mut contents = Vec::new();
             for record in &mine {
                 let mut out = Vec::new();
@@ -2320,10 +2452,6 @@ mod tests {
                 contents.push(out);
             }
             assert_eq!(contents, wanted, "{boundary}");
-            // Every document and answer reads back, and the same file is recognised.
-            assert!(target.verify_for_backup().is_ok(), "{boundary}");
-            let again = take(&target, &bytes, &key, &options()).unwrap();
-            assert!(matches!(again, ImportResult::AlreadyHere(_)), "{boundary}");
         }
     }
 

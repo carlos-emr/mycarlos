@@ -406,6 +406,36 @@ describe("modal keyboard focus", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("wraps backwards to the summary when a closed section ends the dialog (#70)", async () => {
+    // The reader ends with a closed "Text on this page", whose text is itself a Tab stop.
+    function EndsClosed() {
+      const ref = useRef<HTMLElement>(null);
+      useModalFocus(true, ref, () => {});
+      return (
+        <section ref={ref} role="dialog" aria-modal="true" aria-label="Reader">
+          <input aria-label="Page" />
+          <button>Close</button>
+          <details>
+            <summary>Text on this page</summary>
+            <div tabIndex={0}>The text</div>
+          </details>
+        </section>
+      );
+    }
+    const user = userEvent.setup();
+    render(<EndsClosed />);
+    const page = screen.getByLabelText("Page");
+    const summary = screen.getByText("Text on this page");
+    expect(page).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(summary).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+    summary.focus();
+    await user.tab();
+    expect(page).toHaveFocus();
+  });
+
   it("preserves reverse traversal through a radio group with no selection", async () => {
     const user = userEvent.setup();
     render(<Fixture />);

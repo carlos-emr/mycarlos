@@ -152,6 +152,9 @@ and CI job), [docs/STATUS.md](docs/STATUS.md) (what is built, open work and pull
 | Third-party notices, against the lock files | `npm run test:notices` (**not in CI**: run it after any lock-file change) |
 | Vault format numbers, and the history examples in `VAULT_FORMAT.md` | `src-tauri/tests/vault_format_numbers.rs`, and a test in `src-tauri/src/vault.rs` |
 | What a store build may carry | `scripts/check-release-safety.mjs` (`npm run check:release-safety`), run by the Android release build only; not in CI |
+| Android permissions and features, against the built app's merged manifest | `src-tauri/android-permissions.json` with `npm run check:store-permissions` |
+| The iPhone's camera and microphone prompts, against the buttons that use them | `npm run check:purpose-strings` |
+| Every pre-release check in one command | `npm run release:check` ([RELEASE.md](RELEASE.md#the-release-check)); **not in CI** until the owner applies the workflow patches |
 | Rust and frontend coverage floors | `scripts/coverage-rust-floor.json` with `python3 scripts/coverage-rust.py`; [COVERAGE.md](COVERAGE.md) |
 
 Lists in the documents that no test checks (the CI job table, the decisions log, the open work) say when they were

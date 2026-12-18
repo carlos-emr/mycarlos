@@ -100,6 +100,12 @@ impl Sealer for LockedSealer {
         let LockScreen::OnlyVault(vault_id) = (self.screen)() else {
             return None;
         };
+        // Nothing is written beside the vault while the data folder cannot be kept out of device
+        // backups (#696): a start whose exclusion failed holds the share in memory, as a vault
+        // with no inbox does, and the next unlock (which checks the same) takes it.
+        if crate::backup_exclusion::ensure().is_err() {
+            return None;
+        }
         // That vault's own inbox, found by its id and never by search. A vault with no inbox yet
         // (not unlocked since the sealed inbox arrived) holds the share in memory, as before.
         let folder = InboxFolder::for_locked_vault(&self.base, vault_id)?;

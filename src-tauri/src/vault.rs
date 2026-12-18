@@ -45,6 +45,11 @@ mod cloud_keys;
 mod delivery;
 // Notice keys (#230): enrolled and wiped by the commands and the tray (tray_notices.rs).
 mod notice_keys;
+// A file the patient picked: a cloud drive's file is let through, a link never (#7).
+mod picked_file;
+pub(crate) use picked_file::open_picked_read;
+#[cfg_attr(not(any(desktop, test)), allow(unused_imports))]
+pub(crate) use picked_file::PickedReader;
 // The push hooks and the Preferences choice will call most of this (document_push.rs).
 #[cfg_attr(not(test), allow(dead_code))]
 mod remote_notices;
@@ -77,6 +82,8 @@ mod hidden_folders_tests;
 #[cfg(test)]
 mod hidden_profiles_tests;
 #[cfg(test)]
+mod hidden_records_tests;
+#[cfg(test)]
 mod manifest_write_tests;
 #[cfg(test)]
 mod new_marker_tests;
@@ -101,6 +108,10 @@ mod playback;
 mod recording;
 // A video the patient picks from their own files: checked, cleaned and sealed.
 mod picked_video;
+// What the patient sent to a clinic (#282, format 22): portal_send.rs and the send commands use it.
+#[cfg(test)]
+mod send_flow_tests;
+pub(crate) mod sent_record;
 
 use ai_results::StoredAiResult;
 pub use ai_results::{check_answer as check_ai_answer, AiResultInfo, AiResultInput, AiTool};
@@ -188,7 +199,15 @@ const MANIFEST_FORMAT_LINK_STATE: u32 = 20;
 /// Remembered cloud consent and the four cloud send/consent history events (#624).
 /// Both slots must be upgraded before an older reader could encounter one of those events.
 const MANIFEST_FORMAT_CLOUD_SEND: u32 = 21;
-const VAULT_FORMAT: u32 = MANIFEST_FORMAT_CLOUD_SEND;
+/// Format 22 (provisional, #282): the sent record (`sentRecord`: what the patient sent to a clinic,
+/// and each link's inbox key high-water mark) and the history events `sendQueued` and
+/// `sendStateChanged`. **Its number is taken at merge, with no gap** (VAULT_FORMAT.md, "Format numbers
+/// are taken at merge"): 21 is the cloud send's (#624, merged), so this is the next free number; it
+/// becomes a later one if another bump merges first. An older build refuses the vault as newer, so
+/// none drops the record or reads the events as a corrupt history. A renumber changes this line, the
+/// section in VAULT_FORMAT.md and the tests that name it (they use the constant).
+const MANIFEST_FORMAT_SENT_RECORD: u32 = 22;
+const VAULT_FORMAT: u32 = MANIFEST_FORMAT_SENT_RECORD;
 /// At most this many entries of a person's old history are kept on an imported profile.
 const MAX_IMPORTED_HISTORY: usize = 2_000;
 /// And at most this many across every imported profile of a vault, so that handing over many
@@ -492,6 +511,11 @@ pub enum VaultError {
     /// Not a typing mistake, so it is not `Invalid` (#710).
     #[error("the person's records could not be made into a handover package")]
     HandoverNotPrepared,
+    /// A file the patient picked could not be opened or read (a cloud drive's file that could not
+    /// be downloaded, a permission refused): a problem with that file, not with the vault's own
+    /// storage, so it is not `Storage` (#7).
+    #[error("a picked file could not be read")]
+    PickedFileNotRead,
     /// The handover package made from a person's records, before anything is typed or written,
     /// is over one of the package's limits (folders, documents, history entries, objects, or the
     /// size of one object or of a document's clinic evidence). A true statement about the person's
@@ -589,6 +613,16 @@ pub enum VaultError {
     NotPhoto,
 }
 
+/// Tests only: two refusals are equal when they print the same, data included, so a test can
+/// `assert_eq!` a refusal. Production code has no `==` here, as some variants carry errors that
+/// have none.
+#[cfg(test)]
+impl PartialEq for VaultError {
+    fn eq(&self, other: &Self) -> bool {
+        format!("{self:?}") == format!("{other:?}")
+    }
+}
+
 impl From<io::Error> for VaultError {
     fn from(error: io::Error) -> Self {
         if error
@@ -597,6 +631,8 @@ impl From<io::Error> for VaultError {
             .is_some()
         {
             Self::Cancelled
+        } else if picked_file::is_picked_file_not_read(&error) {
+            Self::PickedFileNotRead
         } else if matches!(
             error.kind(),
             io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
@@ -968,6 +1004,10 @@ struct Manifest {
     /// Every send still asks for its own native confirmation.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     cloud_ai_consent: bool,
+    /// What the patient sent to a clinic, and each link's inbox key high-water mark (#282).
+    /// Format 22 only (sent_record.rs).
+    #[serde(default, skip_serializing_if = "sent_record::SentRecord::is_empty")]
+    sent_record: sent_record::SentRecord,
 }
 
 impl Manifest {
@@ -1002,6 +1042,20 @@ impl Manifest {
                     .folder_ids
                     .iter()
                     .any(|folder_id| self.folder_in_reach(*folder_id)))
+    }
+
+    /// The document `record_id` if a per-document command may answer about it: in reach and not
+    /// hidden on its own or as damaged (#763). **Anything that returns a document's bytes or data
+    /// looks the document up here**: its view, photo, lock check and unlock, page boxes, text, a
+    /// saved copy and its name, video playback, its kept AI answers, the identifiers it is
+    /// checked against, and whether the camera made it. A hidden document is not found by any of
+    /// them, as an unknown one is. Unhiding, the hidden lists and moving a document to another
+    /// person act on it without answering about its contents, so they still ask
+    /// `record_in_reach`; backups and set-asides copy objects without this lookup.
+    pub(crate) fn readable_record(&self, record_id: Uuid) -> Option<&StoredRecord> {
+        self.records.iter().find(|record| {
+            record.id == record_id && record.hidden.is_none() && self.record_in_reach(record)
+        })
     }
 
     /// `record_in_reach` for a caller that filters many documents: `folders_in_reach` is the
@@ -1745,6 +1799,10 @@ pub struct VaultStore {
     /// Push notice tokens this run has handled, and whether one still waits for a check
     /// (remote_notices.rs). In memory only, and holds no link or clinic.
     push_inbox: Mutex<crate::document_push::PushInbox>,
+    /// The send to a clinic this run is uploading or may resume (#282, portal_send.rs): sealed
+    /// bytes only, never a content key. A lock empties it, after the session ticket moves, so an
+    /// upload that ends after a lock cannot put its bytes back.
+    send_slot: Mutex<crate::portal_send::SendSlot>,
 }
 
 impl VaultStore {
@@ -1775,6 +1833,7 @@ impl VaultStore {
             free_space: Mutex::new(Box::new(crate::disk_space::free_bytes)),
             camera_made: Mutex::new(None),
             push_inbox: Mutex::new(Default::default()),
+            send_slot: Mutex::new(Default::default()),
         }
     }
 
@@ -2134,6 +2193,39 @@ impl VaultStore {
         })
     }
 
+    /// Drops what this run of the app remembered about the vault that was here (#683): a new
+    /// vault set up in its place starts with none of it. The linked devices found gone, how far
+    /// each clinic code request got, and the list of camera-made records; the approval polling
+    /// progress went with `invalidate_collection_cache`. Ids and counts, never a document.
+    /// Called with the session held, as every reader of these takes them. Not the push inbox:
+    /// `admit_push_token` takes it before the session, and the tokens it has seen belong to the
+    /// device, not to a vault.
+    fn forget_run_state(&self) {
+        self.gone_links
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        self.approval_codes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        *self
+            .camera_made
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
+
+    /// `Locked` unless a session is open. For commands that change a setting of the device and
+    /// touch nothing in the vault (#679): the renderer only offers them while unlocked, and the
+    /// native side holds them to that (THREAT_MODEL.md IPC-01).
+    pub(crate) fn require_unlocked(&self) -> Result<(), VaultError> {
+        if self.session().is_some() {
+            Ok(())
+        } else {
+            Err(VaultError::Locked)
+        }
+    }
+
     /// Whether the vault is unlocked, without waiting: `None` while another call holds the
     /// session (an unlock or a transfer), or when it is poisoned (the next `session()` locks it).
     /// For the window's main thread, which must never wait on the vault (#206).
@@ -2293,6 +2385,7 @@ impl VaultStore {
                 refused_deliveries: Vec::new(),
                 cloud_ai_keys: Vec::new(),
                 cloud_ai_consent: false,
+                sent_record: Default::default(),
             };
             // The history's first entry (#71), in the stage like the rest. A
             // vault made after this run set one aside names where it went.
@@ -2707,6 +2800,13 @@ impl VaultStore {
         self.invalidate_collection_cache();
         self.portal_session.fetch_add(1, Ordering::AcqRel);
         run_at_test_boundary("portal.lock-after-ticket");
+        // After the ticket moved: a send parked for resuming belongs to the old session and can
+        // never resume, and an upload that ends now sees the new ticket and does not park again.
+        // Its sealed bytes go; it never had its content key here (portal_send.rs).
+        *self
+            .send_slot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Default::default();
         self.cancel_io.store(true, Ordering::Release);
         let locked = {
             let mut guard = self.session();
@@ -3413,6 +3513,18 @@ impl VaultStore {
     /// one-use code is transient: only the pending private seeds are persisted.
     pub fn portal_link_ticket(&self) -> u64 {
         self.portal_session.load(Ordering::Acquire)
+    }
+
+    /// Reads or changes the send slot (#282, portal_send.rs) under its own lock. Never called
+    /// with the session lock held by the closure's caller in a way that waits on it.
+    pub(crate) fn with_send_slot<T>(
+        &self,
+        f: impl FnOnce(&mut crate::portal_send::SendSlot) -> T,
+    ) -> T {
+        f(&mut self
+            .send_slot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()))
     }
 
     pub fn link_portal(
@@ -4795,9 +4907,7 @@ impl VaultStore {
     ) -> Result<(), VaultError> {
         let record = unlocked
             .manifest
-            .records
-            .iter()
-            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+            .readable_record(record_id)
             .ok_or(VaultError::NotFound)?;
         let original = prefer_original
             .then_some(record.original_pdf.as_ref())
@@ -4841,9 +4951,7 @@ impl VaultStore {
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
         let record = unlocked
             .manifest
-            .records
-            .iter()
-            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+            .readable_record(record_id)
             .ok_or(VaultError::NotFound)?;
         // The name is asked for just before a save picker opens. Refuse here, as
         // `export` will, so nobody chooses a destination for a lost object.
@@ -4992,15 +5100,10 @@ impl VaultStore {
         {
             let guard = self.session();
             let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
-            let record = unlocked
+            unlocked
                 .manifest
-                .records
-                .iter()
-                .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+                .readable_record(record_id)
                 .ok_or(VaultError::NotFound)?;
-            if record.hidden.is_some() {
-                return Err(VaultError::NotFound);
-            }
         }
         let id = Uuid::new_v4();
         let _in_flight = ExportInFlight::new(id);
@@ -5098,9 +5201,7 @@ impl VaultStore {
         }
         known.names.extend(former_names);
         let record = manifest
-            .records
-            .iter()
-            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+            .readable_record(record_id)
             .ok_or(VaultError::NotFound)?;
         if let Some(delivery) = record
             .delivery
@@ -6312,6 +6413,7 @@ impl VaultStore {
         self.idle.disarm();
         // How that vault's last session ended is nothing to the next one's.
         self.forget_last_session();
+        self.forget_run_state();
         let resumed = confirmed.is_none() && finish_pending_resets(&self.root)?;
         if !self.root.exists() {
             return if resumed {
@@ -7593,6 +7695,9 @@ fn validate_readable_manifest(manifest: &Manifest, vault_id: Uuid) -> Result<(),
     {
         return Err(VaultError::Corrupt);
     }
+    // Checked on every read: the record is new in format 22, so no earlier evaluation build
+    // wrote one at an older number, and one found there is damage.
+    sent_record::validate_sent_record(manifest)?;
 
     let mut profile_ids = HashSet::new();
     for profile in &manifest.profiles {
@@ -12412,16 +12517,21 @@ struct BackupReader<R: Read> {
 impl<R: Read> BackupReader<R> {
     fn new(mut inner: R) -> Result<Self, VaultError> {
         let mut magic = [0_u8; 16];
-        inner
-            .read_exact(&mut magic)
-            .map_err(|_| VaultError::BackupUnreadable)?;
+        // A file that does not begin as a backup is not one. A picked file that could not be read
+        // at all (a cloud folder's file while offline) is said as that, not as a damaged backup.
+        let not_a_backup = |error: io::Error| {
+            if picked_file::is_picked_file_not_read(&error) {
+                VaultError::PickedFileNotRead
+            } else {
+                VaultError::BackupUnreadable
+            }
+        };
+        inner.read_exact(&mut magic).map_err(not_a_backup)?;
         let left_out = if &magic == BACKUP_MAGIC {
             false
         } else if &magic == BACKUP_MAGIC_LEFT_OUT {
             let mut newline = [0_u8; 1];
-            inner
-                .read_exact(&mut newline)
-                .map_err(|_| VaultError::BackupUnreadable)?;
+            inner.read_exact(&mut newline).map_err(not_a_backup)?;
             if newline != *b"\n" {
                 return Err(VaultError::BackupUnreadable);
             }
@@ -13943,6 +14053,7 @@ mod tests {
             refused_deliveries: Vec::new(),
             cloud_ai_keys: Vec::new(),
             cloud_ai_consent: false,
+            sent_record: Default::default(),
         };
         (vault_id, manifest)
     }
@@ -14480,6 +14591,57 @@ mod tests {
         assert_eq!(set_aside_folders(&root).len(), 1);
         store.unlock(PASSWORD).unwrap();
         assert_eq!(store.snapshot().unwrap().records.len(), 2);
+    }
+
+    /// #683: a new vault set up where one was set aside starts with nothing this run remembered
+    /// about the old one. A lock keeps it (the control): it is the same vault afterwards.
+    #[test]
+    fn a_reset_forgets_what_this_run_remembered_about_the_vault_and_a_lock_does_not() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = VaultStore::new(temp.path().join("vault"));
+        store.create(PASSWORD, "Jamie", 1).unwrap();
+        let link = Uuid::new_v4();
+        let request = Uuid::new_v4();
+        let remember = || {
+            store.gone_links.lock().unwrap().insert(link);
+            store
+                .approval_codes
+                .lock()
+                .unwrap()
+                .insert(request, Default::default());
+        };
+        let remembered = || {
+            (
+                store.link_gone(link),
+                store.approval_codes.lock().unwrap().contains_key(&request),
+            )
+        };
+        remember();
+        store.lock();
+        assert_eq!(remembered(), (true, true));
+        store.unlock(PASSWORD).unwrap();
+        // Set aside while open, and again from the unlock screen.
+        store.reset().unwrap();
+        assert_eq!(remembered(), (false, false));
+        store.create(PASSWORD, "Jamie", 1).unwrap();
+        remember();
+        store.lock();
+        store.reset().unwrap();
+        assert_eq!(remembered(), (false, false));
+    }
+
+    /// #679: what the device-setting commands ask first.
+    #[test]
+    fn require_unlocked_is_locked_without_a_session() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = VaultStore::new(temp.path().join("vault"));
+        assert!(matches!(store.require_unlocked(), Err(VaultError::Locked)));
+        store.create(PASSWORD, "Jamie", 1).unwrap();
+        assert!(store.require_unlocked().is_ok());
+        store.lock();
+        assert!(matches!(store.require_unlocked(), Err(VaultError::Locked)));
+        store.unlock(PASSWORD).unwrap();
+        assert!(store.require_unlocked().is_ok());
     }
 
     #[test]
@@ -18422,6 +18584,51 @@ mod tests {
         assert_eq!(store.snapshot().unwrap().records.len(), 3);
     }
 
+    /// A backup picked from a cloud folder that cannot be downloaded (the follow-up to #747): the
+    /// failure is the picked file's, at the first read and at a later one, and neither a damaged
+    /// backup nor the vault's storage.
+    #[test]
+    fn a_picked_backup_that_cannot_be_read_is_said_of_the_file() {
+        // Gives what it holds, then fails as a cloud file does while offline.
+        struct ThenOffline(Cursor<Vec<u8>>);
+        impl Read for ThenOffline {
+            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+                match self.0.read(buffer)? {
+                    0 => Err(io::Error::other("the cloud operation was unsuccessful")),
+                    count => Ok(count),
+                }
+            }
+        }
+        let nothing = || ThenOffline(Cursor::new(Vec::new()));
+        let magic_only = || ThenOffline(Cursor::new(BACKUP_MAGIC.to_vec()));
+
+        // At the first read.
+        assert!(matches!(
+            BackupReader::new(PickedReader(nothing())).err(),
+            Some(VaultError::PickedFileNotRead)
+        ));
+        // After the file began as a backup.
+        let mut began = BackupReader::new(PickedReader(magic_only())).unwrap();
+        assert!(matches!(
+            began.next_entry(),
+            Err(VaultError::PickedFileNotRead)
+        ));
+
+        // Without the picked-file reader: a file that does not begin as a backup is not one, and
+        // a later failure is the storage's, as before.
+        assert!(matches!(
+            BackupReader::new(nothing()).err(),
+            Some(VaultError::BackupUnreadable)
+        ));
+        let mut plain = BackupReader::new(magic_only()).unwrap();
+        assert!(matches!(plain.next_entry(), Err(VaultError::Storage)));
+        // A picked file that simply ends early is still a damaged backup.
+        assert!(matches!(
+            BackupReader::new(PickedReader(Cursor::new(b"MYCARLOS".to_vec()))).err(),
+            Some(VaultError::BackupUnreadable)
+        ));
+    }
+
     #[test]
     fn locking_cancels_a_confirmed_restore_without_replacing_the_current_vault() {
         struct GatedBackup {
@@ -19978,6 +20185,7 @@ mod tests {
             refused_deliveries: Vec::new(),
             cloud_ai_keys: Vec::new(),
             cloud_ai_consent: false,
+            sent_record: Default::default(),
         }
     }
 

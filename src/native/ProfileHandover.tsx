@@ -139,7 +139,6 @@ export function ProfileExportDialog({
   const [profileId, setProfileId] = useState(people[0]?.id ?? "");
   // The offer made once the file is saved: hide this person in the vault. Off unless chosen.
   const [hideAfter, setHideAfter] = useState(false);
-  const [includeHistory, setIncludeHistory] = useState(true);
   const [kind, setKind] = useState<"generated" | "passphrase">("generated");
   const [passphrase, setPassphrase] = useState("");
   const [prepared, setPrepared] = useState<ProfileExportPrepared | null>(null);
@@ -194,7 +193,8 @@ export function ProfileExportDialog({
     try {
       const result = await bridge.prepareProfileExport({
         profileId: person.id,
-        includeHistory,
+        // A handover file always carries the history of its documents: there is no choice.
+        includeHistory: true,
         ...(kind === "passphrase" && { passphrase }),
       });
       setPrepared(result);
@@ -320,15 +320,6 @@ export function ProfileExportDialog({
                 </option>
               ))}
             </select>
-          </label>
-          <label className="restore-choice">
-            <input
-              type="checkbox"
-              checked={includeHistory}
-              disabled={busy !== ""}
-              onChange={(event) => setIncludeHistory(event.target.checked)}
-            />
-            {t("handover.export.history")}
           </label>
           <fieldset disabled={busy !== ""}>
             <legend>{t("handover.export.keyKind.legend")}</legend>

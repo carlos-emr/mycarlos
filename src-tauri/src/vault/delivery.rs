@@ -109,9 +109,7 @@ impl VaultStore {
             {
                 return None;
             }
-            let record = open.manifest.records.iter().find(|r| {
-                r.id == record_id && r.hidden.is_none() && open.manifest.record_in_reach(r)
-            })?;
+            let record = open.manifest.readable_record(record_id)?;
             if record.delivery.as_ref()?.link_id != link.id
                 || !valid_custody(record, &open.manifest.portal_links)
             {

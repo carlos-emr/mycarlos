@@ -201,6 +201,9 @@ export async function fakeVault(
                 trayReady: false,
                 pausedWhileLocked: false,
               };
+            // Not a Mac: no Time Machine choice (#696).
+            case "backup_time_machine_status":
+              return { supported: false, included: false };
             case "vault_notification_status":
               return {
                 supported: false,
@@ -312,6 +315,11 @@ export async function fakeVault(
               return;
             case "vault_check_documents":
               return { added: 0, refused: 0, issues: [], receiptsPending: 0 };
+            // Sending to a clinic (#282): no clinic offers it, nothing was sent.
+            case "vault_send_clinics":
+              return [];
+            case "vault_sent_messages":
+              return { messages: [], pruned: 0 };
             case "vault_hide_record":
             case "vault_unhide_record":
               for (const record of snapshot.records)
@@ -674,8 +682,7 @@ export async function walk(page: Page, where: string, scope = "body") {
 }
 
 /** The walk itself: the stops' names, and what is wrong (see walk()). */
-export async function tabRound(page: Page, scope = "body") {
-  const limit = 150;
+export async function tabRound(page: Page, scope = "body", limit = 150) {
   // Tab goes on from the last place focus was, so the walk starts from a
   // marker at the top of the page that Tab itself never stops at.
   await page.evaluate(() => {

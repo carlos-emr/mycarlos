@@ -55,6 +55,10 @@ import { StrictMode, createElement } from "react";
 import type { ComponentProps } from "react";
 import VaultApp from "./VaultApp";
 import { HOME_KEY_EVENT } from "./androidHomeKey";
+import {
+  ACTIVITY_RESULT_EVENT,
+  UNANSWERED_PICK_WAIT_MS,
+} from "./unansweredPick";
 
 // The library is handed the bridge `VaultApp` wraps (`trackedBridge`), and nothing else in a test
 // can reach it. This wrapper renders the real library and only remembers that bridge, so a test
@@ -76,6 +80,7 @@ vi.mock("./native/VaultLibrary", async (importOriginal) => {
 });
 import type {
   ImportOutcome,
+  ImportPick,
   PortalApprovalCheck,
   PortalLinkSummary,
   PersonDetails,
@@ -1246,6 +1251,113 @@ describe("durable vault UI", () => {
       expect(await screen.findByText(/No files selected/)).toBeVisible();
       expect(bridge.importPickedFiles).not.toHaveBeenCalled();
       expect(bridge.importPickedVideo).not.toHaveBeenCalled();
+    });
+
+    /** A combined pick the picker never answers: the page hidden under it, then shown again, and
+     * the wait run out, so the page has settled it as nothing picked (#706). */
+    async function unansweredPick() {
+      let answerLate!: (picked: ImportPick | null) => void;
+      const bridge = await openWithPick(null, {
+        pickImportAny: vi.fn(
+          () =>
+            new Promise<ImportPick | null>((resolve) => {
+              answerLate = resolve;
+            }),
+        ),
+      });
+      await waitFor(() => expect(bridge.pickImportAny).toHaveBeenCalled());
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      // Android hides the page under the picker; Back brings it back, and no answer comes.
+      const visibility = vi
+        .spyOn(document, "visibilityState", "get")
+        .mockReturnValue("hidden");
+      onTestFinished(() => visibility.mockRestore());
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      visibility.mockReturnValue("visible");
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(UNANSWERED_PICK_WAIT_MS);
+      });
+
+      expect(await screen.findByText(/No files selected/)).toBeVisible();
+      expect(bridge.importPickedFiles).not.toHaveBeenCalled();
+      // Back from the picker is not leaving the app: the vault is still open.
+      expect(bridge.lock).not.toHaveBeenCalled();
+      return { bridge, answerLate, visibility };
+    }
+
+    it("locks as usual when the page is left after a pick the picker never answered (#706)", async () => {
+      const { bridge, visibility } = await unansweredPick();
+      // The settled pick no longer counts as an open picker: leaving the app locks the vault.
+      visibility.mockReturnValue("hidden");
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await waitFor(() => expect(bridge.lock).toHaveBeenCalled());
+    });
+
+    it("asks the vault's status when Android says a result came back, only while a pick is owed (#706)", async () => {
+      let answer!: (picked: ImportPick | null) => void;
+      const bridge = await openWithPick(null, {
+        pickImportAny: vi.fn(
+          () =>
+            new Promise<ImportPick | null>((resolve) => {
+              answer = resolve;
+            }),
+        ),
+      });
+      await waitFor(() => expect(bridge.pickImportAny).toHaveBeenCalled());
+      const statusCalls = () => vi.mocked(bridge.status).mock.calls.length;
+
+      // The picker is open and its answer is owed: the notice makes one call, which is what wakes
+      // the native side and brings a held answer.
+      const before = statusCalls();
+      await act(async () => {
+        window.dispatchEvent(new Event(ACTIVITY_RESULT_EVENT));
+      });
+      expect(statusCalls()).toBe(before + 1);
+      // It is not use of the app: the automatic lock is not postponed by it.
+      expect(bridge.lock).not.toHaveBeenCalled();
+
+      // Once the pick has settled, a later notice asks nothing.
+      await act(async () => {
+        answer(null);
+      });
+      expect(await screen.findByText(/No files selected/)).toBeVisible();
+      const settled = statusCalls();
+      await act(async () => {
+        window.dispatchEvent(new Event(ACTIVITY_RESULT_EVENT));
+      });
+      expect(statusCalls()).toBe(settled);
+    });
+
+    it("settles a pick the picker never answers, and still adds files it brings late (#706)", async () => {
+      const { bridge, answerLate } = await unansweredPick();
+
+      // Files the picker brings after all are added, once, where the pick was opened for, and no
+      // picker opens again.
+      await act(async () => {
+        answerLate({ kind: "documents", pickId: "pick-late" });
+      });
+      await waitFor(() =>
+        expect(bridge.importPickedFiles).toHaveBeenCalledWith(
+          "pick-late",
+          "profile-1",
+          [],
+        ),
+      );
+      expect(bridge.importPickedFiles).toHaveBeenCalledTimes(1);
+      expect(bridge.pickImportAny).toHaveBeenCalledTimes(1);
+      expect(
+        await screen.findByText(humanText("1 document encrypted and added.")),
+      ).toBeVisible();
     });
   });
 
@@ -8093,6 +8205,13 @@ describe("durable vault UI", () => {
     scanLinkQr: "allowed",
     stopCheckingPortalLink: "write",
     removeIncompletePortalLinks: "write",
+    // Sending to a clinic (#282): asking keeps the clinic's inbox key mark, sending keeps the
+    // message, and the sent list marks interrupted sends. Picking a file only reads.
+    sendClinics: "write",
+    sendablePdfs: "allowed",
+    sendToClinic: "write",
+    resumeSend: "write",
+    sentMessages: "write",
     connectPortal: "write",
     // Removes a link that has delivered nothing: a change to the vault (main's #476 added it).
     removePortalLink: "write",
@@ -8752,6 +8871,9 @@ describe("durable vault UI", () => {
     "VaultApp.tsx notice.setAsideNamed": "unmounted",
     "native/AiModelSetting.tsx ai.model.accepted": "unmounted",
     "native/FileUnder.tsx fileUnder.clinicWords": "unmounted",
+    // The send review (#282): inside the library's Shared with me, which the lock removes.
+    "native/send/ClinicRequests.tsx interface.send.file": "unmounted",
+    "native/send/ClinicRequests.tsx interface.send.to": "unmounted",
     "native/FileUnder.tsx fileUnder.confirm": "unmounted",
     "native/FileUnder.tsx fileUnder.saveDetails": "unmounted",
     "native/FileUnder.tsx fileUnder.saveDetailsOnly": "unmounted",

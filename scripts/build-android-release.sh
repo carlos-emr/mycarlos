@@ -41,6 +41,16 @@ echo "Building myCarlos $version with versionCode $code"
 
 node scripts/check-android-release-settings.mjs --ndk "$NDK_HOME"
 npm ci
+# The same dependency gates the CI audit job runs (#688), so that a release built here does not ship
+# what CI would refuse: the vendored native patches must be the reviewed ones; Cargo.lock must
+# already say what is built (the graph check reads it with `cargo metadata --locked`; the Tauri CLI
+# runs cargo without --locked, so a stale lock would otherwise be updated silently); no Rust
+# dependency may have a known advisory; and no production npm one a high or critical one.
+command -v cargo-audit >/dev/null || { echo "cargo-audit is needed: cargo install cargo-audit --version 0.22.2 --locked" >&2; exit 1; }
+python3 scripts/verify-native-vendor.py
+python3 scripts/check-native-dependency-graph.py
+python3 scripts/audit-native-dependencies.py
+npm audit --omit=dev --audit-level=high
 rm -rf src-tauri/gen/android
 npm run tauri android init -- --ci
 node scripts/check-android-release-settings.mjs --generated

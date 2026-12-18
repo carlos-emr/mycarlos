@@ -8,6 +8,8 @@
     "allow-audio-outputs",
     "allow-audio-play-clip",
     "allow-audio-stop-clip",
+    "allow-backup-time-machine-status",
+    "allow-backup-set-time-machine",
     "allow-background-status",
     "allow-background-set-keep-running",
     "allow-background-set-start-at-login",
@@ -148,6 +150,11 @@
     "allow-vault-hide-folder",
     "allow-vault-restore-folder",
     "allow-vault-hide-unavailable-records",
+    "allow-vault-send-clinics",
+    "allow-vault-sendable-pdfs",
+    "allow-vault-send-to-clinic",
+    "allow-vault-resume-send",
+    "allow-vault-sent-messages",
     "allow-vault-reset"
   ]
 }

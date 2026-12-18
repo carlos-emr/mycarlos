@@ -1888,6 +1888,10 @@ interface-history-event-folderHidden = Folder hidden
 
 interface-history-event-folderRestored = Folder restored
 
+interface-history-event-sendQueued = Message to a clinic prepared
+
+interface-history-event-sendStateChanged = Message to a clinic: status changed
+
 interface-history-event-readingAidFiled = Reading aid saved
 
 interface-history-event-recoveryKeySet = Recovery key set up
@@ -2660,6 +2664,18 @@ background-startAtLoginHelp = myCarlos starts when you sign in to this computer.
 background-paused = While your vault is locked, myCarlos cannot check for new clinic documents. Unlock it to check.
 background-unavailable = A background icon is not available on this computer. myCarlos closes completely when you close its window.
 background-error = This setting could not be changed. It stays as it was.
+
+# Settings > Preferences on a Mac (#696): whether the vault is part of Time Machine backups. Off unless turned on.
+timeMachine-title = Time Machine
+timeMachine-include = Include my vault in Time Machine backups
+timeMachine-summary = Off unless you turn it on: your vault is kept out of this Mac’s Time Machine backups, and the encrypted myCarlos backup you save is your copy.
+timeMachine-help = Your vault is encrypted, but a Time Machine backup would still copy it to the backup disk, where it stays as long as that disk keeps it. With this on, Time Machine backs up myCarlos’s folder with the rest of your Mac, and restoring your Mac brings your vault back. With it off, only a myCarlos backup does. Either way, you can make an encrypted myCarlos backup.
+timeMachine-error = This setting could not be changed. It stays as it was.
+# Turning it off was kept, but the exclusion could not be set: the vault stays closed until it can be.
+timeMachine-excludeFailed = myCarlos could not keep your vault out of Time Machine. Until it can, your vault does not open. Try again, or turn this on.
+# On, but the folder is still excluded (the exclusion could not be removed or read back): the switch must not say Time Machine has it.
+timeMachine-leftOut = myCarlos could not include your vault in Time Machine, so it is still left out of Time Machine backups. myCarlos tries again each time it starts. Until then, keep your myCarlos backup up to date.
+preferences-moreTimeMachine = More about Time Machine
 native-tray-open = Open myCarlos
 native-tray-quit = Quit myCarlos
 native-tray-tooltip = myCarlos
@@ -2681,7 +2697,8 @@ native-tray-date =
         [m11] Nov { $day }
        *[m12] Dec { $day }
     }
-native-cameraScanUsage = myCarlos opens the camera only when you tap Scan the QR code, to read the QR code on your patient portal's Link myCarlos page. Nothing is saved or sent.
+native-cameraUsage = myCarlos uses the camera only when you tap Take photo or Record video, to save a photo or a video of a health document. Photos and videos stay locked in myCarlos.
+native-microphoneUsage = myCarlos uses the microphone only when you tap Record video, to record sound with the video. Videos stay locked in myCarlos.
 
 ai-summary-again = Summarize again
 
@@ -2952,6 +2969,9 @@ backupReminder-android = On an Android phone or tablet, your vault is not part o
 
 backupReminder-computer = Your vault is kept only on this computer. If this computer is lost, replaced or reset without a myCarlos backup, and your own computer backups do not include myCarlos’s folder, you lose your vault.
 
+# A Mac whose vault is kept out of Time Machine (the Preferences choice, off unless turned on; #696).
+backupReminder-mac = On this Mac, your vault is not part of Time Machine backups. If this Mac is lost, replaced or reset, only a myCarlos backup brings your vault back: without one, you lose it. You can include your vault in Time Machine in Preferences.
+
 backupReminder-make = Make an encrypted backup
 
 backupReminder-notNow = Not now
@@ -2974,8 +2994,6 @@ handover-export-about = This makes a file holding one person's documents, with a
 handover-export-caution = This copies health records. A letter may name other people, such as a parent or guardian, and each document is copied whole and unedited. Check that the person who will open the file is the right one and can read it.
 
 handover-export-person = Whose records
-
-handover-export-history = Include the history of these documents (when they were added, renamed or moved)
 
 handover-export-keyKind-legend = How the file is locked
 
@@ -3173,7 +3191,9 @@ native-error-53 = The passphrase contains a line break or a tab. Remove it (a pa
 
 native-error-54 = This person's records could not be made ready to hand over, so nothing was saved. Nothing you typed caused this. Try again, and if it keeps happening, report it.
 
-native-error-55 = This person's records are too large for one handover file, so nothing was saved. Nothing you typed caused this. Hand over fewer documents: if the history is included, try without it, or move some documents to another person and hand each person over on their own.
+native-error-55 = This person's records are too large for one handover file, so nothing was saved. Nothing you typed caused this. Hand over fewer documents: move some documents to another person and hand each person over on their own.
+
+native-error-56 = myCarlos couldn't read one of the files you chose, so nothing was added. If the file is kept in a cloud folder such as OneDrive, connect to the internet or open the file once on this computer, then try again.
 
 hiddenPeople-title = Hidden people
 
@@ -3546,3 +3566,100 @@ cloudAi-keyTestBusy = The service is busy. Try again later.
 cloudAi-keyTestUnexpected = The test gave an answer that was not expected.
 cloudAi-keyTestUnreachable = The service could not be reached.
 notification-android-newDocument = A new document is available in myCarlos.
+
+## Sending a file to a clinic that asked for it (#282). The words of a request are the clinic's own.
+
+interface-send-heading = Requests from your clinic
+interface-send-asks = { $provider } asks for:
+interface-send-why = Why: { $why }
+interface-send-until = Open until { $date }
+interface-send-oneFile = One PDF you added yourself, up to { $size }
+interface-send-closed = This request is closed.
+interface-send-unreadable =
+    { $count ->
+        [one] One request could not be checked as your clinic's, so it is not shown.
+       *[other] { $count } requests could not be checked as your clinic's, so they are not shown.
+    }
+interface-send-sendFile = Send a file
+# The accessible name of a request's Send button: the visible words first, then what is asked for.
+interface-send-sendFileNamed = Send a file, { $need }
+interface-send-pickHeading = Choose a PDF you added
+interface-send-pickNone = There is no PDF you added yourself. Add the file to your vault first, then come back.
+interface-send-pickTooLarge = Too large for this request
+interface-send-back = Back
+interface-send-reviewHeading = Check before you send
+interface-send-to = To: { $clinic }
+interface-send-askedBy = Asked by: { $provider }
+interface-send-file = File: { $name }
+interface-send-fileType = Type: PDF
+interface-send-fileSize = Size: { $size }
+# Decision 10 of the send contract: this exact notice, before every send.
+interface-send-emergency = This is not for emergencies. If you need help now, call 911 or go to the nearest emergency department. The clinic may not read this for some days.
+interface-send-send = Send
+interface-send-sending = Sending…
+interface-send-tryAgain = Try again
+interface-send-checkAgain = Check again
+interface-send-sentHeading = What you sent
+interface-send-pruned =
+    { $count ->
+        [one] One older message is no longer listed.
+       *[other] { $count } older messages are no longer listed.
+    }
+interface-send-unverifiedAck = An answer arrived that could not be checked as your clinic's. It was not used.
+interface-send-portalSays =
+    { $status ->
+        [refused] The portal says it was not accepted, but the clinic's system has not said so.
+       *[other] The portal says the time ran out, but the clinic's system has not said so.
+    }
+interface-send-noAnswer = No answer from the clinic's system. Ask the clinic.
+# What each state of a sent message means. Never "read", "seen" or "reviewed".
+interface-send-status =
+    { $status ->
+        [queued] Kept on this device. Nothing has been sent yet.
+        [sending] Sending. The upload is not finished.
+        [received] The clinic's portal says it has all of it. The clinic's system has not collected it yet.
+        [collected] The clinic's system collected and checked it.
+        [filed] Waiting for review at the clinic. It is not in your chart yet.
+        [expired] The time ran out before the clinic's system collected it.
+        [recalled] The clinic removed it before it went into your chart.
+       *[other] Not sent.
+    }
+interface-send-cancelled =
+    { $reason ->
+        [interrupted] Not sent: it was interrupted. Send it again if you still need to.
+        [link_removed] Not sent: the link to this clinic was removed.
+        [window_closed] Not sent: the request closed before it was finished.
+        [portal_refused] Not sent: the clinic's portal did not take it.
+       *[other] Not sent. The upload was stopped and nothing was kept.
+    }
+interface-send-refused =
+    { $reason ->
+        [too_large] Not accepted by the clinic: the file is too large.
+        [type_not_allowed] Not accepted by the clinic: this kind of file is not accepted.
+        [active_content] Not accepted by the clinic: the file contains something that can run.
+        [scan_rejected] Not accepted by the clinic: the virus check found something in the file.
+        [scan_unavailable] Not accepted by the clinic: the virus check was not available in time.
+        [chain_mismatch] Not accepted by the clinic: it was damaged on the way.
+        [hash_mismatch] Not accepted by the clinic: it was damaged on the way.
+        [expired] Not accepted by the clinic: the time ran out.
+        [request_closed] Not accepted by the clinic: the request was already closed.
+        [request_limit_exceeded] Not accepted by the clinic: it was more than the request allowed.
+        [none] The portal says it was not accepted.
+       *[other] Not accepted by the clinic, for a technical reason.
+    }
+interface-send-problem =
+    { $problem ->
+        [notAccepting] This clinic is not accepting messages now.
+        [keyUnverified] The clinic's key could not be checked, so nothing was sent.
+        [unreachable] The clinic's portal could not be reached. Try again.
+        [deviceRemoved] The clinic removed this device from your portal account.
+        [requestClosed] This request is closed.
+        [fileTooLarge] The file is too large for this request.
+        [notPdf] This file is not a PDF.
+        [busy] Another message is being sent. Wait for it to finish.
+        [refused] The clinic's portal did not take it.
+        [windowClosed] The request closed before the message was finished. Nothing was kept.
+        [interrupted] The send was interrupted. Nothing was sent; you can send it again.
+       *[other] Sending to this clinic is not available.
+    }
+interface-send-sent = Sent. The clinic's portal has it.

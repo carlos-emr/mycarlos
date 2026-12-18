@@ -130,6 +130,11 @@ export const CAMERA_PLATFORMS: ReadonlySet<string> = new Set([
   "ios",
 ]);
 
+/** Where Scan the QR code is offered on the Link myCarlos form (#639): Android only, as the
+ * iPhone scanner is not in this build. Adding "ios" here is the change that adds it, and
+ * scripts/check-purpose-strings.mjs then fails until the iPhone's camera prompt names it. */
+export const QR_SCAN_PLATFORMS: ReadonlySet<string> = new Set(["android"]);
+
 /** Phones: their own words for where the camera is allowed, and the system's
  * permission question can hide the app while it is asked. */
 export const isPhone = (platform: string) =>

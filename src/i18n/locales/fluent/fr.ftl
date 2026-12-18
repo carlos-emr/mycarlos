@@ -1912,6 +1912,12 @@ interface-history-event-folderHidden = Dossier masqué
 
 interface-history-event-folderRestored = Dossier rétabli
 
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendQueued = Message à une clinique préparé
+
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendStateChanged = Message à une clinique : état modifié
+
 interface-history-event-readingAidFiled = Aide à la lecture enregistrée
 
 interface-history-event-recoveryKeySet = Clé de récupération configurée
@@ -2686,11 +2692,21 @@ background-startAtLoginHelp = myCarlos démarre lorsque vous ouvrez votre sessio
 background-paused = Tant que votre coffre est verrouillé, myCarlos ne peut pas vérifier les nouveaux documents de la clinique. Déverrouillez-le pour vérifier.
 background-unavailable = Une icône d’arrière-plan n’est pas disponible sur cet ordinateur. myCarlos se ferme complètement lorsque vous fermez sa fenêtre.
 background-error = Ce réglage n’a pas pu être modifié. Il reste tel qu’il était.
+
+timeMachine-title = Time Machine
+timeMachine-include = Inclure mon coffre dans les sauvegardes Time Machine
+timeMachine-summary = Désactivé sauf si vous l’activez : votre coffre est tenu à l’écart des sauvegardes Time Machine de ce Mac, et la sauvegarde myCarlos chiffrée que vous enregistrez est votre copie.
+timeMachine-help = Votre coffre est chiffré, mais une sauvegarde Time Machine le copierait tout de même sur le disque de sauvegarde, où il reste aussi longtemps que ce disque le conserve. Avec ce choix activé, Time Machine sauvegarde le dossier de myCarlos avec le reste de votre Mac, et la restauration de votre Mac récupère votre coffre. Désactivé, seule une sauvegarde myCarlos le fait. Dans les deux cas, vous pouvez faire une sauvegarde myCarlos chiffrée.
+timeMachine-error = Ce réglage n’a pas pu être modifié. Il reste tel qu’il était.
+timeMachine-excludeFailed = myCarlos n’a pas pu tenir votre coffre à l’écart de Time Machine. Tant que ce n’est pas possible, votre coffre ne s’ouvre pas. Réessayez, ou activez ce choix.
+timeMachine-leftOut = myCarlos n’a pas pu inclure votre coffre dans Time Machine : il reste donc exclu des sauvegardes Time Machine. myCarlos réessaie à chaque démarrage. D’ici là, gardez votre sauvegarde myCarlos à jour.
+preferences-moreTimeMachine = En savoir plus sur Time Machine
 native-tray-open = Ouvrir myCarlos
 native-tray-quit = Quitter myCarlos
 native-tray-tooltip = myCarlos
 
-native-cameraScanUsage = myCarlos n’ouvre l’appareil photo que lorsque vous touchez Scanner le code QR, pour lire le code QR de la page Associer myCarlos de votre portail patient. Rien n’est enregistré ni envoyé.
+native-cameraUsage = myCarlos n’utilise l’appareil photo que lorsque vous touchez Prendre une photo ou Enregistrer une vidéo, pour enregistrer une photo ou une vidéo d’un document de santé. Les photos et les vidéos restent verrouillées dans myCarlos.
+native-microphoneUsage = myCarlos n’utilise le micro que lorsque vous touchez Enregistrer une vidéo, pour enregistrer le son de la vidéo. Les vidéos restent verrouillées dans myCarlos.
 native-tray-waiting = Un nouveau document est en attente. Déverrouillez myCarlos pour le voir.
 native-tray-waitingBy = Un nouveau document est en attente. Déverrouillez myCarlos au plus tard le { $date } pour le recevoir.
 native-tray-date =
@@ -2978,6 +2994,8 @@ backupReminder-android = Sur un téléphone ou une tablette Android, votre coffr
 
 backupReminder-computer = Votre coffre n’est conservé que sur cet ordinateur. Si cet ordinateur est perdu, remplacé ou réinitialisé sans sauvegarde myCarlos, et que vos propres sauvegardes d’ordinateur n’incluent pas le dossier de myCarlos, vous perdez votre coffre.
 
+backupReminder-mac = Sur ce Mac, votre coffre ne fait pas partie des sauvegardes Time Machine. Si ce Mac est perdu, remplacé ou réinitialisé, seule une sauvegarde myCarlos permet de récupérer votre coffre : sans elle, vous le perdez. Vous pouvez inclure votre coffre dans Time Machine dans les Préférences.
+
 backupReminder-make = Faire une sauvegarde chiffrée
 
 backupReminder-notNow = Pas maintenant
@@ -3000,8 +3018,6 @@ handover-export-about = Cela crée un fichier contenant les documents d'une pers
 handover-export-caution = Cela copie des dossiers de santé. Une lettre peut nommer d'autres personnes, comme un parent ou un tuteur, et chaque document est copié en entier, sans modification. Vérifiez que la personne qui ouvrira le fichier est la bonne et qu'elle peut le lire.
 
 handover-export-person = De qui sont les dossiers
-
-handover-export-history = Inclure l'historique de ces documents (quand ils ont été ajoutés, renommés ou déplacés)
 
 handover-export-keyKind-legend = Comment le fichier est verrouillé
 
@@ -3199,7 +3215,9 @@ native-error-53 = La phrase secrète contient un saut de ligne ou une tabulation
 
 native-error-54 = Les dossiers de cette personne n'ont pas pu être préparés pour être transmis, donc rien n'a été enregistré. Rien de ce que vous avez saisi n'en est la cause. Réessayez et, si cela se reproduit, signalez-le.
 
-native-error-55 = Les dossiers de cette personne sont trop volumineux pour un seul fichier de transmission, donc rien n'a été enregistré. Rien de ce que vous avez saisi n'en est la cause. Transmettez moins de documents : si l'historique est inclus, réessayez sans lui, ou déplacez certains documents vers une autre personne et transmettez chaque personne séparément.
+native-error-55 = Les dossiers de cette personne sont trop volumineux pour un seul fichier de transmission, donc rien n'a été enregistré. Rien de ce que vous avez saisi n'en est la cause. Transmettez moins de documents : déplacez certains documents vers une autre personne et transmettez chaque personne séparément.
+
+native-error-56 = myCarlos n'a pas pu lire l'un des fichiers que vous avez choisis, donc rien n'a été ajouté. Si le fichier se trouve dans un dossier infonuagique comme OneDrive, connectez-vous à Internet ou ouvrez le fichier une fois sur cet ordinateur, puis réessayez.
 
 hiddenPeople-title = Personnes masquées
 
@@ -3576,3 +3594,97 @@ cloudAi-keyTestBusy = Le service est occupé. Réessayez plus tard.
 cloudAi-keyTestUnexpected = Le test a donné une réponse inattendue.
 cloudAi-keyTestUnreachable = Le service est inaccessible.
 notification-android-newDocument = Un nouveau document est disponible dans myCarlos.
+
+## DRAFT: agent translation of the sending texts (#282), not reviewed (15 Dec 2026).
+
+interface-send-heading = Demandes de votre clinique
+interface-send-asks = { $provider } demande :
+interface-send-why = Pourquoi : { $why }
+interface-send-until = Ouverte jusqu’au { $date }
+interface-send-oneFile = Un PDF que vous avez ajouté vous-même, jusqu’à { $size }
+interface-send-closed = Cette demande est fermée.
+interface-send-unreadable =
+    { $count ->
+        [one] Une demande n’a pas pu être vérifiée comme venant de votre clinique ; elle n’est pas affichée.
+       *[other] { $count } demandes n’ont pas pu être vérifiées comme venant de votre clinique ; elles ne sont pas affichées.
+    }
+interface-send-sendFile = Envoyer un fichier
+interface-send-sendFileNamed = Envoyer un fichier, { $need }
+interface-send-pickHeading = Choisissez un PDF que vous avez ajouté
+interface-send-pickNone = Vous n’avez ajouté aucun PDF vous-même. Ajoutez d’abord le fichier à votre coffre, puis revenez.
+interface-send-pickTooLarge = Trop volumineux pour cette demande
+interface-send-back = Retour
+interface-send-reviewHeading = Vérifiez avant d’envoyer
+interface-send-to = À : { $clinic }
+interface-send-askedBy = Demandé par : { $provider }
+interface-send-file = Fichier : { $name }
+interface-send-fileType = Type : PDF
+interface-send-fileSize = Taille : { $size }
+interface-send-emergency = Ceci n’est pas pour les urgences. Si vous avez besoin d’aide maintenant, appelez le 911 ou rendez-vous au service d’urgence le plus proche. La clinique pourrait ne pas lire ceci avant quelques jours.
+interface-send-send = Envoyer
+interface-send-sending = Envoi en cours…
+interface-send-tryAgain = Réessayer
+interface-send-checkAgain = Vérifier de nouveau
+interface-send-sentHeading = Ce que vous avez envoyé
+interface-send-pruned =
+    { $count ->
+        [one] Un message plus ancien n’est plus affiché.
+       *[other] { $count } messages plus anciens ne sont plus affichés.
+    }
+interface-send-unverifiedAck = Une réponse est arrivée, mais elle n’a pas pu être vérifiée comme venant de votre clinique. Elle n’a pas été utilisée.
+interface-send-portalSays =
+    { $status ->
+        [refused] Le portail indique qu’il n’a pas été accepté, mais le système de la clinique ne l’a pas confirmé.
+       *[other] Le portail indique que le délai est écoulé, mais le système de la clinique ne l’a pas confirmé.
+    }
+interface-send-noAnswer = Aucune réponse du système de la clinique. Renseignez-vous auprès de la clinique.
+interface-send-status =
+    { $status ->
+        [queued] Conservé sur cet appareil. Rien n’a encore été envoyé.
+        [sending] Envoi en cours. Le téléversement n’est pas terminé.
+        [received] Le portail de la clinique indique qu’il a tout reçu. Le système de la clinique ne l’a pas encore récupéré.
+        [collected] Le système de la clinique l’a récupéré et vérifié.
+        [filed] En attente d’examen à la clinique. Il n’est pas encore dans votre dossier.
+        [expired] Le délai est écoulé avant que le système de la clinique ne le récupère.
+        [recalled] La clinique l’a retiré avant qu’il n’entre dans votre dossier.
+       *[other] Non envoyé.
+    }
+interface-send-cancelled =
+    { $reason ->
+        [interrupted] Non envoyé : l’envoi a été interrompu. Envoyez-le de nouveau si vous en avez encore besoin.
+        [link_removed] Non envoyé : le lien avec cette clinique a été supprimé.
+        [window_closed] Non envoyé : la demande a été fermée avant la fin de l’envoi.
+        [portal_refused] Non envoyé : le portail de la clinique ne l’a pas accepté.
+       *[other] Non envoyé. Le téléversement a été arrêté et rien n’a été conservé.
+    }
+interface-send-refused =
+    { $reason ->
+        [too_large] Refusé par la clinique : le fichier est trop volumineux.
+        [type_not_allowed] Refusé par la clinique : ce type de fichier n’est pas accepté.
+        [active_content] Refusé par la clinique : le fichier contient un élément qui peut s’exécuter.
+        [scan_rejected] Refusé par la clinique : l’analyse antivirus a détecté quelque chose dans le fichier.
+        [scan_unavailable] Refusé par la clinique : l’analyse antivirus n’était pas disponible à temps.
+        [chain_mismatch] Refusé par la clinique : il a été endommagé en chemin.
+        [hash_mismatch] Refusé par la clinique : il a été endommagé en chemin.
+        [expired] Refusé par la clinique : le délai est écoulé.
+        [request_closed] Refusé par la clinique : la demande était déjà fermée.
+        [request_limit_exceeded] Refusé par la clinique : il dépassait ce que la demande permettait.
+        [none] Le portail indique qu’il n’a pas été accepté.
+       *[other] Refusé par la clinique, pour une raison technique.
+    }
+interface-send-problem =
+    { $problem ->
+        [notAccepting] Cette clinique n’accepte pas de messages pour le moment.
+        [keyUnverified] La clé de la clinique n’a pas pu être vérifiée ; rien n’a été envoyé.
+        [unreachable] Le portail de la clinique est injoignable. Réessayez.
+        [deviceRemoved] La clinique a retiré cet appareil de votre compte du portail.
+        [requestClosed] Cette demande est fermée.
+        [fileTooLarge] Le fichier est trop volumineux pour cette demande.
+        [notPdf] Ce fichier n’est pas un PDF.
+        [busy] Un autre message est en cours d’envoi. Attendez qu’il soit terminé.
+        [refused] Le portail de la clinique ne l’a pas accepté.
+        [windowClosed] La demande a été fermée avant la fin de l’envoi. Rien n’a été conservé.
+        [interrupted] L’envoi a été interrompu. Rien n’a été envoyé ; vous pouvez l’envoyer de nouveau.
+       *[other] L’envoi à cette clinique n’est pas disponible.
+    }
+interface-send-sent = Envoyé. Le portail de la clinique l’a reçu.

@@ -343,6 +343,19 @@ export async function writeNetworkSecurityConfig(
 // accepts only "#rrggbb". Native only: the desktop apps and the browser tests
 // are not touched.
 const BARS_MARKER = "mycarlos: keep the page clear of the system bars";
+/** The source with each import it lacks added after the package line. An import counts as there
+ * only as a whole line: "import android.content.Intent" is also the start of "…IntentFilter", and
+ * "import android.view.View" of "…ViewGroup". */
+function withImports(source, imports) {
+  const lines = new Set(source.split("\n").map((line) => line.trim()));
+  const missing = imports.filter((line) => !lines.has(line));
+  if (missing.length === 0) return source;
+  return source.replace(
+    /^(package\s+[\w.]+[^\n]*\n)/m,
+    `$1\n${missing.join("\n")}\n`,
+  );
+}
+
 const BARS_IMPORTS = [
   "import android.content.pm.ApplicationInfo",
   "import android.content.res.Configuration",
@@ -427,14 +440,7 @@ export function keepPageClearOfSystemBars(source) {
   } else {
     patched = `${patched.slice(0, end)} {\n${BARS_METHOD}}${patched.slice(end)}`;
   }
-  const missing = BARS_IMPORTS.filter((line) => !patched.includes(line));
-  if (missing.length > 0) {
-    patched = patched.replace(
-      /^(package\s+[\w.]+[^\n]*\n)/m,
-      `$1\n${missing.join("\n")}\n`,
-    );
-  }
-  return patched;
+  return withImports(patched, BARS_IMPORTS);
 }
 
 // Home pressed while a picker is open. A system picker hides the page on every ordinary pick, so
@@ -562,14 +568,109 @@ export function addHomeKeyNotice(source) {
   }
   if (close < 0) throw new Error("MainActivity class body is not closed");
   patched = `${patched.slice(0, close).replace(/\s*$/, "")}\n\n${HOME_KEY_METHOD}${patched.slice(close)}`;
-  const missing = HOME_KEY_IMPORTS.filter((line) => !patched.includes(line));
-  if (missing.length > 0) {
-    patched = patched.replace(
-      /^(package\s+[\w.]+[^\n]*\n)/m,
-      `$1\n${missing.join("\n")}\n`,
+  return withImports(patched, HOME_KEY_IMPORTS);
+}
+
+// What the device's log shows of a picker (#706). Now and then, after Back from the system file
+// picker, the page stayed on "Working…": the log could not tell whether the picker's result never
+// came back to the app or came back and the page did not settle. So the activity writes one line
+// when any activity's result comes back (only whether it was "ok" or "cancelled" and whether it
+// carried an answer), and the page writes one when it settles an import pick (src/unansweredPick.ts),
+// in fixed words the activity checks. Never a name, a path or what was picked.
+const PICKER_TRACE_MARKER = "mycarlos: picker answers traced (#706)";
+const PICKER_TRACE_IMPORTS = [
+  "import android.content.Intent",
+  "import android.os.Handler",
+  "import android.os.Looper",
+  "import android.util.Log",
+  "import android.webkit.JavascriptInterface",
+  "import android.webkit.WebView",
+];
+const PICKER_TRACE_METHOD = `    // ${PICKER_TRACE_MARKER}
+    // Seen first here, before the plugin that opened the activity is told.
+    @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val result = when (resultCode) {
+            RESULT_OK -> "ok"
+            RESULT_CANCELED -> "cancelled"
+            else -> "other"
+        }
+        Log.i("MyCarlosPicker", "activity result arrived: " + result + ", with data=" + (data != null))
+        super.onActivityResult(requestCode, resultCode, data)
+        nudgePageAfterActivityResult()
+    }
+
+    // The plugin's answer reaches the page through the app's native event loop, which is woken for
+    // it. A wake-up that lands in the same moment as the activity coming back (start, resume) is
+    // used up by that, and the answer then waits in the queue until something else wakes the loop:
+    // seen as a cancelled pick the page learned of 30 seconds late, with Home pressed and the vault
+    // still open (#706). So the page is told, a few times, that a result came back; all it does is
+    // ask the vault's status, and that call's own answer wakes the loop and brings the waiting one.
+    // The event carries nothing. Script run this way does not depend on the page's timers.
+    private var pickerPage: WebView? = null
+    private val pickerNudges = Handler(Looper.getMainLooper())
+
+    private fun nudgePageAfterActivityResult() {
+        for (after in longArrayOf(300L, 1500L, 4000L)) {
+            pickerNudges.postDelayed({
+                if (!isDestroyed) {
+                    pickerPage?.evaluateJavascript(
+                        "window.dispatchEvent(new Event(\\"mycarlos-activity-result\\"))", null
+                    )
+                }
+            }, after)
+        }
+    }
+
+    // What the page may write: one of a few fixed words, and nothing else.
+    inner class PickerTrace {
+        @JavascriptInterface
+        fun settled(outcome: String) {
+            val said = when (outcome) {
+                "picked", "cancelled", "unanswered", "late pick", "late cancel", "late refusal" -> outcome
+                else -> "other"
+            }
+            Log.i("MyCarlosPicker", "page settled the pick: " + said)
+        }
+    }
+
+    private fun tracePickers(webView: WebView) {
+        pickerPage = webView
+        webView.addJavascriptInterface(PickerTrace(), "MyCarlosPicker")
+    }
+`;
+
+/** The generated MainActivity with the picker trace added, once. */
+export function addPickerTrace(source) {
+  if (source.includes(PICKER_TRACE_MARKER)) return source;
+  const call = "        super.onWebViewCreate(webView)\n";
+  if (!source.includes(call))
+    throw new Error("picker trace: onWebViewCreate not found");
+  if (/override\s+fun\s+onActivityResult\b/.test(source)) {
+    throw new Error(
+      "MainActivity already overrides onActivityResult; review it before patching",
     );
   }
-  return patched;
+  let patched = source.replace(call, `${call}        tracePickers(webView)\n`);
+  // Before the class's own closing brace (found by counting braces), as the Home-key notice is.
+  const classMatch = /class\s+MainActivity\b[^{\n]*\{/.exec(patched);
+  if (!classMatch) throw new Error("MainActivity class body not found");
+  let depth = 0;
+  let close = -1;
+  for (
+    let i = classMatch.index + classMatch[0].length - 1;
+    i < patched.length;
+    i++
+  ) {
+    if (patched[i] === "{") depth++;
+    if (patched[i] === "}" && --depth === 0) {
+      close = i;
+      break;
+    }
+  }
+  if (close < 0) throw new Error("MainActivity class body is not closed");
+  patched = `${patched.slice(0, close).replace(/\s*$/, "")}\n\n${PICKER_TRACE_METHOD}${patched.slice(close)}`;
+  return withImports(patched, PICKER_TRACE_IMPORTS);
 }
 
 async function findMainActivity(directory) {
@@ -691,8 +792,10 @@ export async function configureAndroidSecurity(
   }
   await writeFile(
     activity,
-    addHomeKeyNotice(
-      keepPageClearOfSystemBars(await readFile(activity, "utf8")),
+    addPickerTrace(
+      addHomeKeyNotice(
+        keepPageClearOfSystemBars(await readFile(activity, "utf8")),
+      ),
     ),
     "utf8",
   );

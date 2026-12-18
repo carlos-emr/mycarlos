@@ -55,6 +55,9 @@ pub enum Attempt {
     Unlock,
     RecoveryKey,
     Backup,
+    /// The key or passphrase of a person's handover file (#695). Apart from `Backup`: a right
+    /// handover secret says nothing of guesses at a backup's.
+    Handover,
 }
 
 /// Wrong tries in a row before any wait.
@@ -140,6 +143,8 @@ struct Counts {
     unlock: Count,
     recovery_key: Count,
     backup: Count,
+    /// Absent from a file written before #695: read as no wrong tries.
+    handover: Count,
 }
 
 impl Counts {
@@ -148,6 +153,7 @@ impl Counts {
             Attempt::Unlock => &mut self.unlock,
             Attempt::RecoveryKey => &mut self.recovery_key,
             Attempt::Backup => &mut self.backup,
+            Attempt::Handover => &mut self.handover,
         }
     }
 
@@ -156,6 +162,7 @@ impl Counts {
             unlock: self.unlock.with(kept.unlock, now_ms),
             recovery_key: self.recovery_key.with(kept.recovery_key, now_ms),
             backup: self.backup.with(kept.backup, now_ms),
+            handover: self.handover.with(kept.handover, now_ms),
         }
     }
 }
@@ -349,6 +356,7 @@ impl AttemptThrottle {
                 counts.recovery_key.clear();
             }
             Attempt::Backup => counts.backup.clear(),
+            Attempt::Handover => counts.handover.clear(),
         }
         if *counts != before {
             self.keep(&counts);
@@ -421,6 +429,28 @@ mod tests {
         // Other secrets are counted apart.
         assert_eq!(throttle.wait(Attempt::Backup, 1_000), None);
         assert_eq!(throttle.wait(Attempt::RecoveryKey, 1_000), None);
+    }
+
+    #[test]
+    fn handover_tries_are_counted_apart_from_a_backups() {
+        let throttle = AttemptThrottle::new(None);
+        for _ in 0..FREE_TRIES {
+            throttle.failed(Attempt::Handover, 1_000);
+            throttle.failed(Attempt::Backup, 1_000);
+        }
+        assert_eq!(throttle.wait(Attempt::Handover, 1_000), Some(5_000));
+        // A right handover secret clears its own count, not a backup's guesses (#695).
+        throttle.succeeded(Attempt::Handover, 2_000);
+        assert_eq!(throttle.wait(Attempt::Handover, 2_000), None);
+        assert_eq!(throttle.wait(Attempt::Backup, 2_000), Some(4_000));
+    }
+
+    #[test]
+    fn a_counts_file_from_before_handovers_were_counted_still_reads() {
+        let backup = serde_json::to_value(Count::default()).unwrap();
+        let old = serde_json::json!({ "unlock": backup, "recoveryKey": backup, "backup": backup });
+        let counts: Counts = serde_json::from_value(old).unwrap();
+        assert_eq!(counts, Counts::default());
     }
 
     #[test]

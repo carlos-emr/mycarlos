@@ -1950,6 +1950,12 @@ interface-history-event-folderHidden = Folder ukryty
 
 interface-history-event-folderRestored = Folder przywrócony
 
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendQueued = Przygotowano wiadomość do przychodni
+
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendStateChanged = Wiadomość do przychodni: zmiana stanu
+
 interface-history-event-readingAidFiled = Zapisano pomoc w czytaniu
 
 interface-history-event-recoveryKeySet = Ustawiono klucz odzyskiwania
@@ -2769,11 +2775,21 @@ background-startAtLoginHelp = myCarlos uruchamia się po zalogowaniu się na tym
 background-paused = Gdy sejf jest zablokowany, myCarlos nie może sprawdzać nowych dokumentów z przychodni. Odblokuj go, aby sprawdzić.
 background-unavailable = Ikona w tle nie jest dostępna na tym komputerze. myCarlos zamyka się całkowicie po zamknięciu jego okna.
 background-error = Nie udało się zmienić tego ustawienia. Pozostaje bez zmian.
+
+timeMachine-title = Time Machine
+timeMachine-include = Dołącz mój sejf do kopii zapasowych Time Machine
+timeMachine-summary = Wyłączone, dopóki tego nie włączysz: Twój sejf nie trafia do kopii zapasowych Time Machine tego komputera Mac, a Twoją kopią jest zapisana przez Ciebie zaszyfrowana kopia zapasowa myCarlos.
+timeMachine-help = Twój sejf jest zaszyfrowany, ale kopia zapasowa Time Machine i tak skopiowałaby go na dysk kopii zapasowych, gdzie pozostaje tak długo, jak ten dysk go przechowuje. Po włączeniu Time Machine tworzy kopię folderu myCarlos razem z resztą komputera Mac, a przywrócenie komputera Mac przywraca też sejf. Po wyłączeniu robi to tylko kopia zapasowa myCarlos. W obu przypadkach możesz zrobić zaszyfrowaną kopię zapasową myCarlos.
+timeMachine-error = Nie udało się zmienić tego ustawienia. Pozostaje bez zmian.
+timeMachine-excludeFailed = myCarlos nie może utrzymać Twojego sejfu poza Time Machine. Dopóki to się nie uda, sejf się nie otworzy. Spróbuj ponownie albo włącz tę opcję.
+timeMachine-leftOut = myCarlos nie może dołączyć Twojego sejfu do Time Machine, więc sejf nadal jest pomijany w kopiach zapasowych Time Machine. myCarlos próbuje ponownie przy każdym uruchomieniu. Do tego czasu dbaj o aktualną kopię zapasową myCarlos.
+preferences-moreTimeMachine = Więcej o Time Machine
 native-tray-open = Otwórz myCarlos
 native-tray-quit = Zakończ myCarlos
 native-tray-tooltip = myCarlos
 
-native-cameraScanUsage = myCarlos otwiera aparat tylko po dotknięciu Zeskanuj kod QR, aby odczytać kod QR ze strony Połącz myCarlos w portalu pacjenta. Nic nie jest zapisywane ani wysyłane.
+native-cameraUsage = myCarlos używa aparatu tylko po dotknięciu Zrób zdjęcie lub Nagraj film, aby zapisać zdjęcie lub film dokumentu dotyczącego zdrowia. Zdjęcia i filmy pozostają zabezpieczone w myCarlos.
+native-microphoneUsage = myCarlos używa mikrofonu tylko po dotknięciu Nagraj film, aby nagrać dźwięk do filmu. Filmy pozostają zabezpieczone w myCarlos.
 native-tray-waiting = Czeka nowy dokument. Odblokuj myCarlos, aby go zobaczyć.
 native-tray-waitingBy = Czeka nowy dokument. Odblokuj myCarlos do { $date }, aby go otrzymać.
 native-tray-date =
@@ -3062,6 +3078,8 @@ backupReminder-android = Na telefonie lub tablecie z Androidem Twój sejf nie je
 
 backupReminder-computer = Twój sejf jest przechowywany tylko na tym komputerze. Jeśli ten komputer zostanie zgubiony, wymieniony lub zresetowany bez kopii zapasowej myCarlos, a Twoje własne kopie zapasowe komputera nie obejmują folderu myCarlos, stracisz sejf.
 
+backupReminder-mac = Na tym komputerze Mac Twój sejf nie jest częścią kopii zapasowych Time Machine. Jeśli ten komputer Mac zostanie zgubiony, wymieniony lub zresetowany, tylko kopia zapasowa myCarlos pozwoli odzyskać sejf: bez niej go stracisz. Sejf możesz dołączyć do Time Machine w Preferencjach.
+
 backupReminder-make = Zrób zaszyfrowaną kopię zapasową
 
 backupReminder-notNow = Nie teraz
@@ -3084,8 +3102,6 @@ handover-export-about = Tworzy plik z dokumentami jednej osoby, z własnym klucz
 handover-export-caution = Kopiowane są dokumenty zdrowotne. List może wymieniać inne osoby, na przykład rodzica lub opiekuna, a każdy dokument jest kopiowany w całości i bez zmian. Upewnij się, że osoba, która otworzy plik, jest właściwa i może go odczytać.
 
 handover-export-person = Czyje dokumenty
-
-handover-export-history = Dołącz historię tych dokumentów (kiedy dodano, zmieniono nazwę lub przeniesiono)
 
 handover-export-keyKind-legend = Jak zablokowany jest plik
 
@@ -3290,7 +3306,9 @@ native-error-53 = Hasło zawiera podział wiersza lub tabulator. Usuń go (wklej
 
 native-error-54 = Nie udało się przygotować dokumentów tej osoby do przekazania, więc nic nie zapisano. Nie spowodowało tego nic, co wpisano. Spróbuj ponownie, a jeśli to się powtarza, zgłoś to.
 
-native-error-55 = Dokumenty tej osoby są zbyt duże na jeden plik do przekazania, więc nic nie zapisano. Nie spowodowało tego nic, co wpisano. Przekaż mniej dokumentów: jeśli dołączono historię, spróbuj bez niej albo przenieś część dokumentów do innej osoby i przekaż każdą osobę osobno.
+native-error-55 = Dokumenty tej osoby są zbyt duże na jeden plik do przekazania, więc nic nie zapisano. Nie spowodowało tego nic, co wpisano. Przekaż mniej dokumentów: przenieś część dokumentów do innej osoby i przekaż każdą osobę osobno.
+
+native-error-56 = myCarlos nie mógł odczytać jednego z wybranych plików, więc nic nie dodano. Jeśli plik jest w folderze w chmurze, na przykład OneDrive, połącz się z internetem albo otwórz plik raz na tym komputerze, a potem spróbuj ponownie.
 
 hiddenPeople-title = Ukryte osoby
 
@@ -3678,3 +3696,99 @@ cloudAi-keyTestBusy = Usługa jest zajęta. Spróbuj później.
 cloudAi-keyTestUnexpected = Test dał nieoczekiwaną odpowiedź.
 cloudAi-keyTestUnreachable = Nie można połączyć się z usługą.
 notification-android-newDocument = W myCarlos jest nowy dokument.
+
+## DRAFT: agent translation of the sending texts (#282), not reviewed (15 Dec 2026).
+
+interface-send-heading = Prośby z Twojej przychodni
+interface-send-asks = { $provider } prosi o:
+interface-send-why = Powód: { $why }
+interface-send-until = Otwarta do { $date }
+interface-send-oneFile = Jeden plik PDF dodany przez Ciebie, do { $size }
+interface-send-closed = Ta prośba jest zamknięta.
+interface-send-unreadable =
+    { $count ->
+        [one] Nie udało się potwierdzić, że jedna prośba pochodzi z Twojej przychodni, więc nie jest pokazana.
+        [few] Nie udało się potwierdzić, że { $count } prośby pochodzą z Twojej przychodni, więc nie są pokazane.
+       *[other] Nie udało się potwierdzić, że { $count } próśb pochodzi z Twojej przychodni, więc nie są pokazane.
+    }
+interface-send-sendFile = Wyślij plik
+interface-send-sendFileNamed = Wyślij plik, { $need }
+interface-send-pickHeading = Wybierz dodany przez siebie plik PDF
+interface-send-pickNone = Nie ma pliku PDF dodanego przez Ciebie. Najpierw dodaj plik do sejfu, a potem wróć.
+interface-send-pickTooLarge = Za duży dla tej prośby
+interface-send-back = Wstecz
+interface-send-reviewHeading = Sprawdź przed wysłaniem
+interface-send-to = Do: { $clinic }
+interface-send-askedBy = Prosi: { $provider }
+interface-send-file = Plik: { $name }
+interface-send-fileType = Typ: PDF
+interface-send-fileSize = Rozmiar: { $size }
+interface-send-emergency = To nie jest do nagłych przypadków. Jeśli potrzebujesz pomocy teraz, zadzwoń pod 911 lub idź na najbliższy oddział ratunkowy. Przychodnia może przeczytać to dopiero za kilka dni.
+interface-send-send = Wyślij
+interface-send-sending = Wysyłanie…
+interface-send-tryAgain = Spróbuj ponownie
+interface-send-checkAgain = Sprawdź ponownie
+interface-send-sentHeading = Co wysłano
+interface-send-pruned =
+    { $count ->
+        [one] Jedna starsza wiadomość nie jest już na liście.
+        [few] { $count } starsze wiadomości nie są już na liście.
+       *[other] { $count } starszych wiadomości nie ma już na liście.
+    }
+interface-send-unverifiedAck = Nadeszła odpowiedź, której nie udało się potwierdzić jako odpowiedzi Twojej przychodni. Nie została użyta.
+interface-send-portalSays =
+    { $status ->
+        [refused] Portal podaje, że nie zostało przyjęte, ale system przychodni tego nie potwierdził.
+       *[other] Portal podaje, że czas minął, ale system przychodni tego nie potwierdził.
+    }
+interface-send-noAnswer = Brak odpowiedzi od systemu przychodni. Zapytaj w przychodni.
+interface-send-status =
+    { $status ->
+        [queued] Zapisane na tym urządzeniu. Nic jeszcze nie wysłano.
+        [sending] Wysyłanie. Przesyłanie nie zostało zakończone.
+        [received] Portal przychodni podaje, że ma całość. System przychodni jeszcze tego nie odebrał.
+        [collected] System przychodni odebrał i sprawdził.
+        [filed] Czeka na przejrzenie w przychodni. Nie ma tego jeszcze w Twojej dokumentacji.
+        [expired] Czas minął, zanim system przychodni to odebrał.
+        [recalled] Przychodnia usunęła to, zanim trafiło do Twojej dokumentacji.
+       *[other] Nie wysłano.
+    }
+interface-send-cancelled =
+    { $reason ->
+        [interrupted] Nie wysłano: przerwano. Wyślij ponownie, jeśli nadal trzeba.
+        [link_removed] Nie wysłano: połączenie z tą przychodnią zostało usunięte.
+        [window_closed] Nie wysłano: prośba została zamknięta przed zakończeniem.
+        [portal_refused] Nie wysłano: portal przychodni tego nie przyjął.
+       *[other] Nie wysłano. Przesyłanie zatrzymano i nic nie zostało zachowane.
+    }
+interface-send-refused =
+    { $reason ->
+        [too_large] Nie przyjęte przez przychodnię: plik jest za duży.
+        [type_not_allowed] Nie przyjęte przez przychodnię: ten rodzaj pliku nie jest przyjmowany.
+        [active_content] Nie przyjęte przez przychodnię: plik zawiera coś, co może się uruchomić.
+        [scan_rejected] Nie przyjęte przez przychodnię: skanowanie antywirusowe coś w pliku wykryło.
+        [scan_unavailable] Nie przyjęte przez przychodnię: skanowanie antywirusowe nie było dostępne na czas.
+        [chain_mismatch] Nie przyjęte przez przychodnię: uszkodziło się po drodze.
+        [hash_mismatch] Nie przyjęte przez przychodnię: uszkodziło się po drodze.
+        [expired] Nie przyjęte przez przychodnię: czas minął.
+        [request_closed] Nie przyjęte przez przychodnię: prośba była już zamknięta.
+        [request_limit_exceeded] Nie przyjęte przez przychodnię: przekraczało to, na co pozwalała prośba.
+        [none] Portal podaje, że nie zostało przyjęte.
+       *[other] Nie przyjęte przez przychodnię z przyczyn technicznych.
+    }
+interface-send-problem =
+    { $problem ->
+        [notAccepting] Ta przychodnia nie przyjmuje teraz wiadomości.
+        [keyUnverified] Nie udało się sprawdzić klucza przychodni, więc nic nie wysłano.
+        [unreachable] Nie udało się połączyć z portalem przychodni. Spróbuj ponownie.
+        [deviceRemoved] Przychodnia usunęła to urządzenie z Twojego konta w portalu.
+        [requestClosed] Ta prośba jest zamknięta.
+        [fileTooLarge] Plik jest za duży dla tej prośby.
+        [notPdf] Ten plik nie jest plikiem PDF.
+        [busy] Trwa wysyłanie innej wiadomości. Poczekaj, aż się zakończy.
+        [refused] Portal przychodni tego nie przyjął.
+        [windowClosed] Prośba została zamknięta przed zakończeniem wiadomości. Nic nie zostało zachowane.
+        [interrupted] Wysyłanie zostało przerwane. Nic nie wysłano; możesz wysłać ponownie.
+       *[other] Wysyłanie do tej przychodni jest niedostępne.
+    }
+interface-send-sent = Wysłano. Portal przychodni to ma.

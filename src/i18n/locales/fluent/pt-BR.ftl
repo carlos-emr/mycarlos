@@ -1912,6 +1912,12 @@ interface-history-event-folderHidden = Pasta oculta
 
 interface-history-event-folderRestored = Pasta restaurada
 
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendQueued = Mensagem para uma clínica preparada
+
+# DRAFT: agent translation, not reviewed (15 Dec 2026).
+interface-history-event-sendStateChanged = Mensagem para uma clínica: estado alterado
+
 interface-history-event-readingAidFiled = Auxílio de leitura salvo
 
 interface-history-event-recoveryKeySet = Chave de recuperação configurada
@@ -2686,11 +2692,21 @@ background-startAtLoginHelp = O myCarlos inicia quando você entra neste computa
 background-paused = Enquanto o cofre está bloqueado, o myCarlos não consegue verificar novos documentos da clínica. Desbloqueie-o para verificar.
 background-unavailable = Um ícone em segundo plano não está disponível neste computador. O myCarlos fecha por completo quando você fecha a janela dele.
 background-error = Não foi possível alterar esta configuração. Ela continua como estava.
+
+timeMachine-title = Time Machine
+timeMachine-include = Incluir meu cofre nos backups do Time Machine
+timeMachine-summary = Desativado, a menos que você ative: seu cofre fica fora dos backups do Time Machine deste Mac, e o backup criptografado do myCarlos que você salva é a sua cópia.
+timeMachine-help = Seu cofre é criptografado, mas um backup do Time Machine ainda o copiaria para o disco de backup, onde fica enquanto esse disco o guardar. Com esta opção ativada, o Time Machine faz backup da pasta do myCarlos junto com o resto do seu Mac, e restaurar o Mac traz o seu cofre de volta. Com ela desativada, só um backup do myCarlos faz isso. Em ambos os casos, você pode fazer um backup criptografado do myCarlos.
+timeMachine-error = Não foi possível alterar esta configuração. Ela continua como estava.
+timeMachine-excludeFailed = O myCarlos não conseguiu manter seu cofre fora do Time Machine. Enquanto não conseguir, seu cofre não abre. Tente de novo ou ative esta opção.
+timeMachine-leftOut = O myCarlos não conseguiu incluir seu cofre no Time Machine, então ele continua fora dos backups do Time Machine. O myCarlos tenta de novo sempre que é iniciado. Até lá, mantenha seu backup do myCarlos em dia.
+preferences-moreTimeMachine = Saiba mais sobre o Time Machine
 native-tray-open = Abrir o myCarlos
 native-tray-quit = Sair do myCarlos
 native-tray-tooltip = myCarlos
 
-native-cameraScanUsage = O myCarlos abre a câmera apenas quando você toca em Ler o QR code, para ler o QR code da página Vincular myCarlos do portal do paciente. Nada é salvo ou enviado.
+native-cameraUsage = O myCarlos usa a câmera apenas quando você toca em Tire uma foto ou Gravar um vídeo, para salvar uma foto ou um vídeo de um documento de saúde. As fotos e os vídeos ficam protegidos no myCarlos.
+native-microphoneUsage = O myCarlos usa o microfone apenas quando você toca em Gravar um vídeo, para gravar o som do vídeo. Os vídeos ficam protegidos no myCarlos.
 native-tray-waiting = Há um novo documento esperando. Desbloqueie o myCarlos para vê-lo.
 native-tray-waitingBy = Há um novo documento esperando. Desbloqueie o myCarlos até { $date } para recebê-lo.
 native-tray-date =
@@ -2978,6 +2994,8 @@ backupReminder-android = Em um celular ou tablet Android, seu cofre não faz par
 
 backupReminder-computer = Seu cofre é guardado somente neste computador. Se este computador for perdido, trocado ou redefinido sem um backup do myCarlos, e os seus próprios backups do computador não incluírem a pasta do myCarlos, você perde o seu cofre.
 
+backupReminder-mac = Neste Mac, seu cofre não faz parte dos backups do Time Machine. Se este Mac for perdido, trocado ou redefinido, só um backup do myCarlos traz o seu cofre de volta: sem ele, você perde o cofre. Você pode incluir o seu cofre no Time Machine em Preferências.
+
 backupReminder-make = Fazer um backup criptografado
 
 backupReminder-notNow = Agora não
@@ -3000,8 +3018,6 @@ handover-export-about = Isto cria um arquivo com os documentos de uma pessoa, co
 handover-export-caution = Isto copia registros de saúde. Uma carta pode citar outras pessoas, como um pai, uma mãe ou um responsável, e cada documento é copiado inteiro e sem edição. Verifique se a pessoa que abrirá o arquivo é a certa e consegue lê-lo.
 
 handover-export-person = De quem são os registros
-
-handover-export-history = Incluir o histórico destes documentos (quando foram adicionados, renomeados ou movidos)
 
 handover-export-keyKind-legend = Como o arquivo é protegido
 
@@ -3199,7 +3215,9 @@ native-error-53 = A frase secreta contém uma quebra de linha ou uma tabulação
 
 native-error-54 = Não foi possível preparar os registros desta pessoa para a entrega, então nada foi salvo. Nada do que você digitou causou isso. Tente novamente e, se continuar acontecendo, informe o problema.
 
-native-error-55 = Os registros desta pessoa são grandes demais para um único arquivo de entrega, então nada foi salvo. Nada do que você digitou causou isso. Entregue menos documentos: se o histórico estiver incluído, tente sem ele, ou mova alguns documentos para outra pessoa e entregue cada pessoa separadamente.
+native-error-55 = Os registros desta pessoa são grandes demais para um único arquivo de entrega, então nada foi salvo. Nada do que você digitou causou isso. Entregue menos documentos: mova alguns documentos para outra pessoa e entregue cada pessoa separadamente.
+
+native-error-56 = O myCarlos não conseguiu ler um dos arquivos que você escolheu, então nada foi adicionado. Se o arquivo fica em uma pasta na nuvem, como o OneDrive, conecte-se à internet ou abra o arquivo uma vez neste computador e tente novamente.
 
 hiddenPeople-title = Pessoas ocultas
 
@@ -3576,3 +3594,97 @@ cloudAi-keyTestBusy = O serviço está ocupado. Tente mais tarde.
 cloudAi-keyTestUnexpected = O teste deu uma resposta inesperada.
 cloudAi-keyTestUnreachable = Não foi possível acessar o serviço.
 notification-android-newDocument = Há um novo documento no myCarlos.
+
+## DRAFT: agent translation of the sending texts (#282), not reviewed (15 Dec 2026).
+
+interface-send-heading = Pedidos da sua clínica
+interface-send-asks = { $provider } pede:
+interface-send-why = Motivo: { $why }
+interface-send-until = Aberto até { $date }
+interface-send-oneFile = Um PDF que você mesmo adicionou, de até { $size }
+interface-send-closed = Este pedido está encerrado.
+interface-send-unreadable =
+    { $count ->
+        [one] Não foi possível confirmar que um pedido é da sua clínica, por isso ele não é mostrado.
+       *[other] Não foi possível confirmar que { $count } pedidos são da sua clínica, por isso eles não são mostrados.
+    }
+interface-send-sendFile = Enviar um arquivo
+interface-send-sendFileNamed = Enviar um arquivo, { $need }
+interface-send-pickHeading = Escolha um PDF que você adicionou
+interface-send-pickNone = Não há nenhum PDF que você mesmo tenha adicionado. Adicione primeiro o arquivo ao seu cofre e depois volte.
+interface-send-pickTooLarge = Grande demais para este pedido
+interface-send-back = Voltar
+interface-send-reviewHeading = Confira antes de enviar
+interface-send-to = Para: { $clinic }
+interface-send-askedBy = Pedido por: { $provider }
+interface-send-file = Arquivo: { $name }
+interface-send-fileType = Tipo: PDF
+interface-send-fileSize = Tamanho: { $size }
+interface-send-emergency = Isto não é para emergências. Se você precisa de ajuda agora, ligue para o 911 ou vá ao pronto-socorro mais próximo. A clínica pode levar alguns dias para ler isto.
+interface-send-send = Enviar
+interface-send-sending = Enviando…
+interface-send-tryAgain = Tentar de novo
+interface-send-checkAgain = Verificar de novo
+interface-send-sentHeading = O que você enviou
+interface-send-pruned =
+    { $count ->
+        [one] Uma mensagem mais antiga não aparece mais na lista.
+       *[other] { $count } mensagens mais antigas não aparecem mais na lista.
+    }
+interface-send-unverifiedAck = Chegou uma resposta que não pôde ser confirmada como da sua clínica. Ela não foi usada.
+interface-send-portalSays =
+    { $status ->
+        [refused] O portal diz que não foi aceito, mas o sistema da clínica não confirmou.
+       *[other] O portal diz que o prazo acabou, mas o sistema da clínica não confirmou.
+    }
+interface-send-noAnswer = Nenhuma resposta do sistema da clínica. Pergunte à clínica.
+interface-send-status =
+    { $status ->
+        [queued] Guardado neste dispositivo. Nada foi enviado ainda.
+        [sending] Enviando. O envio não terminou.
+        [received] O portal da clínica diz que recebeu tudo. O sistema da clínica ainda não o buscou.
+        [collected] O sistema da clínica buscou e verificou.
+        [filed] Aguardando revisão na clínica. Ainda não está no seu prontuário.
+        [expired] O prazo acabou antes de o sistema da clínica buscá-lo.
+        [recalled] A clínica o retirou antes de entrar no seu prontuário.
+       *[other] Não enviado.
+    }
+interface-send-cancelled =
+    { $reason ->
+        [interrupted] Não enviado: foi interrompido. Envie de novo se ainda precisar.
+        [link_removed] Não enviado: o vínculo com esta clínica foi removido.
+        [window_closed] Não enviado: o pedido foi encerrado antes de terminar.
+        [portal_refused] Não enviado: o portal da clínica não o aceitou.
+       *[other] Não enviado. O envio foi interrompido e nada foi guardado.
+    }
+interface-send-refused =
+    { $reason ->
+        [too_large] Não aceito pela clínica: o arquivo é grande demais.
+        [type_not_allowed] Não aceito pela clínica: este tipo de arquivo não é aceito.
+        [active_content] Não aceito pela clínica: o arquivo contém algo que pode ser executado.
+        [scan_rejected] Não aceito pela clínica: a verificação de vírus encontrou algo no arquivo.
+        [scan_unavailable] Não aceito pela clínica: a verificação de vírus não ficou disponível a tempo.
+        [chain_mismatch] Não aceito pela clínica: foi danificado no caminho.
+        [hash_mismatch] Não aceito pela clínica: foi danificado no caminho.
+        [expired] Não aceito pela clínica: o prazo acabou.
+        [request_closed] Não aceito pela clínica: o pedido já estava encerrado.
+        [request_limit_exceeded] Não aceito pela clínica: era mais do que o pedido permitia.
+        [none] O portal diz que não foi aceito.
+       *[other] Não aceito pela clínica, por um motivo técnico.
+    }
+interface-send-problem =
+    { $problem ->
+        [notAccepting] Esta clínica não está aceitando mensagens agora.
+        [keyUnverified] Não foi possível verificar a chave da clínica, por isso nada foi enviado.
+        [unreachable] Não foi possível acessar o portal da clínica. Tente de novo.
+        [deviceRemoved] A clínica removeu este dispositivo da sua conta do portal.
+        [requestClosed] Este pedido está encerrado.
+        [fileTooLarge] O arquivo é grande demais para este pedido.
+        [notPdf] Este arquivo não é um PDF.
+        [busy] Outra mensagem está sendo enviada. Aguarde terminar.
+        [refused] O portal da clínica não o aceitou.
+        [windowClosed] O pedido foi encerrado antes de a mensagem terminar. Nada foi guardado.
+        [interrupted] O envio foi interrompido. Nada foi enviado; você pode enviar de novo.
+       *[other] O envio para esta clínica não está disponível.
+    }
+interface-send-sent = Enviado. O portal da clínica recebeu.

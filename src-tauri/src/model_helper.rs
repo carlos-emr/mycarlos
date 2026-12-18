@@ -179,6 +179,9 @@ pub(crate) struct Settings {
     /// The verified model's name and hash, which the hello repeats.
     pub(crate) name: String,
     pub(crate) sha256: String,
+    /// With a model given by path (Windows): which file myCarlos checked, so that the helper
+    /// reads that one and no other (#681, `model_identity`).
+    pub(crate) model_identity: Option<crate::model_identity::FileIdentity>,
 }
 
 /// The helper's arguments for `settings`, after [`HELPER_ARG`].
@@ -207,6 +210,10 @@ pub(crate) fn arguments(settings: &Settings) -> Vec<OsString> {
             arguments.push(path.clone().into_os_string());
         }
     }
+    if let Some(identity) = settings.model_identity {
+        arguments.push("--model-id".into());
+        arguments.push(identity.word().into());
+    }
     arguments
 }
 
@@ -228,6 +235,7 @@ fn parse(arguments: impl IntoIterator<Item = OsString>) -> Option<Mode> {
     let mut name = None;
     let mut sha256 = None;
     let mut model = None;
+    let mut model_identity = None;
     let mut chat_format = None;
     while let Some(flag) = arguments.next() {
         let flag = flag.into_string().ok()?;
@@ -264,6 +272,11 @@ fn parse(arguments: impl IntoIterator<Item = OsString>) -> Option<Mode> {
             "--model-path" if model.is_none() => {
                 model = Some(ModelFile::Path(std::path::PathBuf::from(value)));
             }
+            "--model-id" if model_identity.is_none() => {
+                model_identity = Some(crate::model_identity::FileIdentity::from_word(
+                    &value.into_string().ok()?,
+                )?);
+            }
             _ => return None,
         }
     }
@@ -273,6 +286,7 @@ fn parse(arguments: impl IntoIterator<Item = OsString>) -> Option<Mode> {
         model: model?,
         name: name?,
         sha256: sha256?,
+        model_identity,
     }))
 }
 
@@ -893,6 +907,18 @@ fn serve_model(settings: &Settings) -> i32 {
     if confine::before_load(&settings.model).is_err() {
         return exit::NO_SANDBOX;
     }
+    // Windows (#681): the file at the path must be the one myCarlos checked, and it is held
+    // open, with writers denied, for as long as this process lives.
+    #[cfg(windows)]
+    let _checked_model = match (&settings.model, settings.model_identity) {
+        (ModelFile::Path(path), Some(identity)) => {
+            match crate::model_identity::open_same(path, identity) {
+                Ok(file) => file,
+                Err(_) => return exit::NO_MODEL,
+            }
+        }
+        _ => return exit::NO_MODEL,
+    };
     let Ok(mut engine) = engine::Engine::load(settings) else {
         return exit::NO_MODEL;
     };
@@ -1112,6 +1138,43 @@ mod tests {
             model,
             name: "FAKE model".to_owned(),
             sha256: "ab".repeat(32),
+            model_identity: None,
+        }
+    }
+
+    /// #681: which file the path names goes to the helper and back; a word that is not one, or
+    /// a second one, refuses the start.
+    #[test]
+    fn the_model_identity_goes_to_the_helper_and_back_and_a_bad_one_refuses() {
+        let mut by_path = settings(ModelFile::Path("/models/fake.gguf".into()));
+        by_path.model_identity = Some(crate::model_identity::FileIdentity {
+            volume: 0x7A11_0001,
+            index: 0x0001_0000_0000_002A,
+        });
+        let built = arguments(&by_path);
+        let id = built.iter().position(|word| word == "--model-id").unwrap();
+        assert_eq!(built[id + 1], "7a110001-000100000000002a");
+        assert_eq!(
+            parse(built.iter().skip(1).cloned()),
+            Some(Mode::Model(by_path))
+        );
+        // Without one, none is sent (the control for the refusals below).
+        let plain = arguments(&settings(ModelFile::Path("/models/fake.gguf".into())));
+        assert!(!plain.iter().any(|word| word == "--model-id"));
+        assert!(parse(plain.iter().skip(1).cloned()).is_some());
+        for extra in [
+            vec!["--model-id", "not-an-identity"],
+            vec!["--model-id", "7A110001-000100000000002A"],
+            vec![
+                "--model-id",
+                "7a110001-000100000000002a",
+                "--model-id",
+                "7a110001-000100000000002a",
+            ],
+        ] {
+            let mut words: Vec<OsString> = plain.iter().skip(1).cloned().collect();
+            words.extend(extra.iter().map(OsString::from));
+            assert!(parse(words).is_none(), "{extra:?}");
         }
     }
 

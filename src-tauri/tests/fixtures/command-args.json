@@ -251,6 +251,19 @@
       },
       "raw": false
     },
+    "backup_set_time_machine": {
+      "arguments": {
+        "enabled": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "raw": false
+    },
+    "backup_time_machine_status": {
+      "arguments": {},
+      "raw": false
+    },
     "cloud_ai_enabled": {
       "arguments": {},
       "raw": false
@@ -1116,6 +1129,15 @@
       },
       "raw": false
     },
+    "vault_resume_send": {
+      "arguments": {
+        "messageId": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "raw": false
+    },
     "vault_save_photo": {
       "arguments": {},
       "raw": true
@@ -1129,7 +1151,28 @@
       },
       "raw": false
     },
+    "vault_send_clinics": {
+      "arguments": {},
+      "raw": false
+    },
     "vault_send_test_notice": {
+      "arguments": {},
+      "raw": false
+    },
+    "vault_send_to_clinic": {
+      "arguments": {
+        "request": {
+          "optional": false,
+          "struct": "SendToClinicRequest"
+        }
+      },
+      "raw": false
+    },
+    "vault_sendable_pdfs": {
+      "arguments": {},
+      "raw": false
+    },
+    "vault_sent_messages": {
       "arguments": {},
       "raw": false
     },
@@ -2398,6 +2441,25 @@
           "struct": null
         },
         "title": {
+          "optional": false,
+          "struct": null
+        }
+      },
+      "open": false
+    },
+    "SendToClinicRequest": {
+      "ambiguous": false,
+      "denyUnknown": true,
+      "fields": {
+        "linkId": {
+          "optional": false,
+          "struct": null
+        },
+        "recordId": {
+          "optional": false,
+          "struct": null
+        },
+        "requestRef": {
           "optional": false,
           "struct": null
         }

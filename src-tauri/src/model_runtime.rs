@@ -55,6 +55,9 @@ pub(crate) struct Verified {
     /// Linux: a sealed memfd holding the bytes that were hashed. Windows: the file, held with
     /// writers denied.
     pub(crate) file: std::fs::File,
+    /// Where it was opened. Read on Windows only, and only to compare the file's name: the
+    /// helper is told where the open file really is (#681).
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) path: PathBuf,
     pub(crate) info: ModelInfo,
     pub(crate) size_bytes: u64,
@@ -895,11 +898,28 @@ fn launch_at(executable: PathBuf, verified: &Verified) -> Result<RunnerConfig, A
     if !sealed(&file) {
         return Err(AiError::Damaged);
     }
-    let model = if cfg!(windows) {
-        model_helper::ModelFile::Path(verified.path.clone())
-    } else {
-        model_helper::ModelFile::Descriptor(model_helper::MODEL_FD)
+    // Windows (#681): the helper is told where the file this handle holds really is, with every
+    // link already followed, and which file it is. The path myCarlos opened it by may lead
+    // somewhere else by the time the helper starts (see `model_identity`).
+    #[cfg(windows)]
+    let (model, model_identity) = {
+        let identity = crate::model_identity::of(&file).map_err(|_| AiError::Failed)?;
+        let resolved = crate::model_identity::final_path(&file).map_err(|_| AiError::Failed)?;
+        // The handle is the file that was asked for, by its name at least.
+        let named = resolved
+            .file_name()
+            .zip(verified.path.file_name())
+            .is_some_and(|(found, asked)| found.eq_ignore_ascii_case(asked));
+        if !named {
+            return Err(AiError::Failed);
+        }
+        (model_helper::ModelFile::Path(resolved), Some(identity))
     };
+    #[cfg(not(windows))]
+    let (model, model_identity) = (
+        model_helper::ModelFile::Descriptor(model_helper::MODEL_FD),
+        None,
+    );
     let threads = threads();
     let args = model_helper::arguments(&model_helper::Settings {
         chat_format: verified.chat_format,
@@ -907,6 +927,7 @@ fn launch_at(executable: PathBuf, verified: &Verified) -> Result<RunnerConfig, A
         model,
         name: verified.info.name.clone(),
         sha256: verified.info.sha256.clone(),
+        model_identity,
     });
     Ok(RunnerConfig {
         command: executable,

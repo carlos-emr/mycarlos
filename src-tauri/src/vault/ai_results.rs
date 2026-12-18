@@ -481,11 +481,10 @@ impl VaultStore {
     pub fn ai_results(&self, record_id: Uuid) -> Result<Vec<AiResultInfo>, VaultError> {
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
+        // A hidden document's answers are not listed (#763).
         let record = unlocked
             .manifest
-            .records
-            .iter()
-            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+            .readable_record(record_id)
             .ok_or(VaultError::NotFound)?;
         let mut results: Vec<AiResultInfo> = record
             .ai_results
@@ -502,11 +501,10 @@ impl VaultStore {
     pub fn read_ai_result(&self, record_id: Uuid, result_id: Uuid) -> Result<Vec<u8>, VaultError> {
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
+        // Nor are they read (#763).
         let record = unlocked
             .manifest
-            .records
-            .iter()
-            .find(|record| record.id == record_id && unlocked.manifest.record_in_reach(record))
+            .readable_record(record_id)
             .ok_or(VaultError::NotFound)?;
         let stored = record
             .ai_results
@@ -1214,7 +1212,12 @@ mod tests {
             store.root.join("objects").join(&name).is_file(),
             "unlock must not quarantine a referenced answer"
         );
-        assert_eq!(store.read_ai_result(id, info.id).unwrap(), b"{\"t\":1}");
+        // Kept, but a hidden document's answers are not read (#763).
+        assert!(matches!(
+            store.read_ai_result(id, info.id),
+            Err(VaultError::NotFound)
+        ));
+        // Backed up while the document is hidden; read once it is unhidden.
         let mut backup = Vec::new();
         store.backup(&mut backup, 12).unwrap();
         let restored = VaultStore::new(temp.path().join("restored"));
@@ -1226,6 +1229,8 @@ mod tests {
             )
             .unwrap();
         restored.unlock(PASSWORD).unwrap();
+        assert!(matches!(restored.ai_results(id), Err(VaultError::NotFound)));
+        restored.unhide_record(id).unwrap();
         assert_eq!(restored.ai_results(id).unwrap(), vec![info.clone()]);
         assert_eq!(restored.read_ai_result(id, info.id).unwrap(), b"{\"t\":1}");
         assert_eq!(

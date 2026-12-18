@@ -168,6 +168,8 @@ fn main() {
             "audio_outputs",
             "audio_play_clip",
             "audio_stop_clip",
+            "backup_time_machine_status",
+            "backup_set_time_machine",
             "background_status",
             "background_set_keep_running",
             "background_set_start_at_login",
@@ -325,6 +327,12 @@ fn main() {
             "vault_ai_results",
             "vault_ai_result_read",
             "vault_hide_unavailable_records",
+            // Sending a PDF to a linked clinic (#282).
+            "vault_send_clinics",
+            "vault_sendable_pdfs",
+            "vault_send_to_clinic",
+            "vault_resume_send",
+            "vault_sent_messages",
             "vault_reset",
         ])),
     )
