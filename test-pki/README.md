@@ -34,6 +34,13 @@ root signs proves nothing about who holds the server. That is safe only because 
 | `ca.pkcs8.b64` | the root's private key, ECDSA P-256, PKCS#8 DER in base64 (no PEM armour, like the other test keys) |
 | `issue-portal-test-cert.sh` | `test-pki/issue-portal-test-cert.sh --out DIR 192.168.1.20 my-pc.local`: a 90-day server certificate for those addresses |
 | *(the root certificate)* | `src-tauri/tests/fixtures/portal-test-pki/ca.der.b64`: the same file the debug build bundles |
+| `three-piece-computer.sh` | the computer side of the three-piece test set-up (CARLOS in a VM, the portal and myCarlos on your computer): `setup [--vm USER@HOST]` makes the certificate, pin, shared secrets and keys, and copies the CARLOS half to the VM; `portal` starts the portal over HTTPS; `tunnel --vm USER@HOST` opens the SSH tunnel |
+| `three-piece-vm.sh` | the CARLOS side, run in the test VM: `setup` adds the settings, trusts the FAKE root, makes the clinic's signing key and sealing keyring, registers the clinic's public key, adds the LOCAL email sender and restarts CARLOS; `mail` runs the mail catcher; `check` checks the portal, the settings and the mail catcher |
+
+The two `three-piece-*` scripts do the getting-started guide's steps 3 to 7 for FAKE data on test machines only.
+Both are safe to run again: they keep the keys and secrets they made (the computer script makes new ones with
+`--force`). The clinic email footer is still set by hand in CARLOS (**Administration > Emails > Configure
+Email**).
 
 The public key of `ca.pkcs8.b64` equals the root certificate's (SHA-256 of the SubjectPublicKeyInfo DER,
 `ca0518dcba3eef05099e23bcbc8c508b956e4b499f2ca013b007e59ac1e154bc`). A test in
