@@ -22,7 +22,7 @@ PORTAL="${CARLOS_PORTAL_DIR:-$HOME/carlos-portal}"
 CLINIC_ID=fake-clinic-1
 SENDER=fake.clinic@example.com
 
-usage() { sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { awk 'NR > 1 && !/^#/ {exit} NR > 1 {sub(/^# ?/, ""); print}' "${BASH_SOURCE[0]}"; exit 2; }
 die() { echo "three-piece: $*" >&2; exit 1; }
 
 cmd="${1:-}"; [ $# -gt 0 ] && shift

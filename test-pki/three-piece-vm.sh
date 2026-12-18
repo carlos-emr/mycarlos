@@ -24,7 +24,7 @@ CLINIC_ID=fake-clinic-1
 SENDER=fake.clinic@example.com
 MAIL_PORT=2525
 
-usage() { sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { awk 'NR > 1 && !/^#/ {exit} NR > 1 {sub(/^# ?/, ""); print}' "${BASH_SOURCE[0]}"; exit 2; }
 die() { echo "three-piece: $*" >&2; exit 1; }
 say() { printf '\n== %s\n' "$*"; }
 
