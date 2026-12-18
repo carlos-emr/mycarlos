@@ -1612,6 +1612,42 @@ mod tests {
         assert_eq!(unlock(&oversized, PASSWORD).unwrap_err(), Refusal::TooLarge);
     }
 
+    /// The fixture with one name in its encryption dictionary changed to another of the same
+    /// length, so every offset in the file still holds.
+    fn with_name_changed(name: &str, from: &[u8], to: &[u8]) -> Vec<u8> {
+        assert_eq!(from.len(), to.len());
+        let mut pdf = fixture(name);
+        let at = pdf
+            .windows(from.len())
+            .position(|window| window == from)
+            .unwrap_or_else(|| panic!("{name} has no such name"));
+        assert!(
+            !pdf[at + 1..]
+                .windows(from.len())
+                .any(|window| window == from),
+            "{name} has the name twice"
+        );
+        pdf[at..at + to.len()].copy_from_slice(to);
+        pdf
+    }
+
+    /// A PDF locked by something other than the standard password handler is not a wrong
+    /// password: the right password would never open it, and the patient is told so.
+    #[test]
+    fn a_lock_this_app_cannot_open_is_not_called_a_wrong_password() {
+        for name in ["text-aes256.pdf", "text-rc4-40.pdf"] {
+            let other = with_name_changed(name, b"/Filter /Standard", b"/Filter /Standarx");
+            assert_eq!(
+                unlock(&other, PASSWORD).unwrap_err(),
+                Refusal::Unsupported,
+                "{name}"
+            );
+            // The same bytes with the name left alone open with the password.
+            let same = with_name_changed(name, b"/Filter /Standard", b"/Filter /Standard");
+            assert!(unlock(&same, PASSWORD).is_ok(), "{name}");
+        }
+    }
+
     /// The head `write_response` writes: magic, status, then the length of what follows.
     fn answer_head(magic: &[u8; 8], status: u8, length: u64) -> Vec<u8> {
         let mut bytes = magic.to_vec();

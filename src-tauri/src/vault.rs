@@ -84,6 +84,8 @@ mod hidden_profiles_tests;
 #[cfg(test)]
 mod hidden_records_tests;
 #[cfg(test)]
+mod manifest_write_tests;
+#[cfg(test)]
 mod new_marker_tests;
 #[cfg_attr(not(test), allow(dead_code))]
 mod profile_export;
@@ -25605,3 +25607,6 @@ mod collection_cycle_tests;
 
 #[cfg(test)]
 mod restore_verify_tests;
+
+#[cfg(all(test, unix))]
+mod disk_full_tests;

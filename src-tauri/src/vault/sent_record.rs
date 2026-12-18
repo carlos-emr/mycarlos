@@ -781,13 +781,13 @@ impl VaultStore {
     ) -> Result<PickedPdf, VaultError> {
         let guard = self.session();
         let unlocked = guard.as_ref().ok_or(VaultError::Locked)?;
+        // Looked up as every per-document answer is (#763): a hidden document is not found, as an
+        // unknown one is.
         let record = unlocked
             .manifest
-            .records
-            .iter()
-            .find(|r| r.id == record_id && unlocked.manifest.record_in_reach(r))
+            .readable_record(record_id)
             .ok_or(VaultError::NotFound)?;
-        if record.hidden.is_some() || !patient_added(record) {
+        if !patient_added(record) {
             return Err(VaultError::Invalid);
         }
         if !named_as_pdf(record) {
@@ -1438,7 +1438,7 @@ mod tests {
         f.store.hide_record(pdf, 6).unwrap();
         assert_eq!(
             f.store.read_patient_pdf(pdf, 1 << 20).err(),
-            Some(VaultError::Invalid)
+            Some(VaultError::NotFound)
         );
         assert!(!f
             .store

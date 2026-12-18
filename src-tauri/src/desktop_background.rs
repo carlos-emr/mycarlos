@@ -1418,6 +1418,124 @@ mod tests {
         assert!(!lifecycle.unlock_refused(lifecycle.opening_epoch()));
     }
 
+    /// With no minimize under way there is nothing to restore, show or finish.
+    #[test]
+    fn nothing_is_restored_shown_or_finished_when_the_window_was_never_minimized() {
+        let mut lifecycle = LockLifecycle::default();
+        assert_eq!(lifecycle.restoring(), MinimizeRestore::None);
+        assert_eq!(lifecycle.prepare_child_show(), MinimizeRestore::None);
+        assert_eq!(lifecycle.worker_completed(), MinimizeAck::Stale);
+        assert_eq!(lifecycle.renderer_acknowledged(1), MinimizeAck::Stale);
+        assert!(!lifecycle.unlock_refused(lifecycle.opening_epoch()));
+    }
+
+    /// A lock that finished while the window was still minimized shows nothing then; the restore
+    /// that comes later finds the page ready, once.
+    #[test]
+    fn a_lock_finished_while_minimized_leaves_the_later_restore_ready_once() {
+        let mut lifecycle = LockLifecycle::default();
+        let (generation, _) = lifecycle.minimized().unwrap();
+        assert_eq!(
+            lifecycle.renderer_acknowledged(generation),
+            MinimizeAck::KeepHidden
+        );
+        assert_eq!(lifecycle.worker_completed(), MinimizeAck::KeepHidden);
+
+        assert_eq!(lifecycle.restoring(), MinimizeRestore::Ready);
+        assert_eq!(lifecycle.restoring(), MinimizeRestore::None);
+        assert_eq!(lifecycle.prepare_child_show(), MinimizeRestore::None);
+        assert!(!lifecycle.unlock_refused(lifecycle.opening_epoch()));
+    }
+
+    #[test]
+    fn minimizing_again_while_still_minimized_starts_no_new_lock() {
+        let mut lifecycle = LockLifecycle::default();
+        let (generation, _) = lifecycle.minimized().unwrap();
+        let during = lifecycle.opening_epoch();
+        assert_eq!(lifecycle.minimized(), None);
+        // The same lock and the same epoch: nothing an open noted is moved on again.
+        assert_eq!(lifecycle.opening_epoch(), during);
+        assert_eq!(
+            lifecycle.restoring(),
+            MinimizeRestore::WaitingForAck(generation)
+        );
+    }
+
+    #[test]
+    fn a_child_shown_before_the_restore_leaves_the_restore_nothing_to_do() {
+        let mut lifecycle = LockLifecycle::default();
+        let (generation, _) = lifecycle.minimized().unwrap();
+        assert_eq!(
+            lifecycle.renderer_acknowledged(generation),
+            MinimizeAck::KeepHidden
+        );
+        // The lock is finished while the window is still minimized: nothing to show yet.
+        assert_eq!(lifecycle.worker_completed(), MinimizeAck::KeepHidden);
+        assert_eq!(lifecycle.prepare_child_show(), MinimizeRestore::Ready);
+        assert_eq!(lifecycle.restoring(), MinimizeRestore::None);
+        assert!(!lifecycle.unlock_refused(lifecycle.opening_epoch()));
+    }
+
+    #[test]
+    fn showing_the_child_while_the_minimize_lock_holds_waits_for_the_lock_to_finish() {
+        let mut lifecycle = LockLifecycle::default();
+        let (generation, _) = lifecycle.minimized().unwrap();
+        assert_eq!(
+            lifecycle.prepare_child_show(),
+            MinimizeRestore::WaitingForAck(generation)
+        );
+        assert_eq!(
+            lifecycle.renderer_acknowledged(generation),
+            MinimizeAck::KeepHidden
+        );
+        assert_eq!(
+            lifecycle.worker_completed(),
+            MinimizeAck::ShowRestoredWindow
+        );
+        // Shown: asking again has nothing left to do.
+        assert_eq!(lifecycle.prepare_child_show(), MinimizeRestore::None);
+    }
+
+    #[test]
+    fn a_restore_that_waits_while_the_window_is_in_the_tray_keeps_it_hidden() {
+        let mut lifecycle = LockLifecycle::default();
+        lifecycle.closed_to_tray();
+        let (generation, _) = lifecycle.minimized().unwrap();
+        assert_eq!(
+            lifecycle.restoring(),
+            MinimizeRestore::WaitingForAck(generation)
+        );
+        assert_eq!(
+            lifecycle.renderer_acknowledged(generation),
+            MinimizeAck::KeepHidden
+        );
+        // The lock finishes, but the window is still in the tray: it is not shown.
+        assert_eq!(lifecycle.worker_completed(), MinimizeAck::KeepHidden);
+        assert!(lifecycle.unlock_refused(lifecycle.opening_epoch()));
+        lifecycle.shown_again();
+        assert_eq!(lifecycle.prepare_child_show(), MinimizeRestore::Ready);
+        assert!(!lifecycle.unlock_refused(lifecycle.opening_epoch()));
+    }
+
+    #[test]
+    fn a_repeated_worker_completion_has_no_lock_to_finish_and_shows_nothing() {
+        let mut lifecycle = LockLifecycle::default();
+        let (generation, _) = lifecycle.minimized().unwrap();
+        assert_eq!(
+            lifecycle.restoring(),
+            MinimizeRestore::WaitingForAck(generation)
+        );
+        assert_eq!(
+            lifecycle.renderer_acknowledged(generation),
+            MinimizeAck::KeepHidden
+        );
+        assert_eq!(
+            lifecycle.worker_completed(),
+            MinimizeAck::ShowRestoredWindow
+        );
+        assert_eq!(lifecycle.worker_completed(), MinimizeAck::Stale);
+    }
+
     #[test]
     fn work_runs_inline_when_no_thread_can_be_made_and_once_when_one_can() {
         let ran = Arc::new(AtomicUsize::new(0));

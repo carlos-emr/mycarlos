@@ -719,6 +719,32 @@ mod tests {
         assert_eq!(poller.next_due(INTERVAL), Some(INTERVAL));
     }
 
+    /// A random source that misbehaves cannot move a wait past 20 % either way, make it shorter
+    /// than the floor, or stop the check; and no run of failures waits past the ceiling.
+    #[test]
+    fn a_jitter_out_of_range_or_not_a_number_still_gives_a_wait_within_the_limits() {
+        assert_eq!(jittered(INTERVAL, 99.0), jittered(INTERVAL, 1.0));
+        assert_eq!(jittered(INTERVAL, -99.0), jittered(INTERVAL, -1.0));
+        assert_eq!(jittered(INTERVAL, f64::INFINITY), jittered(INTERVAL, 1.0));
+        assert_eq!(
+            jittered(INTERVAL, f64::NEG_INFINITY),
+            jittered(INTERVAL, -1.0)
+        );
+        // Not a number: no panic, and never under the floor.
+        assert!(jittered(INTERVAL, f64::NAN) >= FLOOR);
+        assert!(jittered(INTERVAL, f64::NAN) <= jittered(INTERVAL, 1.0));
+        assert_eq!(jittered(Duration::ZERO, 1.0), FLOOR);
+        // The ceiling with the most jitter is the longest a Portal ever waits.
+        let longest = jittered(CEILING, 99.0).as_secs_f64();
+        assert!(
+            (longest - CEILING.as_secs_f64() * 1.2).abs() < 1e-6,
+            "{longest}"
+        );
+        for failures in [11, 31, 32, 64, u32::MAX] {
+            assert_eq!(backoff(failures), CEILING, "{failures}");
+        }
+    }
+
     #[test]
     fn a_waiting_answer_announces_once_until_the_patient_unlocks() {
         let (_temp, keys) = keys(1);
@@ -734,6 +760,26 @@ mod tests {
         assert!(!poller.waiting());
         let again = poller.tick(INTERVAL * 2, IN_TRAY, &keys, &portal, &mut no_jitter);
         assert!(again.announce);
+    }
+
+    #[test]
+    fn keys_that_cannot_be_read_ask_no_portal_and_announce_nothing() {
+        let (temp, keys) = keys(1);
+        let path = temp.path().join(crate::notice_key::FILE_NAME);
+        let sealed = std::fs::read(&path).unwrap();
+        let portal = Script::new(&[Reply::Waiting, Reply::Waiting]);
+        let mut poller = Poller::new();
+        // The keys' file damaged (here, cut short): it cannot be opened, so no Portal is asked.
+        std::fs::write(&path, &sealed[..sealed.len() / 2]).unwrap();
+        assert!(keys.entries().is_err());
+        let tick = poller.tick(Duration::ZERO, IN_TRAY, &keys, &portal, &mut no_jitter);
+        assert_eq!(tick, Tick::default());
+        assert!(portal.asked.borrow().is_empty() && !poller.waiting());
+        // Whole again, the same poller asks and announces.
+        std::fs::write(path, sealed).unwrap();
+        let tick = poller.tick(SECOND, IN_TRAY, &keys, &portal, &mut no_jitter);
+        assert!(tick.announce && tick.asked == 1);
+        assert_eq!(*portal.asked.borrow(), [uuid(10)]);
     }
 
     #[test]

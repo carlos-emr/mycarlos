@@ -2218,6 +2218,65 @@ mod tests {
         }
     }
 
+    /// What the AI runtime is handed at a start (`RuntimeSource`): the model in use, checked again,
+    /// with its card. Where this computer cannot run the helper (a Mac today), every start is
+    /// refused as unsupported before the store is read, whatever is installed.
+    #[test]
+    fn the_runtime_is_given_the_model_in_use_checked_again_with_its_card() {
+        use crate::model_runtime::{ModelSource, Unavailable};
+        let here_unsupported = unsupported(&Here.machine()).is_some();
+        let or_unsupported = |reason| {
+            if here_unsupported {
+                Unavailable::Unsupported
+            } else {
+                reason
+            }
+        };
+        let (temp, a, b, store) = two(true);
+        let store = Arc::new(store);
+        let runtime = RuntimeSource(Arc::clone(&store));
+        // Nothing installed: no size, no card, and the start is told why.
+        assert_eq!(runtime.installed_size(), None);
+        assert!(runtime.card().is_none());
+        assert_eq!(
+            runtime.verified().err(),
+            Some(or_unsupported(Unavailable::NotInstalled))
+        );
+
+        store.add(&source(&temp, &a), &good(), |_, _| {}).unwrap();
+        store.add(&source(&temp, &b), &good(), |_, _| {}).unwrap();
+        store.use_model(1).unwrap();
+        let card = a_card(8192);
+        store.remember_card(store.catalog[1].sha256, &card);
+        // The second model is in use: its size and its card, not the first one's.
+        assert_eq!(runtime.installed_size(), Some(b.len() as u64));
+        assert_eq!(runtime.card(), Some(card.clone()));
+        match runtime.verified() {
+            Ok(mut verified) => {
+                assert!(!here_unsupported);
+                assert_eq!(verified.info.sha256, store.catalog[1].sha256);
+                assert_eq!(verified.size_bytes, b.len() as u64);
+                assert_eq!(verified.card, Some(card));
+                let mut bytes = vec![];
+                verified.file.read_to_end(&mut bytes).unwrap();
+                assert_eq!(bytes, b);
+            }
+            Err(reason) => {
+                assert!(here_unsupported, "refused: {reason:?}");
+                assert_eq!(reason, Unavailable::Unsupported);
+            }
+        }
+
+        // Changed on disk: refused as damaged, never handed over.
+        let mut changed = b.clone();
+        changed[0] ^= 1;
+        fs::write(store.dir.join("b.gguf"), changed).unwrap();
+        assert_eq!(
+            runtime.verified().err(),
+            Some(or_unsupported(Unavailable::Damaged))
+        );
+    }
+
     #[test]
     fn a_saved_card_comes_back_for_this_build_and_is_replaced_by_a_newer_one() {
         let (_temp, _bytes, store) = setup(1 << 20);
@@ -3291,6 +3350,99 @@ mod tests {
                 serde_json::json!({ "contextTokens": 8192, "documentTokens": 6510 })
             );
         }
+    }
+
+    /// A source that gives its first bytes, then fails; with `raise`, the add is cancelled just
+    /// before the failure, as a cancel that closes the source would.
+    struct FailingSource<'a> {
+        first: Option<Vec<u8>>,
+        raise: Option<&'a AtomicBool>,
+    }
+    impl Read for FailingSource<'_> {
+        fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+            if let Some(first) = self.first.take() {
+                into[..first.len()].copy_from_slice(&first);
+                return Ok(first.len());
+            }
+            if let Some(cancel) = self.raise {
+                cancel.store(true, Ordering::SeqCst);
+            }
+            Err(std::io::Error::other("FAKE read failure"))
+        }
+    }
+
+    #[test]
+    fn a_source_that_fails_mid_copy_is_unreadable_unless_the_add_was_cancelled() {
+        let (bytes, list) = fake(1 << 16);
+        let temp = tempfile::tempdir().unwrap();
+        let cancel = AtomicBool::new(false);
+        let mut failing = FailingSource {
+            first: Some(bytes[..4096].to_vec()),
+            raise: None,
+        };
+        assert_eq!(
+            copy_checked(
+                &mut failing,
+                &temp.path().join("failed.part"),
+                &list[0],
+                &cancel,
+                0,
+                &mut |_, _| {}
+            ),
+            Err(ModelError::Unreadable)
+        );
+        let mut cancelled = FailingSource {
+            first: Some(bytes[..4096].to_vec()),
+            raise: Some(&cancel),
+        };
+        assert_eq!(
+            copy_checked(
+                &mut cancelled,
+                &temp.path().join("cancelled.part"),
+                &list[0],
+                &cancel,
+                0,
+                &mut |_, _| {}
+            ),
+            Err(ModelError::Cancelled)
+        );
+    }
+
+    #[test]
+    fn a_kept_part_of_another_length_or_a_cancel_while_it_is_checked_again_stops_a_resume() {
+        let (bytes, list) = fake(1 << 16);
+        let temp = tempfile::tempdir().unwrap();
+        let part = temp.path().join("kept.part");
+        // 2000 bytes kept where the resume counts 1000: appending at its end would make a file
+        // with the right hash of what was read but 1000 bytes too many.
+        fs::write(&part, &bytes[..2000]).unwrap();
+        let cancel = AtomicBool::new(false);
+        let mut rest = std::io::Cursor::new(bytes[1000..].to_vec());
+        assert_eq!(
+            copy_checked(&mut rest, &part, &list[0], &cancel, 1000, &mut |_, _| {}),
+            Err(ModelError::Storage)
+        );
+        assert_eq!(fs::read(&part).unwrap(), bytes[..2000]);
+
+        // The kept bytes are hashed again before anything is appended: a cancel stops that.
+        fs::write(&part, &bytes[..1000]).unwrap();
+        cancel.store(true, Ordering::SeqCst);
+        let mut reported = Vec::new();
+        assert_eq!(
+            copy_checked(
+                &mut rest,
+                &part,
+                &list[0],
+                &cancel,
+                1000,
+                &mut |done, of| reported.push((done, of))
+            ),
+            Err(ModelError::Cancelled)
+        );
+        // Only the opening report of the kept bytes: none of them was hashed again.
+        assert_eq!(reported, [(1000, 1 << 16)]);
+        assert_eq!(fs::read(&part).unwrap(), bytes[..1000]);
+        assert_eq!(rest.position(), 0, "the source is not read");
     }
 
     /// Makes `link` a link to the file `target`. `false` where this user may not make one

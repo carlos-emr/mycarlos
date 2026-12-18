@@ -399,7 +399,7 @@ const ENTRY_POINTS: &[(&str, Reach)] = &[
     ("hide_folder", Reach::Asks("folder_in_reach")),
     ("restore_folder", Reach::Asks("folder_parent_in_reach")),
     // Sending to a clinic (#282): the picked PDF must be in reach to be read for sending.
-    ("read_patient_pdf", Reach::Asks("record_in_reach")),
+    ("read_patient_pdf", Reach::Delegates("readable_record")),
 ];
 
 /// Every function that answers about one document: its bytes, its name before a save, its
@@ -410,6 +410,7 @@ const ENTRY_POINTS: &[(&str, Reach)] = &[
 /// `every_function_answering_about_a_document_looks_it_up_with_readable_record`.
 const DOCUMENT_ANSWERS: &[&str] = &[
     "export",
+    "read_patient_pdf",
     "read_for_view",
     "read_for_suggestion",
     "read_record",

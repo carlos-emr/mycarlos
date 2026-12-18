@@ -17,7 +17,11 @@ import type { KeptAnswers } from "../ai/kept";
 import type { SourceSpan } from "../documentText";
 import { nativeLocalModel, notInstalledModel } from "../ai/localModel";
 import { LOCALES, setLocaleOverride, translate } from "../i18n";
-import { ModelCancelled, type LocalModel } from "../ai/types";
+import {
+  ModelCancelled,
+  ModelNotInstalled,
+  type LocalModel,
+} from "../ai/types";
 import {
   FAKE_MODEL,
   fakeDocumentText,
@@ -206,6 +210,31 @@ describe("the reader's AI helper", () => {
     expect(within(explain).queryByRole("textbox")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Explain a term" }));
     expect(screen.queryByRole("region", { name: "Explain a term" })).toBeNull();
+  });
+
+  // ReaderAiPanel.tsx l.262, which the case above does not reach: the model said it was installed,
+  // and was gone by the time the summary asked it (removed in Preferences meanwhile).
+  it("says the model isn't installed, not that the summary failed, when it went away during the summary", async () => {
+    const model = fakeLocalModel();
+    model.summarize = vi.fn(async () => {
+      throw new ModelNotInstalled();
+    });
+    const { onOpenPreferences } = renderReader(model);
+    await firstPage();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Summary" }));
+    const panel = screen.getByRole("region", {
+      name: "Summary in plain words",
+    });
+    expect(
+      await within(panel).findByText("The AI helper isn't on this device yet"),
+    ).toBeVisible();
+    expect(model.summarize).toHaveBeenCalledOnce();
+    expect(within(panel).queryByRole("alert")).toBeNull();
+    await user.click(
+      within(panel).getByRole("button", { name: "Open AI helper settings" }),
+    );
+    expect(onOpenPreferences).toHaveBeenCalledTimes(1);
   });
 
   it("treats a helper that cannot say what is installed as not installed, asks no model, and leads to Preferences", async () => {

@@ -1393,6 +1393,37 @@ mod tests {
         let (normaliser, _) = run(&[ftyp(), moov()].concat(), 5);
         assert_eq!(normaliser.complete_end(), 0);
         assert!(normaliser.index().is_empty());
+        assert_eq!(normaliser.head_end(), None);
+    }
+
+    /// The head (`ftyp` and `moov`) ends where the first complete fragment starts, in the bytes
+    /// written, whatever came after it and however the pieces were cut.
+    #[test]
+    fn the_head_ends_where_the_first_complete_fragment_starts() {
+        let head = [ftyp(), moov()].concat().len() as u64;
+        for piece in [1, 7, 4096] {
+            let (normaliser, out) = run(&clean(), piece);
+            assert_eq!(normaliser.head_end(), Some(head), "pieces of {piece}");
+            assert_eq!(normaliser.index()[0].offset, head);
+            assert_eq!(&out[head as usize..][4..8], b"moof");
+        }
+        // A torn last fragment leaves the head where it was.
+        let whole = clean();
+        let (torn, _) = run(&whole[..whole.len() - 2000], 4096);
+        assert_eq!(torn.head_end(), Some(head));
+    }
+
+    #[test]
+    fn a_default_normaliser_is_a_new_one() {
+        let stream = clean();
+        let mut normaliser = Mp4Normaliser::default();
+        let mut out = Vec::new();
+        normaliser.push(&stream, &mut out).unwrap();
+        let (new, new_out) = run(&stream, stream.len());
+        assert_eq!(out, new_out);
+        assert_eq!(normaliser.complete_end(), new.complete_end());
+        assert_eq!(normaliser.head_end(), new.head_end());
+        assert_eq!(normaliser.index().len(), 3);
     }
 
     #[test]

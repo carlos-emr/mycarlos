@@ -2842,6 +2842,120 @@ mod tests {
             }
         }
 
+        /// A rule the fake model's two sentences leave out (it is the document's third).
+        const RULE: &str = "If chest pain returns or you have trouble breathing, call 911 now.";
+
+        /// One page the fake model sums up in two sentences: an order over a hedged quote ("As
+        /// needed you"), and a lab value whose word the glossary explains. The get-help rule
+        /// after them is not carried.
+        fn checked_request(lang: &str) -> SummaryRequest {
+            SummaryRequest {
+                lang: lang.to_owned(),
+                pages: vec![Page {
+                    index: 0,
+                    text: format!(
+                        "As needed you must take one tablet. The creatinine was 120 µmol/L. {RULE}"
+                    ),
+                }],
+                max_sentences: 2,
+            }
+        }
+
+        const ORDER: &str = "In short: As needed you must take one tablet.";
+
+        #[test]
+        fn an_english_summary_adds_the_missing_rule_and_quotes_a_hedged_order() {
+            let runner = Runner::new(config(&[], GIB));
+            runner.start(&Fixed(Some(8 * GIB))).unwrap();
+            let summary = runner
+                .summarize(runner.ticket(), &checked_request("en"))
+                .unwrap();
+            let texts: Vec<&str> = summary.sentences.iter().map(|s| s.text.as_str()).collect();
+            // K20: the rule left out is added as the document's own words, and named.
+            let rule_at = texts
+                .iter()
+                .position(|text| *text == crate::safety::quoted(RULE))
+                .unwrap_or_else(|| panic!("no rule in {texts:?}"));
+            assert!(summary
+                .fallbacks
+                .iter()
+                .any(|f| f.index == rule_at && f.before.is_none()));
+            // K21: the "must" over a hedged quote is shown as the quote, and named with its words.
+            let order_at = summary
+                .sentences
+                .iter()
+                .position(|s| s.quote == "As needed you")
+                .unwrap();
+            assert_eq!(texts[order_at], crate::safety::quoted("As needed you"));
+            assert!(summary.fallbacks.contains(&crate::safety::Fallback {
+                check: "obligation-hedged",
+                index: order_at,
+                before: Some(ORDER.to_owned()),
+                after: crate::safety::quoted("As needed you"),
+            }));
+            assert_eq!(summary.sentences.len(), 3);
+        }
+
+        #[test]
+        fn a_summary_explains_a_medical_word_in_its_own_sentence_only() {
+            let runner = Runner::new(config(&[], GIB));
+            runner.start(&Fixed(Some(8 * GIB))).unwrap();
+            let summary = runner
+                .summarize(runner.ticket(), &checked_request("en"))
+                .unwrap();
+            let texts: Vec<&str> = summary.sentences.iter().map(|s| s.text.as_str()).collect();
+            // K19: the lab word gets its plain explanation; no other sentence is changed by it.
+            let lab_at = summary
+                .sentences
+                .iter()
+                .position(|s| s.quote == "The creatinine was")
+                .unwrap();
+            assert!(
+                texts[lab_at].starts_with("In short: The creatinine (a waste product"),
+                "{}",
+                texts[lab_at]
+            );
+            assert_eq!(summary.explained.len(), 1);
+            assert_eq!(summary.explained[0].index, lab_at);
+            assert_eq!(summary.explained[0].terms[0], "creatinine");
+            assert_eq!(
+                summary.explained[0].before,
+                "In short: The creatinine was 120 µmol/L."
+            );
+        }
+
+        #[test]
+        fn an_order_with_no_located_quote_is_named_but_kept_as_written() {
+            let runner = Runner::new(config(&["--unlocated"], GIB));
+            runner.start(&Fixed(Some(8 * GIB))).unwrap();
+            let summary = runner
+                .summarize(runner.ticket(), &checked_request("en"))
+                .unwrap();
+            let order_at = summary
+                .sentences
+                .iter()
+                .position(|s| s.text == ORDER)
+                .expect("the order is kept as written");
+            assert!(summary.fallbacks.contains(&crate::safety::Fallback {
+                check: "obligation-unsourced",
+                index: order_at,
+                before: Some(ORDER.to_owned()),
+                after: ORDER.to_owned(),
+            }));
+        }
+
+        #[test]
+        fn a_summary_not_in_english_gets_no_rule_or_order_checks() {
+            let runner = Runner::new(config(&[], GIB));
+            runner.start(&Fixed(Some(8 * GIB))).unwrap();
+            let summary = runner
+                .summarize(runner.ticket(), &checked_request("fr"))
+                .unwrap();
+            assert!(summary.fallbacks.is_empty());
+            assert_eq!(summary.sentences.len(), 2);
+            assert_eq!(summary.sentences[0].text, ORDER);
+        }
+
         #[test]
         fn a_load_check_stops_the_model_only_while_its_claim_stands() {
             let runner = Runner::new(config(&[], GIB));

@@ -1652,3 +1652,5 @@ fn the_kind_of_key_is_read_from_the_header_without_any_secret() {
         Err(PackageError::NewerFormat)
     ));
 }
+
+mod limit_tests;
