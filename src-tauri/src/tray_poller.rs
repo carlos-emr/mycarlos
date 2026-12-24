@@ -621,6 +621,34 @@ mod tests {
     use crate::notice_key::FakeWrapKeyStore;
     use std::cell::RefCell;
 
+    /// The only test that sets the two flags (nothing else in the tests reads them).
+    #[test]
+    fn the_unlock_screen_is_told_a_date_only_while_something_waits() {
+        let now = crate::now_ms() / 1000;
+        let until = now + 10 * 86_400;
+        let date = unlock_by(until, now, &chrono::Local)
+            .unwrap()
+            .format("%Y-%m-%d")
+            .to_string();
+        let status = |waiting: bool, until: u64| {
+            WAITING.store(waiting, Ordering::SeqCst);
+            UNTIL.store(until, Ordering::SeqCst);
+            status_now()
+        };
+        let told = |waiting: bool, unlock_by: Option<&str>| TrayWaiting {
+            waiting,
+            unlock_by: unlock_by.map(str::to_owned),
+        };
+        // A date kept from an earlier check is not said once nothing waits.
+        assert_eq!(status(false, until), told(false, None));
+        assert_eq!(status(true, until), told(true, Some(&date)));
+        // Waiting with no date from the Portal, or with one no waiting copy can have.
+        assert_eq!(status(true, 0), told(true, None));
+        assert_eq!(status(true, now + 200 * 86_400), told(true, None));
+        assert_eq!(status(true, now.saturating_sub(60)), told(true, None));
+        assert_eq!(status(false, 0), told(false, None));
+    }
+
     const ORIGIN: &str = "https://portal.example.invalid";
     const SECOND: Duration = Duration::from_secs(1);
 
