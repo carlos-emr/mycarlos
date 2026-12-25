@@ -1323,6 +1323,101 @@ mod network_tests {
     }
 
     #[test]
+    fn should_refuse_any_route_but_the_send_routes_and_any_body_over_its_routes_size() {
+        let _root = Trusting::test_root(Duration::from_secs(5));
+        let server = serve(|_| Step::Reply(http(200, &[], b"{}")));
+        let link = link_to(&server.base());
+        let sha = "ab".repeat(32);
+        let short = "ab".repeat(31);
+        let not_hex = "zz".repeat(32);
+        let chunk = "/api/mycarlos/sends/m1/attachments/a1/chunks/0";
+        let refused: [(&str, &str, usize, Option<&str>); 14] = [
+            // Device routes that are not send routes, and send routes by the wrong method.
+            ("POST", ROUTE, 0, None),
+            ("GET", "/api/mycarlos/device-approval-requests", 0, None),
+            ("DELETE", "/api/mycarlos/sends/m1", 0, None),
+            ("POST", "/api/mycarlos/send-capabilities", 0, None),
+            ("GET", "/api/mycarlos/sends/m1/complete", 0, None),
+            ("PUT", "/api/mycarlos/sends/m1/attachments/a1", 0, None),
+            // A send route's tail under another prefix.
+            ("GET", "/api/other/send-capabilities", 0, None),
+            // Each route's own body limit: none on a read or a complete, an outer record on a
+            // create, an envelope and a sealed chunk on their uploads.
+            ("GET", "/api/mycarlos/upload-requests", 1, None),
+            ("POST", "/api/mycarlos/sends/m1/cancel", 1, None),
+            ("POST", "/api/mycarlos/sends", 16 * 1024 + 1, None),
+            (
+                "PUT",
+                "/api/mycarlos/sends/m1/envelope",
+                256 * 1024 + 1,
+                None,
+            ),
+            ("PUT", chunk, 4 * 1024 * 1024 + 17, Some(&sha)),
+            // A chunk's hash that is not 64 hex digits.
+            ("PUT", chunk, 1, Some(&short)),
+            ("PUT", chunk, 1, Some(&not_hex)),
+        ];
+        for (method, suffix, body, hash) in refused {
+            assert!(
+                matches!(
+                    send_api(&link, method, suffix, vec![0; body], hash, 64, &NEVER),
+                    Err(LinkError::InvalidResponse)
+                ),
+                "{method} {suffix} {body}"
+            );
+        }
+        assert_eq!(server.accepted(), 0, "something was sent");
+        let json = "application/json";
+        let octets = "application/octet-stream";
+        let sent: [(&str, &str, usize, Option<&str>, &str); 9] = [
+            ("GET", "/api/mycarlos/send-capabilities", 0, None, json),
+            (
+                "GET",
+                "/api/mycarlos/upload-requests?after=12",
+                0,
+                None,
+                json,
+            ),
+            ("GET", "/api/mycarlos/sends/m1", 0, None, json),
+            ("POST", "/api/mycarlos/sends", 16 * 1024, None, json),
+            ("POST", "/api/mycarlos/sends/m1/complete", 0, None, json),
+            ("POST", "/api/mycarlos/sends/m1/cancel", 0, None, json),
+            (
+                "POST",
+                "/api/mycarlos/upload-requests/R1/decline",
+                0,
+                None,
+                json,
+            ),
+            (
+                "PUT",
+                "/api/mycarlos/sends/m1/envelope",
+                256 * 1024,
+                None,
+                octets,
+            ),
+            ("PUT", chunk, 1024, Some(&sha), octets),
+        ];
+        for (index, (method, suffix, body, hash, content_type)) in sent.into_iter().enumerate() {
+            send_api(&link, method, suffix, vec![7; body], hash, 64, &NEVER).unwrap();
+            let request = server.requests().remove(index);
+            assert_eq!(
+                (request.method.as_str(), request.target.as_str()),
+                (method, suffix)
+            );
+            assert_eq!(request.body.len(), body, "{suffix}");
+            assert_eq!(
+                request.header("content-type"),
+                Some(content_type),
+                "{suffix}"
+            );
+            assert_eq!(request.header("x-chunk-sha256"), hash, "{suffix}");
+            assert!(request.header("x-mycarlos-device-assertion").is_some());
+            request.assert_no_identifying_headers();
+        }
+    }
+
+    #[test]
     fn should_refuse_clear_text_with_no_connection_made() {
         let _root = Trusting::test_root(Duration::from_secs(5));
         let server = serve(|_| Step::Reply(http(200, &[], b"{}")));

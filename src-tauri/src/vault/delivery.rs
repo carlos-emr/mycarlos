@@ -3119,6 +3119,9 @@ mod approval_recovery_tests {
     use crate::portal_approval::{self, ApprovalReason as Reason, ApprovalState as State, Attempt};
     use std::collections::VecDeque;
     const PASSWORD: &str = "meadow-planet-copper-window-743";
+    /// The desktop notice for a newly filed delivery; uses the helpers below.
+    #[cfg(desktop)]
+    mod arrival_notice_tests;
     /// The manual check against a list of deliveries it cannot trust; uses the helpers below.
     mod pickup_listing_tests;
     enum Reply {
@@ -4104,6 +4107,70 @@ mod approval_recovery_tests {
         let store = restart(store);
         let kept = stored_aid(&store, record_id).unwrap();
         assert_eq!(kept.outer.delivery_id, outer.delivery_id);
+    }
+    #[test]
+    fn should_refuse_a_kept_reading_aid_that_no_longer_agrees_with_its_original_or_its_link() {
+        // Checked on every read of the manifest: a vault edited on disk cannot keep an aid that
+        // is not the one the clinic signed for this original, through this link.
+        let (_temp, store, link, record_id) = vault_with_pair_original();
+        let (outer, sealed) = aid_vector("a reading aid for a filed original");
+        store
+            .receive_aid_at(&outer, &sealed, &link, store.portal_link_ticket(), NOW_MS)
+            .unwrap();
+        let (record, links) = {
+            let guard = store.session();
+            let manifest = &guard.as_ref().unwrap().manifest;
+            let record = manifest
+                .records
+                .iter()
+                .find(|r| r.id == record_id)
+                .unwrap()
+                .clone();
+            (record, manifest.portal_links.clone())
+        };
+        assert!(valid_aid_custody(&record, &links));
+        let refused = |change: &dyn Fn(&mut StoredRecord, &mut Vec<StoredLink>)| {
+            let (mut record, mut links) = (record.clone(), links.clone());
+            change(&mut record, &mut links);
+            !valid_aid_custody(&record, &links)
+        };
+        // No delivered original, no link for it, or a link with no clinic.
+        assert!(refused(&|r, _| r.delivery = None));
+        assert!(refused(&|r, _| r.original_pdf = None));
+        assert!(refused(&|_, l| l.clear()));
+        assert!(refused(&|_, l| l.iter_mut().for_each(|l| l.clinic = None)));
+        // The aid itself: its own delivery id, its JSON, its anchor or its receipt changed.
+        assert!(refused(&|r, _| {
+            let original = r.delivery.as_ref().unwrap().outer.delivery_id.clone();
+            r.reading_aid.as_mut().unwrap().outer.delivery_id = original;
+        }));
+        assert!(refused(&|r, _| r
+            .reading_aid
+            .as_mut()
+            .unwrap()
+            .json
+            .push(' ')));
+        assert!(refused(&|r, _| {
+            r.reading_aid.as_mut().unwrap().anchor_head = "not a head".into()
+        }));
+        assert!(refused(&|r, _| {
+            r.reading_aid.as_mut().unwrap().receipt = "a.b".into()
+        }));
+        // The original's signed times, which the aid's manifest repeats.
+        assert!(refused(&|r, _| r
+            .delivery
+            .as_mut()
+            .unwrap()
+            .manifest
+            .created_at += 1));
+        assert!(refused(&|r, _| r
+            .delivery
+            .as_mut()
+            .unwrap()
+            .manifest
+            .expires_at += 1));
+        // A plain record with no aid is not this check's business.
+        assert!(!refused(&|r, _| r.reading_aid = None));
     }
     #[test]
     fn a_filed_aid_reaches_the_snapshot_with_its_notice_and_review_time_and_a_plain_record_does_not(

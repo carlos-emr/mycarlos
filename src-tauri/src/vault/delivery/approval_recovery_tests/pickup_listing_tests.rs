@@ -509,3 +509,62 @@ fn should_stop_a_clinics_downloads_after_three_that_could_not_reach_the_portal()
     assert_eq!(said[0].0, link.id);
     assert_eq!((result.added, result.refused), (0, 0));
 }
+
+/// Reading aids are downloaded after the originals. An aid's download that says the device was
+/// removed ends the clinic's check there; one that cannot reach the portal is said once, and the
+/// next aid is still asked for.
+#[test]
+fn should_end_at_an_aid_download_saying_the_device_was_removed_and_go_past_an_unreachable_one() {
+    let (_, outer, _, _) = fixture_package();
+    let aid = || {
+        let mut aid = another(&outer);
+        aid.kind = Some(crate::reading_aid::KIND.to_owned());
+        aid
+    };
+    for removed in [true, false] {
+        let (_temp, store, _, _) = setup(false);
+        let (link, _, _, _) = fixture_package();
+        add_link(&store, &link);
+        let (first, later) = (aid(), aid());
+        let asked = Mutex::new(Vec::new());
+        let result = crate::portal_pickup::check_using(
+            &store,
+            store.portal_link_ticket(),
+            &Script::new(vec![], vec![]),
+            |l, _, path, _, _, _, _| {
+                if l.id != link.id {
+                    return Ok(empty_page());
+                }
+                asked.lock().unwrap().push(path.to_owned());
+                if is_listing(path) {
+                    return Ok(page(&[first.clone(), later.clone()], None, "2"));
+                }
+                if path.ends_with(&first.delivery_id) {
+                    return if removed {
+                        Ok(reply(403, br#"{"code":"device_removed"}"#))
+                    } else {
+                        Err(portal_link::LinkError::Network)
+                    };
+                }
+                Ok(reply(404, br#"{"code":"delivery_not_found"}"#))
+            },
+        )
+        .unwrap();
+        let asked = asked.into_inner().unwrap();
+        let downloads: Vec<&String> = asked.iter().filter(|path| !is_listing(path)).collect();
+        let said = issues(&result);
+        if removed {
+            assert_eq!(downloads.len(), 1, "{asked:?}");
+            assert_eq!(said, vec![(link.id, "portal_device_removed")]);
+        } else {
+            assert_eq!(downloads.len(), 2, "{asked:?}");
+            assert!(downloads[1].ends_with(&later.delivery_id), "{asked:?}");
+            assert_eq!(said.len(), 1, "{said:?}");
+            assert_eq!(said[0].0, link.id);
+            assert_ne!(said[0].1, "portal_device_removed");
+        }
+        assert!(downloads[0].ends_with(&first.delivery_id), "{asked:?}");
+        assert_eq!((result.added, result.refused), (0, 0));
+        assert!(store.snapshot().unwrap().records.is_empty());
+    }
+}

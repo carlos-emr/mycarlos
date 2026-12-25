@@ -1886,6 +1886,30 @@ mod tests {
     }
 
     #[test]
+    fn should_keep_a_piece_that_arrives_after_the_pause_when_the_app_then_crashes() {
+        // The webview can cut a piece before the pause that only arrives after it: the paused
+        // tail must then hold it too, or a crash while paused would lose its end.
+        let temp = tempfile::tempdir().unwrap();
+        let (store, profile) = new_store(temp.path());
+        let id = store
+            .recording_start(profile, vec![], "FAKE late-piece.mp4", 5)
+            .unwrap();
+        let clip = movie(3, 5000);
+        let cut = clip.len() - 1500;
+        feed(&store, id, &clip[..cut], 1500);
+        store.recording_pause(id).unwrap();
+        store.recording_append(id, &clip[cut..]).unwrap();
+        drop(store);
+        let store = reopen(temp.path());
+        let pending = store.recordings_pending().unwrap();
+        assert!(pending.recordings[0].paused);
+        let record = store.recording_recover(id, true, 9).unwrap().unwrap();
+        let plain = stored(&store, record);
+        assert_eq!(&plain[..clip.len()], &clip[..]);
+        assert_eq!(index_of(&plain).entries.len(), 3);
+    }
+
+    #[test]
     fn a_crash_before_anything_was_sealed_leaves_nothing_to_keep() {
         let temp = tempfile::tempdir().unwrap();
         let (store, profile) = new_store(temp.path());

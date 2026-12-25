@@ -102,6 +102,10 @@ impl Clinic {
     }
 
     fn statement_for(&self, public: &[u8; 32], serial: u64) -> String {
+        self.statement_with_status(public, serial, "active")
+    }
+
+    fn statement_with_status(&self, public: &[u8; 32], serial: u64, status: &str) -> String {
         self.sign(
             Domain::InboxKey,
             &Value::object([
@@ -112,7 +116,7 @@ impl Clinic {
                 ("public_key", Value::from(b64u(public).as_str())),
                 ("serial", Value::from(serial)),
                 ("signer_kid", Value::from(self.kid.as_str())),
-                ("status", Value::from("active")),
+                ("status", Value::from(status)),
                 ("typ", Value::from("mycarlos-send-inbox-key")),
                 ("v", Value::from(1_u64)),
             ]),
@@ -194,6 +198,9 @@ const LINK_CLINIC: &str = "FAKE-m3-clinic";
 struct Portal {
     capabilities: Option<serde_json::Value>,
     requests: Vec<serde_json::Value>,
+    /// When set, the request listing in pages: keyed by the `after` it is asked with ("" for the
+    /// first), each with its requests and its `next_cursor`. An unlisted `after` is not found.
+    request_pages: BTreeMap<String, (Vec<serde_json::Value>, Option<String>)>,
     outer: Option<Vec<u8>>,
     state: String,
     envelope: Option<Vec<u8>>,
@@ -245,6 +252,16 @@ impl Portal {
                 Some(caps) => answer(200, caps.clone()),
                 None => answer(404, serde_json::json!({"detail": "not found"})),
             },
+            ("GET", ["upload-requests"]) if !self.request_pages.is_empty() => {
+                let after = path.split_once("?after=").map_or("", |(_, after)| after);
+                match self.request_pages.get(after) {
+                    Some((requests, next)) => answer(
+                        200,
+                        serde_json::json!({"requests": requests, "next_cursor": next}),
+                    ),
+                    None => not_found(),
+                }
+            }
             ("GET", ["upload-requests"]) => answer(
                 200,
                 serde_json::json!({"requests": self.requests, "next_cursor": null}),
@@ -684,6 +701,130 @@ fn an_inbox_key_statement_never_goes_back_to_an_older_serial() {
 }
 
 #[test]
+fn a_signed_revocation_of_the_inbox_key_is_remembered_so_the_key_is_never_used_again() {
+    let f = Fixture::new();
+    let record = f.import_pdf("FAKE.pdf", fake_pdf(2_000));
+    let problem = |statement: String| {
+        f.portal().capabilities = Some(capabilities(Some(statement), true));
+        portal_send::clinics(&f.store, f.session(), &f.gateway(), NOW).unwrap()[0].problem
+    };
+    let inbox = f.clinic.inbox_public;
+    let kid = contract::inbox_key_kid(&inbox);
+    assert_eq!(problem(f.clinic.statement(5)), None);
+    // The clinic signs that its inbox key is revoked: nothing is offered, and the device keeps
+    // the revoked kid with the newer serial.
+    assert_eq!(
+        problem(f.clinic.statement_with_status(&inbox, 6, "revoked")),
+        Some(SendProblem::KeyUnverified)
+    );
+    let mark = f.store.inbox_key_mark(f.link.id).unwrap().unwrap();
+    assert_eq!((mark.serial, mark.kid.as_str()), (6, kid.as_str()));
+    assert_eq!(mark.revoked_kids, vec![kid.clone()]);
+    // A portal replaying the key as active, at the old serial or at a newer one, is refused;
+    // the mark survives a lock.
+    f.store.lock();
+    f.store.unlock(PASSWORD).unwrap();
+    for serial in [5, 7] {
+        assert_eq!(
+            problem(f.clinic.statement(serial)),
+            Some(SendProblem::KeyUnverified)
+        );
+        assert_eq!(f.send(record).problem, Some(SendProblem::KeyUnverified));
+    }
+    assert!(f.store.sent_messages().unwrap().is_empty());
+    // The clinic's next inbox key, signed at a newer serial, is used.
+    let (_, next_public) = <K as Kem>::derive_keypair(&seed("FAKE next inbox"));
+    let next = f.clinic.statement_for(&next_public.to_bytes().into(), 8);
+    assert_eq!(problem(next), None);
+    let mark = f.store.inbox_key_mark(f.link.id).unwrap().unwrap();
+    assert_eq!(mark.serial, 8);
+    assert_eq!(mark.revoked_kids, vec![kid]);
+}
+
+#[test]
+fn requests_are_read_page_by_page_while_the_cursor_is_a_short_number_and_open_ones_come_first() {
+    let f = Fixture::new();
+    let [a, b, c, d] = [
+        "Rq0123456789AbCdEfGhIk",
+        "Rq0123456789AbCdEfGhIl",
+        "Rq0123456789AbCdEfGhIm",
+        "Rq0123456789AbCdEfGhIn",
+    ];
+    let item = |request_ref: &str, state: &str| {
+        request_item(
+            request_ref,
+            state,
+            f.clinic.sealed_request(&f.link, request_ref, 1024 * 1024),
+        )
+    };
+    let too_long = "1".repeat(21);
+    let pages = BTreeMap::from([
+        (
+            String::new(),
+            (
+                vec![item(c, "open"), item(a, "closed")],
+                Some("7".to_owned()),
+            ),
+        ),
+        (
+            "7".to_owned(),
+            (vec![item(b, "open")], Some("12".to_owned())),
+        ),
+        // A cursor longer than 20 digits ends the listing: its page is never asked for.
+        (
+            "12".to_owned(),
+            (vec![item(REF, "open")], Some(too_long.clone())),
+        ),
+        (too_long, (vec![item(d, "open")], None)),
+    ]);
+    f.portal().request_pages = pages;
+    let clinics = portal_send::clinics(&f.store, f.session(), &f.gateway(), NOW).unwrap();
+    assert_eq!(clinics[0].problem, None);
+    assert_eq!(clinics[0].unreadable, 0);
+    // Open requests first, then by expiry (here all the same) and reference; the closed one last.
+    let shown: Vec<(&str, bool)> = clinics[0]
+        .requests
+        .iter()
+        .map(|card| (card.request_ref.as_str(), card.open))
+        .collect();
+    assert_eq!(shown, vec![(REF, true), (b, true), (c, true), (a, false)]);
+    let listed: Vec<String> = f
+        .portal()
+        .calls
+        .iter()
+        .filter(|(_, path)| path.starts_with("/api/mycarlos/upload-requests"))
+        .map(|(_, path)| path.clone())
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            "/api/mycarlos/upload-requests",
+            "/api/mycarlos/upload-requests?after=7",
+            "/api/mycarlos/upload-requests?after=12",
+        ]
+    );
+    // A cursor that is not a number, or is empty, ends the listing after its page too.
+    for cursor in ["7a", ""] {
+        f.portal().calls.clear();
+        let mut pages = BTreeMap::from([(
+            String::new(),
+            (vec![item(c, "open")], Some(cursor.to_owned())),
+        )]);
+        if !cursor.is_empty() {
+            pages.insert(cursor.to_owned(), (vec![item(d, "open")], None));
+        }
+        f.portal().request_pages = pages;
+        let clinics = portal_send::clinics(&f.store, f.session(), &f.gateway(), NOW).unwrap();
+        let refs: Vec<&str> = clinics[0]
+            .requests
+            .iter()
+            .map(|card| card.request_ref.as_str())
+            .collect();
+        assert_eq!(refs, vec![c], "{cursor:?}");
+    }
+}
+
+#[test]
 fn a_request_that_does_not_open_or_verify_is_never_shown_and_a_closed_one_is_not_answered() {
     let f = Fixture::new();
     let record = f.import_pdf("FAKE.pdf", fake_pdf(2_000));
@@ -1014,6 +1155,73 @@ fn after_a_signed_collection_the_portals_word_is_only_noted() {
     let noted = f.only_message();
     assert_eq!(noted.status, SendStatus::Collected);
     assert_eq!(noted.portal_says, Some(SendStatus::Expired));
+}
+
+#[test]
+fn before_a_signed_collection_the_portals_refusal_or_expiry_ends_the_message() {
+    for (claim, status) in [
+        ("refused", SendStatus::Refused),
+        ("expired", SendStatus::Expired),
+    ] {
+        let f = Fixture::new();
+        let record = f.import_pdf("FAKE.pdf", fake_pdf(2_000));
+        f.send(record);
+        assert_eq!(f.only_message().status, SendStatus::Received);
+        // A state the app has no rule for changes nothing while the message's time runs.
+        f.portal().state = "uploaded".into();
+        f.refresh();
+        assert_eq!(f.only_message().status, SendStatus::Received, "{claim}");
+        // No acknowledgement: before a signed collection the portal's own word ends it.
+        f.portal().state = claim.into();
+        f.refresh();
+        let ended = f.only_message();
+        assert_eq!(ended.status, status, "{claim}");
+        assert_eq!(ended.portal_says, None, "{claim}");
+    }
+}
+
+#[test]
+fn a_message_the_portal_cannot_answer_for_is_expired_by_the_app_only_once_its_time_is_up() {
+    let f = Fixture::new();
+    let record = f.import_pdf("FAKE.pdf", fake_pdf(2_000));
+    f.send(record);
+    let kept = f.only_message();
+    assert_eq!(kept.status, SendStatus::Received);
+    // The portal no longer knows the message (404): it stays received while its time runs.
+    f.portal().state = "cancelled".into();
+    let at = |now: u64| {
+        portal_send::refresh(&f.store, f.session(), &f.gateway(), now, NOW_MS).unwrap();
+        f.only_message().status
+    };
+    assert_eq!(at(NOW), SendStatus::Received);
+    assert_eq!(at(kept.expires_at - 1), SendStatus::Received);
+    // Once it is up, the app's own expiry ends it, as it would with the portal unreachable.
+    assert_eq!(at(kept.expires_at), SendStatus::Expired);
+}
+
+#[test]
+fn a_collected_message_is_never_expired_by_the_app() {
+    let f = Fixture::new();
+    let record = f.import_pdf("FAKE.pdf", fake_pdf(2_000));
+    f.send(record);
+    let kept = f.only_message();
+    f.portal().ack = Some(f.clinic.ack(&f.link, &kept, "collected"));
+    f.refresh();
+    assert_eq!(f.only_message().status, SendStatus::Collected);
+    // Past its time, with a state the app has no rule for: the clinic has it, so it stays.
+    f.portal().ack = None;
+    f.portal().state = "uploaded".into();
+    portal_send::refresh(
+        &f.store,
+        f.session(),
+        &f.gateway(),
+        kept.expires_at + 1,
+        NOW_MS,
+    )
+    .unwrap();
+    let after = f.only_message();
+    assert_eq!(after.status, SendStatus::Collected);
+    assert_eq!(after.portal_says, None);
 }
 
 #[test]

@@ -817,6 +817,32 @@ pub(crate) mod active {
             assert_eq!(calls.load(Ordering::SeqCst), 1);
         }
         #[test]
+        fn should_show_nothing_and_turn_off_when_an_arrival_cannot_be_written_down() {
+            let temp = tempfile::tempdir().unwrap();
+            let calls = Arc::new(AtomicUsize::new(0));
+            let path = temp.path().join("state.json");
+            let runtime = Runtime::load(
+                path.clone(),
+                Box::new(Mock {
+                    calls: calls.clone(),
+                    fail: false,
+                }),
+            );
+            runtime.set_enabled(true).ok().unwrap();
+            assert!(runtime.status().available && runtime.status().enabled);
+            // The ledger's place is no longer a file: the arrival cannot be recorded before it
+            // would be shown, so it is not shown (a notice with no record could be shown again).
+            fs::rename(&path, temp.path().join("moved.json")).unwrap();
+            fs::create_dir(&path).unwrap();
+            arrival(&runtime);
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
+            let status = runtime.status();
+            assert!(!status.available && !status.enabled);
+            // And it stays off: a later arrival is not shown either.
+            arrival_other(&runtime);
+            assert_eq!(calls.load(Ordering::SeqCst), 0);
+        }
+        #[test]
         fn failed_acceptance_is_recorded_and_not_automatically_retried() {
             let temp = tempfile::tempdir().unwrap();
             let calls = Arc::new(AtomicUsize::new(0));

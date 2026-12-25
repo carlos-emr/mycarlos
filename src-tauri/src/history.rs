@@ -694,6 +694,40 @@ mod tests {
     }
 
     #[test]
+    fn a_segment_holds_exactly_its_size_and_one_byte_more_is_refused_not_cut() {
+        // A line that would not fit is refused rather than packed: the segment is padded or cut
+        // to its fixed size afterwards, so a line let through would lose its end on disk.
+        let sized = |line: usize| {
+            let mut e = entry(HistoryEvent::Renamed, 1);
+            e.name = Some(String::new());
+            let base = e.canonical().len();
+            e.name = Some("n".repeat(line - base));
+            assert_eq!(e.canonical().len(), line);
+            e
+        };
+        let exact = sized(SEGMENT_PLAINTEXT_BYTES - 1);
+        let packed = pack(std::slice::from_ref(&exact)).unwrap();
+        assert_eq!(packed.len(), SEGMENT_PLAINTEXT_BYTES);
+        assert_eq!(
+            packed.last(),
+            Some(&b'\n'),
+            "no padding left: the line fills it"
+        );
+        assert_eq!(unpack(&packed).unwrap(), vec![exact.clone()]);
+        assert!(pack(&[sized(SEGMENT_PLAINTEXT_BYTES)]).is_none());
+        // The same bound splits segments: the full one closes, the next entry starts another.
+        let small = entry(HistoryEvent::Renamed, 2);
+        let segments = into_segments(vec![exact.clone(), small.clone()]);
+        assert_eq!(segments, vec![vec![exact.clone()], vec![small.clone()]]);
+        assert!(pack(&[exact, small]).is_none());
+        // A segment of any other length is not read.
+        let mut longer = pack(&[]).unwrap().to_vec();
+        longer.push(b' ');
+        assert_eq!(unpack(&longer), None);
+        assert_eq!(unpack(&longer[..SEGMENT_PLAINTEXT_BYTES - 1]), None);
+    }
+
+    #[test]
     fn the_largest_entry_the_app_can_make_fits_in_one_segment() {
         // Every string at its longest, in four-byte characters, and a
         // control character in the place, which JSON writes as six bytes.

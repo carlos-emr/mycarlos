@@ -1621,6 +1621,63 @@ mod tests {
     }
 
     #[test]
+    fn should_empty_an_open_document_whose_export_fails_and_note_one_that_is_written() {
+        use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
+        let v = vault();
+        let (key, _) = generate_package_key();
+        let before = v.store.history_entries().unwrap().len();
+        // A document provider's file with something in it: a refused export empties it, so
+        // nothing that looks like a package is left, and nothing is noted.
+        let mut refused = tempfile::tempfile().unwrap();
+        refused.write_all(b"FAKE partial package").unwrap();
+        let result = v.store.export_profile_to_open_file(
+            v.child,
+            WITH_HISTORY,
+            PackageSecret::Passphrase(PASSWORD),
+            &mut refused,
+            "FAKE Downloads",
+            100,
+        );
+        assert!(
+            matches!(result, Err(VaultError::WeakPassphrase)),
+            "{result:?}"
+        );
+        assert_eq!(refused.metadata().unwrap().len(), 0);
+        assert_eq!(v.store.history_entries().unwrap().len(), before);
+        // Written in place, read back, and noted once.
+        let mut file = tempfile::tempfile().unwrap();
+        let report = v
+            .store
+            .export_profile_to_open_file(
+                v.child,
+                WITH_HISTORY,
+                PackageSecret::Key(&key),
+                &mut file,
+                "FAKE Downloads",
+                100,
+            )
+            .unwrap();
+        assert_eq!(report.documents, 3);
+        let mut bytes = Vec::new();
+        file.seek(SeekFrom::Start(0)).unwrap();
+        file.read_to_end(&mut bytes).unwrap();
+        let (manifest, _) = read(&bytes, &key);
+        assert_eq!(manifest.records.len(), 3);
+        // What the package says, debug-printed in a log or a panic, names no one and nothing.
+        for printed in [
+            format!("{manifest:?}"),
+            format!("{:?}", manifest.profile),
+            format!("{:?}", manifest.folders),
+            format!("{:?}", manifest.records),
+        ] {
+            assert!(!printed.contains("FAKE"), "{printed}");
+        }
+        let entries = v.store.history_entries().unwrap();
+        assert_eq!(entries.len(), before + 1);
+        assert_eq!(entries.last().unwrap().event, HistoryEvent::ProfileExported);
+    }
+
+    #[test]
     fn a_recovery_key_is_never_a_package_passphrase() {
         let v = vault();
         // The pending key of this vault, a fresh random one, and the same with other

@@ -518,6 +518,45 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_id_or_a_device_key_id_of_another_shape_is_refused_and_nothing_is_saved() {
+        // A device key id is the 43-character unpadded base64url of a hash: a shorter, longer or
+        // differently spelled one names no device, and an empty link id names no link.
+        assert!(Owner::new(Uuid::from_u128(2), "Az09-_".repeat(7) + "x").is_ok());
+        for key in [
+            "A".repeat(42),
+            "A".repeat(44),
+            "A".repeat(42) + "+",
+            "A".repeat(42) + "/",
+            "A".repeat(42) + "=",
+        ] {
+            assert_eq!(
+                Owner::new(Uuid::from_u128(2), key.clone()),
+                Err(Error::InvalidInput),
+                "{key}"
+            );
+        }
+        assert_eq!(
+            Owner::new(Uuid::nil(), "A".repeat(43)),
+            Err(Error::InvalidInput)
+        );
+        // An empty destination id is never reserved, and the link's destination stays as it was.
+        let mut p = enabled();
+        let before = p.saved().clone();
+        assert_eq!(
+            p.reserve_destination(owner(2), Uuid::nil(), Platform::WindowsWns),
+            Err(Error::InvalidInput)
+        );
+        assert_eq!(p.saved(), &before);
+        // An empty subscription from the portal enrolls nothing: the destination is still waiting.
+        assert_eq!(
+            p.enrolled(Uuid::from_u128(3), Uuid::nil()),
+            Err(Error::InvalidInput)
+        );
+        assert_eq!(p.unenrolled().len(), 1);
+        assert_eq!(p.saved(), &before);
+    }
+
+    #[test]
     fn a_destination_is_saved_before_enrollment_and_keeps_one_subscription() {
         let mut p = enabled();
         assert_eq!(p.unenrolled().len(), 1);
