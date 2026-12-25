@@ -919,6 +919,41 @@ mod tests {
     }
 
     #[test]
+    fn a_share_of_unknown_length_that_takes_the_folder_over_its_total_is_removed() {
+        // An Android content URI gives no length, so it is admitted for nothing and counted on
+        // what was written: a folder that went over its total gives the room back at once.
+        let undeclared = |folder: &InboxFolder, keys: &InboxKeys, data: Vec<u8>| {
+            folder.seal(
+                keys.public(),
+                Box::new(Cursor::new(data)),
+                "report.pdf",
+                Source::Shared,
+                None,
+                NOW,
+                &|| false,
+            )
+        };
+        let temp = tempfile::tempdir().unwrap();
+        let keys = keys();
+        let small = Caps {
+            items: 10,
+            total_bytes: 20_000,
+            ..CAPS
+        };
+        let folder = InboxFolder::new(temp.path(), vault()).with(small, roomy);
+        seal(&folder, &keys, pdf(4000)).unwrap();
+        // One that fits is kept, though its length was not known (the control).
+        undeclared(&folder, &keys, pdf(4000)).unwrap();
+        let before = names(&folder);
+        assert_eq!(
+            undeclared(&folder, &keys, pdf(15_000)),
+            Err(SealFailure::Refused(Refusal::InboxFull))
+        );
+        assert_eq!(names(&folder), before, "no item or part is left behind");
+        assert_eq!(folder.entries().unwrap().len(), 2);
+    }
+
+    #[test]
     fn the_caps_refuse_and_a_refusal_leaves_the_folder_as_it_was() {
         let temp = tempfile::tempdir().unwrap();
         let keys = keys();
