@@ -1349,6 +1349,50 @@ mod tests {
     }
 
     #[test]
+    fn an_mdat_with_no_moof_is_dropped_and_an_empty_last_one_still_completes_its_fragment() {
+        // Media bytes that no `moof` describes cannot be played or indexed, so they are not
+        // stored. Wherever the pieces are cut, the movie is the same as without them.
+        let stray = boxed(b"mdat", &[0xCD; 700]);
+        let with_stray = [
+            ftyp(),
+            moov(),
+            fragment(1, 0, 0, 800),
+            stray,
+            fragment(2, 30000, 48128, 800),
+        ]
+        .concat();
+        let expected = [
+            ftyp(),
+            moov(),
+            fragment(1, 0, 0, 800),
+            fragment(2, 30000, 48128, 800),
+        ]
+        .concat();
+        for piece in [with_stray.len(), 1, 13] {
+            let (normaliser, out) = run(&with_stray, piece);
+            assert_eq!(out, expected, "pieces of {piece}");
+            assert_eq!(normaliser.index().len(), 2, "pieces of {piece}");
+            assert_eq!(normaliser.complete_end(), expected.len() as u64);
+        }
+        // A last fragment whose `mdat` is empty is complete as its header ends: nothing more will
+        // arrive for it, so a stop (or a crash) right there keeps it.
+        let empty_last = [
+            ftyp(),
+            moov(),
+            fragment(1, 0, 0, 800),
+            fragment(2, 30000, 48128, 0),
+        ]
+        .concat();
+        let (normaliser, out) = run(&empty_last, empty_last.len());
+        assert_eq!(out, empty_last);
+        let index = normaliser.index();
+        assert_eq!(index.len(), 2);
+        assert_eq!(index[0].offset + index[0].size, index[1].offset);
+        assert_eq!(index[1].offset + index[1].size, empty_last.len() as u64);
+        assert_eq!(normaliser.complete_end(), empty_last.len() as u64);
+    }
+
+    #[test]
     fn unknown_boxes_and_a_second_moov_are_dropped() {
         let stream = [
             boxed(b"styp", b"msdh"),
