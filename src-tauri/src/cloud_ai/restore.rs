@@ -510,6 +510,42 @@ mod tests {
     }
 
     #[test]
+    fn should_bound_the_originals_together_and_print_no_name_when_what_restores_is_debug_printed() {
+        // Each original under its own limit, but together past the total: refused whole.
+        let sent = "Patient [NAME 1].";
+        let at_limit = MAX_ORIGINALS_TOTAL_BYTES / MAX_ORIGINAL_BYTES;
+        let fill = |count: usize| -> Vec<Removed> {
+            (0..count)
+                .map(|_| part("[NAME 1]", &"x".repeat(MAX_ORIGINAL_BYTES)))
+                .collect()
+        };
+        assert_eq!(validate_removed(&fill(at_limit), sent, &labels()), Ok(()));
+        assert_eq!(
+            validate_removed(&fill(at_limit + 1), sent, &labels()),
+            Err(RemovedError::TooLarge)
+        );
+        // What can be put back, and what was, never print the names in a log or a panic.
+        let removed = [part("[NAME 1]", "FAKE Peter Bell")];
+        let restorable = Restorable::new(&removed, "Patient FAKE Peter Bell.");
+        let shown = format!("{restorable:?}");
+        assert!(
+            !shown.contains("Peter") && !shown.contains("NAME"),
+            "{shown}"
+        );
+        let restored = restore_with("[NAME 1] is well. [NAME 7]", &restorable, &["NAME"]);
+        assert!(
+            restored.text.contains("FAKE Peter Bell"),
+            "{}",
+            restored.text
+        );
+        let shown = format!("{restored:?}");
+        assert!(
+            !shown.contains("Peter") && !shown.contains("well"),
+            "{shown}"
+        );
+    }
+
+    #[test]
     fn the_base_of_a_mark_drops_its_note() {
         assert_eq!(base_of("[DATE 2, 14 days after DATE 1]"), "[DATE 2]");
         assert_eq!(base_of("[NAME 1]"), "[NAME 1]");
