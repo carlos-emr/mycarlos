@@ -424,6 +424,16 @@ pub(crate) mod tests {
         packet: &Value,
         change: impl FnOnce(&mut Value),
     ) -> (Outer, Vec<u8>, StoredLink, u64) {
+        mutated_packet_with(packet, change, |_| {})
+    }
+
+    /// As `mutated_packet`, and `parts` may also change the package's frames after the signed
+    /// manifest is put back (frame 0 the format, 1 the manifest, then the document and its aid).
+    pub(crate) fn mutated_packet_with(
+        packet: &Value,
+        change: impl FnOnce(&mut Value),
+        parts_change: fn(&mut Vec<&[u8]>),
+    ) -> (Outer, Vec<u8>, StoredLink, u64) {
         use hpke::{
             aead::ChaCha20Poly1305, kdf::HkdfSha256, kem::X25519HkdfSha256, Deserializable, Kem,
             OpModeS, Serializable,
@@ -490,6 +500,7 @@ pub(crate) mod tests {
             B64.encode(signature.to_bytes())
         );
         parts[1] = compact.as_bytes();
+        parts_change(&mut parts);
         let plain = frame(&parts);
         let public = <K as Kem>::PublicKey::from_bytes(&link.keys.public().0).unwrap();
         let (enc, mut context) = hpke::setup_sender_with_rng::<ChaCha20Poly1305, HkdfSha256, K>(
@@ -698,6 +709,32 @@ pub(crate) mod tests {
             bytes(&e["pt"])
         );
     }
+    #[test]
+    fn should_refuse_a_package_without_its_document_frame_and_not_panic() {
+        // `unframe` stops at four frames; a sealed package of only the format and the signed
+        // manifest (or the format alone) must be refused here, before any later frame is read.
+        let packet = &fixture()["packages"]["accept"][0];
+        let (outer, sealed, link, now) = mutated_packet_with(packet, |_| {}, |_| {});
+        assert!(
+            open(&outer, &sealed, &link, &[], now).is_ok(),
+            "the resealed package opens unchanged (the control)"
+        );
+        let cuts: [(&str, fn(&mut Vec<&[u8]>)); 2] = [
+            ("format and manifest", |parts| parts.truncate(2)),
+            ("format alone", |parts| parts.truncate(1)),
+        ];
+        for (what, cut) in cuts {
+            let (outer, sealed, link, now) = mutated_packet_with(packet, |_| {}, cut);
+            assert!(
+                matches!(
+                    open(&outer, &sealed, &link, &[], now),
+                    Err(Refusal::BadPackage)
+                ),
+                "{what}"
+            );
+        }
+    }
+
     #[test]
     fn should_reject_oversized_trailing_frames_and_invalid_dates_without_panicking() {
         assert_eq!(unframe(&u64::MAX.to_be_bytes()), Err(Refusal::BadPackage));
