@@ -340,12 +340,42 @@ mod tests {
 
     #[test]
     fn the_language_is_a_name_from_the_app_list_and_nothing_else() {
-        for (locale, name) in [
+        let expected = [
+            (UiLocale::En, "English"),
             (UiLocale::Fr, "French"),
+            (UiLocale::Es, "Spanish"),
+            (UiLocale::Pl, "Polish"),
             (UiLocale::PtBr, "Brazilian Portuguese"),
+            (UiLocale::ZhCn, "Simplified Chinese"),
             (UiLocale::ZhTw, "Traditional Chinese"),
-        ] {
+        ];
+        // Every language the app offers, each answered in its own (a patient reading Polish is
+        // never sent an answer in Spanish).
+        assert_eq!(expected.map(|(locale, _)| locale), UiLocale::ALL);
+        for (locale, name) in expected {
+            assert_eq!(answer_language(locale), name);
             assert!(summary_system_prompt(locale).contains(&format!("in {name}.")));
+        }
+        let names: std::collections::HashSet<_> =
+            UiLocale::ALL.iter().map(|&l| answer_language(l)).collect();
+        assert_eq!(names.len(), UiLocale::ALL.len());
+    }
+
+    #[test]
+    fn the_rarer_wide_blocks_cost_two_tokens_a_character_too() {
+        // Compatibility ideographs, half-width Katakana and the CJK extensions past the BMP.
+        for wide in [
+            "\u{F900}",
+            "\u{FF71}",
+            "\u{20000}",
+            "\u{2A700}",
+            "\u{2F800}",
+        ] {
+            assert_eq!(estimated_tokens(&wide.repeat(10)), 20, "{wide:?}");
+        }
+        // Just past a block is the four-to-a-token rule again.
+        for narrow in ["\u{FB00}", "\u{FFA0}", "\u{2FA20}"] {
+            assert_eq!(estimated_tokens(&narrow.repeat(8)), 2, "{narrow:?}");
         }
     }
 
