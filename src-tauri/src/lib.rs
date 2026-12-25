@@ -12744,6 +12744,46 @@ mod tests {
     }
 
     #[test]
+    fn a_restore_names_one_secret_and_an_unknown_username_answers_as_a_wrong_one() {
+        let request = |passphrase: Option<&str>, recovery_key: Option<&str>| RestoreRequest {
+            pick_id: Uuid::new_v4(),
+            passphrase: passphrase.map(str::to_owned),
+            recovery_key: recovery_key.map(str::to_owned),
+            replace: false,
+            local_date: None,
+            name: "FAKE Personal".to_owned(),
+        };
+        // Both secrets, or neither, is refused before anything is opened.
+        for both_or_none in [request(None, None), request(Some("FAKE"), Some("FAKE"))] {
+            assert!(matches!(
+                both_or_none.credential(),
+                Err(VaultError::Invalid)
+            ));
+            assert!(matches!(
+                both_or_none.check_credential_format(),
+                Err(VaultError::Invalid)
+            ));
+        }
+        // A backup opened for a username no vault has answers as a wrong secret of the kind typed
+        // (#489): the answer never tells which usernames this device holds.
+        let by_passphrase = request(Some("FAKE river-azimuth"), None);
+        assert!(by_passphrase.check_credential_format().is_ok());
+        let credential = by_passphrase.credential().unwrap();
+        assert!(matches!(credential, RestoreCredential::Passphrase(_)));
+        assert!(matches!(
+            wrong_backup_secret(&credential),
+            VaultError::WrongPassphrase
+        ));
+        let by_key = request(None, Some("FAKE recovery key"));
+        let credential = by_key.credential().unwrap();
+        assert!(matches!(credential, RestoreCredential::RecoveryKey(_)));
+        assert!(matches!(
+            wrong_backup_secret(&credential),
+            VaultError::WrongRecoveryKey
+        ));
+    }
+
+    #[test]
     fn named_restore_preflight_reports_a_recovery_key_typo() {
         let request = RestoreRequest {
             pick_id: Uuid::new_v4(),
