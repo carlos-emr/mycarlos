@@ -427,12 +427,16 @@ pub(crate) mod tests {
         mutated_packet_with(packet, change, |_| {})
     }
 
-    /// As `mutated_packet`, and `parts` may also change the package's frames after the signed
-    /// manifest is put back (frame 0 the format, 1 the manifest, then the document and its aid).
+    /// A change to a package's frames (frame 0 the format, 1 the manifest, then the document and
+    /// its aid).
+    pub(crate) type PartsChange = fn(&mut Vec<&[u8]>);
+
+    /// As `mutated_packet`, and `parts_change` may also change the package's frames after the
+    /// signed manifest is put back.
     pub(crate) fn mutated_packet_with(
         packet: &Value,
         change: impl FnOnce(&mut Value),
-        parts_change: fn(&mut Vec<&[u8]>),
+        parts_change: PartsChange,
     ) -> (Outer, Vec<u8>, StoredLink, u64) {
         use hpke::{
             aead::ChaCha20Poly1305, kdf::HkdfSha256, kem::X25519HkdfSha256, Deserializable, Kem,
@@ -719,7 +723,7 @@ pub(crate) mod tests {
             open(&outer, &sealed, &link, &[], now).is_ok(),
             "the resealed package opens unchanged (the control)"
         );
-        let cuts: [(&str, fn(&mut Vec<&[u8]>)); 2] = [
+        let cuts: [(&str, PartsChange); 2] = [
             ("format and manifest", |parts| parts.truncate(2)),
             ("format alone", |parts| parts.truncate(1)),
         ];
