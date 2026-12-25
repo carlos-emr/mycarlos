@@ -384,4 +384,40 @@ mod tests {
             "rateLimited"
         );
     }
+
+    #[test]
+    fn should_give_every_failure_its_own_name_and_never_the_patients_own_cancel() {
+        // The page reads "declined" as the patient's Cancel in the confirmation, which sent
+        // nothing ("not sent"). A failure after the send must never be named so, or the screen
+        // would say the text never left.
+        let all = [
+            Failure::Truncated,
+            Failure::Declined,
+            Failure::Unusable,
+            Failure::InvalidRequest,
+            Failure::KeyRejected,
+            Failure::Billing,
+            Failure::Forbidden,
+            Failure::ModelUnavailable,
+            Failure::TooLarge,
+            Failure::RateLimited {
+                retry_after_secs: Some(5),
+            },
+            Failure::Busy,
+            Failure::Unexpected,
+            Failure::Unreachable {
+                maybe_arrived: false,
+            },
+            Failure::Cancelled {
+                maybe_arrived: false,
+            },
+        ];
+        let names: Vec<&str> = all.iter().map(Failure::name).collect();
+        let distinct: std::collections::BTreeSet<&str> = names.iter().copied().collect();
+        assert_eq!(distinct.len(), all.len(), "{names:?}");
+        assert!(!names.contains(&"declined"), "{names:?}");
+        assert_eq!(Failure::Declined.name(), "modelDeclined");
+        assert_eq!(Failure::KeyRejected.name(), "keyRejected");
+        assert_eq!(Failure::TooLarge.name(), "tooLarge");
+    }
 }
