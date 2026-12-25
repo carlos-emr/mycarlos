@@ -3119,6 +3119,9 @@ mod approval_recovery_tests {
     use crate::portal_approval::{self, ApprovalReason as Reason, ApprovalState as State, Attempt};
     use std::collections::VecDeque;
     const PASSWORD: &str = "meadow-planet-copper-window-743";
+    /// The desktop notice for a newly filed delivery; uses the helpers below.
+    #[cfg(desktop)]
+    mod arrival_notice_tests;
     /// The manual check against a list of deliveries it cannot trust; uses the helpers below.
     mod pickup_listing_tests;
     enum Reply {
