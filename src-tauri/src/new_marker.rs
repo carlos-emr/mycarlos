@@ -488,6 +488,50 @@ mod tests {
     }
 
     #[test]
+    fn a_restore_marker_from_an_older_version_reads_back_for_its_vault_and_place_only() {
+        // A restore that an older version left part done names its folder with a time cutoff
+        // (`Legacy`); this version still reads it (`vault.rs`, restore recovery). The cutoff is
+        // sealed to the vault's key, the phase in the name and the vault's own place.
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("vault-home").join("vault");
+        let elsewhere = temp.path().join("copied").join("vault");
+        fs::create_dir_all(root.parent().unwrap()).unwrap();
+        fs::create_dir_all(elsewhere.parent().unwrap()).unwrap();
+        let cutoff = RestoreBoundary::Legacy(1_700_000_123_456);
+        for phase in [RestorePhase::Pending, RestorePhase::Applied] {
+            let name = restore_directory_name(phase, &root, id(1), &KEY, cutoff).unwrap();
+            let prefix = phase.prefix(false);
+            assert!(name.starts_with(prefix));
+            assert!(is_restore_directory_name(&name));
+            assert_eq!(
+                restore_directory_cutoff(&name, &root, id(1), &KEY).unwrap(),
+                (phase, Some(cutoff))
+            );
+            // Copied to another place, it is not this vault's restore: no cutoff, not an error.
+            assert_eq!(
+                restore_directory_cutoff(&name, &elsewhere, id(1), &KEY).unwrap(),
+                (phase, None)
+            );
+            // Another vault's key, or the same sealed bytes under the other phase, are damaged.
+            assert!(restore_directory_cutoff(&name, &root, id(2), &KEY).is_err());
+            let other_phase = match phase {
+                RestorePhase::Pending => RestorePhase::Applied,
+                RestorePhase::Applied => RestorePhase::Pending,
+            };
+            let flipped = format!("{}{}", other_phase.prefix(false), &name[prefix.len()..]);
+            assert!(is_restore_directory_name(&flipped));
+            assert!(restore_directory_cutoff(&flipped, &root, id(1), &KEY).is_err());
+            // A name in another spelling is not a restore marker name at all.
+            let upper = format!("{prefix}{}", name[prefix.len()..].to_ascii_uppercase());
+            let short = &name[..name.len() - 2];
+            for bad in [upper.as_str(), short] {
+                assert!(!is_restore_directory_name(bad), "{bad}");
+                assert!(restore_directory_cutoff(bad, &root, id(1), &KEY).is_err());
+            }
+        }
+    }
+
+    #[test]
     fn a_document_is_new_only_after_seen_up_to_and_until_it_is_opened() {
         let mut state = SeenState::starting_at(1_000);
         assert!(!state.is_new(id(1), 999));
