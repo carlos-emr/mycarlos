@@ -649,6 +649,57 @@ mod tests {
         assert!(!cache.needs_manual());
     }
     #[test]
+    fn a_link_that_now_has_other_device_keys_starts_its_place_in_the_list_again() {
+        // Where a link's check had got to in the clinic's list is kept between runs, but only for
+        // the device keys it was reached with: under new keys the portal lists another
+        // recipient's deliveries, so an old cursor, page or pause must not carry over.
+        let link = link();
+        let mut cache = ResumeCache::default();
+        cache.bind(Uuid::from_u128(1), 3, 2);
+        let i = cache.slot(&link).unwrap();
+        let s = cache.slots[i].as_mut().unwrap();
+        s.after = 17;
+        s.through = Some(44);
+        s.pause();
+        // The same link with the same keys keeps its place (the control for the reset below).
+        assert_eq!(cache.slot(&link).unwrap(), i);
+        let kept = cache.slots[i].as_ref().unwrap();
+        assert_eq!(
+            (kept.after, kept.through, kept.manual_required),
+            (17, Some(44), true)
+        );
+
+        let mut rekeyed = link.clone();
+        rekeyed.keys = serde_json::from_value(
+            serde_json::json!({"x25519": vec![7u8; 32], "ed25519": vec![9u8; 32]}),
+        )
+        .unwrap();
+        assert_ne!(rekeyed.keys.device_key_id(), link.keys.device_key_id());
+        assert_eq!(
+            cache.slot(&rekeyed).unwrap(),
+            i,
+            "the same link keeps its slot"
+        );
+        let fresh = cache.slots[i].as_ref().unwrap();
+        assert_eq!(
+            (
+                fresh.after,
+                fresh.through,
+                fresh.manual_required,
+                fresh.position
+            ),
+            (0, None, false, 0)
+        );
+        assert!(fresh.page.is_empty());
+        assert!(!cache.needs_manual());
+        // Another link is given a slot of its own, and the first link's is left alone.
+        let mut other = link.clone();
+        other.id = Uuid::from_u128(77);
+        let j = cache.slot(&other).unwrap();
+        assert_ne!(j, i);
+        assert_eq!(cache.slots[i].as_ref().unwrap().id, link.id);
+    }
+    #[test]
     fn snapshot_age_and_outer_expiry_pause_without_prefix_restart() {
         let mut s = LinkResume::new(&link());
         let now = Instant::now();
