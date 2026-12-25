@@ -931,4 +931,78 @@ mod tests {
         assert!(failure.text_may_have_reached_the_provider());
         assert_eq!(transport.calls.borrow().len(), 1);
     }
+
+    #[test]
+    fn should_print_no_text_sent_or_answered_when_a_send_is_debug_printed() {
+        // A `{:?}` in a log or a panic message must not carry what the patient sent or got back.
+        let vault = FakeVault::new();
+        let text = "Patient [NAME 1] presents with fever";
+        let ready = prepared(&vault, text).unwrap();
+        let printed = format!("{ready:?}");
+        assert!(!printed.contains("fever"), "{printed}");
+        assert!(!printed.contains("[NAME 1]"), "{printed}");
+        assert!(printed.contains("claude-opus-5-5"), "{printed}");
+        let transport = FakeTransport {
+            vault: &vault,
+            calls: RefCell::new(vec![]),
+            reply: Ok((200, good_body())),
+        };
+        let sent = run(&vault, &transport, &yes()).unwrap();
+        assert_eq!(sent.sentences[0].text, "FAKE Morgan Example has a fever.");
+        for printed in [format!("{sent:?}"), format!("{:?}", sent.sentences[0])] {
+            assert!(!printed.contains("FAKE Morgan Example"), "{printed}");
+            assert!(!printed.contains("fever"), "{printed}");
+        }
+        assert_eq!(format!("{:?}", sent.sentences[0]), "RestoredSentence(..)");
+    }
+
+    #[test]
+    fn should_name_only_a_visible_document_and_a_stored_key_when_the_vault_is_asked() {
+        let temp = tempfile::tempdir().unwrap();
+        let store = VaultStore::new(temp.path().join("vault"));
+        store
+            .create("meadow-planet-copper-window-743", "FAKE Cloud Patient", 1)
+            .unwrap();
+        let person = store.snapshot().unwrap().profiles[0].id;
+        let mut pdf = b"%PDF-1.7\n% FAKE letter\n".to_vec();
+        pdf.resize(2_000 - 6, b'x');
+        pdf.extend(b"%%EOF\n");
+        let record = store
+            .import(
+                person,
+                Vec::new(),
+                vec![crate::vault::ImportSource {
+                    display_name: "FAKE Letter.pdf".to_owned(),
+                    reader: Box::new(std::io::Cursor::new(pdf)),
+                }],
+                5,
+            )
+            .unwrap()
+            .imported[0];
+        let key = store
+            .cloud_key_add("anthropic", "Home laptop", KEY, 6)
+            .unwrap();
+        // The confirmation's words come from the vault itself.
+        assert_eq!(
+            SendVault::document_title(&store, record).unwrap(),
+            "FAKE Letter.pdf"
+        );
+        assert_eq!(SendVault::key_label(&store, key.id).unwrap(), "Home laptop");
+        assert_eq!(SendVault::key_secret(&store, key.id).unwrap().as_str(), KEY);
+        // An unknown key or document is not found.
+        assert!(matches!(
+            SendVault::key_label(&store, Uuid::new_v4()),
+            Err(VaultError::NotFound)
+        ));
+        assert!(matches!(
+            SendVault::document_title(&store, Uuid::new_v4()),
+            Err(VaultError::NotFound)
+        ));
+        // A hidden document is never named, so it cannot be sent.
+        store.hide_record(record, 7).unwrap();
+        assert!(matches!(
+            SendVault::document_title(&store, record),
+            Err(VaultError::NotFound)
+        ));
+    }
 }

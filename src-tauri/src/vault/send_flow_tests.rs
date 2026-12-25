@@ -1158,6 +1158,73 @@ fn after_a_signed_collection_the_portals_word_is_only_noted() {
 }
 
 #[test]
+fn before_a_signed_collection_the_portals_refusal_or_expiry_ends_the_message() {
+    for (claim, status) in [
+        ("refused", SendStatus::Refused),
+        ("expired", SendStatus::Expired),
+    ] {
+        let f = Fixture::new();
+        let record = f.import_pdf("FAKE.pdf", fake_pdf(2_000));
+        f.send(record);
+        assert_eq!(f.only_message().status, SendStatus::Received);
+        // A state the app has no rule for changes nothing while the message's time runs.
+        f.portal().state = "uploaded".into();
+        f.refresh();
+        assert_eq!(f.only_message().status, SendStatus::Received, "{claim}");
+        // No acknowledgement: before a signed collection the portal's own word ends it.
+        f.portal().state = claim.into();
+        f.refresh();
+        let ended = f.only_message();
+        assert_eq!(ended.status, status, "{claim}");
+        assert_eq!(ended.portal_says, None, "{claim}");
+    }
+}
+
+#[test]
+fn a_message_the_portal_cannot_answer_for_is_expired_by_the_app_only_once_its_time_is_up() {
+    let f = Fixture::new();
+    let record = f.import_pdf("FAKE.pdf", fake_pdf(2_000));
+    f.send(record);
+    let kept = f.only_message();
+    assert_eq!(kept.status, SendStatus::Received);
+    // The portal no longer knows the message (404): it stays received while its time runs.
+    f.portal().state = "cancelled".into();
+    let at = |now: u64| {
+        portal_send::refresh(&f.store, f.session(), &f.gateway(), now, NOW_MS).unwrap();
+        f.only_message().status
+    };
+    assert_eq!(at(NOW), SendStatus::Received);
+    assert_eq!(at(kept.expires_at - 1), SendStatus::Received);
+    // Once it is up, the app's own expiry ends it, as it would with the portal unreachable.
+    assert_eq!(at(kept.expires_at), SendStatus::Expired);
+}
+
+#[test]
+fn a_collected_message_is_never_expired_by_the_app() {
+    let f = Fixture::new();
+    let record = f.import_pdf("FAKE.pdf", fake_pdf(2_000));
+    f.send(record);
+    let kept = f.only_message();
+    f.portal().ack = Some(f.clinic.ack(&f.link, &kept, "collected"));
+    f.refresh();
+    assert_eq!(f.only_message().status, SendStatus::Collected);
+    // Past its time, with a state the app has no rule for: the clinic has it, so it stays.
+    f.portal().ack = None;
+    f.portal().state = "uploaded".into();
+    portal_send::refresh(
+        &f.store,
+        f.session(),
+        &f.gateway(),
+        kept.expires_at + 1,
+        NOW_MS,
+    )
+    .unwrap();
+    let after = f.only_message();
+    assert_eq!(after.status, SendStatus::Collected);
+    assert_eq!(after.portal_says, None);
+}
+
+#[test]
 fn a_file_name_is_cleaned_for_the_envelope() {
     let name = portal_send::envelope_name;
     assert_eq!(name("FAKE results.pdf"), "FAKE results.pdf");
